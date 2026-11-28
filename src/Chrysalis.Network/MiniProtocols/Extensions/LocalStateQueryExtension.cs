@@ -18,39 +18,53 @@ public static class LocalStateQueryExtension
     private const string DeserializationError = "Failed to deserialize response";
 
     /// <summary>
-    /// Acquires fresh state at the volatile tip and sends <paramref name="query"/>. With <paramref name="eraQuery"/> null it
-    /// returns that answer; otherwise the answer is the ledger era, and it sends the query built for that era. Then releases.
+    /// Sends <paramref name="query"/> and returns its answer; with <paramref name="eraQuery"/> the answer is the ledger era,
+    /// and it sends the query built for that era. With <paramref name="held"/> null it first acquires fresh state at the
+    /// volatile tip and releases it after; otherwise it uses the snapshot's state and asks the era once per snapshot.
     /// </summary>
-    private static async Task<T> ExecuteWithFreshStateAsync<T>(
-        this LocalStateQuery localStateQuery,
+    private static async Task<T> ExecuteAsync<T>(
+        LocalStateQuery localStateQuery,
+        LedgerSnapshot? held,
         IQueryReq query,
         Func<Era, IQueryReq>? eraQuery,
         CancellationToken cancellationToken) where T : CborRecord
     {
-        // Reject before any lifecycle message, including release of an existing snapshot.
+        // Reject before any lifecycle message, including the re-acquire that replaces an existing snapshot.
         localStateQuery.EnsureBuiltInQueryVersion();
-        // Release if already acquired, then acquire fresh state
-        if (localStateQuery.IsAcquired)
+        if (held is null)
         {
-            await localStateQuery.ReleaseAsync(cancellationToken).ConfigureAwait(false);
+            await localStateQuery.AcquireAsync(null, cancellationToken).ConfigureAwait(false); // null = volatile tip
         }
-        await localStateQuery.AcquireAsync(null, cancellationToken).ConfigureAwait(false); // null = volatile tip
+        else
+        {
+            ObjectDisposedException.ThrowIf(!held.IsHeld, held);
+        }
 
         bool succeeded = false;
         try
         {
-            Result answer = await localStateQuery.QueryAsync(query, cancellationToken).ConfigureAwait(false);
-            T result = eraQuery is null
-                ? DecodeResult<T>(answer, eraSpecific: false)
-                : DecodeResult<T>(await localStateQuery.QueryAsync(eraQuery(LedgerEra(answer)), cancellationToken).ConfigureAwait(false), eraSpecific: true);
+            T result;
+            if (eraQuery is null)
+            {
+                result = DecodeResult<T>(await localStateQuery.QueryAsync(query, cancellationToken).ConfigureAwait(false), eraSpecific: false);
+            }
+            else
+            {
+                Era era = held?.Era ?? LedgerEra(await localStateQuery.QueryAsync(query, cancellationToken).ConfigureAwait(false));
+                held?.Era = era;
+                result = DecodeResult<T>(await localStateQuery.QueryAsync(eraQuery(era), cancellationToken).ConfigureAwait(false), eraSpecific: true);
+            }
             succeeded = true;
             return result;
         }
         finally
         {
-            try { await localStateQuery.ReleaseAsync(cancellationToken).ConfigureAwait(false); }
-            catch (ConnectionClosedException) when (!succeeded) { }
-            catch (OperationCanceledException) when (!succeeded) { }
+            if (held is null)
+            {
+                try { await localStateQuery.ReleaseAsync(cancellationToken).ConfigureAwait(false); }
+                catch (ConnectionClosedException) when (!succeeded) { }
+                catch (OperationCanceledException) when (!succeeded) { }
+            }
         }
     }
 
@@ -66,8 +80,12 @@ public static class LocalStateQueryExtension
     public static Task<Tip> GetTipAsync(this LocalStateQuery localStateQuery, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(localStateQuery);
-        return localStateQuery.ExecuteWithFreshStateAsync<Tip>(RawQueries.GetCurrentEra, RawQueries.GetTip, cancellationToken);
+        return TipAsync(localStateQuery, null, cancellationToken);
     }
+
+    // One definition per query: the helper above runs it on fresh state (held null), LedgerSnapshot on its own state.
+    internal static Task<Tip> TipAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
+        ExecuteAsync<Tip>(localStateQuery, held, RawQueries.GetCurrentEra, RawQueries.GetTip, cancellationToken);
 
     /// <summary>
     /// Gets the current era of the Cardano blockchain. Always re-acquires state to ensure fresh data.
@@ -80,8 +98,11 @@ public static class LocalStateQueryExtension
     public static Task<CurrentEraQueryResponse> GetCurrentEraAsync(this LocalStateQuery localStateQuery, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(localStateQuery);
-        return localStateQuery.ExecuteWithFreshStateAsync<CurrentEraQueryResponse>(RawQueries.GetCurrentEra, null, cancellationToken);
+        return CurrentEraAsync(localStateQuery, null, cancellationToken);
     }
+
+    internal static Task<CurrentEraQueryResponse> CurrentEraAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
+        ExecuteAsync<CurrentEraQueryResponse>(localStateQuery, held, RawQueries.GetCurrentEra, null, cancellationToken);
 
     /// <summary>
     /// Gets the system start, the UTC time of slot zero, in any era. Always re-acquires state to ensure fresh data.
@@ -94,8 +115,11 @@ public static class LocalStateQueryExtension
     public static Task<SystemStartResponse> GetSystemStartAsync(this LocalStateQuery localStateQuery, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(localStateQuery);
-        return localStateQuery.ExecuteWithFreshStateAsync<SystemStartResponse>(RawQueries.GetSystemStart, null, cancellationToken);
+        return SystemStartAsync(localStateQuery, null, cancellationToken);
     }
+
+    internal static Task<SystemStartResponse> SystemStartAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
+        ExecuteAsync<SystemStartResponse>(localStateQuery, held, RawQueries.GetSystemStart, null, cancellationToken);
 
     /// <summary>
     /// Gets the era history, one summary per era the ledger knows, in any era. Always re-acquires state to ensure fresh data.
@@ -108,8 +132,11 @@ public static class LocalStateQueryExtension
     public static Task<EraHistoryResponse> GetEraHistoryAsync(this LocalStateQuery localStateQuery, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(localStateQuery);
-        return localStateQuery.ExecuteWithFreshStateAsync<EraHistoryResponse>(RawQueries.GetEraHistory, null, cancellationToken);
+        return EraHistoryAsync(localStateQuery, null, cancellationToken);
     }
+
+    internal static Task<EraHistoryResponse> EraHistoryAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
+        ExecuteAsync<EraHistoryResponse>(localStateQuery, held, RawQueries.GetEraHistory, null, cancellationToken);
 
     /// <summary>
     /// Gets the current protocol parameters from the Cardano node. Always re-acquires state to ensure fresh data.
@@ -122,8 +149,11 @@ public static class LocalStateQueryExtension
     public static Task<CurrentProtocolParamsResponse> GetCurrentProtocolParamsAsync(this LocalStateQuery localStateQuery, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(localStateQuery);
-        return localStateQuery.ExecuteWithFreshStateAsync<CurrentProtocolParamsResponse>(RawQueries.GetCurrentEra, RawQueries.GetCurrentProtocolParams, cancellationToken);
+        return CurrentProtocolParamsAsync(localStateQuery, null, cancellationToken);
     }
+
+    internal static Task<CurrentProtocolParamsResponse> CurrentProtocolParamsAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
+        ExecuteAsync<CurrentProtocolParamsResponse>(localStateQuery, held, RawQueries.GetCurrentEra, RawQueries.GetCurrentProtocolParams, cancellationToken);
 
     /// <summary>
     /// Gets UTxOs by address.
@@ -140,8 +170,11 @@ public static class LocalStateQueryExtension
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(localStateQuery);
-        return localStateQuery.ExecuteWithFreshStateAsync<UtxoByAddressResponse>(RawQueries.GetCurrentEra, era => RawQueries.GetUtxoByAddress(addresses, era), cancellationToken);
+        return UtxosByAddressAsync(localStateQuery, null, addresses, cancellationToken);
     }
+
+    internal static Task<UtxoByAddressResponse> UtxosByAddressAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, List<ReadOnlyMemory<byte>> addresses, CancellationToken cancellationToken) =>
+        ExecuteAsync<UtxoByAddressResponse>(localStateQuery, held, RawQueries.GetCurrentEra, era => RawQueries.GetUtxoByAddress(addresses, era), cancellationToken);
 
     /// <summary>
     /// Gets UTxOs by transaction inputs.
@@ -158,8 +191,11 @@ public static class LocalStateQueryExtension
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(localStateQuery);
-        return localStateQuery.ExecuteWithFreshStateAsync<UtxoByAddressResponse>(RawQueries.GetCurrentEra, era => RawQueries.GetUtxoByTxIns(txIns, era), cancellationToken);
+        return UtxosByTxInAsync(localStateQuery, null, txIns, cancellationToken);
     }
+
+    internal static Task<UtxoByAddressResponse> UtxosByTxInAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, List<TransactionInput> txIns, CancellationToken cancellationToken) =>
+        ExecuteAsync<UtxoByAddressResponse>(localStateQuery, held, RawQueries.GetCurrentEra, era => RawQueries.GetUtxoByTxIns(txIns, era), cancellationToken);
 
     /// <summary>Decodes a helper's result, or throws for an era mismatch or a result that cannot be decoded.</summary>
     private static T DecodeResult<T>(Result result, bool eraSpecific) where T : CborRecord

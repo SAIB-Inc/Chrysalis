@@ -16,6 +16,7 @@ public class LocalStateQuery : IAsyncDisposable
     private readonly ChannelBuffer _buffer;
     private readonly N2CVersionContext? _versions;
     private readonly ReplyLimit? _replies;
+    private long _acquisition;
 
     /// <summary>Initializes a standalone handler whose handshake/version remains the caller's responsibility.</summary>
     /// <param name="channel">The local-state-query channel.</param>
@@ -39,6 +40,9 @@ public class LocalStateQuery : IAsyncDisposable
 
     /// <summary>Gets whether a ledger state snapshot has been acquired.</summary>
     public bool IsAcquired { get; private set; }
+
+    // True while the state acquired under this number is still the one held.
+    internal bool Holds(long acquisition) => IsAcquired && acquisition == _acquisition;
 
     /// <summary>
     /// Sends a query against the currently acquired ledger state and returns the result.
@@ -102,39 +106,62 @@ public class LocalStateQuery : IAsyncDisposable
     }
 
     /// <summary>
-    /// Acquires a ledger state snapshot at the specified point, or at the volatile tip if null.
+    /// Acquires the ledger state at the specified point, or at the volatile tip if null. On a handler that already holds a
+    /// state this re-acquires: the node lets go of the old state, and the old state's snapshot stops working.
     /// </summary>
     /// <param name="point">The chain point to acquire state at, or null for the volatile tip.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
+    /// <remarks>
+    /// Once the request is sent, <see cref="IsAcquired"/> is false until the node answers that the state is acquired:
+    /// a failure, a reply that cannot be read or a cancelled wait leaves nothing acquired. A call cancelled before the
+    /// request is sent changes nothing. After a cancelled wait the reply is still owed, so discard the connection.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Thrown if the node fails to acquire state (naming <see cref="AcquireFailurePointTooOld"/> or
     /// <see cref="AcquireFailurePointNotOnChain"/>) or replies with an unexpected message.
     /// </exception>
     public async Task AcquireAsync(Point? point, CancellationToken cancellationToken)
     {
+        // The node reads MsgAcquire only when idle and MsgReAcquire only when it holds a state
+        // (ouroboros-network 34831d62d6, LocalStateQuery/Codec.hs:152-160,180-188).
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalStateQuery);
-        await _buffer.SendFullMessageAsync(AcquireTypes.Default(point), cancellationToken).ConfigureAwait(false);
+        await (IsAcquired
+            ? _buffer.SendFullMessageAsync(ReAcquireIdxs.Default(point), cancellationToken)
+            : _buffer.SendFullMessageAsync(AcquireTypes.Default(point), cancellationToken)).ConfigureAwait(false);
+        // The request is out: the node has let go of any state it held, whatever it answers (Type.hs:183-184).
+        IsAcquired = false;
         LocalStateQueryMessage acquireResponse = await _buffer.ReceiveFullMessageAsync<LocalStateQueryMessage>(cancellationToken).ConfigureAwait(false);
 
         if (acquireResponse is Failure failure)
         {
-            IsAcquired = false;
             throw new InvalidOperationException($"Failed to acquire state: {failure.Reason.GetType().Name}.");
         }
 
         if (acquireResponse is not Acquired)
         {
-            IsAcquired = false;
             throw new InvalidOperationException($"Failed to acquire state: {acquireResponse}");
         }
 
         IsAcquired = true;
+        _acquisition++;
+    }
+
+    /// <summary>Acquires as <see cref="AcquireAsync"/> does and returns the state as a snapshot: every query made through it is answered from that one state.</summary>
+    /// <param name="point">The chain point to acquire state at, or null for the volatile tip.</param>
+    /// <param name="cancellationToken">Token to cancel the operation.</param>
+    /// <returns>The acquired state. Dispose it, or call <see cref="ReleaseAsync"/>, to release it.</returns>
+    /// <exception cref="InvalidOperationException">As <see cref="AcquireAsync"/>.</exception>
+    public async Task<LedgerSnapshot> AcquireSnapshotAsync(Point? point = null, CancellationToken cancellationToken = default)
+    {
+        await AcquireAsync(point, cancellationToken).ConfigureAwait(false);
+        return new LedgerSnapshot(this, _acquisition);
     }
 
     /// <summary>
     /// Releases the currently acquired ledger state snapshot.
     /// </summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
+    /// <exception cref="OperationCanceledException">The token is cancelled before the release is sent; <see cref="IsAcquired"/> stays true.</exception>
     public async Task ReleaseAsync(CancellationToken cancellationToken)
     {
         if (IsAcquired)
