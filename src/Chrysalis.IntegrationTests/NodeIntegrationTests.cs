@@ -74,6 +74,24 @@ public sealed class NodeIntegrationTests
         Assert.True(node.IsPlexerHealthy());
     }
 
+    /// <summary>Runs queries on one acquired state, then re-acquires at the same node's CLI point and at the tip, on one connection.</summary>
+    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output])]
+    [Trait("Category", "Integration")]
+    public async Task SnapshotQueriesShareOneStateAndReAcquireKeepsTheConnection()
+    {
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(40));
+        using NodeClient node = await NodeConnections.OpenAsync(deadline.Token);
+        await using LedgerSnapshot first = await node.LocalStateQuery.AcquireSnapshotAsync(null, deadline.Token);
+        JsonElement tip = await OracleCli.QueryJsonAsync("lsq-snapshot-tip", deadline.Token, "tip");
+        await using LedgerSnapshot atPoint = await node.LocalStateQuery.AcquireSnapshotAsync(ProtocolOracles.Point(tip), deadline.Token);
+        ProtocolOracles.AssertPoint(tip, (await atPoint.GetTipAsync(deadline.Token)).Slot);
+        Assert.Equal(ProtocolOracles.Era(tip), (await atPoint.GetCurrentEraAsync(deadline.Token)).CurrentEra);
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => first.GetTipAsync(deadline.Token));
+        await using LedgerSnapshot atTip = await node.LocalStateQuery.AcquireSnapshotAsync(null, deadline.Token);
+        _ = await atTip.GetTipAsync(deadline.Token);
+        Assert.True(node.IsPlexerHealthy());
+    }
+
     /// <summary>Compares node-to-client chain intersection/rollback with the same node's CLI point.</summary>
     [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output])]
     [Trait("Category", "Integration")]
