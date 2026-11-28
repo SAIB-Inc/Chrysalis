@@ -2270,13 +2270,19 @@ def test_w_controls_timing_plan_seals_a16_with_frozen_noise():
 
 
 MICROS = [f'time/micro-{name}' for name in ('hashing', 'signing', 'transactions', 'plutus', 'encoding', 'n2c')]
+UNIONS = [f'time/micro-{name}' for name in ('unions-read', 'unions-switch', 'unions-construct', 'unions-nested', 'field-read')]
 
 
 @pytest.mark.parametrize('name, mode, sessions', [
     ('b1-leg1', 'change', [(['time/preprod-tcp', 'time/preprod-offline'], 168, 0.961), (MICROS, 220, 1.2824)]),
+    ('b1-leg1', 'release', [(['time/preprod-tcp', 'time/preprod-offline'], 184, 1.0105),
+                            (['time/micro-plutus', 'time/micro-signing'], 176, 1.3401),
+                            (['time/micro-encoding', 'time/micro-hashing'], 184, 1.0847),
+                            (['time/micro-transactions', 'time/micro-n2c'], 184, 0.9362)]),
     ('head-vs-1714', 'release', [(['time/preprod-tcp', 'time/preprod-offline'], 184, 1.0105),
                                  (['time/micro-encoding', 'time/micro-signing'], 184, 1.0682),
                                  (['time/micro-n2c', 'time/micro-hashing'], 184, 0.7375)]),
+    ('sb3-leg1', 'change', [(UNIONS, 218, 0.9115)]),
 ])
 def test_batch_live_plan_files_seal_their_sessions(name, mode, sessions):
     import fnmatch
@@ -2288,9 +2294,16 @@ def test_batch_live_plan_files_seal_their_sessions(name, mode, sessions):
     areas = config['_batchAreas']
     named = [rid for rid in config['time']['required']
              if any(fnmatch.fnmatchcase(rid, pattern) for area in areas for pattern in config['areas'][area]['time'])]
-    # Leg 1 times every time row whatever its areas name (P2-AZURE.md:296); the areas name exactly HEAD's (B1 leg 2's) rows.
-    assert [r['id'] for r in selected] == (config['time']['required'] if mode == 'change' else named)
-    assert named == [e['id'] for e in json.loads((gate.GATE / 'plans/head-vs-1714.json').read_text())['entries']]
+    # A plan's entries are the rows it selects whatever its areas name (gate.py:727); sb3-leg1 times its 5 listed rows by Main's
+    # ruling 4 (build/DECISIONS.md:1713-1716), and the other plans' areas name exactly HEAD's (B1 leg 2's) rows.
+    assert not config['_noiseRecords'] and [r['id'] for r in selected] == [e['id'] for e in entries['entries']]
+    if name == 'sb3-leg1':
+        assert areas == ['CBOR decode']
+        assert [(r['id'], r['pairs'], r['chargeSeconds']) for r in selected] == [
+            (e['id'], e['aPairs'], e['chargeSeconds']) for e in json.loads((gate.GATE / 'plans/noise-records-x11.json').read_text())['entries']]
+    else:
+        assert [r['id'] for r in selected] == (config['time']['required'] if name == 'b1-leg1' else named)
+        assert named == [e['id'] for e in json.loads((gate.GATE / 'plans/head-vs-1714.json').read_text())['entries']]
     seal = dict(gated=config, mode=mode, noiseRecords=False, sessionPerRow=False, orderingProof=False,
                 rows=[dict(item, sides=dict(baseline=side(), candidate=side())) for item in selected])
     plans = prepare.time_plans(seal)
