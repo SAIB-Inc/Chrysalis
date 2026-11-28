@@ -101,6 +101,9 @@ public record ChainSyncHeader(
     /// Decodes a <see cref="ChainSyncHeader"/> from the raw CBOR payload of a RollForward message.
     /// Definite-length headers borrow a slice of <paramref name="payload"/>, so callers must keep
     /// <paramref name="payload"/> valid and unmodified while using the returned header.
+    /// A header that is kept keeps the whole buffer behind <paramref name="payload"/> alive; copy
+    /// <see cref="HeaderCbor"/> with <c>ToArray()</c> to keep it on its own. An indefinite-length
+    /// header is joined into a new array and borrows nothing.
     /// </summary>
     /// <param name="payload">The raw CBOR bytes from the ChainSync protocol.</param>
     /// <returns>A decoded <see cref="ChainSyncHeader"/>.</returns>

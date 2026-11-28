@@ -17,8 +17,9 @@ internal static class CborText
 
     /// <summary>
     /// Writes one validated CBOR item in diagnostic notation (RFC 8949 §8); text strings are JSON-escaped via
-    /// <see cref="JsonEncodedText"/> with <see cref="JavaScriptEncoder.UnsafeRelaxedJsonEscaping"/> (escaping
-    /// <c>"</c>, <c>\</c>, control characters, and any other code points that encoder forbids).
+    /// <see cref="JsonEncodedText"/> with <see cref="JavaScriptEncoder.UnsafeRelaxedJsonEscaping"/>, which escapes
+    /// <c>"</c>, <c>\</c>, control characters (U+0000 to U+001F and U+007F to U+009F), non-ASCII spaces, U+2028,
+    /// U+2029, U+FEFF, private-use and unassigned code points, and every character above U+FFFF, as a surrogate pair.
     /// </summary>
     /// <exception cref="CborException">Thrown when the item holds a value this text leaves out: a float, another
     /// simple value, a negative below -2^63 or indefinite-length text.</exception>

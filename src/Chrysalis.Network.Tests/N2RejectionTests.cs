@@ -45,8 +45,10 @@ public sealed class N2RejectionTests
         Assert.Equal(expected, rejection.Describe());
     }
 
-    // RFC 8949 Appendix A, Table 6, as written there, except the last three rows (SYNTHETIC): text with control
-    // characters, one item holding a pair whose first item is not a one-byte era index, and a tag followed by another item.
+    // RFC 8949 Appendix A, Table 6, as written there, except the last 13 rows (SYNTHETIC): text with control
+    // characters, one item holding a pair whose first item is not a one-byte era index, a tag followed by another item,
+    // and 10 rows for the text encoder: the other kinds CborText.Diagnostic's comment says it escapes, and U+200B,
+    // which it leaves as it is. If one fails, that comment, RejectTx.Describe's and the migration guide's are stale too.
     [Theory]
     [InlineData("8301820203820405", "[1, [2, 3], [4, 5]]")]
     [InlineData("a26161016162820203", "{" + "\"a\": 1, \"b\": [2, 3]}")] // split, or JSON002 takes the text for JSON in the format gate
@@ -66,6 +68,16 @@ public sealed class N2RejectionTests
     [InlineData("6461090a01", "\"a\\t\\n\\u0001\"")]
     [InlineData("8182181880", "[[24, []]]")]
     [InlineData("83d818420102f6f5", "[24(h'0102'), null, true]")]
+    [InlineData("617f", "\"\\u007F\"")]
+    [InlineData("62c29f", "\"\\u009F\"")]
+    [InlineData("62c2a0", "\"\\u00A0\"")]
+    [InlineData("63e280a8", "\"\\u2028\"")]
+    [InlineData("63e280a9", "\"\\u2029\"")]
+    [InlineData("63efbbbf", "\"\\uFEFF\"")]
+    [InlineData("63ee8080", "\"\\uE000\"")]
+    [InlineData("62cdb8", "\"\\u0378\"")]
+    [InlineData("64f09f9880", "\"\\uD83D\\uDE00\"")]
+    [InlineData("63e2808b", "\"\u200B\"")]
     public void OtherReasonsReadInDiagnosticNotation(string hex, string expected) =>
         Assert.Equal(expected, LocalTxSubmissionMessages.RejectTx(new CborAny(Convert.FromHexString(hex))).Describe());
 

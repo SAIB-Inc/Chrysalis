@@ -7,7 +7,8 @@ namespace Chrysalis.Network.Cbor.Common;
 /// Represents the current tip of the Cardano blockchain as reported by a node, containing a point and block number.
 /// </summary>
 /// <param name="Slot">The point (slot and block hash) at the tip of the chain.</param>
-/// <param name="BlockNumber">The block number at the tip of the chain, or null if at origin.</param>
+/// <param name="BlockNumber">The block number at the tip of the chain. A chain-sync tip always carries it, 0 at
+/// origin; it is null on the ledger-tip query result, which reports no block number.</param>
 [CborSerializable]
 [CborList]
 public partial record Tip(
