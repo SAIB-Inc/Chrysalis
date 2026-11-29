@@ -42,12 +42,15 @@ public class DirectSendCancellationTests
         Assert.Equal(1, bearer.Output.Flushes);
     }
 
-    [Fact]
-    public async Task CancellationAfterPermitBeforeWriteCannotLeakThroughAnotherChannelsFlush()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(ProtocolConstants.SendSegmentPayloadLength + 1)]
+    public async Task CancellationAfterPermitBeforeWriteCannotLeakThroughAnotherChannelsFlush(int plainBytes)
     {
         using CancellationTokenSource victimCancellation = new();
         using CancelOnReadMemory payload = new(VictimPayload);
-        ReadOnlySequence<byte> chunk = new(payload.Memory);
+        // Behind 12,289 plain bytes, the payload's memory is first read in the second segment's copy.
+        ReadOnlySequence<byte> chunk = plainBytes == 0 ? new(payload.Memory) : TwoSegments.Of(new byte[plainBytes], payload.Memory);
         await RunRaceAsync(chunk, victimCancellation, () => payload.Arm(victimCancellation.Cancel), false);
     }
 
@@ -153,13 +156,13 @@ public class DirectSendCancellationTests
             Assert.True(!rejected || !frames.Any(frame => frame.Protocol == ProtocolType.BlockFetch),
                 $"A canceled send leaked to bearer: unflushed={unflushed}, exception={error?.GetType().Name}");
             Assert.Equal(0, unflushed);
-            Assert.Equal(new byte[65_533], Assert.Single(frames, frame => frame.Protocol == ProtocolType.NodeChainSync).Payload);
+            Assert.Equal(new byte[65_533], Joined(frames, ProtocolType.NodeChainSync));
             Assert.Equal(KeepAlivePayload, Assert.Single(frames, frame => frame.Protocol == ProtocolType.KeepAlive).Payload);
             if (!rejected)
             {
-                Assert.Equal(payload.ToArray(), Assert.Single(frames, frame => frame.Protocol == ProtocolType.BlockFetch).Payload);
+                Assert.Equal(payload.ToArray(), Joined(frames, ProtocolType.BlockFetch));
             }
-            Assert.Equal(rejected ? 2 : 3, frames.Count);
+            Assert.Equal(N15SegmentTests.SegmentLengths(65_533).Length + (rejected ? 0 : N15SegmentTests.SegmentLengths((int)payload.Length).Length) + 1, frames.Count);
         }
         finally
         {
@@ -201,6 +204,9 @@ public class DirectSendCancellationTests
     private static AgentChannel ChannelFor(ProtocolType protocol, PipeWriter writer, SemaphoreSlim gate) => new(
         protocol, writer, Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, gate);
 
+    private static byte[] Joined(List<Frame> frames, ProtocolType protocol) =>
+        [.. frames.Where(frame => frame.Protocol == protocol).SelectMany(frame => frame.Payload)];
+
     private sealed record Frame(ProtocolType Protocol, byte[] Payload);
 
     private sealed class CancelOnReadMemory(byte[] bytes) : MemoryManager<byte>
@@ -215,6 +221,15 @@ public class DirectSendCancellationTests
         public override MemoryHandle Pin(int elementIndex = 0) => throw new NotSupportedException();
         public override void Unpin() { }
         protected override void Dispose(bool disposing) { }
+    }
+
+    private sealed class TwoSegments : ReadOnlySequenceSegment<byte>
+    {
+        internal static ReadOnlySequence<byte> Of(ReadOnlyMemory<byte> first, ReadOnlyMemory<byte> second)
+        {
+            TwoSegments last = new() { Memory = second, RunningIndex = first.Length };
+            return new(new TwoSegments { Memory = first, Next = last }, 0, last, second.Length);
+        }
     }
 
     private sealed class CancelOnAdvanceWriter(PipeWriter writer, CancellationTokenSource cancellation) : PipeWriter

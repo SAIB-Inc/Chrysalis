@@ -201,7 +201,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
         {
             Assert.False(send.IsCompleted);
             continuation = ContinueAsync();
-            drain = DrainAsync(bearer.Outgoing, action == "enqueue" ? [payload.Length, 1] : [payload.Length], deadline.Token);
+            drain = DrainAsync(bearer.Outgoing, action == "enqueue" ? [.. N15SegmentTests.SegmentLengths(payload.Length), 1] : N15SegmentTests.SegmentLengths(payload.Length), deadline.Token);
             await Task.WhenAll(continuation, drain).WaitAsync(Deadline);
             if (action == "dispose")
             {
@@ -268,7 +268,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
             Assert.False(second.IsCompleted);
             Assert.False(direct.IsCompleted);
             Assert.False(batch.IsCompleted);
-            drain = DrainAsync(bearer.Outgoing, [payload.Length, payload.Length, 1, 1, 1, 1], deadline.Token);
+            drain = DrainAsync(bearer.Outgoing, [.. N15SegmentTests.SegmentLengths(payload.Length), .. N15SegmentTests.SegmentLengths(payload.Length), 1, 1, 1, 1], deadline.Token);
             await Task.WhenAll(first, second, direct, batch, drain).WaitAsync(Deadline);
         }
         finally

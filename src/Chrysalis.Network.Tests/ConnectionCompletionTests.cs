@@ -1,9 +1,8 @@
 using System.Buffers;
 using System.Reflection;
-using Chrysalis.Codec.Types;
+using System.Runtime.CompilerServices;
 using Chrysalis.Network.Cbor.BlockFetch;
 using Chrysalis.Network.Cbor.Handshake;
-using Chrysalis.Network.Core;
 using Chrysalis.Network.Multiplexer;
 using Chrysalis.Network.Tests.Receive;
 using SAIB.Cbor;
@@ -80,7 +79,6 @@ public sealed class ConnectionCompletionTests
     [InlineData("send-io")]
     [InlineData("invalid-cbor")]
     [InlineData("over-cap")]
-    [InlineData("mid-message-cancel")]
     public async Task EveryFaultRowSetsCompletionRunAsyncAndGettersToTheSameCause(string kind)
     {
         if (kind == "over-cap")
@@ -156,26 +154,11 @@ public sealed class ConnectionCompletionTests
                 Assert.Same(injected, runClosed.InnerException);
                 await AssertFaultSurvivesDisposeAsync(sendPlexer, sendChannel, runClosed, injected);
             }
-            else if (kind == "invalid-cbor")
+            else
             {
                 await N5Wire.ReplyAsync(sendBearer, ProtocolType.BlockFetch, [0xff]);
                 ConnectionClosedException runClosed = await Assert.ThrowsAsync<ConnectionClosedException>(() => sendRun.WaitAsync(N5Wire.Deadline, CancellationToken.None));
                 CborException cause = Assert.IsType<CborException>(runClosed.InnerException);
-                await AssertFaultSurvivesDisposeAsync(sendPlexer, sendChannel, runClosed, cause);
-            }
-            else
-            {
-                using CancellationTokenSource cancel = new();
-                BlockBody largeMessage = new(4, new CborEncodedValue(new byte[ProtocolConstants.MaxSegmentPayloadLength + 16]));
-                sendBearer.Output.Flush = () =>
-                {
-                    cancel.Cancel();
-                    return default;
-                };
-                OperationCanceledException sendCanceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => buffer.SendFullMessageAsync<BlockFetchMessage>(largeMessage, cancel.Token));
-                ConnectionClosedException runClosed = await Assert.ThrowsAsync<ConnectionClosedException>(() => sendRun.WaitAsync(N5Wire.Deadline, CancellationToken.None));
-                IOException cause = Assert.IsType<IOException>(runClosed.InnerException);
-                Assert.Same(sendCanceled, cause.InnerException);
                 await AssertFaultSurvivesDisposeAsync(sendPlexer, sendChannel, runClosed, cause);
             }
         }
@@ -184,6 +167,48 @@ public sealed class ConnectionCompletionTests
             sendPlexer.Dispose();
             _ = await Record.ExceptionAsync(() => sendRun.WaitAsync(N5Wire.Deadline, CancellationToken.None));
         }
+    }
+
+    [Theory]
+    [InlineData("node")]
+    [InlineData("peer")]
+    public async Task PlainDisposeAfterAPeerCloseLeavesNoUnobservedReadLoopFault(string kind)
+    {
+        Exception? readLoopFault = null;
+        List<Exception> unobserved = [];
+        void OnUnobserved(object? sender, UnobservedTaskExceptionEventArgs args)
+        {
+            lock (unobserved) { unobserved.AddRange(args.Exception.InnerExceptions.Where(inner => ReferenceEquals(inner, Volatile.Read(ref readLoopFault)))); }
+        }
+        TaskScheduler.UnobservedTaskException += OnUnobserved;
+        try
+        {
+            await PeerCloseThenPlainDisposeAsync(kind, fault => Volatile.Write(ref readLoopFault, fault));
+            for (int round = 0; round < 5; round++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+            Assert.NotNull(readLoopFault);
+            lock (unobserved) { Assert.Empty(unobserved); }
+        }
+        finally { TaskScheduler.UnobservedTaskException -= OnUnobserved; }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task PeerCloseThenPlainDisposeAsync(string kind, Action<Exception> seen)
+    {
+        using SendBearer bearer = new();
+        ManualClock clock = new();
+        IDisposable client = kind == "node"
+            ? await N5ReplyLimitTests.StartedNodeAsync(bearer, clock, CancellationToken.None)
+            : await N5LifecycleTests.StartedPeerAsync(bearer, clock, CancellationToken.None);
+        Task run = (Task)(kind == "node" ? NodePlexerTaskField : PeerPlexerTaskField).GetValue(client)!;
+        await bearer.Input.CompleteAsync();
+        Assert.True(SpinWait.SpinUntil(() => run.IsCompleted, N5Wire.Deadline));
+        Task completion = kind == "node" ? ((NodeClient)client).Completion : ((PeerClient)client).Completion;
+        seen(completion.Exception!.InnerException!);
+        client.Dispose();
     }
 
     [Theory]

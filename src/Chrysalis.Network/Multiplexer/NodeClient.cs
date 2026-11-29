@@ -179,7 +179,7 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
             throw new InvalidOperationException("The client has already started its handshake.");
         }
         NetworkMagic = offer.Value.First().Value.NetworkMagic;
-        _plexerTask = _plexer.RunAsync(CancellationToken.None);
+        _plexerTask = _plexer.StartReading();
         try
         {
             using ReplyLimit.Wait wait = Replies.Start(ProtocolType.Handshake, ReplyLimit.Handshake);

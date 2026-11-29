@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Network.Cbor.BlockFetch;
 using Chrysalis.Network.Cbor.ChainSync;
@@ -94,28 +95,26 @@ public sealed class N5DefectTests
     }
 
     [Fact]
-    public async Task ASendCancelledAfterItsFirstSegmentEndsTheConnection()
+    public async Task ASendCancelledDuringItsFlushStillSendsTheWholeMessage()
     {
-        const int frame = ProtocolConstants.SegmentHeaderSize + ProtocolConstants.MaxSegmentPayloadLength;
-        using SendBearer bearer = new(new SendWriter(2 * frame));
+        using SendBearer bearer = new(new SendWriter(2 * (ProtocolConstants.SegmentHeaderSize + ProtocolConstants.MaxSegmentPayloadLength)));
         using Plexer plexer = new(bearer);
         AgentChannel channel = plexer.SubscribeClient(ProtocolType.BlockFetch);
         ChannelBuffer buffer = new(channel);
         TaskCompletionSource<FlushResult> stalled = DirectSendShutdownTests.ParkFlush(bearer.Output);
-        // Two segments, as ChannelBufferCancellationTests.cs:36.
+        // Six segments at the node's segment size, committed together before the one flush.
         BlockBody message = new(4, new CborEncodedValue(new byte[ProtocolConstants.MaxSegmentPayloadLength + 1]));
+        int length = CborSerializer.Serialize(message).Length;
         using CancellationTokenSource cancel = new();
         Task send = buffer.SendFullMessageAsync(message, cancel.Token);
-        Assert.False(send.IsCompleted);                     // the first segment's flush is parked
+        Assert.False(send.IsCompleted);                     // the one flush is parked
         await cancel.CancelAsync();
         bearer.Output.AsyncFlush = null;
-        stalled.SetResult(default);                         // the first segment is on the wire
-        OperationCanceledException cancelled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => send);
-        Assert.Equal(frame, bearer.Output.Bytes.Length);    // no second segment
-        ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(
-            () => channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(new byte[1]), CancellationToken.None));
-        IOException cause = Assert.IsType<IOException>(closed.InnerException);
-        Assert.Same(cancelled, cause.InnerException);
+        stalled.SetResult(default);
+        await send;
+        Assert.Equal(length + (N15SegmentTests.SegmentLengths(length).Length * ProtocolConstants.SegmentHeaderSize), bearer.Output.Bytes.Length);
+        Assert.Equal(1, bearer.Output.Flushes);
+        await channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(new byte[1]), CancellationToken.None);
     }
 
     [Fact]

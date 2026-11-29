@@ -107,6 +107,21 @@ public sealed class NodeIntegrationTests
         await node.ChainSync.DoneAsync(deadline.Token);
     }
 
+    /// <summary>Sends a find-intersect longer than one 12,288-byte segment; the node answers it with the CLI's point.</summary>
+    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output])]
+    [Trait("Category", "Integration")]
+    public async Task MultiSegmentFindIntersectionMatchesCliPoint()
+    {
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(30));
+        using NodeClient node = await NodeConnections.OpenAsync(deadline.Token);
+        JsonElement tip = await OracleCli.QueryJsonAsync("n2c-split-intersect-tip", deadline.Token, "tip");
+        List<Point> points = [.. Enumerable.Range(1, 400).Select(slot => Point.Specific((ulong)slot, new byte[32])), ProtocolOracles.Point(tip)];
+        Assert.True(CborSerializer.Serialize(ChainSyncMessages.FindIntersect(new Points(points))).Length > ProtocolConstants.SendSegmentPayloadLength);
+        MessageIntersectFound found = Assert.IsType<MessageIntersectFound>(await node.ChainSync.FindIntersectionAsync(points, deadline.Token));
+        ProtocolOracles.AssertPoint(tip, found.Point);
+        await node.ChainSync.DoneAsync(deadline.Token);
+    }
+
     /// <summary>Checks the complete tip helper against a stable CLI snapshot.</summary>
     [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output])]
     [Trait("Category", "Integration")]
