@@ -23,7 +23,6 @@ public sealed partial class CborSerializerCodeGen
         public const string CborSizeFullName = "Chrysalis.Codec.Serialization.Attributes.CborSizeAttribute";
         public const string CborIndefiniteFullName = "Chrysalis.Codec.Serialization.Attributes.CborIndefiniteAttribute";
         public const string CborDefiniteFullName = "Chrysalis.Codec.Serialization.Attributes.CborDefiniteAttribute";
-        public const string UnionAttributeFullName = "System.Runtime.CompilerServices.UnionAttribute";
         public const string ICborTypeFullName = "Chrysalis.Codec.Serialization.ICborType";
         public const string CborLedgerText = "Chrysalis.Codec.Serialization.Attributes.CborLedgerTextAttribute";
         public const string CborUnionHint = "CborUnionHint";
@@ -48,9 +47,9 @@ public sealed partial class CborSerializerCodeGen
             {
                 keyword = "readonly record struct";
             }
-            else if (tds.IsKind(SyntaxKind.StructDeclaration) && typeSymbol is { IsReadOnly: true } && hasSemanticUnion)
+            else if (tds is UnionDeclarationSyntax && hasSemanticUnion)
             {
-                keyword = "readonly struct";
+                keyword = "readonly union";
             }
 
             string? @namespace = baseNamespace.Length == 0 ? null : baseNamespace;

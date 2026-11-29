@@ -27,8 +27,8 @@ using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Codec.Test;
 
-[CborSerializable, CborUnion(typeof(GenericDispatchPresent<>), typeof(GenericDispatchAbsent<>)), Union]
-public readonly partial struct GenericDispatchChoice<T> : ICborType;
+[CborSerializable, CborUnion]
+public readonly partial union GenericDispatchChoice<T>(GenericDispatchPresent<T>, GenericDispatchAbsent<T>) : ICborType;
 
 [CborSerializable, CborList, CborIndex(0)]
 public readonly partial record struct GenericDispatchPresent<T> : ICborType
@@ -326,16 +326,16 @@ public sealed class TypedDispatchTests
     {
         GenericDispatchChoice<int> intUnion = GenericDispatchPresent<int>.Create(0, 77);
         GenericDispatchChoice<int> intRound = CborSerializer.Deserialize<GenericDispatchChoice<int>>(CborSerializer.Serialize(intUnion));
-        Assert.True(intRound.TryGetValue(out GenericDispatchPresent<int> presentInt) && presentInt.Value == 77);
+        Assert.True(intRound is GenericDispatchPresent<int> presentInt && presentInt.Value == 77);
 
         GenericDispatchChoice<string> strUnion = GenericDispatchAbsent<string>.Create(1);
         GenericDispatchChoice<string> strRound = CborSerializer.Deserialize<GenericDispatchChoice<string>>(CborSerializer.Serialize(strUnion));
-        Assert.True(strRound.TryGetValue(out GenericDispatchAbsent<string> absentStr) && absentStr.Tag == 1);
+        Assert.True(strRound is GenericDispatchAbsent<string> absentStr && absentStr.Tag == 1);
 
         DRep drep = Abstain.Create(2);
         GenericDispatchChoice<DRep> drepUnion = GenericDispatchPresent<DRep>.Create(0, drep);
         GenericDispatchChoice<DRep> drepRound = CborSerializer.Deserialize<GenericDispatchChoice<DRep>>(CborSerializer.Serialize(drepUnion));
-        Assert.True(drepRound.TryGetValue(out GenericDispatchPresent<DRep> presentDrep) && presentDrep.Value.Raw.Span.SequenceEqual(drep.Raw.Span));
+        Assert.True(drepRound is GenericDispatchPresent<DRep> presentDrep && presentDrep.Value.Raw.Span.SequenceEqual(drep.Raw.Span));
 
         ICborOption<IPlutusBigInt> optSome = Some<IPlutusBigInt>.Create(PlutusInt.Create(15));
         ICborOption<IPlutusBigInt> optNone = None<IPlutusBigInt>.Create();
@@ -406,8 +406,8 @@ public sealed class TypedDispatchTests
             [CborSerializable, CborList]
             public partial record ExternalWrap<T>([CborOrder(0)] T Value) : CborRecord;
 
-            [CborSerializable, CborUnion(typeof(ExternalOptSome<>), typeof(ExternalOptNone<>)), Union]
-            public readonly partial struct ExternalOpt<T> : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union ExternalOpt<T>(ExternalOptSome<T>, ExternalOptNone<T>) : ICborType;
 
             [CborSerializable, CborList, CborIndex(0)]
             public readonly partial record struct ExternalOptSome<T> : ICborType
@@ -472,9 +472,9 @@ public sealed class TypedDispatchTests
 
                     byte[] extOptBytes = CborSerializer.Serialize<ExternalOpt<int>>(ExternalOptSome<int>.Create(0, 123));
                     ExternalOpt<int> decodedOpt = CborSerializer.Deserialize<ExternalOpt<int>>(extOptBytes);
-                    if (!decodedOpt.TryGetValue(out ExternalOptSome<int> someVal) || someVal.Value != 123)
+                    if (decodedOpt is not ExternalOptSome<int> someVal || someVal.Value != 123)
                     {
-                        throw new InvalidOperationException("Generic official [Union] struct failed without CodeGen.");
+                        throw new InvalidOperationException("Generic union declaration failed without CodeGen.");
                     }
 
                     byte[] wrapBytes = CborSerializer.Serialize(new ExternalWrap<string>("cold-ok"));
@@ -648,14 +648,16 @@ public sealed class TypedDispatchTests
 
     [Fact]
     [Trait("Category", "Allocation")]
-    public void TypedDispatchAndOpenGenericPrimitiveLengthAllocateZeroBytes()
+    public void TypedDispatchAndOpenGenericPrimitiveLengthAllocateZeroBytesExceptAUnionReadsCaseBox()
     {
         LengthBox<long> box = new(42);
         long sink = 0;
         Assert.Equal(0, MeasureZero(() => _ = CborSerializer.GetEncodedLength(box), () => sink += CborSerializer.GetEncodedLength(box)));
 
+        // A union read holds its case, so it allocates exactly the case's box.
         byte[] drepWire = CborSerializer.Serialize<DRep>(Abstain.Create(2));
-        Assert.Equal(0, MeasureZero(() => _ = CborSerializer.Deserialize<DRep>(drepWire), () => sink += CborSerializer.Deserialize<DRep>(drepWire).Raw.Length));
+        object? boxed = null;
+        OfficialUnionFirstFamilyTests.AssertOneCaseBox(() => sink += CborSerializer.Deserialize<DRep>(drepWire).Raw.Length, () => boxed = Abstain.Read(drepWire));
 
         byte[] txInputWire = CborSerializer.Serialize(TransactionInput.Create(new byte[32], 1));
         Assert.Equal(0, MeasureZero(() => _ = CborSerializer.Deserialize<TransactionInput>(txInputWire), () => sink += CborSerializer.Deserialize<TransactionInput>(txInputWire).Raw.Length));
@@ -663,11 +665,12 @@ public sealed class TypedDispatchTests
         byte[] ulongWire = [0x18, 0x2A];
         Assert.Equal(0, MeasureZero(() => _ = CborSerializer.Deserialize<ulong>(ulongWire), () => sink += (long)CborSerializer.Deserialize<ulong>(ulongWire)));
 
-        byte[] relayListWire = CborSerializer.Serialize(CborList.Create<Relay>([SingleHostName.Create(1, "example.com", 3001)]));
+        SingleHostName hostCase = SingleHostName.Create(1, "example.com", 3001);
+        byte[] relayListWire = CborSerializer.Serialize(CborList.Create<Relay>([hostCase]));
         CborList<Relay> relayList = CborList<Relay>.Read(relayListWire);
-        Assert.Equal(0, MeasureZero(
+        OfficialUnionFirstFamilyTests.AssertOneCaseBox(
             () => { foreach (Relay r in relayList) { sink += r.Raw.Length; } },
-            () => { foreach (Relay r in relayList) { sink += r.Raw.Length; } }));
+            () => boxed = hostCase);
 
         CborList<int> intList = CborList<int>.Read(Convert.FromHexString("83010203"));
         Assert.Equal(0, MeasureZero(

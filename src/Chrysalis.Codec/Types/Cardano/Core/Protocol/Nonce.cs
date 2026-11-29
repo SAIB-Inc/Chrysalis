@@ -1,13 +1,11 @@
-using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 
 namespace Chrysalis.Codec.Types.Cardano.Core.Protocol;
 
 [CborSerializable]
-[CborUnion(typeof(NonceWithHash), typeof(NonceWithoutHash))]
-[Union]
-public readonly partial struct Nonce : ICborType;
+[CborUnion]
+public readonly partial union Nonce(NonceWithHash, NonceWithoutHash) : ICborType;
 
 [CborSerializable]
 [CborList]

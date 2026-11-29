@@ -7,12 +7,13 @@ using Chrysalis.Codec.Types;
 namespace Chrysalis.Benchmarks;
 
 // Reflection/expression compilation happens in untimed setup. Measured property calls are
-// typed, including nullable values and concrete structs; only legacy interface unions dispatch
-// through an object. No PropertyInfo.GetValue, MethodInfo.Invoke or DynamicInvoke is timed.
+// typed, including nullable values and concrete structs; only unions dispatch (a legacy interface value, or
+// the case a union holds) through an object. No PropertyInfo.GetValue, MethodInfo.Invoke or DynamicInvoke is timed.
 internal static class ModelGraph
 {
     private static readonly ConcurrentDictionary<Type, Func<object, long>> UnionReaders = new();
     private static readonly ConcurrentDictionary<Type, Func<object, object>> UnionRebuilders = new();
+    private static readonly ConcurrentDictionary<(Type Union, Type? Case), Func<object?, object>> UnionConstructors = new();
     private static readonly ConcurrentDictionary<string, byte> Coverage = new(StringComparer.Ordinal);
 
     internal static long Read<T>(T value) => Reader<T>.Read(value);
@@ -23,12 +24,6 @@ internal static class ModelGraph
         type.IsValueType
         && type.GetCustomAttributesData().Any(static attr =>
             attr.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute");
-
-    internal static MethodInfo[] OfficialUnionTryGetters(Type unionType) =>
-        [.. unionType.GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .Where(static m => m.Name == "TryGetValue" && m.ReturnType == typeof(bool)
-                && m.GetParameters() is [ParameterInfo p] && p.IsOut)
-            .OrderBy(static m => m.GetParameters()[0].ParameterType.GetElementType()!.FullName, StringComparer.Ordinal)];
 
     private static PropertyInfo[] Properties(Type type) => [.. type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
         .Where(property => property.GetIndexParameters().Length == 0 && property.GetMethod is not null
@@ -58,6 +53,17 @@ internal static class ModelGraph
                 [type], Expression.Convert(item, type)), typeof(object)), item).Compile();
         })(value);
     }
+
+    private static object FreshOfficial(Type union, object? value) =>
+        UnionConstructors.GetOrAdd((union, value?.GetType()), static key =>
+        {
+            ParameterExpression freshCase = Expression.Parameter(typeof(object));
+            Expression built = key.Case is null ? Expression.Default(key.Union)
+                : Expression.New(key.Union.GetConstructor([key.Case])
+                    ?? throw new NotSupportedException("Missing union constructor: " + key.Union.FullName + "(" + key.Case.FullName + ")"),
+                    Expression.Convert(freshCase, key.Case));
+            return Expression.Lambda<Func<object?, object>>(Expression.Convert(built, typeof(object)), freshCase).Compile();
+        })(FreshUnion(value));
 
     private static long ReadNullable<T>(T? value) where T : struct => value.HasValue ? Read(value.Value) : 0;
     private static T? FreshNullable<T>(T? value) where T : struct => value.HasValue ? Fresh(value.Value) : null;
@@ -143,23 +149,7 @@ internal static class ModelGraph
                 body = Expression.Call(Method(nameof(ReadUnion)), Expression.Convert(item, typeof(object)));
             }
             else if (nullable is not null) { body = Expression.Call(Method(nameof(ReadNullable)).MakeGenericMethod(nullable), item); }
-            else if (IsOfficialUnion(type))
-            {
-                MethodInfo[] getters = OfficialUnionTryGetters(type);
-                if (getters.Length == 0) { throw new NotSupportedException("Unwalked union: " + type.FullName); }
-                List<ParameterExpression> locals = [];
-                Expression chain = Expression.Constant(0L);
-                for (int i = getters.Length - 1; i >= 0; i--)
-                {
-                    MethodInfo getter = getters[i];
-                    Type caseType = getter.GetParameters()[0].ParameterType.GetElementType()!;
-                    ParameterExpression local = Expression.Variable(caseType, "case" + i);
-                    locals.Add(local);
-                    Expression readCase = Expression.Call(typeof(ModelGraph), nameof(Read), [caseType], local);
-                    chain = Expression.Condition(Expression.Call(item, getter, local), readCase, chain);
-                }
-                body = Expression.Block(locals, chain);
-            }
+            else if (IsOfficialUnion(type)) { body = Expression.Call(Method(nameof(ReadUnion)), Expression.Property(item, "Value")); }
             else if (type == typeof(ReadOnlyMemory<byte>)) { body = Expression.Call(Method(nameof(ReadMemory)), item); }
             else if (type == typeof(CborAny)) { body = Expression.Call(Method(nameof(ReadOpaque)), item); }
             else if (type == typeof(CborEncodedValue)) { body = Expression.Call(Method(nameof(ReadEmbedded)), item); }
@@ -221,22 +211,7 @@ internal static class ModelGraph
             else if (nullable is not null) { body = Expression.Call(Method(nameof(FreshNullable)).MakeGenericMethod(nullable), item); }
             else if (IsOfficialUnion(type))
             {
-                MethodInfo[] getters = OfficialUnionTryGetters(type);
-                if (getters.Length == 0) { throw new NotSupportedException("Unwalked union: " + type.FullName); }
-                List<ParameterExpression> locals = [];
-                Expression chain = Expression.Default(type);
-                for (int i = getters.Length - 1; i >= 0; i--)
-                {
-                    MethodInfo getter = getters[i];
-                    Type caseType = getter.GetParameters()[0].ParameterType.GetElementType()!;
-                    ConstructorInfo ctor = type.GetConstructor([caseType])
-                        ?? throw new NotSupportedException("Missing union constructor: " + type.FullName + "(" + caseType.FullName + ")");
-                    ParameterExpression local = Expression.Variable(caseType, "case" + i);
-                    locals.Add(local);
-                    Expression rebuilt = Expression.Call(typeof(ModelGraph), nameof(Fresh), [caseType], local);
-                    chain = Expression.Condition(Expression.Call(item, getter, local), Expression.New(ctor, rebuilt), chain);
-                }
-                body = Expression.Block(locals, chain);
+                body = Expression.Convert(Expression.Call(Method(nameof(FreshOfficial)), Expression.Constant(type), Expression.Property(item, "Value")), type);
             }
             else if (type == typeof(CborAny)) { body = Expression.Call(Method(nameof(FreshOpaque)), item); }
             else if (type == typeof(CborEncodedValue)) { body = Expression.Call(Method(nameof(FreshEmbedded)), item); }

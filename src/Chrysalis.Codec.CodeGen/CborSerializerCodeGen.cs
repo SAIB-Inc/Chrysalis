@@ -104,19 +104,19 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
 
         if (symbol.TypeKind == TypeKind.Struct && cborUnionAttr is not null)
         {
-            bool hasUnionAttr = symbolAttrs.Any(a => a.AttributeClass?.ToDisplayString() == Parser.UnionAttributeFullName);
+            bool isUnionDeclaration = parts.All(static part => part is UnionDeclarationSyntax);
             bool implementsICborType = symbol.AllInterfaces.Any(i => i.ToDisplayString() == Parser.ICborTypeFullName);
             bool hasConflict = symbolAttrs.Any(a => a.AttributeClass?.ToDisplayString() is
                 Parser.CborMapFullName or Parser.CborListFullName or Parser.CborConstrFullName or Parser.PlutusData);
             bool allPartial = parts.All(p => p.Modifiers.Any(SyntaxKind.PartialKeyword));
             bool validDecl = symbol.IsReadOnly && !symbol.IsRecord && !symbol.IsRefLikeType
                 && symbol.ContainingType is null && symbol.DeclaredAccessibility == Accessibility.Public
-                && allPartial && hasUnionAttr && implementsICborType && !hasConflict;
+                && allPartial && isUnionDeclaration && implementsICborType && !hasConflict;
             if (!validDecl)
             {
                 metadata = metadata with { UnionError = InvalidOfficialUnionDeclaration };
             }
-            else if (!TryParseStructUnionCases(symbol, cborUnionAttr, compilation,
+            else if (!TryParseStructUnionCases(symbol, compilation,
                 out DiagnosticDescriptor? caseError, out string? caseErrorDetail, out EquatableArray<StructUnionCaseRef> caseRefs))
             {
                 metadata = metadata with { UnionError = caseError, UnionErrorDetail = caseErrorDetail };
@@ -129,14 +129,6 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                     UnionReader = GetUnionReaderKind(symbol, compilation)
                 };
             }
-        }
-        else if (cborUnionAttr is not null)
-        {
-            bool hasExplicitArgs = cborUnionAttr.ConstructorArguments.Any(arg =>
-                arg.Kind == TypedConstantKind.Array && !arg.Values.IsDefaultOrEmpty);
-            metadata = hasExplicitArgs
-                ? metadata with { UnionError = InvalidOfficialUnionDeclaration }
-                : metadata with { UnionReader = GetUnionReaderKind(symbol, compilation) };
         }
         else if (isUnion)
         {
@@ -234,7 +226,6 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
 
     private static bool TryParseStructUnionCases(
         INamedTypeSymbol unionSymbol,
-        AttributeData cborUnionAttr,
         Compilation compilation,
         out DiagnosticDescriptor? error,
         out string? errorDetail,
@@ -244,41 +235,23 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         errorDetail = null;
         caseRefs = default;
 
-        ImmutableArray<TypedConstant> cases = cborUnionAttr.ConstructorArguments.Length > 0
-            && cborUnionAttr.ConstructorArguments[0].Kind == TypedConstantKind.Array
-            ? cborUnionAttr.ConstructorArguments[0].Values
-            : [];
+        ImmutableArray<ITypeSymbol> cases = unionSymbol.UnionCaseTypes;
 
         if (cases.IsDefaultOrEmpty) { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseList, "at least one case type is required"); }
         if (cases.Length > 255) { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseList, "at most 255 case types are supported"); }
 
-        HashSet<INamedTypeSymbol> seen = [with(SymbolEqualityComparer.Default)];
         List<StructUnionCaseRef> collected = [with(cases.Length)];
 
-        foreach (TypedConstant item in cases)
+        foreach (ITypeSymbol item in cases)
         {
-            if (item.Value is not INamedTypeSymbol caseSymbol || HasErrorType(caseSymbol)) { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseList, "case type could not be resolved"); }
-
-            INamedTypeSymbol boundSymbol;
-            if (caseSymbol.IsUnboundGenericType)
-            {
-                if (!unionSymbol.IsGenericType || caseSymbol.Arity != unionSymbol.Arity)
-                { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseList, $"open generic case '{caseSymbol.ToDisplayString()}' does not match union arity"); }
-                boundSymbol = caseSymbol.OriginalDefinition.Construct([.. unionSymbol.TypeParameters]);
-            }
-            else
-            {
-                boundSymbol = caseSymbol;
-            }
+            if (item is not INamedTypeSymbol boundSymbol || HasErrorType(boundSymbol)) { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseList, "case type could not be resolved"); }
 
             if (SymbolEqualityComparer.Default.Equals(boundSymbol, unionSymbol)) { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseList, "union cannot include itself as a case"); }
-            if (!seen.Add(boundSymbol))
-            { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseList, $"duplicate case type '{boundSymbol.ToDisplayString()}'"); }
 
             string displayName = boundSymbol.ToDisplayString();
             if (boundSymbol.TypeKind is not (TypeKind.Class or TypeKind.Struct) || boundSymbol.IsAbstract || boundSymbol.IsStatic || boundSymbol.IsRefLikeType
                 || Parser.HasCborUnionAttribute(boundSymbol)
-                || boundSymbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == Parser.UnionAttributeFullName)
+                || boundSymbol.IsUnion
                 || !boundSymbol.AllInterfaces.Any(i => i.ToDisplayString() == Parser.ICborTypeFullName)) { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseType, displayName); }
 
             bool hasCodegenAttr = boundSymbol.GetAttributes().Any(a =>

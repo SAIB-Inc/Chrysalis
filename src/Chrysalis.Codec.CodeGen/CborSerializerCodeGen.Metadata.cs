@@ -48,7 +48,7 @@ public sealed partial class CborSerializerCodeGen
     )
     {
         public bool IsRecordStruct => Keyword.Contains("record struct");
-        public bool IsStructUnion => SerializationType == SerializationType.Union && Keyword == "readonly struct";
+        public bool IsStructUnion => SerializationType == SerializationType.Union && Keyword == "readonly union";
         public bool IsTypeNullable => Indentifier.Contains("?");
 
         public UnionReaderKind UnionReader { get; init; }

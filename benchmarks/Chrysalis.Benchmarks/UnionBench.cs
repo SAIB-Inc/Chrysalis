@@ -151,42 +151,25 @@ public class UnionBench
         type.GetMethod("Read", BindingFlags.Public | BindingFlags.Static, [typeof(ReadOnlyMemory<byte>), typeof(int).MakeByRefType()])!;
 
     private static Type[] DiscoverCaseTypes(Type unionType) =>
-        ModelGraph.IsOfficialUnion(unionType)
-            ? [.. ModelGraph.OfficialUnionTryGetters(unionType).Select(static m => m.GetParameters()[0].ParameterType.GetElementType()!)]
-            : [.. unionType.Assembly.GetTypes()
-                .Where(t => !t.IsInterface && !t.IsAbstract && !t.IsGenericTypeDefinition && unionType.IsAssignableFrom(t))
-                .OrderBy(static t => t.FullName, StringComparer.Ordinal)];
+        [.. (ModelGraph.IsOfficialUnion(unionType)
+                ? unionType.GetConstructors().Where(static c => c.GetParameters().Length == 1).Select(static c => c.GetParameters()[0].ParameterType)
+                : unionType.Assembly.GetTypes().Where(t => !t.IsInterface && !t.IsAbstract && !t.IsGenericTypeDefinition && unionType.IsAssignableFrom(t)))
+            .OrderBy(static t => t.FullName, StringComparer.Ordinal)];
 
     private static BlockExpression BuildSwitchExpr(Type unionType, Expression unionExpr)
     {
-        ParameterExpression unionLocal = Expression.Variable(unionType, "u");
-        if (ModelGraph.IsOfficialUnion(unionType))
-        {
-            MethodInfo[] getters = ModelGraph.OfficialUnionTryGetters(unionType);
-            List<ParameterExpression> locals = [unionLocal];
-            Expression chain = Expression.Constant(0);
-            for (int i = getters.Length - 1; i >= 0; i--)
-            {
-                MethodInfo getter = getters[i];
-                Type caseType = getter.GetParameters()[0].ParameterType.GetElementType()!;
-                ParameterExpression caseLocal = Expression.Variable(caseType, "c" + i);
-                locals.Add(caseLocal);
-                Expression len = Expression.Property(Expression.Property(caseLocal, ResolveRawProp(caseType)), nameof(ReadOnlyMemory<>.Length));
-                chain = Expression.Condition(Expression.Call(unionLocal, getter, caseLocal), len, chain);
-            }
-            return Expression.Block(locals, Expression.Assign(unionLocal, unionExpr),
-                Expression.Condition(Expression.Property(unionLocal, unionType.GetProperty("HasValue")!), chain, Expression.Constant(0)));
-        }
-
+        // A keyword union is switched on its Value, as the compiler lowers a switch; a legacy union is its own value.
+        bool official = ModelGraph.IsOfficialUnion(unionType);
+        ParameterExpression unionLocal = Expression.Variable(official ? typeof(object) : unionType, "u");
         Type[] cases = DiscoverCaseTypes(unionType);
-        Expression legacyChain = Expression.Constant(0);
+        Expression chain = Expression.Constant(0);
         for (int i = cases.Length - 1; i >= 0; i--)
         {
             Type caseType = cases[i];
             Expression len = Expression.Property(Expression.Property(Expression.Convert(unionLocal, caseType), ResolveRawProp(caseType)), nameof(ReadOnlyMemory<>.Length));
-            legacyChain = Expression.Condition(Expression.TypeIs(unionLocal, caseType), len, legacyChain);
+            chain = Expression.Condition(Expression.TypeIs(unionLocal, caseType), len, chain);
         }
-        return Expression.Block([unionLocal], Expression.Assign(unionLocal, unionExpr), legacyChain);
+        return Expression.Block([unionLocal], Expression.Assign(unionLocal, official ? Expression.Property(unionExpr, "Value") : unionExpr), chain);
     }
 
     private static int SwitchRawList<TUnion>(ReadOnlyMemory<byte> raw, Func<TUnion, int> switchOne)

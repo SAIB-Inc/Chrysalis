@@ -24,7 +24,7 @@ public sealed partial class CborSerializerCodeGen
 
     private static readonly DiagnosticDescriptor InvalidOfficialUnionDeclaration = new(
         "CHCB005", "Invalid official union declaration",
-        "Official union '{0}' must be a public top-level non-ref readonly partial struct annotated with [Union] and implementing ICborType, without [CborMap], [CborList], [CborConstr], or [PlutusData]; legacy [CborUnion] interfaces and classes cannot specify case types",
+        "Official union '{0}' must be a public top-level readonly partial union declaration implementing ICborType, without [CborMap], [CborList], [CborConstr], or [PlutusData]",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     private static readonly DiagnosticDescriptor InvalidOfficialUnionCaseList = new(

@@ -504,7 +504,7 @@ public partial class GeneratorIsolationTests
             using Chrysalis.Codec.Types;
             namespace Snapshot;
             [CborSerializable] public readonly partial record struct BadContainer : ICborType;
-            [CborSerializable, CborUnion(typeof(BadContainer)), Union] public readonly partial struct BadUnion : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union BadUnion(BadContainer) : ICborType;
             [CborSerializable, CborList] public partial record GoodModel([CborOrder(0)] int Item) : CborRecord;
             """;
         GeneratorDriver badOfficialDriver = CreateDriver().RunGeneratorsAndUpdateCompilation(

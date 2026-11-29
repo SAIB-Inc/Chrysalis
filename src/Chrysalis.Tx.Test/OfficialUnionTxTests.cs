@@ -91,13 +91,18 @@ public sealed class OfficialUnionTxTests
             .AddVoteDelegation(delegator, Abstain.Create(2));
         Assert.NotNull(direct);
 
+        // A wrongly built case keeps its stored bytes through CborSerializer.Serialize and is refused where its parent writes it.
+        DRep wrong = new(Abstain.Create(3));
+        Assert.Equal(Abstain.Create(3).Raw.ToArray(), CborSerializer.Serialize(wrong));
+        _ = Assert.Throws<CborValidationException>(() => new TxBuilder(new CliSnapshotProvider(pp, [Funds])).AddVoteDelegation(delegator, wrong));
+
         MethodInfo drepToPlutus = typeof(ScriptContextBuilder).GetMethod("DRepToPlutusData", BindingFlags.Static | BindingFlags.NonPublic)!;
         TargetInvocationException tie = Assert.Throws<TargetInvocationException>(() => drepToPlutus.Invoke(null, [default(DRep)]));
         _ = Assert.IsType<InvalidOperationException>(tie.InnerException);
     }
 
     [Fact]
-    public void SolutionHasZeroUnionBoxingAndZeroValueAccessAcrossAll14Assemblies()
+    public void SolutionHasZeroUnionBoxingAndOneCaseReadAcrossAll14Assemblies()
     {
         string repoRoot = FindRepoRoot();
         string config = ResolveBuildConfiguration();
@@ -125,39 +130,17 @@ public sealed class OfficialUnionTxTests
         }
 
         Assert.True(violations.Count == 0,
-            "Found forbidden [Union].Value or union boxing in shipped IL:" + Environment.NewLine + string.Join(Environment.NewLine, violations));
+            "Found forbidden union boxing or a second case read in shipped IL:" + Environment.NewLine + string.Join(Environment.NewLine, violations));
     }
 
     [Fact]
-    public void UnionIlGuardDetectsAllFiveViolationShapes()
+    public void UnionIlGuardDetectsTheBoxingViolationShapes()
     {
         string codecDll = typeof(DRep).Assembly.Location;
         HashSet<(string AssemblyName, string FullName)> unionTypes = CollectUnionTypes([codecDll]);
-        MethodInfo unionGetValue = typeof(DRep).GetProperty(nameof(DRep.Value))!.GetGetMethod()!;
-        MethodInfo iUnionGetValue = typeof(IUnion).GetProperty(nameof(IUnion.Value))!.GetGetMethod()!;
 
-        // 1. Direct DRep.get_Value call + ldftn.
-        byte[] pe1 = EmitTestAssembly("ProbeDirectValue", il =>
-        {
-            il.DeclareLocal(typeof(DRep));
-            il.Emit(OpCodes.Ldloca_S, (byte)0);
-            il.Emit(OpCodes.Call, unionGetValue);
-            il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldftn, unionGetValue);
-            il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ret);
-        });
-        List<string> hits1 = ScanPeBytes(pe1, unionTypes, "ProbeDirectValue.dll");
-        Assert.Equal(2, hits1.Count);
-
-        // 2. constrained. DRep / generic constrained. + callvirt IUnion::get_Value + ldvirtftn.
-        byte[] pe2 = EmitGenericIUnionAssembly("ProbeConstrainedIUnion", iUnionGetValue);
-        List<string> hits2 = ScanPeBytes(pe2, unionTypes, "ProbeConstrainedIUnion.dll");
-        Assert.Equal(3, hits2.Count);
-        Assert.Contains(hits2, static h => h.Contains("ldvirtftn", StringComparison.Ordinal));
-
-        // 3. box DRep alone.
-        byte[] pe3 = EmitTestAssembly("ProbeBoxUnion", il =>
+        // 1. box DRep alone.
+        byte[] pe1 = EmitTestAssembly("ProbeBoxUnion", il =>
         {
             il.DeclareLocal(typeof(DRep));
             il.Emit(OpCodes.Ldloc_0);
@@ -165,13 +148,13 @@ public sealed class OfficialUnionTxTests
             il.Emit(OpCodes.Pop);
             il.Emit(OpCodes.Ret);
         });
-        List<string> hits3 = ScanPeBytes(pe3, unionTypes, "ProbeBoxUnion.dll");
-        _ = Assert.Single(hits3);
-        Assert.Contains("box", hits3[0], StringComparison.Ordinal);
+        List<string> hits1 = ScanPeBytes(pe1, unionTypes, "ProbeBoxUnion.dll");
+        _ = Assert.Single(hits1);
+        Assert.Contains("box", hits1[0], StringComparison.Ordinal);
 
-        // 4. box Nullable<DRep> alone and even directly before newobj SwitchExpressionException + throw.
+        // 2. box Nullable<DRep> alone and even directly before newobj SwitchExpressionException + throw.
         ConstructorInfo switchExCtor = typeof(SwitchExpressionException).GetConstructor([typeof(object)])!;
-        byte[] pe4 = EmitTestAssembly("ProbeBoxNullableUnion", il =>
+        byte[] pe2 = EmitTestAssembly("ProbeBoxNullableUnion", il =>
         {
             il.DeclareLocal(typeof(DRep?));
             il.Emit(OpCodes.Ldloc_0);
@@ -182,19 +165,16 @@ public sealed class OfficialUnionTxTests
             il.Emit(OpCodes.Newobj, switchExCtor);
             il.Emit(OpCodes.Throw);
         });
-        List<string> hits4 = ScanPeBytes(pe4, unionTypes, "ProbeBoxNullableUnion.dll");
-        Assert.Equal(2, hits4.Count);
-        Assert.All(hits4, static h => Assert.Contains("box", h, StringComparison.Ordinal));
+        List<string> hits2 = ScanPeBytes(pe2, unionTypes, "ProbeBoxNullableUnion.dll");
+        Assert.Equal(2, hits2.Count);
+        Assert.All(hits2, static h => Assert.Contains("box", h, StringComparison.Ordinal));
 
-        // 5. External provider-style compiled assembly violating both .Value and box Nullable<DRep>,
+        // 3. External provider-style compiled assembly violating box Nullable<DRep>,
         // plus box DRep followed by newobj SwitchExpressionException without immediate throw.
-        byte[] pe5 = EmitTestAssembly("Chrysalis.Tx.Providers.Synthetic", il =>
+        byte[] pe3 = EmitTestAssembly("Chrysalis.Tx.Providers.Synthetic", il =>
         {
             il.DeclareLocal(typeof(DRep));
             il.DeclareLocal(typeof(DRep?));
-            il.Emit(OpCodes.Ldloca_S, (byte)0);
-            il.Emit(OpCodes.Call, unionGetValue);
-            il.Emit(OpCodes.Pop);
             il.Emit(OpCodes.Ldloc_1);
             il.Emit(OpCodes.Box, typeof(DRep?));
             il.Emit(OpCodes.Pop);
@@ -204,15 +184,14 @@ public sealed class OfficialUnionTxTests
             il.Emit(OpCodes.Nop);
             il.Emit(OpCodes.Throw);
         });
-        List<string> hits5 = ScanPeBytes(pe5, unionTypes, "Chrysalis.Tx.Providers.Synthetic.dll");
-        Assert.Equal(3, hits5.Count);
+        List<string> hits3 = ScanPeBytes(pe3, unionTypes, "Chrysalis.Tx.Providers.Synthetic.dll");
+        Assert.Equal(2, hits3.Count);
 
-        // 6. Positive and negative self-tests on real Roslyn-compiled methods in this test assembly.
+        // 4. Positive and negative self-tests on real Roslyn-compiled methods in this test assembly.
         Assert.Equal(-1, PositiveSwitchProbe.TagSwitch(default));
         Assert.Null(PositiveSwitchProbe.HashSwitch(default));
         Assert.Equal(typeof(DRep), NegativeViolationProbe.BoxViaGetType(Abstain.Create(2)));
-        Assert.Equal(-1, NegativeViolationProbe.BoxViaInterface(true, Abstain.Create(2), Abstain.Create(2)));
-        Assert.IsType<Abstain>(NegativeViolationProbe.DirectValue(Abstain.Create(2)));
+        Assert.Equal(Abstain.Create(2).ConstrIndex, NegativeViolationProbe.BoxViaInterface(true, Abstain.Create(2), Abstain.Create(2)));
 
         string selfDll = typeof(OfficialUnionTxTests).Assembly.Location;
         using FileStream selfFs = File.OpenRead(selfDll);
@@ -223,10 +202,9 @@ public sealed class OfficialUnionTxTests
 
         List<string> negativeHits = ScanAssembly(selfPe, unionTypes, "SelfNegative.dll",
             static typeName => typeName.EndsWith("+NegativeViolationProbe", StringComparison.Ordinal));
-        Assert.Equal(3, negativeHits.Count);
+        Assert.Equal(2, negativeHits.Count);
         Assert.Contains(negativeHits, static h => h.Contains("BoxViaGetType", StringComparison.Ordinal) && h.Contains("box", StringComparison.Ordinal));
         Assert.Contains(negativeHits, static h => h.Contains("BoxViaInterface", StringComparison.Ordinal) && h.Contains("box", StringComparison.Ordinal));
-        Assert.Contains(negativeHits, static h => h.Contains("DirectValue", StringComparison.Ordinal) && h.Contains("get_Value", StringComparison.Ordinal));
     }
 
     private static class PositiveSwitchProbe
@@ -253,7 +231,6 @@ public sealed class OfficialUnionTxTests
         internal static Type BoxViaGetType(DRep drep) => drep.GetType();
         internal static int BoxViaInterface(bool pickUnion, DRep drep, Abstain fallback) =>
             (pickUnion ? (ICborType)drep : fallback).ConstrIndex;
-        internal static object? DirectValue(DRep drep) => drep.Value;
     }
 
     private static byte[] EmitTestAssembly(string assemblyName, Action<ILGenerator> emitBody)
@@ -263,42 +240,6 @@ public sealed class OfficialUnionTxTests
         TypeBuilder tb = mb.DefineType("Probe.Synthetic", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Abstract);
         MethodBuilder method = tb.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(void), Type.EmptyTypes);
         emitBody(method.GetILGenerator());
-        _ = tb.CreateType();
-        using MemoryStream ms = new();
-        ab.Save(ms);
-        return ms.ToArray();
-    }
-
-    private static byte[] EmitGenericIUnionAssembly(string assemblyName, MethodInfo iUnionGetValue)
-    {
-        PersistedAssemblyBuilder ab = new(new AssemblyName(assemblyName), typeof(object).Assembly);
-        ModuleBuilder mb = ab.DefineDynamicModule("MainModule");
-        TypeBuilder tb = mb.DefineType("Probe.GenericIUnion", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Abstract);
-
-        MethodBuilder m1 = tb.DefineMethod("ConstrainedConcrete", MethodAttributes.Public | MethodAttributes.Static, typeof(object), Type.EmptyTypes);
-        ILGenerator il1 = m1.GetILGenerator();
-        il1.DeclareLocal(typeof(DRep));
-        il1.Emit(OpCodes.Ldloca_S, (byte)0);
-        il1.Emit(OpCodes.Constrained, typeof(DRep));
-        il1.Emit(OpCodes.Callvirt, iUnionGetValue);
-        il1.Emit(OpCodes.Ret);
-
-        MethodBuilder m2 = tb.DefineMethod("ConstrainedGeneric", MethodAttributes.Public | MethodAttributes.Static, typeof(object), null);
-        GenericTypeParameterBuilder tParam = m2.DefineGenericParameters("T")[0];
-        tParam.SetInterfaceConstraints(typeof(IUnion));
-        m2.SetParameters(tParam);
-        ILGenerator il2 = m2.GetILGenerator();
-        il2.Emit(OpCodes.Ldarga_S, (byte)0);
-        il2.Emit(OpCodes.Constrained, tParam);
-        il2.Emit(OpCodes.Callvirt, iUnionGetValue);
-        il2.Emit(OpCodes.Ret);
-
-        MethodBuilder m3 = tb.DefineMethod("VirtualDelegate", MethodAttributes.Public | MethodAttributes.Static, typeof(nint), [typeof(IUnion)]);
-        ILGenerator il3 = m3.GetILGenerator();
-        il3.Emit(OpCodes.Ldarg_0);
-        il3.Emit(OpCodes.Ldvirtftn, iUnionGetValue);
-        il3.Emit(OpCodes.Ret);
-
         _ = tb.CreateType();
         using MemoryStream ms = new();
         ab.Save(ms);
@@ -428,6 +369,10 @@ public sealed class OfficialUnionTxTests
             string ownerLabel = $"{assemblyLabel}: {declaringName}.{methodName}";
             GenericContext gctx = new(thisAsm, declaringName, methodName);
             ReadOnlySpan<byte> il = ilBytes;
+            // A union's Read, like ProtocolUpdateWire's, reads each case once: the case's own Read is the only walk of its bytes.
+            bool readsEachCaseOnce = methodName == "Read"
+                && (unionTypes.Contains((thisAsm, declaringName)) || declaringName == "Chrysalis.Codec.Types.Cardano.Core.Protocol.ProtocolUpdateWire");
+            HashSet<string> casesRead = [];
             int ip = 0;
 
             while (ip < il.Length)
@@ -436,17 +381,16 @@ public sealed class OfficialUnionTxTests
                 (OpCode op, int operandStart, int operandBytes, int token) = DecodeInstruction(il, ip, ownerLabel);
                 int nextIp = operandStart + operandBytes;
 
-                if (op.Value == OpCodes.Call.Value
-                    || op.Value == OpCodes.Callvirt.Value
-                    || op.Value == OpCodes.Ldftn.Value
-                    || op.Value == OpCodes.Ldvirtftn.Value)
+                if (op.Value == OpCodes.Call.Value)
                 {
-                    if (TryResolveMethodTarget(mr, MetadataTokens.EntityHandle(token), provider, gctx,
-                        out TypeShape targetType, out string targetMethod)
-                        && targetMethod == "get_Value"
-                        && (targetType.IsUnion || targetType.IsIUnion))
+                    if (readsEachCaseOnce
+                        && TryResolveMethodTarget(mr, MetadataTokens.EntityHandle(token), provider, gctx,
+                            out TypeShape targetType, out string targetMethod)
+                        && targetMethod == "Read"
+                        && targetType.FullName != declaringName
+                        && !casesRead.Add(targetType.FullName))
                     {
-                        violations.Add($"{ownerLabel} IL_{instrOffset:X4}: {op.Name} {targetType.FullName}::{targetMethod}");
+                        violations.Add($"{ownerLabel} IL_{instrOffset:X4}: second {targetType.FullName}::{targetMethod}");
                     }
                 }
                 else if (op.Value == OpCodes.Box.Value)
@@ -683,9 +627,9 @@ public sealed class OfficialUnionTxTests
 
     private readonly record struct GenericContext(string AssemblyName, string TypeName, string MethodName);
 
-    private readonly record struct TypeShape(string FullName, bool IsUnion, bool IsNullableUnion, bool IsIUnion)
+    private readonly record struct TypeShape(string FullName, bool IsUnion, bool IsNullableUnion)
     {
-        public static TypeShape Unknown => new(string.Empty, false, false, false);
+        public static TypeShape Unknown => new(string.Empty, false, false);
     }
 
     private sealed class SignatureTypeProvider(
@@ -693,29 +637,27 @@ public sealed class OfficialUnionTxTests
         HashSet<(string AssemblyName, string FullName)> unionTypes)
         : ISignatureTypeProvider<TypeShape, GenericContext>
     {
-        public TypeShape GetPrimitiveType(PrimitiveTypeCode typeCode) => new(typeCode.ToString(), false, false, false);
+        public TypeShape GetPrimitiveType(PrimitiveTypeCode typeCode) => new(typeCode.ToString(), false, false);
 
         public TypeShape GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind)
         {
             string fullName = GetTypeDefFullName(reader, handle);
-            return new(fullName, unionTypes.Contains((thisAssembly, fullName)), false,
-                fullName == "System.Runtime.CompilerServices.IUnion");
+            return new(fullName, unionTypes.Contains((thisAssembly, fullName)), false);
         }
 
         public TypeShape GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
         {
             string asmName = GetTypeRefAssemblyName(reader, handle, thisAssembly);
             string fullName = GetTypeRefFullName(reader, handle);
-            return new(fullName, unionTypes.Contains((asmName, fullName)), false,
-                fullName == "System.Runtime.CompilerServices.IUnion");
+            return new(fullName, unionTypes.Contains((asmName, fullName)), false);
         }
 
-        public TypeShape GetSZArrayType(TypeShape elementType) => new(elementType.FullName + "[]", false, false, false);
+        public TypeShape GetSZArrayType(TypeShape elementType) => new(elementType.FullName + "[]", false, false);
 
         public TypeShape GetArrayType(TypeShape elementType, ArrayShape shape) =>
-            new($"{elementType.FullName}[{new string(',', Math.Max(0, shape.Rank - 1))}]", false, false, false);
+            new($"{elementType.FullName}[{new string(',', Math.Max(0, shape.Rank - 1))}]", false, false);
 
-        public TypeShape GetByReferenceType(TypeShape elementType) => new(elementType.FullName + "&", false, false, false);
+        public TypeShape GetByReferenceType(TypeShape elementType) => new(elementType.FullName + "&", false, false);
 
         public TypeShape GetGenericInstantiation(TypeShape genericType, ImmutableArray<TypeShape> typeArguments)
         {
@@ -724,18 +666,18 @@ public sealed class OfficialUnionTxTests
             bool isNullableUnion = genericType.FullName == "System.Nullable`1"
                 && typeArguments.Length == 1
                 && typeArguments[0].IsUnion;
-            return new(fullName, genericType.IsUnion, isNullableUnion, false);
+            return new(fullName, genericType.IsUnion, isNullableUnion);
         }
 
-        public TypeShape GetPointerType(TypeShape elementType) => new(elementType.FullName + "*", false, false, false);
+        public TypeShape GetPointerType(TypeShape elementType) => new(elementType.FullName + "*", false, false);
 
-        public TypeShape GetFunctionPointerType(MethodSignature<TypeShape> signature) => new("fn*", false, false, false);
+        public TypeShape GetFunctionPointerType(MethodSignature<TypeShape> signature) => new("fn*", false, false);
 
         public TypeShape GetGenericMethodParameter(GenericContext genericContext, int index) =>
-            new($"!!{index}", false, false, false);
+            new($"!!{index}", false, false);
 
         public TypeShape GetGenericTypeParameter(GenericContext genericContext, int index) =>
-            new($"!{index}", false, false, false);
+            new($"!{index}", false, false);
 
         public TypeShape GetModifiedType(TypeShape modifier, TypeShape unmodifiedType, bool isRequired) => unmodifiedType;
 

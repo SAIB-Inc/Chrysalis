@@ -287,20 +287,6 @@ public sealed partial class CborSerializerCodeGen
             GetBuiltInReaderMethod(metadata) is not null
             || NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Transaction.ITransaction";
 
-        internal static string? TryEmitBuiltInCaseValidationCall(
-            SerializableTypeMetadata union, SerializableTypeMetadata caseMeta, string rawExpr, string unionPath)
-        {
-            if (NormalizeTypeName(union.FullyQualifiedName) != "Chrysalis.Codec.Types.Cardano.Core.Protocol.ProtocolParamUpdate")
-            {
-                return null;
-            }
-
-            string isBabbage = NormalizeTypeName(caseMeta.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Protocol.BabbageProtocolParamUpdate"
-                ? "true"
-                : "false";
-            return $"global::Chrysalis.Codec.Types.Cardano.Core.Protocol.ProtocolUpdateWire.ValidateConstructorBytes({rawExpr}, {isBabbage}, \"{unionPath}\");";
-        }
-
         private static bool EmitBuiltInReader(StringBuilder sb, SerializableTypeMetadata metadata)
         {
             if (GetBuiltInReaderMethod(metadata) is { } method)
@@ -327,25 +313,54 @@ public sealed partial class CborSerializerCodeGen
 
         public StringBuilder EmitWriter(StringBuilder sb, SerializableTypeMetadata metadata)
         {
-            _ = sb.AppendLine("ArgumentNullException.ThrowIfNull(data);");
+            bool structUnion = metadata.IsStructUnion;
+            string unionPath = NormalizeTypeName(metadata.FullyQualifiedName);
+            if (!structUnion)
+            {
+                _ = sb.AppendLine("ArgumentNullException.ThrowIfNull(data);");
+            }
 
-            // V2: Flatten union hierarchy to concrete leaf types and use type pattern matching.
+            // An interface union is flattened to its concrete leaf types and written by type pattern; a struct union's leaves are its cases.
             // Derived types must appear before base types to avoid unreachable switch cases.
-            List<SerializableTypeMetadata> leafTypes = FlattenUnionChildren(metadata.ChildTypes);
+            List<SerializableTypeMetadata> leafTypes = GetUnionLeaves(metadata);
 
-            _ = sb.AppendLine("switch (data)");
+            _ = sb.AppendLine(structUnion ? "switch (data.Value)" : "switch (data)");
             _ = sb.AppendLine("{");
             foreach (SerializableTypeMetadata childType in leafTypes)
             {
                 string varName = $"_typed{childType.BaseIdentifier}";
                 _ = sb.AppendLine($"case {childType.FullyQualifiedName} {varName}:");
+                if (structUnion)
+                {
+                    EmitCaseCheck(sb, childType, varName, unionPath);
+                }
                 _ = sb.AppendLine($"{childType.FullyQualifiedName}.Write(output, {varName});");
                 _ = sb.AppendLine($"break;");
             }
             _ = sb.AppendLine($"default:");
-            _ = sb.AppendLine($"throw CborError.Validation(-1, \"{metadata.FullyQualifiedName}\", \"registered union case\", data.GetType().FullName ?? \"unknown\");");
+            _ = sb.AppendLine(structUnion
+                ? $"throw global::Chrysalis.Codec.Serialization.CborUnionWire.Uninitialized(\"{unionPath}\");"
+                : $"throw CborError.Validation(-1, \"{metadata.FullyQualifiedName}\", \"registered union case\", data.GetType().FullName ?? \"unknown\");");
             _ = sb.AppendLine("}");
             return sb;
+        }
+
+        // A struct union is not checked when built, so Write refuses a case that has no bytes to write
+        // and an indexed list case whose stored header is not the one its declaration gives.
+        private static void EmitCaseCheck(StringBuilder sb, SerializableTypeMetadata caseMeta, string varName, string unionPath)
+        {
+            string check = $"global::Chrysalis.Codec.Serialization.CborUnionWire.CheckCase({varName}.Raw, \"{unionPath}\"";
+            if (caseMeta.SerializationType == SerializationType.List && caseMeta.CborIndex is >= 0)
+            {
+                Emitter.TryGetListArityBounds(caseMeta, out int min, out int max);
+                string tag = caseMeta.CborTag is int value ? value.ToString(CultureInfo.InvariantCulture) : "null";
+                string call = $"{check}, {caseMeta.CborIndex.Value}, {min}, {max}, {tag});";
+                _ = sb.AppendLine(caseMeta.IsValueType ? call : $"if (!{varName}.Raw.IsEmpty) {call}");
+            }
+            else if (caseMeta.IsValueType && caseMeta.Properties.Any(static property => !property.IsTypeNullable))
+            {
+                _ = sb.AppendLine($"{check});");
+            }
         }
 
         private bool TryEmitStructuralProbeReader(StringBuilder sb, SerializableTypeMetadata metadata)
@@ -516,7 +531,7 @@ public sealed partial class CborSerializerCodeGen
 
             _ = sb.AppendLine($"var _idxReader = new CborReader(data.Span);");
             _ = sb.AppendLine($"_idxReader.ReadBeginArray();");
-            _ = sb.AppendLine($"_idxReader.ReadSize();");
+            _ = sb.AppendLine(metadata.IsStructUnion ? "int _idxSize = _idxReader.ReadSize();" : "_idxReader.ReadSize();");
             _ = sb.AppendLine($"int _idx = _idxReader.ReadInt32();");
             _ = sb.AppendLine($"{metadata.FullyQualifiedName} _idxResult = _idx switch");
             _ = sb.AppendLine("{");
@@ -524,12 +539,26 @@ public sealed partial class CborSerializerCodeGen
             {
                 int idxValue = int.Parse(group.Key.Substring(4), CultureInfo.InvariantCulture);
                 _ = group.Value.Count == 1
-                    ? sb.AppendLine($"    {idxValue} => {EmitCaseReadExpr(metadata, group.Value[0], "data", "bytesConsumed", cast: true)},")
+                    ? sb.AppendLine($"    {idxValue} => {WithCountCheck(metadata, group.Value[0], "_idxSize", "data", "bytesConsumed")},")
                     : sb.AppendLine($"    {idxValue} => {resolvers[group.Key]}(data, out bytesConsumed),");
             }
             _ = sb.AppendLine($"    _ => throw CborError.Decode(data, 0, \"{metadata.FullyQualifiedName}\", \"registered union index\", _idx)");
             _ = sb.AppendLine("};");
             _ = sb.AppendLine($"return _idxResult;");
+        }
+
+        // A struct union also checks the item count its dispatch has already read against the case's field range;
+        // an indefinite count (-1) is left to the case's own reader.
+        private static string WithCountCheck(SerializableTypeMetadata union, SerializableTypeMetadata leaf, string sizeVar, string dataVar, string consumedVar)
+        {
+            string read = EmitCaseReadExpr(union, leaf, dataVar, consumedVar, cast: true);
+            if (!union.IsStructUnion)
+            {
+                return read;
+            }
+
+            Emitter.TryGetListArityBounds(leaf, out int min, out int max);
+            return $"({sizeVar} is -1 or (>= {min} and <= {max})) ? {read} : throw CborError.Decode({dataVar}, 0, \"{union.FullyQualifiedName}\", \"{min} to {max} items\", {sizeVar})";
         }
 
         /// <summary>
@@ -545,7 +574,15 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("{");
             _ = sb.AppendLine($"var _pr = new CborReader(_d.Span);");
             _ = sb.AppendLine($"_pr.ReadBeginArray();");
-            _ = sb.AppendLine($"_pr.ReadSize();");
+            if (metadata.IsStructUnion)
+            {
+                _ = sb.AppendLine("int _prSize = _pr.ReadSize();");
+                _ = sb.AppendLine($"if (_prSize != -1 && _prSize <= {depth}) throw CborError.Decode(_d, 0, \"{metadata.FullyQualifiedName}\", \"more than {depth} items\", _prSize);");
+            }
+            else
+            {
+                _ = sb.AppendLine($"_pr.ReadSize();");
+            }
             for (int i = 0; i < depth; i++)
             {
                 _ = sb.AppendLine($"_pr.ReadDataItem();");
@@ -556,7 +593,7 @@ public sealed partial class CborSerializerCodeGen
             foreach (SerializableTypeMetadata member in members)
             {
                 string statePattern = GetCborReaderStatePattern(ClassifyProbeAtDepth(member, depth));
-                _ = sb.AppendLine($"    {statePattern} => {EmitCaseReadExpr(metadata, member, "_d", "_bc", cast: true)},");
+                _ = sb.AppendLine($"    {statePattern} => {WithCountCheck(metadata, member, "_prSize", "_d", "_bc")},");
             }
             _ = sb.AppendLine($"    _ => throw CborError.Decode(data, 0, \"{metadata.FullyQualifiedName}\", \"unambiguous union case\")");
             _ = sb.AppendLine("};");
@@ -659,26 +696,6 @@ public sealed partial class CborSerializerCodeGen
             _ => "unknown"
         };
 
-        internal static bool TryGetSecondaryProbe(
-            SerializableTypeMetadata union, SerializableTypeMetadata caseMeta,
-            ImmutableDictionary<string, SerializableTypeMetadata>? registry, out int depth, out string shapeKey)
-        {
-            depth = -1;
-            shapeKey = "";
-            string key = GetProbeKey(caseMeta);
-            if (!key.StartsWith("idx:", StringComparison.Ordinal)) { return false; }
-            List<SerializableTypeMetadata> group = [.. GetUnionLeaves(union).Where(c => GetProbeKey(c) == key)];
-            if (group.Count < 2) { return false; }
-            UnionEmitter emitter = new(registry);
-            int found = emitter.FindSeparatingDepth(group);
-            if (found < 1) { return false; }
-            string classified = emitter.ClassifyProbeAtDepth(caseMeta, found);
-            if (classified == "unknown") { return false; }
-            depth = found;
-            shapeKey = classified;
-            return true;
-        }
-
         private static void EmitArraySizeBranch(StringBuilder sb, SerializableTypeMetadata metadata, List<SerializableTypeMetadata> arraySizeChildren)
         {
             int maxSize = arraySizeChildren.Max(c => c.Properties.Count);
@@ -706,26 +723,13 @@ public sealed partial class CborSerializerCodeGen
             string consumedExpr,
             bool cast)
         {
+            string call = $"{leaf.FullyQualifiedName}.Read({dataExpr}, out {consumedExpr})";
             if (union.IsStructUnion)
             {
-                int caseIndex = FindStructCaseIndex(union, leaf);
-                return $"__Read{caseIndex}({dataExpr}, out {consumedExpr})";
+                return $"new {union.FullyQualifiedName}({call})";
             }
 
-            string call = $"{leaf.FullyQualifiedName}.Read({dataExpr}, out {consumedExpr})";
             return cast ? $"({union.FullyQualifiedName}){call}" : call;
-        }
-
-        private static int FindStructCaseIndex(SerializableTypeMetadata union, SerializableTypeMetadata leaf)
-        {
-            for (int i = 0; i < union.ChildTypes.Count; i++)
-            {
-                if (union.ChildTypes[i].FullyQualifiedName == leaf.FullyQualifiedName)
-                {
-                    return i + 1;
-                }
-            }
-            throw new InvalidOperationException($"Case '{leaf.FullyQualifiedName}' not found on union '{union.FullyQualifiedName}'.");
         }
 
         private static List<SerializableTypeMetadata> FlattenUnionChildren(EquatableArray<SerializableTypeMetadata> children)

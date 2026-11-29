@@ -32,6 +32,7 @@ internal static class HarnessChecks
         Check(nameof(OpaqueDefiniteBytesDoNotAllocate), OpaqueDefiniteBytesDoNotAllocate, failures);
         Check(nameof(OpaqueBytesRoundTrip), OpaqueBytesRoundTrip, failures);
         Check(nameof(UnionBenchLegacyInterfaceBuildersWork), UnionBenchLegacyInterfaceBuildersWork, failures);
+        Check(nameof(UnionBenchFirstFamilySumsAreTheInputBytes), UnionBenchFirstFamilySumsAreTheInputBytes, failures);
         Check(nameof(CorpusTipKeepsThePoint), CorpusTipKeepsThePoint, failures);
         Check(nameof(CorpusTipRejectsIncompleteTips), CorpusTipRejectsIncompleteTips, failures);
         await CheckAsync(nameof(CaptureDrainsAFullQueue), CaptureDrainsAFullQueue, failures).ConfigureAwait(false);
@@ -411,6 +412,18 @@ internal static class HarnessChecks
             || nestedSum != lovelaceBytes.Length * 2)
         {
             throw new InvalidDataException($"Unexpected legacy-interface UnionBench sums: {readSum}, {switchSum}, {constructSum}, {nestedSum}.");
+        }
+    }
+
+    // The 13 inputs hold 732 bytes: read adds Raw and the bytes consumed, switch and construct add Raw, and nested has no Nonce (38 bytes).
+    private static void UnionBenchFirstFamilySumsAreTheInputBytes()
+    {
+        UnionBench bench = new();
+        bench.Setup();
+        int[] sums = [bench.ReadFirstFamily(), bench.SwitchFirstFamily(), bench.ConstructFirstFamily(), bench.NestedFirstFamily()];
+        if (!sums.AsSpan().SequenceEqual([1_464, 732, 732, 694]))
+        {
+            throw new InvalidDataException($"Unexpected first-family UnionBench sums: {string.Join(", ", sums)}.");
         }
     }
 }

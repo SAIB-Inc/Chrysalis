@@ -1,5 +1,5 @@
 ﻿//HintName: Snapshot.Choice.Metadata.g.cs
-    // Keyword: readonly struct
+    // Keyword: readonly union
     // Identifier: Choice
     // Namespace: Snapshot
     // TypeParams: 
