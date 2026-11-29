@@ -13,8 +13,7 @@ internal sealed class Connection(IBearer? bearer, SemaphoreSlim? writeLock = nul
 
     internal TaskCompletionSource ReaderReleased { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Action? EndRequested { get; set; }
-    private int _ended;
-    internal bool Ended => Volatile.Read(ref _ended) != 0;
+    internal bool Ended => _completion.Task.IsCompleted;
     internal Exception? Cause { get; private set; }
     private int _dispose;
     private readonly TaskCompletionSource _endSettled = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -33,7 +32,6 @@ internal sealed class Connection(IBearer? bearer, SemaphoreSlim? writeLock = nul
         {
             if (Ended) { return; }
             Cause = cause;
-            Volatile.Write(ref _ended, 1);
             SetCompletion(cause);
         }
         // No bearer call or continuation under Gate. CancelPendingFlush also cancels the next

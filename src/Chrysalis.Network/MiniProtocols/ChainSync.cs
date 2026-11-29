@@ -161,11 +161,14 @@ public class ChainSync : IMiniProtocol
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Task SendNextRequestAsync(CancellationToken cancellationToken) => _buffer.SendPreEncodedSegmentAsync(_preEncodedNextRequest, cancellationToken);
 
+    /// <summary>The most requests one <see cref="SendNextRequestBatchAsync"/> call sends: one maximum-size wire segment of 10-byte requests.</summary>
+    public const int MaxNextRequestBatch = AgentChannel.MaxRawBatchBytes / (ProtocolConstants.SegmentHeaderSize + 2);
+
     /// <summary>
     /// Sends N MsgRequestNext messages in a single batched write for pipelined sync.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="count"/> exceeds 6,554 requests in one batch. No requests are written.
+    /// <paramref name="count"/> exceeds <see cref="MaxNextRequestBatch"/> requests in one batch. No requests are written.
     /// </exception>
     public Task SendNextRequestBatchAsync(int count, CancellationToken cancellationToken) => _buffer.SendPreEncodedSegmentBatchAsync(_preEncodedNextRequest, count, cancellationToken);
 

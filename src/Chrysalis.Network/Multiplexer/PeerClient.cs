@@ -147,7 +147,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
         {
             throw new InvalidOperationException("The client has already started its handshake.");
         }
-        _plexerTask = _plexer.RunAsync(CancellationToken.None);
+        _plexerTask = _plexer.StartReading();
 
         NetworkMagic = networkMagic;
 

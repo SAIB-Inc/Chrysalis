@@ -108,9 +108,10 @@ public class DirectWriteSerialisationTests
 
     private static async Task DrainBackpressureFramesAsync(PipeReader reader, CancellationToken token)
     {
+        int[] message = N15SegmentTests.SegmentLengths(ushort.MaxValue);
         int muxed = 0;
         int raw = 0;
-        while (muxed + raw < 3)
+        while (muxed + raw < (2 * message.Length) + 1)
         {
             ReadResult result = await reader.ReadAsync(token);
             ReadOnlySequence<byte> remaining = result.Buffer;
@@ -121,11 +122,12 @@ public class DirectWriteSerialisationTests
                 if (remaining.Length < size) { break; }
                 if (header.ProtocolId == ProtocolType.BlockFetch)
                 {
-                    Assert.Equal(ushort.MaxValue, header.PayloadLength);
+                    Assert.Equal(message[muxed % message.Length], header.PayloadLength);
                     muxed++;
                 }
                 else
                 {
+                    Assert.True(muxed % message.Length == 0, "A raw frame was written between the segments of one message.");
                     Assert.Equal(ProtocolType.KeepAlive, header.ProtocolId);
                     Assert.Equal(PayloadLength, header.PayloadLength);
                     raw++;
@@ -135,7 +137,7 @@ public class DirectWriteSerialisationTests
             }
             reader.AdvanceTo(remaining.Start, remaining.End);
         }
-        Assert.Equal(2, muxed);
+        Assert.Equal(2 * message.Length, muxed);
         Assert.Equal(1, raw);
     }
 

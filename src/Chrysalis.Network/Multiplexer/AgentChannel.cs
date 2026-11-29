@@ -16,7 +16,7 @@ namespace Chrysalis.Network.Multiplexer;
 /// </remarks>
 public sealed class AgentChannel
 {
-    private const int MaxRawBatchBytes = ProtocolConstants.SegmentHeaderSize + ProtocolConstants.MaxSegmentPayloadLength;
+    internal const int MaxRawBatchBytes = ProtocolConstants.SegmentHeaderSize + ProtocolConstants.MaxSegmentPayloadLength;
     private static readonly ConditionalWeakTable<SemaphoreSlim, Connection> StandaloneConnections = [];
     private readonly PipeWriter _bearerWriter;
     private readonly ChannelReader<ReadOnlyMemory<byte>> _demuxReader;
@@ -55,12 +55,13 @@ public sealed class AgentChannel
     }
 
     /// <summary>
-    /// Frames and writes one payload directly to the bearer.
+    /// Frames one payload as segments of at most <see cref="ProtocolConstants.SendSegmentPayloadLength"/> bytes
+    /// and writes them to the bearer in one commit and one flush; an empty payload writes no segment.
     /// </summary>
     /// <remarks>
-    /// Caller cancellation is honored while waiting for the write permit and immediately before advancing
-    /// the writer. After that commit point, the flush is not cancellable by the caller. A failed flush
-    /// ends the connection and does not guarantee that committed bytes were not delivered.
+    /// Caller cancellation is honored while waiting for the write permit and immediately before the commit,
+    /// so a cancelled send writes none or all of the payload. After the commit, the flush is not cancellable
+    /// by the caller. A failed flush ends the connection and does not guarantee that committed bytes were not delivered.
     /// </remarks>
     public Task EnqueueChunkAsync(ReadOnlySequence<byte> chunk, CancellationToken cancellationToken = default) =>
         SendAsync(chunk, default, null, cancellationToken);
@@ -87,10 +88,6 @@ public sealed class AgentChannel
     {
         _connection.ThrowIfEnded();
         cancellationToken.ThrowIfCancellationRequested();
-        if (!count.HasValue && chunk.Length > ProtocolConstants.MaxSegmentPayloadLength)
-        {
-            throw new ArgumentOutOfRangeException(nameof(chunk));
-        }
         if (isBatch && ((long)raw.Length * count.GetValueOrDefault()) > MaxRawBatchBytes)
         {
             throw new ArgumentOutOfRangeException(nameof(count), count, $"The raw batch exceeds {MaxRawBatchBytes} bytes.");
@@ -129,14 +126,24 @@ public sealed class AgentChannel
 
     private void CommitMuxed(ReadOnlySequence<byte> chunk, CancellationToken cancellationToken)
     {
-        int size = ProtocolConstants.SegmentHeaderSize + (int)chunk.Length;
+        int segments = (int)((chunk.Length + ProtocolConstants.SendSegmentPayloadLength - 1) / ProtocolConstants.SendSegmentPayloadLength);
+        int size = checked((int)chunk.Length + (segments * ProtocolConstants.SegmentHeaderSize));
         Span<byte> frame;
         try { frame = _bearerWriter.GetSpan(size); }
         catch (Exception cause) { throw _connection.FailSend(cause); }
 
-        MuxSegmentCodec.WriteHeader(frame, _connection.TransmissionTime, ProtocolId, (ushort)chunk.Length, IsResponder);
-        // A caller's memory can throw on access. Do not end the connection or advance the writer.
-        chunk.CopyTo(frame[ProtocolConstants.SegmentHeaderSize..]);
+        // One timestamp for the whole message, as the node stamps every segment of one write alike.
+        uint time = _connection.TransmissionTime;
+        ReadOnlySequence<byte> rest = chunk;
+        while (!rest.IsEmpty)
+        {
+            ReadOnlySequence<byte> part = rest.Slice(0, Math.Min(ProtocolConstants.SendSegmentPayloadLength, rest.Length));
+            MuxSegmentCodec.WriteHeader(frame, time, ProtocolId, (ushort)part.Length, IsResponder);
+            // A caller's memory can throw on access. Do not end the connection or advance the writer.
+            part.CopyTo(frame[ProtocolConstants.SegmentHeaderSize..]);
+            frame = frame[(ProtocolConstants.SegmentHeaderSize + (int)part.Length)..];
+            rest = rest.Slice(part.End);
+        }
         cancellationToken.ThrowIfCancellationRequested();
         try { _bearerWriter.Advance(size); }
         catch (Exception cause) { throw _connection.FailSend(cause); }

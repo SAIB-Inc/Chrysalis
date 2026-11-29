@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Test;
 using Chrysalis.Network.Cbor.BlockFetch;
+using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Cbor.KeepAlive;
 using Chrysalis.Network.Core;
 using Chrysalis.Network.MiniProtocols;
@@ -106,6 +107,60 @@ public sealed class Recv1Mr4DefectTests
             bearer.Output.OnCancelPendingFlush = null;
             _ = await Record.ExceptionAsync(() => pending.WaitAsync(N5Wire.Deadline, CancellationToken.None));
         }
+    }
+
+    [Fact]
+    public async Task RunTokenCancellationSwallowsSecondaryCleanupError()
+    {
+        using SendBearer bearer = new();
+        using Plexer plexer = new(bearer);
+        using CancellationTokenSource stop = new();
+        Task run = plexer.RunAsync(stop.Token);
+        bearer.Output.OnCancelPendingFlush = static () => throw new IOException("secondary cleanup error");
+        try
+        {
+            Assert.Null(Record.Exception(stop.Cancel));
+            OperationCanceledException cancelled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(N5Wire.Deadline, CancellationToken.None));
+            Assert.Equal(stop.Token, cancelled.CancellationToken);
+            Assert.True(plexer.Completion.IsCompletedSuccessfully);
+        }
+        finally
+        {
+            bearer.Output.OnCancelPendingFlush = null;
+            plexer.Dispose();
+            _ = await Record.ExceptionAsync(() => run.WaitAsync(N5Wire.Deadline, CancellationToken.None));
+        }
+    }
+
+    [Fact]
+    public void EndSettlesCompletionBeforeTheEndIsVisible()
+    {
+        const int Rounds = 10_000;
+        EndWindow state = new();
+        Thread observer = new(() =>
+        {
+            for (int round = 1; round <= Rounds; round++)
+            {
+                SpinWait.SpinUntil(() => Volatile.Read(ref state.Current) is not null);
+                Connection connection = Volatile.Read(ref state.Current)!;
+                Volatile.Write(ref state.Armed, round);
+                SpinWait.SpinUntil(() => connection.Ended);
+                if (!connection.Completion.IsCompleted) { state.Windows++; }
+                Volatile.Write(ref state.Current, null);
+                Volatile.Write(ref state.Observed, round);
+            }
+        })
+        { IsBackground = true };
+        observer.Start();
+        for (int round = 1; round <= Rounds; round++)
+        {
+            Volatile.Write(ref state.Current, new Connection(null));
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref state.Armed) == round, N5Wire.Deadline));
+            Volatile.Read(ref state.Current)!.End(new IOException("end"));
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref state.Observed) == round, N5Wire.Deadline));
+        }
+        Assert.True(observer.Join(N5Wire.Deadline));
+        Assert.Equal(0, state.Windows);
     }
 
     [Theory]
@@ -277,7 +332,7 @@ public sealed class Recv1Mr4DefectTests
             }
         }
 
-        long decodeBytes = MeasureDecodeBytes(payload);
+        long decodeBytes = MeasureDecodeBytes<BlockFetchMessage, BatchDone>(payload);
         long syncBytes = AllocationAssert.Measure(MeasureSync, MeasureSync, () => _ = Assert.IsType<BatchDone>(last));
         long blockedBytes = MeasureBlockedReceiveBytes(fixture, payload, cts.Token);
 
@@ -399,6 +454,9 @@ public sealed class Recv1Mr4DefectTests
             secondFaulted = second.IsFaulted;
             Assert.True(secondFaulted);
             _ = await Assert.ThrowsAsync<InvalidOperationException>(async () => _ = await second);
+            ValueTask<BlockFetchMessage> third = buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None);
+            Assert.True(third.IsFaulted);
+            _ = await Assert.ThrowsAsync<InvalidOperationException>(async () => _ = await third);
             Assert.True(input.Writer.TryWrite(BatchDoneCbor));
             _ = Assert.IsType<BatchDone>(await first.AsTask().WaitAsync(N5Wire.Deadline, CancellationToken.None));
             Assert.True(input.Writer.TryWrite(StartBatchCbor));
@@ -463,6 +521,50 @@ public sealed class Recv1Mr4DefectTests
         Assert.True(cancel.IsCancellationRequested && client.LocalStateQuery.IsAcquired && flushes == 2);
     }
 
+    [Fact]
+    public async Task LocalStateQueryDecodeErrorReachesTheCallerAndEndsTheConnection()
+    {
+        using SendBearer bearer = new();
+        await using NodeClient client = await N5ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
+        await N5Wire.ReplyAsync(bearer, ProtocolType.LocalStateQuery, [0x81, 0x01]);
+        await N5Wire.ReplyAsync(bearer, ProtocolType.LocalStateQuery, [0x05]);
+        Exception error = await Assert.ThrowsAnyAsync<Exception>(() => client.LocalStateQuery.GetCurrentEraAsync(CancellationToken.None).WaitAsync(N5Wire.Deadline, CancellationToken.None));
+        Assert.True(error is not ConnectionClosedException, $"the helper threw {error.GetType().Name}: {error.Message}");
+        ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => client.Completion.WaitAsync(N5Wire.Deadline, CancellationToken.None));
+        Assert.Same(error, closed.InnerException);
+        Assert.Same(error, client.GetPlexerException());
+    }
+
+    [Fact]
+    public void ChainSyncNextRequestAllocatesOnlyItsTaskBeyondTheDecode()
+    {
+        using SendBearer bearer = new();
+        using Plexer plexer = new(bearer);
+        AgentChannel channel = plexer.SubscribeClient(ProtocolType.ClientChainSync);
+        ChainSync sync = new(channel, ProtocolType.ClientChainSync);
+        Demuxer demuxer = (Demuxer)typeof(Plexer).GetField("_demuxer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(plexer)!;
+        ProtocolQueue queue = GetQueue(channel);
+        ReadOnlyMemory<byte> rollBackward = PreprodFixtureTests.Wire("c7-in-p5-003.cbor");
+        MessageNextResponse? last = null;
+        void Next()
+        {
+            bearer.Output.Clear();
+            for (int i = 0; i < 100; i++)
+            {
+                lock (demuxer.Gate) { _ = queue.EnqueueLocked(rollBackward); }
+                last = ConsumeCompleted(new ValueTask<MessageNextResponse?>(sync.NextRequestAsync(CancellationToken.None)));
+            }
+        }
+        Task?[] wrapped = new Task?[100];
+        void Wrap()
+        {
+            for (int i = 0; i < wrapped.Length; i++) { wrapped[i] = Task.FromResult(last); }
+        }
+        long next = AllocationAssert.Measure(Next, Next, () => _ = Assert.IsType<MessageRollBackward>(last));
+        Assert.Equal(MeasureDecodeBytes<MessageNextResponse, MessageRollBackward>(rollBackward) + AllocationAssert.Measure(Wrap, Wrap), next);
+        Assert.Equal(ChainSyncState.Idle, sync.State);
+    }
+
     internal static async Task<byte[]> TriggerKeepAliveAndBuildWrongCookieReplyAsync(SendBearer bearer, ManualTimer tick)
     {
         int sentBefore = bearer.Output.Bytes.Length;
@@ -495,18 +597,18 @@ public sealed class Recv1Mr4DefectTests
         Assert.Null(getException());
     }
 
-    private static long MeasureDecodeBytes(ReadOnlyMemory<byte> payload)
+    private static long MeasureDecodeBytes<T, TExpected>(ReadOnlyMemory<byte> payload) where T : class where TExpected : T
     {
-        BlockFetchMessage? last = null;
+        T? last = null;
         void Run()
         {
             for (int i = 0; i < 100; i++)
             {
-                last = CborSerializer.Deserialize<BlockFetchMessage>(payload, out int consumed);
+                last = CborSerializer.Deserialize<T>(payload, out int consumed);
                 Assert.True(consumed == payload.Length);
             }
         }
-        return AllocationAssert.Measure(Run, Run, () => _ = Assert.IsType<BatchDone>(last));
+        return AllocationAssert.Measure(Run, Run, () => _ = Assert.IsType<TExpected>(last));
     }
 
     private static long MeasureBlockedReceiveBytes(BufferFixture fixture, ReadOnlyMemory<byte> payload, CancellationToken token)
@@ -527,7 +629,7 @@ public sealed class Recv1Mr4DefectTests
         _ = Assert.IsType<BatchDone>(CompleteAndConsume(fixture.Buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None), fixture.Demuxer, fixture.Queue, payload));
         Assert.Same(expectedWaiter, ChannelBufferWaiterField.GetValue(fixture.Buffer));
         using CancellationTokenSource nextCts = new();
-        long decodeBytes = MeasureDecodeBytes(payload);
+        long decodeBytes = MeasureDecodeBytes<BlockFetchMessage, BatchDone>(payload);
         long blockedBytes = MeasureBlockedReceiveBytes(fixture, payload, nextCts.Token);
         Assert.Equal(decodeBytes, blockedBytes);
         Assert.Same(expectedWaiter, ChannelBufferWaiterField.GetValue(fixture.Buffer));
@@ -566,5 +668,13 @@ public sealed class Recv1Mr4DefectTests
             Queue = GetQueue(channel);
         }
         public void Dispose() { _plexer.Dispose(); _bearer.Dispose(); }
+    }
+
+    private sealed class EndWindow
+    {
+        internal Connection? Current;
+        internal int Armed;
+        internal int Observed;
+        internal int Windows;
     }
 }

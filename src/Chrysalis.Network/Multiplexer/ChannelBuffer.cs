@@ -37,29 +37,15 @@ public sealed class ChannelBuffer(AgentChannel channel)
     public Task SendPreEncodedSegmentBatchAsync(ReadOnlyMemory<byte> preEncodedSegment, int count, CancellationToken cancellationToken) => _channel.WriteBatchRawSegmentsAsync(preEncodedSegment, count, cancellationToken);
 
     /// <summary>
-    /// Sends a complete CBOR message, chunked into segments if necessary.
-    /// A cancellation after the first segment of a longer message ends the connection.
+    /// Sends a complete CBOR message as segments of at most <see cref="ProtocolConstants.SendSegmentPayloadLength"/> bytes,
+    /// written in one commit: a cancelled send writes none or all of the message.
     /// </summary>
-    /// <exception cref="OperationCanceledException">The token is cancelled before the send, or before a later segment of a longer message is written.</exception>
+    /// <exception cref="OperationCanceledException">The token is cancelled before the message is committed.</exception>
     public async Task SendFullMessageAsync<T>(T message, CancellationToken cancellationToken) where T : CborRecord
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ReadOnlyMemory<byte> payloadMemory = CborSerializer.SerializeToMemory(message);
-        int payloadLength = payloadMemory.Length;
-
-        for (int offset = 0; offset < payloadLength; offset += ProtocolConstants.MaxSegmentPayloadLength)
-        {
-            int chunkSize = Math.Min(ProtocolConstants.MaxSegmentPayloadLength, payloadLength - offset);
-            ReadOnlyMemory<byte> chunkMemory = payloadMemory.Slice(offset, chunkSize);
-            ReadOnlySequence<byte> chunkSequence = new(chunkMemory);
-            try { await _channel.EnqueueChunkAsync(chunkSequence, cancellationToken).ConfigureAwait(false); }
-            // Part of the message is on the wire and the rest will not follow: nothing valid can be sent after it.
-            catch (OperationCanceledException error) when (offset > 0)
-            {
-                _channel.End(new IOException("A send was cancelled after part of its message was written.", error));
-                throw;
-            }
-        }
+        ReadOnlyMemory<byte> payload = CborSerializer.SerializeToMemory(message);
+        await _channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(payload), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System.IO.Pipelines;
 using System.Threading.Channels;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Network.Cbor.BlockFetch;
 using Chrysalis.Network.Cbor.LocalStateQuery.Messages;
@@ -26,7 +27,7 @@ public sealed class ChannelBufferCancellationTests
     }
 
     [Fact]
-    public async Task SendFullMessageAsyncCancelledBetweenSegmentsThrowsAndStops()
+    public async Task SendFullMessageAsyncCancelledAfterItsCommitStillSendsEverySegment()
     {
         Pipe outgoing = new(new PipeOptions(pauseWriterThreshold: 1, resumeWriterThreshold: 1));
         Channel<ReadOnlyMemory<byte>> incoming = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
@@ -34,25 +35,20 @@ public sealed class ChannelBufferCancellationTests
         AgentChannel channel = new(ProtocolType.BlockFetch, outgoing.Writer, incoming.Reader, writeLock);
         ChannelBuffer buffer = new(channel);
         BlockBody message = new(4, new CborEncodedValue(new byte[ProtocolConstants.MaxSegmentPayloadLength + 1]));
+        int length = CborSerializer.Serialize(message).Length;
         using CancellationTokenSource cancel = new();
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(5));
 
         Task send = buffer.SendFullMessageAsync(message, cancel.Token);
         try
         {
-            const int expectedFirstFrame = ProtocolConstants.SegmentHeaderSize + ProtocolConstants.MaxSegmentPayloadLength;
-            ReadResult firstChunk = await outgoing.Reader.ReadAtLeastAsync(expectedFirstFrame, deadline.Token);
-            Assert.Equal(expectedFirstFrame, firstChunk.Buffer.Length);
+            ReadResult sent = await outgoing.Reader.ReadAsync(deadline.Token);
             Assert.False(send.IsCompleted);
-
             await cancel.CancelAsync();
-            outgoing.Reader.AdvanceTo(firstChunk.Buffer.End);
-
-            OperationCanceledException error = await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                () => send.WaitAsync(deadline.Token));
-            Assert.Equal(cancel.Token, error.CancellationToken);
-
-            ProtocolReplay.AssertNothingSent(outgoing, "A cancelled multi-segment send wrote a second segment.");
+            Assert.Equal(length + (N15SegmentTests.SegmentLengths(length).Length * ProtocolConstants.SegmentHeaderSize), sent.Buffer.Length);
+            outgoing.Reader.AdvanceTo(sent.Buffer.End);
+            await send.WaitAsync(deadline.Token);
+            ProtocolReplay.AssertNothingSent(outgoing, "A send wrote more than its one message.");
         }
         finally
         {

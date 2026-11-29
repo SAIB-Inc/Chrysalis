@@ -104,6 +104,15 @@ public sealed class Plexer : IDisposable
         await _connection.Completion.ConfigureAwait(false);
     }
 
+    /// <summary>Starts <see cref="RunAsync"/> for an owner that may never await it: its fault is marked observed.</summary>
+    internal Task StartReading()
+    {
+        Task run = RunAsync(CancellationToken.None);
+        _ = run.ContinueWith(static task => _ = task.Exception, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return run;
+    }
+
     /// <summary>
     /// Disposes the resources used by the plexer.
     /// </summary>

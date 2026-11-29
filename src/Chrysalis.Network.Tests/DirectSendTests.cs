@@ -63,18 +63,12 @@ public sealed class DirectSendTests
     }
 
     [Fact]
-    public async Task OversizedPayloadIsRejectedBeforeAnyCommit()
+    public async Task EmptyPayloadWritesNoSegment()
     {
-        const int oversized = ProtocolConstants.MaxSegmentPayloadLength + 1;
-        // The writer can fit the oversized frame, so a capacity exception cannot mask a missing guard.
-        using SendBearer bearer = new(new SendWriter(capacity: ProtocolConstants.SegmentHeaderSize + oversized));
+        using SendBearer bearer = new();
         using Plexer plexer = new(bearer);
-        AgentChannel channel = plexer.SubscribeClient(ProtocolType.KeepAlive);
-        ArgumentOutOfRangeException rejected = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(new byte[oversized])));
-        Assert.Equal("chunk", rejected.ParamName);
+        await plexer.SubscribeClient(ProtocolType.KeepAlive).EnqueueChunkAsync(ReadOnlySequence<byte>.Empty);
         Assert.Empty(bearer.Output.Bytes);
-        Assert.Equal(0, bearer.Output.Flushes);
     }
 
     [Fact]
@@ -296,6 +290,7 @@ internal sealed class SendWriter(int capacity = ProtocolConstants.MaxSegmentPayl
     private int _length;
     internal byte[] Bytes => _buffer[.._length];
     internal int Flushes { get; private set; }
+    internal void Clear() => _length = 0;
     internal int CommitThread { get; private set; }
     internal CancellationToken FlushToken { get; private set; }
     internal Action? OnAdvance { get; set; }
