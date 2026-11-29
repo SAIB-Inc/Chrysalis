@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -14,9 +13,8 @@ public readonly partial record struct MoveInstantaneousReward : ICborType
 }
 
 [CborSerializable]
-[CborUnion(typeof(StakeCredentials), typeof(OtherAccountingPot))]
-[Union]
-public readonly partial struct Target : ICborType;
+[CborUnion]
+public readonly partial union Target(StakeCredentials, OtherAccountingPot) : ICborType;
 
 [CborSerializable]
 public readonly partial record struct StakeCredentials : ICborType

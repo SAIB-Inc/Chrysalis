@@ -43,12 +43,12 @@ public partial class GeneratorIsolationTests
             [CborSerializable, global::Chrysalis.Codec.Serialization.Attributes.CborTag(42)]
             public readonly partial record struct Qualified<T> : ICborType { public partial T Value { get; } }
 
-            [CborSerializable, CborUnion(typeof(Constant<string>)), Union] public readonly partial struct U1 : ICborType;
-            [CborSerializable, CborUnion(typeof(Named<string>)), Union] public readonly partial struct U2 : ICborType;
-            [CborSerializable, CborUnion(typeof(Suffixed<string>)), Union] public readonly partial struct U3 : ICborType;
-            [CborSerializable, CborUnion(typeof(Qualified<string>)), Union] public readonly partial struct U4 : ICborType;
-            [CborSerializable, CborUnion(typeof(ExternalNamed)), Union] public readonly partial struct U5 : ICborType;
-            [CborSerializable, CborUnion(typeof(ExternalConstant)), Union] public readonly partial struct U6 : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union U1(Constant<string>) : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union U2(Named<string>) : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union U3(Suffixed<string>) : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union U4(Qualified<string>) : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union U5(ExternalNamed) : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union U6(ExternalConstant) : ICborType;
 
             public static class Probe
             {
@@ -104,13 +104,13 @@ public partial class GeneratorIsolationTests
                 [property: CborOrder(Orders.First)] int Index,
                 [CborOrder(order: 1)] int Count,
                 [CborOrderAttribute(2), CborSize(size: 64)] byte[] Payload) : CborRecord;
-            [CborSerializable, CborUnion(typeof(Positional)), Union] public readonly partial struct U7 : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union U7(Positional) : ICborType;
 
             [CborSerializable, CborConstr(Orders.ConstructorIndex)]
             public readonly partial record struct Constr : ICborType { [CborOrder(order: 0)] public partial int A { get; } }
             [PlutusData(constructorIndex: 0)]
             public readonly partial record struct Datum : ICborType { [CborOrderAttribute(0)] public partial int A { get; } }
-            [CborSerializable, CborUnion(typeof(Constr), typeof(Datum)), Union] public readonly partial struct U8 : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union U8(Constr, Datum) : ICborType;
 
             public static class Probe
             {
@@ -156,8 +156,8 @@ public partial class GeneratorIsolationTests
                 [CborOrder(2)] public partial string? C { get; }
                 [CborOrder(3)] public partial string? D { get; }
             }
-            [CborSerializable, CborUnion(typeof(OptBeforeReq), typeof(OptTail)), Union]
-            public readonly partial struct PairUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union PairUnion(OptBeforeReq, OptTail) : ICborType;
 
             public static class Probe
             {
@@ -214,8 +214,8 @@ public partial class GeneratorIsolationTests
             public readonly partial record struct WithInt : ICborType { [CborOrder(0)] public partial int Value { get; } }
             [CborSerializable, CborList, CborTag(42)]
             public readonly partial record struct WithString : ICborType { [CborOrder(0)] public partial string Value { get; } }
-            [CborSerializable, CborUnion(typeof(WithInt), typeof(WithString)), Union]
-            public readonly partial struct Choice : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union Choice(WithInt, WithString) : ICborType;
             """;
         GeneratorDriverRunResult result = CreateDriver().RunGenerators(
             CreateCompilation("TaggedListCollision", source)).GetRunResult();
@@ -240,8 +240,8 @@ public partial class GeneratorIsolationTests
     [Fact]
     public Task OfficialStructUnionSnapshot() => VerifySource("""
         using System.Runtime.CompilerServices;
-        [CborSerializable, CborUnion(typeof(First), typeof(Second)), Union]
-        public readonly partial struct Choice : ICborType;
+        [CborSerializable, CborUnion]
+        public readonly partial union Choice(First, Second) : ICborType;
         [CborSerializable, CborList, CborIndex(0)]
         public readonly partial record struct First : ICborType
         {
@@ -256,29 +256,25 @@ public partial class GeneratorIsolationTests
         """);
 
     [Theory]
-    [InlineData("[CborSerializable, CborUnion(typeof(First))] public readonly partial struct Bad : ICborType;", "CHCB005")]
-    [InlineData("[CborSerializable, CborUnion(typeof(First)), Union] public partial struct Bad : ICborType;", "CHCB005")]
-    [InlineData("[CborSerializable, CborUnion(typeof(First)), Union] public readonly partial record struct Bad : ICborType;", "CHCB005")]
-    [InlineData("[CborSerializable, CborUnion(typeof(First)), Union] internal readonly partial struct Bad : ICborType;", "CHCB005")]
-    [InlineData("[CborSerializable, CborUnion(typeof(First)), Union] public readonly ref partial struct Bad : ICborType;", "CHCB005")]
-    [InlineData("public static class Outer { [CborSerializable, CborUnion(typeof(First)), Union] public readonly partial struct Bad : ICborType; }", "CHCB005")]
-    [InlineData("[CborSerializable, CborUnion(typeof(First)), Union, CborMap] public readonly partial struct Bad : ICborType;", "CHCB005")]
-    [InlineData("[CborSerializable, CborUnion(typeof(First)), Union, CborList] public readonly partial struct Bad : ICborType;", "CHCB005")]
-    [InlineData("[CborSerializable, CborUnion(typeof(First)), Union, CborConstr(0)] public readonly partial struct Bad : ICborType;", "CHCB005")]
-    [InlineData("[CborSerializable, CborUnion(typeof(First)), Union, PlutusData(0)] public readonly partial struct Bad : ICborType;", "CHCB005")]
-    [InlineData("[CborSerializable, CborUnion(typeof(First)), Union] public readonly partial struct Bad;", "CHCB005")]
-    [InlineData("[CborSerializable, CborUnion(typeof(First))] public partial interface Bad : ICborType;", "CHCB005")]
-    [InlineData("[CborSerializable, CborUnion, Union] public readonly partial struct Bad : ICborType;", "CHCB006")]
-    [InlineData("[CborSerializable, CborUnion(typeof(Box<int>), typeof(Box<int>)), Union] public readonly partial struct Bad : ICborType;", "CHCB006")]
-    [InlineData("[CborSerializable, CborUnion(typeof(Bad)), Union] public readonly partial struct Bad : ICborType;", "CHCB006")]
-    [InlineData("[CborSerializable, CborUnion(typeof(Box<,>)), Union] public readonly partial struct Bad<T> : ICborType;", "CHCB006")]
-    [InlineData("[CborSerializable, CborUnion(typeof(Box<>)), Union] public readonly partial struct Bad : ICborType;", "CHCB006")]
-    [InlineData("[CborSerializable, CborUnion(typeof(ICaseIface)), Union] public readonly partial struct Bad : ICborType;", "CHCB007")]
-    [InlineData("[CborSerializable, CborUnion(typeof(AbsCase)), Union] public readonly partial struct Bad : ICborType;", "CHCB007")]
-    [InlineData("[CborSerializable, CborUnion(typeof(InnerUnion)), Union] public readonly partial struct Bad : ICborType;", "CHCB007")]
-    [InlineData("[CborSerializable, CborUnion(typeof(NoIface)), Union] public readonly partial struct Bad : ICborType;", "CHCB007")]
-    [InlineData("[CborSerializable, CborUnion(typeof(PlainStruct)), Union] public readonly partial struct Bad : ICborType;", "CHCB007")]
-    [InlineData("[CborSerializable, CborUnion(typeof(RefStructCase)), Union] public readonly partial struct Bad : ICborType;", "CHCB007")]
+    [InlineData("[CborSerializable, CborUnion] public readonly partial struct Bad : ICborType;", "CHCB005")]
+    [InlineData("[CborSerializable, CborUnion] public partial union Bad(First) : ICborType;", "CHCB005")]
+    [InlineData("[CborSerializable, CborUnion] public readonly partial record struct Bad : ICborType;", "CHCB005")]
+    [InlineData("[CborSerializable, CborUnion] internal readonly partial union Bad(First) : ICborType;", "CHCB005")]
+    [InlineData("[CborSerializable, CborUnion] public readonly ref partial struct Bad : ICborType;", "CHCB005")]
+    [InlineData("public static class Outer { [CborSerializable, CborUnion] public readonly partial union Bad(First) : ICborType; }", "CHCB005")]
+    [InlineData("[CborSerializable, CborUnion, CborMap] public readonly partial union Bad(First) : ICborType;", "CHCB005")]
+    [InlineData("[CborSerializable, CborUnion, CborList] public readonly partial union Bad(First) : ICborType;", "CHCB005")]
+    [InlineData("[CborSerializable, CborUnion, CborConstr(0)] public readonly partial union Bad(First) : ICborType;", "CHCB005")]
+    [InlineData("[CborSerializable, CborUnion, PlutusData(0)] public readonly partial union Bad(First) : ICborType;", "CHCB005")]
+    [InlineData("[CborSerializable, CborUnion] public readonly partial union Bad(First);", "CHCB005")]
+    [InlineData("[CborSerializable, CborUnion, Union] public readonly partial struct Bad : ICborType;", "CHCB005")]
+    [InlineData("[CborSerializable, CborUnion] public readonly partial union Bad(Bad) : ICborType;", "CHCB006")]
+    [InlineData("[CborSerializable, CborUnion] public readonly partial union Bad(ICaseIface) : ICborType;", "CHCB007")]
+    [InlineData("[CborSerializable, CborUnion] public readonly partial union Bad(AbsCase) : ICborType;", "CHCB007")]
+    [InlineData("[CborSerializable, CborUnion] public readonly partial union Bad(InnerUnion) : ICborType;", "CHCB007")]
+    [InlineData("[CborSerializable, CborUnion] public readonly partial union Bad(NoIface) : ICborType;", "CHCB007")]
+    [InlineData("[CborSerializable, CborUnion] public readonly partial union Bad(PlainStruct) : ICborType;", "CHCB007")]
+    [InlineData("[CborSerializable, CborUnion] public readonly partial union Bad(RefStructCase) : ICborType;", "CHCB007")]
     public void OfficialUnionDeclarationDiagnosticsEmitExpectedError(string declaration, string expectedId)
     {
         string source = $$"""
@@ -292,7 +288,7 @@ public partial class GeneratorIsolationTests
             [CborSerializable] public readonly partial record struct Box<T> : ICborType { public partial T Value { get; } }
             [CborSerializable, CborUnion] public partial interface ICaseIface : ICborType;
             [CborSerializable, CborUnion] public abstract partial record AbsCase : Chrysalis.Codec.Types.CborRecord;
-            [CborSerializable, CborUnion(typeof(First)), Union] public readonly partial struct InnerUnion : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union InnerUnion(First) : ICborType;
             [CborSerializable] public readonly partial record struct NoIface { public partial int Value { get; } }
             public readonly struct PlainStruct : ICborType
             {
@@ -328,8 +324,8 @@ public partial class GeneratorIsolationTests
             using Chrysalis.Codec.Serialization.Attributes;
             namespace NearMissProbe;
             [CborSerializable] public readonly partial record struct First : ICborType { public partial int Value { get; } }
-            [CborSerializable, CborUnion(typeof(First)), Union]
-            public readonly partial struct Choice : ICborType
+            [CborSerializable, CborUnion]
+            public readonly partial union Choice(First) : ICborType
             {
                 public static Choice Read(ReadOnlyMemory<byte> data) => throw new NotImplementedException();
             }
@@ -353,8 +349,8 @@ public partial class GeneratorIsolationTests
             using Chrysalis.Codec.Serialization.Attributes;
             namespace GenericUnionProbe;
 
-            [CborSerializable, CborUnion(typeof(OptSome<>), typeof(OptNone<>), typeof(OptEmpty<>)), Union]
-            public readonly partial struct Opt<TItem> : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union Opt<TItem>(OptSome<TItem>, OptNone<TItem>, OptEmpty<TItem>) : ICborType;
 
             [CborSerializable, CborList, CborIndex(0)]
             public readonly partial record struct OptSome<T> : ICborType
@@ -372,17 +368,17 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborConstr(1)]
             public readonly partial record struct OptEmpty<T> : ICborType;
 
-            [CborSerializable, CborUnion(typeof(OptSome<int>), typeof(OptNone<int>)), Union]
-            public readonly partial struct IntOption : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union IntOption(OptSome<int>, OptNone<int>) : ICborType;
 
             [CborSerializable]
             public readonly partial record struct Box<T> : ICborType { public partial T Value { get; } }
 
-            [CborSerializable, CborUnion(typeof(Box<int>), typeof(Box<string>)), Union]
-            public readonly partial struct TwoBoxes : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union TwoBoxes(Box<int>, Box<string>) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(Box<int>), typeof(Box<uint>)), Union]
-            public readonly partial struct SignedOrUnsigned : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union SignedOrUnsigned(Box<int>, Box<uint>) : ICborType;
 
             [CborSerializable, CborList]
             public readonly partial record struct HintedContainer : ICborType
@@ -398,9 +394,9 @@ public partial class GeneratorIsolationTests
                     Opt<int> some = OptSome<int>.Create(0, 99);
                     Opt<int> none = OptNone<int>.Create(1);
                     Opt<int> empty = new OptEmpty<int>();
-                    if (!empty.Raw.Span.SequenceEqual(Convert.FromHexString("D87A80")))
-                        throw new InvalidOperationException("0-field OptEmpty<int> EncodeFresh mismatch.");
-                    try { _ = new Opt<int>(new OptNone<int>()); throw new InvalidOperationException("Uninitialized OptNone<int> must fail."); }
+                    if (!empty.Raw.IsEmpty || !CborSerializer.Serialize(empty).AsSpan().SequenceEqual(Convert.FromHexString("D87A80")))
+                        throw new InvalidOperationException("0-field OptEmpty<int> writes its own bytes mismatch.");
+                    try { _ = CborSerializer.Serialize(new Opt<int>(new OptNone<int>())); throw new InvalidOperationException("Uninitialized OptNone<int> must fail on Write."); }
                     catch (CborValidationException) { }
                     byte[] someWire = CborSerializer.Serialize(some);
                     Opt<int> backSome = Opt<int>.Read(someWire);
@@ -417,11 +413,11 @@ public partial class GeneratorIsolationTests
                         throw new InvalidOperationException("Open generic round-trip failed.");
                     if (hinted.Item is not OptSome<int> { Value: 7 })
                         throw new InvalidOperationException("UnionHint dispatch failed.");
-                    if (pos is not Box<int> { Value: 42 } || neg is not Box<int> { Value: -7 } || txt is not Box<string> { Value: "hi" })
+                    if (pos is not Box<int> { Value: 42 } posCase || neg is not Box<int> { Value: -7 } || txt is not Box<string> { Value: "hi" } txtCase)
                         throw new InvalidOperationException("TwoBoxes dispatch failed.");
                     if (s is not Box<int> { Value: -1 })
                         throw new InvalidOperationException("SignedOrUnsigned dispatch failed.");
-                    return $"{pos}|{txt}";
+                    return pos.ToString() == posCase.ToString() && txt.ToString() == txtCase.ToString() ? "case text" : "union text";
                 }
             }
             """;
@@ -433,7 +429,7 @@ public partial class GeneratorIsolationTests
         Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
         string actual = (string)Assembly.Load(image.ToArray()).GetType("GenericUnionProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null)!;
-        Assert.Equal("TwoBoxes(Box<int>)|TwoBoxes(Box<string>)", actual);
+        Assert.Equal("case text", actual);
     }
 
     [Fact]
@@ -545,23 +541,23 @@ public partial class GeneratorIsolationTests
             using ExternalCases;
             namespace HostParity;
 
-            [CborSerializable, CborUnion(typeof(ExtPot), typeof(ExtCreds)), Union]
-            public readonly partial struct TargetExt : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union TargetExt(ExtPot, ExtCreds) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(ExtDisplay), typeof(ExtPositional), typeof(ExtNullableRef)), Union]
-            public readonly partial struct MiscExt : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union MiscExt(ExtDisplay, ExtPositional, ExtNullableRef) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(ExtDisplay)), Union]
-            public readonly partial struct SingleDisplayExt : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union SingleDisplayExt(ExtDisplay) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(ExtHostName), typeof(ExtOtherList)), Union]
-            public readonly partial struct ComplexExt : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union ComplexExt(ExtHostName, ExtOtherList) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(ExtPot), typeof(ExtVrfCert)), Union]
-            public readonly partial struct VrfUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union VrfUnion(ExtPot, ExtVrfCert) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(ExtManual), typeof(ExtHostName)), Union]
-            public readonly partial struct ManualDeclaredExt : ICborType
+            [CborSerializable, CborUnion]
+            public readonly partial union ManualDeclaredExt(ExtManual, ExtHostName) : ICborType
             {
                 public static ManualDeclaredExt Read(ReadOnlyMemory<byte> data, out int bytesConsumed) =>
                     !data.IsEmpty && (data.Span[0] >> 5) == 2
@@ -603,7 +599,7 @@ public partial class GeneratorIsolationTests
         }
 
         string complexSer = GeneratedText(hostDriver, "HostParity.ComplexExt");
-        Assert.Contains("ValidateReadListSlice", complexSer, StringComparison.Ordinal);
+        Assert.Contains("_idxSize is -1 or", complexSer, StringComparison.Ordinal);
 
         System.Runtime.Loader.AssemblyLoadContext alc = new("ParityAlc", isCollectible: true);
         try
@@ -622,15 +618,16 @@ public partial class GeneratorIsolationTests
             MethodInfo vrfRead = vrfUnionType.GetMethod("Read", [typeof(ReadOnlyMemory<byte>)])!;
             MethodInfo manualRead = manualUnionType.GetMethod("Read", [typeof(ReadOnlyMemory<byte>)])!;
 
-            // Truncated optional-before-required ExtHostName [1, null] must fail both Read and ctor.
+            // Truncated optional-before-required ExtHostName [1, null] must fail Read at the union's item-count check.
             byte[] truncatedHost = [0x82, 0x01, 0xF6];
             TargetInvocationException readErr = Assert.Throws<TargetInvocationException>(() => complexRead.Invoke(null, [new ReadOnlyMemory<byte>(truncatedHost)]));
             _ = Assert.IsType<CborDecodeException>(readErr.InnerException);
 
-            object hostReadVal = hostNameType.GetMethod("Read", [typeof(ReadOnlyMemory<byte>)])!.Invoke(null, [new ReadOnlyMemory<byte>(truncatedHost)])!;
-            TargetInvocationException ctorErr = Assert.Throws<TargetInvocationException>(() =>
-                complexType.GetConstructor([hostNameType])!.Invoke([hostReadVal]));
-            _ = Assert.IsType<CborValidationException>(ctorErr.InnerException);
+            // Write refuses the same truncated case, which the constructor accepts.
+            object truncatedUnion = complexType.GetConstructor([hostNameType])!.Invoke([OfficialUnionFirstFamilyTests.Reader(hostNameType)(truncatedHost)]);
+            MethodInfo complexWrite = complexType.GetMethod("Write", [typeof(System.Buffers.IBufferWriter<byte>), complexType])!;
+            TargetInvocationException writeErr = Assert.Throws<TargetInvocationException>(() => complexWrite.Invoke(null, [new System.Buffers.ArrayBufferWriter<byte>(), truncatedUnion]));
+            _ = Assert.IsType<CborValidationException>(writeErr.InnerException);
 
             // ExtVrfCert (Output property -> outputValue) constructs and round-trips cleanly.
             object vrf = vrfType.GetMethod("Create")!.Invoke(null, [new ReadOnlyMemory<byte>([1]), new ReadOnlyMemory<byte>([2])])!;
@@ -669,8 +666,8 @@ public partial class GeneratorIsolationTests
             using Chrysalis.Codec.Serialization.Attributes;
             using ExternalCases;
             namespace BadParity;
-            [CborSerializable, CborUnion(typeof(ExtReversedSinglePart)), Union]
-            public readonly partial struct BadExt : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union BadExt(ExtReversedSinglePart) : ICborType;
             """;
         CSharpCompilation badComp = CSharpCompilation.Create("BadParity", [CSharpSyntaxTree.ParseText(badSource, ParseOptions)],
             [.. References, extRef], new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
@@ -688,8 +685,8 @@ public partial class GeneratorIsolationTests
             using Chrysalis.Codec.Serialization.Attributes;
             using ExternalCases;
             namespace BadParity;
-            [CborSerializable, CborUnion(typeof(ExtAmbigCreate)), Union]
-            public readonly partial struct BadAmbigExt : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union BadAmbigExt(ExtAmbigCreate) : ICborType;
             """;
         CSharpCompilation badAmbigComp = CSharpCompilation.Create("BadParity", [CSharpSyntaxTree.ParseText(badAmbigSource, ParseOptions)],
             [.. References, extRef], new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
@@ -701,7 +698,7 @@ public partial class GeneratorIsolationTests
     }
 
     [Fact]
-    public void GeneratedStructUnionHasZeroCS1591AndZeroGeneratedBoxingOrValueAccess()
+    public void GeneratedStructUnionHasZeroCS1591AndZeroGeneratedBoxing()
     {
         const string source = """
             #nullable enable
@@ -712,8 +709,8 @@ public partial class GeneratorIsolationTests
             namespace DocAndOpProbe;
 
             /// <summary>Choice union.</summary>
-            [CborSerializable, CborUnion(typeof(First), typeof(Second)), Union]
-            public readonly partial struct Choice : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union Choice(First, Second) : ICborType;
             /// <summary>First case.</summary>
             [CborSerializable, CborList, CborIndex(0)]
             public readonly partial record struct First : ICborType
@@ -732,8 +729,8 @@ public partial class GeneratorIsolationTests
             }
             /// <summary>Open generic union.</summary>
             /// <typeparam name="TItem">Item type.</typeparam>
-            [CborSerializable, CborUnion(typeof(OptSome<>), typeof(OptNone<>)), Union]
-            public readonly partial struct Opt<TItem> : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union Opt<TItem>(OptSome<TItem>, OptNone<TItem>) : ICborType;
             /// <summary>Present case.</summary>
             /// <typeparam name="TItem">Item type.</typeparam>
             [CborSerializable, CborList, CborIndex(0)]
@@ -773,11 +770,11 @@ public partial class GeneratorIsolationTests
         Assert.True(emitRes.Success, string.Join(Environment.NewLine, emitRes.Diagnostics));
         Assert.True(xml.Length > 0);
 
-        // Verify generated union trees perform zero .Value accesses and zero boxing on [Union]/Nullable<Union>.
-        List<string> generatedHits = FindUnionBoxingOrValueOps(outComp, t => t.Name is "Choice" or "Opt");
+        // Verify generated union trees perform zero boxing on a union or Nullable<union>.
+        List<string> generatedHits = FindUnionBoxingOps(outComp, t => t.Name is "Choice" or "Opt");
         Assert.Empty(generatedHits);
 
-        // Verify generated [Union] struct compiles cleanly even with <ImplicitUsings>disable</ImplicitUsings> (zero global usings) and CS1591/CS1584/CS1658/CS1574 errors enabled.
+        // Verify a generated union compiles cleanly even with <ImplicitUsings>disable</ImplicitUsings> (zero global usings) and CS1591/CS1584/CS1658/CS1574 errors enabled.
         const string noImplicitSource = """
             #nullable enable
             using Chrysalis.Codec.Serialization;
@@ -812,8 +809,8 @@ public partial class GeneratorIsolationTests
             }
 
             /// <summary>Union compiled without global usings.</summary>
-            [CborSerializable, CborUnion(typeof(ManualCase)), global::System.Runtime.CompilerServices.Union]
-            public readonly partial struct NoImplicitChoice : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union NoImplicitChoice(ManualCase) : ICborType;
             """;
         CSharpCompilation noImplComp = CSharpCompilation.Create("NoImplicitProbe", [CSharpSyntaxTree.ParseText(noImplicitSource, docParse)], References, docOpts);
         GeneratorDriverRunResult noImplRun = driver.RunGeneratorsAndUpdateCompilation(noImplComp, out Compilation noImplOut, out _).GetRunResult();
@@ -832,7 +829,7 @@ public partial class GeneratorIsolationTests
         Microsoft.CodeAnalysis.Emit.EmitResult failEmit = missingDoc.Emit(pe2, xmlDocumentationStream: xml2);
         Assert.Contains(failEmit.Diagnostics, d => d.Id == "CS1591");
 
-        // Positive self-test 2: synthetic .Value, box Union, and box Nullable<Union> are all flagged.
+        // Positive self-test 2: synthetic box Union and box Nullable<Union> are both flagged.
         SyntaxTree probeBase = CSharpSyntaxTree.ParseText(source, docParse, "Base.cs");
         SyntaxTree probeTree = CSharpSyntaxTree.ParseText("""
             #nullable enable
@@ -840,20 +837,19 @@ public partial class GeneratorIsolationTests
 
             public static class Violations
             {
-                public static object? V1(Choice c) => c.Value;
-                public static object V2(Choice c) => c;
-                public static object? V3(Choice? c) => c;
+                public static object V1(Choice c) => c;
+                public static object? V2(Choice? c) => c;
             }
             """, docParse, "Violations.cs");
         CSharpCompilation violComp = CSharpCompilation.Create("ViolProbe", [probeBase, probeTree], References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         _ = driver.RunGeneratorsAndUpdateCompilation(violComp, out Compilation violOut, out _);
         Assert.Empty(violOut.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
-        List<string> violHits = FindUnionBoxingOrValueOps(violOut, t => t.Name == "Choice", tree => tree.FilePath == "Violations.cs");
-        Assert.Equal(3, violHits.Count);
+        List<string> violHits = FindUnionBoxingOps(violOut, t => t.Name == "Choice", tree => tree.FilePath == "Violations.cs");
+        Assert.Equal(2, violHits.Count);
     }
 
-    private static List<string> FindUnionBoxingOrValueOps(Compilation compilation, Func<INamedTypeSymbol, bool> isUnion, Func<SyntaxTree, bool>? treeFilter = null)
+    private static List<string> FindUnionBoxingOps(Compilation compilation, Func<INamedTypeSymbol, bool> isUnion, Func<SyntaxTree, bool>? treeFilter = null)
     {
         static bool IsUnionOrNullable(ITypeSymbol? type, Func<INamedTypeSymbol, bool> match)
         {
@@ -894,12 +890,7 @@ public partial class GeneratorIsolationTests
                         queue.Enqueue(child);
                     }
                 }
-                if (op is IPropertyReferenceOperation prop && prop.Property.Name == "Value"
-                    && (IsUnionOrNullable(prop.Property.ContainingType, isUnion) || prop.Property.ContainingType.Name == "IUnion"))
-                {
-                    hits.Add("Value:" + op.Syntax);
-                }
-                else if (op is IConversionOperation conv
+                if (op is IConversionOperation conv
                     && Microsoft.CodeAnalysis.CSharp.CSharpExtensions.GetConversion(conv).IsBoxing
                     && IsUnionOrNullable(conv.Operand.Type, isUnion))
                 {
@@ -916,7 +907,7 @@ public partial class GeneratorIsolationTests
         SyntaxTree root = ParseIncremental("Root.cs", """
             using System.Runtime.CompilerServices;
             namespace Snapshot;
-            [CborSerializable, CborUnion(typeof(A), typeof(B)), Union] public readonly partial struct Choice : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union Choice(A, B) : ICborType;
             [CborSerializable, CborList] public readonly partial record struct Standalone : ICborType { [CborOrder(0)] public partial int X { get; } }
             """);
         SyntaxTree a = ParseIncremental("A.cs", """
@@ -1003,10 +994,10 @@ public partial class GeneratorIsolationTests
             using Chrysalis.Codec.Serialization;
             using Chrysalis.Codec.Serialization.Attributes;
             namespace Probe;
-            [CborSerializable, CborUnion(typeof(O1), typeof(O2)), Union]
-            public readonly partial struct Overlap : ICborType;
-            [CborSerializable, CborUnion(typeof(O1), typeof(O3)), Union]
-            public readonly partial struct Disjoint : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union Overlap(O1, O2) : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union Disjoint(O1, O3) : ICborType;
             [CborSerializable, CborList]
             public readonly partial record struct O1 : ICborType
             {
@@ -1037,8 +1028,8 @@ public partial class GeneratorIsolationTests
             using Chrysalis.Codec.Serialization;
             using Chrysalis.Codec.Serialization.Attributes;
             namespace Probe;
-            [CborSerializable, CborUnion(typeof(S1), typeof(S2)), Union]
-            public readonly partial struct Disambiguated : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union Disambiguated(S1, S2) : ICborType;
             [CborSerializable, CborList, CborIndex(0)]
             public readonly partial record struct S1 : ICborType
             {
@@ -1083,19 +1074,6 @@ public partial class GeneratorIsolationTests
 
         MethodInfo write = unionType.GetMethod("Write", BindingFlags.Public | BindingFlags.Static)!;
 
-        foreach (byte[] wrongS1 in (byte[][])[[0x82, 0x00, 0x61, 0x61], [0x9F, 0x00, 0x61, 0x61, 0xFF]])
-        {
-            object lazyS1 = s1Read.Invoke(null, [new ReadOnlyMemory<byte>(wrongS1)])!;
-            TargetInvocationException ex = Assert.Throws<TargetInvocationException>(() => ctorS1.Invoke([lazyS1]));
-            _ = Assert.IsType<CborValidationException>(ex.InnerException);
-        }
-        foreach (byte[] wrongS2 in (byte[][])[[0x82, 0x00, 0x05], [0x9F, 0x00, 0x05, 0xFF]])
-        {
-            object lazyS2 = s2Read.Invoke(null, [new ReadOnlyMemory<byte>(wrongS2)])!;
-            TargetInvocationException ex = Assert.Throws<TargetInvocationException>(() => ctorS2.Invoke([lazyS2]));
-            _ = Assert.IsType<CborValidationException>(ex.InnerException);
-        }
-
         (ConstructorInfo Ctor, object CaseVal, byte[] Wire, string TypeName)[] roundTrips =
         [
             (ctorS1, s1, [0x82, 0x00, 0x05], "Probe.S1"),
@@ -1116,7 +1094,7 @@ public partial class GeneratorIsolationTests
     }
 
     [Fact]
-    public void OneCaseAndTaggedIndexedStructUnionsRejectWrongDiscriminant()
+    public void OneCaseAndTaggedIndexedStructUnionsReadAsTheirCase()
     {
         const string source = """
             #nullable enable
@@ -1127,13 +1105,13 @@ public partial class GeneratorIsolationTests
             namespace DiscriminantProbe;
             [CborSerializable, CborList, CborIndex(2)]
             public readonly partial record struct OnlyTwo : ICborType { [CborOrder(0)] public partial int Tag { get; } }
-            [CborSerializable, CborUnion(typeof(OnlyTwo)), Union]
-            public readonly partial struct SingleUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union SingleUnion(OnlyTwo) : ICborType;
 
             [CborSerializable, CborList, CborTag(99), CborIndex(1)]
             public readonly partial record struct TaggedIndexed : ICborType { [CborOrder(0)] public partial int Tag { get; } }
-            [CborSerializable, CborUnion(typeof(TaggedIndexed)), Union]
-            public readonly partial struct TaggedUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union TaggedUnion(TaggedIndexed) : ICborType;
             """;
         GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(
             CreateCompilation("DiscriminantProbe", source), out Compilation output, out _);
@@ -1143,17 +1121,11 @@ public partial class GeneratorIsolationTests
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
 
         Assembly asm = Assembly.Load(image.ToArray());
-        MethodInfo singleRead = asm.GetType("DiscriminantProbe.SingleUnion", true)!.GetMethod("Read", [typeof(ReadOnlyMemory<byte>)])!;
-        _ = singleRead.Invoke(null, [new ReadOnlyMemory<byte>([0x81, 0x02])]);
-        TargetInvocationException singleErr = Assert.Throws<TargetInvocationException>(() =>
-            singleRead.Invoke(null, [new ReadOnlyMemory<byte>([0x81, 0x03])]));
-        _ = Assert.IsType<CborDecodeException>(singleErr.InnerException);
-
-        MethodInfo taggedRead = asm.GetType("DiscriminantProbe.TaggedUnion", true)!.GetMethod("Read", [typeof(ReadOnlyMemory<byte>)])!;
-        _ = taggedRead.Invoke(null, [new ReadOnlyMemory<byte>(Convert.FromHexString("D8638101"))]);
-        TargetInvocationException taggedErr = Assert.Throws<TargetInvocationException>(() =>
-            taggedRead.Invoke(null, [new ReadOnlyMemory<byte>(Convert.FromHexString("D8638100"))]));
-        _ = Assert.IsType<CborDecodeException>(taggedErr.InnerException);
+        Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("DiscriminantProbe." + name, true)!);
+        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleUnion"), ReadOf("OnlyTwo"), "8102");
+        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleUnion"), ReadOf("OnlyTwo"), "8103");
+        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedUnion"), ReadOf("TaggedIndexed"), "D8638101");
+        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedUnion"), ReadOf("TaggedIndexed"), "D8638100");
     }
 
     [Fact]
@@ -1233,8 +1205,8 @@ public partial class GeneratorIsolationTests
             using Chrysalis.Codec.Serialization;
             using Chrysalis.Codec.Serialization.Attributes;
             namespace Snapshot;
-            [CborSerializable, CborUnion(typeof(First), typeof(Second)), Union]
-            public readonly partial struct Choice : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union Choice(First, Second) : ICborType;
             [CborSerializable, CborList, CborIndex(0)]
             public readonly partial record struct First : ICborType
             {
@@ -1281,11 +1253,11 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborTag(258)]
             public readonly partial record struct TaggedULong : ICborType { public partial ulong Value { get; } }
 
-            [CborSerializable, CborUnion(typeof(SignedBox), typeof(IndexedUIntList)), Union]
-            public readonly partial struct UnionWithListSibling : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union UnionWithListSibling(SignedBox, IndexedUIntList) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(SignedBox), typeof(TaggedULong)), Union]
-            public readonly partial struct UnionWithTaggedSibling : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union UnionWithTaggedSibling(SignedBox, TaggedULong) : ICborType;
 
             public static class Probe
             {
@@ -1349,7 +1321,7 @@ public partial class GeneratorIsolationTests
     }
 
     [Fact]
-    public void StructuralTupleFallbackEnforcesCaseShapeOnConstructionAndRead()
+    public void StructuralTupleFallbackDispatchesByCaseShapeOnRead()
     {
         const string source = """
             #nullable enable
@@ -1373,8 +1345,8 @@ public partial class GeneratorIsolationTests
                 [CborOrder(1)] public partial string B { get; }
             }
 
-            [CborSerializable, CborUnion(typeof(PairInt), typeof(PairText)), Union]
-            public readonly partial struct TuplePair : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union TuplePair(PairInt, PairText) : ICborType;
 
             [CborSerializable, CborList, CborIndex(0)]
             public readonly partial record struct NestedInt : ICborType
@@ -1390,8 +1362,8 @@ public partial class GeneratorIsolationTests
                 [CborOrder(1)] public partial PairText Pair { get; }
             }
 
-            [CborSerializable, CborUnion(typeof(NestedInt), typeof(NestedText)), Union]
-            public readonly partial struct NestedChoice : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union NestedChoice(NestedInt, NestedText) : ICborType;
 
             public static class Probe
             {
@@ -1401,17 +1373,6 @@ public partial class GeneratorIsolationTests
                     byte[] defText = [0x82, 0x01, 0x61, 0x61];
                     byte[] indefInt = [0x9F, 0x01, 0x02, 0xFF];
                     byte[] indefText = [0x9F, 0x01, 0x61, 0x61, 0xFF];
-
-                    foreach (byte[] badInt in new byte[][] { defText, indefText })
-                    {
-                        try { _ = new TuplePair(PairInt.Read(badInt)); throw new InvalidOperationException("PairInt cross-case ctor must fail."); }
-                        catch (CborValidationException) { }
-                    }
-                    foreach (byte[] badText in new byte[][] { defInt, indefInt })
-                    {
-                        try { _ = new TuplePair(PairText.Read(badText)); throw new InvalidOperationException("PairText cross-case ctor must fail."); }
-                        catch (CborValidationException) { }
-                    }
 
                     foreach (byte[] wire in new byte[][] { defInt, indefInt })
                     {
@@ -1439,10 +1400,6 @@ public partial class GeneratorIsolationTests
 
                     byte[] nestedIntWire = [0x82, 0x00, 0x82, 0x01, 0x02];
                     byte[] nestedTextWire = [0x82, 0x00, 0x82, 0x01, 0x61, 0x61];
-                    try { _ = new NestedChoice(NestedInt.Read(nestedTextWire)); throw new InvalidOperationException("NestedInt cross-case ctor must fail."); }
-                    catch (CborValidationException) { }
-                    try { _ = new NestedChoice(NestedText.Read(nestedIntWire)); throw new InvalidOperationException("NestedText cross-case ctor must fail."); }
-                    catch (CborValidationException) { }
 
                     if (NestedChoice.Read(nestedIntWire) is not NestedInt ni || NestedChoice.Read(CborSerializer.Serialize(new NestedChoice(ni))) is not NestedInt)
                         throw new InvalidOperationException("NestedInt round-trip failed.");
@@ -1462,7 +1419,7 @@ public partial class GeneratorIsolationTests
     }
 
     [Fact]
-    public void OuterProbeParityRejectsUnregisteredRootTagsOnReadAndConstruction()
+    public void OuterProbeParityRejectsUnregisteredRootTagsOnRead()
     {
         const string source = """
             #nullable enable
@@ -1486,11 +1443,11 @@ public partial class GeneratorIsolationTests
                 public partial string Text { get; }
             }
 
-            [CborSerializable, CborUnion(typeof(First), typeof(Second)), Union]
-            public readonly partial struct Choice : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union Choice(First, Second) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(Second)), Union]
-            public readonly partial struct SingleTextUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union SingleTextUnion(Second) : ICborType;
 
             [CborSerializable, CborMap]
             public readonly partial record struct MapCase : ICborType
@@ -1498,8 +1455,8 @@ public partial class GeneratorIsolationTests
                 [CborProperty(0)] public partial int Value { get; }
             }
 
-            [CborSerializable, CborUnion(typeof(MapCase)), Union]
-            public readonly partial struct SingleMapUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union SingleMapUnion(MapCase) : ICborType;
 
             [CborSerializable, CborTag(5)]
             public readonly partial record struct TaggedText : ICborType
@@ -1507,8 +1464,8 @@ public partial class GeneratorIsolationTests
                 public partial string Text { get; }
             }
 
-            [CborSerializable, CborUnion(typeof(TaggedText)), Union]
-            public readonly partial struct SingleTaggedUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union SingleTaggedUnion(TaggedText) : ICborType;
 
             public static class Probe
             {
@@ -1518,7 +1475,6 @@ public partial class GeneratorIsolationTests
                     byte[] taggedText = [0xC1, 0x61, 0x61];
                     byte[] tag5Text = [0xC5, 0x61, 0x61];
                     byte[] plainMap = [0xA1, 0x00, 0x01];
-                    byte[] taggedMap = [0xC1, 0xA1, 0x00, 0x01];
 
                     // Standalone Second retains tag tolerance.
                     Second standaloneTagged = Second.Read(taggedText);
@@ -1531,31 +1487,15 @@ public partial class GeneratorIsolationTests
                     if (SingleTextUnion.Read(plainText) is not Second sSingle || !CborSerializer.Serialize(new SingleTextUnion(sSingle)).AsSpan().SequenceEqual(plainText) || SingleTextUnion.Read(plainText) is not Second { Text: "a" })
                         throw new InvalidOperationException("SingleTextUnion plain text round-trip failed.");
 
-                    // Tag-wrapped text must fail BOTH Read (CborDecodeException) and ctor (CborValidationException).
+                    // Choice has dispatch and refuses a tag-wrapped root.
                     try { _ = Choice.Read(taggedText); throw new InvalidOperationException("Choice.Read must reject tagged text."); }
                     catch (CborDecodeException) { }
-                    try { _ = new Choice(standaloneTagged); throw new InvalidOperationException("new Choice must reject tagged text."); }
-                    catch (CborValidationException) { }
-                    try { _ = SingleTextUnion.Read(taggedText); throw new InvalidOperationException("SingleTextUnion.Read must reject tagged text."); }
-                    catch (CborDecodeException) { }
-                    try { _ = new SingleTextUnion(standaloneTagged); throw new InvalidOperationException("new SingleTextUnion must reject tagged text."); }
-                    catch (CborValidationException) { }
 
-                    // 1-case untagged map rejects tag-wrapped map on both Read and ctor.
                     if (SingleMapUnion.Read(plainMap) is not MapCase mc || !CborSerializer.Serialize(new SingleMapUnion(mc)).AsSpan().SequenceEqual(plainMap))
                         throw new InvalidOperationException("SingleMapUnion plain map failed.");
-                    try { _ = SingleMapUnion.Read(taggedMap); throw new InvalidOperationException("SingleMapUnion.Read must reject tagged map."); }
-                    catch (CborDecodeException) { }
-                    try { _ = new SingleMapUnion(MapCase.Read(taggedMap)); throw new InvalidOperationException("new SingleMapUnion must reject tagged map."); }
-                    catch (CborValidationException) { }
 
-                    // 1-case tagged union requires tag 5 on both Read and ctor.
                     if (SingleTaggedUnion.Read(tag5Text) is not TaggedText tt || !CborSerializer.Serialize(new SingleTaggedUnion(tt)).AsSpan().SequenceEqual(tag5Text))
                         throw new InvalidOperationException("SingleTaggedUnion tag 5 failed.");
-                    try { _ = SingleTaggedUnion.Read(taggedText); throw new InvalidOperationException("SingleTaggedUnion.Read must reject tag 1."); }
-                    catch (CborDecodeException) { }
-                    try { _ = SingleTaggedUnion.Read(plainText); throw new InvalidOperationException("SingleTaggedUnion.Read must reject untagged."); }
-                    catch (CborDecodeException) { }
                 }
             }
             """;
@@ -1566,7 +1506,15 @@ public partial class GeneratorIsolationTests
         using MemoryStream image = new();
         Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        _ = Assembly.Load(image.ToArray()).GetType("OuterProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null);
+        Assembly asm = Assembly.Load(image.ToArray());
+        _ = asm.GetType("OuterProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null);
+
+        // A one-case union has no dispatch: it reads as its case does, tag-wrapped or not.
+        Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("OuterProbe." + name, true)!);
+        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleTextUnion"), ReadOf("Second"), "C16161");
+        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleMapUnion"), ReadOf("MapCase"), "C1A10001");
+        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleTaggedUnion"), ReadOf("TaggedText"), "C16161");
+        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleTaggedUnion"), ReadOf("TaggedText"), "6161");
     }
 
 
@@ -1591,8 +1539,8 @@ public partial class GeneratorIsolationTests
                 [CborOrder(1)] public partial int B { get; }
             }
 
-            [CborSerializable, CborUnion(typeof(T1), typeof(T2)), Union]
-            public readonly partial struct PureTupleUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union PureTupleUnion(T1, T2) : ICborType;
 
             public static class Probe
             {
@@ -1672,17 +1620,17 @@ public partial class GeneratorIsolationTests
                 [CborOrder(2)] public partial int C { get; }
             }
 
-            [CborSerializable, CborUnion(typeof(T1), typeof(T2)), Union]
-            public readonly partial struct PureTupleUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union PureTupleUnion(T1, T2) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(T1), typeof(T2), typeof(TextCase)), Union]
-            public readonly partial struct MixedTupleUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union MixedTupleUnion(T1, T2, TextCase) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(T1), typeof(T2), typeof(TextCase), typeof(TaggedNum)), Union]
-            public readonly partial struct MixedTaggedTupleUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union MixedTaggedTupleUnion(T1, T2, TextCase, TaggedNum) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(OptPair), typeof(Triple), typeof(TextCase)), Union]
-            public readonly partial struct NullableMixedTupleUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union NullableMixedTupleUnion(OptPair, Triple, TextCase) : ICborType;
 
             public static class Probe
             {
@@ -1796,8 +1744,8 @@ public partial class GeneratorIsolationTests
                     new SAIB.Cbor.Serialization.CborWriter(output).WriteByteString(new byte[] { value._payload });
             }
 
-            [CborSerializable, CborUnion(typeof(ExtExplicitRawManual)), Union]
-            public readonly partial struct ExplicitManualUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union ExplicitManualUnion(ExtExplicitRawManual) : ICborType;
 
             public static class Probe
             {
@@ -1813,7 +1761,7 @@ public partial class GeneratorIsolationTests
                     ExplicitManualUnion fromFresh = new(new ExtExplicitRawManual(0xBB));
                     byte[] wireB = CborSerializer.Serialize(fromFresh);
                     if (!wireB.AsSpan().SequenceEqual((byte[])[0x41, 0xBB]) || ExplicitManualUnion.Read(wireB) is not ExtExplicitRawManual { Payload: 0xBB })
-                        throw new InvalidOperationException("EncodeFresh explicit manual case failed.");
+                        throw new InvalidOperationException("Writing a fresh explicit manual case failed.");
                 }
             }
             """;
@@ -1828,7 +1776,7 @@ public partial class GeneratorIsolationTests
     }
 
     [Fact]
-    public void StaticConstrAndPlutusDataUnionCasesEnforceArrayArityOnReadAndConstruction()
+    public void StaticConstrAndPlutusDataUnionCasesReadAsTheirCaseReaderDoes()
     {
         const string source = """
             #nullable enable
@@ -1863,8 +1811,8 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborConstr(3)]
             public partial record ZeroConstrRecord() : CborRecord;
 
-            [CborSerializable, CborUnion(typeof(PlutusOne), typeof(ConstrTwo), typeof(OptBeforeReqConstr), typeof(ZeroConstrRecord)), Union]
-            public readonly partial struct StaticConstrUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union StaticConstrUnion(PlutusOne, ConstrTwo, OptBeforeReqConstr, ZeroConstrRecord) : ICborType;
 
             public static class Probe
             {
@@ -1875,34 +1823,17 @@ public partial class GeneratorIsolationTests
                         if (StaticConstrUnion.Read(ok1) is not PlutusOne { Value: 5 } u1 || !CborSerializer.Serialize(new StaticConstrUnion(u1)).AsSpan().SequenceEqual(ok1))
                             throw new InvalidOperationException("PlutusOne valid wire failed.");
                     }
-                    byte[] bad1Indef = [0xD8, 0x79, 0x9F, 0xFF];
-                    ExpectDecodeFail(() => StaticConstrUnion.Read(bad1Indef), "PlutusOne.Read empty indef");
-                    PlutusOne raw1 = PlutusOne.Read(bad1Indef);
-                    ExpectValidationFail(() => new StaticConstrUnion(raw1), "PlutusOne ctor empty indef");
-                    ExpectDecodeFail(() => StaticConstrUnion.Read(new byte[] { 0xD8, 0x79, 0x80 }), "PlutusOne.Read empty def");
-                    ExpectDecodeFail(() => StaticConstrUnion.Read(new byte[] { 0xD8, 0x79, 0x82, 0x05, 0x06 }), "PlutusOne.Read overlong");
 
                     foreach (byte[] ok2 in new byte[][] { [0xD8, 0x7A, 0x82, 0x01, 0x02], [0xD8, 0x7A, 0x9F, 0x01, 0x02, 0xFF] })
                     {
                         if (StaticConstrUnion.Read(ok2) is not ConstrTwo { A: 1, B: 2 } u2 || !CborSerializer.Serialize(new StaticConstrUnion(u2)).AsSpan().SequenceEqual(ok2))
                             throw new InvalidOperationException("ConstrTwo valid wire failed.");
                     }
-                    byte[] bad2Indef = [0xD8, 0x7A, 0x9F, 0x01, 0xFF];
-                    ExpectDecodeFail(() => StaticConstrUnion.Read(bad2Indef), "ConstrTwo.Read truncated indef");
-                    ConstrTwo raw2 = ConstrTwo.Read(bad2Indef);
-                    ExpectValidationFail(() => new StaticConstrUnion(raw2), "ConstrTwo ctor truncated indef");
-                    ExpectDecodeFail(() => StaticConstrUnion.Read(new byte[] { 0xD8, 0x7A, 0x81, 0x01 }), "ConstrTwo.Read truncated def");
 
                     foreach (byte[] ok3 in new byte[][] { [0xD8, 0x7B, 0x83, 0x01, 0xF6, 0x03], [0xD8, 0x7B, 0x9F, 0x01, 0xF6, 0x03, 0xFF] })
                     {
                         if (StaticConstrUnion.Read(ok3) is not OptBeforeReqConstr { A: 1, B: null, C: 3 } u3 || !CborSerializer.Serialize(new StaticConstrUnion(u3)).AsSpan().SequenceEqual(ok3))
                             throw new InvalidOperationException("OptBeforeReqConstr valid wire failed.");
-                    }
-                    foreach (byte[] bad3 in new byte[][] { [0xD8, 0x7B, 0x82, 0x01, 0xF6], [0xD8, 0x7B, 0x9F, 0x01, 0xF6, 0xFF] })
-                    {
-                        ExpectDecodeFail(() => StaticConstrUnion.Read(bad3), "OptBeforeReqConstr.Read truncated");
-                        OptBeforeReqConstr raw3 = OptBeforeReqConstr.Read(bad3);
-                        ExpectValidationFail(() => new StaticConstrUnion(raw3), "OptBeforeReqConstr ctor truncated");
                     }
 
                     foreach (byte[] ok4 in new byte[][] { [0xD8, 0x7C, 0x80], [0xD8, 0x7C, 0x9F, 0xFF] })
@@ -1911,22 +1842,7 @@ public partial class GeneratorIsolationTests
                             throw new InvalidOperationException("ZeroConstrRecord valid wire failed.");
                     }
                     if (!CborSerializer.Serialize(new StaticConstrUnion(new ZeroConstrRecord())).AsSpan().SequenceEqual(new byte[] { 0xD8, 0x7C, 0x80 }))
-                        throw new InvalidOperationException("ZeroConstrRecord EncodeFresh failed.");
-                    ZeroConstrRecord tampered = new() { Raw = new byte[] { 0xD8, 0x7C, 0x83, 0x01, 0x02, 0x03 } };
-                    ExpectDecodeFail(() => StaticConstrUnion.Read(tampered.Raw), "ZeroConstrRecord.Read tampered");
-                    ExpectValidationFail(() => new StaticConstrUnion(tampered), "ZeroConstrRecord ctor tampered");
-                }
-
-                private static void ExpectDecodeFail(Func<StaticConstrUnion> act, string label)
-                {
-                    try { _ = act(); throw new InvalidOperationException($"{label} should throw CborDecodeException."); }
-                    catch (CborDecodeException) { }
-                }
-
-                private static void ExpectValidationFail(Func<StaticConstrUnion> act, string label)
-                {
-                    try { _ = act(); throw new InvalidOperationException($"{label} should throw CborValidationException."); }
-                    catch (CborValidationException) { }
+                        throw new InvalidOperationException("ZeroConstrRecord fresh write failed.");
                 }
             }
             """;
@@ -1937,11 +1853,25 @@ public partial class GeneratorIsolationTests
         using MemoryStream image = new();
         Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assembly.Load(image.ToArray()).GetType("StaticConstrArityProbe.Probe", true)!.GetMethod("Exercise")!.CreateDelegate<Action>()();
+        Assembly asm = Assembly.Load(image.ToArray());
+        asm.GetType("StaticConstrArityProbe.Probe", true)!.GetMethod("Exercise")!.CreateDelegate<Action>()();
+
+        // A tag-switched union reads exactly what its case's own reader reads, or refuses what it refuses.
+        Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("StaticConstrArityProbe." + name, true)!);
+        foreach ((string caseName, string hex) in new[]
+        {
+            ("PlutusOne", "D8799FFF"), ("PlutusOne", "D87980"), ("PlutusOne", "D879820506"),
+            ("ConstrTwo", "D87A9F01FF"), ("ConstrTwo", "D87A8101"),
+            ("OptBeforeReqConstr", "D87B8201F6"), ("OptBeforeReqConstr", "D87B9F01F6FF"),
+            ("ZeroConstrRecord", "D87C83010203"),
+        })
+        {
+            OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("StaticConstrUnion"), ReadOf(caseName), hex);
+        }
     }
 
     [Fact]
-    public void DynamicConstrUnionExcludesSiblingClaimedTagsOnConstruction()
+    public void DynamicConstrUnionRoundTripsAndRejectsWideTags()
     {
         const string source = """
             #nullable enable
@@ -1970,24 +1900,16 @@ public partial class GeneratorIsolationTests
                 [CborOrder(0)] public partial CborList<int> Fields { get; }
             }
 
-            [CborSerializable, CborUnion(typeof(StaticConstr0), typeof(ExplicitTag200), typeof(DynConstr)), Union]
-            public readonly partial struct MixedConstrUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union MixedConstrUnion(StaticConstr0, ExplicitTag200, DynConstr) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(StaticConstr0), typeof(ExplicitTag200)), Union]
-            public readonly partial struct StaticOnlyTaggedUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union StaticOnlyTaggedUnion(StaticConstr0, ExplicitTag200) : ICborType;
 
             public static class Probe
             {
                 public static void Exercise()
                 {
-                    DynConstr claimedStatic = DynConstr.Create(0, CborList.Create<int>([42]));
-                    try { _ = new MixedConstrUnion(claimedStatic); throw new InvalidOperationException("Dynamic constr ctor must reject sibling-claimed tag 121."); }
-                    catch (CborValidationException) { }
-
-                    DynConstr claimedTag200 = DynConstr.Read(new byte[] { 0xD8, 0xC8, 0x81, 0x18, 0x2A });
-                    try { _ = new MixedConstrUnion(claimedTag200); throw new InvalidOperationException("Dynamic constr ctor must reject sibling-claimed tag 200."); }
-                    catch (CborValidationException) { }
-
                     DynConstr unclaimed = DynConstr.Create(1, CborList.Create<int>([42]));
                     MixedConstrUnion built = new(unclaimed);
                     byte[] wire = CborSerializer.Serialize(built);
@@ -2050,9 +1972,9 @@ public partial class GeneratorIsolationTests
             using Chrysalis.Codec.Serialization.Attributes;
             namespace ErrorGenericProbe;
             [CborSerializable] public readonly partial record struct Box<T> : ICborType { public partial T Value { get; } }
-            [CborSerializable, CborUnion(typeof(Box<DoesNotExist>)), Union] public readonly partial struct BadDirect : ICborType;
-            [CborSerializable, CborUnion(typeof(Box<Box<DoesNotExist>>)), Union] public readonly partial struct BadNested : ICborType;
-            [CborSerializable, CborUnion(typeof(Box<DoesNotExist[]>)), Union] public readonly partial struct BadArray : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union BadDirect(Box<DoesNotExist>) : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union BadNested(Box<Box<DoesNotExist>>) : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union BadArray(Box<DoesNotExist[]>) : ICborType;
             """;
         GeneratorDriverRunResult badResult = CreateDriver().RunGenerators(CreateCompilation("ErrorGenericProbe", badSource)).GetRunResult();
         foreach (string name in new[] { "BadDirect", "BadNested", "BadArray" })
@@ -2071,7 +1993,7 @@ public partial class GeneratorIsolationTests
             using Chrysalis.Codec.Serialization.Attributes;
             namespace OpenGenericProbe;
             [CborSerializable] public readonly partial record struct Box<T> : ICborType { public partial T Value { get; } }
-            [CborSerializable, CborUnion(typeof(Box<>)), Union] public readonly partial struct GoodOpen<T> : ICborType;
+            [CborSerializable, CborUnion] public readonly partial union GoodOpen<T>(Box<T>) : ICborType;
             public static class Probe
             {
                 public static void Exercise()
@@ -2094,7 +2016,7 @@ public partial class GeneratorIsolationTests
     }
 
     [Fact]
-    public void ExplicitlyTaggedConstrUnionCasesRoundTripAndValidateOuterAndInnerTags()
+    public void ExplicitlyTaggedConstrUnionCasesRoundTripAndReadAsTheirCaseReaderDoes()
     {
         const string source = """
             #nullable enable
@@ -2135,14 +2057,14 @@ public partial class GeneratorIsolationTests
                 [CborOrder(0)] public partial CborList<int> Fields { get; }
             }
 
-            [CborSerializable, CborUnion(typeof(TaggedStaticConstr), typeof(TaggedDynConstr)), Union]
-            public readonly partial struct TaggedConstrUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union TaggedConstrUnion(TaggedStaticConstr, TaggedDynConstr) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(TaggedStaticRec), typeof(TaggedDynRec)), Union]
-            public readonly partial struct TaggedConstrRecUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union TaggedConstrRecUnion(TaggedStaticRec, TaggedDynRec) : ICborType;
 
-            [CborSerializable, CborUnion(typeof(PlainStatic0), typeof(TaggedStaticConstr), typeof(TaggedDynConstr), typeof(PlainDynConstr)), Union]
-            public readonly partial struct CoexistingTaggedConstrUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union CoexistingTaggedConstrUnion(PlainStatic0, TaggedStaticConstr, TaggedDynConstr, PlainDynConstr) : ICborType;
 
             public static class Probe
             {
@@ -2152,11 +2074,6 @@ public partial class GeneratorIsolationTests
                     byte[] okStaticIndef = [0xD8, 0xC8, 0xD8, 0x79, 0x9F, 0x05, 0xFF];
                     byte[] okDyn = [0xD8, 0xC9, 0xD8, 0x79, 0x81, 0x05];
                     byte[] wrongOuter = [0xD8, 0x79, 0x81, 0x05];
-                    byte[] wrongInner = [0xD8, 0xC8, 0xD8, 0x7A, 0x81, 0x05];
-                    byte[] badArityIndef = [0xD8, 0xC8, 0xD8, 0x79, 0x9F, 0xFF];
-                    byte[] badArityOver = [0xD8, 0xC8, 0xD8, 0x79, 0x82, 0x05, 0x06];
-                    byte[] missingInner = [0xD8, 0xC9, 0x81, 0x05];
-                    byte[] nonArrayInner = [0xD8, 0xC9, 0xD8, 0x79, 0x05];
 
                     foreach (byte[] wire in new[] { okStaticDef, okStaticIndef })
                     {
@@ -2181,24 +2098,9 @@ public partial class GeneratorIsolationTests
                     if (!CborSerializer.Serialize(new TaggedConstrRecUnion(TaggedDynRec.Create(0, CborList.Create<int>([5])))).AsSpan().SequenceEqual(okDyn))
                         throw new InvalidOperationException("TaggedDynRec.Create ctor failed.");
 
-                    foreach (byte[] bad in new[] { wrongOuter, wrongInner, badArityIndef, badArityOver })
-                    {
-                        ExpectDecodeFail(() => _ = TaggedConstrUnion.Read(bad), "TaggedConstrUnion static Read");
-                        ExpectDecodeFail(() => _ = TaggedConstrRecUnion.Read(bad), "TaggedConstrRecUnion static Read");
-                        ExpectValidationFail(() => _ = new TaggedConstrRecUnion(new TaggedStaticRec(5) { Raw = bad }), "TaggedConstrRecUnion static ctor");
-                    }
-                    foreach (byte[] badArity in new[] { badArityIndef, badArityOver })
-                    {
-                        TaggedStaticConstr parsed = TaggedStaticConstr.Read(badArity);
-                        ExpectValidationFail(() => _ = new TaggedConstrUnion(parsed), "TaggedConstrUnion static arity ctor");
-                    }
-
-                    foreach (byte[] bad in new[] { missingInner, nonArrayInner })
-                    {
-                        ExpectDecodeFail(() => _ = TaggedConstrUnion.Read(bad), "TaggedConstrUnion dyn Read");
-                        ExpectDecodeFail(() => _ = TaggedConstrRecUnion.Read(bad), "TaggedConstrRecUnion dyn Read");
-                        ExpectValidationFail(() => _ = new TaggedConstrRecUnion(new TaggedDynRec(CborList.Create<int>([5])) { Raw = bad }), "TaggedConstrRecUnion dyn ctor");
-                    }
+                    // No case claims tag 121 here, so the tag switch refuses it.
+                    ExpectDecodeFail(() => _ = TaggedConstrUnion.Read(wrongOuter), "TaggedConstrUnion wrong outer tag");
+                    ExpectDecodeFail(() => _ = TaggedConstrRecUnion.Read(wrongOuter), "TaggedConstrRecUnion wrong outer tag");
 
                     if (CoexistingTaggedConstrUnion.Read(wrongOuter) is not PlainStatic0 { Value: 5 })
                         throw new InvalidOperationException("Coexisting tag 121 failed.");
@@ -2208,19 +2110,12 @@ public partial class GeneratorIsolationTests
                         throw new InvalidOperationException("Coexisting tag 201 failed.");
                     if (CoexistingTaggedConstrUnion.Read(new byte[] { 0xD8, 0x7A, 0x81, 0x05 }) is not PlainDynConstr)
                         throw new InvalidOperationException("Coexisting dynamic constr failed.");
-                    ExpectValidationFail(() => _ = new CoexistingTaggedConstrUnion(PlainDynConstr.Read(new byte[] { 0xD8, 0xC9, 0x81, 0x05 })), "PlainDynConstr sibling tag 201 exclusion");
                 }
 
                 private static void ExpectDecodeFail(Action act, string label)
                 {
                     try { act(); throw new InvalidOperationException($"{label} should throw CborDecodeException."); }
                     catch (CborDecodeException) { }
-                }
-
-                private static void ExpectValidationFail(Action act, string label)
-                {
-                    try { act(); throw new InvalidOperationException($"{label} should throw CborValidationException."); }
-                    catch (CborValidationException) { }
                 }
             }
             """;
@@ -2231,7 +2126,21 @@ public partial class GeneratorIsolationTests
         using MemoryStream image = new();
         Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assembly.Load(image.ToArray()).GetType("TaggedConstrProbe.Probe", true)!.GetMethod("Exercise")!.CreateDelegate<Action>()();
+        Assembly asm = Assembly.Load(image.ToArray());
+        asm.GetType("TaggedConstrProbe.Probe", true)!.GetMethod("Exercise")!.CreateDelegate<Action>()();
+
+        // Past the tag switch a union reads exactly what its case's own reader reads.
+        Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("TaggedConstrProbe." + name, true)!);
+        foreach (string hex in new[] { "D8C8D87A8105", "D8C8D8799FFF", "D8C8D879820506" })
+        {
+            OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedConstrUnion"), ReadOf("TaggedStaticConstr"), hex);
+            OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedConstrRecUnion"), ReadOf("TaggedStaticRec"), hex);
+        }
+        foreach (string hex in new[] { "D8C98105", "D8C9D87905" })
+        {
+            OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedConstrUnion"), ReadOf("TaggedDynConstr"), hex);
+            OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedConstrRecUnion"), ReadOf("TaggedDynRec"), hex);
+        }
     }
 
     [Fact]
@@ -2259,8 +2168,8 @@ public partial class GeneratorIsolationTests
                 [CborOrder(1)] public partial int? Num { get; }
             }
 
-            [CborSerializable, CborUnion(typeof(SecNullA), typeof(SecNullB)), Union]
-            public readonly partial struct SecNullUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union SecNullUnion(SecNullA, SecNullB) : ICborType;
 
             public static class Probe
             {
@@ -2275,11 +2184,6 @@ public partial class GeneratorIsolationTests
                         try { _ = SecNullUnion.Read(bad, out _); throw new InvalidOperationException("Truncated SecNullUnion.Read should throw CborDecodeException."); }
                         catch (CborDecodeException) { }
                     }
-
-                    try { _ = new SecNullUnion(SecNullA.Read(truncSolo)); throw new InvalidOperationException("SecNullA trunc ctor should fail."); }
-                    catch (CborValidationException) { }
-                    try { _ = new SecNullUnion(SecNullB.Read(truncSolo)); throw new InvalidOperationException("SecNullB trunc ctor should fail."); }
-                    catch (CborValidationException) { }
 
                     foreach (byte[] okA in new byte[][] { [0x82, 0x00, 0x61, 0x61], [0x9F, 0x00, 0x61, 0x61, 0xFF] })
                     {
@@ -2339,8 +2243,8 @@ public partial class GeneratorIsolationTests
                 [CborOrder(2)] public partial string Label { get; }
             }
 
-            [CborSerializable, CborUnion(typeof(LaterDiscA), typeof(LaterDiscB)), Union]
-            public readonly partial struct LaterDiscUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union LaterDiscUnion(LaterDiscA, LaterDiscB) : ICborType;
 
             public static class Probe
             {
@@ -2378,14 +2282,8 @@ public partial class GeneratorIsolationTests
                     if (LaterDiscUnion.Read(new byte[] { 0x83, 0x00, 0xF6, 0x62, 0x68, 0x69, 0x01 }, out int consumedB) is not LaterDiscB { Label: "hi" } || consumedB != 6)
                         throw new InvalidOperationException("LaterDiscB streaming read failed.");
 
-                    try { _ = new LaterDiscUnion(LaterDiscA.Read(nullB)); throw new InvalidOperationException("Wrong-case LaterDiscA ctor should fail."); }
-                    catch (CborValidationException) { }
-                    try { _ = new LaterDiscUnion(LaterDiscB.Read(nullA)); throw new InvalidOperationException("Wrong-case LaterDiscB ctor should fail."); }
-                    catch (CborValidationException) { }
                     try { _ = LaterDiscUnion.Read(new byte[] { 0x82, 0x00, 0xF6 }); throw new InvalidOperationException("Truncated LaterDiscUnion.Read should fail."); }
                     catch (CborDecodeException) { }
-                    try { _ = new LaterDiscUnion(LaterDiscA.Read(new byte[] { 0x82, 0x00, 0xF6 })); throw new InvalidOperationException("Truncated LaterDiscA ctor should fail."); }
-                    catch (CborValidationException) { }
                 }
             }
             """;
@@ -2400,7 +2298,7 @@ public partial class GeneratorIsolationTests
     }
 
     [Fact]
-    public void OfficialUnionConstructorsValidateCaseReaderAcrossWritableRawShapes()
+    public void UnionWriteRefusesAnIndexedListClassCaseWhoseStoredHeaderIsNotItsDeclaration()
     {
         const string source = """
             #nullable enable
@@ -2415,152 +2313,32 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList, CborIndex(0)]
             public partial record ListRecCase([CborOrder(0)] int Tag, [CborOrder(1)] int Count) : CborRecord;
 
-            [CborSerializable, CborConstr(0)]
-            public partial record ConstrRecCase([CborOrder(0)] int Value) : CborRecord;
-
-            [CborSerializable]
-            public partial record ContainerRecCase(string Text) : CborRecord;
-
-            [CborSerializable]
-            public partial record ContainerIntRecCase(int Value) : CborRecord;
-
-            [CborSerializable, CborUnion(typeof(ListRecCase), typeof(ConstrRecCase), typeof(ContainerRecCase), typeof(ContainerIntRecCase)), Union]
-            public readonly partial struct WritableRecUnion : ICborType;
-
-            [CborSerializable]
-            public partial record ValidatedRecCase(int Value) : CborRecord;
-
-            public sealed class ValidatedRecCaseValidator : ICborValidator<ValidatedRecCase>
-            {
-                public bool Validate(ValidatedRecCase input) => input.Value >= 0;
-            }
-
-            [CborSerializable, CborUnion(typeof(ValidatedRecCase)), Union]
-            public readonly partial struct ValidatedRecUnion : ICborType;
-
-            public struct ManualRejectCase : ICborType
-            {
-                public ReadOnlyMemory<byte> Raw { get; set; }
-                public int ConstrIndex => -1;
-                public bool IsIndefinite => false;
-                public static ManualRejectCase Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
-                {
-                    SAIB.Cbor.Serialization.CborReader r = new(data.Span);
-                    r.ReadBeginArray();
-                    if (r.ReadSize() != 1) { throw new CborDecodeException(0, nameof(ManualRejectCase), "1-item array", "wrong arity"); }
-                    _ = r.ReadInt32();
-                    bytesConsumed = data.Length - r.Buffer.Length;
-                    return new() { Raw = data[..bytesConsumed] };
-                }
-                public static void Write(IBufferWriter<byte> output, ManualRejectCase value) =>
-                    output.Write(value.Raw.Span);
-            }
-
-            [CborSerializable, CborUnion(typeof(ManualRejectCase)), Union]
-            public readonly partial struct ManualRejectUnion : ICborType;
-
-            public struct ManualUnderConsumeCase : ICborType
-            {
-                public ReadOnlyMemory<byte> Raw { get; set; }
-                public int ConstrIndex => -1;
-                public bool IsIndefinite => false;
-                public static ManualUnderConsumeCase Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
-                {
-                    if (!data.IsEmpty && data.Span[0] == 0x82)
-                    {
-                        bytesConsumed = Math.Min(1, data.Length);
-                        return new() { Raw = data[..bytesConsumed] };
-                    }
-                    SAIB.Cbor.Serialization.CborReader r = new(data.Span);
-                    _ = r.ReadInt32();
-                    bytesConsumed = data.Length - r.Buffer.Length;
-                    return new() { Raw = data[..bytesConsumed] };
-                }
-                public static void Write(IBufferWriter<byte> output, ManualUnderConsumeCase value) =>
-                    output.Write(value.Raw.Span);
-            }
-
-            [CborSerializable, CborUnion(typeof(ManualUnderConsumeCase)), Union]
-            public readonly partial struct ManualUnderConsumeUnion : ICborType;
+            [CborSerializable, CborUnion]
+            public readonly partial union ListRecUnion(ListRecCase) : ICborType;
 
             public static class Probe
             {
                 public static void Exercise()
                 {
                     byte[] okList = [0x82, 0x00, 0x07];
-                    byte[] badList = [0x82, 0x00, 0x61, 0x78];
-                    ListRecCase validList = ListRecCase.Read(okList);
-                    if (WritableRecUnion.Read(okList) is not ListRecCase { Tag: 0, Count: 7 }
-                        || !CborSerializer.Serialize(new WritableRecUnion(validList)).AsSpan().SequenceEqual(okList))
-                        throw new InvalidOperationException("ListRecCase valid round-trip failed.");
-                    ExpectDecodeFail(() => _ = WritableRecUnion.Read(badList), "ListRecCase Read");
-                    ExpectValidationFail(() => _ = new WritableRecUnion(validList with { Raw = badList }), "ListRecCase ctor");
+                    if (!Written(new ListRecUnion(ListRecCase.Read(okList))).AsSpan().SequenceEqual(okList))
+                        throw new InvalidOperationException("Stored list case did not write as stored.");
+                    if (!Written(new ListRecUnion(new ListRecCase(0, 7))).AsSpan().SequenceEqual(okList))
+                        throw new InvalidOperationException("Fresh class case did not write through its own Write.");
 
-                    byte[] okConstr = [0xD8, 0x79, 0x81, 0x07];
-                    byte[] badConstr = [0xD8, 0x79, 0x81, 0x61, 0x78];
-                    ConstrRecCase validConstr = ConstrRecCase.Read(okConstr);
-                    if (WritableRecUnion.Read(okConstr) is not ConstrRecCase { Value: 7 }
-                        || !CborSerializer.Serialize(new WritableRecUnion(validConstr)).AsSpan().SequenceEqual(okConstr))
-                        throw new InvalidOperationException("ConstrRecCase valid round-trip failed.");
-                    ExpectDecodeFail(() => _ = WritableRecUnion.Read(badConstr), "ConstrRecCase Read");
-                    ExpectValidationFail(() => _ = new WritableRecUnion(validConstr with { Raw = badConstr }), "ConstrRecCase ctor");
-
-                    byte[] okText = [0x62, 0x6F, 0x6B];
-                    byte[] badChunkText = [0x7F, 0x41, 0x01, 0xFF];
-                    ContainerRecCase validText = ContainerRecCase.Read(okText);
-                    if (WritableRecUnion.Read(okText) is not ContainerRecCase { Text: "ok" }
-                        || !CborSerializer.Serialize(new WritableRecUnion(validText)).AsSpan().SequenceEqual(okText))
-                        throw new InvalidOperationException("ContainerRecCase valid round-trip failed.");
-                    ExpectDecodeFail(() => _ = WritableRecUnion.Read(badChunkText), "ContainerRecCase Read");
-                    ExpectValidationFail(() => _ = new WritableRecUnion(validText with { Raw = badChunkText }), "ContainerRecCase ctor");
-
-                    byte[] okInt = [0x07];
-                    byte[] badIntOverflow = [0x1A, 0xFF, 0xFF, 0xFF, 0xFF];
-                    ContainerIntRecCase validInt = ContainerIntRecCase.Read(okInt);
-                    if (WritableRecUnion.Read(okInt) is not ContainerIntRecCase { Value: 7 }
-                        || !CborSerializer.Serialize(new WritableRecUnion(validInt)).AsSpan().SequenceEqual(okInt))
-                        throw new InvalidOperationException("ContainerIntRecCase valid round-trip failed.");
-                    ExpectDecodeFail(() => _ = WritableRecUnion.Read(badIntOverflow), "ContainerIntRecCase Read");
-                    ExpectValidationFail(() => _ = new WritableRecUnion(validInt with { Raw = badIntOverflow }), "ContainerIntRecCase ctor");
-
-                    byte[] okValidated = [0x05];
-                    byte[] badValidated = [0x20];
-                    ValidatedRecCase validRec = ValidatedRecCase.Read(okValidated);
-                    if (ValidatedRecUnion.Read(okValidated) is not ValidatedRecCase { Value: 5 }
-                        || !CborSerializer.Serialize(new ValidatedRecUnion(validRec)).AsSpan().SequenceEqual(okValidated))
-                        throw new InvalidOperationException("ValidatedRecCase valid round-trip failed.");
-                    ExpectDecodeFail(() => _ = ValidatedRecUnion.Read(badValidated), "ValidatedRecCase Read");
-                    ExpectValidationFail(() => _ = new ValidatedRecUnion(validRec with { Raw = badValidated }), "ValidatedRecCase ctor");
-
-                    byte[] okManual = [0x81, 0x07];
-                    byte[] badManual = [0x81, 0x61, 0x78];
-                    ManualRejectCase validManual = ManualRejectCase.Read(okManual, out _);
-                    if (ManualRejectUnion.Read(okManual) is not ManualRejectCase
-                        || !CborSerializer.Serialize(new ManualRejectUnion(validManual)).AsSpan().SequenceEqual(okManual))
-                        throw new InvalidOperationException("ManualRejectCase valid round-trip failed.");
-                    ExpectDecodeFail(() => _ = ManualRejectUnion.Read(badManual), "ManualRejectCase Read");
-                    ExpectValidationFail(() => _ = new ManualRejectUnion(new ManualRejectCase { Raw = badManual }), "ManualRejectCase ctor");
-
-                    byte[] okUnder = [0x07];
-                    byte[] badUnder = [0x82, 0x01, 0x02];
-                    ManualUnderConsumeCase validUnder = ManualUnderConsumeCase.Read(okUnder, out _);
-                    if (ManualUnderConsumeUnion.Read(okUnder) is not ManualUnderConsumeCase
-                        || !CborSerializer.Serialize(new ManualUnderConsumeUnion(validUnder)).AsSpan().SequenceEqual(okUnder))
-                        throw new InvalidOperationException("ManualUnderConsumeCase valid round-trip failed.");
-                    ExpectDecodeFail(() => _ = ManualUnderConsumeUnion.Read(badUnder), "ManualUnderConsumeCase Read");
-                    ExpectValidationFail(() => _ = new ManualUnderConsumeUnion(new ManualUnderConsumeCase { Raw = badUnder }), "ManualUnderConsumeCase ctor");
+                    ListRecCase valid = ListRecCase.Read(okList);
+                    foreach (byte[] bad in new byte[][] { [0x82, 0x01, 0x07], [0x81, 0x00], [0x83, 0x00, 0x07, 0x08] })
+                    {
+                        try { _ = Written(new ListRecUnion(valid with { Raw = bad })); throw new InvalidOperationException("Write should refuse the stored header."); }
+                        catch (CborValidationException) { }
+                    }
                 }
 
-                private static void ExpectDecodeFail(Action act, string label)
+                private static byte[] Written(ListRecUnion union)
                 {
-                    try { act(); throw new InvalidOperationException($"{label} should throw CborDecodeException."); }
-                    catch (CborDecodeException) { }
-                }
-
-                private static void ExpectValidationFail(Action act, string label)
-                {
-                    try { act(); throw new InvalidOperationException($"{label} should throw CborValidationException."); }
-                    catch (CborValidationException) { }
+                    ArrayBufferWriter<byte> output = new();
+                    ListRecUnion.Write(output, union);
+                    return output.WrittenSpan.ToArray();
                 }
             }
             """;

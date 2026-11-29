@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -6,9 +5,8 @@ using Chrysalis.Codec.Types.Cardano.Core.Governance;
 namespace Chrysalis.Codec.Types.Cardano.Core.Protocol;
 
 [CborSerializable]
-[CborUnion(typeof(ConwayProtocolParamUpdate), typeof(BabbageProtocolParamUpdate))]
-[Union]
-public readonly partial struct ProtocolParamUpdate : ICborType;
+[CborUnion]
+public readonly partial union ProtocolParamUpdate(ConwayProtocolParamUpdate, BabbageProtocolParamUpdate) : ICborType;
 
 [CborSerializable]
 [CborMap]

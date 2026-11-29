@@ -19,9 +19,9 @@ using Target = Chrysalis.Codec.Types.Cardano.Core.Certificates.Target;
 
 namespace Chrysalis.Codec.Test;
 
-// Top-level synthetic unions for CborRecord class-case integrity and zero-progress manual reader guard.
-[CborSerializable, CborUnion(typeof(CborClassCase), typeof(OtherClassCase)), Union]
-public readonly partial struct SyntheticClassCaseUnion : ICborType;
+// Top-level synthetic unions for CborRecord class cases and a manual case reader that consumes nothing.
+[CborSerializable, CborUnion]
+public readonly partial union SyntheticClassCaseUnion(CborClassCase, OtherClassCase) : ICborType;
 
 [CborSerializable, CborList, CborIndex(0)]
 public partial record CborClassCase([CborOrder(0)] int Tag) : CborRecord;
@@ -29,8 +29,8 @@ public partial record CborClassCase([CborOrder(0)] int Tag) : CborRecord;
 [CborSerializable, CborMap]
 public partial record OtherClassCase([CborProperty(0)] int Value) : CborRecord;
 
-[CborSerializable, CborUnion(typeof(ZeroProgressManualCase)), Union]
-public readonly partial struct ZeroProgressManualUnion : ICborType;
+[CborSerializable, CborUnion]
+public readonly partial union ZeroProgressManualUnion(ZeroProgressManualCase) : ICborType;
 
 public readonly record struct ZeroProgressManualCase : ICborType
 {
@@ -66,39 +66,59 @@ public class OfficialUnionFirstFamilyTests
     // - ProtocolParamUpdate: TestData/X7CliGoldens.json ("ledger-conway"), TestData/X8Sources/ledger/conway.cbor,
     //   and TestData/X8Sources/ledger/babbage.cbor (sha256 df17f7472a16c1c03add8a396633499b34f4bb900da4eb4a42bb76de355801cc).
 
+    private static readonly byte[] NonceWire = Convert.FromHexString("82015820" + new string('1', 64));
+    private static readonly byte[] TargetWire = Convert.FromHexString("1A004C4B40");
+    private static readonly byte[] RelayWire = Convert.FromHexString("8400190BB9447F000001F6");
+    private static readonly byte[] DRepWire = Convert.FromHexString("8102");
+    private static readonly byte[] PpuWire = Convert.FromHexString("A1181B01");
+
     [Fact]
-    public void FirstFamilyUnionsHave24ByteStructLayoutAndZeroOverhead()
+    public void FirstFamilyUnionsHoldOneReference()
     {
-        Assert.Equal(24, Unsafe.SizeOf<Nonce>());
-        Assert.Equal(24, Unsafe.SizeOf<Target>());
-        Assert.Equal(24, Unsafe.SizeOf<Relay>());
-        Assert.Equal(24, Unsafe.SizeOf<DRep>());
-        Assert.Equal(24, Unsafe.SizeOf<ProtocolParamUpdate>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Nonce>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Target>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Relay>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<DRep>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<ProtocolParamUpdate>());
+    }
+
+    [Fact]
+    public void ReadUnionHoldsItsCaseAndReadingValueDoesNotDecodeAgain()
+    {
+        Nonce nonce = Nonce.Read(NonceWire);
+        Target target = Target.Read(TargetWire);
+        Relay relay = Relay.Read(RelayWire);
+        DRep drep = DRep.Read(DRepWire);
+        ProtocolParamUpdate ppu = ProtocolParamUpdate.Read(PpuWire);
+
+        Assert.True(nonce.Value is NonceWithHash);
+        Assert.True(target.Value is OtherAccountingPot);
+        Assert.True(relay.Value is SingleHostAddr);
+        Assert.True(drep.Value is Abstain);
+        Assert.True(ppu.Value is ConwayProtocolParamUpdate);
+        Assert.Same(nonce.Value, nonce.Value);
+        Assert.Same(target.Value, target.Value);
+        Assert.Same(relay.Value, relay.Value);
+        Assert.Same(drep.Value, drep.Value);
+        Assert.Same(ppu.Value, ppu.Value);
     }
 
     [Fact]
     public void DefaultUnionValuesAreInspectableAndNonSerializable()
     {
-        CheckDefault<Nonce>("Nonce(default)", static u => u.HasValue, static u => u is null, static (w, u) => Nonce.Write(w, u),
-            static u => u.TryGetValue(out NonceWithoutHash _) || u.TryGetValue(out NonceWithHash _));
-        CheckDefault<Target>("Target(default)", static u => u.HasValue, static u => u is null, static (w, u) => Target.Write(w, u),
-            static u => u.TryGetValue(out StakeCredentials _) || u.TryGetValue(out OtherAccountingPot _));
-        CheckDefault<Relay>("Relay(default)", static u => u.HasValue, static u => u is null, static (w, u) => Relay.Write(w, u),
-            static u => u.TryGetValue(out SingleHostAddr _) || u.TryGetValue(out SingleHostName _) || u.TryGetValue(out MultiHostName _));
-        CheckDefault<DRep>("DRep(default)", static u => u.HasValue, static u => u is null, static (w, u) => DRep.Write(w, u),
-            static u => u.TryGetValue(out DRepAddrKeyHash _) || u.TryGetValue(out DRepScriptHash _) || u.TryGetValue(out Abstain _) || u.TryGetValue(out DRepNoConfidence _));
-        CheckDefault<ProtocolParamUpdate>("ProtocolParamUpdate(default)", static u => u.HasValue, static u => u is null, static (w, u) => ProtocolParamUpdate.Write(w, u),
-            static u => u.TryGetValue(out ConwayProtocolParamUpdate _) || u.TryGetValue(out BabbageProtocolParamUpdate _));
+        CheckDefault<Nonce>("Nonce(default)", static u => u is null, static (w, u) => Nonce.Write(w, u));
+        CheckDefault<Target>("Target(default)", static u => u is null, static (w, u) => Target.Write(w, u));
+        CheckDefault<Relay>("Relay(default)", static u => u is null, static (w, u) => Relay.Write(w, u));
+        CheckDefault<DRep>("DRep(default)", static u => u is null, static (w, u) => DRep.Write(w, u));
+        CheckDefault<ProtocolParamUpdate>("ProtocolParamUpdate(default)", static u => u is null, static (w, u) => ProtocolParamUpdate.Write(w, u));
     }
 
-    private static void CheckDefault<T>(string expectedToString, Func<T, bool> hasValue, Func<T, bool> isNullPattern, Action<IBufferWriter<byte>, T> write, Func<T, bool> anyTryGet)
+    private static void CheckDefault<T>(string expectedToString, Func<T, bool> isNullPattern, Action<IBufferWriter<byte>, T> write)
         where T : struct, ICborType, IUnion, IEquatable<T>
     {
         T def = default;
-        Assert.False(hasValue(def));
         Assert.Null(def.Value);
         Assert.True(def.Raw.IsEmpty);
-        Assert.False(anyTryGet(def));
         Assert.True(def.Equals(default));
         Assert.Equal(expectedToString, def.ToString());
         Assert.True(isNullPattern(def));
@@ -112,84 +132,60 @@ public class OfficialUnionFirstFamilyTests
         _ = Assert.Throws<CborValidationException>(() => CborSerializer.GetEncodedLength(def));
     }
 
+    // Constructors check nothing, and a union holding stored bytes serializes through its Raw, so the union's own Write checks are observed on Write itself.
+    private static void AssertWriteRefused(Action<IBufferWriter<byte>> write) =>
+        _ = Assert.Throws<CborValidationException>(() => write(new ArrayBufferWriter<byte>()));
+
     [Fact]
-    public void ConstructorsEnforceWireArityDiscriminantClassRawAndEraIntegrity()
+    public void ConstructorsCheckNothingAndWriteRefusesWhatCannotBeWritten()
     {
-        // Prepared implicit conversion allocates 0 B; nullable union conversion works cleanly.
+        // The implicit union conversion and the nullable union conversion work cleanly.
         Abstain preparedAbstain = Abstain.Create(2);
-        DRep implicitConverted = default;
-        long convBytes = AllocationAssert.Measure(
-            () => implicitConverted = preparedAbstain,
-            () => implicitConverted = preparedAbstain,
-            () => Assert.True(implicitConverted is Abstain));
-        Assert.Equal(0, convBytes);
+        DRep implicitConverted = preparedAbstain;
+        Assert.True(implicitConverted is Abstain);
         DRep? nullableDRep = preparedAbstain;
         Assert.True(nullableDRep.HasValue && nullableDRep.Value is Abstain);
 
         // Indefinite-array case accepted by public constructor.
         DRep indefDRep = new(Abstain.Read(Convert.FromHexString("9F02FF")));
-        Assert.True(indefDRep.HasValue && indefDRep is Abstain);
+        Assert.True(indefDRep is Abstain);
 
-        // Uninitialized required-field structs and wrong tags throw CborValidationException.
-        _ = Assert.Throws<CborValidationException>(() => new DRep(default(Abstain)));
-        _ = Assert.Throws<CborValidationException>(() => new Nonce(default(NonceWithoutHash)));
-        _ = Assert.Throws<CborValidationException>(() => new Relay(default(SingleHostAddr)));
-        _ = Assert.Throws<CborValidationException>(() => new Target(default(OtherAccountingPot)));
-        _ = Assert.Throws<CborValidationException>(() => new DRep(Abstain.Create(3)));
-        _ = Assert.Throws<CborValidationException>(() => new Nonce(NonceWithoutHash.Create(9)));
-        _ = Assert.Throws<CborValidationException>(() => new Relay(MultiHostName.Create(0, "a.invalid")));
+        // Uninitialized required-field structs and wrong tags build; Write refuses them with CborValidationException, with one error for a union that holds no case and one whose case holds no bytes.
+        CborValidationException noCase = Assert.Throws<CborValidationException>(() => DRep.Write(new ArrayBufferWriter<byte>(), default));
+        CborValidationException noBytes = Assert.Throws<CborValidationException>(() => DRep.Write(new ArrayBufferWriter<byte>(), new DRep(default(Abstain))));
+        Assert.Equal((noCase.Expected, noCase.Actual), (noBytes.Expected, noBytes.Actual));
+        AssertWriteRefused(w => Nonce.Write(w, new Nonce(default(NonceWithoutHash))));
+        AssertWriteRefused(w => Relay.Write(w, new Relay(default(SingleHostAddr))));
+        AssertWriteRefused(w => Target.Write(w, new Target(default(OtherAccountingPot))));
+        AssertWriteRefused(w => DRep.Write(w, new DRep(Abstain.Create(3))));
+        AssertWriteRefused(w => Nonce.Write(w, new Nonce(NonceWithoutHash.Create(9))));
+        AssertWriteRefused(w => Relay.Write(w, new Relay(MultiHostName.Create(0, "a.invalid"))));
 
-        // Truncated optional-before-required [1, null] SingleHostName throws CborValidationException (minItems = 3).
+        // Truncated optional-before-required [1, null] SingleHostName: Write refuses it (minItems = 3).
         SingleHostName truncatedHost = SingleHostName.Read(Convert.FromHexString("8201F6"));
-        _ = Assert.Throws<CborValidationException>(() => new Relay(truncatedHost));
+        AssertWriteRefused(w => Relay.Write(w, new Relay(truncatedHost)));
 
-        // Synthetic CborRecord class case: null! -> empty default; tampered/stale Raw -> CborValidationException.
+        // Synthetic CborRecord class case: null! holds nothing; a tampered or stale Raw is refused by Write.
         SyntheticClassCaseUnion nullWrapped = new((CborClassCase)null!);
-        Assert.False(nullWrapped.HasValue);
         Assert.Null(nullWrapped.Value);
 
         CborClassCase validClassCase = CborClassCase.Create(0);
-        Assert.True(new SyntheticClassCaseUnion(validClassCase).HasValue);
-        _ = Assert.Throws<CborValidationException>(() => new SyntheticClassCaseUnion(validClassCase with { Raw = Convert.FromHexString("8109") }));
-        _ = Assert.Throws<CborValidationException>(() => new SyntheticClassCaseUnion(validClassCase with { Raw = Convert.FromHexString("816178") }));
-        _ = Assert.Throws<CborValidationException>(() => new SyntheticClassCaseUnion(validClassCase with { Raw = Convert.FromHexString("81") }));
-        _ = Assert.Throws<CborValidationException>(() => new SyntheticClassCaseUnion(validClassCase with { Raw = Convert.FromHexString("810000") }));
+        Assert.True(new SyntheticClassCaseUnion(validClassCase) is CborClassCase);
+        AssertWriteRefused(w => SyntheticClassCaseUnion.Write(w, new SyntheticClassCaseUnion(validClassCase with { Raw = Convert.FromHexString("8109") })));
+        AssertWriteRefused(w => SyntheticClassCaseUnion.Write(w, new SyntheticClassCaseUnion(validClassCase with { Raw = Convert.FromHexString("816178") })));
+        AssertWriteRefused(w => SyntheticClassCaseUnion.Write(w, new SyntheticClassCaseUnion(validClassCase with { Raw = Convert.FromHexString("81") })));
 
-        OtherClassCase validMapClass = OtherClassCase.Create(1);
-        _ = Assert.Throws<CborValidationException>(() => new SyntheticClassCaseUnion(validMapClass with { Raw = Convert.FromHexString("C1A0") }));
-        _ = Assert.Throws<CborValidationException>(() => new SyntheticClassCaseUnion(validMapClass with { Raw = Convert.FromHexString("D90102A0") }));
-
-        byte[] badMapValue = Convert.FromHexString("A1006178");
-        _ = Assert.Throws<CborDecodeException>(() => SyntheticClassCaseUnion.Read(badMapValue));
-        _ = Assert.Throws<CborValidationException>(() => new SyntheticClassCaseUnion(validMapClass with { Raw = badMapValue }));
-
-        byte[] dupMapKeys = Convert.FromHexString("A200010002");
-        _ = Assert.Throws<CborDecodeException>(() => SyntheticClassCaseUnion.Read(dupMapKeys));
-        _ = Assert.Throws<CborValidationException>(() => new SyntheticClassCaseUnion(validMapClass with { Raw = dupMapKeys }));
-
-        byte[] nonIntMapKey = Convert.FromHexString("A1616101");
-        _ = Assert.Throws<CborDecodeException>(() => SyntheticClassCaseUnion.Read(nonIntMapKey));
-        _ = Assert.Throws<CborValidationException>(() => new SyntheticClassCaseUnion(validMapClass with { Raw = nonIntMapKey }));
+        // The case's own reader refuses bad map content.
+        _ = Assert.Throws<CborDecodeException>(() => SyntheticClassCaseUnion.Read(Convert.FromHexString("A1006178")));
+        _ = Assert.Throws<CborDecodeException>(() => SyntheticClassCaseUnion.Read(Convert.FromHexString("A200010002")));
+        _ = Assert.Throws<CborDecodeException>(() => SyntheticClassCaseUnion.Read(Convert.FromHexString("A1616101")));
 
         byte[] validMapRaw = Convert.FromHexString("A10007");
         SyntheticClassCaseUnion validMapUnion = new(OtherClassCase.Read(validMapRaw));
         Assert.Equal(validMapRaw, CborSerializer.Serialize(validMapUnion));
         Assert.True(SyntheticClassCaseUnion.Read(validMapRaw) is OtherClassCase { Value: 7 });
 
-        // ProtocolParamUpdate era-key constructor guards.
-        BabbageProtocolParamUpdate conwayKeyInBabbage = BabbageProtocolParamUpdate.Read(Convert.FromHexString("A1181B01"));
-        _ = Assert.Throws<CborValidationException>(() => new ProtocolParamUpdate(conwayKeyInBabbage));
-
-        ConwayProtocolParamUpdate babbageIntInConway = ConwayProtocolParamUpdate.Read(Convert.FromHexString("A10E08"));
-        _ = Assert.Throws<CborValidationException>(() => new ProtocolParamUpdate(babbageIntInConway));
-        ConwayProtocolParamUpdate babbageArrInConway = ConwayProtocolParamUpdate.Read(Convert.FromHexString("A10E820800"));
-        _ = Assert.Throws<CborValidationException>(() => new ProtocolParamUpdate(babbageArrInConway));
-
-        byte[] mixedBytes = Convert.FromHexString("A20E820800181901");
-        _ = Assert.Throws<CborValidationException>(() => new ProtocolParamUpdate(BabbageProtocolParamUpdate.Read(mixedBytes)));
-        _ = Assert.Throws<CborValidationException>(() => new ProtocolParamUpdate(ConwayProtocolParamUpdate.Read(mixedBytes)));
-
-        // Common-only maps allowed in either ctor (preserving CLR variant), while Read deterministically chooses Conway.
+        // Common-only maps keep their CLR variant in the constructor, while Read deterministically chooses Conway.
         byte[] emptyMap = Convert.FromHexString("A0");
         byte[] commonKeyZero = Convert.FromHexString("A100182C");
         ProtocolParamUpdate bEmpty = new(BabbageProtocolParamUpdate.Read(emptyMap));
@@ -204,9 +200,10 @@ public class OfficialUnionFirstFamilyTests
         Assert.True(ProtocolParamUpdate.Read(emptyMap) is ConwayProtocolParamUpdate);
         Assert.True(ProtocolParamUpdate.Read(commonKeyZero) is ConwayProtocolParamUpdate);
 
-        // Positive CborUnionWire.EncodeFresh path: valid empty-Raw struct case encodes fresh and round-trips.
+        // A case with no stored bytes has an empty Raw and still writes: its own writer encodes it fresh.
         ProtocolParamUpdate freshDefaultConway = new(default(ConwayProtocolParamUpdate));
-        Assert.Equal(emptyMap, freshDefaultConway.Raw.ToArray());
+        Assert.True(freshDefaultConway.Raw.IsEmpty);
+        Assert.Equal(emptyMap, CborSerializer.Serialize(freshDefaultConway));
         Assert.True(ProtocolParamUpdate.Read(CborSerializer.Serialize(freshDefaultConway)) is ConwayProtocolParamUpdate);
 
         // Babbage-only keys 12..15 round-trip as BabbageProtocolParamUpdate.
@@ -219,8 +216,31 @@ public class OfficialUnionFirstFamilyTests
         }
     }
 
+    // Dispatch adds no check of its own: the union reads as the case's own reader reads (both throw, the union a CborDecodeException, or the union holds the same case type with the same Raw).
+    internal static void AssertReadsAsCase(Func<byte[], object> readUnion, Func<byte[], object> readCase, string hex)
+    {
+        byte[] bytes = Convert.FromHexString(hex);
+        object expected;
+        try { expected = readCase(bytes); }
+        catch (Exception error) when (CborError.IsDecodeFailure(error))
+        {
+            _ = Assert.Throws<CborDecodeException>(() => readUnion(bytes));
+            return;
+        }
+        object actual = ((IUnion)readUnion(bytes)).Value!;
+        Assert.Equal(expected.GetType(), actual.GetType());
+        Assert.Equal(((ICborType)expected).Raw.ToArray(), ((ICborType)actual).Raw.ToArray());
+    }
+
+    // Reads through a type's Read(ReadOnlyMemory<byte>) by reflection; the reader's own exception comes out unwrapped.
+    internal static Func<byte[], object> Reader(Type type)
+    {
+        MethodInfo read = type.GetMethod("Read", [typeof(ReadOnlyMemory<byte>)])!;
+        return wire => read.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [new ReadOnlyMemory<byte>(wire)], null)!;
+    }
+
     [Fact]
-    public void DirectReadIngressRejectsHostileMalformedTruncatedAndZeroProgressInputs()
+    public void DirectReadIngressRejectsMalformedRootsCountsAndMapsAndReadsTheRestAsTheCase()
     {
         // Empty input and rejected roots across all 5 unions.
         foreach (string hex in new[] { "", "80", "F6", "F7", "FF" })
@@ -233,17 +253,18 @@ public class OfficialUnionFirstFamilyTests
             _ = Assert.Throws<CborDecodeException>(() => ProtocolParamUpdate.Read(bytes));
         }
 
-        // Truncated and wrong-shape payloads on direct Nonce.Read.
-        foreach (string hex in new[] { "81", "8201582001", "9F00", "81FF", "8101", "820005" })
+        // Truncated and wrong-shape payloads on direct Nonce.Read; the item count the dispatch holds is checked.
+        foreach (string hex in new[] { "81", "8201582001", "81FF", "8101", "820005" })
         {
             _ = Assert.Throws<CborDecodeException>(() => Nonce.Read(Convert.FromHexString(hex)));
         }
-
-        // Direct [CborList] short-array read ingress (ValidateReadListSlice).
-        _ = Assert.Throws<CborDecodeException>(() => Nonce.Read(Convert.FromHexString("9F01FF")));
-        _ = Assert.Throws<CborDecodeException>(() => DRep.Read(Convert.FromHexString("9F00FF")));
         _ = Assert.Throws<CborDecodeException>(() => Relay.Read(Convert.FromHexString("8201F6")));
-        _ = Assert.Throws<CborDecodeException>(() => Relay.Read(Convert.FromHexString("9F01F6FF")));
+
+        // Open-ended lists with no end marker or extra items read as the case's own reader reads them.
+        AssertReadsAsCase(static b => Nonce.Read(b), static b => NonceWithoutHash.Read(b), "9F00");
+        AssertReadsAsCase(static b => Nonce.Read(b), static b => NonceWithHash.Read(b), "9F01FF");
+        AssertReadsAsCase(static b => DRep.Read(b), static b => DRepAddrKeyHash.Read(b), "9F00FF");
+        AssertReadsAsCase(static b => Relay.Read(b), static b => SingleHostName.Read(b), "9F01F6FF");
 
         // ProtocolParamUpdate hostile map inputs (missing 0xFF break and stray 0xFF values).
         foreach (string hex in new[] { "BF0001", "A100FF", "BF00FFFF", "A1FF" })
@@ -272,34 +293,37 @@ public class OfficialUnionFirstFamilyTests
         _ = ProtocolParamUpdate.Read(twoUpdates, out int pConsumed);
         Assert.Equal(3, pConsumed);
 
-        // Zero-progress external manual reader rejected with CborDecodeException.
-        _ = Assert.Throws<CborDecodeException>(() => ZeroProgressManualUnion.Read((byte[])[0x01]));
+        // An external manual reader that consumes nothing is the case's own business: the union returns what it returned.
+        AssertReadsAsCase(static b => ZeroProgressManualUnion.Read(b), static b => ZeroProgressManualCase.Read(b, out _), "01");
 
         // 0xF6 and 0xF7 permitted as nullable fields inside SingleHostAddr.
         foreach (string hex in new[] { "8400F6F6F6", "8400F7F7F7" })
         {
             Relay relay = Relay.Read(Convert.FromHexString(hex));
-            Assert.True(relay.TryGetValue(out SingleHostAddr addr));
+            SingleHostAddr addr = Assert.IsType<SingleHostAddr>(relay.Value);
             Assert.Null(addr.Port);
             Assert.Null(addr.Ipv4);
             Assert.Null(addr.Ipv6);
         }
     }
 
-    [Fact]
-    public void FirstFamilyReadSwitchConstructAndListIterationAllocateZeroBytes()
-    {
-        byte[] nonceWire = Convert.FromHexString("82015820" + new string('1', 64));
-        byte[] targetWire = Convert.FromHexString("1A004C4B40");
-        byte[] relayWire = Convert.FromHexString("8400190BB9447F000001F6");
-        byte[] drepWire = Convert.FromHexString("8102");
-        byte[] ppuWire = Convert.FromHexString("A1181B01");
+    private static long Bytes(Action action) => AllocationAssert.Measure(action, action);
 
-        NonceWithHash nonceCase = NonceWithHash.Read(nonceWire);
-        OtherAccountingPot targetCase = OtherAccountingPot.Read(targetWire);
-        SingleHostAddr relayCase = SingleHostAddr.Read(relayWire);
-        Abstain drepCase = Abstain.Read(drepWire);
-        ConwayProtocolParamUpdate ppuCase = ConwayProtocolParamUpdate.Read(ppuWire);
+    internal static void AssertOneCaseBox(Action unionStep, Action boxedCaseStep)
+    {
+        long caseBox = Bytes(boxedCaseStep);
+        Assert.True(caseBox > 0, "Boxing the case allocated nothing, so the measurement proves nothing.");
+        Assert.Equal(caseBox, Bytes(unionStep));
+    }
+
+    [Fact]
+    public void FirstFamilyReadAndConstructAllocateOneCaseBoxAndSwitchAndValueAllocateZeroBytes()
+    {
+        NonceWithHash nonceCase = NonceWithHash.Read(NonceWire);
+        OtherAccountingPot targetCase = OtherAccountingPot.Read(TargetWire);
+        SingleHostAddr relayCase = SingleHostAddr.Read(RelayWire);
+        Abstain drepCase = Abstain.Read(DRepWire);
+        ConwayProtocolParamUpdate ppuCase = ConwayProtocolParamUpdate.Read(PpuWire);
 
         Nonce nonceVal = nonceCase;
         Target targetVal = targetCase;
@@ -307,11 +331,12 @@ public class OfficialUnionFirstFamilyTests
         DRep drepVal = drepCase;
         ProtocolParamUpdate ppuVal = ppuCase;
 
-        byte[] poolBytes = EncodePoolWithRelays(relayWire);
+        byte[] poolBytes = EncodePoolWithRelays(RelayWire);
         PoolRegistration pool = PoolRegistration.Read(poolBytes);
         _ = pool.Relays; // Warm CborCodecCache.GetReader<Relay>() outside measured block.
 
         int sink = 0;
+        object? boxed = null;
 
         static int SwitchNonce(Nonce n) => n switch
         {
@@ -347,19 +372,28 @@ public class OfficialUnionFirstFamilyTests
             null => -1
         };
 
-        // Read = 0 B for all 5.
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = Nonce.Read(nonceWire).Raw.Length, () => sink = Nonce.Read(nonceWire).Raw.Length));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = Target.Read(targetWire).Raw.Length, () => sink = Target.Read(targetWire).Raw.Length));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = Relay.Read(relayWire).Raw.Length, () => sink = Relay.Read(relayWire).Raw.Length));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = DRep.Read(drepWire).Raw.Length, () => sink = DRep.Read(drepWire).Raw.Length));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = ProtocolParamUpdate.Read(ppuWire).Raw.Length, () => sink = ProtocolParamUpdate.Read(ppuWire).Raw.Length));
+        // A union read allocates exactly the box of the case it returns, as 1.7.14's interface read did.
+        AssertOneCaseBox(() => sink = Nonce.Read(NonceWire).Raw.Length, () => boxed = NonceWithHash.Read(NonceWire));
+        AssertOneCaseBox(() => sink = Target.Read(TargetWire).Raw.Length, () => boxed = OtherAccountingPot.Read(TargetWire));
+        AssertOneCaseBox(() => sink = Relay.Read(RelayWire).Raw.Length, () => boxed = SingleHostAddr.Read(RelayWire));
+        AssertOneCaseBox(() => sink = DRep.Read(DRepWire).Raw.Length, () => boxed = Abstain.Read(DRepWire));
+        AssertOneCaseBox(() => sink = ProtocolParamUpdate.Read(PpuWire).Raw.Length, () => boxed = ConwayProtocolParamUpdate.Read(PpuWire));
 
-        // C# 15 compiler-lowered switch = 0 B for all 5.
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = SwitchNonce(nonceVal), () => sink = SwitchNonce(nonceVal)));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = SwitchTarget(targetVal), () => sink = SwitchTarget(targetVal)));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = SwitchRelay(relayVal), () => sink = SwitchRelay(relayVal)));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = SwitchDRep(drepVal), () => sink = SwitchDRep(drepVal)));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = SwitchPpu(ppuVal), () => sink = SwitchPpu(ppuVal)));
+        // Putting a prepared case into a union allocates exactly the case's box.
+        AssertOneCaseBox(() => { Nonce x = nonceCase; sink = x.Raw.Length; }, () => boxed = nonceCase);
+        AssertOneCaseBox(() => { Target x = targetCase; sink = x.Raw.Length; }, () => boxed = targetCase);
+        AssertOneCaseBox(() => { Relay x = relayCase; sink = x.Raw.Length; }, () => boxed = relayCase);
+        AssertOneCaseBox(() => { DRep x = drepCase; sink = x.Raw.Length; }, () => boxed = drepCase);
+        AssertOneCaseBox(() => { ProtocolParamUpdate x = ppuCase; sink = x.Raw.Length; }, () => boxed = ppuCase);
+
+        // A switch and a read of Value allocate nothing: the case is already held.
+        Assert.Equal(0, Bytes(() => sink = SwitchNonce(nonceVal)));
+        Assert.Equal(0, Bytes(() => sink = SwitchTarget(targetVal)));
+        Assert.Equal(0, Bytes(() => sink = SwitchRelay(relayVal)));
+        Assert.Equal(0, Bytes(() => sink = SwitchDRep(drepVal)));
+        Assert.Equal(0, Bytes(() => sink = SwitchPpu(ppuVal)));
+        Assert.Equal(0, Bytes(() => sink = nonceVal.Value is null ? 0 : 1));
+        Assert.Equal(0, Bytes(() => sink = drepVal.Value is null ? 0 : 1));
 
         // Exhaustive switch statements on default(Union) and all 4 DRep variants + extensions = 0 B.
         byte[] drepHash = new byte[28];
@@ -371,52 +405,22 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(-1, SwitchRelay(default));
         Assert.Equal(-1, SwitchDRep(default));
         Assert.Equal(-1, SwitchPpu(default));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = SwitchNonce(default), () => sink = SwitchNonce(default)));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = SwitchTarget(default), () => sink = SwitchTarget(default)));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = SwitchRelay(default), () => sink = SwitchRelay(default)));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = SwitchDRep(default), () => sink = SwitchDRep(default)));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = SwitchPpu(default), () => sink = SwitchPpu(default)));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = SwitchDRep(drepKey) + SwitchDRep(drepScript) + SwitchDRep(drepNoConf),
-            () => sink = SwitchDRep(drepKey) + SwitchDRep(drepScript) + SwitchDRep(drepNoConf)));
-        Assert.Equal(0, AllocationAssert.Measure(() => sink = drepKey.Tag() + drepScript.Tag() + drepVal.Tag() + drepNoConf.Tag(),
-            () => sink = drepKey.Tag() + drepScript.Tag() + drepVal.Tag() + drepNoConf.Tag()));
-        Assert.Equal(0, AllocationAssert.Measure(
-            () => sink = (drepKey.KeyHash()?.Length ?? 0) + (drepScript.KeyHash()?.Length ?? 0) + (drepVal.KeyHash()?.Length ?? 0) + (drepNoConf.KeyHash()?.Length ?? 0) + (default(DRep).KeyHash()?.Length ?? 0),
-            () => sink = (drepKey.KeyHash()?.Length ?? 0) + (drepScript.KeyHash()?.Length ?? 0) + (drepVal.KeyHash()?.Length ?? 0) + (drepNoConf.KeyHash()?.Length ?? 0) + (default(DRep).KeyHash()?.Length ?? 0)));
+        Assert.Equal(0, Bytes(() => sink = SwitchNonce(default)));
+        Assert.Equal(0, Bytes(() => sink = SwitchTarget(default)));
+        Assert.Equal(0, Bytes(() => sink = SwitchRelay(default)));
+        Assert.Equal(0, Bytes(() => sink = SwitchDRep(default)));
+        Assert.Equal(0, Bytes(() => sink = SwitchPpu(default)));
+        Assert.Equal(0, Bytes(() => sink = SwitchDRep(drepKey) + SwitchDRep(drepScript) + SwitchDRep(drepNoConf)));
+        Assert.Equal(0, Bytes(() => sink = drepKey.Tag() + drepScript.Tag() + drepVal.Tag() + drepNoConf.Tag()));
+        Assert.Equal(0, Bytes(() => sink = (drepKey.KeyHash()?.Length ?? 0) + (drepScript.KeyHash()?.Length ?? 0) + (drepVal.KeyHash()?.Length ?? 0) + (drepNoConf.KeyHash()?.Length ?? 0) + (default(DRep).KeyHash()?.Length ?? 0)));
 
-        // TryGetValue = 0 B for all 5.
-        Assert.Equal(0, AllocationAssert.Measure(
-            () => sink = nonceVal.TryGetValue(out NonceWithHash nh) ? nh.Tag : 0,
-            () => sink = nonceVal.TryGetValue(out NonceWithHash nh) ? nh.Tag : 0));
-        Assert.Equal(0, AllocationAssert.Measure(
-            () => sink = targetVal.TryGetValue(out OtherAccountingPot op) ? (int)op.Amount : 0,
-            () => sink = targetVal.TryGetValue(out OtherAccountingPot op) ? (int)op.Amount : 0));
-        Assert.Equal(0, AllocationAssert.Measure(
-            () => sink = relayVal.TryGetValue(out SingleHostAddr sa) ? sa.Tag : 0,
-            () => sink = relayVal.TryGetValue(out SingleHostAddr sa) ? sa.Tag : 0));
-        Assert.Equal(0, AllocationAssert.Measure(
-            () => sink = drepVal.TryGetValue(out Abstain ab) ? ab.Tag : 0,
-            () => sink = drepVal.TryGetValue(out Abstain ab) ? ab.Tag : 0));
-        Assert.Equal(0, AllocationAssert.Measure(
-            () => sink = ppuVal.TryGetValue(out ConwayProtocolParamUpdate cp) ? cp.Raw.Length : 0,
-            () => sink = ppuVal.TryGetValue(out ConwayProtocolParamUpdate cp) ? cp.Raw.Length : 0));
-
-        // Prepared-case implicit conversion / constructor = 0 B for all 5.
-        Assert.Equal(0, AllocationAssert.Measure(() => { Nonce x = nonceCase; sink = x.Raw.Length; }, () => { Nonce x = nonceCase; sink = x.Raw.Length; }));
-        Assert.Equal(0, AllocationAssert.Measure(() => { Target x = targetCase; sink = x.Raw.Length; }, () => { Target x = targetCase; sink = x.Raw.Length; }));
-        Assert.Equal(0, AllocationAssert.Measure(() => { Relay x = relayCase; sink = x.Raw.Length; }, () => { Relay x = relayCase; sink = x.Raw.Length; }));
-        Assert.Equal(0, AllocationAssert.Measure(() => { DRep x = drepCase; sink = x.Raw.Length; }, () => { DRep x = drepCase; sink = x.Raw.Length; }));
-        Assert.Equal(0, AllocationAssert.Measure(() => { ProtocolParamUpdate x = ppuCase; sink = x.Raw.Length; }, () => { ProtocolParamUpdate x = ppuCase; sink = x.Raw.Length; }));
-
-        // CborList<Relay> foreach + switch = 0 B.
-        Assert.Equal(0, AllocationAssert.Measure(
+        // CborList<Relay> foreach allocates one case box per element (the pool holds one relay).
+        AssertOneCaseBox(
             () => { int acc = 0; foreach (Relay r in pool.Relays) { acc += SwitchRelay(r); } sink = acc; },
-            () => { int acc = 0; foreach (Relay r in pool.Relays) { acc += SwitchRelay(r); } sink = acc; }));
+            () => boxed = SingleHostAddr.Read(RelayWire));
 
-        // Positive control: .Value boxes the struct case (> 0 B).
-        object? boxed = null;
-        long boxedBytes = AllocationAssert.Measure(() => boxed = drepVal.Value, () => boxed = drepVal.Value);
-        Assert.True(boxedBytes >= 24, $"Expected .Value boxing >= 24 B, got {boxedBytes}.");
+        // Positive control: boxing the union itself allocates, so the zero results above can fail.
+        Assert.True(Bytes(() => boxed = drepVal) >= 24, "Boxing the union allocated less than a box.");
         Assert.NotNull(boxed);
         _ = sink;
     }
@@ -451,37 +455,37 @@ public class OfficialUnionFirstFamilyTests
         byte[] nonce1 = Convert.FromHexString("82015820" + new string('A', 64));
         Nonce n0 = Nonce.Read(nonce0);
         Nonce n1 = Nonce.Read(nonce1);
-        Assert.True(n0.TryGetValue(out NonceWithoutHash n0Case));
-        Assert.True(n1.TryGetValue(out NonceWithHash n1Case));
+        NonceWithoutHash n0Case = Assert.IsType<NonceWithoutHash>(n0.Value);
+        NonceWithHash n1Case = Assert.IsType<NonceWithHash>(n1.Value);
         Assert.Equal(nonce0, CborSerializer.Serialize(new Nonce(NonceWithoutHash.Create(n0Case.Tag))));
         Assert.Equal(nonce1, CborSerializer.Serialize(new Nonce(NonceWithHash.Create(n1Case.Tag, n1Case.Hash))));
 
         // 2. Target via MoveInstantaneousReward (allegra.cddl:223, incl. negative delta_coin).
         byte[] mirPotWire = Convert.FromHexString("82001A000F4240");
         MoveInstantaneousReward mirPot = MoveInstantaneousReward.Read(mirPotWire);
-        Assert.True(mirPot.Target.TryGetValue(out OtherAccountingPot potCase));
+        OtherAccountingPot potCase = Assert.IsType<OtherAccountingPot>(mirPot.Target.Value);
         Assert.Equal(mirPotWire, CborSerializer.Serialize(MoveInstantaneousReward.Create(
             mirPot.Source, new Target(OtherAccountingPot.Create(potCase.Amount)))));
 
         byte[] mirCredsWire = Convert.FromHexString("8201A28200581C" + new string('1', 56) + "1903E88201581C" + new string('2', 56) + "3863");
         MoveInstantaneousReward mirCreds = MoveInstantaneousReward.Read(mirCredsWire);
-        Assert.True(mirCreds.Target.TryGetValue(out StakeCredentials creds));
+        StakeCredentials creds = Assert.IsType<StakeCredentials>(mirCreds.Target.Value);
         Assert.Equal(mirCredsWire, CborSerializer.Serialize(MoveInstantaneousReward.Create(
             mirCreds.Source, new Target(StakeCredentials.Create(creds.Value)))));
 
         // 3. Relay (Pallas alonzo2.block + 4-field non-null IPv6 SingleHostAddr + ledger/conway.cbor).
         byte[] alonzoRelay = Convert.FromHexString("84001917704447F4A4CDF6");
-        Assert.True(Relay.Read(alonzoRelay).TryGetValue(out SingleHostAddr rAddr));
+        SingleHostAddr rAddr = Assert.IsType<SingleHostAddr>(Relay.Read(alonzoRelay).Value);
         Assert.Equal(0, rAddr.Tag);
         Assert.Equal(6000, rAddr.Port);
         Assert.Equal([0x47, 0xF4, 0xA4, 0xCD], rAddr.Ipv4!.Value.ToArray());
         Assert.Null(rAddr.Ipv6);
         byte[] rebuiltAlonzo = CborSerializer.Serialize(new Relay(SingleHostAddr.Create(rAddr.Tag, rAddr.Port, rAddr.Ipv4, rAddr.Ipv6)));
-        Assert.True(Relay.Read(rebuiltAlonzo).TryGetValue(out SingleHostAddr rebuiltAddr));
+        SingleHostAddr rebuiltAddr = Assert.IsType<SingleHostAddr>(Relay.Read(rebuiltAlonzo).Value);
         Assert.Equal(rAddr.Ipv4!.Value.ToArray(), rebuiltAddr.Ipv4!.Value.ToArray());
 
         byte[] ipv6Relay = Convert.FromHexString("8400190BB9447F00000150" + new string('1', 32));
-        Assert.True(Relay.Read(ipv6Relay).TryGetValue(out SingleHostAddr fullAddr));
+        SingleHostAddr fullAddr = Assert.IsType<SingleHostAddr>(Relay.Read(ipv6Relay).Value);
         Assert.Equal(ipv6Relay, CborSerializer.Serialize(new Relay(SingleHostAddr.Create(fullAddr.Tag, fullAddr.Port, fullAddr.Ipv4, fullAddr.Ipv6))));
 
         // 4. DRep & ProtocolParamUpdate from ledger/conway.cbor, ledger/babbage.cbor, and X7CliGoldens.json.
@@ -566,7 +570,7 @@ public class OfficialUnionFirstFamilyTests
             foreach (ProtocolParamUpdate ppu in update.ProposedProtocolParameterUpdates.Value.Values)
             {
                 babbagePpuCount++;
-                Assert.True(ppu.HasValue);
+                Assert.True(ppu is not null);
                 Assert.Equal(ppu.Raw.ToArray(), CborSerializer.Serialize(ppu));
             }
         }
@@ -627,9 +631,9 @@ public class OfficialUnionFirstFamilyTests
         {
             string[] caseNames =
             [
-                .. unionType.GetMethods(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(static m => m.Name == "TryGetValue" && m.ReturnType == typeof(bool) && m.GetParameters() is [ParameterInfo p] && p.IsOut)
-                    .Select(static m => m.GetParameters()[0].ParameterType.GetElementType()!.FullName!)
+                .. unionType.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+                    .Where(static c => c.GetParameters().Length == 1)
+                    .Select(static c => c.GetParameters()[0].ParameterType.FullName!)
                     .OrderBy(static n => n, StringComparer.Ordinal)
             ];
             Assert.NotEmpty(caseNames);

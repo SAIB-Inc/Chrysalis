@@ -1,13 +1,11 @@
-using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 
 namespace Chrysalis.Codec.Types.Cardano.Core.Certificates;
 
 [CborSerializable]
-[CborUnion(typeof(SingleHostAddr), typeof(SingleHostName), typeof(MultiHostName))]
-[Union]
-public readonly partial struct Relay : ICborType;
+[CborUnion]
+public readonly partial union Relay(SingleHostAddr, SingleHostName, MultiHostName) : ICborType;
 
 [CborSerializable]
 [CborList]

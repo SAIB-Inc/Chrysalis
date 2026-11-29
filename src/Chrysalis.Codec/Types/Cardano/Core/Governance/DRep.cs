@@ -1,13 +1,11 @@
-using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 
 namespace Chrysalis.Codec.Types.Cardano.Core.Governance;
 
 [CborSerializable]
-[CborUnion(typeof(DRepAddrKeyHash), typeof(DRepScriptHash), typeof(Abstain), typeof(DRepNoConfidence))]
-[Union]
-public readonly partial struct DRep : ICborType;
+[CborUnion]
+public readonly partial union DRep(DRepAddrKeyHash, DRepScriptHash, Abstain, DRepNoConfidence) : ICborType;
 
 [CborSerializable]
 [CborList]
