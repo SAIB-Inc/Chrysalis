@@ -77,14 +77,7 @@ public sealed class B1CarbonProvenanceTests
         Assert.Contains("*.json -text", lines);
     }
 
-    private static byte[] Read(string file)
-    {
-        using Stream? resource = typeof(B1CarbonProvenanceTests).Assembly.GetManifestResourceStream(ResourceName(file));
-        Assert.NotNull(resource);
-        using MemoryStream bytes = new();
-        resource.CopyTo(bytes);
-        return bytes.ToArray();
-    }
+    private static byte[] Read(string file) => PreprodFixtures.Read("Handshake", file);
 
     private static string ResourceName(string file) => "Chrysalis.Network.Tests.Fixtures.Handshake." + file.Replace('/', '.');
 

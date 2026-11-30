@@ -115,7 +115,7 @@ public sealed class B1CarbonNodeClientTests
     public async Task NormalizeOfferRejectsInvalidInputWithArgumentExceptionBeforeWriting(string invalid)
     {
         await using NodeReplay replay = new();
-        _ = await Assert.ThrowsAnyAsync<ArgumentException>(() => replay.Client.StartAsync(InvalidOffer(invalid)));
+        _ = await Assert.ThrowsAnyAsync<ArgumentException>(() => replay.Client.StartAsync(InvalidOffer(invalid), CancellationToken.None));
         Assert.Null(replay.Client.NegotiatedVersion);
         Assert.False(replay.Client.IsPlexerHealthy());
         replay.AssertNothingSent();
@@ -206,8 +206,7 @@ public sealed class B1CarbonNodeClientTests
         {
             byte[] payload = Convert.FromHexString(hex);
             byte[] segment = new byte[8 + payload.Length];
-            BinaryPrimitives.WriteUInt16BigEndian(segment.AsSpan(4), 0x8000);
-            BinaryPrimitives.WriteUInt16BigEndian(segment.AsSpan(6), checked((ushort)payload.Length));
+            MuxSegmentCodec.WriteHeader(segment, 0, ProtocolType.Handshake, checked((ushort)payload.Length), true);
             payload.CopyTo(segment, 8);
             _ = await _incoming.Writer.WriteAsync(segment, token);
         }

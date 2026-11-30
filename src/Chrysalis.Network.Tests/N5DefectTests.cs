@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Buffers.Binary;
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
@@ -21,12 +20,11 @@ internal static class N5Wire
     /// <summary>A guard against a hang only. No test asserts on time.</summary>
     internal static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
 
-    /// <summary>Writes one segment from the peer, framed as B1CarbonNodeClientTests.cs:205-213 frames a handshake reply.</summary>
+    /// <summary>Writes one responder segment from the peer.</summary>
     internal static async Task ReplyAsync(SendBearer bearer, ProtocolType protocol, byte[] payload)
     {
         byte[] segment = new byte[ProtocolConstants.SegmentHeaderSize + payload.Length];
-        BinaryPrimitives.WriteUInt16BigEndian(segment.AsSpan(4), (ushort)(0x8000 | (ushort)protocol));
-        BinaryPrimitives.WriteUInt16BigEndian(segment.AsSpan(6), checked((ushort)payload.Length));
+        MuxSegmentCodec.WriteHeader(segment, 0, protocol, checked((ushort)payload.Length), true);
         payload.CopyTo(segment, ProtocolConstants.SegmentHeaderSize);
         _ = await bearer.Input.WriteAsync(segment, CancellationToken.None);
     }

@@ -22,7 +22,7 @@ public sealed class DirectSendTests
         using Plexer plexer = new(bearer);
         AgentChannel channel = responder ? plexer.SubscribeServer(ProtocolType.KeepAlive) : plexer.SubscribeClient(ProtocolType.KeepAlive);
         int caller = Environment.CurrentManagedThreadId;
-        Task send = channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload));
+        Task send = channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None);
         Assert.True(send.IsCompletedSuccessfully);
         Assert.Equal(caller, bearer.Output.CommitThread);
         Assert.Equal(new byte[] { direction, 8, 0, 3, 0x82, 1, 2 }, bearer.Output.Bytes[4..]);
@@ -37,7 +37,7 @@ public sealed class DirectSendTests
         using SemaphoreSlim gate = new(1, 1);
         AgentChannel channel = new(ProtocolType.KeepAlive, writer, Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, gate, ProtocolMode.Responder);
 
-        await channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload));
+        await channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None);
         Assert.Equal((ushort)(0x8000 | (ushort)ProtocolType.KeepAlive), BinaryPrimitives.ReadUInt16BigEndian(writer.Bytes.AsSpan(4)));
     }
 
@@ -57,7 +57,7 @@ public sealed class DirectSendTests
             parameter == "demuxReader" ? null! : reader,
             parameter == "bearerWriteLock" ? null! : gate));
         Assert.Equal(parameter, rejected.ParamName);
-        await sibling.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload));
+        await sibling.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None);
         Assert.Equal(Payload, writer.Bytes[ProtocolConstants.SegmentHeaderSize..]);
         Assert.Equal(1, writer.Flushes);
     }
@@ -67,7 +67,7 @@ public sealed class DirectSendTests
     {
         using SendBearer bearer = new();
         using Plexer plexer = new(bearer);
-        await plexer.SubscribeClient(ProtocolType.KeepAlive).EnqueueChunkAsync(ReadOnlySequence<byte>.Empty);
+        await plexer.SubscribeClient(ProtocolType.KeepAlive).EnqueueChunkAsync(ReadOnlySequence<byte>.Empty, CancellationToken.None);
         Assert.Empty(bearer.Output.Bytes);
     }
 
@@ -91,7 +91,7 @@ public sealed class DirectSendTests
     {
         using SendBearer bearer = new();
         using Plexer plexer = new(bearer);
-        await plexer.SubscribeClient(ProtocolType.KeepAlive).WriteBatchRawSegmentsAsync(Payload, 3);
+        await plexer.SubscribeClient(ProtocolType.KeepAlive).WriteBatchRawSegmentsAsync(Payload, 3, CancellationToken.None);
         Assert.Equal(1, bearer.Output.Flushes);
         Assert.Equal(3 * Payload.Length, bearer.Output.Bytes.Length);
     }
@@ -104,7 +104,7 @@ public sealed class DirectSendTests
         AgentChannel channel = plexer.SubscribeClient(ProtocolType.KeepAlive);
         bearer.Output.OnAdvance = plexer.Dispose;
 
-        _ = await Assert.ThrowsAsync<ConnectionClosedException>(() => channel.WriteBatchRawSegmentsAsync(Payload, 3));
+        _ = await Assert.ThrowsAsync<ConnectionClosedException>(() => channel.WriteBatchRawSegmentsAsync(Payload, 3, CancellationToken.None));
         Assert.Equal(Payload, bearer.Output.Bytes);
         Assert.Equal(0, bearer.Output.Flushes);
     }
@@ -122,13 +122,13 @@ public sealed class DirectSendTests
         AgentChannel channel = new(ProtocolType.KeepAlive, writer, Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, gate);
 
         ArgumentOutOfRangeException rejected = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => channel.WriteBatchRawSegmentsAsync(Payload, count));
+            () => channel.WriteBatchRawSegmentsAsync(Payload, count, CancellationToken.None));
         Assert.Equal(nameof(count), rejected.ParamName);
         Assert.Empty(writer.Bytes);
         Assert.Equal(0, writer.Flushes);
 
         writer.OnAdvance = null;
-        await channel.WriteRawSegmentAsync(Payload);
+        await channel.WriteRawSegmentAsync(Payload, CancellationToken.None);
         Assert.Equal(Payload, writer.Bytes);
         Assert.Equal(1, writer.Flushes);
     }
@@ -178,13 +178,13 @@ public sealed class DirectSendTests
         AgentChannel sibling = plexer.SubscribeClient(ProtocolType.KeepAlive);
 
         ObjectDisposedException seen = await Assert.ThrowsAsync<ObjectDisposedException>(() => raw
-            ? sender.WriteRawSegmentAsync(memory.Buffer)
-            : sender.EnqueueChunkAsync(new ReadOnlySequence<byte>(memory.Buffer)));
+            ? sender.WriteRawSegmentAsync(memory.Buffer, CancellationToken.None)
+            : sender.EnqueueChunkAsync(new ReadOnlySequence<byte>(memory.Buffer), CancellationToken.None));
         Assert.Same(failure, seen);
         Assert.Empty(bearer.Output.Bytes);
         Assert.Equal(0, bearer.Output.Flushes);
 
-        await sibling.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload));
+        await sibling.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None);
         Assert.Equal(Payload, bearer.Output.Bytes[ProtocolConstants.SegmentHeaderSize..]);
         Assert.Equal(1, bearer.Output.Flushes);
     }
@@ -200,12 +200,12 @@ public sealed class DirectSendTests
         AgentChannel first = new(ProtocolType.BlockFetch, writer, reader, gate);
         AgentChannel sibling = new(ProtocolType.KeepAlive, writer, reader, gate, ProtocolMode.Responder);
         AgentChannel independent = new(ProtocolType.KeepAlive, new SendWriter(), reader, otherGate);
-        ConnectionClosedException initial = await Assert.ThrowsAsync<ConnectionClosedException>(() => first.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload)));
-        ConnectionClosedException later = await Assert.ThrowsAsync<ConnectionClosedException>(() => sibling.WriteRawSegmentAsync(Payload));
+        ConnectionClosedException initial = await Assert.ThrowsAsync<ConnectionClosedException>(() => first.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None));
+        ConnectionClosedException later = await Assert.ThrowsAsync<ConnectionClosedException>(() => sibling.WriteRawSegmentAsync(Payload, CancellationToken.None));
         Assert.Same(failure, initial.InnerException);
         Assert.Same(failure, later.InnerException);
         Assert.Equal(1, writer.Flushes);
-        await independent.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload));
+        await independent.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None);
     }
 
     [Theory]
@@ -230,15 +230,15 @@ public sealed class DirectSendTests
         }
         AgentChannel receiver = plexer.SubscribeClient(ProtocolType.BlockFetch);
         AgentChannel sender = plexer.SubscribeClient(ProtocolType.KeepAlive);
-        Task<ReadOnlyMemory<byte>> read = receiver.ReadSegmentAsync().AsTask();
+        Task<ReadOnlyMemory<byte>> read = receiver.ReadSegmentAsync(CancellationToken.None).AsTask();
         Assert.False(read.IsCompleted);
         try
         {
-            ConnectionClosedException sent = await Assert.ThrowsAsync<ConnectionClosedException>(() => sender.WriteRawSegmentAsync(Payload));
-            ChannelClosedException ended = await Assert.ThrowsAsync<ConnectionClosedException>(() => read.WaitAsync(TimeSpan.FromSeconds(10)));
+            ConnectionClosedException sent = await Assert.ThrowsAsync<ConnectionClosedException>(() => sender.WriteRawSegmentAsync(Payload, CancellationToken.None));
+            ChannelClosedException ended = await Assert.ThrowsAsync<ConnectionClosedException>(() => read.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
             Assert.NotNull(sent.InnerException);
             Assert.Same(sent.InnerException, ended.InnerException);
-            ConnectionClosedException later = await Assert.ThrowsAsync<ConnectionClosedException>(() => receiver.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload)));
+            ConnectionClosedException later = await Assert.ThrowsAsync<ConnectionClosedException>(() => receiver.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None));
             Assert.Same(ended.InnerException, later.InnerException);
             if (fault is "throws" or "double-fault")
             {
@@ -253,7 +253,7 @@ public sealed class DirectSendTests
         finally
         {
             plexer.Dispose();
-            _ = await Record.ExceptionAsync(() => read.WaitAsync(TimeSpan.FromSeconds(10)));
+            _ = await Record.ExceptionAsync(() => read.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
         }
     }
 

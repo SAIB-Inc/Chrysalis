@@ -145,7 +145,7 @@ public sealed class Recv1Mr4DefectTests
                 Connection connection = Volatile.Read(ref state.Current)!;
                 Volatile.Write(ref state.Armed, round);
                 SpinWait.SpinUntil(() => connection.Ended);
-                if (!connection.Completion.IsCompleted) { state.Windows++; }
+                if (!connection.Completion.IsCompleted || connection.Cause is null) { state.Windows++; }
                 Volatile.Write(ref state.Current, null);
                 Volatile.Write(ref state.Observed, round);
             }

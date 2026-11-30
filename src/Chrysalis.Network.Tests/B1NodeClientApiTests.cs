@@ -6,6 +6,7 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Network.Cbor.Handshake;
 using Chrysalis.Network.Multiplexer;
 using Xunit;
+using ProtocolType = Chrysalis.Network.Core.ProtocolType;
 
 namespace Chrysalis.Network.Tests;
 
@@ -25,7 +26,7 @@ public sealed class B1NodeClientApiTests
         try
         {
             using NodeClient client = await NodeClient.ConnectAsync("127.0.0.1", await port.Task.WaitAsync(deadline.Token), deadline.Token);
-            await client.StartAsync().WaitAsync(deadline.Token); // Deliberately no arguments: compiler binding is part of the test.
+            await StartWithNoArgumentsAsync(client).WaitAsync(deadline.Token);
             Assert.Equal(2UL, client.NetworkMagic);
             ProposeVersions proposal = CborSerializer.Deserialize<ProposeVersions>(await proposed.Task.WaitAsync(deadline.Token));
             N2CVersionTable table = Assert.IsType<N2CVersionTable>(proposal.VersionTable);
@@ -81,6 +82,9 @@ public sealed class B1NodeClientApiTests
         }
     }
 
+    // Deliberately no arguments: NoArgumentStartStillBindsTheMagicOnlyOverload tests how this call binds.
+    private static Task StartWithNoArgumentsAsync(NodeClient client) => client.StartAsync();
+
     private static async Task ReplyAsync(TaskCompletionSource<int> port, byte[] reply, TaskCompletionSource<byte[]> proposed, Task release, CancellationToken cancellationToken)
     {
         using TcpListener listener = new(IPAddress.Loopback, 0);
@@ -93,8 +97,7 @@ public sealed class B1NodeClientApiTests
         byte[] request = new byte[BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(6, 2))];
         await stream.ReadExactlyAsync(request, cancellationToken);
         _ = proposed.TrySetResult(request);
-        BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(4, 2), 0x8000);
-        BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(6, 2), checked((ushort)reply.Length));
+        MuxSegmentCodec.WriteHeader(header, 0, ProtocolType.Handshake, checked((ushort)reply.Length), true);
         await stream.WriteAsync(header, cancellationToken);
         await stream.WriteAsync(reply, cancellationToken);
         await release.WaitAsync(cancellationToken);

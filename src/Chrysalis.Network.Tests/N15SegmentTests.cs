@@ -22,7 +22,7 @@ public sealed class N15SegmentTests
         byte[][] captured = [PreprodFixtureTests.Wire("c7-in-p5-004.cbor"), PreprodFixtureTests.Wire("c7-in-p5-005.cbor"), PreprodFixtureTests.Wire("c7-in-p5-006.cbor")];
         using SendBearer bearer = new();
         using Plexer plexer = new(bearer);
-        await plexer.SubscribeServer(ProtocolType.ClientChainSync).EnqueueChunkAsync(new ReadOnlySequence<byte>([.. captured.SelectMany(part => part)]));
+        await plexer.SubscribeServer(ProtocolType.ClientChainSync).EnqueueChunkAsync(new ReadOnlySequence<byte>([.. captured.SelectMany(part => part)]), CancellationToken.None);
         List<(MuxSegmentHeader Header, byte[] Payload)> frames = Frames(bearer.Output.Bytes);
         Assert.Equal(captured.Length, frames.Count);
         for (int index = 0; index < captured.Length; index++)
@@ -44,7 +44,7 @@ public sealed class N15SegmentTests
         byte[] payload = [.. Enumerable.Range(0, length).Select(index => (byte)index)];
         using SendBearer bearer = new(new SendWriter(capacity: length + (segments * ProtocolConstants.SegmentHeaderSize)));
         using Plexer plexer = new(bearer);
-        await plexer.SubscribeClient(ProtocolType.BlockFetch).EnqueueChunkAsync(new ReadOnlySequence<byte>(payload));
+        await plexer.SubscribeClient(ProtocolType.BlockFetch).EnqueueChunkAsync(new ReadOnlySequence<byte>(payload), CancellationToken.None);
         List<(MuxSegmentHeader Header, byte[] Payload)> frames = Frames(bearer.Output.Bytes);
         Assert.Equal(expected, frames.Select(frame => (int)frame.Header.PayloadLength));
         Assert.Equal(payload, frames.SelectMany(frame => frame.Payload));

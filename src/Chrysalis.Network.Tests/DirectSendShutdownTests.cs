@@ -42,17 +42,17 @@ public sealed class DirectSendShutdownTests
             }
             ConnectionClosedException holder = await Closed(first);
             Assert.Same(holder.InnerException, (await Closed(second)).InnerException);
-            Assert.Same(holder.InnerException, (await Closed(channel.EnqueueChunkAsync(Payload))).InnerException);
+            Assert.Same(holder.InnerException, (await Closed(channel.EnqueueChunkAsync(Payload, CancellationToken.None))).InnerException);
             if (kind == "bearer fault")
             {
                 Assert.Same(injected, holder.InnerException);
-                Assert.Same(injected, (await Assert.ThrowsAsync<ConnectionClosedException>(() => run!.WaitAsync(Deadline))).InnerException);
+                Assert.Same(injected, (await Assert.ThrowsAsync<ConnectionClosedException>(() => run!.WaitAsync(Deadline, CancellationToken.None))).InnerException);
             }
             else if (kind == "cancel run")
             {
                 OperationCanceledException cause = Assert.IsAssignableFrom<OperationCanceledException>(holder.InnerException);
                 Assert.Equal(stop.Token, cause.CancellationToken);
-                _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run!.WaitAsync(Deadline));
+                _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run!.WaitAsync(Deadline, CancellationToken.None));
             }
             else { _ = Assert.IsType<ObjectDisposedException>(holder.InnerException); }
             Assert.False(senders.IsCancellationRequested);
@@ -61,7 +61,7 @@ public sealed class DirectSendShutdownTests
         finally
         {
             plexer.Dispose();
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(first, second, run ?? Task.CompletedTask).WaitAsync(Deadline));
+            _ = await Record.ExceptionAsync(() => Task.WhenAll(first, second, run ?? Task.CompletedTask).WaitAsync(Deadline, CancellationToken.None));
         }
     }
 
@@ -75,12 +75,12 @@ public sealed class DirectSendShutdownTests
         using Plexer plexer = new(bearer);
         using CancellationTokenSource stop = new();
         AgentChannel channel = plexer.SubscribeClient(ProtocolType.BlockFetch);
-        await channel.EnqueueChunkAsync(new ReadOnlySequence<byte>([(byte)iteration]));
+        await channel.EnqueueChunkAsync(new ReadOnlySequence<byte>([(byte)iteration]), CancellationToken.None);
         Assert.Equal((byte)iteration, bearer.Output.Bytes[^1]);
         _ = ParkFlush(bearer.Output);
         Task run = plexer.RunAsync(stop.Token);
-        Task holder = channel.EnqueueChunkAsync(Payload);
-        Task waiter = channel.EnqueueChunkAsync(Payload);
+        Task holder = channel.EnqueueChunkAsync(Payload, CancellationToken.None);
+        Task waiter = channel.EnqueueChunkAsync(Payload, CancellationToken.None);
         Assert.False(holder.IsCompleted);
         Assert.False(waiter.IsCompleted);
         TaskCompletionSource start = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -89,16 +89,16 @@ public sealed class DirectSendShutdownTests
             await start.Task;
             return Enumerable.Range(0, 64).Select(_ => channel.EnqueueChunkAsync(Payload)).ToArray();
         });
-        Task[] shutdowns = [DisposeAsync(), DisposeAsync(), Task.Run(async () => { await start.Task; await stop.CancelAsync(); })];
+        Task[] shutdowns = [DisposeAsync(), DisposeAsync(), Task.Run(async () => { await start.Task; await stop.CancelAsync(); }, CancellationToken.None)];
         start.SetResult();
         try
         {
-            await Task.WhenAll(shutdowns).WaitAsync(Deadline);
-            Task[] extra = await producer.WaitAsync(Deadline);
+            await Task.WhenAll(shutdowns).WaitAsync(Deadline, CancellationToken.None);
+            Task[] extra = await producer.WaitAsync(Deadline, CancellationToken.None);
             Exception? cause = (await Closed(holder)).InnerException;
             Assert.True(cause is ObjectDisposedException or OperationCanceledException);
             foreach (Task pending in extra.Append(waiter)) { Assert.Same(cause, (await Closed(pending)).InnerException); }
-            Exception? stopped = await Record.ExceptionAsync(() => run.WaitAsync(Deadline));
+            Exception? stopped = await Record.ExceptionAsync(() => run.WaitAsync(Deadline, CancellationToken.None));
             if (cause is ObjectDisposedException) { Assert.Null(stopped); }
             else { _ = Assert.IsAssignableFrom<OperationCanceledException>(stopped); }
             Assert.Equal(2, bearer.Output.Flushes);
@@ -106,7 +106,7 @@ public sealed class DirectSendShutdownTests
         finally
         {
             plexer.Dispose();
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(holder, waiter, run).WaitAsync(Deadline));
+            _ = await Record.ExceptionAsync(() => Task.WhenAll(holder, waiter, run).WaitAsync(Deadline, CancellationToken.None));
         }
 
         Task DisposeAsync() => Task.Run(async () => { await start.Task; plexer.Dispose(); plexer.Dispose(); });
@@ -148,10 +148,10 @@ public sealed class DirectSendShutdownTests
         }))];
         try
         {
-            await bearer.Output.Ready.WaitAsync(TimeSpan.FromSeconds(5));
-            await Task.WhenAll(Task.Run(plexer.Dispose), Task.Run(plexer.Dispose)).WaitAsync(TimeSpan.FromSeconds(5));
-            await Task.WhenAll(producers).WaitAsync(TimeSpan.FromSeconds(5));
-            await run.WaitAsync(Deadline);
+            await bearer.Output.Ready.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            await Task.WhenAll(Task.Run(plexer.Dispose, CancellationToken.None), Task.Run(plexer.Dispose, CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            await Task.WhenAll(producers).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            await run.WaitAsync(Deadline, CancellationToken.None);
             Assert.False(senders.IsCancellationRequested);
             plexer.Dispose();
         }
@@ -159,7 +159,7 @@ public sealed class DirectSendShutdownTests
         {
             plexer.Dispose();
             await senders.CancelAsync();
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(producers.Append(run)).WaitAsync(TimeSpan.FromSeconds(2)));
+            _ = await Record.ExceptionAsync(() => Task.WhenAll(producers.Append(run)).WaitAsync(TimeSpan.FromSeconds(2), CancellationToken.None));
         }
     }
 

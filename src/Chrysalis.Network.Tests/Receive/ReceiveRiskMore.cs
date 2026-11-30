@@ -28,8 +28,8 @@ public sealed class SharedReaderRiskTests
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task firstHandler = HandlerAsync(fetch, entered, true);
         Task secondHandler = blockers == 2 ? HandlerAsync(local, second, false) : Task.CompletedTask;
-        Task<ReadOnlyMemory<byte>> alive = keep.ReadAsync().AsTask();
-        Task<ReadOnlyMemory<byte>> sync = chain.ReadAsync().AsTask();
+        Task<ReadOnlyMemory<byte>> alive = keep.ReadAsync(CancellationToken.None).AsTask();
+        Task<ReadOnlyMemory<byte>> sync = chain.ReadAsync(CancellationToken.None).AsTask();
         ReceiveSchedule initial = new("initial");
         initial.Segment(ProtocolType.BlockFetch, ReceiveVectors.Body());
         if (blockers == 2) { initial.Segment(ProtocolType.LocalStateQuery, ReceiveVectors.Body()); }
@@ -42,19 +42,19 @@ public sealed class SharedReaderRiskTests
         Task run = demuxer.RunAsync(CancellationToken.None);
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            if (blockers == 2) { await second.Task.WaitAsync(TimeSpan.FromSeconds(10)); }
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+            if (blockers == 2) { await second.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
             if (timing == "later") { Assert.True(bearer.Pending); bearer.Deliver(next.Wire.ToArray()); }
-            _ = await Task.WhenAll(alive, sync).WaitAsync(TimeSpan.FromSeconds(10));
+            _ = await Task.WhenAll(alive, sync).WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             Assert.False(firstHandler.IsCompleted);
             if (blockers == 2) { Assert.False(secondHandler.IsCompleted); }
         }
         finally
         {
             _ = release.TrySetResult();
-            await Task.WhenAll(firstHandler, secondHandler).WaitAsync(TimeSpan.FromSeconds(10));
+            await Task.WhenAll(firstHandler, secondHandler).WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             demuxer.Dispose();
-            await run.WaitAsync(TimeSpan.FromSeconds(10));
+            await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
         }
 
         async Task HandlerAsync(ChannelReader<ReadOnlyMemory<byte>> reader, TaskCompletionSource signal, bool inline)
@@ -81,14 +81,14 @@ public sealed class SharedReaderRiskTests
     {
         using ScriptedReceiveBearer bearer = new();
         using Demuxer demuxer = new(bearer);
-        Task<ReadOnlyMemory<byte>> read = demuxer.Subscribe(ProtocolType.BlockFetch).ReadAsync().AsTask();
+        Task<ReadOnlyMemory<byte>> read = demuxer.Subscribe(ProtocolType.BlockFetch).ReadAsync(CancellationToken.None).AsTask();
         Assert.False(read.IsCompleted);
         Assert.Equal(0, bearer.Reads);
         Task run = demuxer.RunAsync(CancellationToken.None);
         _ = Assert.Throws<InvalidOperationException>(() => { _ = demuxer.RunAsync(CancellationToken.None); });
         bearer.Deliver(OwnedReceiveTests.Frames(ProtocolType.BlockFetch, ReceiveVectors.Body()).Wire.ToArray(), end: true);
-        _ = await read.WaitAsync(TimeSpan.FromSeconds(10));
-        await run.WaitAsync(TimeSpan.FromSeconds(10));
+        _ = await read.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+        await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
     }
 
     [Theory]
@@ -104,17 +104,17 @@ public sealed class SharedReaderRiskTests
         if (partial) { schedule.Segment(ProtocolType.BlockFetch, ReceiveVectors.Body(23)[..^1]); }
         bearer.Deliver(schedule.Wire.ToArray(), end: true);
         Task run = demuxer.RunAsync(CancellationToken.None);
-        if (partial) { _ = await Assert.ThrowsAsync<EndOfStreamException>(() => run.WaitAsync(TimeSpan.FromSeconds(10))); }
-        else { await run.WaitAsync(TimeSpan.FromSeconds(10)); }
-        Assert.Equal(ReceiveVectors.Body(), (await queue.ReadAsync()).ToArray());
-        if (partial) { Assert.True((await queue.ReadAsync()).IsEmpty); }
-        ConnectionClosedException error = await Assert.ThrowsAsync<ConnectionClosedException>(() => queue.ReadAsync().AsTask());
+        if (partial) { _ = await Assert.ThrowsAsync<EndOfStreamException>(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None)); }
+        else { await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
+        Assert.Equal(ReceiveVectors.Body(), (await queue.ReadAsync(CancellationToken.None)).ToArray());
+        if (partial) { Assert.True((await queue.ReadAsync(CancellationToken.None)).IsEmpty); }
+        ConnectionClosedException error = await Assert.ThrowsAsync<ConnectionClosedException>(() => queue.ReadAsync(CancellationToken.None).AsTask());
         if (partial)
         {
             _ = Assert.IsType<EndOfStreamException>(error.InnerException);
-            _ = await Assert.ThrowsAsync<EndOfStreamException>(() => queue.WaitToReadAsync().AsTask());
+            _ = await Assert.ThrowsAsync<EndOfStreamException>(() => queue.WaitToReadAsync(CancellationToken.None).AsTask());
         }
-        else { Assert.Null(error.InnerException); Assert.False(await queue.WaitToReadAsync()); }
+        else { Assert.Null(error.InnerException); Assert.False(await queue.WaitToReadAsync(CancellationToken.None)); }
     }
 
     [Theory]
@@ -136,8 +136,8 @@ public sealed class SharedReaderRiskTests
         Assert.True(bearer.Pending);
         if (fault) { bearer.Fail(new IOException("scripted read fault")); }
         else { bearer.Deliver([], end: true); }
-        if (fault) { _ = await Assert.ThrowsAsync<IOException>(() => run.WaitAsync(TimeSpan.FromSeconds(10))); }
-        else { await run.WaitAsync(TimeSpan.FromSeconds(10)); }
+        if (fault) { _ = await Assert.ThrowsAsync<IOException>(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None)); }
+        else { await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
     }
 
     [Theory]
@@ -163,12 +163,12 @@ public sealed class SharedReaderRiskTests
             Assert.True(queue.TryRead(out _));
             checkpoint = bearer.ThreadBytes(thread) - before;
         }
-        else { await handler.WaitAsync(TimeSpan.FromSeconds(10)); }
+        else { await handler.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
         Assert.InRange(checkpoint, 256 * 1024, (256 * 1024) + 65543);
         await UntilAsync(() => bearer.Pending);
         Assert.Equal(schedule.Wire.Count, bearer.Consumed);
         demuxer.Dispose();
-        await run.WaitAsync(TimeSpan.FromSeconds(10));
+        await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
 
         async Task CaptureAsync()
         {
@@ -186,23 +186,23 @@ public sealed class SharedReaderRiskTests
         ChannelReader<ReadOnlyMemory<byte>> queue = demuxer.Subscribe(ProtocolType.BlockFetch);
         using CancellationTokenSource cancel = new();
         Task<bool> wait = queue.WaitToReadAsync(cancel.Token).AsTask();
-        _ = await Assert.ThrowsAsync<InvalidOperationException>(async () => { _ = await queue.ReadAsync(); });
+        _ = await Assert.ThrowsAsync<InvalidOperationException>(async () => { _ = await queue.ReadAsync(CancellationToken.None); });
         await cancel.CancelAsync();
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wait);
-        Task<bool> next = queue.WaitToReadAsync().AsTask();
+        Task<bool> next = queue.WaitToReadAsync(CancellationToken.None).AsTask();
         ReceiveSchedule schedule = new("empty");
         schedule.Segment(ProtocolType.BlockFetch, []);
         bearer.Deliver(schedule.Wire.ToArray(), end: true);
         Task run = demuxer.RunAsync(CancellationToken.None);
-        Assert.True(await next.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(await next.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
         Assert.Equal(1, queue.Count);
         Assert.True(queue.TryPeek(out ReadOnlyMemory<byte> peek));
         Assert.True(peek.IsEmpty);
         Assert.True(queue.TryRead(out ReadOnlyMemory<byte> empty));
         Assert.True(empty.IsEmpty);
         Assert.Equal(0, queue.Count);
-        await run.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.False(await queue.WaitToReadAsync());
+        await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+        Assert.False(await queue.WaitToReadAsync(CancellationToken.None));
     }
 
     [Theory]
@@ -218,8 +218,8 @@ public sealed class SharedReaderRiskTests
         bearer.Deliver(schedule.Wire.ToArray());
         bearer.Advanced = _ => { if (cancel) { token.Cancel(); } else { demuxer.Dispose(); } };
         Task run = demuxer.RunAsync(token.Token);
-        if (cancel) { _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(10))); }
-        else { await run.WaitAsync(TimeSpan.FromSeconds(10)); }
+        if (cancel) { _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None)); }
+        else { await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
         Assert.InRange(bearer.Consumed, 256 * 1024, (256 * 1024) + 65543);
         Assert.True(bearer.Consumed < schedule.Wire.Count);
         Assert.False(bearer.HoldingResult);
@@ -237,13 +237,13 @@ public sealed class SharedReaderRiskTests
         await UntilAsync(() => bearer.Pending);
         IOException cause = new("scripted fault");
         bearer.Fail(cause);
-        Assert.Same(cause, await Assert.ThrowsAsync<IOException>(() => run.WaitAsync(TimeSpan.FromSeconds(10))));
-        Assert.Equal(ReceiveVectors.Body(), (await queue.ReadAsync()).ToArray());
-        ConnectionClosedException error = await Assert.ThrowsAsync<ConnectionClosedException>(() => queue.ReadAsync().AsTask());
+        Assert.Same(cause, await Assert.ThrowsAsync<IOException>(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None)));
+        Assert.Equal(ReceiveVectors.Body(), (await queue.ReadAsync(CancellationToken.None)).ToArray());
+        ConnectionClosedException error = await Assert.ThrowsAsync<ConnectionClosedException>(() => queue.ReadAsync(CancellationToken.None).AsTask());
         Assert.Same(cause, error.InnerException);
         demuxer.Dispose();
         Assert.Equal(0, bearer.CompletionCalls);
-        error = await Assert.ThrowsAsync<ConnectionClosedException>(() => demuxer.Subscribe(ProtocolType.KeepAlive).ReadAsync().AsTask());
+        error = await Assert.ThrowsAsync<ConnectionClosedException>(() => demuxer.Subscribe(ProtocolType.KeepAlive).ReadAsync(CancellationToken.None).AsTask());
         Assert.Same(cause, error.InnerException);
     }
 
@@ -275,10 +275,10 @@ public sealed class SharedReaderRiskTests
             Assert.True(fetch.TryRead(out _));
             Assert.Equal(64, fetch.Count);
             Assert.Equal(schedule.Wire.Count, bearer.Consumed);
-            await alive.WaitAsync(TimeSpan.FromSeconds(10));
+            await alive.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             await UntilAsync(() => bearer.Pending);
         }
-        finally { demuxer.Dispose(); await run.WaitAsync(TimeSpan.FromSeconds(10)); }
+        finally { demuxer.Dispose(); await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
 
         async Task ResumeAsync()
         {
@@ -307,12 +307,12 @@ public sealed class SharedReaderRiskTests
         {
             await UntilAsync(() => bearer.Pending);
             bearer.Deliver(schedule.Wire.ToArray());
-            await consumer.WaitAsync(TimeSpan.FromSeconds(10));
+            await consumer.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             Assert.Equal(2, bearer.Reads); // Initial pending read, then the next registered read.
             Assert.True(bearer.Pending);
             Assert.Equal(0, queue.Count);
         }
-        finally { demuxer.Dispose(); await run.WaitAsync(TimeSpan.FromSeconds(10)); }
+        finally { demuxer.Dispose(); await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
 
         async Task ConsumeAsync()
         {
@@ -361,12 +361,12 @@ public sealed class SharedReaderRiskTests
                 else if (timing == "race")
                 {
                     using Barrier start = new(2);
-                    await Task.WhenAll(Task.Run(() => { Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(10))); token.Cancel(); }),
-                        Task.Run(() => { Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(10))); bearer.Deliver(OwnedReceiveTests.Frames(ProtocolType.BlockFetch, [0]).Wire.ToArray()); }));
+                    await Task.WhenAll(Task.Run(() => { Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(10))); token.Cancel(); }, CancellationToken.None),
+                        Task.Run(() => { Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(10))); bearer.Deliver(OwnedReceiveTests.Frames(ProtocolType.BlockFetch, [0]).Wire.ToArray()); }, CancellationToken.None));
                 }
                 else { bearer.Deliver(OwnedReceiveTests.Frames(ProtocolType.BlockFetch, [0]).Wire.ToArray()); }
                 Exception? outcome = await Record.ExceptionAsync(async () => { Assert.Equal(new byte[] { 0 }, (await read).ToArray()); });
-                if (outcome is OperationCanceledException) { Assert.Equal(new byte[] { 0 }, (await queue.ReadAsync()).ToArray()); }
+                if (outcome is OperationCanceledException) { Assert.Equal(new byte[] { 0 }, (await queue.ReadAsync(CancellationToken.None)).ToArray()); }
                 else { Assert.Null(outcome); }
                 await token.CancelAsync();
                 Assert.False(queue.TryRead(out _));
@@ -374,7 +374,7 @@ public sealed class SharedReaderRiskTests
                 Assert.Equal(0, bearer.CallerTokenCancellations);
             }
         }
-        finally { demuxer.Dispose(); await run.WaitAsync(TimeSpan.FromSeconds(10)); }
+        finally { demuxer.Dispose(); await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
     }
 
     [Theory]
@@ -387,10 +387,10 @@ public sealed class SharedReaderRiskTests
         using ScriptedReceiveBearer bearer = new();
         using Demuxer demuxer = new(bearer);
         ChannelReader<ReadOnlyMemory<byte>> queue = demuxer.Subscribe(ProtocolType.BlockFetch);
-        Task first = firstWait ? queue.WaitToReadAsync().AsTask() : queue.ReadAsync().AsTask();
+        Task first = firstWait ? queue.WaitToReadAsync(CancellationToken.None).AsTask() : queue.ReadAsync(CancellationToken.None).AsTask();
         _ = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
-            if (secondWait) { _ = await queue.WaitToReadAsync(); } else { _ = await queue.ReadAsync(); }
+            if (secondWait) { _ = await queue.WaitToReadAsync(CancellationToken.None); } else { _ = await queue.ReadAsync(CancellationToken.None); }
         });
         demuxer.Dispose();
         if (firstWait) { Assert.False(await (Task<bool>)first); }
@@ -412,11 +412,11 @@ public sealed class SharedReaderRiskTests
         {
             await UntilAsync(() => bearer.Pending);
             bearer.Deliver(frame);
-            await consumer.WaitAsync(TimeSpan.FromSeconds(30));
+            await consumer.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
             Assert.InRange(maxFrames - minFrames, 0, 32);
             Assert.InRange(maxFrames, 1, 128);
         }
-        finally { demuxer.Dispose(); await run.WaitAsync(TimeSpan.FromSeconds(10)); }
+        finally { demuxer.Dispose(); await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
 
         async Task ConsumeAsync()
         {
@@ -445,14 +445,14 @@ public sealed class SharedReaderRiskTests
             .SetValue(queue, notificationFirst ? int.MaxValue - 1 : int.MaxValue);
         if (notificationFirst)
         {
-            ValueTask<bool> wait = queue.WaitToReadAsync();
+            ValueTask<bool> wait = queue.WaitToReadAsync(CancellationToken.None);
             ProtocolQueue.Delivery delivery;
             lock (demuxer.Gate) { delivery = queue.EnqueueLocked(new byte[] { 0 }); }
             delivery.Complete(false);
             Assert.True(await wait);
             Assert.True(queue.TryRead(out _));
         }
-        ValueTask<ReadOnlyMemory<byte>> read = queue.ReadAsync();
+        ValueTask<ReadOnlyMemory<byte>> read = queue.ReadAsync(CancellationToken.None);
         ProtocolQueue.Delivery next;
         lock (demuxer.Gate) { next = queue.EnqueueLocked(new byte[] { 1 }); }
         next.Complete(false);
@@ -474,12 +474,12 @@ public sealed class SharedReaderRiskTests
         lock (demuxer.Gate)
         {
             cancellation.Start();
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(10), CancellationToken.None));
             Assert.True(SpinWait.SpinUntil(() => (cancellation.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0, TimeSpan.FromSeconds(10)));
             ProtocolQueue.Delivery delivery = queue.EnqueueLocked(new byte[] { 0 });
             delivery.Complete(false);
             Assert.Equal(new byte[] { 0 }, ConsumeCompleted(first).ToArray());
-            second = queue.ReadAsync();
+            second = queue.ReadAsync(CancellationToken.None);
         }
         Assert.True(cancellation.Join(TimeSpan.FromSeconds(10)));
         Assert.False(second.IsCompleted);
@@ -498,8 +498,8 @@ public sealed class SharedReaderRiskTests
         Task handler = ResumeAsync();
         bearer.CompleteNextDuringRegistration([.. OwnedReceiveTests.Frames(ProtocolType.BlockFetch, [0]).Wire]);
         Task run = demuxer.RunAsync(CancellationToken.None);
-        try { await handler.WaitAsync(TimeSpan.FromSeconds(10)); Assert.Equal(1, bearer.RegistrationCompletions); }
-        finally { demuxer.Dispose(); await run.WaitAsync(TimeSpan.FromSeconds(10)); }
+        try { await handler.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); Assert.Equal(1, bearer.RegistrationCompletions); }
+        finally { demuxer.Dispose(); await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
 
         async Task ResumeAsync()
         {

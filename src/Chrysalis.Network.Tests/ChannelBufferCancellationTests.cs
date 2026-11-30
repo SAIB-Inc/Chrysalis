@@ -23,7 +23,7 @@ public sealed class ChannelBufferCancellationTests
         OperationCanceledException error = await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => buffer.SendFullMessageAsync(new Release(5), cancelled));
         Assert.Equal(cancelled, error.CancellationToken);
-        replay.AssertNothingSent();
+        replay.AssertNothingSent("A cancelled send wrote an outgoing frame.");
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class ChannelBufferCancellationTests
             await outgoing.Reader.CompleteAsync();
             await outgoing.Writer.CompleteAsync();
             _ = incoming.Writer.TryComplete();
-            _ = await Record.ExceptionAsync(() => send.WaitAsync(TimeSpan.FromSeconds(5)));
+            _ = await Record.ExceptionAsync(() => send.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
         }
     }
 
@@ -75,12 +75,12 @@ public sealed class ChannelBufferCancellationTests
             () => query.ReleaseAsync(cancelled));
         Assert.Equal(cancelled, releaseError.CancellationToken);
         Assert.True(query.IsAcquired);
-        replay.AssertNothingSent();
+        replay.AssertNothingSent("A cancelled release wrote an outgoing frame.");
 
         OperationCanceledException acquireError = await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => query.AcquireAsync(null, cancelled));
         Assert.Equal(cancelled, acquireError.CancellationToken);
         Assert.True(query.IsAcquired);
-        replay.AssertNothingSent();
+        replay.AssertNothingSent("A cancelled acquire wrote an outgoing frame.");
     }
 }

@@ -65,12 +65,5 @@ public sealed class B1HandshakeCaptureTests
         return (message, entry.GetProperty("expected").Clone());
     }
 
-    private static byte[] Read(string name)
-    {
-        using Stream? stream = typeof(B1HandshakeCaptureTests).Assembly.GetManifestResourceStream("Chrysalis.Network.Tests.Fixtures.Handshake." + name);
-        Assert.NotNull(stream);
-        using MemoryStream bytes = new();
-        stream.CopyTo(bytes);
-        return bytes.ToArray();
-    }
+    private static byte[] Read(string name) => PreprodFixtures.Read("Handshake", name);
 }

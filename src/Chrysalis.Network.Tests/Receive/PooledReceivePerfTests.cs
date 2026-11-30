@@ -94,7 +94,7 @@ public sealed class PooledReceivePerfTests
         byte[] body = ReceiveVectors.Body(5000000);
         ReceiveSchedule schedule = OwnedReceiveTests.Frames(ProtocolType.LocalStateQuery, body, chunk);
         Assert.Equal(chunk == 65535 ? 77 : 150, (body.Length + chunk - 1) / chunk);
-        Task<BlockFetchMessage>? pending = parked ? link.Receive() : null;
+        Task<BlockFetchMessage>? pending = parked ? link.Receive(CancellationToken.None) : null;
         link.Bearer.Deliver(schedule.Wire.ToArray(), end: true);
         Task run = link.Demuxer.RunAsync(CancellationToken.None);
         if (!parked)
@@ -102,8 +102,8 @@ public sealed class PooledReceivePerfTests
             await WaitFor(() => link.Demuxer.Stopped);
             Assert.Equal(64, link.Queue.Count);
         }
-        Assert.Equal(body, (await (pending ?? link.Receive()).WaitAsync(Timeout)).Raw.ToArray());
-        await run.WaitAsync(Timeout);
+        Assert.Equal(body, (await (pending ?? link.Receive(CancellationToken.None)).WaitAsync(Timeout, CancellationToken.None)).Raw.ToArray());
+        await run.WaitAsync(Timeout, CancellationToken.None);
         if (parked) { Assert.Equal(1, link.Waits); }
         Assert.Equal(0, link.Queue.Count);
     }
@@ -133,9 +133,9 @@ public sealed class PooledReceivePerfTests
         await WaitFor(() => link.Demuxer.Stopped);
         Assert.Equal(64, link.Queue.Count);
         Assert.Equal(0, following.Count);
-        for (int i = 0; i <= messages; i++) { Assert.Equal(body, (await link.Receive().WaitAsync(Timeout)).Raw.ToArray()); }
-        Assert.Equal(body, (await following.ReadAsync().AsTask().WaitAsync(Timeout)).ToArray());
-        await run.WaitAsync(Timeout);
+        for (int i = 0; i <= messages; i++) { Assert.Equal(body, (await link.Receive(CancellationToken.None).WaitAsync(Timeout, CancellationToken.None)).Raw.ToArray()); }
+        Assert.Equal(body, (await following.ReadAsync(CancellationToken.None).AsTask().WaitAsync(Timeout, CancellationToken.None)).ToArray());
+        await run.WaitAsync(Timeout, CancellationToken.None);
     }
 
     public static TheoryData<bool, string> EndCases => new()
@@ -152,7 +152,7 @@ public sealed class PooledReceivePerfTests
     public async Task TerminalWakeupAfterTrailingEmptySegments(bool parked, string end)
     {
         using Link link = new(ProtocolType.BlockFetch);
-        Task<BlockFetchMessage>? pending = parked ? link.Receive() : null;
+        Task<BlockFetchMessage>? pending = parked ? link.Receive(CancellationToken.None) : null;
         ReceiveSchedule schedule = new("terminal");
         schedule.Segment(ProtocolType.BlockFetch, []);
         schedule.Segment(ProtocolType.BlockFetch, end is "partial" or "io" or "dispose" ? [0x81] : []);
@@ -180,9 +180,9 @@ public sealed class PooledReceivePerfTests
             "cap" => typeof(InvalidDataException),
             _ => typeof(IOException)
         };
-        if (end is "clean" or "dispose") { await run.WaitAsync(Timeout); }
-        else { _ = await Assert.ThrowsAsync(cause!, () => run.WaitAsync(Timeout)); }
-        ConnectionClosedException error = await Assert.ThrowsAsync<ConnectionClosedException>(() => (pending ?? link.Receive()).WaitAsync(Timeout));
+        if (end is "clean" or "dispose") { await run.WaitAsync(Timeout, CancellationToken.None); }
+        else { _ = await Assert.ThrowsAsync(cause!, () => run.WaitAsync(Timeout, CancellationToken.None)); }
+        ConnectionClosedException error = await Assert.ThrowsAsync<ConnectionClosedException>(() => (pending ?? link.Receive(CancellationToken.None)).WaitAsync(Timeout, CancellationToken.None));
         Assert.Equal(cause, error.InnerException?.GetType());
         Assert.Null(Staging.GetValue(link.Queue.Assembler));
     }
@@ -199,14 +199,14 @@ public sealed class PooledReceivePerfTests
         link.DeliverItem(default);
         if (parked)
         {
-            _ = await Assert.ThrowsAsync<InvalidOperationException>(() => link.Receive());
-            _ = Assert.Throws<InvalidOperationException>(() => link.Queue.ReadAsync().AsTask().GetAwaiter().GetResult());
+            _ = await Assert.ThrowsAsync<InvalidOperationException>(() => link.Receive(CancellationToken.None));
+            _ = Assert.Throws<InvalidOperationException>(() => link.Queue.ReadAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult());
             await cancel.CancelAsync();
         }
         byte[] next = ReceiveVectors.Body();
         link.DeliverItem(next);
-        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => (pending ?? link.Receive(cancel.Token)).WaitAsync(Timeout));
-        Assert.Equal(next, (await link.Receive().WaitAsync(Timeout)).Raw.ToArray());
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => (pending ?? link.Receive(cancel.Token)).WaitAsync(Timeout, CancellationToken.None));
+        Assert.Equal(next, (await link.Receive(CancellationToken.None).WaitAsync(Timeout, CancellationToken.None)).Raw.ToArray());
     }
 
     private static byte[] Block88KiB()

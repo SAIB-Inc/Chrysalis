@@ -21,12 +21,12 @@ public class DirectSendCancellationTests
         _ = DirectSendShutdownTests.ParkFlush(bearer.Output);
         AgentChannel channel = plexer.SubscribeClient(ProtocolType.BlockFetch);
         Task send = channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(VictimPayload), sender.Token);
-        Task queued = plexer.SubscribeClient(ProtocolType.KeepAlive).EnqueueChunkAsync(new ReadOnlySequence<byte>(KeepAlivePayload));
+        Task queued = plexer.SubscribeClient(ProtocolType.KeepAlive).EnqueueChunkAsync(new ReadOnlySequence<byte>(KeepAlivePayload), CancellationToken.None);
         try
         {
             Assert.Equal(1, bearer.Output.Flushes);
             await sender.CancelAsync();
-            _ = await Assert.ThrowsAsync<TimeoutException>(() => Task.WhenAny(send, queued).WaitAsync(TimeSpan.FromMilliseconds(100)));
+            _ = await Assert.ThrowsAsync<TimeoutException>(() => Task.WhenAny(send, queued).WaitAsync(TimeSpan.FromMilliseconds(100), CancellationToken.None));
             Assert.False(send.IsCompleted, "Caller cancellation completed the send during a stalled flush.");
             Assert.False(queued.IsCompleted, "The next send escaped the write permit during a stalled flush.");
             Assert.Equal(1, bearer.Output.Flushes);
@@ -34,7 +34,7 @@ public class DirectSendCancellationTests
         finally
         {
             plexer.Dispose();
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(send, queued).WaitAsync(TimeSpan.FromSeconds(5)));
+            _ = await Record.ExceptionAsync(() => Task.WhenAll(send, queued).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
         }
 
         _ = await Assert.ThrowsAsync<ConnectionClosedException>(() => send);
@@ -74,9 +74,9 @@ public class DirectSendCancellationTests
                 "muxed" => victim.EnqueueChunkAsync(new ReadOnlySequence<byte>(VictimPayload), cancel.Token),
                 "raw" => victim.WriteRawSegmentAsync(wire, cancel.Token),
                 _ => victim.WriteBatchRawSegmentsAsync(wire, copies, cancel.Token)
-            }).WaitAsync(TimeSpan.FromSeconds(5));
+            }).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
             Assert.True(cancel.IsCancellationRequested);
-            await keepAlive.EnqueueChunkAsync(new ReadOnlySequence<byte>(KeepAlivePayload));
+            await keepAlive.EnqueueChunkAsync(new ReadOnlySequence<byte>(KeepAlivePayload), CancellationToken.None);
             List<Frame> frames = await ReadThroughKeepAliveAsync(bearer.Reader);
             Assert.Equal(copies + 1, frames.Count);
             Assert.All(frames.Take(copies), frame =>
@@ -106,11 +106,24 @@ public class DirectSendCancellationTests
         {
             Assert.False(send.IsCompleted);
             await cancel.CancelAsync();
-            _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => send.WaitAsync(TimeSpan.FromSeconds(5)));
+            _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => send.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
             Assert.Empty(writer.Bytes);
             Assert.Equal(0, writer.Flushes);
         }
         finally { _ = gate.Release(); }
+    }
+
+    [Fact]
+    public async Task MessageWhoseFramedSizeOverflowsThrowsBeforeWriting()
+    {
+        // int.MaxValue payload bytes take 174,763 segments, whose 1,398,104 header bytes overflow an int.
+        using SemaphoreSlim gate = new(1, 1);
+        SendWriter writer = new();
+        AgentChannel channel = ChannelFor(ProtocolType.BlockFetch, writer, gate);
+        _ = await Assert.ThrowsAsync<OverflowException>(() => channel.EnqueueChunkAsync(TwoSegments.OfLength(int.MaxValue), CancellationToken.None));
+        Assert.Empty(writer.Bytes);
+        await channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(KeepAlivePayload), CancellationToken.None);
+        Assert.Equal(ProtocolConstants.SegmentHeaderSize + KeepAlivePayload.Length, writer.Bytes.Length);
     }
 
     public static TheoryData<int> RaceIterations => [.. Enumerable.Range(0, 50)];
@@ -229,6 +242,12 @@ public class DirectSendCancellationTests
         {
             TwoSegments last = new() { Memory = second, RunningIndex = first.Length };
             return new(new TwoSegments { Memory = first, Next = last }, 0, last, second.Length);
+        }
+
+        internal static ReadOnlySequence<byte> OfLength(long length)
+        {
+            TwoSegments last = new() { Memory = new byte[1], RunningIndex = length - 1 };
+            return new(new TwoSegments { Memory = new byte[1], Next = last }, 0, last, 1);
         }
     }
 

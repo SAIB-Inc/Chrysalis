@@ -13,7 +13,7 @@ public sealed class ProtocolReplayTests
     public async Task CompletedSendMustContainExactlyOneFullFrame(string wire)
     {
         using ProtocolReplay replay = new(ProtocolType.Handshake);
-        await replay.Channel.WriteRawSegmentAsync(Convert.FromHexString(wire));
+        await replay.Channel.WriteRawSegmentAsync(Convert.FromHexString(wire), CancellationToken.None);
         _ = Assert.ThrowsAny<XunitException>(replay.ReadSentPayload);
     }
 }
