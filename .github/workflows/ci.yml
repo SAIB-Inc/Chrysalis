@@ -7,15 +7,22 @@ on:
     branches: [main]
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Detect code changes
         id: changes
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
             code:
@@ -29,11 +36,11 @@ jobs:
               - 'scripts/test-manifest.py'
               - '.github/workflows/ci.yml'
 
-      - name: Setup .NET 10
+      - name: Setup .NET
         if: steps.changes.outputs.code == 'true'
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: global.json
 
       - name: Show .NET version
         if: steps.changes.outputs.code == 'true'
@@ -51,7 +58,7 @@ jobs:
           [[ "$tree" =~ ^[0-9a-f]{40}(-[0-9a-f]{40})*$ ]]
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.changes.outputs.code == 'true'
         with:
           path: ${{ runner.temp }}/corpora/plutus-conformance
@@ -67,15 +74,19 @@ jobs:
         run: dotnet build --no-restore -warnaserror
 
       - name: Check formatting
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code == 'true' && runner.os == 'Linux'
         run: dotnet format --no-restore --verify-no-changes
+
+      - name: Build (Release)
+        if: steps.changes.outputs.code == 'true'
+        run: dotnet build -c Release --no-restore -warnaserror
 
       - name: Test
         if: steps.changes.outputs.code == 'true'
-        run: dotnet test --no-build --no-restore --filter "Category!=Integration" --logger trx --results-directory out/test-results
+        run: dotnet test -c Release --no-build --no-restore --filter "Category!=Integration" --logger trx --results-directory out/test-results
 
       - name: Pack (dry run)
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code == 'true' && runner.os == 'Linux'
         run: |
           mkdir -p out
           for proj in src/Chrysalis*/Chrysalis*.csproj; do
@@ -93,3 +104,10 @@ jobs:
       - name: Skip reason
         if: steps.changes.outputs.code != 'true'
         run: echo "No source code changes detected — skipping build/test/pack."
+
+  build:
+    needs: unit
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.unit.result }}" = success
