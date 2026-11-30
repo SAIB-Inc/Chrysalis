@@ -7,7 +7,6 @@ using System.Threading.Channels;
 using Chrysalis.Network.Core;
 using Chrysalis.Network.Multiplexer;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Chrysalis.Network.Tests;
 
@@ -35,23 +34,23 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
             _ = await bearer.Incoming.WriteAsync(Frame(ProtocolType.BlockFetch, [1]), deadline.Token);
             if (action != "send and subscribe") { await bearer.Incoming.CompleteAsync(); }
             run = Task.Run(() => demuxer.RunAsync(deadline.Token), CancellationToken.None);
-            await handler.WaitAsync(Deadline);
-            await outside.WaitAsync(Deadline);
+            await handler.WaitAsync(Deadline, CancellationToken.None);
+            await outside.WaitAsync(Deadline, CancellationToken.None);
             if (action == "cancel")
             {
-                Exception? canceled = await Record.ExceptionAsync(() => run.WaitAsync(Deadline));
+                Exception? canceled = await Record.ExceptionAsync(() => run.WaitAsync(Deadline, CancellationToken.None));
                 Assert.True(canceled is null or OperationCanceledException, $"Unexpected demux stop: {canceled}");
             }
             else
             {
-                await run.WaitAsync(Deadline);
+                await run.WaitAsync(Deadline, CancellationToken.None);
             }
-            _ = await Assert.ThrowsAsync<ConnectionClosedException>(() => channel.ReadSegmentAsync().AsTask().WaitAsync(Deadline));
+            _ = await Assert.ThrowsAsync<ConnectionClosedException>(() => channel.ReadSegmentAsync(CancellationToken.None).AsTask().WaitAsync(Deadline, CancellationToken.None));
         }
         finally
         {
             await deadline.CancelAsync();
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(run, handler, outside).WaitAsync(Deadline));
+            _ = await Record.ExceptionAsync(() => Task.WhenAll(run, handler, outside).WaitAsync(Deadline, CancellationToken.None));
         }
 
         async Task HandleAsync()
@@ -109,7 +108,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
             _ = await bearer.Incoming.WriteAsync(frames, deadline.Token);
             await bearer.Incoming.CompleteAsync();
             run = Task.Run(() => demuxer.RunAsync(deadline.Token), CancellationToken.None);
-            await entered.Task.WaitAsync(Deadline);
+            await entered.Task.WaitAsync(Deadline, CancellationToken.None);
             // All three frames are already in one read. Two seconds allows ample
             // scheduling slack, but delivery must not depend on the slow handler
             // returning: a blocked protocol must not stop keep-alive/chain-sync.
@@ -125,7 +124,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
             release.Set();
             _ = asyncRelease.TrySetResult();
             await deadline.CancelAsync();
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(run, handler, keepAliveRead, chainRead).WaitAsync(Deadline));
+            _ = await Record.ExceptionAsync(() => Task.WhenAll(run, handler, keepAliveRead, chainRead).WaitAsync(Deadline, CancellationToken.None));
         }
 
         async Task HandleAsync()
@@ -167,7 +166,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
             {
                 retained.Add(await reader.ReadAsync(deadline.Token));
             }
-            await run.WaitAsync(Deadline);
+            await run.WaitAsync(Deadline, CancellationToken.None);
             Assert.True(bearer.ReaderAdvances >= 2);
             for (int index = 0; index < retained.Count; index++)
             {
@@ -177,7 +176,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
         finally
         {
             await deadline.CancelAsync();
-            _ = await Record.ExceptionAsync(() => run.WaitAsync(Deadline));
+            _ = await Record.ExceptionAsync(() => run.WaitAsync(Deadline, CancellationToken.None));
         }
     }
 
@@ -194,7 +193,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
         byte[] payload = new byte[ushort.MaxValue];
         payload.AsSpan().Fill(0x9b);
         Task run = plexer.RunAsync(deadline.Token);
-        Task send = channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(payload));
+        Task send = channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(payload), CancellationToken.None);
         Task continuation = Task.CompletedTask;
         Task drain = Task.CompletedTask;
         try
@@ -202,18 +201,18 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
             Assert.False(send.IsCompleted);
             continuation = ContinueAsync();
             drain = DrainAsync(bearer.Outgoing, action == "enqueue" ? [.. N15SegmentTests.SegmentLengths(payload.Length), 1] : N15SegmentTests.SegmentLengths(payload.Length), deadline.Token);
-            await Task.WhenAll(continuation, drain).WaitAsync(Deadline);
+            await Task.WhenAll(continuation, drain).WaitAsync(Deadline, CancellationToken.None);
             if (action == "dispose")
             {
-                await run.WaitAsync(Deadline);
+                await run.WaitAsync(Deadline, CancellationToken.None);
             }
             else
             {
                 await deadline.CancelAsync();
-                _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(Deadline));
+                _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(Deadline, CancellationToken.None));
             }
             ConnectionClosedException stopped = await Assert.ThrowsAsync<ConnectionClosedException>(() =>
-                channel.EnqueueChunkAsync(new ReadOnlySequence<byte>([9])).WaitAsync(Deadline));
+                channel.EnqueueChunkAsync(new ReadOnlySequence<byte>([9]), CancellationToken.None).WaitAsync(Deadline, CancellationToken.None));
             if (action == "dispose") { _ = Assert.IsType<ObjectDisposedException>(stopped.InnerException); }
             else { _ = Assert.IsAssignableFrom<OperationCanceledException>(stopped.InnerException); }
         }
@@ -221,7 +220,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
         {
             plexer.Dispose();
             await deadline.CancelAsync();
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(send, run, continuation, drain).WaitAsync(Deadline));
+            _ = await Record.ExceptionAsync(() => Task.WhenAll(send, run, continuation, drain).WaitAsync(Deadline, CancellationToken.None));
         }
 
         async Task ContinueAsync()
@@ -269,13 +268,13 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
             Assert.False(direct.IsCompleted);
             Assert.False(batch.IsCompleted);
             drain = DrainAsync(bearer.Outgoing, [.. N15SegmentTests.SegmentLengths(payload.Length), .. N15SegmentTests.SegmentLengths(payload.Length), 1, 1, 1, 1], deadline.Token);
-            await Task.WhenAll(first, second, direct, batch, drain).WaitAsync(Deadline);
+            await Task.WhenAll(first, second, direct, batch, drain).WaitAsync(Deadline, CancellationToken.None);
         }
         finally
         {
             plexer.Dispose();
             await deadline.CancelAsync();
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(first, second, direct, batch, drain).WaitAsync(Deadline));
+            _ = await Record.ExceptionAsync(() => Task.WhenAll(first, second, direct, batch, drain).WaitAsync(Deadline, CancellationToken.None));
         }
     }
 

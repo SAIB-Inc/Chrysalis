@@ -109,7 +109,7 @@ public sealed class N7SnapshotTests
         using SendBearer bearer = new();
         await using NodeClient client = await N5ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
         await N5Wire.ReplyAsync(bearer, ProtocolType.LocalStateQuery, Acquired);
-        LedgerSnapshot snapshot = await client.LocalStateQuery.AcquireSnapshotAsync().WaitAsync(N5Wire.Deadline, CancellationToken.None);
+        LedgerSnapshot snapshot = await client.LocalStateQuery.AcquireSnapshotAsync(null, CancellationToken.None).WaitAsync(N5Wire.Deadline, CancellationToken.None);
         int flushes = 0;
         bearer.Output.Flush = () => ++flushes == 1 ? throw new IOException("release flush fault") : default;
         await snapshot.DisposeAsync().AsTask().WaitAsync(N5Wire.Deadline, CancellationToken.None);

@@ -54,7 +54,7 @@ internal sealed class ProtocolReplay : IDisposable
         finally { _outgoing.Reader.AdvanceTo(result.Buffer.End); }
     }
 
-    internal void AssertNothingSent() => AssertNothingSent(_outgoing, "A version-rejected operation wrote an outgoing frame.");
+    internal void AssertNothingSent(string failureMessage = "A version-rejected operation wrote an outgoing frame.") => AssertNothingSent(_outgoing, failureMessage);
 
     internal static void AssertNothingSent(Pipe outgoing, string failureMessage)
     {

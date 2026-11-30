@@ -6,7 +6,6 @@ using Chrysalis.Network.Multiplexer;
 using System.Threading.Channels;
 using Chrysalis.Network.Core;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Chrysalis.Network.Tests.Receive;
 
@@ -78,7 +77,7 @@ public sealed class ReceiveDifferentialTests(ITestOutputHelper output)
             reader = notification ? probe.Reader.WaitToReadAsync(cancellation.Token).AsTask() : probe.Reader.ReadAsync(cancellation.Token).AsTask();
             Assert.Equal(1, probe.Parked);
             release.SetResult();
-            await writer.WaitAsync(TimeSpan.FromSeconds(10));
+            await writer.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             Assert.False(reader.IsCompleted);
             Assert.Equal(0, probe.Reader.Count);
             Assert.Equal(1, probe.Parked);
@@ -88,7 +87,7 @@ public sealed class ReceiveDifferentialTests(ITestOutputHelper output)
             _ = release.TrySetResult();
             _ = probe.Writer.TryComplete();
             await cancellation.CancelAsync();
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(writer, reader).WaitAsync(TimeSpan.FromSeconds(10)));
+            _ = await Record.ExceptionAsync(() => Task.WhenAll(writer, reader).WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
         }
     }
 

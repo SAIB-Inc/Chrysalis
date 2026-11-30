@@ -81,12 +81,7 @@ public sealed class B1HandshakeTextTests
     [Fact]
     public async Task RealWrongMagicTextSurvivesTypedRefusalAndFreshEncoding()
     {
-        using Stream? stream = typeof(B1HandshakeTextTests).Assembly.GetManifestResourceStream(
-            "Chrysalis.Network.Tests.Fixtures.Handshake.wrong-magic-node-11.1.3.cbor");
-        Assert.NotNull(stream);
-        using MemoryStream bytes = new();
-        await stream.CopyToAsync(bytes);
-        byte[] frame = bytes.ToArray();
+        byte[] frame = PreprodFixtures.Read("Handshake", "wrong-magic-node-11.1.3.cbor");
         using ProtocolReplay replay = new(ProtocolType.Handshake, frame);
         Handshake handshake = new(replay.Channel);
         HandshakeRefusedException failure = await Assert.ThrowsAsync<HandshakeRefusedException>(() =>

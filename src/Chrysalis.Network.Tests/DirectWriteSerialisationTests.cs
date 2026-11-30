@@ -67,7 +67,7 @@ public class DirectWriteSerialisationTests
         {
             await deadline.CancelAsync();
             await blocked.Reader.CompleteAsync();
-            _ = await Record.ExceptionAsync(() => pending.WaitAsync(TimeSpan.FromSeconds(5)));
+            _ = await Record.ExceptionAsync(() => pending.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
             await blocked.Writer.CompleteAsync();
             await independent.Writer.CompleteAsync();
             await independent.Reader.CompleteAsync();
@@ -102,7 +102,7 @@ public class DirectWriteSerialisationTests
         {
             await deadline.CancelAsync();
             bearer.Writer.CancelPendingFlush();
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(first, second, fastPath, drain).WaitAsync(TimeSpan.FromSeconds(5)));
+            _ = await Record.ExceptionAsync(() => Task.WhenAll(first, second, fastPath, drain).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
         }
     }
 

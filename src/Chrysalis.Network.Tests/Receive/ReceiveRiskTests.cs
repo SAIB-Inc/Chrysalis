@@ -14,8 +14,8 @@ public sealed class ReceiveRiskTests
         using CancellationTokenSource cleanup = new();
         _ = demuxer.Subscribe(ProtocolType.BlockFetch);
         bearer.Deliver([0, 0, 0], end: true);
-        Task run = Task.Run(() => demuxer.RunAsync(cleanup.Token));
-        try { _ = await Assert.ThrowsAsync<EndOfStreamException>(() => run.WaitAsync(TimeSpan.FromSeconds(2))); }
+        Task run = Task.Run(() => demuxer.RunAsync(cleanup.Token), CancellationToken.None);
+        try { _ = await Assert.ThrowsAsync<EndOfStreamException>(() => run.WaitAsync(TimeSpan.FromSeconds(2), CancellationToken.None)); }
         finally { await cleanup.CancelAsync(); _ = await Record.ExceptionAsync(() => run); }
     }
 }

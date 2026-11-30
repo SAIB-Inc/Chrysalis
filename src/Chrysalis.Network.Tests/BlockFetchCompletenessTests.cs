@@ -15,7 +15,6 @@ using Chrysalis.Network.Multiplexer;
 using SAIB.Cbor;
 using SAIB.Cbor.Serialization;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Chrysalis.Network.Tests;
 

@@ -26,17 +26,17 @@ public sealed class ReceiveEndRiskTests
         Task run = plexer.RunAsync(CancellationToken.None);
         Task send = route switch
         {
-            "mux" => channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(ReceiveVectors.Body(65500))),
-            "raw" => channel.WriteRawSegmentAsync(new byte[] { 1 }),
-            _ => channel.WriteBatchRawSegmentsAsync(new byte[] { 1 }, 2)
+            "mux" => channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(ReceiveVectors.Body(65500)), CancellationToken.None),
+            "raw" => channel.WriteRawSegmentAsync(new byte[] { 1 }, CancellationToken.None),
+            _ => channel.WriteBatchRawSegmentsAsync(new byte[] { 1 }, 2, CancellationToken.None)
         };
         try
         {
-            await bearer.Stall.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await bearer.Stall.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             Assert.False(send.IsCompleted);
             if (end == "dispose") { plexer.Dispose(); }
             else { bearer.Input.End(end == "fault"); }
-            await bearer.Stall.Canceled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await bearer.Stall.Canceled.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             Assert.True(bearer.Stall.InFlush);
             Assert.Equal(0, bearer.Disposals);
             Assert.Equal(0, bearer.Input.Disposals);
@@ -45,13 +45,13 @@ public sealed class ReceiveEndRiskTests
             plexer.Dispose();
             Assert.Equal(0, bearer.Input.Disposals);
             _ = bearer.Stall.Release.TrySetResult();
-            ConnectionClosedException sendError = await Assert.ThrowsAsync<ConnectionClosedException>(() => send.WaitAsync(TimeSpan.FromSeconds(10)));
-            _ = await Record.ExceptionAsync(() => run.WaitAsync(TimeSpan.FromSeconds(10)));
-            await bearer.Closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            ConnectionClosedException sendError = await Assert.ThrowsAsync<ConnectionClosedException>(() => send.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
+            _ = await Record.ExceptionAsync(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
+            await bearer.Closed.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             Assert.Equal(1, bearer.Disposals);
             Assert.Equal(1, bearer.Input.Disposals);
             Assert.False(bearer.Stall.InFlush);
-            ConnectionClosedException later = await Assert.ThrowsAsync<ConnectionClosedException>(() => channel.WriteRawSegmentAsync(new byte[] { 1 }));
+            ConnectionClosedException later = await Assert.ThrowsAsync<ConnectionClosedException>(() => channel.WriteRawSegmentAsync(new byte[] { 1 }, CancellationToken.None));
             Assert.Same(sendError.InnerException, later.InnerException);
             plexer.Dispose();
             Assert.Equal(1, bearer.Disposals);
@@ -60,8 +60,8 @@ public sealed class ReceiveEndRiskTests
         {
             _ = bearer.Stall.Release.TrySetResult();
             plexer.Dispose();
-            _ = await Record.ExceptionAsync(() => send.WaitAsync(TimeSpan.FromSeconds(10)));
-            _ = await Record.ExceptionAsync(() => run.WaitAsync(TimeSpan.FromSeconds(10)));
+            _ = await Record.ExceptionAsync(() => send.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
+            _ = await Record.ExceptionAsync(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
         }
     }
 
@@ -75,12 +75,12 @@ public sealed class ReceiveEndRiskTests
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         bearer.Stall.OnCancel = () => { entered.SetResult(); Block(release.Task); };
         Task run = demuxer.RunAsync(CancellationToken.None);
-        Task end = Task.Run(() => connection.End(new ObjectDisposedException("scripted end")));
+        Task end = Task.Run(() => connection.End(new ObjectDisposedException("scripted end")), CancellationToken.None);
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             bearer.Input.End(false);
-            await connection.ReaderReleased.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await connection.ReaderReleased.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             connection.DisposeBearer();
             Assert.Equal(0, bearer.Disposals);
             Assert.Equal(0, bearer.Input.Disposals);
@@ -88,10 +88,10 @@ public sealed class ReceiveEndRiskTests
         finally
         {
             release.SetResult();
-            await end.WaitAsync(TimeSpan.FromSeconds(10));
+            await end.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             connection.DisposeBearer();
-            await bearer.Closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            await run.WaitAsync(TimeSpan.FromSeconds(10));
+            await bearer.Closed.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+            await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
         }
     }
 

@@ -31,7 +31,7 @@ public sealed class OwnedReceiveTests
     }
 
     [Fact]
-    public void PackedMessagesEmptyItemsAndStagingReuse()
+    public void PackedMessagesEmptyItemsAndStagingRelease()
     {
         byte[] a = ReceiveVectors.Body(1000);
         byte[] b = ReceiveVectors.Body();
@@ -65,8 +65,8 @@ public sealed class OwnedReceiveTests
         byte[] a = ReceiveVectors.Body();
         byte[] b = ReceiveVectors.Body(256);
         byte[] packed = [.. a, .. a];
-        await input.Writer.WriteAsync(packed);
-        await input.Writer.WriteAsync(b.AsMemory(0, 13));
+        await input.Writer.WriteAsync(packed, CancellationToken.None);
+        await input.Writer.WriteAsync(b.AsMemory(0, 13), CancellationToken.None);
         BlockFetchMessage first = await buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None);
         Assert.True(MemoryMarshal.TryGetArray(first.Raw, out ArraySegment<byte> slice));
         Assert.Same(packed, slice.Array);
@@ -76,7 +76,7 @@ public sealed class OwnedReceiveTests
         Assert.False(interrupted.IsCompleted);
         await cancel.CancelAsync();
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => interrupted);
-        await input.Writer.WriteAsync(b.AsMemory(13));
+        await input.Writer.WriteAsync(b.AsMemory(13), CancellationToken.None);
         input.Writer.Complete();
         BlockFetchMessage spanning = await buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None);
         Assert.True(MemoryMarshal.TryGetArray(spanning.Raw, out ArraySegment<byte> owned));
@@ -175,9 +175,9 @@ public sealed class OwnedReceiveTests
         bearer.Deliver(Frames(ProtocolType.BlockFetch, message).Wire.ToArray(), end: true);
         Task run = demuxer.RunAsync(CancellationToken.None);
         ReadOnlyMemory<byte> item;
-        do { item = await reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)); } while (item.IsEmpty);
+        do { item = await reader.ReadAsync(CancellationToken.None).AsTask().WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); } while (item.IsEmpty);
         Assert.Equal(message, item.ToArray());
-        await run.WaitAsync(TimeSpan.FromSeconds(10));
+        await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
     }
 
     [Fact]
@@ -209,11 +209,11 @@ public sealed class OwnedReceiveTests
         ReceiveSchedule schedule = Frames(protocol, message);
         bearer.Deliver(schedule.Wire.ToArray());
         Task run = demuxer.RunAsync(CancellationToken.None);
-        _ = await Assert.ThrowsAsync<InvalidDataException>(() => run.WaitAsync(TimeSpan.FromSeconds(10)));
+        _ = await Assert.ThrowsAsync<InvalidDataException>(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
         while (target.TryRead(out ReadOnlyMemory<byte> item)) { Assert.True(item.IsEmpty); }
-        ConnectionClosedException end = await Assert.ThrowsAsync<ConnectionClosedException>(() => target.ReadAsync().AsTask());
+        ConnectionClosedException end = await Assert.ThrowsAsync<ConnectionClosedException>(() => target.ReadAsync(CancellationToken.None).AsTask());
         _ = Assert.IsType<InvalidDataException>(end.InnerException);
-        end = await Assert.ThrowsAsync<ConnectionClosedException>(() => other.ReadAsync().AsTask());
+        end = await Assert.ThrowsAsync<ConnectionClosedException>(() => other.ReadAsync(CancellationToken.None).AsTask());
         _ = Assert.IsType<InvalidDataException>(end.InnerException);
     }
 
@@ -230,10 +230,10 @@ public sealed class OwnedReceiveTests
         bearer.Deliver(schedule.Wire.ToArray(), end: true);
         Task run = demuxer.RunAsync(CancellationToken.None);
         ReadOnlyMemory<byte> result;
-        do { result = await local.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)); } while (result.IsEmpty);
+        do { result = await local.ReadAsync(CancellationToken.None).AsTask().WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); } while (result.IsEmpty);
         Assert.Equal(message, result.ToArray());
-        Assert.Equal(ReceiveVectors.Body(), (await keep.ReadAsync()).ToArray());
-        await run.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(ReceiveVectors.Body(), (await keep.ReadAsync(CancellationToken.None)).ToArray());
+        await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
     }
 
     internal static ReceiveSchedule Frames(ProtocolType protocol, byte[] message, int chunk = 65535)
