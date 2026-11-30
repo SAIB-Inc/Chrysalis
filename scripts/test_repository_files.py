@@ -524,3 +524,14 @@ class RepositoryFilesTests(unittest.TestCase):
             "src/P/Extra.cs", "src/P/Missing.cs", "src/P/empty-manifest.tsv",
             "src/P/upper-manifest.tsv", "src/P/ws-manifest.tsv",
         ])
+
+    def test_readme_lists_the_packed_packages(self):
+        glob = "src/Chrysalis*/Chrysalis*.csproj"
+        pack = (ROOT / "scripts/pack.sh").read_text(encoding="utf-8")
+        self.assertIn(f"for proj in {glob}; do\n  grep -q '<PackageId>' \"$proj\" || continue", pack)
+        ids = (re.search(r"<PackageId>([^<]+)</PackageId>", path.read_text(encoding="utf-8-sig"))
+               for path in ROOT.glob(glob))
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        table = readme.split("\n## Packages\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(sorted(re.findall(r"^\| \*\*([^*]+)\*\* \|", table, re.M)),
+                         sorted(match[1] for match in ids if match))

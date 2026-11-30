@@ -5,12 +5,19 @@ on:
     tags:
       - 'v*.*.*'
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   publish:
+    needs: ci
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,51 +30,25 @@ jobs:
       - name: Show .NET version
         run: dotnet --version
 
-      - name: Extract version from tag
-        id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
       - name: Restore
         run: dotnet restore
 
-      - id: plc
-        run: |
-          mkdir -p "$RUNNER_TEMP/corpora"
-          tree=$(jq -rs 'map(.tree.id) | join("-")' src/Chrysalis.Plutus.Test/conformance*.json)
-          [[ "$tree" =~ ^[0-9a-f]{40}(-[0-9a-f]{40})*$ ]]
-          echo "tree=$tree" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/corpora/plutus-conformance
-          key: plutus-conformance-${{ steps.plc.outputs.tree }}
-
-      - env:
-          CHRYSALIS_CORPORA: ${{ runner.temp }}/corpora
-        run: python3 src/Chrysalis.Plutus.Test/fetch_conformance.py
-
       - name: Build
-        run: dotnet build -c Release --no-restore
-
-      - name: Test
-        run: dotnet test -c Release --no-build --filter "Category!=Integration"
+        run: dotnet build -c Release --no-restore -warnaserror
 
       - name: Pack packages
-        run: |
-          mkdir -p out
-          for proj in src/Chrysalis*/Chrysalis*.csproj; do
-            if grep -q '<IsPackable>false</IsPackable>' "$proj" 2>/dev/null || \
-               grep -q '<IsTestProject>true</IsTestProject>' "$proj" 2>/dev/null || \
-               echo "$proj" | grep -qi "cli"; then
-              continue
-            fi
-            echo "Packing $proj..."
-            dotnet pack "$proj" -c Release -o out -p:Version=${{ steps.version.outputs.version }}
-          done
+        run: bash scripts/pack.sh "${GITHUB_REF_NAME#v}"
 
       - name: Push to NuGet
         run: dotnet nuget push ./out/*.nupkg --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
 
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
