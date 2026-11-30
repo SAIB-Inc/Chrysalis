@@ -1,0 +1,38 @@
+# Read from the default branch; pull requests target it, where CI runs.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    # The root holds Chrysalis.slnx: the src projects only, never benchmarks/.
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # Prereleases only; it moves with the UTxO RPC provider.
+      - dependency-name: Utxorpc.Spec
+      # Used only by the frozen benchmarks.
+      - dependency-name: BenchmarkDotNet
+      # The generator's compiler floor; it moves with the SDK pin in global.json.
+      - dependency-name: Microsoft.CodeAnalysis.*
+    groups:
+      nuget:
+        patterns: ["*"]
+        update-types: [minor, patch]
+        exclude-patterns:
+          # Hot-path packages: one pull request each, for the performance gate.
+          - SAIB.*
+          - SimpleBase
+          - BouncyCastle.Cryptography
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]

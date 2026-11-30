@@ -75,9 +75,8 @@ chmod +x build-rs.sh
 
 ### Tests
 
-During the staged xUnit v3 migration, both test generations use VSTest. Keep
-`Category!=Integration` to exclude opt-in integration tests; do not enable the
-native Microsoft.Testing.Platform runner until all projects have converted.
+Every test project uses xUnit v3 on VSTest. Keep `Category!=Integration` to
+exclude opt-in integration tests.
 
 ```bash
 dotnet build -c Release -warnaserror -m:8
@@ -200,24 +199,15 @@ Leave the body empty — the release workflow's `softprops/action-gh-release` st
 
 The tag also triggers build, test, pack, and publish of all packages.
 
-#### 6. Verify CI/CD
+#### 3. Verify CI/CD
 
-The release will trigger the CI/CD pipeline which:
-1. Builds all projects
-2. Runs tests
-3. Packs the published NuGet packages:
-   - `Chrysalis`
-   - `Chrysalis.Cbor`
-   - `Chrysalis.Cbor.CodeGen`
-   - `Chrysalis.Crypto`
-   - `Chrysalis.Network`
-   - `Chrysalis.Plutus`
-   - `Chrysalis.Tx`
-   - `Chrysalis.Tx.Providers.Blockfrost`
-   - `Chrysalis.Tx.Providers.Kupmios`
-   - `Chrysalis.Tx.Providers.Ouroboros`
-   - `Chrysalis.Wallet`
-4. Pushes to NuGet.org (on release publish)
+The tag starts the release workflow, which:
+1. Runs the CI checks (`ci.yml`) on the tagged commit; if one fails, nothing is published
+2. Builds with warnings as errors and packs the packages in the README's [Packages](README.md#packages) table
+3. Pushes them to NuGet.org
+4. Fills in the release notes
+
+If a check fails, delete the release and its tag (`gh release delete vX.Y.Z-alpha --cleanup-tag --yes`), fix the cause through a pull request, and release again. If the NuGet push fails partway, re-run the failed jobs; never re-tag a version that already has packages on NuGet.
 
 ### Release Checklist
 

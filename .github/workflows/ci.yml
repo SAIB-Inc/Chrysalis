@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_call:
 
 jobs:
   unit:
@@ -20,7 +21,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Check repository files
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s scripts -p test_repository_files.py
+
       - name: Detect code changes
+        # A release calls this workflow for its tag; there every step runs.
+        if: github.ref_type != 'tag'
         id: changes
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
@@ -34,24 +41,25 @@ jobs:
               - 'global.json'
               - 'NuGet.Config'
               - 'scripts/test-manifest.py'
+              - 'scripts/pack.sh'
               - '.github/workflows/ci.yml'
 
       - name: Setup .NET
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code != 'false'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Show .NET version
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code != 'false'
         run: dotnet --version
 
       - name: Restore
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code != 'false'
         run: dotnet restore
 
       - id: plc
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code != 'false'
         run: |
           mkdir -p "$RUNNER_TEMP/corpora"
           tree=$(jq -rs 'map(.tree.id) | join("-")' src/Chrysalis.Plutus.Test/conformance*.json)
@@ -59,50 +67,38 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code != 'false'
         with:
           path: ${{ runner.temp }}/corpora/plutus-conformance
           key: plutus-conformance-${{ steps.plc.outputs.tree }}
 
       - env:
           CHRYSALIS_CORPORA: ${{ runner.temp }}/corpora
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code != 'false'
         run: python3 src/Chrysalis.Plutus.Test/fetch_conformance.py
 
       - name: Build
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code != 'false'
         run: dotnet build --no-restore -warnaserror
 
       - name: Check formatting
-        if: steps.changes.outputs.code == 'true' && runner.os == 'Linux'
+        if: steps.changes.outputs.code != 'false' && runner.os == 'Linux'
         run: dotnet format --no-restore --verify-no-changes
 
       - name: Build (Release)
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code != 'false'
         run: dotnet build -c Release --no-restore -warnaserror
 
       - name: Test
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code != 'false'
         run: dotnet test -c Release --no-build --no-restore --filter "Category!=Integration" --logger trx --results-directory out/test-results
 
       - name: Pack (dry run)
-        if: steps.changes.outputs.code == 'true' && runner.os == 'Linux'
-        run: |
-          mkdir -p out
-          for proj in src/Chrysalis*/Chrysalis*.csproj; do
-            if grep -q '<IsPackable>false</IsPackable>' "$proj" 2>/dev/null || \
-               grep -q '<IsTestProject>true</IsTestProject>' "$proj" 2>/dev/null || \
-               echo "$proj" | grep -qi "cli"; then
-              continue
-            fi
-            echo "Packing $proj..."
-            dotnet pack "$proj" -c Release -o out
-          done
-          echo "Packed $(ls out/*.nupkg | wc -l) packages:"
-          ls -la out/*.nupkg
+        if: steps.changes.outputs.code != 'false' && runner.os == 'Linux'
+        run: bash scripts/pack.sh
 
       - name: Skip reason
-        if: steps.changes.outputs.code != 'true'
+        if: steps.changes.outputs.code == 'false'
         run: echo "No source code changes detected — skipping build/test/pack."
 
   build:
