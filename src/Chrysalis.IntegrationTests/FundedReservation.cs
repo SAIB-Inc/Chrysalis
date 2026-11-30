@@ -18,10 +18,8 @@ internal sealed class FundedReservation : IAsyncDisposable
     }
 
     private FundedReservation(string path)
-    {
-        _receipt = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 4096,
+        => _receipt = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 4096,
             FileOptions.Asynchronous | FileOptions.WriteThrough);
-    }
 
     internal static async Task<FundedReservation> CreateAsync(string directory, CancellationToken cancellationToken)
     {
