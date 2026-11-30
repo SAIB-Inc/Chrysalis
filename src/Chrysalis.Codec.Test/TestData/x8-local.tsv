@@ -43,13 +43,15 @@ be5b486e44795708c8bc81f3bc34fe0642c7d9feb0b2e4a86efd27134da9dac7	g1/blocks/block
 389ccc466ce1939a61a4c13442f8b14836530b8854b45faa7ea8f1696bc3123f	g1/transactions/transfer-direct.cbor	Conway	replay
 61661aca12257b232378220619039aeff72bed8997a141aefc137fea3cc80bc5	g1/transactions/transfer-kupmios-deposit.cbor	Conway	replay
 099c91d499fe700dbebef41ea8e0ccc2c89be8e289388ca4ecc0775ecd476d26	g1/transactions/transfer-ouroboros.cbor	Conway	replay
-# Ledger https://github.com/IntersectMBO/cardano-ledger 95b369053fd32422695a81fb7d5289d6dd35eee2 Apache-2.0; eras/<era>/impl/golden/tx.cbor.
+# Ledger https://github.com/IntersectMBO/cardano-ledger 95b369053fd32422695a81fb7d5289d6dd35eee2 Apache-2.0; eras/<era>/impl/golden/tx.cbor; eras/alonzo/test-suite/golden/block.cbor -> alonzo-block.cbor; eras/alonzo/test-suite/golden/hex-block-node-issue-4228.cbor -> alonzo-node-issue-4228.hex.
 43d296c8a155d61b97782dd07168e62b00e4e0bdc30fd150edd066d4153f6392	X8Sources/ledger/shelley.cbor	Shelley	replay
 f99dddb6fff761878a9b275e696f60c30ad830abd38c91a842dfdfd1e3167980	X8Sources/ledger/allegra.cbor	Allegra	replay
 3502f7a061023d189eb283491332216f66a424e97ed1d8227c816b16594968cb	X8Sources/ledger/mary.cbor	Mary	replay
 3bc3af2be9d0e25d3a34cea2dc287d20830f8b86c395a4c9daef7b30619e8d1d	X8Sources/ledger/alonzo.cbor	Alonzo	replay
 df17f7472a16c1c03add8a396633499b34f4bb900da4eb4a42bb76de355801cc	X8Sources/ledger/babbage.cbor	Babbage	replay
 af8e6ddbe10cf726dd56ffb41a92830bca723954c287413a4c1077774d5679b3	X8Sources/ledger/conway.cbor	Conway	replay
+c38e33f951f8854fa4411f9a53d0e85d0c9fd7b02bc92174f69b6f8d6b411593	X8Sources/ledger/alonzo-block.cbor	block-alonzo	replay
+cb0ca686531b9cc4d1cd815d7295fed5a993313b5ab03cb5df3331440a575a37	X8Sources/ledger/alonzo-node-issue-4228.hex	block-alonzo	CGEN-X8-PLUTUS-CONSTR-TAG
 # Consensus https://github.com/IntersectMBO/ouroboros-consensus 808e400545729b1246ba4393c69326ec4a04a730 Apache-2.0; ouroboros-consensus-cardano/golden/cardano/{CardanoNodeToNodeVersion2,disk}/Block_<era>.
 f478dd53decfa47b22d708f5d2bf077263c848e3e9241bccb15a640d9ef18414	X8Sources/consensus/n2n-Allegra.cbor	block-n2n	replay
 0c48360d6e4ecba71d9b7302823223089c5b8c4e348f13e07872b2a1ed8c166a	X8Sources/consensus/n2n-Alonzo.cbor	block-n2n	replay

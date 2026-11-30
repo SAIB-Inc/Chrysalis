@@ -1,4 +1,4 @@
-"""Fetch and verify the pinned Plutus conformance suite and variant-E cost files."""
+"""Fetch and verify the pinned Plutus conformance suite, variant-E cost files and ledger conformance vectors."""
 import errno
 import hashlib
 import json
