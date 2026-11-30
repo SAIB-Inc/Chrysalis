@@ -8,7 +8,6 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using SAIB.Cbor.Serialization;
-using Xunit.Abstractions;
 
 namespace Chrysalis.Codec.Test;
 

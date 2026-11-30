@@ -22,9 +22,9 @@ public partial class GeneratorIsolationTests
             public partial record Value([CborOrder(0)] int Item) : CborRecord;
             """);
 
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _);
+        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        Assert.DoesNotContain(output.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         Assert.Contains("public partial record Value", GeneratedText(driver, "Value"), StringComparison.Ordinal);
     }
 
@@ -37,16 +37,16 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList] public partial record Value([CborOrder(0)] int Item) : CborRecord;
             """);
         CSharpCompilation input = IncrementalCompilation("CacheProbe", original);
-        GeneratorDriver before = TrackingDriver().RunGenerators(input);
-        SyntaxTree edited = original.WithChangedText(original.GetText().Replace(0, 0, "// unrelated\n"));
-        GeneratorDriver after = before.RunGenerators(input.ReplaceSyntaxTree(original, edited));
+        GeneratorDriver before = TrackingDriver().RunGenerators(input, cancellationToken: CancellationToken.None);
+        SyntaxTree edited = original.WithChangedText(original.GetText(cancellationToken: CancellationToken.None).Replace(0, 0, "// unrelated\n"));
+        GeneratorDriver after = before.RunGenerators(input.ReplaceSyntaxTree(original, edited), cancellationToken: CancellationToken.None);
 
         Assert.Equal(GeneratedText(before, "Snapshot.Value"), GeneratedText(after, "Snapshot.Value"));
         Assert.Equal(GeneratedText(before, "Snapshot.IEmpty"), GeneratedText(after, "Snapshot.IEmpty"));
         Assert.Equal([IncrementalStepRunReason.Cached, IncrementalStepRunReason.Cached], SourceReasons(after));
         Diagnostic warning = Assert.Single(after.GetRunResult().Diagnostics, diagnostic => diagnostic.Id == "CHCB001");
         Assert.Same(edited, warning.Location.SourceTree);
-        Assert.Equal("IEmpty", edited.GetText().ToString(warning.Location.SourceSpan));
+        Assert.Equal("IEmpty", edited.GetText(cancellationToken: CancellationToken.None).ToString(warning.Location.SourceSpan));
     }
 
     [Fact]
@@ -66,9 +66,9 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList] public partial record B([CborOrder(0)] string Item) : CborRecord, IChoice<int>;
             """, includeGlobals: false);
         CSharpCompilation input = IncrementalCompilation("JoinProbe", root, a);
-        GeneratorDriver first = TrackingDriver().RunGenerators(input);
-        GeneratorDriver added = first.RunGenerators(input.AddSyntaxTrees(b));
-        GeneratorDriver removed = added.RunGenerators(input);
+        GeneratorDriver first = TrackingDriver().RunGenerators(input, cancellationToken: CancellationToken.None);
+        GeneratorDriver added = first.RunGenerators(input.AddSyntaxTrees(b), cancellationToken: CancellationToken.None);
+        GeneratorDriver removed = added.RunGenerators(input, cancellationToken: CancellationToken.None);
 
         Assert.Contains("Snapshot.A.Read", GeneratedText(first, "Snapshot.IChoice`T`"), StringComparison.Ordinal);
         Assert.Contains("Snapshot.B.Read", GeneratedText(added, "Snapshot.IChoice`T`"), StringComparison.Ordinal);
@@ -95,7 +95,7 @@ public partial class GeneratorIsolationTests
                 [CborSerializable] public partial record Unrelated;
             }
             """);
-        GeneratorDriver driver = CreateDriver().RunGenerators(input);
+        GeneratorDriver driver = CreateDriver().RunGenerators(input, cancellationToken: CancellationToken.None);
         Assert.Empty(driver.GetRunResult().Diagnostics);
         Assert.Contains("public partial record Alias", GeneratedText(driver, "Snapshot.Alias"), StringComparison.Ordinal);
         Assert.Contains("WriteSemanticTag((ulong)121)", GeneratedText(driver, "Snapshot.Constr"), StringComparison.Ordinal);
@@ -123,10 +123,10 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList] public partial record Standalone([CborOrder(0)] int Item) : CborRecord;
             """, includeGlobals: false);
         CSharpCompilation input = IncrementalCompilation("DependencyProbe", root, inner, standalone);
-        GeneratorDriver first = TrackingDriver().RunGenerators(input);
+        GeneratorDriver first = TrackingDriver().RunGenerators(input, cancellationToken: CancellationToken.None);
         CSharpCompilation unrelatedEdit = ChangePropertyType(input, standalone);
-        GeneratorDriver unrelated = first.RunGenerators(unrelatedEdit);
-        GeneratorDriver nestedEdit = unrelated.RunGenerators(ChangePropertyType(unrelatedEdit, inner));
+        GeneratorDriver unrelated = first.RunGenerators(unrelatedEdit, cancellationToken: CancellationToken.None);
+        GeneratorDriver nestedEdit = unrelated.RunGenerators(ChangePropertyType(unrelatedEdit, inner), cancellationToken: CancellationToken.None);
 
         Assert.Equal(IncrementalStepRunReason.Modified, SourceReason(unrelated, "Snapshot.Standalone"));
         Assert.Equal(GeneratedText(first, "Snapshot.IChoice"), GeneratedText(unrelated, "Snapshot.IChoice"));
@@ -157,11 +157,11 @@ public partial class GeneratorIsolationTests
             public partial record Case : IChoice;
             """, includeGlobals: false);
         CSharpCompilation input = IncrementalCompilation("PartialCaseProbe", root, markedFirst ? marked : helper, markedFirst ? helper : marked);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _);
+        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
 
         Assert.Contains("Snapshot.Case.Read", GeneratedText(driver, "Snapshot.IChoice"), StringComparison.Ordinal);
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        Assert.DoesNotContain(output.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 
     [Theory]
@@ -179,11 +179,11 @@ public partial class GeneratorIsolationTests
             [PlutusDataAttribute(1)] public partial record Split;
             """, includeGlobals: false);
         CSharpCompilation input = IncrementalCompilation("SplitMarkersProbe", payloadFirst ? payload : marker, payloadFirst ? marker : payload);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _);
+        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
 
         Assert.Empty(driver.GetRunResult().Diagnostics);
         Assert.Equal(5, driver.GetRunResult().Results.Single().GeneratedSources.Length);
-        Assert.DoesNotContain(output.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         string split = GeneratedText(driver, "Snapshot.Split");
         Assert.Contains("WriteSemanticTag((ulong)122)", split, StringComparison.Ordinal);
         Assert.Contains("writer.WriteInt32(item);", split, StringComparison.Ordinal);
@@ -227,10 +227,10 @@ public partial class GeneratorIsolationTests
             """, includeGlobals: false);
         SyntaxTree[] parts = markerFirst ? [marker, tail, payload] : [payload, tail, marker];
         CSharpCompilation input = IncrementalCompilation("PartialMembersProbe", parts);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _);
+        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
 
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        Assert.DoesNotContain(output.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         string split = GeneratedText(driver, "Snapshot.Split");
         Assert.Contains("Create(int item, int next)", split, StringComparison.Ordinal);
         Assert.Contains("WriteSemanticTag((ulong)122)", split, StringComparison.Ordinal);
@@ -255,17 +255,17 @@ public partial class GeneratorIsolationTests
             public partial record struct Split;
             """, includeGlobals: false);
         CSharpCompilation input = IncrementalCompilation("EmptyPartProbe", model);
-        GeneratorDriver baseline = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation baselineOutput, out _);
-        Assert.DoesNotContain(baselineOutput.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        GeneratorDriver baseline = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation baselineOutput, out _, cancellationToken: CancellationToken.None);
+        Assert.DoesNotContain(baselineOutput.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         string original = GeneratedText(baseline, "Snapshot.Split");
         Assert.Contains("Create(int second, string first)", original, StringComparison.Ordinal);
 
         SyntaxTree[][] orders = [[empty, model], [model, empty]];
         foreach (SyntaxTree[] parts in orders)
         {
-            GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input.RemoveAllSyntaxTrees().AddSyntaxTrees(parts), out Compilation output, out _);
+            GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input.RemoveAllSyntaxTrees().AddSyntaxTrees(parts), out Compilation output, out _, cancellationToken: CancellationToken.None);
             Assert.Empty(driver.GetRunResult().Diagnostics);
-            Assert.DoesNotContain(output.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+            Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
             Assert.Equal(original, GeneratedText(driver, "Snapshot.Split"));
         }
     }
@@ -304,9 +304,9 @@ public partial class GeneratorIsolationTests
             }
             """, includeGlobals: false);
         GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(IncrementalCompilation("NestedHelperProbe", helper, model),
-            out Compilation output, out _);
+            out Compilation output, out _, cancellationToken: CancellationToken.None);
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        Assert.DoesNotContain(output.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         string serializer = GeneratedText(driver, "Snapshot.Split");
         Assert.DoesNotContain("Expires", serializer, StringComparison.Ordinal);
     }
@@ -325,8 +325,8 @@ public partial class GeneratorIsolationTests
             [CborSerializable] public partial record Duplicate;
             [CborSerializable, CborList] file partial record SameName([CborOrder(0)] bool Item) : CborRecord;
             """, includeGlobals: false);
-        GeneratorDriver driver = CreateDriver().RunGenerators(IncrementalCompilation("DuplicateProbe", first, second));
-        GeneratorDriver reversed = CreateDriver().RunGenerators(IncrementalCompilation("DuplicateProbe", second, first));
+        GeneratorDriver driver = CreateDriver().RunGenerators(IncrementalCompilation("DuplicateProbe", first, second), cancellationToken: CancellationToken.None);
+        GeneratorDriver reversed = CreateDriver().RunGenerators(IncrementalCompilation("DuplicateProbe", second, first), cancellationToken: CancellationToken.None);
 
         // The duplicate marker is a compiler error, but must not stop the generator for the whole project.
         Assert.Empty(driver.GetRunResult().Diagnostics);
@@ -344,7 +344,7 @@ public partial class GeneratorIsolationTests
     {
         CSharpCompilation foreign = CreateCompilation("OldContract", $"namespace {ns}; public interface {union};");
         using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = foreign.Emit(image);
+        Microsoft.CodeAnalysis.Emit.EmitResult emitted = foreign.Emit(image, cancellationToken: CancellationToken.None);
         Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics));
         MetadataReference reference = MetadataReference.CreateFromImage(image.ToArray(),
             MetadataReferenceProperties.Assembly.WithAliases(["old"]));
@@ -354,13 +354,13 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList] public partial record Local([CborOrder(0)] int Item) : CborRecord, {{union}};
             [CborSerializable, CborList] public partial record Foreign([CborOrder(0)] int Item) : CborRecord, old::{{ns}}.{{union}};
             """).AddReferences(reference);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _);
+        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
 
         string serializer = GeneratedText(driver, ns + "." + union);
         Assert.Contains(ns + ".Local.Read", serializer, StringComparison.Ordinal);
         Assert.DoesNotContain(ns + ".Foreign.Read", serializer, StringComparison.Ordinal);
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        Assert.DoesNotContain(output.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]
@@ -379,9 +379,9 @@ public partial class GeneratorIsolationTests
             }
             """, includeGlobals: false);
         CSharpCompilation input = IncrementalCompilation("DeclaredReaderProbe", root);
-        GeneratorDriver first = TrackingDriver().RunGenerators(input);
-        GeneratorDriver added = first.RunGenerators(input.AddSyntaxTrees(reader));
-        GeneratorDriver removed = added.RunGenerators(input);
+        GeneratorDriver first = TrackingDriver().RunGenerators(input, cancellationToken: CancellationToken.None);
+        GeneratorDriver added = first.RunGenerators(input.AddSyntaxTrees(reader), cancellationToken: CancellationToken.None);
+        GeneratorDriver removed = added.RunGenerators(input, cancellationToken: CancellationToken.None);
 
         string before = GeneratedText(first, "Snapshot.IChoice");
         string declared = GeneratedText(added, "Snapshot.IChoice");
@@ -401,9 +401,9 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList] public partial record Value([CborOrder(0)] int Item) : CborRecord;
             """);
         CSharpCompilation input = IncrementalCompilation("RegistrationCacheProbe", original);
-        GeneratorDriver before = TrackingDriver().RunGenerators(input);
-        SyntaxTree edited = original.WithChangedText(original.GetText().Replace(0, 0, "// unrelated\n"));
-        GeneratorDriver after = before.RunGenerators(input.ReplaceSyntaxTree(original, edited));
+        GeneratorDriver before = TrackingDriver().RunGenerators(input, cancellationToken: CancellationToken.None);
+        SyntaxTree edited = original.WithChangedText(original.GetText(cancellationToken: CancellationToken.None).Replace(0, 0, "// unrelated\n"));
+        GeneratorDriver after = before.RunGenerators(input.ReplaceSyntaxTree(original, edited), cancellationToken: CancellationToken.None);
 
         Assert.True(after.GetRunResult().Results.Single().TrackedSteps.TryGetValue("CborRegistration", out ImmutableArray<IncrementalGeneratorRunStep> steps));
         Assert.Equal(IncrementalStepRunReason.Cached, Assert.Single(steps.SelectMany(static s => s.Outputs)).Reason);
@@ -418,7 +418,7 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList] public partial record ForeignBox<T>([CborOrder(0)] T Value) : CborRecord;
             """);
         using MemoryStream foreignPe = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult foreignEmit = foreign.Emit(foreignPe);
+        Microsoft.CodeAnalysis.Emit.EmitResult foreignEmit = foreign.Emit(foreignPe, cancellationToken: CancellationToken.None);
         Assert.True(foreignEmit.Success, string.Join(Environment.NewLine, foreignEmit.Diagnostics));
         MetadataReference aliasedRef = MetadataReference.CreateFromImage(foreignPe.ToArray(),
             MetadataReferenceProperties.Assembly.WithAliases(["old"]));
@@ -462,7 +462,7 @@ public partial class GeneratorIsolationTests
             """;
 
         CSharpCompilation compilation = CreateCompilation("BoundaryProbe", source).AddReferences(aliasedRef);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out _);
+        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out _, cancellationToken: CancellationToken.None);
         string reg = RegistrationText(driver);
 
         Assert.DoesNotContain("PrivateArg", reg, StringComparison.Ordinal);
@@ -474,7 +474,7 @@ public partial class GeneratorIsolationTests
         Assert.Contains("Register<global::Snapshot.AbstractUnion<int>>", reg, StringComparison.Ordinal);
         Assert.Contains("Register<global::Codec.Shadowed>", reg, StringComparison.Ordinal);
         Assert.DoesNotContain("ICborCodecRegistrar", GeneratedText(driver, "Snapshot.AbstractUnion`T`"), StringComparison.Ordinal);
-        Assert.DoesNotContain(output.GetDiagnostics(), static d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning);
+        Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), static d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning);
 
         const string inaccessibleSource = """
             namespace Snapshot;
@@ -485,7 +485,7 @@ public partial class GeneratorIsolationTests
             }
             [CborSerializable, CborList] public partial record PublicSibling([CborOrder(0)] int Item) : CborRecord;
             """;
-        GeneratorDriver inaccessibleDriver = CreateDriver().RunGenerators(CreateCompilation("InaccessibleProbe", IncrementalImports + inaccessibleSource));
+        GeneratorDriver inaccessibleDriver = CreateDriver().RunGenerators(CreateCompilation("InaccessibleProbe", IncrementalImports + inaccessibleSource), cancellationToken: CancellationToken.None);
         string inaccessibleReg = RegistrationText(inaccessibleDriver);
         Assert.DoesNotContain("FileOnly", inaccessibleReg, StringComparison.Ordinal);
         Assert.DoesNotContain("PrivateNested", inaccessibleReg, StringComparison.Ordinal);
@@ -508,12 +508,12 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList] public partial record GoodModel([CborOrder(0)] int Item) : CborRecord;
             """;
         GeneratorDriver badOfficialDriver = CreateDriver().RunGeneratorsAndUpdateCompilation(
-            CreateCompilation("InvalidOfficialProbe", badOfficialSource), out Compilation badOfficialOutput, out _);
+            CreateCompilation("InvalidOfficialProbe", badOfficialSource), out Compilation badOfficialOutput, out _, cancellationToken: CancellationToken.None);
         _ = Assert.Single(badOfficialDriver.GetRunResult().Diagnostics, static d => d.Id == "CHCB007");
         string officialReg = RegistrationText(badOfficialDriver);
         Assert.DoesNotContain("BadUnion", officialReg, StringComparison.Ordinal);
         Assert.Contains("Register<global::Snapshot.GoodModel>", officialReg, StringComparison.Ordinal);
-        Assert.DoesNotContain(badOfficialOutput.GetDiagnostics(), static d => d.Id == "CS0117");
+        Assert.DoesNotContain(badOfficialOutput.GetDiagnostics(cancellationToken: CancellationToken.None), static d => d.Id == "CS0117");
 
         const string badOpenGenericSource = """
             #nullable enable
@@ -528,11 +528,11 @@ public partial class GeneratorIsolationTests
             public static class Caller { public static Type Ref() => typeof(IBadGeneric<int>); }
             """;
         GeneratorDriver badGenericDriver = CreateDriver().RunGeneratorsAndUpdateCompilation(
-            CreateCompilation("InvalidGenericProbe", badOpenGenericSource), out Compilation badGenericOutput, out _);
+            CreateCompilation("InvalidGenericProbe", badOpenGenericSource), out Compilation badGenericOutput, out _, cancellationToken: CancellationToken.None);
         _ = Assert.Single(badGenericDriver.GetRunResult().Diagnostics, static d => d.Id == "CHCB003");
         Assert.DoesNotContain(badGenericDriver.GetRunResult().Results.Single().GeneratedSources,
             static s => s.HintName == "ChrysalisCborTypeRegistration.g.cs");
-        Assert.DoesNotContain(badGenericOutput.GetDiagnostics(), static d => d.Id is "CS0123" or "CS0117");
+        Assert.DoesNotContain(badGenericOutput.GetDiagnostics(cancellationToken: CancellationToken.None), static d => d.Id is "CS0123" or "CS0117");
     }
     private static CSharpGeneratorDriver TrackingDriver() => CSharpGeneratorDriver.Create(
         generators: [new CodeGen.CborSerializerCodeGen().AsSourceGenerator()],

@@ -434,7 +434,7 @@ public sealed class TypedDispatchTests
             """;
 
         CSharpCompilation coldComp = GeneratorIsolationTests.CreateCompilation("ColdExternalConsumer", coldSource);
-        _ = GeneratorIsolationTests.CreateDriver().RunGeneratorsAndUpdateCompilation(coldComp, out Compilation coldGenerated, out _);
+        _ = GeneratorIsolationTests.CreateDriver().RunGeneratorsAndUpdateCompilation(coldComp, out Compilation coldGenerated, out _, cancellationToken: CancellationToken.None);
         byte[] coldBytes = EmitBytes(coldGenerated);
 
         const string noCodeGenSource = """
@@ -488,7 +488,7 @@ public sealed class TypedDispatchTests
 
         CSharpCompilation noCodeGenComp = CSharpCompilation.Create(
             "NoCodeGenConsumer",
-            [CSharpSyntaxTree.ParseText(noCodeGenSource, GeneratorIsolationTests.ParseOptions)],
+            [CSharpSyntaxTree.ParseText(noCodeGenSource, GeneratorIsolationTests.ParseOptions, cancellationToken: CancellationToken.None)],
             [.. GeneratorIsolationTests.References, MetadataReference.CreateFromImage(coldBytes)],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         byte[] noCodeGenBytes = EmitBytes(noCodeGenComp);
@@ -538,7 +538,7 @@ public sealed class TypedDispatchTests
 
         CSharpCompilation brokenCallerComp = CSharpCompilation.Create(
             "BrokenInitCaller",
-            [CSharpSyntaxTree.ParseText(brokenCallerSource, GeneratorIsolationTests.ParseOptions)],
+            [CSharpSyntaxTree.ParseText(brokenCallerSource, GeneratorIsolationTests.ParseOptions, cancellationToken: CancellationToken.None)],
             [.. GeneratorIsolationTests.References, MetadataReference.CreateFromImage(brokenBytes)],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         byte[] brokenCallerBytes = EmitBytes(brokenCallerComp);
@@ -700,7 +700,7 @@ public sealed class TypedDispatchTests
                 CborCodecCache.RegisterStruct(ThreadSafeManualStruct.Read, ThreadSafeManualStruct.Write);
                 _ = CborCodecCache.GetReader<ThreadSafeManualClass>();
                 _ = CborCodecCache.GetWriter<ThreadSafeManualStruct?>();
-            });
+            }, CancellationToken.None);
         }
 
         await Task.WhenAll(tasks);

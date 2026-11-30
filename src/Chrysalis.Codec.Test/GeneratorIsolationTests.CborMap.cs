@@ -118,7 +118,7 @@ public partial class GeneratorIsolationTests
             }
             """;
         CSharpCompilation compilation = CreateCompilation("CborMapChcb004Probe", source);
-        GeneratorDriverRunResult result = CreateDriver().RunGenerators(compilation).GetRunResult();
+        GeneratorDriverRunResult result = CreateDriver().RunGenerators(compilation, cancellationToken: CancellationToken.None).GetRunResult();
         Diagnostic diagnostic = Assert.Single(result.Diagnostics, d => d.Id == "CHCB004");
         Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
     }
@@ -190,7 +190,7 @@ public partial class GeneratorIsolationTests
             namespace {{ns}};
             {{decl}}
             """;
-        GeneratorDriverRunResult genResult = CreateDriver().RunGenerators(CreateCompilation(ns, source)).GetRunResult();
+        GeneratorDriverRunResult genResult = CreateDriver().RunGenerators(CreateCompilation(ns, source), cancellationToken: CancellationToken.None).GetRunResult();
         string generated = genResult.Results.Single().GeneratedSources
             .Single(s => s.HintName == $"{ns}.ExtLedgerDictBox.Serializer.g.cs")
             .SourceText.ToString();

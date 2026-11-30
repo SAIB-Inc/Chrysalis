@@ -27,9 +27,9 @@ public partial class GeneratorIsolationTests
             """;
 
         GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(
-            CreateCompilation($"FieldTracking{slots}", source), out Compilation output, out _);
+            CreateCompilation($"FieldTracking{slots}", source), out Compilation output, out _, cancellationToken: CancellationToken.None);
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        Assert.DoesNotContain(output.GetDiagnostics(), static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 
         string typeName = $"FieldTrackingProbe.Model{slots}";
         string generated = GeneratedText(driver, typeName);
@@ -45,7 +45,7 @@ public partial class GeneratorIsolationTests
         }
 
         using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image);
+        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
 
         Type modelType = Assembly.Load(image.ToArray()).GetType(typeName, throwOnError: true)!;

@@ -5,6 +5,7 @@
 
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
     <NoWarn>$(NoWarn.Replace(';CA2255',''))</NoWarn>
   </PropertyGroup>
 
@@ -13,8 +14,8 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <PackageReference Include="Verify.SourceGenerators" />
-    <PackageReference Include="Verify.XUnit" />
-    <PackageReference Include="xunit" />
+    <PackageReference Include="Verify.XunitV3" />
+    <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
@@ -28,6 +29,8 @@
   <ItemGroup>
     <None Include="../Chrysalis.Network.Tests/Fixtures/Preprod/blocks/block-139039741.cbor"
           Link="TestData/preprod-conway.block.cbor" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Chrysalis.Tx.Test/TestData/cli/cases/M-g1.tx"
+          Link="TestData/cli/cases/M-g1.tx" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Chrysalis.Codec/Types/Cardano/Core/Header/HeaderBody.cs" Link="TestData/HeaderBody.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Chrysalis.Plutus.Test/TestData/CostModels/manifest.json"
           Link="TestData/CostModels/manifest.json" CopyToOutputDirectory="PreserveNewest" />

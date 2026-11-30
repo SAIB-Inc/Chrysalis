@@ -65,12 +65,12 @@ public partial class GeneratorIsolationTests
             }
             """;
         CSharpCompilation compilation = CreateCompilation("ConsumerLedgerText", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out _);
+        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out _, cancellationToken: CancellationToken.None);
         GeneratorDriverRunResult result = driver.GetRunResult();
         Assert.Empty(result.Diagnostics);
         Assert.DoesNotContain("LedgerText.Skip", result.Results.Single().GeneratedSources.Single(
             generated => generated.HintName.EndsWith(".Probe.Serializer.g.cs", StringComparison.Ordinal)).SourceText.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain(output.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 
     [Theory]
@@ -95,7 +95,7 @@ public partial class GeneratorIsolationTests
             """;
         CSharpCompilation compilation = CreateCompilation("ValidatorProbe", source);
         GeneratorDriver driver = CreateDriver();
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out _);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out _, cancellationToken: CancellationToken.None);
         GeneratorDriverRunResult result = driver.GetRunResult();
         Assert.Empty(result.Diagnostics);
         string generated = result.Results.Single().GeneratedSources.Single(source =>
@@ -103,7 +103,7 @@ public partial class GeneratorIsolationTests
         Assert.Contains("if (!validator.Validate(result))", generated, StringComparison.Ordinal);
         Assert.Contains("return result;", generated, StringComparison.Ordinal);
         using MemoryStream assemblyBytes = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(assemblyBytes);
+        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(assemblyBytes, cancellationToken: CancellationToken.None);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
         Assembly assembly = Assembly.Load(assemblyBytes.ToArray());
         Type type = assembly.GetType("ValidatorProbe.Checked", throwOnError: true)!;
@@ -152,7 +152,7 @@ public partial class GeneratorIsolationTests
                 [CborSerializable, CborUnion] public partial interface IQueryReq : ICborType;
             }
             """;
-        GeneratorDriverRunResult result = CreateDriver().RunGenerators(CreateCompilation(assemblyName, source)).GetRunResult();
+        GeneratorDriverRunResult result = CreateDriver().RunGenerators(CreateCompilation(assemblyName, source), cancellationToken: CancellationToken.None).GetRunResult();
         Assert.Equal(5, result.Diagnostics.Count(diagnostic => diagnostic.Id == "CHCB001" && diagnostic.Location.IsInSource));
         Assert.DoesNotContain(result.Results.Single().GeneratedSources, file =>
             file.SourceText.ToString().Contains("BeginReadTrial", StringComparison.Ordinal));
@@ -179,11 +179,11 @@ public partial class GeneratorIsolationTests
             }
             """;
         CSharpCompilation compilation = CreateCompilation("ReaderProbe", source)
-            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(partial, ParseOptions, "Read.cs"));
-        GeneratorDriverRunResult result = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out _).GetRunResult();
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(partial, ParseOptions, "Read.cs", cancellationToken: CancellationToken.None));
+        GeneratorDriverRunResult result = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out _, cancellationToken: CancellationToken.None).GetRunResult();
         Assert.Empty(result.Diagnostics);
         using MemoryStream assemblyBytes = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(assemblyBytes);
+        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(assemblyBytes, cancellationToken: CancellationToken.None);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
         Type type = Assembly.Load(assemblyBytes.ToArray()).GetType("ReaderProbe.IValue", throwOnError: true)!;
         MethodInfo read = type.GetMethod("Read", [typeof(ReadOnlyMemory<byte>)])!;
@@ -211,9 +211,9 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList] public partial record First([CborOrder(0)] int Value) : Chrysalis.Codec.Types.CborRecord, IValue;
             """;
         GeneratorDriverRunResult result = CreateDriver()
-            .RunGeneratorsAndUpdateCompilation(CreateCompilation("ContextualReaderProbe", source), out Compilation output, out _).GetRunResult();
+            .RunGeneratorsAndUpdateCompilation(CreateCompilation("ContextualReaderProbe", source), out Compilation output, out _, cancellationToken: CancellationToken.None).GetRunResult();
         Assert.Empty(result.Diagnostics);
-        Assert.DoesNotContain(output.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 
     [Theory]
@@ -247,11 +247,11 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborUnion] public partial interface IValue : ICborType { {{method}} }
             """;
         GeneratorDriverRunResult result = CreateDriver()
-            .RunGeneratorsAndUpdateCompilation(CreateCompilation("ReaderProbe", source), out Compilation output, out _).GetRunResult();
+            .RunGeneratorsAndUpdateCompilation(CreateCompilation("ReaderProbe", source), out Compilation output, out _, cancellationToken: CancellationToken.None).GetRunResult();
         Diagnostic diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Id == "CHCB003");
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.True(diagnostic.Location.IsInSource);
-        Assert.DoesNotContain(output.GetDiagnostics(), reported => reported.Id == "CS0111");
+        Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), reported => reported.Id == "CS0111");
         Assert.Contains("Read(ReadOnlyMemory<byte>, out int)", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
@@ -269,7 +269,7 @@ public partial class GeneratorIsolationTests
             [PlutusData(0)] public partial record Datum([CborOrder(0)] {{field}} Owner) : CborRecord;
             """;
         GeneratorDriverRunResult result = CreateDriver()
-            .RunGeneratorsAndUpdateCompilation(CreateCompilation("BytesProbe", source), out _, out _).GetRunResult();
+            .RunGeneratorsAndUpdateCompilation(CreateCompilation("BytesProbe", source), out _, out _, cancellationToken: CancellationToken.None).GetRunResult();
         Diagnostic diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Id == "CHCB004");
         Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
         Assert.True(diagnostic.Location.IsInSource);
@@ -284,10 +284,10 @@ public partial class GeneratorIsolationTests
     public void X7ReportsAmbiguityAndKeepsGeneratedOrderAcrossSyntaxTreeOrders(string shape, string type, bool trailingOptional)
     {
         const string imports = "using Chrysalis.Codec.Serialization; using Chrysalis.Codec.Serialization.Attributes; namespace Snapshot; ";
-        SyntaxTree root = CSharpSyntaxTree.ParseText("global using System; global using System.Collections.Generic; global using System.Linq; " + imports + "[CborSerializable, CborUnion] public partial interface IAmbiguous : ICborType;", ParseOptions, "Root.cs");
-        SyntaxTree first = CSharpSyntaxTree.ParseText(imports + "[CborSerializable, CborList] public readonly partial record struct A : IAmbiguous { [CborOrder(0)] public partial int Value { get; } }", ParseOptions, "A.cs");
+        SyntaxTree root = CSharpSyntaxTree.ParseText("global using System; global using System.Collections.Generic; global using System.Linq; " + imports + "[CborSerializable, CborUnion] public partial interface IAmbiguous : ICborType;", ParseOptions, "Root.cs", cancellationToken: CancellationToken.None);
+        SyntaxTree first = CSharpSyntaxTree.ParseText(imports + "[CborSerializable, CborList] public readonly partial record struct A : IAmbiguous { [CborOrder(0)] public partial int Value { get; } }", ParseOptions, "A.cs", cancellationToken: CancellationToken.None);
         string tail = trailingOptional ? "[CborOrder(1)] public partial int? Tail { get; }" : "";
-        SyntaxTree second = CSharpSyntaxTree.ParseText(imports + $$"""[CborSerializable, {{shape}}] public readonly partial record struct B : IAmbiguous { [CborOrder(0)] public partial {{type}} Value { get; } {{tail}} }""", ParseOptions, "B.cs");
+        SyntaxTree second = CSharpSyntaxTree.ParseText(imports + $$"""[CborSerializable, {{shape}}] public readonly partial record struct B : IAmbiguous { [CborOrder(0)] public partial {{type}} Value { get; } {{tail}} }""", ParseOptions, "B.cs", cancellationToken: CancellationToken.None);
         static string Generate(SyntaxTree[] trees)
         {
             CSharpCompilation compilation = CSharpCompilation.Create("Ambiguous", trees, References,
