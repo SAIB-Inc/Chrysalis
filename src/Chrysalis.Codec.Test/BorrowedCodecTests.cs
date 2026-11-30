@@ -136,6 +136,42 @@ public class BorrowedCodecTests
     }
 
     [Fact]
+    public void DatumHashIsNullUnlessTheOutputCarriesAHash()
+    {
+        byte[] hash = [.. Enumerable.Repeat((byte)0xAB, 32)];
+        ITransactionOutput noDatum = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null));
+        ITransactionOutput inline = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire([0xD8, 0x18, 0x42, 0x18, 0x2A]));
+        ITransactionOutput hashed = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null, hashOnly: true));
+        ITransactionOutput listPlain = AlonzoTransactionOutput.Read(Convert.FromHexString("8242010205"));
+        byte[] listHashedWire = [0x83, 0x42, 0x01, 0x02, 0x05, 0x58, 0x20, .. hash];
+        ITransactionOutput listHashed = AlonzoTransactionOutput.Read(listHashedWire);
+
+        Assert.Null(noDatum.DatumHash());
+        Assert.Null(inline.DatumHash());
+        Assert.Equal(hash, hashed.DatumHash()!.Value.ToArray());
+        Assert.Null(listPlain.DatumHash());
+        Assert.Equal(hash, listHashed.DatumHash()!.Value.ToArray());
+    }
+
+    // cardano-cli outputs stored by T1 (Chrysalis.Tx.Test/TestData/cli, manifest M01, M10, M11, M17).
+    [Fact]
+    public void DatumHashOfCardanoCliOutputs()
+    {
+        byte[] wire = X10CborListTests.ReadCliWire(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "cli", "cases", "M-g1.tx")));
+        ITransactionOutput[] outputs = [.. CborSerializer.Deserialize<PostMaryTransaction>(wire).Body.Outputs()];
+
+        Assert.Equal(21, outputs.Length);
+        _ = Assert.IsType<AlonzoTransactionOutput>(outputs[0]); // M01: plain output, list form
+        Assert.Null(outputs[0].DatumHash());
+        _ = Assert.IsType<AlonzoTransactionOutput>(outputs[9]); // M10: --tx-out-datum-hash, list form
+        Assert.Equal(Enumerable.Repeat((byte)0x22, 32), outputs[9].DatumHash()!.Value.ToArray());
+        _ = Assert.IsType<PostAlonzoTransactionOutput>(outputs[10]); // M11: inline datum, map form
+        Assert.Null(outputs[10].DatumHash());
+        _ = Assert.IsType<PostAlonzoTransactionOutput>(outputs[16]); // M17: reference script, map form, no datum
+        Assert.Null(outputs[16].DatumHash());
+    }
+
+    [Fact]
     public void LazyCollectionMemoryBorrowsDefiniteItemsKeysAndValuesAndLooksUpByContent()
     {
         foreach (string tag in PrimitiveTags)

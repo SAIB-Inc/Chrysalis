@@ -48,7 +48,7 @@ public static class OutputExtensions
     /// Gets the datum hash from the transaction output, if present.
     /// </summary>
     /// <param name="self">The transaction output instance.</param>
-    /// <returns>The datum hash bytes, or null.</returns>
+    /// <returns>The datum hash bytes, or null when the output carries no datum hash (no datum, or an inline datum).</returns>
     public static ReadOnlyMemory<byte>? DatumHash(this ITransactionOutput self)
     {
         ArgumentNullException.ThrowIfNull(self);
@@ -57,7 +57,7 @@ public static class OutputExtensions
             AlonzoTransactionOutput alonzoTxOutput => alonzoTxOutput.DatumHash,
             PostAlonzoTransactionOutput postAlonzoTxOutput => postAlonzoTxOutput.Datum switch
             {
-                DatumHashOption datumHashOption => datumHashOption.DatumHash,
+                DatumHashOption datumHashOption => (ReadOnlyMemory<byte>?)datumHashOption.DatumHash,
                 _ => null
             },
             _ => null

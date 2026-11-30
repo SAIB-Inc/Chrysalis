@@ -96,10 +96,10 @@ public partial class GeneratorIsolationTests
             """, includeGlobals: false))];
         SyntaxTree[] trees = [root, .. reverse ? parts.Reverse() : parts];
         GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(IncrementalCompilation("PartialWireProbe", trees),
-            out Compilation output, out _);
+            out Compilation output, out _, cancellationToken: CancellationToken.None);
         Assert.Empty(driver.GetRunResult().Diagnostics);
         using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult result = output.Emit(image);
+        Microsoft.CodeAnalysis.Emit.EmitResult result = output.Emit(image, cancellationToken: CancellationToken.None);
         Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
         Type probe = Assembly.Load(image.ToArray()).GetType("Snapshot.Probe", throwOnError: true)!;
         Func<byte[]> create = probe.GetMethod("CreateBytes")!.CreateDelegate<Func<byte[]>>();

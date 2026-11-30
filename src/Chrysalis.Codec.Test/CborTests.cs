@@ -15,7 +15,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
-using Xunit.Abstractions;
 
 namespace Chrysalis.Codec.Test;
 
@@ -970,7 +969,7 @@ public class CborTests(ITestOutputHelper output)
                     byte[] serialized = CborSerializer.Serialize(block);
                     _ = Convert.ToHexString(serialized);
                 }
-            }))];
+            }, CancellationToken.None))];
 
         // Await all tasks to complete; if any fail, the test will fail
         await Task.WhenAll(tasks).ConfigureAwait(true);
@@ -994,7 +993,7 @@ public class CborTests(ITestOutputHelper output)
                 byte[] serialized = CborSerializer.Serialize(block);
                 _ = Convert.ToHexString(serialized);
             }
-        }))];
+        }, CancellationToken.None))];
 
         // Await all tasks to complete; if any fail, the test will fail
         await Task.WhenAll(tasks).ConfigureAwait(true);
@@ -1018,7 +1017,7 @@ public class CborTests(ITestOutputHelper output)
                 byte[] serialized = CborSerializer.Serialize(block);
                 _ = Convert.ToHexString(serialized);
             }
-        }))];
+        }, CancellationToken.None))];
 
         // Await all tasks to complete; if any fail, the test will fail
         await Task.WhenAll(tasks).ConfigureAwait(true);

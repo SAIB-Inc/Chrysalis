@@ -661,18 +661,18 @@ public class OfficialUnionFirstFamilyTests
 
             // Complete switch (all cases + null) produces 0 CS8509 diagnostics.
             CSharpCompilation fullComp = CSharpCompilation.Create("FullSwitch_" + unionType.Name,
-                [CSharpSyntaxTree.ParseText(BuildSwitch(caseNames, includeNull: true), parseOptions)],
+                [CSharpSyntaxTree.ParseText(BuildSwitch(caseNames, includeNull: true), parseOptions, cancellationToken: CancellationToken.None)],
                 refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            Diagnostic[] fullExhaustive = [.. fullComp.GetDiagnostics().Where(static d => d.Id == "CS8509")];
+            Diagnostic[] fullExhaustive = [.. fullComp.GetDiagnostics(cancellationToken: CancellationToken.None).Where(static d => d.Id == "CS8509")];
             Assert.Empty(fullExhaustive);
 
             // Omitting each case one by one triggers CS8509 naming the omitted case.
             foreach (string omitted in caseNames)
             {
                 CSharpCompilation partialComp = CSharpCompilation.Create("MissingSwitch_" + unionType.Name,
-                    [CSharpSyntaxTree.ParseText(BuildSwitch(caseNames.Where(c => c != omitted), includeNull: true), parseOptions)],
+                    [CSharpSyntaxTree.ParseText(BuildSwitch(caseNames.Where(c => c != omitted), includeNull: true), parseOptions, cancellationToken: CancellationToken.None)],
                     refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-                Diagnostic diag = Assert.Single(partialComp.GetDiagnostics(), static d => d.Id == "CS8509");
+                Diagnostic diag = Assert.Single(partialComp.GetDiagnostics(cancellationToken: CancellationToken.None), static d => d.Id == "CS8509");
                 string shortName = omitted[(omitted.LastIndexOf('.', StringComparison.Ordinal) + 1)..];
                 Assert.Contains(shortName, diag.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
             }
