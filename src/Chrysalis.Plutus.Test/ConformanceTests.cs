@@ -86,7 +86,7 @@ public sealed class ConformanceTests
     public void TheBatch7CasesAreTheNamedSelection()
     {
         CheckCorpus(Batch7Pin);
-        Assert.Equal(2, Directory.GetFiles(AppContext.BaseDirectory, "conformance*.json").Length);
+        Assert.Equal(3, Directory.GetFiles(AppContext.BaseDirectory, "conformance*.json").Length);
     }
 
     private static void CheckCorpus(Pin pin)

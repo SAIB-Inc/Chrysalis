@@ -27,7 +27,7 @@ public class FreshReencodeTests
     private const string LocalManifest = "x8-local.tsv";
     private const string PallasManifest = "pallas-x8.tsv";
     private static readonly string[] PreprodFixtureFolders = ["blocks", "transactions"];
-    private const string LocalInventory = "adcfbed2579482de0e4851ba1b9e534d99e623a7b640a197fdaf8f016077c0c0";
+    private const string LocalInventory = "1bc2eacd26a41e2adb6843c5589b9e7478d00cc24d1fb327b3e845add1db4fe2";
     private const string PallasInventory = "d30f7cf1d9ddceca33f4731396d34e9f6108880faf301d9c76697c6b057b6250";
     private static readonly JsonSerializerOptions ProjectionOptions = new() { MaxDepth = 256 };
 
@@ -38,7 +38,7 @@ public class FreshReencodeTests
         .Where(line => line.StartsWith("# owner\t", StringComparison.Ordinal))
         .Select(line => line[8..]).ToHashSet(StringComparer.Ordinal));
 
-    public static IEnumerable<object[]> LocalRows() => ReplayRows(LocalManifest, LocalInventory, 58, 42);
+    public static IEnumerable<object[]> LocalRows() => ReplayRows(LocalManifest, LocalInventory, 60, 43);
 
     public static IEnumerable<object[]> PallasRows() => ReplayRows(PallasManifest, PallasInventory, 94, 68);
 
@@ -319,7 +319,7 @@ public class FreshReencodeTests
             : Path.Combine(root, "src", "Chrysalis.Codec.Test", "TestData", file);
     }
 
-    private static string RepositoryRoot()
+    internal static string RepositoryRoot()
     {
         for (DirectoryInfo? path = new(AppContext.BaseDirectory); path is not null; path = path.Parent)
         {
@@ -331,7 +331,7 @@ public class FreshReencodeTests
         throw new DirectoryNotFoundException("Cannot locate Chrysalis fixture sources from the test assembly.");
     }
 
-    private static byte[] Verified(string path, string digest)
+    internal static byte[] Verified(string path, string digest)
     {
         byte[] bytes = File.ReadAllBytes(path);
         Assert.True(digest == Sha(bytes), $"SHA-256 mismatch: {Path.GetFileName(path)}");
@@ -340,7 +340,7 @@ public class FreshReencodeTests
 
     private static byte[] Hex(byte[] bytes) => Convert.FromHexString(System.Text.Encoding.UTF8.GetString(bytes).Trim());
 
-    private static string Sha(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+    internal static string Sha(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     private static void Reencode(string fixture, ReadOnlyMemory<byte> bytes, string codec)
     {
