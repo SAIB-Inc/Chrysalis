@@ -30,28 +30,15 @@ internal sealed class CliVectors(string root, IReadOnlyDictionary<string, JsonEl
             int filesStart = manifest.IndexOf("\n  \"files\": [\n", StringComparison.Ordinal);
             Require(filesStart >= 0 && Digest(manifest[..(filesStart + 1)]) == T1Header, "provenance header changed");
             using JsonDocument json = JsonDocument.Parse(manifest, new JsonDocumentOptions { AllowDuplicateProperties = false });
-            Dictionary<string, JsonElement> files = [];
+            Dictionary<string, JsonElement> files = CheckFiles(root, json.RootElement.GetProperty("files"), name =>
+                name is "manifest.json" or ".gitattributes" or ".gitignore"
+                || (name.EndsWith(".pyc", StringComparison.Ordinal) && name.Split('/').SkipLast(1).Contains("__pycache__", StringComparer.Ordinal)));
             JsonElement[] fileRows = [.. json.RootElement.GetProperty("files").EnumerateArray()];
-            foreach (JsonElement file in fileRows)
+            foreach ((string name, JsonElement file) in files)
             {
-                string name = Text(file, "path");
                 string role = Text(file, "role");
                 Require(role is "parameters" or "parameters-wire" or "parameters-derived" or "cli-input"
                     or "attribution" or "control" or "tx" or "utxo", $"{name}: unknown file role {role}");
-                Require(files.TryAdd(name, file.Clone()), $"duplicate file row: {name}");
-                string path = Local(root, name);
-                Require(File.Exists(path), $"missing manifested file: {name}");
-                using FileStream data = File.OpenRead(path);
-                Require((ulong)data.Length == Number(file, "bytes")
-                    && Convert.ToHexStringLower(SHA256.HashData(data)) == Text(file, "sha256"), $"size or sha256 differs: {name}");
-            }
-
-            foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-            {
-                string name = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
-                bool pythonCache = name.EndsWith(".pyc", StringComparison.Ordinal)
-                    && name.Split('/').SkipLast(1).Contains("__pycache__", StringComparer.Ordinal);
-                Require(name is "manifest.json" or ".gitattributes" or ".gitignore" || pythonCache || files.ContainsKey(name), $"unlisted file: {name}");
             }
 
             Require(Role(files, G1) == "parameters" && Role(files, Wire) == "parameters-wire", "G1 JSON or wire row is missing");
@@ -91,6 +78,29 @@ internal sealed class CliVectors(string root, IReadOnlyDictionary<string, JsonEl
         {
             throw new InvalidDataException("Invalid CLI fixture inventory: " + ex.Message, ex);
         }
+    }
+
+    /// <summary>Checks each file row's size and sha256, refuses duplicate rows, missing files and files no row lists but <paramref name="unlisted"/> allows.</summary>
+    internal static Dictionary<string, JsonElement> CheckFiles(string root, JsonElement rows, Func<string, bool> unlisted)
+    {
+        Dictionary<string, JsonElement> files = [];
+        foreach (JsonElement file in rows.EnumerateArray())
+        {
+            string name = Text(file, "path");
+            Require(files.TryAdd(name, file.Clone()), $"duplicate file row: {name}");
+            string path = Local(root, name);
+            Require(File.Exists(path), $"missing manifested file: {name}");
+            using FileStream data = File.OpenRead(path);
+            Require((ulong)data.Length == Number(file, "bytes")
+                && Convert.ToHexStringLower(SHA256.HashData(data)) == Text(file, "sha256"), $"size or sha256 differs: {name}");
+        }
+
+        foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            string name = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+            Require(unlisted(name) || files.ContainsKey(name), $"unlisted file: {name}");
+        }
+        return files;
     }
 
     private static void ValidateRow(IReadOnlyDictionary<string, JsonElement> files, string id, JsonElement row)
