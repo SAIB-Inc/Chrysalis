@@ -52,8 +52,8 @@ public sealed class OfflineIntegrationTests
         switch (file)
         {
             case "c1-in-p7-003.cbor":
-                Chrysalis.Network.Cbor.Common.Tip tip = CborSerializer.Deserialize<Chrysalis.Network.Cbor.Common.Tip>(payload);
-                Chrysalis.Network.Cbor.Common.SpecificPoint point = Assert.IsType<Chrysalis.Network.Cbor.Common.SpecificPoint>(tip.Slot);
+                Network.Cbor.Common.Tip tip = CborSerializer.Deserialize<Network.Cbor.Common.Tip>(payload);
+                Network.Cbor.Common.SpecificPoint point = Assert.IsType<Network.Cbor.Common.SpecificPoint>(tip.Slot);
                 Assert.Equal(139040643UL, point.Slot);
                 Assert.Equal("6b39cb68f15c262776b550fb8ac375c2b76e13fad1dfe575d428c8e23c8df515", Convert.ToHexStringLower(point.Hash.Span));
                 break;

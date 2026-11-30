@@ -165,9 +165,7 @@ internal static class ProtocolOracles
     }
 
     internal static void AssertNonEmptyReferenceUtxos(JsonElement expected)
-    {
-        Assert.True(expected.EnumerateObject().Any(), "Oracle precondition: CHRYSALIS_QUERY_ADDRESS must be a public Preprod reference address with at least one current UTxO; an empty result cannot exercise decoding.");
-    }
+        => Assert.True(expected.EnumerateObject().Any(), "Oracle precondition: CHRYSALIS_QUERY_ADDRESS must be a public Preprod reference address with at least one current UTxO; an empty result cannot exercise decoding.");
 
     internal static void AssertUtxos(JsonElement expected, UtxoByAddressResponse actual)
     {
@@ -186,11 +184,11 @@ internal static class ProtocolOracles
             AssertDatumAndScript(input.Value, output);
             JsonElement value = input.Value.GetProperty("value");
             Assert.Equal(value.GetProperty("lovelace").GetUInt64(), output.Amount().Lovelace());
-            Dictionary<string, Chrysalis.Codec.Types.Cardano.Core.Common.TokenBundleOutput> assets = output.Amount().MultiAsset();
+            Dictionary<string, TokenBundleOutput> assets = output.Amount().MultiAsset();
             Assert.Equal(value.EnumerateObject().Count(property => property.Name != "lovelace"), assets.Count);
             foreach (JsonProperty policy in value.EnumerateObject().Where(property => property.Name != "lovelace"))
             {
-                KeyValuePair<string, Chrysalis.Codec.Types.Cardano.Core.Common.TokenBundleOutput> found = Assert.Single(assets, pair => string.Equals(pair.Key, policy.Name, StringComparison.OrdinalIgnoreCase));
+                KeyValuePair<string, TokenBundleOutput> found = Assert.Single(assets, pair => string.Equals(pair.Key, policy.Name, StringComparison.OrdinalIgnoreCase));
                 Assert.Equal(policy.Value.EnumerateObject().Count(), found.Value.Value.Count);
                 foreach (JsonProperty asset in policy.Value.EnumerateObject())
                 {
