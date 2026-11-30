@@ -1,6 +1,5 @@
-"""Durable per-draw fence and native Windows keeper; no Windows configuration/files."""
+"""Durable per-draw fence and Linux launcher keeper; no host configuration/files."""
 from contextlib import contextmanager
-import base64
 import fcntl
 import hashlib
 import json
@@ -12,7 +11,9 @@ import signal
 import subprocess
 import time
 
-POWERSHELL = Path('/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe')
+PYTHON = Path('/usr/bin/python3')
+# Until the end epoch ($1), run the steady command ("$@") under a timeout of the time left; never `timeout 0`.
+KEEPER = 'end=$1; shift; while left=$((end-$(printf "%(%s)T" -1))); [ "$left" -gt 0 ]; do timeout -k 5 "$left" "$@" && exit 0; sleep 3; done; exit 1'
 WRITE_END = 720
 WORKER_START = 483
 START_WINDOW = 300
@@ -93,7 +94,7 @@ def mutation(state, until):
         if time.time() >= until or (state/'retired').exists() or (state/'done').exists():
             raise GuardFailure('guard expired; refusing ARM mutation')
         if not (state/'ready').is_file():
-            raise GuardFailure('native Windows watchdog not armed')
+            raise GuardFailure('launcher watchdog not armed')
         yield lock.fileno()
 
 
@@ -119,7 +120,7 @@ def process_id(pid):
 
 
 def stop_paused_driver(context):
-    # A durable lease identifies exactly the gate driver, never another WSL
+    # A durable lease identifies exactly the gate driver, never another
     # process or another boot. pidfd removes the check-to-kill PID-reuse race.
     pid = context['driverPid']
     try:
@@ -135,51 +136,35 @@ def stop_paused_driver(context):
 
 def wsl_context():
     import pwd
-    return os.environ.get('WSL_DISTRO_NAME', ''), pwd.getpwuid(os.getuid()).pw_name
+    return 'linux', pwd.getpwuid(os.getuid()).pw_name
 
 
 def check_context(distro, user):
     if not all(re.fullmatch(r'[A-Za-z0-9_.-]+', part) for part in (distro, user)) or user != wsl_context()[1]:
-        raise GuardFailure('missing or wrong WSL context; no ARM writes')
+        raise GuardFailure('missing or wrong launcher context; no ARM writes')
 
 
 def arm_native(script, state, deadline, distro, user, *, smoke=False):
     check_context(distro, user)
-    steady = [str(script), '--keeper-smoke' if smoke else '--watchdog', str(state)]
-    if not all(re.fullmatch(r'[a-zA-Z0-9_./-]+', tok) for tok in (distro, user, *steady)) or not POWERSHELL.is_file():
-        raise GuardFailure('native WSL watchdog unavailable; no ARM writes')
-    deadline = int(deadline + 15 if not smoke else time.time() + 25)  # Grace for the WSL terminal alert only.
-    # Launcher exits immediately; Windows starts this plain bounded process in
-    # its user session. It holds no token, address, key or subscription ID.
-    body = f'''$ErrorActionPreference='SilentlyContinue'
-$root = Join-Path $env:SystemRoot 'System32\\wsl.exe'
-$end = [DateTimeOffset]::FromUnixTimeSeconds({deadline})
-while ([DateTimeOffset]::UtcNow -lt $end) {{
-  $arg = @('--distribution','{distro}','--user','{user}','--exec','/usr/bin/python3','-B','{steady[0]}','{steady[1]}','{steady[2]}')
-  $p = Start-Process -FilePath $root -ArgumentList $arg -WindowStyle Hidden -PassThru
-  if ($null -ne $p) {{
-    $left = [Math]::Max(1,[int]($end-[DateTimeOffset]::UtcNow).TotalMilliseconds)
-    if ($p.WaitForExit($left)) {{ if ($p.ExitCode -eq 0) {{ exit 0 }} }} else {{ $p.Kill(); break }}
-  }}
-  Start-Sleep -Seconds 3
-}}
-exit 1
-'''
-    encoded = base64.b64encode(body.encode('utf-16le')).decode('ascii')
-    launcher = f"Start-Process -FilePath '{POWERSHELL.name}' -WindowStyle Hidden -ArgumentList '-NoProfile -NonInteractive -EncodedCommand {encoded}'"
+    steady = [str(PYTHON), '-B', str(script), '--keeper-smoke' if smoke else '--watchdog', str(state)]
+    if not all(re.fullmatch(r'[a-zA-Z0-9_./-]+', tok) for tok in (distro, user, *steady)) or not PYTHON.is_file():
+        raise GuardFailure('launcher watchdog unavailable; no ARM writes')
+    deadline = int(deadline + 15 if not smoke else time.time() + 25)  # Grace for the alerts.log terminal alert only.
+    # setsid --fork returns at once and leaves the keeper in its own session,
+    # with no pipe to the launcher. It holds no token, address, key or subscription ID.
     try:
-        result = subprocess.run([str(POWERSHELL), '-NoProfile', '-NonInteractive', '-Command', launcher], timeout=12,
-                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        result = subprocess.run(['setsid', '--fork', 'bash', '-c', KEEPER, '_', str(deadline), *steady], timeout=12,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
     except subprocess.TimeoutExpired:
-        raise GuardFailure('Windows watchdog launch timed out; no ARM writes') from None
+        raise GuardFailure('launcher watchdog launch timed out; no ARM writes') from None
     if result.returncode:
-        raise GuardFailure('Windows watchdog launch failed; no ARM writes')
+        raise GuardFailure('launcher watchdog launch failed; no ARM writes')
     limit = time.monotonic()+15
     while time.monotonic() < limit:
         if (state/'ready').is_file():
             return
         time.sleep(.2)
-    raise GuardFailure('Windows child did not call back through WSL; no ARM writes')
+    raise GuardFailure('launcher keeper did not call back; no ARM writes')
 
 
 if __name__ == '__main__':

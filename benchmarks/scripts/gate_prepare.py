@@ -1028,7 +1028,7 @@ def command(args):
         require(sys.platform == 'linux' and os.uname().machine == 'x86_64' and 'microsoft' not in os.uname().release.lower()
                 and not os.environ.get('WSL_DISTRO_NAME') and gate.REPO == Path.cwd() == root / 'project'
                 and phase in ('restore', 'build') and all(os.environ.get(key) == str(path) for key, path in env.items()),
-                'Build Azure payload through mbp-container build (Linux amd64 guest)')
+                'Build Azure payload through gcp-container build (Linux amd64 guest)')
         require(args.mode and args.baseline and args.candidate and args.output == CONTAINER_OUTPUT,
                 'Build requires --mode, --baseline, --candidate and the container output path')
         if args.plan:
@@ -1038,7 +1038,7 @@ def command(args):
         validate_build_marker(marker)
         _, local = checked_local(guest_root=root)
         return build(args, gate.REPO / CONTAINER_OUTPUT, local, marker=marker, phase=phase)
-    require(sys.platform == 'linux' and os.environ.get('WSL_DISTRO_NAME'), 'Import Azure payload on the WSL launcher host')
+    require(sys.platform == 'linux' and gate.REPO != CONTAINER_ROOT / 'project', 'Import Azure payload on the launcher host')
     require(not any((args.mode, args.baseline, args.candidate, args.plan, args.only, args.output, args.seal_kind,
                      args.ordering_proof)), 'Import takes only --from; it cannot change the prepared plan')
     from gate_azure import Az, check_seal_budget

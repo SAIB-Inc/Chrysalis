@@ -50,7 +50,7 @@ def test_container_prepare_rejects_native_mac(tmp_path, azure, monkeypatch):
     monkeypatch.setattr(prepare, 'build', lambda *args, **kwargs: None)
     args = SimpleNamespace(build_only=True, mode='release', baseline='a', candidate='b',
                            output='benchmarks/out/container-prepared')
-    with pytest.raises(ValueError, match='mbp-container'):
+    with pytest.raises(ValueError, match='gcp-container'):
         prepare.command(args)
 
 
@@ -78,7 +78,10 @@ def test_container_cli_requires_canonical_guest_and_forwards_phase(tmp_path, azu
             prepare.command(args)
             build.assert_called_with(args, repo / args.output, public, marker=MARKER, phase=phase)
         monkeypatch.setenv('WSL_DISTRO_NAME', 'fake-host')
-        with pytest.raises(ValueError, match='mbp-container'):
+        with pytest.raises(ValueError, match='gcp-container'):
+            prepare.command(args)
+        args.build_only, args.from_prepared = False, repo  # import inside the guest path
+        with pytest.raises(ValueError, match='launcher host'):
             prepare.command(args)
 
 
@@ -1144,7 +1147,6 @@ def test_completion_transport_layout(tmp_path, azure, monkeypatch, fault):
     completion_receipt(folder, request=build.request)
     settings, _ = completion_settings(tmp_path, monkeypatch)
     monkeypatch.setattr(prepare, 'sys', SimpleNamespace(platform='linux'))
-    monkeypatch.setenv('WSL_DISTRO_NAME', 'fixture')
     monkeypatch.setenv('CHRYSALIS_GATE_LOCAL', str(settings))
     monkeypatch.setattr(bundle, 'checked_azure_local', lambda *_: None)
     import gate_azure
