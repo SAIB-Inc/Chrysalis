@@ -690,20 +690,9 @@ def sealed_site(site, *, tfm='net11.0'):
 
 def add_fake_keeper(tmp, real_python):
     # The adapter is test-only; sealed production files remain byte-identical.
-    # The fake native process decodes the actual PowerShell argv and calls the
+    # The real keeper loop runs this shim as its interpreter; the shim calls the
     # real watchdog entry, then reaches a bounded cut immediately after ready.
     shim = tmp / 'test-python'
-    power = tmp / 'fixture-powershell'
-    power.write_text(f'#!{real_python}\n' + '''import base64, os, re, subprocess, sys
-outer = sys.argv[-1]
-encoded = re.search(r'EncodedCommand ([A-Za-z0-9+/=]+)', outer)[1]
-script = base64.b64decode(encoded).decode('utf-16le')
-distro, user, target, state = re.search(r"'--distribution','([^']+)','--user','([^']+)',.*?'([^']+)','--watchdog','([^']+)'", script).groups()
-env = dict(os.environ, WSL_DISTRO_NAME=distro)
-if distro != 'fixture-linux':
-    sys.exit(2)
-'''+ f'sys.exit(subprocess.run([{str(shim)!r}, target, "--watchdog", state], env=env, timeout=12).returncode)\n')
-    power.chmod(0o700)
     shim.write_text(f'#!{real_python}\n' + '''import runpy, sys
 from pathlib import Path
 import re
@@ -717,7 +706,7 @@ import gate_azure as az
 import gate_azure_guard as guard
 import gate_azure_payload as payload
 payload.BUILD_RUNNER_SHA256 = 'a' * 64
-'''+ f'guard.POWERSHELL = Path({str(power)!r})\nsys.executable = {str(shim)!r}\n' + '''
+'''+ f'guard.PYTHON = Path({str(shim)!r})\nsys.executable = {str(shim)!r}\n' + '''
 if source.name == 'gate.py':
     runpy.run_path(str(source), run_name='__main__')
 else:
@@ -741,12 +730,7 @@ else:
 def test_public_dispatch_real_fd9_sealed_launcher_and_keeper(fake, site, monkeypatch):
     local, directory = site
     go, seal = sealed_site(site)
-    with pytest.raises(guard.GuardFailure, match='context'):
-        monkeypatch.delenv('WSL_DISTRO_NAME', raising=False)
-        bundle.go_command(go)
-    assert not any(method == 'put' for method, _ in events(fake))
     assert bundle.go_command(go, dry=True) == 0
-    monkeypatch.setenv('WSL_DISTRO_NAME', 'fixture-linux')
     test_python = add_fake_keeper(directory.parent.parent, sys.executable)
     monkeypatch.setattr(bundle.sys, 'executable', str(test_python))
     fake_state(fake, vmErrors={'eastus2': 'AllocationFailed'}, deletesBeforeAbsent=1)
@@ -1491,17 +1475,48 @@ def test_r2_actual_cost_cannot_exceed_unsettled_reservation(fake, state):
     assert checks['stops'] == ['posted exceeds booking']
 
 
-def test_r2_windows_keeper_lets_watchdog_write_terminal_marker(tmp_path, monkeypatch):
-    monkeypatch.setattr(guard, 'POWERSHELL', tmp_path / 'powershell.exe')
-    guard.POWERSHELL.touch()
+def test_r2_launcher_keeper_lets_watchdog_write_terminal_marker(tmp_path, monkeypatch):
+    monkeypatch.setattr(guard, 'PYTHON', tmp_path / 'python3')
+    guard.PYTHON.touch()
     (tmp_path / 'ready').touch()
     monkeypatch.setattr(guard, 'check_context', lambda *_: None)
     spawn = Mock(return_value=Mock(returncode=0))
     monkeypatch.setattr(guard.subprocess, 'run', spawn)
     guard.arm_native(tmp_path / 'driver.py', tmp_path, 123456, 'fixture', 'user')
-    argv = spawn.call_args.args[0][-1]
-    encoded = re.search(r'EncodedCommand ([A-Za-z0-9+/=]+)', argv)[1]
-    assert 'FromUnixTimeSeconds(123471)' in base64.b64decode(encoded).decode('utf-16le')
+    argv = spawn.call_args.args[0]
+    assert argv[:5] == ['setsid', '--fork', 'bash', '-c', guard.KEEPER] and argv[5:7] == ['_', '123471']
+    assert argv[7:] == [str(guard.PYTHON), '-B', str(tmp_path / 'driver.py'), '--watchdog', str(tmp_path)]
+    assert all(spawn.call_args.kwargs[k] == guard.subprocess.DEVNULL for k in ('stdin', 'stdout', 'stderr'))
+    assert spawn.call_args.kwargs['close_fds'] is True
+
+
+def test_r2_keeper_outlives_its_parent_in_its_own_session(tmp_path):
+    steady = tmp_path / 'steady.py'  # runs as `python -B steady.py --watchdog <state>`
+    steady.write_text('import os, sys, time\nd = sys.argv[2] + "/"\nwhile not os.path.exists(d + "go"): time.sleep(.05)\n'
+                      'open(d + "sid", "w").write(str(os.getsid(0)))\nopen(d + "ready", "w")\n')
+    parent = ('import sys; sys.path.insert(0, %r)\nimport gate_azure_guard as g\nfrom pathlib import Path\n'
+              'g.PYTHON = Path(sys.executable); clock = iter([0, 99]); g.time.monotonic = lambda: next(clock)\n'
+              'try: g.arm_native(Path(%r), Path(%r), g.time.time() + 20, "fixture", g.wsl_context()[1])\n'
+              'except g.GuardFailure: pass\n') % (str(Path(guard.__file__).parent), str(steady), str(tmp_path))
+    subprocess.run([sys.executable, '-c', parent], timeout=12, check=True)
+    assert not (tmp_path / 'ready').exists()
+    (tmp_path / 'go').touch()
+    for _ in range(100):
+        if (tmp_path / 'ready').is_file():
+            break
+        time.sleep(.1)
+    assert (tmp_path / 'ready').is_file() and int((tmp_path / 'sid').read_text()) != os.getsid(0)
+
+
+def test_r2_keeper_loop_never_runs_the_command_with_no_time_left(tmp_path):
+    ran = tmp_path / 'ran'
+    done = subprocess.run(['bash', '-c', guard.KEEPER, '_', str(int(time.time())), 'touch', str(ran)], timeout=12)
+    assert done.returncode == 1 and not ran.exists()
+    done = subprocess.run(['bash', '-c', guard.KEEPER, '_', str(int(time.time()) + 20), 'touch', str(ran)], timeout=12)
+    assert done.returncode == 0 and ran.exists()
+    start = time.monotonic()  # the time left bounds the command
+    done = subprocess.run(['bash', '-c', guard.KEEPER, '_', str(int(time.time()) + 2), 'sleep', '30'], timeout=20)
+    assert done.returncode == 1 and time.monotonic() - start < 15
 
 
 @pytest.mark.parametrize('history', ['ledger', 'run'])
@@ -3867,9 +3882,9 @@ def test_azpatience2_m3_host_subprocess_timeouts_become_guard_failure(fake, site
         with pytest.raises(guard.GuardFailure, match='timed out'):
             azure.provision_public_key()
     with monkeypatch.context() as mp:
-        ps = tmp_path / 'powershell.exe'; ps.write_text('x')
-        mp.setattr(guard, 'POWERSHELL', ps)
         mp.setattr(guard, 'wsl_context', lambda: ('Ubuntu', 'tester'))
+        mp.setattr(guard, 'PYTHON', tmp_path / 'python3')
+        guard.PYTHON.touch()
         mp.setattr(guard.subprocess, 'run', boom)
         with pytest.raises(guard.GuardFailure, match='timed out'):
             guard.arm_native(tmp_path / 'gate.py', tmp_path, time.time() + 60, 'Ubuntu', 'tester')
@@ -3877,7 +3892,7 @@ def test_azpatience2_m3_host_subprocess_timeouts_become_guard_failure(fake, site
     # Through one_attempt: arm_native TimeoutExpired records class/step/seconds + pre-ready-failure.json (no traceback).
     local, directory = site
     prepare_attempt(monkeypatch, directory)
-    monkeypatch.setattr(azure, 'arm_native', lambda *_a, **_k: (_ for _ in ()).throw(guard.GuardFailure('Windows watchdog launch timed out; no ARM writes')))
+    monkeypatch.setattr(azure, 'arm_native', lambda *_a, **_k: (_ for _ in ()).throw(guard.GuardFailure('launcher watchdog launch timed out; no ARM writes')))
     rc = attempt(fake, local, ledger, directory, RUN)
     out = capsys.readouterr().out
     note = directory / 'time/runs' / RUN
@@ -3889,7 +3904,7 @@ def test_azpatience2_m3_host_subprocess_timeouts_become_guard_failure(fake, site
 def test_azpatience2_m4_pre_group_put_failure_is_redraw_eligible_and_half_states_refused(fake, site, ledger, monkeypatch):
     local, directory = site
     prepare_attempt(monkeypatch, directory)
-    monkeypatch.setattr(azure, 'arm_native', lambda *_a, **_k: (_ for _ in ()).throw(guard.GuardFailure('Windows watchdog launch failed; no ARM writes')))
+    monkeypatch.setattr(azure, 'arm_native', lambda *_a, **_k: (_ for _ in ()).throw(guard.GuardFailure('launcher watchdog launch failed; no ARM writes')))
     go = bundle.sha(directory / 'seal.json')
     plan = dict(destroyGuardSeconds=1256, measurementCutoffSeconds=911, rawSeconds=372, provider='azure',
                 limitUsd=timing.azure_booking(1256 + guard.RESERVE_TAIL))
