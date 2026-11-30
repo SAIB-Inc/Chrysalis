@@ -17,9 +17,11 @@ import subprocess
 import sys
 import time
 
+# Caller's proxy names pass to gate children (Fly reaches Azure only through them); never to measured processes or disk.
+PROXY = ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'NO_PROXY', 'no_proxy')
 AMBIENT = ('HOME', 'PATH', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR', 'DOTNET_ROOT',
            'FLY_APP_NAME', 'FLY_REGION', 'FLY_MACHINE_ID',
-           'DOTNET_CLI_USE_MSBUILD_SERVER', 'MSBUILDDISABLENODEREUSE', 'UseSharedCompilation')
+           'DOTNET_CLI_USE_MSBUILD_SERVER', 'MSBUILDDISABLENODEREUSE', 'UseSharedCompilation', *PROXY)
 # These values are supplied by the gate, never copied from the caller.
 GENERATED = ('CHRYSALIS_CORPORA', 'CHRYSALIS_BENCHMARK_DATA',
              'CHRYSALIS_BENCHMARK_RESULTS', 'P1_RANGE', 'NUGET_PACKAGES',
@@ -382,7 +384,7 @@ def member(spec, job, dest, *, region='iad'):
     dest.mkdir(parents=True, exist_ok=False)
     platform = detect_platform(region)
     generated = dict(job['environment'], CHRYSALIS_BENCHMARK_RESULTS=str(dest))
-    env = environment(generated)
+    env = {key: value for key, value in environment(generated).items() if key not in PROXY}
     save(dest / 'environment.json', env)
     output = dest / ('direct.json' if job['kind'] == 'direct' else 'observations.json')
     command = [job['dotnet'], '--fx-version', spec['runtime'], spec['harness' if job['kind'] == 'direct' else 'client']]

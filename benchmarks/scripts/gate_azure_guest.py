@@ -17,6 +17,8 @@ import subprocess
 import sys
 import tarfile
 import time
+import urllib.parse
+import urllib.request
 import zlib
 
 TEMP=Path('/run/chrysalis-control')
@@ -161,12 +163,30 @@ def transfer_window(deadline):
         signal.signal(signal.SIGALRM,old)
 
 
-def blob_connection(account,timeout):
+def blob_connection(account,timeout,deadline):
     # Explicit context avoids default-context TLS key logging via ambient configuration.
     context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.load_default_certs()
     context.minimum_version=ssl.TLSVersion.TLSv1_2
-    return http.client.HTTPSConnection(account+'.blob.core.windows.net',timeout=timeout,context=context)
+    host=account+'.blob.core.windows.net'
+    proxies=urllib.request.getproxies_environment()
+    if not proxies.get('https') or urllib.request.proxy_bypass_environment(host,proxies):
+        return http.client.HTTPSConnection(host,timeout=timeout,context=context)
+    conn=None
+    try:
+        # The caller's proxy only tunnels; TLS and certificate checks stay against the blob host.
+        proxy=urllib.parse.urlsplit(proxies['https'] if '//' in proxies['https'] else '//'+proxies['https'])
+        conn=http.client.HTTPSConnection(proxy.hostname,proxy.port or 80,timeout=timeout,context=context)
+        credentials=urllib.parse.unquote(proxy.username)+':'+urllib.parse.unquote(proxy.password or '') if proxy.username else None
+        conn.set_tunnel(host,443,{'Proxy-Authorization':'Basic '+base64.b64encode(credentials.encode()).decode()} if credentials else None)
+        with transfer_window(deadline):
+            conn.connect()
+    except (OSError,TypeError,ValueError,http.client.HTTPException):
+        if conn:
+            conn.close()
+        # Never carry the proxy address or credentials into an error.
+        raise ConnectionError('proxy connection failed') from None
+    return conn
 
 
 # Only paths emitted by the worker, not any file beneath a results directory.
@@ -241,7 +261,7 @@ def unwrap(name, key):
 
 
 def download(account, name, sas, target, limit, deadline):
-    conn = blob_connection(account, 8)
+    conn = blob_connection(account, 8, deadline)
     digest, size = hashlib.sha256(), 0
     try:
         with transfer_window(deadline):
@@ -265,7 +285,7 @@ def download(account, name, sas, target, limit, deadline):
 
 
 def upload(account, name, sas, path, limit, until, *, unique=False):
-    conn = blob_connection(account, 30)
+    conn = blob_connection(account, 30, until)
     try:
         size = path.stat().st_size
         if not 0 < size <= limit:

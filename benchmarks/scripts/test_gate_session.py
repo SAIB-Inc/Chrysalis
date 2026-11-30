@@ -133,6 +133,11 @@ class SessionTests(unittest.TestCase):
         self.assertNotIn('API_KEY', clean)
         with self.assertRaises(ValueError):
             session.environment({'GH_TOKEN': 'CANARY'})
+        proxies = {key: 'http://proxy.invalid:3128' for key in session.PROXY[:-1]}
+        self.assertEqual(session.PROXY, ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'NO_PROXY', 'no_proxy'))
+        self.assertTrue(set(session.PROXY) <= set(session.AMBIENT))
+        self.assertEqual({key: value for key, value in session.environment({}, dict(proxies, API_KEY='CANARY_key')).items() if key in session.PROXY}, proxies)
+        self.assertNotIn(session.PROXY[-1], session.environment({}, proxies))
 
     def fake(self, script, *, timeout=3, snapshot=None):
         def synthetic():
@@ -236,6 +241,26 @@ class ReviewSessionTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, '^stop$'):
                         session.member({}, {}, Path(directory) / expected, **kwargs)
                     detected.assert_called_once_with(expected)
+
+    def test_member_never_gives_or_saves_proxy_names(self):
+        proxies = {key: 'http://proxy.invalid:3128' for key in session.PROXY}
+        job = dict(kind='direct', environment={}, dotnet='dotnet', root='.')
+        spec = dict(runtime='10.0.9', harness='harness.dll')
+        seen = []
+        def monitored(command, root, env, *args, **kwargs):
+            seen.append(env)
+            return dict(exitCode=1)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, dict(proxies, PATH=os.environ['PATH'], HOME='/fixture-home'), clear=True), \
+                patch.object(session, 'detect_platform', return_value='pc'), patch.object(session, 'monitored_process', side_effect=monitored):
+            dest = Path(directory) / 'member'
+            expected = session.environment(dict(CHRYSALIS_BENCHMARK_RESULTS=str(dest)))
+            with self.assertRaisesRegex(RuntimeError, 'Measurement process failed'):
+                session.member(spec, job, dest)
+            saved = json.loads((dest / 'environment.json').read_text())
+            self.assertEqual(saved, {key: value for key, value in expected.items() if key not in session.PROXY})
+            self.assertEqual(seen, [saved])
+            self.assertEqual(set(saved), {'PATH', 'HOME', 'CHRYSALIS_BENCHMARK_RESULTS', 'DOTNET_CLI_TELEMETRY_OPTOUT', 'DOTNET_NOLOGO'})
+            self.assertNotIn('proxy.invalid', (dest / 'environment.json').read_text())
 
     def test_pc_acknowledges_marks_without_reading_proc(self):
         with tempfile.TemporaryDirectory() as directory:

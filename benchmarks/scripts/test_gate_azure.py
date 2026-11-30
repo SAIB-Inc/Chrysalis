@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import ssl
 import subprocess
 import sys
 import tarfile
@@ -485,6 +486,66 @@ def test_blob_sas_scope_direction_and_expiry(fake, monkeypatch):
     assert len(seen) == 6
     with pytest.raises(guard.GuardFailure):
         channel.signed_blob(fake, 'account', 'CANARY_FAKE_ACCOUNT_KEY', 'results', 'rl')
+
+
+BLOB_HOST = 'account.blob.core.windows.net'
+
+
+@pytest.fixture
+def no_proxy_names(monkeypatch):
+    for name in gate.session.PROXY:
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.mark.parametrize('env, proxy, auth', [
+    ({}, None, None),
+    (dict(HTTPS_PROXY='http://proxy.invalid:3128'), ('proxy.invalid', 3128), None),
+    (dict(https_proxy='http://user:CANARYPASS@proxy.invalid:3128'), ('proxy.invalid', 3128), 'Basic ' + base64.b64encode(b'user:CANARYPASS').decode()),
+    (dict(HTTPS_PROXY='http://proxy.invalid:3128', NO_PROXY='.blob.core.windows.net'), None, None)])
+def test_blob_connection_direct_or_through_the_callers_proxy(monkeypatch, no_proxy_names, env, proxy, auth):
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    connection = Mock()
+    monkeypatch.setattr(guest.http.client, 'HTTPSConnection', connection)
+    assert guest.blob_connection('account', 30, time.time() + 60) is connection.return_value
+    (host, *port), options = connection.call_args
+    assert options['timeout'] == 30 and options['context'].verify_mode == ssl.CERT_REQUIRED and options['context'].check_hostname
+    if proxy is None:
+        assert (host, port) == (BLOB_HOST, []) and not connection.return_value.method_calls
+    else:
+        assert (host, *port) == proxy
+        connection.return_value.set_tunnel.assert_called_once_with(BLOB_HOST, 443, {'Proxy-Authorization': auth} if auth else None)
+        connection.return_value.connect.assert_called_once_with()
+
+
+def test_blob_proxy_failure_never_shows_the_proxy_or_its_credentials(monkeypatch, no_proxy_names):
+    import traceback
+    monkeypatch.setenv('HTTPS_PROXY', 'http://user:CANARYPASS@proxy.invalid:3128')
+    monkeypatch.setattr(guest.http.client.HTTPSConnection, 'connect', Mock(side_effect=OSError('refused by proxy.invalid user:CANARYPASS')))
+    with pytest.raises(ConnectionError, match='^proxy connection failed$') as caught:
+        guest.blob_connection('account', 8, time.time() + 60)
+    text = ''.join(traceback.format_exception(caught.value))
+    assert not any(secret in text for secret in ('proxy.invalid', 'user', 'CANARYPASS'))
+
+
+@pytest.mark.parametrize('proxy', ['http://', 'http://user:CANARYPASS@proxy.invalid:notaport'])
+def test_blob_unusable_proxy_url_gives_the_same_hidden_error(monkeypatch, no_proxy_names, proxy):
+    monkeypatch.setenv('HTTPS_PROXY', proxy)
+    with pytest.raises(ConnectionError, match='^proxy connection failed$') as caught:
+        guest.blob_connection('account', 8, time.time() + 60)
+    assert caught.value.__cause__ is None and caught.value.__suppress_context__
+
+
+def test_blob_silent_proxy_stops_at_the_transfer_deadline(monkeypatch, no_proxy_names):
+    import socket
+    with socket.socket() as silent:
+        silent.bind(('127.0.0.1', 0))
+        silent.listen(1)
+        monkeypatch.setenv('HTTPS_PROXY', f'http://127.0.0.1:{silent.getsockname()[1]}')
+        start = time.monotonic()
+        with pytest.raises(ConnectionError, match='^proxy connection failed$'):
+            guest.blob_connection('account', 60, time.time() + 1)
+    assert time.monotonic() - start < 10
 
 
 @pytest.mark.skipif(shutil.which('openssl') is None, reason='guest requires OpenSSL')
