@@ -121,10 +121,8 @@ var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
 int propCount = 0;
-if (number is not null) propCount++;
+propCount++;
 writer.WriteBeginArray(propCount);
-if (number is not null)
-{
 if (number is null)
 {
 writer.WriteNull();
@@ -137,7 +135,6 @@ writer.WriteInt32(number.Value);
 }
 }
 
-}
 writer.WriteEndArray(propCount);
 return Read((ReadOnlyMemory<byte>)_createBuffer.WrittenMemory.ToArray());
 }

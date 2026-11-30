@@ -90,7 +90,7 @@ public sealed partial class CborSerializerCodeGen
             _ = Emitter.EmitPreservedRawWriter(sb);
             _ = Emitter.EmitWriterValidation(sb, metadata);
             _ = Emitter.EmitTagWriter(sb, metadata.CborTag);
-            _ = Emitter.EmitPropertyCountWriter(sb, metadata);
+            _ = Emitter.EmitPropertyCountWriter(sb, metadata, Emitter.DataMember).AppendLine();
             bool isIntKey = metadata.Properties[0].PropertyKeyInt is not null;
 
             _ = sb.AppendLine($"bool useIndefinite = {(metadata.IsIndefinite ? "true" : "false")} || data.IsIndefinite;");
@@ -108,26 +108,18 @@ public sealed partial class CborSerializerCodeGen
 
             foreach (SerializablePropertyMetadata prop in metadata.Properties)
             {
-                if (prop.IsNullable)
+                if (prop.IsOmittedWhenNull)
                 {
+                    _ = sb.AppendLine($"if (data.{prop.PropertyName} is not null)");
+                    _ = sb.AppendLine("{");
                     _ = sb.AppendLine($"{(isIntKey ? $"writer.WriteInt32(KeyMapping[\"{prop.PropertyName}\"])" : $"writer.WriteString(KeyMapping[\"{prop.PropertyName}\"])")};");
                     _ = Emitter.EmitSerializablePropertyWriter(sb, prop);
+                    _ = sb.AppendLine("}");
                 }
                 else
                 {
-                    if (prop.IsTypeNullable)
-                    {
-                        _ = sb.AppendLine($"if (data.{prop.PropertyName} is not null)");
-                        _ = sb.AppendLine("{");
-                        _ = sb.AppendLine($"{(isIntKey ? $"writer.WriteInt32(KeyMapping[\"{prop.PropertyName}\"])" : $"writer.WriteString(KeyMapping[\"{prop.PropertyName}\"])")};");
-                        _ = Emitter.EmitSerializablePropertyWriter(sb, prop);
-                        _ = sb.AppendLine("}");
-                    }
-                    else
-                    {
-                        _ = sb.AppendLine($"{(isIntKey ? $"writer.WriteInt32(KeyMapping[\"{prop.PropertyName}\"])" : $"writer.WriteString(KeyMapping[\"{prop.PropertyName}\"])")};");
-                        _ = Emitter.EmitSerializablePropertyWriter(sb, prop);
-                    }
+                    _ = sb.AppendLine($"{(isIntKey ? $"writer.WriteInt32(KeyMapping[\"{prop.PropertyName}\"])" : $"writer.WriteString(KeyMapping[\"{prop.PropertyName}\"])")};");
+                    _ = Emitter.EmitSerializablePropertyWriter(sb, prop);
                 }
             }
             _ = sb.AppendLine($"writer.WriteEndMap(_mapSize);");

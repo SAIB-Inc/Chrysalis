@@ -175,8 +175,8 @@ public sealed class CborOrderAttribute(int order) : Attribute
 /// public partial record PostAlonzoTransactionOutput(
 ///     [CborProperty(0)] Address Address,
 ///     [CborProperty(1)] IValue Amount,
-///     [CborProperty(2), CborNullable] IDatumOption? Datum,
-///     [CborProperty(3), CborNullable] CborEncodedValue? ScriptRef
+///     [CborProperty(2)] IDatumOption? Datum,
+///     [CborProperty(3)] CborEncodedValue? ScriptRef
 /// ) : CborRecord, ITransactionOutput;
 /// </code>
 /// </example>

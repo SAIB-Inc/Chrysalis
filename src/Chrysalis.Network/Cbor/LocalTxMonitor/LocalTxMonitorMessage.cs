@@ -144,7 +144,7 @@ public partial record NextTx(
 [CborIndex(6)]
 public partial record ReplyNextTx(
     [CborOrder(0)] int Idx,
-    [CborOrder(1)][CborNullable] EraTx? EraTx
+    [CborOrder(1)] EraTx? EraTx
 ) : LocalTxMonitorMessage;
 
 /// <summary>
