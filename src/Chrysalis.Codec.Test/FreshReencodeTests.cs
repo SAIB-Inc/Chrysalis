@@ -11,7 +11,9 @@ using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
+using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Network.Cbor.BlockFetch;
@@ -24,7 +26,6 @@ public class FreshReencodeTests
     private delegate ICborType Decode(ReadOnlyMemory<byte> bytes, out int consumed);
     private const string LocalManifest = "x8-local.tsv";
     private const string PallasManifest = "pallas-x8.tsv";
-    private const string MainnetDeferredManifest = "x8-mainnet-deferred.tsv";
     private static readonly string[] PreprodFixtureFolders = ["blocks", "transactions"];
     private const string LocalInventory = "adcfbed2579482de0e4851ba1b9e534d99e623a7b640a197fdaf8f016077c0c0";
     private const string PallasInventory = "d30f7cf1d9ddceca33f4731396d34e9f6108880faf301d9c76697c6b057b6250";
@@ -39,7 +40,7 @@ public class FreshReencodeTests
 
     public static IEnumerable<object[]> LocalRows() => ReplayRows(LocalManifest, LocalInventory, 58, 42);
 
-    public static IEnumerable<object[]> PallasRows() => ReplayRows(PallasManifest, PallasInventory, 94, 61);
+    public static IEnumerable<object[]> PallasRows() => ReplayRows(PallasManifest, PallasInventory, 94, 68);
 
     private static string[][] ReplayRows(string name, string inventory, int total, int active)
     {
@@ -62,17 +63,6 @@ public class FreshReencodeTests
         string identities = string.Join('\n', rows.OrderBy(row => row[1], StringComparer.Ordinal)
             .Select(row => string.Join('\t', row[..3])));
         Assert.True(inventory == Sha(System.Text.Encoding.UTF8.GetBytes(identities)), $"Source inventory changed: {name}.");
-    }
-
-    private static Dictionary<string, string[]> MainnetDeferred()
-    {
-        string[][] rows = Manifest(MainnetDeferredManifest, 3, 0);
-        _ = Assert.Single(rows);
-        foreach (string[] row in rows)
-        {
-            Assert.True(Owners.Value.Contains(row[2]), $"Unknown mainnet deferral owner '{row[2]}': {row[0]}.");
-        }
-        return rows.ToDictionary(row => row[0], StringComparer.Ordinal);
     }
 
     [Theory]
@@ -129,19 +119,12 @@ public class FreshReencodeTests
         ReadOnlyMemory<byte> messages = payload.WrittenMemory;
         _ = Assert.IsType<StartBatch>(BlockFetchMessage.Read(messages, out int consumed));
         messages = messages[consumed..];
-        Dictionary<string, string[]> deferred = MainnetDeferred();
         List<string> errors = [];
         for (int i = 0; i < 1000; i++)
         {
             BlockBody block = Assert.IsType<BlockBody>(BlockFetchMessage.Read(messages, out consumed));
             messages = messages[consumed..];
             string fixture = $"mainnet/{i:D4}";
-            if (deferred.Remove(fixture, out string[]? disposition))
-            {
-                Assert.Equal(disposition[1], Sha(block.Body.Value.Span));
-                Assert.False(Differences.Value.ContainsKey(fixture), $"Deferred fixture has a difference pin: {fixture}");
-                continue;
-            }
             try
             {
                 _ = Reencode(fixture, block.Body.Value, Read<BlockWithEra>);
@@ -153,7 +136,6 @@ public class FreshReencodeTests
         }
         _ = Assert.IsType<BatchDone>(BlockFetchMessage.Read(messages, out consumed));
         Assert.Equal(messages.Length, consumed);
-        Assert.Empty(deferred);
         Assert.True(errors.Count == 0, string.Join('\n', errors));
     }
 
@@ -162,11 +144,10 @@ public class FreshReencodeTests
     {
         HashSet<string> local = LocalRows().Select(row => $"local/{row[1]}").ToHashSet(StringComparer.Ordinal);
         HashSet<string> pallas = PallasRows().Select(row => $"pallas/{row[1]}").ToHashSet(StringComparer.Ordinal);
-        HashSet<string> deferred = MainnetDeferred().Keys.ToHashSet(StringComparer.Ordinal);
         Assert.All(Differences.Value.Keys, fixture => Assert.True(local.Contains(fixture) || pallas.Contains(fixture) ||
             (fixture.StartsWith("mainnet/", StringComparison.Ordinal) && fixture.Length == 12 &&
-             int.TryParse(fixture.AsSpan(8), out int slot) && slot is >= 0 and < 1000 && !deferred.Contains(fixture)),
-            $"Unknown or deferred replay pin: {fixture}"));
+             int.TryParse(fixture.AsSpan(8), out int slot) && slot is >= 0 and < 1000),
+            $"Unknown replay pin: {fixture}"));
     }
 
     [Fact]
@@ -287,6 +268,35 @@ public class FreshReencodeTests
         Assert.Equal(wire.Length, consumed);
         byte[] address = [0x47, 0xF4, 0xA4, 0xCD];
         Assert.Equal(address, relay.Ipv4!.Value.ToArray());
+        Assert.Equal(wire, SingleHostAddr.Create(relay.Tag, relay.Port, relay.Ipv4, relay.Ipv6).Raw.ToArray());
+    }
+
+    [Fact]
+    public void CreateWritesNullInEveryNullableLedgerSlot()
+    {
+        string h28 = new('0', 56), h32 = new('0', 64);
+        RewardAccount account = new((byte[])[0xE0, .. new byte[28]]);
+        Credential credential = Credential.Create(0, new byte[28]);
+        Anchor anchor = Anchor.Create("https://example.invalid", new byte[32]);
+        ShelleyTransaction shelley = ShelleyTransaction.Read(Verified(LocalPath("X8Sources/ledger/shelley.cbor"), "43d296c8a155d61b97782dd07168e62b00e4e0bdc30fd150edd066d4153f6392"));
+        AllegraTransaction allegra = AllegraTransaction.Read(Verified(LocalPath("X8Sources/ledger/allegra.cbor"), "f99dddb6fff761878a9b275e696f60c30ad830abd38c91a842dfdfd1e3167980"));
+        (string Expected, ICborType Value)[] rows =
+        [
+            ("8A03581C" + h28 + "5820" + h32 + "0000D81E820001581DE0" + h28 + "8080F6", PoolRegistration.Create(3, new byte[28], new byte[32], 0, 0, new CborRationalNumber(0, 1), account, CborList.Create<ReadOnlyMemory<byte>>([]), CborList.Create<Relay>([]), null)),
+            ("830F8200581C" + h28 + "F6", ResignCommitteeColdCert.Create(15, credential, null)),
+            ("8400F6F6F6", SingleHostAddr.Create(0, null, null, null)),
+            ("8301F663646E73", SingleHostName.Create(1, "dns", null)),
+            ("8400F6A0F6", ParameterChangeAction.Create(0, ProtocolParamUpdate.Read((byte[])[0xA0]), null, null)),
+            ("8301F6820A00", HardForkInitiationAction.Create(1, ProtocolVersion.Create(10, 0), null)),
+            ("8302A0F6", TreasuryWithdrawalsAction.Create(2, [], null)),
+            ("8203F6", NoConfidence.Create(3, null)),
+            ("8504F680A0D81E820001", UpdateCommittee.Create(4, CborList.Create<Credential>([]), new MemberTermLimits([]), new CborRationalNumber(0, 1), null)),
+            ("8305F682827768747470733A2F2F6578616D706C652E696E76616C69645820" + h32 + "F6", NewConstitution.Create(5, Constitution.Create(anchor, null), null)),
+            ("8201F6", VotingProcedure.Create(1, null)),
+            ("83" + Convert.ToHexString(shelley.Body.Raw.Span) + Convert.ToHexString(shelley.Witnesses.Raw.Span) + "F6", ShelleyTransaction.Create(shelley.Body, shelley.Witnesses, null)),
+            ("83" + Convert.ToHexString(allegra.Body.Raw.Span) + Convert.ToHexString(allegra.Witnesses.Raw.Span) + "F6", AllegraTransaction.Create(allegra.Body, allegra.Witnesses, null))
+        ];
+        Assert.All(rows, row => Assert.Equal(row.Expected, Convert.ToHexString(row.Value.Raw.Span)));
     }
 
     private static string[] ManifestLines(string name) =>

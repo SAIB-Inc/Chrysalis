@@ -42,7 +42,7 @@ public readonly partial record struct AllegraTransaction : ITransaction
 {
     [CborOrder(0)] public partial ITransactionBody Body { get; }
     [CborOrder(1)] public partial ITransactionWitnessSet Witnesses { get; }
-    [CborOrder(2)] public partial IAuxiliaryData? AuxiliaryData { get; }
+    [CborOrder(2), CborNullable] public partial IAuxiliaryData? AuxiliaryData { get; }
 }
 
 [CborSerializable]
@@ -51,5 +51,5 @@ public readonly partial record struct ShelleyTransaction : ITransaction
 {
     [CborOrder(0)] public partial ITransactionBody Body { get; }
     [CborOrder(1)] public partial ITransactionWitnessSet Witnesses { get; }
-    [CborOrder(2)] public partial Metadata? Metadata { get; }
+    [CborOrder(2), CborNullable] public partial Metadata? Metadata { get; }
 }

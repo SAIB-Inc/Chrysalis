@@ -1,11 +1,8 @@
 # sha256	file	decoder	disposition
 # owner	CGEN-X8-BYRON
-# owner	CGEN-X8-GOV-ACTION
-# owner	CGEN-X8-HEADER-NULL
 # owner	CGEN-X8-METADATA-INT
 # owner	CGEN-X8-PARAMETER-UPDATE
 # owner	CGEN-X8-PLUTUS-CONSTR-TAG
-# owner	CGEN-X8-RELAY-NULL
 # owner	CGEN-X8-WIDTH
 # owner	X40
 # owner	outside-dijkstra-prototype

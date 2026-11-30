@@ -100,10 +100,10 @@ IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
 int propCount = 0;
 propCount++;
-writer.WriteBeginArray(propCount);
+writer.WriteBeginArray(-1);
 writer.WriteInt32(number);
 
-writer.WriteEndArray(propCount);
+output.GetSpan(1)[0] = 0xFF; output.Advance(1);
 return Read((ReadOnlyMemory<byte>)_createBuffer.WrittenMemory.ToArray());
 }
 }

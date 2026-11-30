@@ -95,50 +95,24 @@ public sealed partial class CborSerializerCodeGen
         private static void EmitCreateBodyList(StringBuilder sb, SerializableTypeMetadata metadata)
         {
             _ = EmitTagWriter(sb, metadata.CborTag);
+            EmitCreateArray(sb, metadata);
+        }
 
-            if (metadata.IsDefinite)
-            {
-                // [CborDefinite]: fixed-size array, write null for missing nullable fields
-                int fixedSize = metadata.DefiniteSize ?? metadata.Properties.Count;
-                _ = sb.AppendLine($"int propCount = {fixedSize};");
-            }
-            else
-            {
-                EmitCreatePropertyCount(sb, metadata);
-            }
+        // The array writer shared by lists and constrs: the count, the header, the fields and the close, as Write writes them.
+        private static void EmitCreateArray(StringBuilder sb, SerializableTypeMetadata metadata)
+        {
+            _ = EmitPropertyCountWriter(sb, metadata, CreateArgument);
+            _ = sb.AppendLine(metadata.IsIndefinite ? "writer.WriteBeginArray(-1);" : "writer.WriteBeginArray(propCount);");
+            EmitCreateFields(sb, metadata);
+            _ = sb.AppendLine(metadata.IsIndefinite ? "output.GetSpan(1)[0] = 0xFF; output.Advance(1);" : "writer.WriteEndArray(propCount);");
+        }
 
-            _ = sb.AppendLine("writer.WriteBeginArray(propCount);");
-
+        private static void EmitCreateFields(StringBuilder sb, SerializableTypeMetadata metadata)
+        {
             foreach (SerializablePropertyMetadata prop in metadata.Properties)
             {
-                string paramName = ToCamelCase(prop.PropertyName);
-                if (metadata.IsDefinite && prop.IsTypeNullable)
-                {
-                    // [CborDefinite]: always write the field, use null when missing
-                    _ = sb.AppendLine($"if ({paramName} is not null)");
-                    _ = sb.AppendLine("{");
-                    _ = EmitSerializablePropertyWriter(sb, prop, paramName);
-                    _ = sb.AppendLine("}");
-                    _ = sb.AppendLine("else");
-                    _ = sb.AppendLine("{");
-                    _ = sb.AppendLine("writer.WriteNull();");
-                    _ = sb.AppendLine("}");
-                }
-                else if (prop.IsTypeNullable)
-                {
-                    // Variable-length: skip nullable fields entirely
-                    _ = sb.AppendLine($"if ({paramName} is not null)");
-                    _ = sb.AppendLine("{");
-                    _ = EmitSerializablePropertyWriter(sb, prop, paramName);
-                    _ = sb.AppendLine("}");
-                }
-                else
-                {
-                    _ = EmitSerializablePropertyWriter(sb, prop, paramName);
-                }
+                _ = EmitSerializablePropertyWriter(sb, prop, CreateArgument(prop));
             }
-
-            _ = sb.AppendLine("writer.WriteEndArray(propCount);");
         }
 
         private static void EmitCreateBodyMap(StringBuilder sb, SerializableTypeMetadata metadata)
@@ -147,8 +121,8 @@ public sealed partial class CborSerializerCodeGen
 
             bool isIntKey = metadata.Properties[0].PropertyKeyInt is not null;
 
-            // Count non-null properties
-            EmitCreatePropertyCount(sb, metadata);
+            // Count the properties that are written
+            _ = EmitPropertyCountWriter(sb, metadata, CreateArgument);
 
             _ = sb.AppendLine("writer.WriteBeginMap(propCount);");
 
@@ -162,7 +136,7 @@ public sealed partial class CborSerializerCodeGen
                     ? $"writer.WriteInt32({keyLiteral});"
                     : $"writer.WriteString({keyLiteral});";
 
-                if (prop.IsTypeNullable)
+                if (prop.IsOmittedWhenNull)
                 {
                     _ = sb.AppendLine($"if ({paramName} is not null)");
                     _ = sb.AppendLine("{");
@@ -206,69 +180,18 @@ public sealed partial class CborSerializerCodeGen
             // match the Write and Read paths (WriteEmitter.cs:369, ReadEmitter.cs:58).
             bool isDynamicConstr = metadata.CborIndex is null or < 0;
 
-            if (!isDynamicConstr)
+            if (isDynamicConstr)
             {
-                // Count non-null properties for array size
-                EmitCreatePropertyCount(sb, metadata);
-
-                if (metadata.IsIndefinite)
-                {
-                    _ = sb.AppendLine("writer.WriteBeginArray(-1);");
-                }
-                else
-                {
-                    _ = sb.AppendLine("writer.WriteBeginArray(propCount);");
-                }
+                EmitCreateFields(sb, metadata);
             }
-
-            foreach (SerializablePropertyMetadata prop in metadata.Properties)
+            else
             {
-                string paramName = ToCamelCase(prop.PropertyName);
-                if (prop.IsTypeNullable)
-                {
-                    _ = sb.AppendLine($"if ({paramName} is not null)");
-                    _ = sb.AppendLine("{");
-                    _ = EmitSerializablePropertyWriter(sb, prop, paramName);
-                    _ = sb.AppendLine("}");
-                }
-                else
-                {
-                    _ = EmitSerializablePropertyWriter(sb, prop, paramName);
-                }
+                EmitCreateArray(sb, metadata);
             }
 
             if (plutus)
             {
                 _ = sb.AppendLine("if (constrIndex >= 128) writer.WriteEndArray(2);");
-            }
-
-            if (!isDynamicConstr)
-            {
-                if (metadata.IsIndefinite)
-                {
-                    _ = sb.AppendLine("output.GetSpan(1)[0] = 0xFF; output.Advance(1);");
-                }
-                else
-                {
-                    _ = sb.AppendLine("writer.WriteEndArray(propCount);");
-                }
-            }
-        }
-
-        private static void EmitCreatePropertyCount(StringBuilder sb, SerializableTypeMetadata metadata)
-        {
-            _ = sb.AppendLine("int propCount = 0;");
-            foreach (SerializablePropertyMetadata prop in metadata.Properties)
-            {
-                string paramName = ToCamelCase(prop.PropertyName);
-                if (prop.IsTypeNullable)
-                {
-                    _ = sb.AppendLine($"if ({paramName} is not null) propCount++;");
-                }
-                else
-                {
-                    _ = sb.AppendLine("propCount++;");
-                }
             }
         }
 
@@ -277,6 +200,8 @@ public sealed partial class CborSerializerCodeGen
         /// </summary>
         private static string ResolveTagExpression(string varName)
             => $"({varName} > 6 ? 1280 - 7 + {varName} : 121 + {varName})";
+
+        private static string CreateArgument(SerializablePropertyMetadata prop) => ToCamelCase(prop.PropertyName);
 
         // Names used as local variables in the generated Create() body
         private static readonly HashSet<string> CreateReservedNames =

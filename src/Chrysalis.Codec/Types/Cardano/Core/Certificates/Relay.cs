@@ -13,9 +13,9 @@ public readonly partial union Relay(SingleHostAddr, SingleHostName, MultiHostNam
 public readonly partial record struct SingleHostAddr : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial int? Port { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte>? Ipv4 { get; }
-    [CborOrder(3)] public partial ReadOnlyMemory<byte>? Ipv6 { get; }
+    [CborOrder(1), CborNullable] public partial int? Port { get; }
+    [CborOrder(2), CborNullable] public partial ReadOnlyMemory<byte>? Ipv4 { get; }
+    [CborOrder(3), CborNullable] public partial ReadOnlyMemory<byte>? Ipv6 { get; }
 }
 
 [CborSerializable]
@@ -24,7 +24,7 @@ public readonly partial record struct SingleHostAddr : ICborType
 public readonly partial record struct SingleHostName : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial int? Port { get; }
+    [CborOrder(1), CborNullable] public partial int? Port { get; }
     [CborOrder(2), CborLedgerText] public partial string DnsName { get; }
 }
 

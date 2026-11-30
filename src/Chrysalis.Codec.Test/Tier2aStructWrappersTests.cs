@@ -10,7 +10,10 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.BlockFetch;
 using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Cbor.Common;
+using EraHistoryResponse = Chrysalis.Network.Cbor.LocalStateQuery.EraHistoryResponse;
+using EraSummary = Chrysalis.Network.Cbor.LocalStateQuery.EraSummary;
 using ExplicitNullableAddress = Chrysalis.Codec.Types.Cardano.Core.Common.Address?;
+using ReplyNextTx = Chrysalis.Network.Cbor.LocalTxMonitor.ReplyNextTx;
 
 namespace Chrysalis.Codec.Test;
 
@@ -169,21 +172,22 @@ public class Tier2aStructWrappersTests
         byte[] bytes = Convert.FromHexString(payload ?? "");
         Address? address = payload switch { null => null, "" => default(Address), _ => new Address(bytes) };
         CborEncodedValue? encoded = payload switch { null => null, "" => default(CborEncodedValue), _ => new CborEncodedValue(bytes) };
-        CheckField(new Tier2OptionalAddressMap(address), Tier2OptionalAddressMap.Write, Tier2OptionalAddressMap.Read, x => x.Item?.Value, payload, payload is null ? "A0" : $"A100{addressHex}", "A100F6");
-        CheckField(new Tier2NullableAddressMap(address), Tier2NullableAddressMap.Write, Tier2NullableAddressMap.Read, x => x.Item?.Value, payload, $"A100{addressHex}", "A0");
-        CheckField(new Tier2OptionalAddressList(address), Tier2OptionalAddressList.Write, Tier2OptionalAddressList.Read, x => x.Item?.Value, payload, payload is null ? "80" : $"81{addressHex}", "81F6");
-        CheckField(new Tier2NullableAddressList(address), Tier2NullableAddressList.Write, Tier2NullableAddressList.Read, x => x.Item?.Value, payload, $"81{addressHex}", "81F6");
-        CheckField(new Tier2OptionalEncodedMap(encoded), Tier2OptionalEncodedMap.Write, Tier2OptionalEncodedMap.Read, x => x.Item?.Value, payload, payload is null ? "A0" : $"A100{encodedHex}", "A100F6");
-        CheckField(new Tier2NullableEncodedMap(encoded), Tier2NullableEncodedMap.Write, Tier2NullableEncodedMap.Read, x => x.Item?.Value, payload, $"A100{encodedHex}", "A0");
-        CheckField(new Tier2OptionalEncodedList(encoded), Tier2OptionalEncodedList.Write, Tier2OptionalEncodedList.Read, x => x.Item?.Value, payload, payload is null ? "80" : $"81{encodedHex}", "81F6");
-        CheckField(new Tier2NullableEncodedList(encoded), Tier2NullableEncodedList.Write, Tier2NullableEncodedList.Read, x => x.Item?.Value, payload, $"81{encodedHex}", "81F6");
+        CheckField(new Tier2OptionalAddressMap(address), () => Tier2OptionalAddressMap.Create(address), Tier2OptionalAddressMap.Write, Tier2OptionalAddressMap.Read, x => x.Item?.Value, payload, payload is null ? "A0" : $"A100{addressHex}", "A100F6");
+        CheckField(new Tier2NullableAddressMap(address), () => Tier2NullableAddressMap.Create(address), Tier2NullableAddressMap.Write, Tier2NullableAddressMap.Read, x => x.Item?.Value, payload, $"A100{addressHex}", "A0");
+        CheckField(new Tier2OptionalAddressList(address), () => Tier2OptionalAddressList.Create(address), Tier2OptionalAddressList.Write, Tier2OptionalAddressList.Read, x => x.Item?.Value, payload, payload is null ? "80" : $"81{addressHex}", "81F6");
+        CheckField(new Tier2NullableAddressList(address), () => Tier2NullableAddressList.Create(address), Tier2NullableAddressList.Write, Tier2NullableAddressList.Read, x => x.Item?.Value, payload, $"81{addressHex}", "81F6");
+        CheckField(new Tier2OptionalEncodedMap(encoded), () => Tier2OptionalEncodedMap.Create(encoded), Tier2OptionalEncodedMap.Write, Tier2OptionalEncodedMap.Read, x => x.Item?.Value, payload, payload is null ? "A0" : $"A100{encodedHex}", "A100F6");
+        CheckField(new Tier2NullableEncodedMap(encoded), () => Tier2NullableEncodedMap.Create(encoded), Tier2NullableEncodedMap.Write, Tier2NullableEncodedMap.Read, x => x.Item?.Value, payload, $"A100{encodedHex}", "A0");
+        CheckField(new Tier2OptionalEncodedList(encoded), () => Tier2OptionalEncodedList.Create(encoded), Tier2OptionalEncodedList.Write, Tier2OptionalEncodedList.Read, x => x.Item?.Value, payload, payload is null ? "80" : $"81{encodedHex}", "81F6");
+        CheckField(new Tier2NullableEncodedList(encoded), () => Tier2NullableEncodedList.Create(encoded), Tier2NullableEncodedList.Write, Tier2NullableEncodedList.Read, x => x.Item?.Value, payload, $"81{encodedHex}", "81F6");
     }
 
     private static string? PayloadHex(ReadOnlyMemory<byte>? value) => value is { } bytes ? Convert.ToHexString(bytes.Span) : null;
 
-    private static void CheckField<T>(T fresh, WriteHandler<T> write, ReadHandler<T> read, Func<T, ReadOnlyMemory<byte>?> value, string? payload, string wire, string nullWire) where T : ICborType
+    private static void CheckField<T>(T fresh, Func<T> create, WriteHandler<T> write, ReadHandler<T> read, Func<T, ReadOnlyMemory<byte>?> value, string? payload, string wire, string nullWire) where T : ICborType
     {
         CheckFresh(fresh, wire, write);
+        Assert.Equal(wire, Convert.ToHexString(create().Raw.Span));
         Assert.Equal(payload, PayloadHex(value(read(Convert.FromHexString(wire)))));
         Assert.Null(value(read(Convert.FromHexString(nullWire))));
     }
@@ -393,6 +397,9 @@ public class Tier2aStructWrappersTests
         const string forwardHex = "8302D8184180828000";
         CheckFresh(forward, forwardHex, N2CMessageRollForward.Write);
         Assert.Equal("80", PayloadHex(N2CMessageRollForward.Read(Convert.FromHexString(forwardHex)).Payload.Value));
+        CheckFresh(new ReplyNextTx(6, null), "8106", ReplyNextTx.Write);
+        EraSummary summary = CborSerializer.Deserialize<EraHistoryResponse>(Convert.FromHexString("9f838400000005f68518641903e8810114185aff")).Summaries[0];
+        Assert.Equal("838400000005F68518641903E8810114185A", Convert.ToHexString(EraSummary.Create(summary.Start, summary.Parameters).Raw.Span));
     }
 }
 

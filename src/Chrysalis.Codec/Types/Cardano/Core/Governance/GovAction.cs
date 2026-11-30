@@ -17,9 +17,9 @@ public partial interface IGovAction : ICborType;
 public readonly partial record struct ParameterChangeAction : IGovAction
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial GovActionId? ActionId { get; }
+    [CborOrder(1), CborNullable] public partial GovActionId? ActionId { get; }
     [CborOrder(2)] public partial ProtocolParamUpdate ProtocolParamUpdate { get; }
-    [CborOrder(3)] public partial ReadOnlyMemory<byte>? PolicyHash { get; }
+    [CborOrder(3), CborNullable] public partial ReadOnlyMemory<byte>? PolicyHash { get; }
 }
 
 [CborSerializable]
@@ -28,7 +28,7 @@ public readonly partial record struct ParameterChangeAction : IGovAction
 public readonly partial record struct HardForkInitiationAction : IGovAction
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial GovActionId? ActionId { get; }
+    [CborOrder(1), CborNullable] public partial GovActionId? ActionId { get; }
     [CborOrder(2)] public partial ProtocolVersion ProtocolVersion { get; }
 }
 
@@ -39,7 +39,7 @@ public readonly partial record struct TreasuryWithdrawalsAction : IGovAction
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial Dictionary<RewardAccount, ulong> Withdrawals { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte>? PolicyHash { get; }
+    [CborOrder(2), CborNullable] public partial ReadOnlyMemory<byte>? PolicyHash { get; }
 }
 
 [CborSerializable]
@@ -48,7 +48,7 @@ public readonly partial record struct TreasuryWithdrawalsAction : IGovAction
 public readonly partial record struct NoConfidence : IGovAction
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial GovActionId? ActionId { get; }
+    [CborOrder(1), CborNullable] public partial GovActionId? ActionId { get; }
 }
 
 [CborSerializable]
@@ -57,7 +57,7 @@ public readonly partial record struct NoConfidence : IGovAction
 public readonly partial record struct UpdateCommittee : IGovAction
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial GovActionId? ActionId { get; }
+    [CborOrder(1), CborNullable] public partial GovActionId? ActionId { get; }
     [CborOrder(2)] public partial CborList<Credential> MembersToRemove { get; }
     [CborOrder(3)] public partial MemberTermLimits MembersToAdd { get; }
     [CborOrder(4)] public partial CborRationalNumber Threshold { get; }
@@ -69,7 +69,7 @@ public readonly partial record struct UpdateCommittee : IGovAction
 public readonly partial record struct NewConstitution : IGovAction
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial GovActionId? ActionId { get; }
+    [CborOrder(1), CborNullable] public partial GovActionId? ActionId { get; }
     [CborOrder(2)] public partial Constitution Constitution { get; }
 }
 

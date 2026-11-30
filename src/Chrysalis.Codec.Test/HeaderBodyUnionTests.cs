@@ -34,6 +34,14 @@ public class HeaderBodyUnionTests
         Assert.Equal(body, decoded.Raw.ToArray());
         Assert.Equal((number, slot), (decoded.BlockNumber(), decoded.Slot()));
         Assert.Equal(previous, decoded.PrevHash()?.ToArray());
+        byte[] nullPrevious = Definite([.. Items(body).Select((item, index) => index == 2 ? [0xF6] : item)]);
+        Assert.Equal(nullPrevious, decoded switch
+        {
+            AlonzoHeaderBody a => AlonzoHeaderBody.Create(a.BlockNumber, a.Slot, a.IssuerVkey, a.VrfVkey, a.NonceVrf, a.LeaderVrf, a.BodySize, a.BodyHash,
+                a.OperationalCertHotVkey, a.OperationalCertSequenceNumber, a.OperationalCertKesPeriod, a.OperationalCertSigma, a.ProtocolMajor, a.ProtocolMinor).Raw.ToArray(),
+            BabbageHeaderBody b => BabbageHeaderBody.Create(b.BlockNumber, b.Slot, b.IssuerVkey, b.VrfVkey, b.VrfResult, b.BodySize, b.BodyHash, b.OperationalCert, b.ProtocolVersion).Raw.ToArray(),
+            _ => throw new InvalidOperationException("Unexpected header body.")
+        });
         IBlockHeaderBody viaHeader = CborSerializer.Deserialize<BlockHeader>(header).HeaderBody;
         Assert.IsType(decoded.GetType(), viaHeader);
         Assert.Equal(body, viaHeader.Raw.ToArray());

@@ -51,7 +51,7 @@ public readonly partial record struct PoolRegistration : ICertificate
     [CborOrder(6)] public partial RewardAccount RewardAccount { get; }
     [CborOrder(7)] public partial CborList<ReadOnlyMemory<byte>> PoolOwners { get; }
     [CborOrder(8)] public partial CborList<Relay> Relays { get; }
-    [CborOrder(9)] public partial PoolMetadata? PoolMetadata { get; }
+    [CborOrder(9), CborNullable] public partial PoolMetadata? PoolMetadata { get; }
 }
 
 [CborSerializable]
@@ -176,7 +176,7 @@ public readonly partial record struct ResignCommitteeColdCert : ICertificate
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial Credential ColdCredential { get; }
-    [CborOrder(2)] public partial Anchor? Anchor { get; }
+    [CborOrder(2), CborNullable] public partial Anchor? Anchor { get; }
 }
 
 [CborSerializable]
@@ -187,7 +187,7 @@ public readonly partial record struct RegDrepCert : ICertificate
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial Credential DRepCredential { get; }
     [CborOrder(2)] public partial ulong Coin { get; }
-    [CborOrder(3)] public partial Anchor? Anchor { get; }
+    [CborOrder(3), CborNullable] public partial Anchor? Anchor { get; }
 }
 
 [CborSerializable]
@@ -207,5 +207,5 @@ public readonly partial record struct UpdateDrepCert : ICertificate
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial Credential DRepCredential { get; }
-    [CborOrder(2)] public partial Anchor? Anchor { get; }
+    [CborOrder(2), CborNullable] public partial Anchor? Anchor { get; }
 }

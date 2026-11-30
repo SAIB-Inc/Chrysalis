@@ -71,6 +71,11 @@ public sealed partial class CborSerializerCodeGen
                 properties = properties.Select(WithPlutusBoundedBytesSize);
             }
 
+            if (isDefinite && serializationType == SerializationType.List)
+            {
+                properties = properties.Select(WithWrittenNull);
+            }
+
             return new SerializableTypeMetadata(
                 baseIdentifier,
                 identifier,
@@ -160,6 +165,11 @@ public sealed partial class CborSerializerCodeGen
             if (serializationType == SerializationType.Constr)
             {
                 properties = properties.Select(WithPlutusBoundedBytesSize);
+            }
+
+            if (isDefinite && serializationType == SerializationType.List)
+            {
+                properties = properties.Select(WithWrittenNull);
             }
 
             return new SerializableTypeMetadata(
@@ -301,6 +311,10 @@ public sealed partial class CborSerializerCodeGen
 
         private static SerializablePropertyMetadata WithPlutusBoundedBytesSize(SerializablePropertyMetadata property) =>
             property.Size is null && CoveredByteStrings(property) > 0 ? property with { Size = PlutusBoundedBytesSize } : property;
+
+        // A [CborDefinite] list has a fixed length, so each C#-nullable field is written as null when it is null.
+        private static SerializablePropertyMetadata WithWrittenNull(SerializablePropertyMetadata property) =>
+            property.IsTypeNullable ? property with { IsNullable = true } : property;
 
         private static bool IsByteString(string? type) => type is not null && (type.Replace("?", "") == "byte[]" || Emitter.IsReadOnlyMemoryByteType(type));
 

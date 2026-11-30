@@ -25,7 +25,9 @@ public sealed partial class CborSerializerCodeGen
         }
 
         public static StringBuilder EmitSerializablePropertyWriter(StringBuilder sb, SerializablePropertyMetadata metadata)
-            => EmitSerializablePropertyWriter(sb, metadata, $"data.{metadata.PropertyName}");
+            => EmitSerializablePropertyWriter(sb, metadata, DataMember(metadata));
+
+        public static string DataMember(SerializablePropertyMetadata prop) => $"data.{prop.PropertyName}";
 
         public static StringBuilder EmitSerializablePropertyWriter(StringBuilder sb, SerializablePropertyMetadata metadata, string propertyName)
         {
@@ -350,7 +352,7 @@ public sealed partial class CborSerializerCodeGen
 
         public static StringBuilder EmitCustomListWriter(StringBuilder sb, SerializableTypeMetadata metadata)
         {
-            _ = EmitPropertyCountWriter(sb, metadata);
+            _ = EmitPropertyCountWriter(sb, metadata, DataMember).AppendLine();
             if (!(metadata.SerializationType == SerializationType.Constr && (metadata.CborIndex is null || metadata.CborIndex < 0)))
             {
                 // Track array size for WriteEndArray
@@ -383,24 +385,7 @@ public sealed partial class CborSerializerCodeGen
 
             foreach (SerializablePropertyMetadata prop in metadata.Properties)
             {
-                // [CborDefinite] List: type-nullable fields must write null instead of being skipped
-                if (metadata.IsDefinite && metadata.SerializationType == SerializationType.List
-                    && prop.IsTypeNullable && !prop.IsNullable)
-                {
-                    _ = sb.AppendLine($"if (data.{prop.PropertyName} is not null)");
-                    _ = sb.AppendLine("{");
-                    _ = EmitPrimitiveOrObjectWriter(sb, prop, $"data.{prop.PropertyName}");
-                    _ = sb.AppendLine("}");
-                    _ = sb.AppendLine("else");
-                    _ = sb.AppendLine("{");
-                    _ = sb.AppendLine("writer.WriteNull();");
-                    _ = sb.AppendLine("}");
-                    _ = sb.AppendLine();
-                }
-                else
-                {
-                    _ = EmitSerializablePropertyWriter(sb, prop);
-                }
+                _ = EmitSerializablePropertyWriter(sb, prop);
             }
 
             if (!(metadata.SerializationType == SerializationType.Constr && (metadata.CborIndex is null || metadata.CborIndex < 0)))
@@ -433,14 +418,13 @@ public sealed partial class CborSerializerCodeGen
             return sb;
         }
 
-        public static StringBuilder EmitPropertyCountWriter(StringBuilder sb, SerializableTypeMetadata metadata)
+        public static StringBuilder EmitPropertyCountWriter(StringBuilder sb, SerializableTypeMetadata metadata, Func<SerializablePropertyMetadata, string> value)
         {
             // [CborDefinite] List types always write all fields (null for missing)
             if (metadata.IsDefinite && metadata.SerializationType == SerializationType.List)
             {
                 int fixedSize = metadata.DefiniteSize ?? metadata.Properties.Count;
                 _ = sb.AppendLine($"int propCount = {fixedSize};");
-                _ = sb.AppendLine();
                 return sb;
             }
 
@@ -448,12 +432,10 @@ public sealed partial class CborSerializerCodeGen
 
             foreach (SerializablePropertyMetadata prop in metadata.Properties)
             {
-                _ = prop.IsNullable || !prop.IsTypeNullable
-                    ? sb.AppendLine("propCount++;")
-                    : sb.AppendLine($"if (data.{prop.PropertyName} is not null) propCount++;");
+                _ = prop.IsOmittedWhenNull
+                    ? sb.AppendLine($"if ({value(prop)} is not null) propCount++;")
+                    : sb.AppendLine("propCount++;");
             }
-
-            _ = sb.AppendLine();
 
             return sb;
         }

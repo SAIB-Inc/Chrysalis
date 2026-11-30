@@ -127,6 +127,7 @@ public class ShapesBlueprintTests
     public void PoolStateHasEightFields()
     {
         Shape.TupleByteArrayByteArrayInt deposit = new(Field0: Bytes(0x01), Field1: Bytes(0x02), Field2: PlutusInt.Create(100));
+        Assert.Equal(CborSerializer.Serialize(deposit), Shape.TupleByteArrayByteArrayInt.Create(Bytes(0x01), Bytes(0x02), PlutusInt.Create(100)).Raw.ToArray());
         Shape.TupleByteArrayByteArrayInt quote = new(Field0: Bytes(0x03), Field1: Bytes(0x04), Field2: PlutusInt.Create(200));
         Shape.TupleTupleByteArrayByteArrayIntTupleByteArrayByteArrayInt reserves = new(Field0: deposit, Field1: quote);
         Shape.PoolState state = new(

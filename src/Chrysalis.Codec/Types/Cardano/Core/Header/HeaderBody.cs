@@ -13,7 +13,7 @@ public readonly partial record struct AlonzoHeaderBody : IBlockHeaderBody
 {
     [CborOrder(0)] public partial ulong BlockNumber { get; }
     [CborOrder(1)] public partial ulong Slot { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte>? PrevHash { get; }
+    [CborOrder(2), CborNullable] public partial ReadOnlyMemory<byte>? PrevHash { get; }
     [CborOrder(3)] public partial ReadOnlyMemory<byte> IssuerVkey { get; }
     [CborOrder(4)] public partial ReadOnlyMemory<byte> VrfVkey { get; }
     [CborOrder(5)] public partial VrfCert NonceVrf { get; }
@@ -34,7 +34,7 @@ public readonly partial record struct BabbageHeaderBody : IBlockHeaderBody
 {
     [CborOrder(0)] public partial ulong BlockNumber { get; }
     [CborOrder(1)] public partial ulong Slot { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte>? PrevHash { get; }
+    [CborOrder(2), CborNullable] public partial ReadOnlyMemory<byte>? PrevHash { get; }
     [CborOrder(3)] public partial ReadOnlyMemory<byte> IssuerVkey { get; }
     [CborOrder(4)] public partial ReadOnlyMemory<byte> VrfVkey { get; }
     [CborOrder(5)] public partial VrfCert VrfResult { get; }

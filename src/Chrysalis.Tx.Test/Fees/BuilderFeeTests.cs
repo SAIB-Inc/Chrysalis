@@ -814,6 +814,18 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
     }
 
     [Fact]
+    public async Task DRepCertificatesWithoutAnAnchorWriteTheLedgerForm()
+    {
+        JsonElement row = fixture.Row("F14");
+        RegDrepCert cli = Assert.IsType<RegDrepCert>(((ConwayTransactionBody)fixture.Tx(row).Body).Certificates!.Value.ElementAt(1));
+        PostMaryTransaction built = await new TxBuilder(new CliSnapshotProvider(fixture.Pp(row), [Utxo(0x31, 600_000_000)])).AddInput(Utxo(0x31, 600_000_000))
+            .AddRegisterDRep(cli.DRepCredential, cli.Coin).AddUpdateDRep(cli.DRepCredential).SetChangeAddress(Recipient).Complete();
+        ICertificate[] certificates = [.. ((ConwayTransactionBody)built.Body).Certificates!.Value];
+        Assert.Equal(Convert.ToHexStringLower(cli.Raw.Span), Convert.ToHexStringLower(certificates[0].Raw.Span));
+        Assert.Equal("8312" + Convert.ToHexStringLower(cli.DRepCredential.Raw.Span) + "f6", Convert.ToHexStringLower(certificates[1].Raw.Span));
+    }
+
+    [Fact]
     public async Task TemplateTransferWritesTheCliBytes()
     {
         JsonElement row = fixture.Row("F01");
