@@ -184,6 +184,9 @@ and builds always pass `-nodeReuse:false --disable-build-servers
 -p:UseSharedCompilation=false`. Corpus, fixture/results paths, NuGet and .NET
 telemetry/logo/TieredPGO are generated, never inherited. `P1_RANGE` is a generated
 path for the current TCP client and goes away when P4 MR-B lands the manifest.
+The caller's proxy names (`HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`,
+`NO_PROXY`, `no_proxy`) pass to the gate's children and the launcher's blob
+transfers, never to measured processes or files.
 The client records no environment. `--observed` adds acknowledged measured-window
 marks, outside timed passes; missing answers exit 3 within 30 seconds without a
 result. Without it the client runs standalone, without waiting.
