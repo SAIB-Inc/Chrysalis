@@ -57,6 +57,9 @@ public sealed partial class CborSerializerCodeGen
         internal static bool IsBuiltInCollectionGeneric(string fullyQualifiedName) =>
             fullyQualifiedName is "Chrysalis.Codec.Types.CborList<T>" or "Chrysalis.Codec.Types.CborMap<TKey, TValue>";
 
+        internal static bool EmitsRecordStructRaw(SerializableTypeMetadata metadata) =>
+            metadata.IsRecordStruct && metadata.UnionError is null && !IsBuiltInCollectionGeneric(metadata.FullyQualifiedName);
+
         internal static void EmitRegistrationSource(
             SourceProductionContext context,
             string hintName,
@@ -165,7 +168,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("{");
 
             // For record struct types, emit internal field slices and ICborType implementation
-            if (metadata.IsRecordStruct)
+            if (EmitsRecordStructRaw(metadata))
             {
                 _ = EmitRecordStructFields(sb, metadata);
             }
@@ -907,7 +910,26 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine($"public readonly partial union {metadata.Indentifier} : global::System.IEquatable<{metadata.Indentifier}>{unionRegistrar}");
             _ = sb.AppendLine("{");
             _ = sb.AppendLine("/// <inheritdoc/>");
-            _ = sb.AppendLine("public global::System.ReadOnlyMemory<byte> Raw => Value is global::Chrysalis.Codec.Serialization.ICborType c ? c.Raw : default;");
+            _ = sb.AppendLine("public global::System.ReadOnlyMemory<byte> Raw");
+            _ = sb.AppendLine("{");
+            _ = sb.AppendLine("get");
+            _ = sb.AppendLine("{");
+            // Use the same captured value for the type test and the unbox.
+            _ = sb.AppendLine("object? value = Value;");
+            _ = sb.AppendLine("return value switch");
+            _ = sb.AppendLine("{");
+            foreach (SerializableTypeMetadata child in metadata.ChildTypes)
+            {
+                if (child.IsValueType && child.HasStructRawImplementation)
+                {
+                    _ = sb.AppendLine($"    {child.FullyQualifiedName} => global::Chrysalis.Codec.Serialization.CborUnionWire.CaseRaw<{child.FullyQualifiedName}>(value),");
+                }
+            }
+            _ = sb.AppendLine("    global::Chrysalis.Codec.Serialization.ICborType c => c.Raw,");
+            _ = sb.AppendLine("    _ => default");
+            _ = sb.AppendLine("};");
+            _ = sb.AppendLine("}");
+            _ = sb.AppendLine("}");
             _ = sb.AppendLine("/// <inheritdoc/>");
             _ = sb.AppendLine("int global::Chrysalis.Codec.Serialization.ICborType.ConstrIndex => Value is global::Chrysalis.Codec.Serialization.ICborType c ? c.ConstrIndex : -1;");
             _ = sb.AppendLine("/// <inheritdoc/>");

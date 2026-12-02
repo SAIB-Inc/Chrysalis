@@ -58,4 +58,8 @@ public static class CborUnionWire
         }
         catch (CborException error) { throw CborError.Validation(Math.Max(0, error.Offset), unionPath, "valid CBOR union item", error.Message, error); }
     }
+
+    /// <summary>Reads <see cref="ICborType.Raw"/> in place from a boxed case of type <typeparamref name="T"/> that declares the getter itself, without copying or boxing the case again.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ReadOnlyMemory<byte> CaseRaw<T>(object value) where T : struct, ICborType => Unsafe.Unbox<T>(value).Raw;
 }

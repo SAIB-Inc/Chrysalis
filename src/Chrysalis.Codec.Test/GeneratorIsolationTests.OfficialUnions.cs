@@ -1729,6 +1729,7 @@ public partial class GeneratorIsolationTests
                 private readonly byte _payload;
                 public ExtExplicitRawManual(byte payload) { _raw = default; _payload = payload; }
                 private ExtExplicitRawManual(ReadOnlyMemory<byte> raw, byte payload) { _raw = raw; _payload = payload; }
+                public ReadOnlyMemory<byte> Raw => default;
                 ReadOnlyMemory<byte> ICborType.Raw => _raw;
                 int ICborType.ConstrIndex => -1;
                 bool ICborType.IsIndefinite => false;
@@ -1747,16 +1748,50 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborUnion]
             public readonly partial union ExplicitManualUnion(ExtExplicitRawManual) : ICborType;
 
+            public interface IDefaultRaw : ICborType
+            {
+                ReadOnlyMemory<byte> Bytes { get; }
+                ReadOnlyMemory<byte> ICborType.Raw { get { Probe.Receiver = this; return Bytes; } }
+            }
+
+            public readonly struct ExtDefaultRawManual(ReadOnlyMemory<byte> raw, ExtExplicitRawManual value) : IDefaultRaw
+            {
+                private readonly ExtExplicitRawManual _value = value;
+                ReadOnlyMemory<byte> IDefaultRaw.Bytes => raw;
+                int ICborType.ConstrIndex => -1;
+                bool ICborType.IsIndefinite => false;
+                public static ExtDefaultRawManual Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
+                {
+                    ExtExplicitRawManual explicitCase = ExtExplicitRawManual.Read(data, out bytesConsumed);
+                    return new(data[..bytesConsumed], explicitCase);
+                }
+                public static void Write(IBufferWriter<byte> output, ExtDefaultRawManual data) => ExtExplicitRawManual.Write(output, data._value);
+            }
+
+            [CborSerializable, CborUnion]
+            public readonly partial union DefaultManualUnion(ExtDefaultRawManual) : ICborType;
+
             public static class Probe
             {
+                public static object? Receiver { get; set; }
                 public static void Exercise()
                 {
                     byte[] wireA = [0x41, 0xAA];
                     if (ExplicitManualUnion.Read(wireA) is not ExtExplicitRawManual m1 || m1.Payload != 0xAA)
                         throw new InvalidOperationException("Read explicit manual case failed.");
                     ExplicitManualUnion fromRead = new(m1);
+                    if (!fromRead.Raw.Equals(((ICborType)m1).Raw) || !fromRead.Raw.Span.SequenceEqual(wireA) || !default(ExplicitManualUnion).Raw.IsEmpty)
+                        throw new InvalidOperationException("Union Raw did not preserve the explicit interface memory or default value.");
                     if (!CborSerializer.Serialize(fromRead).AsSpan().SequenceEqual(wireA))
                         throw new InvalidOperationException("Round-trip from Read failed.");
+
+                    DefaultManualUnion fromDefault = DefaultManualUnion.Read(wireA);
+                    Receiver = null;
+                    if (fromDefault.Value is not ICborType original || !original.Raw.Span.SequenceEqual(wireA) || !ReferenceEquals(Receiver, original))
+                        throw new InvalidOperationException("Interface control did not receive the original union box.");
+                    Receiver = null;
+                    if (!fromDefault.Raw.Span.SequenceEqual(wireA) || !ReferenceEquals(Receiver, original))
+                        throw new InvalidOperationException("Union Raw default interface getter did not receive the original union box.");
 
                     ExplicitManualUnion fromFresh = new(new ExtExplicitRawManual(0xBB));
                     byte[] wireB = CborSerializer.Serialize(fromFresh);
