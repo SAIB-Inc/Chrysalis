@@ -13,7 +13,20 @@ namespace Snapshot;
 public readonly partial union Choice : global::System.IEquatable<Choice>
 {
 /// <inheritdoc/>
-public global::System.ReadOnlyMemory<byte> Raw => Value is global::Chrysalis.Codec.Serialization.ICborType c ? c.Raw : default;
+public global::System.ReadOnlyMemory<byte> Raw
+{
+get
+{
+object? value = Value;
+return value switch
+{
+    global::Snapshot.First => global::Chrysalis.Codec.Serialization.CborUnionWire.CaseRaw<global::Snapshot.First>(value),
+    global::Snapshot.Second => global::Chrysalis.Codec.Serialization.CborUnionWire.CaseRaw<global::Snapshot.Second>(value),
+    global::Chrysalis.Codec.Serialization.ICborType c => c.Raw,
+    _ => default
+};
+}
+}
 /// <inheritdoc/>
 int global::Chrysalis.Codec.Serialization.ICborType.ConstrIndex => Value is global::Chrysalis.Codec.Serialization.ICborType c ? c.ConstrIndex : -1;
 /// <inheritdoc/>

@@ -23,11 +23,12 @@ public sealed partial class CborSerializerCodeGen
     }
 
     internal sealed record StructUnionCaseRef(
-        string SymbolKey,
+        string? LocalSymbolKey,
         string BoundTypeFullName,
         string BoundIdentifier,
         string BaseIdentifier,
         bool IsValueType,
+        bool HasStructRawImplementation,
         SerializableTypeMetadata? BoundMetadata);
 
     internal sealed record SerializableTypeMetadata(
@@ -56,6 +57,7 @@ public sealed partial class CborSerializerCodeGen
         public string? UnionErrorDetail { get; init; }
         public bool HasAmbiguousExternalWireOrder { get; init; }
         public bool IsValueType { get; init; }
+        public bool HasStructRawImplementation { get; init; }
         public bool IsAbstract { get; init; }
         public bool HasSerializableReadWrite { get; init; }
         public bool IsAccessibleConcrete { get; init; }

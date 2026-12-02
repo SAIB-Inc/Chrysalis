@@ -249,15 +249,16 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             if (SymbolEqualityComparer.Default.Equals(boundSymbol, unionSymbol)) { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseList, "union cannot include itself as a case"); }
 
             string displayName = boundSymbol.ToDisplayString();
+            INamedTypeSymbol? cborType = boundSymbol.AllInterfaces.FirstOrDefault(i => i.ToDisplayString() == Parser.ICborTypeFullName);
             if (boundSymbol.TypeKind is not (TypeKind.Class or TypeKind.Struct) || boundSymbol.IsAbstract || boundSymbol.IsStatic || boundSymbol.IsRefLikeType
                 || Parser.HasCborUnionAttribute(boundSymbol)
                 || boundSymbol.IsUnion
-                || !boundSymbol.AllInterfaces.Any(i => i.ToDisplayString() == Parser.ICborTypeFullName)) { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseType, displayName); }
+                || cborType is null) { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseType, displayName); }
 
             bool hasCodegenAttr = boundSymbol.GetAttributes().Any(a =>
                 a.AttributeClass?.ToDisplayString() is Parser.CborSerializable or Parser.PlutusData);
-            bool isConstructedOrExternal = !SymbolEqualityComparer.Default.Equals(boundSymbol, boundSymbol.OriginalDefinition)
-                || !SymbolEqualityComparer.Default.Equals(boundSymbol.ContainingAssembly, unionSymbol.ContainingAssembly);
+            bool isExternal = !SymbolEqualityComparer.Default.Equals(boundSymbol.ContainingAssembly, unionSymbol.ContainingAssembly);
+            bool isConstructedOrExternal = !SymbolEqualityComparer.Default.Equals(boundSymbol, boundSymbol.OriginalDefinition) || isExternal;
             bool hasManualReadWrite = HasPublicStaticReadWrite(boundSymbol, compilation);
 
             SerializableTypeMetadata? boundMetadata = null;
@@ -280,7 +281,10 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             string boundIdentifier = boundSymbol.TypeArguments.Length == 0
                 ? boundSymbol.Name
                 : $"{boundSymbol.Name}<{string.Join(", ", boundSymbol.TypeArguments.Select(ta => ta.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)))}>";
-            collected.Add(new StructUnionCaseRef(SymbolKey(boundSymbol), boundFullName, boundIdentifier, boundSymbol.Name, boundSymbol.IsValueType, boundMetadata));
+            bool hasStructRaw = boundSymbol.IsValueType && cborType.GetMembers("Raw").FirstOrDefault() is IPropertySymbol raw
+                && SymbolEqualityComparer.Default.Equals(boundSymbol.FindImplementationForInterfaceMember(raw)?.ContainingType, boundSymbol);
+            collected.Add(new StructUnionCaseRef(isExternal ? null : SymbolKey(boundSymbol), boundFullName, boundIdentifier,
+                boundSymbol.Name, boundSymbol.IsValueType, hasStructRaw, boundMetadata));
         }
 
         caseRefs = new(collected);
@@ -457,11 +461,9 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                     List<SerializableTypeMetadata> cases = [with(type.Metadata.StructUnionCases.Count)];
                     foreach (StructUnionCaseRef caseRef in type.Metadata.StructUnionCases)
                     {
-                        SerializableTypeMetadata? caseMeta = caseRef.BoundMetadata;
-                        if (caseMeta is null && bySymbolKey.TryGetValue(caseRef.SymbolKey, out ParsedType? found))
-                        {
-                            caseMeta = found.Metadata;
-                        }
+                        SerializableTypeMetadata? local = caseRef.LocalSymbolKey is { } key && bySymbolKey.TryGetValue(key, out ParsedType? found)
+                            ? found.Metadata : null;
+                        SerializableTypeMetadata? caseMeta = caseRef.BoundMetadata ?? local;
                         if (caseMeta is null)
                         {
                             _ = visiting.Remove(type);
@@ -472,7 +474,8 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                             FullyQualifiedName = caseRef.BoundTypeFullName,
                             Indentifier = caseRef.BoundIdentifier,
                             BaseIdentifier = caseRef.BaseIdentifier,
-                            IsValueType = caseRef.IsValueType
+                            IsValueType = caseRef.IsValueType,
+                            HasStructRawImplementation = caseRef.HasStructRawImplementation || (local is not null && Emitter.EmitsRecordStructRaw(local))
                         });
                     }
                     metadata = type.Metadata with { ChildTypes = new(cases) };
