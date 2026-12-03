@@ -182,7 +182,7 @@ public sealed class ParityTests
             if (expectedScript is not null) { _ = Assert.NotNull(actualScript); }
             if (expectedScript is { } script && actualScript is { } actualBytes)
             {
-                Assert.Equal(CborSerializer.Deserialize<IScript>(script).HashHex(), CborSerializer.Deserialize<IScript>(actualBytes).HashHex());
+                Assert.Equal(CborSerializer.Deserialize<Script>(script).HashHex(), CborSerializer.Deserialize<Script>(actualBytes).HashHex());
             }
         }
     }

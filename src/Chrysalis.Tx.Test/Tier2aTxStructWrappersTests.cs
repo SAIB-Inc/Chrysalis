@@ -23,16 +23,16 @@ public class Tier2aTxStructWrappersTests
     [InlineData("8200820180")]
     public void TxBuilderResolvesReferenceAndInlineScripts(string? hex)
     {
-        IScript? script = string.IsNullOrEmpty(hex) ? null : CborSerializer.Deserialize<IScript>(Convert.FromHexString(hex));
+        Script? script = string.IsNullOrEmpty(hex) ? null : CborSerializer.Deserialize<Script>(Convert.FromHexString(hex));
         byte[] hash = script?.Hash() ?? new byte[28];
         string hashHex = Convert.ToHexString(hash);
         ResolvedInput reference = Input(1, hash, Encoded(hex));
         ResolvedInput spend = Input(0, hash, null);
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(ProtocolParams.Read(new byte[] { 0x80 }), [])).AddReferenceInput(reference);
-        Func<string, IScript?> findRef = typeof(TxBuilder).GetMethod("ResolveScriptFromReferenceInputs", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<string, IScript?>>(builder);
-        Func<ResolvedInput, (IScript Script, bool IsReference)> findSpend = typeof(TxBuilder).GetMethod("ResolveScriptForInput", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<ResolvedInput, (IScript Script, bool IsReference)>>(builder);
+        Func<string, Script?> findRef = typeof(TxBuilder).GetMethod("ResolveScriptFromReferenceInputs", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<string, Script?>>(builder);
+        Func<ResolvedInput, (Script Script, bool IsReference)> findSpend = typeof(TxBuilder).GetMethod("ResolveScriptForInput", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<ResolvedInput, (Script Script, bool IsReference)>>(builder);
         if (hex is null)
         {
             Assert.Null(findRef(hashHex));
@@ -46,17 +46,17 @@ public class Tier2aTxStructWrappersTests
         else
         {
             Assert.Equal(hash, findRef(hashHex)?.Hash());
-            (IScript resolved, bool isReference) = findSpend(spend);
+            (Script resolved, bool isReference) = findSpend(spend);
             Assert.True(isReference);
             Assert.Equal(hash, resolved.Hash());
         }
 
         TxBuilder inlineBuilder = new(new CliSnapshotProvider(ProtocolParams.Read(new byte[] { 0x80 }), []));
         findSpend = typeof(TxBuilder).GetMethod("ResolveScriptForInput", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<ResolvedInput, (IScript Script, bool IsReference)>>(inlineBuilder);
+            .CreateDelegate<Func<ResolvedInput, (Script Script, bool IsReference)>>(inlineBuilder);
         if (script is not null)
         {
-            (IScript resolved, bool isReference) = findSpend(reference);
+            (Script resolved, bool isReference) = findSpend(reference);
             Assert.False(isReference);
             Assert.Equal(hash, resolved.Hash());
         }
@@ -70,7 +70,7 @@ public class Tier2aTxStructWrappersTests
     public void ScriptContextAndLookupDistinguishAbsentEmptyAndValid(string? hex)
     {
         CborEncodedValue? encoded = Encoded(hex);
-        IScript? script = string.IsNullOrEmpty(hex) ? null : CborSerializer.Deserialize<IScript>(Convert.FromHexString(hex));
+        Script? script = string.IsNullOrEmpty(hex) ? null : CborSerializer.Deserialize<Script>(Convert.FromHexString(hex));
         byte[] hash = script?.Hash() ?? new byte[28];
         Func<CborEncodedValue?, PlutusDataConstr> toData = typeof(ScriptContextBuilder)
             .GetMethod("ScriptRefToPlutusData", BindingFlags.Static | BindingFlags.NonPublic)!.CreateDelegate<Func<CborEncodedValue?, PlutusDataConstr>>();

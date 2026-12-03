@@ -698,6 +698,15 @@ public sealed partial class CborSerializerCodeGen
 
         private static void EmitArraySizeBranch(StringBuilder sb, SerializableTypeMetadata metadata, List<SerializableTypeMetadata> arraySizeChildren)
         {
+            if (arraySizeChildren.Count == 1)
+            {
+                _ = sb.AppendLine("var _sizeReader = new CborReader(data.Span);");
+                _ = sb.AppendLine("_sizeReader.ReadBeginArray();");
+                _ = sb.AppendLine("int _size = _sizeReader.ReadSize();");
+                _ = sb.AppendLine($"return {WithCountCheck(metadata, arraySizeChildren[0], "_size", "data", "bytesConsumed")};");
+                return;
+            }
+
             int maxSize = arraySizeChildren.Max(c => c.Properties.Count);
             _ = sb.AppendLine($"int _size = global::Chrysalis.Codec.Serialization.CborUnionWire.ReadArrayLength(data.Span, {maxSize});");
             _ = sb.AppendLine($"{metadata.FullyQualifiedName} _sizeResult = _size switch");

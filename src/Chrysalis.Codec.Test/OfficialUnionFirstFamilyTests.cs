@@ -2,9 +2,11 @@ using System.Buffers;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Security.Cryptography;
 using System.Text.Json;
+using Chrysalis.Codec.Extensions.Cardano.Core;
 using Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
+using Chrysalis.Codec.Extensions.Cardano.Core.Common;
+using Chrysalis.Codec.Extensions.Cardano.Core.Governance;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
@@ -12,9 +14,11 @@ using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
+using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using CScript = Chrysalis.Codec.Types.Cardano.Core.Scripts.Script;
 using Target = Chrysalis.Codec.Types.Cardano.Core.Certificates.Target;
 
 namespace Chrysalis.Codec.Test;
@@ -71,6 +75,14 @@ public class OfficialUnionFirstFamilyTests
     private static readonly byte[] RelayWire = Convert.FromHexString("8400190BB9447F000001F6");
     private static readonly byte[] DRepWire = Convert.FromHexString("8102");
     private static readonly byte[] PpuWire = Convert.FromHexString("A1181B01");
+    private const string Hash28Hex = "0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C";
+    private static readonly byte[] CertificateWire = Convert.FromHexString("82008200581C" + Hash28Hex);
+    private static readonly byte[] GovActionWire = [0x81, 6];
+    private static readonly byte[] ScriptWire = [0x82, 3, 0x44, 1, 2, 3, 4];
+    private static readonly byte[] NativeScriptWire = Convert.FromHexString("8200581C" + Hash28Hex);
+    private static readonly byte[] MetadatumWire = [0xA1, 1, 0x61, 0x61];
+    private static readonly byte[] MetadatumIntWire = [0x24];
+    private static readonly byte[] AuxiliaryDataWire = [0xD9, 1, 3, 0xA1, 0, 0xA1, 1, 0x61, 0x61];
 
     [Fact]
     public void FirstFamilyUnionsHoldOneReference()
@@ -80,6 +92,13 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Relay>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<DRep>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<ProtocolParamUpdate>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Certificate>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<GovAction>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<CScript>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<NativeScript>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TransactionMetadatum>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<MetadatumInt>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<AuxiliaryData>());
     }
 
     [Fact]
@@ -104,6 +123,32 @@ public class OfficialUnionFirstFamilyTests
     }
 
     [Fact]
+    public void SecondFamilyReadsAsItsCaseAndSerializesItsBytes()
+    {
+        Assert.True(Certificate.Read(CertificateWire) is StakeRegistration);
+        Assert.True(CborSerializer.Deserialize<Certificate>(CertificateWire) is StakeRegistration);
+        Assert.Equal(CertificateWire, CborSerializer.Serialize(Certificate.Read(CertificateWire)));
+        Assert.True(GovAction.Read(GovActionWire) is InfoAction);
+        Assert.True(CborSerializer.Deserialize<GovAction>(GovActionWire) is InfoAction);
+        Assert.Equal(GovActionWire, CborSerializer.Serialize(GovAction.Read(GovActionWire)));
+        Assert.True(CScript.Read(ScriptWire) is PlutusV3Script);
+        Assert.True(CborSerializer.Deserialize<CScript>(ScriptWire) is PlutusV3Script);
+        Assert.Equal(ScriptWire, CborSerializer.Serialize(CScript.Read(ScriptWire)));
+        Assert.True(NativeScript.Read(NativeScriptWire) is ScriptPubKey);
+        Assert.True(CborSerializer.Deserialize<NativeScript>(NativeScriptWire) is ScriptPubKey);
+        Assert.Equal(NativeScriptWire, CborSerializer.Serialize(NativeScript.Read(NativeScriptWire)));
+        Assert.True(TransactionMetadatum.Read(MetadatumWire) is MetadatumMap);
+        Assert.True(CborSerializer.Deserialize<TransactionMetadatum>(MetadatumWire) is MetadatumMap);
+        Assert.Equal(MetadatumWire, CborSerializer.Serialize(TransactionMetadatum.Read(MetadatumWire)));
+        Assert.True(MetadatumInt.Read(MetadatumIntWire) is MetadatumIntLong);
+        Assert.True(CborSerializer.Deserialize<MetadatumInt>(MetadatumIntWire) is MetadatumIntLong);
+        Assert.Equal(MetadatumIntWire, CborSerializer.Serialize(MetadatumInt.Read(MetadatumIntWire)));
+        Assert.True(AuxiliaryData.Read(AuxiliaryDataWire) is PostAlonzoAuxiliaryDataMap);
+        Assert.True(CborSerializer.Deserialize<AuxiliaryData>(AuxiliaryDataWire) is PostAlonzoAuxiliaryDataMap);
+        Assert.Equal(AuxiliaryDataWire, CborSerializer.Serialize(AuxiliaryData.Read(AuxiliaryDataWire)));
+    }
+
+    [Fact]
     public void DefaultUnionValuesAreInspectableAndNonSerializable()
     {
         CheckDefault<Nonce>("Nonce(default)", static u => u is null, static (w, u) => Nonce.Write(w, u));
@@ -111,6 +156,13 @@ public class OfficialUnionFirstFamilyTests
         CheckDefault<Relay>("Relay(default)", static u => u is null, static (w, u) => Relay.Write(w, u));
         CheckDefault<DRep>("DRep(default)", static u => u is null, static (w, u) => DRep.Write(w, u));
         CheckDefault<ProtocolParamUpdate>("ProtocolParamUpdate(default)", static u => u is null, static (w, u) => ProtocolParamUpdate.Write(w, u));
+        CheckDefault<Certificate>("Certificate(default)", static u => u is null, static (w, u) => Certificate.Write(w, u));
+        CheckDefault<GovAction>("GovAction(default)", static u => u is null, static (w, u) => GovAction.Write(w, u));
+        CheckDefault<CScript>("Script(default)", static u => u is null, static (w, u) => CScript.Write(w, u));
+        CheckDefault<NativeScript>("NativeScript(default)", static u => u is null, static (w, u) => NativeScript.Write(w, u));
+        CheckDefault<TransactionMetadatum>("TransactionMetadatum(default)", static u => u is null, static (w, u) => TransactionMetadatum.Write(w, u));
+        CheckDefault<MetadatumInt>("MetadatumInt(default)", static u => u is null, static (w, u) => MetadatumInt.Write(w, u));
+        CheckDefault<AuxiliaryData>("AuxiliaryData(default)", static u => u is null, static (w, u) => AuxiliaryData.Write(w, u));
     }
 
     private static void CheckDefault<T>(string expectedToString, Func<T, bool> isNullPattern, Action<IBufferWriter<byte>, T> write)
@@ -253,6 +305,13 @@ public class OfficialUnionFirstFamilyTests
             _ = Assert.Throws<CborDecodeException>(() => ProtocolParamUpdate.Read(bytes));
         }
 
+        // None of the first five unions has a tagged case.
+        _ = Assert.Throws<CborDecodeException>(() => Nonce.Read((byte[])[0xC1, .. NonceWire]));
+        _ = Assert.Throws<CborDecodeException>(() => Target.Read((byte[])[0xC1, .. TargetWire]));
+        _ = Assert.Throws<CborDecodeException>(() => Relay.Read((byte[])[0xC1, .. RelayWire]));
+        _ = Assert.Throws<CborDecodeException>(() => DRep.Read((byte[])[0xC1, .. DRepWire]));
+        _ = Assert.Throws<CborDecodeException>(() => ProtocolParamUpdate.Read((byte[])[0xC1, .. PpuWire]));
+
         // Truncated and wrong-shape payloads on direct Nonce.Read; the item count the dispatch holds is checked.
         foreach (string hex in new[] { "81", "8201582001", "81FF", "8101", "820005" })
         {
@@ -305,6 +364,76 @@ public class OfficialUnionFirstFamilyTests
             Assert.Null(addr.Ipv4);
             Assert.Null(addr.Ipv6);
         }
+    }
+
+    [Fact]
+    public void SecondFamilyRejectsWhatItCannotRead()
+    {
+        _ = Assert.Throws<CborDecodeException>(() => Certificate.Read((byte[])[0xC1, .. CertificateWire]));
+        _ = Assert.Throws<CborDecodeException>(() => GovAction.Read((byte[])[0xC1, .. GovActionWire]));
+        _ = Assert.Throws<CborDecodeException>(() => CScript.Read((byte[])[0xC1, .. ScriptWire]));
+        _ = Assert.Throws<CborDecodeException>(() => NativeScript.Read((byte[])[0xC1, .. NativeScriptWire]));
+        _ = Assert.Throws<CborDecodeException>(() => TransactionMetadatum.Read((byte[])[0xC1, .. MetadatumWire]));
+        _ = Assert.Throws<CborDecodeException>(() => MetadatumInt.Read((byte[])[0xC1, .. MetadatumIntWire]));
+        _ = Assert.Throws<CborDecodeException>(() => Certificate.Read(new byte[] { 0x81, 0 }));
+        _ = Assert.Throws<CborDecodeException>(() => GovAction.Read(new byte[] { 0x82, 6, 0 }));
+
+        AssertWriteRefused(w => Certificate.Write(w, new Certificate(default(StakeRegistration))));
+        Credential credential = Credential.Create(0, new byte[28]);
+        AssertWriteRefused(w => Certificate.Write(w, StakeRegistration.Create(1, credential)));
+        byte[] positive = CborSerializer.Serialize<TransactionMetadatum>(MetadatumIntLong.Create(5));
+        Assert.True(TransactionMetadatum.Read(positive) is MetadatumIntUlong { Value: 5 });
+    }
+
+    [Fact]
+    public void SecondFamilyReadAndConstructAllocateOneCaseBoxAndSwitchAllocatesZeroBytes()
+    {
+        int sink = 0;
+        object? boxed = null;
+
+        StakeRegistration certificateCase = StakeRegistration.Read(CertificateWire);
+        Certificate certificate = certificateCase;
+        AssertOneCaseBox(() => sink = Certificate.Read(CertificateWire).Raw.Length, () => boxed = StakeRegistration.Read(CertificateWire));
+        AssertOneCaseBox(() => { Certificate x = certificateCase; sink = x.Raw.Length; }, () => boxed = certificateCase);
+        Assert.Equal(0, Bytes(() => sink = certificate is StakeRegistration ? 1 : 0));
+
+        InfoAction govActionCase = InfoAction.Read(GovActionWire);
+        GovAction govAction = govActionCase;
+        AssertOneCaseBox(() => sink = GovAction.Read(GovActionWire).Raw.Length, () => boxed = InfoAction.Read(GovActionWire));
+        AssertOneCaseBox(() => { GovAction x = govActionCase; sink = x.Raw.Length; }, () => boxed = govActionCase);
+        Assert.Equal(0, Bytes(() => sink = govAction is InfoAction ? 1 : 0));
+
+        PlutusV3Script scriptCase = PlutusV3Script.Read(ScriptWire);
+        CScript script = scriptCase;
+        AssertOneCaseBox(() => sink = CScript.Read(ScriptWire).Raw.Length, () => boxed = PlutusV3Script.Read(ScriptWire));
+        AssertOneCaseBox(() => { CScript x = scriptCase; sink = x.Raw.Length; }, () => boxed = scriptCase);
+        Assert.Equal(0, Bytes(() => sink = script is PlutusV3Script ? 1 : 0));
+
+        ScriptPubKey nativeScriptCase = ScriptPubKey.Read(NativeScriptWire);
+        NativeScript nativeScript = nativeScriptCase;
+        AssertOneCaseBox(() => sink = NativeScript.Read(NativeScriptWire).Raw.Length, () => boxed = ScriptPubKey.Read(NativeScriptWire));
+        AssertOneCaseBox(() => { NativeScript x = nativeScriptCase; sink = x.Raw.Length; }, () => boxed = nativeScriptCase);
+        Assert.Equal(0, Bytes(() => sink = nativeScript is ScriptPubKey ? 1 : 0));
+
+        MetadatumMap metadatumCase = MetadatumMap.Read(MetadatumWire);
+        TransactionMetadatum metadatum = metadatumCase;
+        AssertOneCaseBox(() => sink = TransactionMetadatum.Read(MetadatumWire).Raw.Length, () => boxed = MetadatumMap.Read(MetadatumWire));
+        AssertOneCaseBox(() => { TransactionMetadatum x = metadatumCase; sink = x.Raw.Length; }, () => boxed = metadatumCase);
+        Assert.Equal(0, Bytes(() => sink = metadatum is MetadatumMap ? 1 : 0));
+
+        MetadatumIntLong metadatumIntCase = MetadatumIntLong.Read(MetadatumIntWire);
+        MetadatumInt metadatumInt = metadatumIntCase;
+        AssertOneCaseBox(() => sink = MetadatumInt.Read(MetadatumIntWire).Raw.Length, () => boxed = MetadatumIntLong.Read(MetadatumIntWire));
+        AssertOneCaseBox(() => { MetadatumInt x = metadatumIntCase; sink = x.Raw.Length; }, () => boxed = metadatumIntCase);
+        Assert.Equal(0, Bytes(() => sink = metadatumInt is MetadatumIntLong ? 1 : 0));
+
+        PostAlonzoAuxiliaryDataMap auxiliaryDataCase = PostAlonzoAuxiliaryDataMap.Read(AuxiliaryDataWire);
+        AuxiliaryData auxiliaryData = auxiliaryDataCase;
+        AssertOneCaseBox(() => sink = AuxiliaryData.Read(AuxiliaryDataWire).Raw.Length, () => boxed = PostAlonzoAuxiliaryDataMap.Read(AuxiliaryDataWire));
+        AssertOneCaseBox(() => { AuxiliaryData x = auxiliaryDataCase; sink = x.Raw.Length; }, () => boxed = auxiliaryDataCase);
+        Assert.Equal(0, Bytes(() => sink = auxiliaryData is PostAlonzoAuxiliaryDataMap ? 1 : 0));
+        GC.KeepAlive(sink);
+        GC.KeepAlive(boxed);
     }
 
     private static long Bytes(Action action) => AllocationAssert.Measure(action, action);
@@ -497,7 +626,7 @@ public class OfficialUnionFirstFamilyTests
         int proposalCount = 0;
         if (conwayBody.Certificates is { } certs)
         {
-            foreach (ICertificate cert in certs)
+            foreach (Certificate cert in certs)
             {
                 if (cert.DRep() is { } drep)
                 {
@@ -583,25 +712,8 @@ public class OfficialUnionFirstFamilyTests
         Assert.NotNull(cliTx.Body);
     }
 
-    private static byte[] VerifiedOracle(string relativePath, string expectedSha256)
-    {
-        string root = RepositoryRoot();
-        byte[] bytes = File.ReadAllBytes(Path.Combine(root, "src", "Chrysalis.Codec.Test", relativePath));
-        Assert.Equal(expectedSha256, Convert.ToHexStringLower(SHA256.HashData(bytes)));
-        return bytes;
-    }
-
-    private static string RepositoryRoot()
-    {
-        for (DirectoryInfo? path = new(AppContext.BaseDirectory); path is not null; path = path.Parent)
-        {
-            if (File.Exists(Path.Combine(path.FullName, "Chrysalis.slnx")))
-            {
-                return path.FullName;
-            }
-        }
-        throw new DirectoryNotFoundException("Cannot locate Chrysalis fixture sources from the test assembly.");
-    }
+    private static byte[] VerifiedOracle(string relativePath, string expectedSha256) =>
+        FreshReencodeTests.Verified(Path.Combine(FreshReencodeTests.RepositoryRoot(), "src", "Chrysalis.Codec.Test", relativePath), expectedSha256);
 
     [Fact]
     public void EveryOfficialUnionInCodecTriggersCS8509WhenAnyCaseOmitted()
@@ -614,7 +726,7 @@ public class OfficialUnionFirstFamilyTests
                     .Any(static a => a.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute"))
                 .OrderBy(static t => t.Name, StringComparer.Ordinal)
         ];
-        Assert.Equal(["DRep", "Nonce", "ProtocolParamUpdate", "Relay", "Target"], [.. officialUnions.Select(static t => t.Name)]);
+        Assert.Equal(["AuxiliaryData", "Certificate", "DRep", "GovAction", "MetadatumInt", "NativeScript", "Nonce", "ProtocolParamUpdate", "Relay", "Script", "Target", "TransactionMetadatum"], [.. officialUnions.Select(static t => t.Name)]);
 
         string platformAssemblies = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string
             ?? throw new InvalidOperationException("Missing TRUSTED_PLATFORM_ASSEMBLIES.");
@@ -705,16 +817,55 @@ public class OfficialUnionFirstFamilyTests
         Assert.Null(empty.KeyHash());
 
         Credential cred = Credential.Create(0, hash);
-        VoteDelegCert voteCert = VoteDelegCert.Create(9, cred, abstain);
-        StakeVoteDelegCert svCert = StakeVoteDelegCert.Create(10, cred, hash, addr);
-        VoteRegDelegCert vrCert = VoteRegDelegCert.Create(12, cred, script, 500);
-        StakeVoteRegDelegCert svrCert = StakeVoteRegDelegCert.Create(13, cred, hash, noConf, 500);
-        StakeRegistration nonVoteCert = StakeRegistration.Create(0, cred);
+        Certificate voteCert = VoteDelegCert.Create(9, cred, abstain);
+        Certificate svCert = StakeVoteDelegCert.Create(10, cred, hash, addr);
+        Certificate vrCert = VoteRegDelegCert.Create(12, cred, script, 500);
+        Certificate svrCert = StakeVoteRegDelegCert.Create(13, cred, hash, noConf, 500);
+        Certificate nonVoteCert = StakeRegistration.Create(0, cred);
 
         Assert.True(voteCert.DRep() is Abstain);
         Assert.True(svCert.DRep() is DRepAddrKeyHash);
         Assert.True(vrCert.DRep() is DRepScriptHash);
         Assert.True(svrCert.DRep() is DRepNoConfidence);
         Assert.Null(nonVoteCert.DRep());
+
+        const string children = "820400820501";
+        (string Name, string Wire)[] composites =
+        [
+            ("ScriptAll/definite", "820182" + children),
+            ("ScriptAll/indefinite", "82019F" + children + "FF"),
+            ("ScriptAny/definite", "820282" + children),
+            ("ScriptAny/indefinite", "82029F" + children + "FF"),
+            ("ScriptNOfK/definite", "83030182" + children),
+            ("ScriptNOfK/indefinite", "8303019F" + children + "FF")
+        ];
+        Assert.Multiple(
+        [
+            () => Assert.Equal((nameof(InfoAction), 6), (nameof(InfoAction), GovAction.Read(new byte[] { 0x81, 6 }).Type())),
+            .. composites.Select<(string Name, string Wire), Action>(row => () => Assert.Equal((row.Name, children),
+                (row.Name, string.Concat(NativeScript.Read(Convert.FromHexString(row.Wire)).Scripts().Select(c => Convert.ToHexString(c.Raw.Span)))))),
+            () => _ = Assert.Throws<CborValidationException>(() => default(Certificate).Tag()),
+            () => _ = Assert.Throws<CborValidationException>(() => default(GovAction).Type()),
+            () => _ = Assert.Throws<CborValidationException>(() => default(NativeScript).Tag()),
+            () => _ = Assert.Throws<CborValidationException>(() => default(AuxiliaryData).Metadata())
+        ]);
+    }
+
+    [Fact]
+    public void AuxiliaryDataReadsAnOpenEndedListAsItsCaseReaderDoes()
+    {
+        Assert.Multiple(
+            () => Check("9FA080"),
+            () => Check("9FA08000FF"),
+            () => Check("9FA080FF"),
+            () => _ = Assert.Throws<CborDecodeException>(() => AuxiliaryData.Read(Convert.FromHexString("83A08000"))));
+
+        static void Check(string hex)
+        {
+            byte[] wire = Convert.FromHexString(hex);
+            ShellyMaAuxiliaryData expected = ShellyMaAuxiliaryData.Read(wire, out int caseConsumed);
+            AuxiliaryData actual = AuxiliaryData.Read(wire, out int unionConsumed);
+            Assert.Equal((hex, caseConsumed, Convert.ToHexString(expected.Raw.Span)), (hex, unionConsumed, Convert.ToHexString(actual.Raw.Span)));
+        }
     }
 }

@@ -5,12 +5,12 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Scripts;
 
 [CborSerializable]
 [CborUnion]
-public partial interface INativeScript : ICborType;
+public readonly partial union NativeScript(ScriptPubKey, ScriptAll, ScriptAny, ScriptNOfK, InvalidBefore, InvalidHereafter) : ICborType;
 
 [CborSerializable]
 [CborList]
 [CborIndex(0)]
-public readonly partial record struct ScriptPubKey : INativeScript
+public readonly partial record struct ScriptPubKey : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial ReadOnlyMemory<byte> KeyHash { get; }
@@ -19,35 +19,35 @@ public readonly partial record struct ScriptPubKey : INativeScript
 [CborSerializable]
 [CborList]
 [CborIndex(1)]
-public readonly partial record struct ScriptAll : INativeScript
+public readonly partial record struct ScriptAll : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial CborList<INativeScript> Scripts { get; }
+    [CborOrder(1)] public partial CborList<NativeScript> Scripts { get; }
 }
 
 [CborSerializable]
 [CborList]
 [CborIndex(2)]
-public readonly partial record struct ScriptAny : INativeScript
+public readonly partial record struct ScriptAny : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial CborList<INativeScript> Scripts { get; }
+    [CborOrder(1)] public partial CborList<NativeScript> Scripts { get; }
 }
 
 [CborSerializable]
 [CborList]
 [CborIndex(3)]
-public readonly partial record struct ScriptNOfK : INativeScript
+public readonly partial record struct ScriptNOfK : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial int N { get; }
-    [CborOrder(2)] public partial CborList<INativeScript> Scripts { get; }
+    [CborOrder(2)] public partial CborList<NativeScript> Scripts { get; }
 }
 
 [CborSerializable]
 [CborList]
 [CborIndex(4)]
-public readonly partial record struct InvalidBefore : INativeScript
+public readonly partial record struct InvalidBefore : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial ulong Slot { get; }
@@ -56,7 +56,7 @@ public readonly partial record struct InvalidBefore : INativeScript
 [CborSerializable]
 [CborList]
 [CborIndex(5)]
-public readonly partial record struct InvalidHereafter : INativeScript
+public readonly partial record struct InvalidHereafter : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial ulong Slot { get; }

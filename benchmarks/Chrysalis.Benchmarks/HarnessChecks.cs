@@ -32,7 +32,7 @@ internal static class HarnessChecks
         Check(nameof(OpaqueDefiniteBytesDoNotAllocate), OpaqueDefiniteBytesDoNotAllocate, failures);
         Check(nameof(OpaqueBytesRoundTrip), OpaqueBytesRoundTrip, failures);
         Check(nameof(UnionBenchLegacyInterfaceBuildersWork), UnionBenchLegacyInterfaceBuildersWork, failures);
-        Check(nameof(UnionBenchFirstFamilySumsAreTheInputBytes), UnionBenchFirstFamilySumsAreTheInputBytes, failures);
+        CheckUnionBenchSums(failures);
         Check(nameof(CorpusTipKeepsThePoint), CorpusTipKeepsThePoint, failures);
         Check(nameof(CorpusTipRejectsIncompleteTips), CorpusTipRejectsIncompleteTips, failures);
         await CheckAsync(nameof(CaptureDrainsAFullQueue), CaptureDrainsAFullQueue, failures).ConfigureAwait(false);
@@ -397,9 +397,8 @@ internal static class HarnessChecks
         {
             throw new InvalidDataException("LegacyValueOutput.Read did not produce a 1-element list wrapper.");
         }
-        int readSum = UnionBench.BuildReadAll([(typeof(IValue), [lovelaceBytes])])();
-        int switchSum = UnionBench.BuildSwitchAll([(typeof(IValue), [lovelaceBytes])])();
-        int constructSum = UnionBench.BuildConstructAll([(typeof(IValue), [(typeof(Lovelace), lovelaceBytes)])])();
+        (Func<int> read, Func<int> @switch, Func<int> construct) = UnionBench.BuildDirectAll([(typeof(IValue), [(typeof(Lovelace), lovelaceBytes)])]);
+        (int readSum, int switchSum, int constructSum) = (read(), @switch(), construct());
         int nestedSum = UnionBench.BuildNestedAll(
         [
             new(typeof(AlonzoTransactionOutput), nameof(AlonzoTransactionOutput.Amount), null, [alonzoOutputBytes]),
@@ -415,15 +414,27 @@ internal static class HarnessChecks
         }
     }
 
-    // The 13 inputs hold 732 bytes: read adds Raw and the bytes consumed, switch and construct add Raw, and nested has no Nonce (38 bytes).
-    private static void UnionBenchFirstFamilySumsAreTheInputBytes()
+    private static void CheckUnionBenchSums(List<Exception> failures)
     {
-        UnionBench bench = new();
-        bench.Setup();
-        int[] sums = [bench.ReadFirstFamily(), bench.SwitchFirstFamily(), bench.ConstructFirstFamily(), bench.NestedFirstFamily()];
-        if (!sums.AsSpan().SequenceEqual([1_464, 732, 732, 694]))
+        Lazy<UnionBench> prepared = new(static () =>
         {
-            throw new InvalidDataException($"Unexpected first-family UnionBench sums: {string.Join(", ", sums)}.");
-        }
+            UnionBench bench = new();
+            bench.Setup();
+            return bench;
+        });
+
+        CheckFamily("UnionBenchFirstFamilySumsAreTheInputBytes", "first-family", static b =>
+            [b.ReadFirstFamily(), b.SwitchFirstFamily(), b.ConstructFirstFamily(), b.NestedFirstFamily()], [1_464, 732, 732, 694]);
+        CheckFamily("UnionBenchSecondFamilySumsAreTheInputBytes", "second-family", static b =>
+            [b.ReadSecondFamily(), b.SwitchSecondFamily(), b.ConstructSecondFamily(), b.NestedSecondFamily()], [744, 372, 372, 75]);
+
+        void CheckFamily(string name, string family, Func<UnionBench, int[]> measure, int[] expected) => Check(name, () =>
+        {
+            int[] sums = measure(prepared.Value);
+            if (!sums.AsSpan().SequenceEqual(expected))
+            {
+                throw new InvalidDataException($"Unexpected {family} UnionBench sums: {string.Join(", ", sums)}.");
+            }
+        }, failures);
     }
 }

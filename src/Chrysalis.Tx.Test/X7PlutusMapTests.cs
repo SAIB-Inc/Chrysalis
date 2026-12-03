@@ -79,7 +79,7 @@ public class X7PlutusMapTests
             "[(force (builtin headList)) [(force (builtin tailList)) [(force (force (builtin sndPair))) [(builtin unConstrData) " +
             "[(force (builtin headList)) [(force (builtin tailList)) [(force (builtin tailList)) [(force (force (builtin sndPair))) [(builtin unConstrData) ctx]]]]]]]]]]]]]))";
         PlutusV3Script script = PlutusV3Script.Create(3, TestScripts.Wrap(source));
-        byte[] scriptAddress = [0x70, .. Convert.FromHexString(script.HashHex())];
+        byte[] scriptAddress = [0x70, .. Convert.FromHexString(((Script)script).HashHex())];
         TransactionInput outref = TransactionInput.Create(new byte[32], 0);
         PostAlonzoTransactionOutput utxo = PostAlonzoTransactionOutput.Create(
             new Address(scriptAddress), Lovelace.Create(5_000_000), InlineDatumOption.Create(1, new CborEncodedValue(bytes)));

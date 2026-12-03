@@ -18,7 +18,7 @@ public readonly partial record struct ConwayTransactionBody : ITransactionBody
     [CborProperty(1)] public partial CborList<ITransactionOutput> Outputs { get; }
     [CborProperty(2)] public partial ulong Fee { get; }
     [CborProperty(3)] public partial ulong? TimeToLive { get; }
-    [CborProperty(4)] public partial CborList<ICertificate>? Certificates { get; }
+    [CborProperty(4)] public partial CborList<Certificate>? Certificates { get; }
     [CborProperty(5)] public partial Withdrawals? Withdrawals { get; }
     [CborProperty(7)] public partial ReadOnlyMemory<byte>? AuxiliaryDataHash { get; }
     [CborProperty(8)] public partial ulong? ValidityIntervalStart { get; }
@@ -44,7 +44,7 @@ public readonly partial record struct BabbageTransactionBody : ITransactionBody
     [CborProperty(1)] public partial CborList<ITransactionOutput> Outputs { get; }
     [CborProperty(2)] public partial ulong Fee { get; }
     [CborProperty(3)] public partial ulong? TimeToLive { get; }
-    [CborProperty(4)] public partial CborList<ICertificate>? Certificates { get; }
+    [CborProperty(4)] public partial CborList<Certificate>? Certificates { get; }
     [CborProperty(5)] public partial Withdrawals? Withdrawals { get; }
     [CborProperty(6)] public partial Update? Update { get; }
     [CborProperty(7)] public partial ReadOnlyMemory<byte>? AuxiliaryDataHash { get; }
@@ -67,7 +67,7 @@ public readonly partial record struct AlonzoTransactionBody : ITransactionBody
     [CborProperty(1)] public partial CborList<ITransactionOutput> Outputs { get; }
     [CborProperty(2)] public partial ulong Fee { get; }
     [CborProperty(3)] public partial ulong? TimeToLive { get; }
-    [CborProperty(4)] public partial CborList<ICertificate>? Certificates { get; }
+    [CborProperty(4)] public partial CborList<Certificate>? Certificates { get; }
     [CborProperty(5)] public partial Withdrawals? Withdrawals { get; }
     [CborProperty(6)] public partial Update? Update { get; }
     [CborProperty(7)] public partial ReadOnlyMemory<byte>? AuxiliaryDataHash { get; }

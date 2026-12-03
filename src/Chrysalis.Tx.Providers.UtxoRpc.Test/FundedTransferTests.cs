@@ -86,7 +86,7 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
                 {
                     Assert.True(payment.Output.Address().Span.SequenceEqual(self), "The read-back address differs.");
                     Assert.Equal(2_000_000UL, payment.Output.Amount().Lovelace());
-                    Assert.Equal("UTxO RPC self-transfer", Assert.IsType<MetadataText>(observed.Value[674]).Value);
+                    Assert.Equal("UTxO RPC self-transfer", Assert.IsType<MetadataText>(observed.Value[674].Value).Value);
                     return;
                 }
                 await Task.Delay(TimeSpan.FromSeconds(2), readBack.Token);

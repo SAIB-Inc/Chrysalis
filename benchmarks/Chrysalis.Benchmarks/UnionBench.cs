@@ -3,9 +3,12 @@ using System.Linq.Expressions;
 using System.Reflection;
 using BenchmarkDotNet.Attributes;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
+using Chrysalis.Codec.Types.Cardano.Core.Scripts;
+using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Benchmarks;
@@ -14,6 +17,7 @@ namespace Chrysalis.Benchmarks;
 public class UnionBench
 {
     private Func<int> _read = null!, _switch = null!, _construct = null!, _nested = null!;
+    private Func<int> _readSecond = null!, _switchSecond = null!, _constructSecond = null!, _nestedSecond = null!;
 
     internal readonly record struct NestedSpec(
         Type ParentType,
@@ -86,26 +90,14 @@ public class UnionBench
         ];
         ReadOnlyMemory<byte>[] paramChanges = [EncodeParamChange(WritePpBabbage), EncodeParamChange(WritePpConway)];
 
-        Type nonceType = typeof(NonceWithHash).Assembly.GetType(typeof(NonceWithHash).Namespace + ".Nonce")
-            ?? typeof(NonceWithHash).Assembly.GetType(typeof(NonceWithHash).Namespace + ".INonce")!;
+        Type nonceType = ResolveUnion(typeof(NonceWithHash), "Nonce");
         Type targetType = typeof(MoveInstantaneousReward).GetProperty(nameof(MoveInstantaneousReward.Target))!.PropertyType;
         PropertyInfo relaysProp = typeof(PoolRegistration).GetProperty(nameof(PoolRegistration.Relays))!;
         Type relayType = relaysProp.PropertyType.GetGenericArguments()[0];
         Type drepType = typeof(VoteDelegCert).GetProperty(nameof(VoteDelegCert.DRep))!.PropertyType;
         Type ppType = typeof(ParameterChangeAction).GetProperty(nameof(ParameterChangeAction.ProtocolParamUpdate))!.PropertyType;
 
-        (Type UnionType, ReadOnlyMemory<byte>[] Inputs)[] directGroups =
-        [
-            (nonceType, [nonce0, nonce1]),
-            (targetType, [targetPot, targetCreds]),
-            (relayType, [relayAddr, relayHost, relayMulti]),
-            (drepType, [drepKey, drepScript, drepAbstain, drepNoConf]),
-            (ppType, [ppBabbage, ppConway])
-        ];
-
-        _read = BuildReadAll(directGroups);
-        _switch = BuildSwitchAll(directGroups);
-        _construct = BuildConstructAll(
+        (_read, _switch, _construct) = BuildDirectAll(
         [
             (nonceType, [(typeof(NonceWithoutHash), nonce0), (typeof(NonceWithHash), nonce1)]),
             (targetType, [(typeof(OtherAccountingPot), targetPot), (typeof(StakeCredentials), targetCreds)]),
@@ -120,12 +112,81 @@ public class UnionBench
             new(typeof(VoteDelegCert), nameof(VoteDelegCert.DRep), null, voteCerts),
             new(typeof(ParameterChangeAction), nameof(ParameterChangeAction.ProtocolParamUpdate), null, paramChanges)
         ]);
+        SetupSecondFamily(hash28, hash29, hash32, voteCerts[0], paramChanges[0]);
     }
 
     [Benchmark] public int ReadFirstFamily() => _read();
     [Benchmark] public int SwitchFirstFamily() => _switch();
     [Benchmark] public int ConstructFirstFamily() => _construct();
     [Benchmark] public int NestedFirstFamily() => _nested();
+
+    [Benchmark] public int ReadSecondFamily() => _readSecond();
+    [Benchmark] public int SwitchSecondFamily() => _switchSecond();
+    [Benchmark] public int ConstructSecondFamily() => _constructSecond();
+    [Benchmark] public int NestedSecondFamily() => _nestedSecond();
+
+    private static Type ResolveUnion(Type caseType, string name) => caseType.Assembly.GetType($"{caseType.Namespace}.{name}")
+        ?? caseType.Assembly.GetType($"{caseType.Namespace}.I{name}")!;
+
+    private void SetupSecondFamily(byte[] hash28, byte[] hash29, byte[] hash32, ReadOnlyMemory<byte> voteCert, ReadOnlyMemory<byte> paramChange)
+    {
+        void WriteKey(CborWriter w) { w.WriteBeginArray(2); w.WriteInt32(0); w.WriteByteString(hash28); }
+        static void WriteMetadata(CborWriter w) { w.WriteBeginMap(1); w.WriteInt32(1); w.WriteString("a"); }
+        ReadOnlyMemory<byte> stakeReg = Encode(w => { w.WriteBeginArray(2); w.WriteInt32(0); WriteKey(w); });
+        ReadOnlyMemory<byte> stakeDeleg = Encode(w => { w.WriteBeginArray(3); w.WriteInt32(2); WriteKey(w); w.WriteByteString(hash28); });
+        ReadOnlyMemory<byte> poolRetire = Encode(w => { w.WriteBeginArray(3); w.WriteInt32(4); w.WriteByteString(hash28); w.WriteInt32(300); });
+        ReadOnlyMemory<byte> info = Encode(w => { w.WriteBeginArray(1); w.WriteInt32(6); });
+        ReadOnlyMemory<byte> noConfidence = Encode(w => { w.WriteBeginArray(2); w.WriteInt32(3); w.WriteNull(); });
+        ReadOnlyMemory<byte> nativeKey = Encode(WriteKey);
+        ReadOnlyMemory<byte> multiSig = Encode(w => { w.WriteBeginArray(2); w.WriteInt32(0); w.BufferWriter.Write(nativeKey.Span); });
+        ReadOnlyMemory<byte> plutusV3 = Encode(w => { w.WriteBeginArray(2); w.WriteInt32(3); w.WriteByteString([1, 2, 3, 4]); });
+        ReadOnlyMemory<byte> before = Encode(w => { w.WriteBeginArray(2); w.WriteInt32(4); w.WriteInt32(100); });
+        ReadOnlyMemory<byte> all = Encode(w => { w.WriteBeginArray(2); w.WriteInt32(1); w.WriteBeginArray(2); w.BufferWriter.Write(nativeKey.Span); w.BufferWriter.Write(before.Span); });
+        ReadOnlyMemory<byte> metaMap = Encode(WriteMetadata);
+        ReadOnlyMemory<byte> metaList = Encode(w => { w.WriteBeginArray(2); w.WriteInt32(1); w.WriteInt32(2); });
+        ReadOnlyMemory<byte> metaBytes = Encode(w => w.WriteByteString([1, 2, 3, 4]));
+        ReadOnlyMemory<byte> metaText = Encode(w => w.WriteString("hello"));
+        ReadOnlyMemory<byte> metaNegative = Encode(w => w.WriteInt32(-5)), metaPositive = Encode(w => w.WriteInt32(5));
+        ReadOnlyMemory<byte> negative = Encode(w => w.WriteInt32(-1_000)), positive = Encode(w => w.WriteInt32(1_000));
+        ReadOnlyMemory<byte> taggedAux = Encode(w => { w.WriteSemanticTag(259); w.WriteBeginMap(1); w.WriteInt32(0); w.BufferWriter.Write(metaMap.Span); });
+        ReadOnlyMemory<byte> shelleyMa = Encode(w => { w.WriteBeginArray(2); w.BufferWriter.Write(metaMap.Span); w.WriteBeginArray(0); });
+        ReadOnlyMemory<byte> proposal = Encode(w =>
+        {
+            w.WriteBeginArray(4); w.WriteInt32(100_000_000); w.WriteByteString(hash29); w.BufferWriter.Write(paramChange.Span);
+            w.WriteBeginArray(2); w.WriteString("a"); w.WriteByteString(hash32);
+        });
+
+        Type certificateType = ResolveUnion(typeof(StakeRegistration), "Certificate");
+        Type actionType = ResolveUnion(typeof(InfoAction), "GovAction");
+        Type scriptType = ResolveUnion(typeof(MultiSigScript), "Script");
+        Type nativeType = ResolveUnion(typeof(ScriptPubKey), "NativeScript");
+        Type metadatumType = ResolveUnion(typeof(MetadatumMap), "TransactionMetadatum");
+        Type metadatumIntType = ResolveUnion(typeof(MetadatumIntLong), "MetadatumInt");
+        Type auxiliaryType = ResolveUnion(typeof(Metadata), "AuxiliaryData");
+        (_readSecond, _switchSecond, _constructSecond) = BuildDirectAll(
+        [
+            (certificateType, [(typeof(StakeRegistration), stakeReg), (typeof(StakeDelegation), stakeDeleg), (typeof(PoolRetirement), poolRetire), (typeof(VoteDelegCert), voteCert)]),
+            (actionType, [(typeof(InfoAction), info), (typeof(NoConfidence), noConfidence), (typeof(ParameterChangeAction), paramChange)]),
+            (scriptType, [(typeof(MultiSigScript), multiSig), (typeof(PlutusV3Script), plutusV3)]),
+            (nativeType, [(typeof(ScriptPubKey), nativeKey), (typeof(InvalidBefore), before), (typeof(ScriptAll), all)]),
+            (metadatumType, [(typeof(MetadatumMap), metaMap), (typeof(MetadatumList), metaList), (typeof(MetadatumBytes), metaBytes), (typeof(MetadataText), metaText), (typeof(MetadatumIntLong), metaNegative), (typeof(MetadatumIntUlong), metaPositive)]),
+            (metadatumIntType, [(typeof(MetadatumIntLong), negative), (typeof(MetadatumIntUlong), positive)]),
+            (auxiliaryType, [(typeof(PostAlonzoAuxiliaryDataMap), taggedAux), (typeof(Metadata), metaMap), (typeof(ShellyMaAuxiliaryData), shelleyMa)])
+        ]);
+        _nestedSecond = BuildNestedAll(
+        [
+            new(typeof(ProposalProcedure), nameof(ProposalProcedure.GovAction), null, [proposal]),
+            new(typeof(MultiSigScript), nameof(MultiSigScript.NativeScript), null, [multiSig]),
+            new(typeof(ScriptAll), nameof(ScriptAll.Scripts), nativeType, [all])
+        ]);
+    }
+
+    internal static (Func<int> Read, Func<int> Switch, Func<int> Construct) BuildDirectAll(
+        (Type UnionType, (Type CaseType, ReadOnlyMemory<byte> Wire)[] Vectors)[] groups)
+    {
+        (Type UnionType, ReadOnlyMemory<byte>[] Inputs)[] inputs = [.. groups.Select(g => (g.UnionType, g.Vectors.Select(c => c.Wire).ToArray()))];
+        return (BuildReadAll(inputs), BuildSwitchAll(inputs), BuildConstructAll(groups));
+    }
 
     private static byte[] Encode(Action<CborWriter> write)
     {

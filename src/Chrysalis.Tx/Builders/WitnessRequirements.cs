@@ -1,8 +1,10 @@
+using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
+using Chrysalis.Codec.Extensions.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Extensions;
@@ -29,7 +31,7 @@ public sealed class WitnessRequirements
     public HashSet<string> ScriptRefHashes { get; } = [];
 
     /// <summary>Scripts to include in the witness set.</summary>
-    public List<IScript> ScriptWitnesses { get; } = [];
+    public List<Script> ScriptWitnesses { get; } = [];
 
     /// <summary>Plutus datums to include in the witness set.</summary>
     public List<IPlutusData> Datums { get; } = [];
@@ -46,7 +48,7 @@ public sealed class WitnessRequirements
     {
         WitnessRequirements result = new();
         HashSet<string> byronRoots = [];
-        List<INativeScript> nativeScripts = [.. builder.NativeScripts ?? []];
+        List<NativeScript> nativeScripts = [.. builder.NativeScripts ?? []];
         foreach (TransactionInput input in builder.Inputs)
         {
             ResolvedInput resolved = TransactionBuilderExtensions.Resolve(input, utxos);
@@ -68,7 +70,7 @@ public sealed class WitnessRequirements
                 AddCredential((account.Value.Span[0] & 0x10) != 0, account.Value.Span.Slice(1, 28));
             }
         }
-        foreach (ICertificate certificate in builder.CertificatesList ?? [])
+        foreach (Certificate certificate in builder.CertificatesList ?? [])
         {
             if (certificate is PoolRegistration registration)
             {
@@ -104,18 +106,13 @@ public sealed class WitnessRequirements
         }
         foreach (ProposalProcedure proposal in builder.ProposalProcedures ?? CborList.Create<ProposalProcedure>([]))
         {
-            ReadOnlyMemory<byte>? policy = proposal.GovAction switch
-            {
-                ParameterChangeAction change => change.PolicyHash,
-                TreasuryWithdrawalsAction withdrawal => withdrawal.PolicyHash,
-                _ => null
-            };
+            ReadOnlyMemory<byte>? policy = proposal.GovAction.PolicyHash();
             if (policy is { } hash)
             {
                 AddCredential(true, hash.Span);
             }
         }
-        foreach (INativeScript script in nativeScripts)
+        foreach (NativeScript script in nativeScripts)
         {
             if (result.ScriptHashes.Contains(script.HashHex()))
             {
@@ -156,26 +153,19 @@ public sealed class WitnessRequirements
             CborReader reader = new(script.Value.Span);
             reader.ReadBeginArray();
             _ = reader.ReadSize();
-            if (reader.ReadUInt64() == 0 && script.Deserialize<IScript>() is MultiSigScript native)
+            if (reader.ReadUInt64() == 0 && script.Deserialize<Script>() is MultiSigScript native)
             {
                 nativeScripts.Add(native.NativeScript);
             }
         }
-        void AddNativeKeys(INativeScript script)
+        void AddNativeKeys(NativeScript script)
         {
             if (script is ScriptPubKey key)
             {
                 AddCredential(false, key.KeyHash.Span);
                 return;
             }
-            IEnumerable<INativeScript> scripts = script switch
-            {
-                ScriptAll all => all.Scripts,
-                ScriptAny any => any.Scripts,
-                ScriptNOfK nOfK => nOfK.Scripts,
-                _ => []
-            };
-            foreach (INativeScript child in scripts)
+            foreach (NativeScript child in script.Scripts())
             {
                 AddNativeKeys(child);
             }

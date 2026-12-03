@@ -13,7 +13,7 @@ internal static class ModelGraph
 {
     private static readonly ConcurrentDictionary<Type, Func<object, long>> UnionReaders = new();
     private static readonly ConcurrentDictionary<Type, Func<object, object>> UnionRebuilders = new();
-    private static readonly ConcurrentDictionary<(Type Union, Type? Case), Func<object?, object>> UnionConstructors = new();
+    private static readonly ConcurrentDictionary<(Type Union, Type? Case), Delegate> UnionConstructors = new();
     private static readonly ConcurrentDictionary<string, byte> Coverage = new(StringComparer.Ordinal);
 
     internal static long Read<T>(T value) => Reader<T>.Read(value);
@@ -54,16 +54,16 @@ internal static class ModelGraph
         })(value);
     }
 
-    private static object FreshOfficial(Type union, object? value) =>
-        UnionConstructors.GetOrAdd((union, value?.GetType()), static key =>
+    private static TUnion FreshOfficial<TUnion>(object? value) =>
+        ((Func<object?, TUnion>)UnionConstructors.GetOrAdd((typeof(TUnion), value?.GetType()), static key =>
         {
             ParameterExpression freshCase = Expression.Parameter(typeof(object));
             Expression built = key.Case is null ? Expression.Default(key.Union)
                 : Expression.New(key.Union.GetConstructor([key.Case])
                     ?? throw new NotSupportedException("Missing union constructor: " + key.Union.FullName + "(" + key.Case.FullName + ")"),
-                    Expression.Convert(freshCase, key.Case));
-            return Expression.Lambda<Func<object?, object>>(Expression.Convert(built, typeof(object)), freshCase).Compile();
-        })(FreshUnion(value));
+                    Expression.Call(typeof(ModelGraph), nameof(Fresh), [key.Case], Expression.Convert(freshCase, key.Case)));
+            return Expression.Lambda<Func<object?, TUnion>>(built, freshCase).Compile();
+        }))(value);
 
     private static long ReadNullable<T>(T? value) where T : struct => value.HasValue ? Read(value.Value) : 0;
     private static T? FreshNullable<T>(T? value) where T : struct => value.HasValue ? Fresh(value.Value) : null;
@@ -211,7 +211,7 @@ internal static class ModelGraph
             else if (nullable is not null) { body = Expression.Call(Method(nameof(FreshNullable)).MakeGenericMethod(nullable), item); }
             else if (IsOfficialUnion(type))
             {
-                body = Expression.Convert(Expression.Call(Method(nameof(FreshOfficial)), Expression.Constant(type), Expression.Property(item, "Value")), type);
+                body = Expression.Call(Method(nameof(FreshOfficial)).MakeGenericMethod(type), Expression.Property(item, "Value"));
             }
             else if (type == typeof(CborAny)) { body = Expression.Call(Method(nameof(FreshOpaque)), item); }
             else if (type == typeof(CborEncodedValue)) { body = Expression.Call(Method(nameof(FreshEmbedded)), item); }

@@ -1047,9 +1047,9 @@ public class CborTests(ITestOutputHelper output)
             PostAlonzoAuxiliaryDataMap metadata => metadata.TransactionMetadata!.Value,
             _ => throw new InvalidOperationException("Expected transaction metadata")
         };
-        MetadatumMap label = Assert.IsType<MetadatumMap>(labels.Value[golden.GetProperty("label").GetUInt64()]);
-        MetadatumMap policy = Assert.Single(label.Value.Select(pair => pair.Value).OfType<MetadatumMap>());
-        KeyValuePair<ITransactionMetadatum, ITransactionMetadatum>[] repetitions = [.. policy.Value.Where(pair =>
+        MetadatumMap label = Assert.IsType<MetadatumMap>(labels.Value[golden.GetProperty("label").GetUInt64()].Value);
+        MetadatumMap policy = Assert.IsType<MetadatumMap>(Assert.Single(label.Value, pair => pair.Value is MetadatumMap).Value.Value);
+        KeyValuePair<TransactionMetadatum, TransactionMetadatum>[] repetitions = [.. policy.Value.Where(pair =>
             pair.Key is MetadataText key && key.Value == "LoveForCrypto1of25")];
         Assert.Equal(X7Tests.PallasPairs(golden), repetitions.Select(pair =>
             (Convert.ToHexStringLower(pair.Key.Raw.Span), Convert.ToHexStringLower(pair.Value.Raw.Span))));

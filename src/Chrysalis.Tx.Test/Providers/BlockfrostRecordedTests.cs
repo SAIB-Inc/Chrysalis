@@ -54,7 +54,7 @@ public class BlockfrostRecordedTests
             Assert.Equal(inline is null ? item.GetProperty("data_hash").GetString() : null, Hex(output.DatumHash()));
             ReadOnlyMemory<byte>? script = output.ScriptRef();
             Assert.Equal(item.GetProperty("reference_script_hash").GetString(),
-                script is { } bytes ? CborSerializer.Deserialize<IScript>(bytes).HashHex() : null);
+                script is { } bytes ? CborSerializer.Deserialize<Script>(bytes).HashHex() : null);
         }
         // The address answer's null is unknown, not proof the output has no reference script.
         JsonElement reference = Assert.Single(recording.RootElement.EnumerateArray(), item =>
@@ -75,7 +75,7 @@ public class BlockfrostRecordedTests
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         ResolvedInput resolved = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(BlockfrostRecording.ReferenceTransaction, 0, timeout.Token));
         ReadOnlyMemory<byte> script = Assert.IsType<ReadOnlyMemory<byte>>(resolved.Output.ScriptRef());
-        Assert.Equal(BlockfrostRecording.ReferenceScript, CborSerializer.Deserialize<IScript>(script).HashHex());
+        Assert.Equal(BlockfrostRecording.ReferenceScript, CborSerializer.Deserialize<Script>(script).HashHex());
         string[] requests = [rows["03.json"].Path, rows["14.json"].Path, rows["15.json"].Path];
         Assert.Equal(requests, stub.Requests.Select(request => request.Uri["/api/v0/".Length..]));
     }
@@ -100,14 +100,14 @@ public class BlockfrostRecordedTests
         using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         const string hash = "1187b83cc346331269832af99b3cd1fe3e6c5c929fe2f31784310f49";
-        MultiSigScript script = Assert.IsType<MultiSigScript>(await provider.GetScript(hash, timeout.Token));
-        ScriptNOfK threshold = Assert.IsType<ScriptNOfK>(script.NativeScript);
+        MultiSigScript script = Assert.IsType<MultiSigScript>((await provider.GetScript(hash, timeout.Token)).Value);
+        ScriptNOfK threshold = Assert.IsType<ScriptNOfK>(script.NativeScript.Value);
         Assert.Equal(2, threshold.N);
         // Decoded independently from the witness set in block-139040159.cbor, tx 4.
         string[] keys = ["6e23d3de62a0f2820f0c6e9c462e366e9a1448c3d6970a1619f5460b",
             "63083bdf144e0976e5ac4dd23cd82f5d0493d7a46365c6c8f1f98999", "16c1554c34114687cfe699e548e1799c4a1dc17c76b869a632361863"];
-        Assert.Equal(keys, threshold.Scripts.Select(item => Convert.ToHexStringLower(Assert.IsType<ScriptPubKey>(item).KeyHash.Span)));
-        Assert.Equal(hash, script.HashHex());
+        Assert.Equal(keys, threshold.Scripts.Select(item => Convert.ToHexStringLower(Assert.IsType<ScriptPubKey>(item.Value).KeyHash.Span)));
+        Assert.Equal(hash, ((Script)script).HashHex());
     }
 
     [Fact]
@@ -123,20 +123,20 @@ public class BlockfrostRecordedTests
         PostMaryTransaction transaction = CborSerializer.Deserialize<PostMaryTransaction>(cbor);
         Metadata expected = Assert.IsType<Metadata>(transaction.AuxiliaryData?.Metadata());
         Metadata actual = Assert.IsType<Metadata>(await provider.GetTransactionMetadataAsync(rows["20.json"].Path.Split('/')[1], timeout.Token));
-        MetadatumMap witness = Assert.IsType<MetadatumMap>(actual.Value[61284]);
-        Assert.IsAssignableFrom<IMetadatumInt>(witness.Value[0].Key); // Old JSON endpoint made integer keys text.
-        Assert.IsType<MetadatumBytes>(witness.Value[1].Value); // It made byte strings text too.
+        MetadatumMap witness = Assert.IsType<MetadatumMap>(actual.Value[61284].Value);
+        Assert.True(witness.Value[0].Key is MetadatumIntLong or MetadatumIntUlong); // Old JSON endpoint made integer keys text.
+        Assert.IsType<MetadatumBytes>(witness.Value[1].Value.Value); // It made byte strings text too.
         Assert.Equal(expected.Value.Keys, actual.Value.Keys);
-        foreach ((ulong label, ITransactionMetadatum value) in expected.Value) { EqualMetadatum(value, actual.Value[label]); }
+        foreach ((ulong label, TransactionMetadatum value) in expected.Value) { EqualMetadatum(value, actual.Value[label]); }
         Assert.Equal($"/api/v0/{rows["20.json"].Path}", Assert.Single(stub.Requests).Uri);
     }
 
-    private static void EqualMetadatum(ITransactionMetadatum expected, ITransactionMetadatum actual)
+    private static void EqualMetadatum(TransactionMetadatum expected, TransactionMetadatum actual)
     {
         switch (expected)
         {
             case MetadatumMap map:
-                List<KeyValuePair<ITransactionMetadatum, ITransactionMetadatum>> pairs = Assert.IsType<MetadatumMap>(actual).Value;
+                List<KeyValuePair<TransactionMetadatum, TransactionMetadatum>> pairs = Assert.IsType<MetadatumMap>(actual.Value).Value;
                 Assert.Equal(map.Value.Count, pairs.Count);
                 for (int i = 0; i < pairs.Count; i++)
                 {
@@ -145,14 +145,14 @@ public class BlockfrostRecordedTests
                 }
                 break;
             case MetadatumList list:
-                List<ITransactionMetadatum> items = Assert.IsType<MetadatumList>(actual).Value;
+                List<TransactionMetadatum> items = Assert.IsType<MetadatumList>(actual.Value).Value;
                 Assert.Equal(list.Value.Count, items.Count);
-                foreach ((ITransactionMetadatum left, ITransactionMetadatum right) in list.Value.Zip(items)) { EqualMetadatum(left, right); }
+                foreach ((TransactionMetadatum left, TransactionMetadatum right) in list.Value.Zip(items)) { EqualMetadatum(left, right); }
                 break;
-            case MetadatumBytes bytes: Assert.Equal(bytes.Value, Assert.IsType<MetadatumBytes>(actual).Value); break;
-            case MetadataText text: Assert.Equal(text.Value, Assert.IsType<MetadataText>(actual).Value); break;
-            case MetadatumIntLong signed: Assert.Equal(signed.Value, Assert.IsType<MetadatumIntLong>(actual).Value); break;
-            case MetadatumIntUlong unsigned: Assert.Equal(unsigned.Value, Assert.IsType<MetadatumIntUlong>(actual).Value); break;
+            case MetadatumBytes bytes: Assert.Equal(bytes.Value, Assert.IsType<MetadatumBytes>(actual.Value).Value); break;
+            case MetadataText text: Assert.Equal(text.Value, Assert.IsType<MetadataText>(actual.Value).Value); break;
+            case MetadatumIntLong signed: Assert.Equal(signed.Value, Assert.IsType<MetadatumIntLong>(actual.Value).Value); break;
+            case MetadatumIntUlong unsigned: Assert.Equal(unsigned.Value, Assert.IsType<MetadatumIntUlong>(actual.Value).Value); break;
             default: throw new InvalidOperationException("Unknown transaction metadatum type.");
         }
     }

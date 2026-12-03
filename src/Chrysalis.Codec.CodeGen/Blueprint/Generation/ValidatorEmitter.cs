@@ -61,9 +61,9 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion)
         _ = sb.AppendLine();
 
         // Script property
-        _ = sb.AppendLine($"    private static IScript? _script;");
+        _ = sb.AppendLine($"    private static global::Chrysalis.Codec.Types.Cardano.Core.Scripts.Script _script;");
         _ = sb.AppendLine($"    /// <summary>The compiled Plutus script, ready for use in transactions.</summary>");
-        _ = sb.AppendLine($"    public static IScript Script => _script ??= {scriptType}.Create({scriptTag}, System.Convert.FromHexString(CompiledCode));");
+        _ = sb.AppendLine($"    public static global::Chrysalis.Codec.Types.Cardano.Core.Scripts.Script Script => _script is null ? _script = {scriptType}.Create({scriptTag}, System.Convert.FromHexString(CompiledCode)) : _script;");
         _ = sb.AppendLine();
 
         // Address helpers

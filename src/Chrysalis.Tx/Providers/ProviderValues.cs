@@ -64,7 +64,7 @@ public static class ProviderValues
     /// <exception cref="InvalidOperationException">A JSON value has the wrong kind or an unknown script type.</exception>
     /// <exception cref="KeyNotFoundException">A required JSON property is missing.</exception>
     /// <exception cref="OverflowException">An <c>atLeast</c> threshold exceeds <see cref="int.MaxValue"/>.</exception>
-    public static INativeScript NativeScript(JsonElement json) => json.GetProperty("type").GetString() switch
+    public static NativeScript NativeScript(JsonElement json) => json.GetProperty("type").GetString() switch
     {
         "sig" => ScriptPubKey.Create(0, KeyHash(json.GetProperty("keyHash").GetString())),
         "all" => ScriptAll.Create(1, Children(json)),
@@ -75,16 +75,15 @@ public static class ProviderValues
         _ => throw new InvalidOperationException("Unknown native script type.")
     };
 
-    private static CborList<INativeScript> Children(JsonElement json) =>
+    private static CborList<NativeScript> Children(JsonElement json) =>
         CborList.Create(json.GetProperty("scripts").EnumerateArray().Select(NativeScript));
 
     private static byte[] KeyHash(string? hash) => hash is { Length: 56 }
         ? Convert.FromHexString(hash) : throw new FormatException("Invalid native script key hash length.");
 
     /// <summary>Verifies that a decoded script matches the expected hash.</summary>
-    public static IScript RequireScriptHash(IScript script, string expectedHash, string provider, string operation)
+    public static Script RequireScriptHash(Script script, string expectedHash, string provider, string operation)
     {
-        ArgumentNullException.ThrowIfNull(script);
         if (!string.Equals(script.HashHex(), expectedHash, StringComparison.OrdinalIgnoreCase))
         {
             throw ProviderHttp.Unusable(provider, operation, "script hash differs from the requested hash");
@@ -94,7 +93,7 @@ public static class ProviderValues
 
     /// <summary>Extracts transaction metadata from CBOR transaction bytes without decoding the body.</summary>
     public static Metadata? TransactionMetadata(ReadOnlyMemory<byte> transaction) =>
-        AuxiliaryData(transaction) is { } data ? CborSerializer.Deserialize<IAuxiliaryData>(data).Metadata() : null;
+        AuxiliaryData(transaction) is { } data ? CborSerializer.Deserialize<AuxiliaryData>(data).Metadata() : null;
 
     private static ReadOnlyMemory<byte>? AuxiliaryData(ReadOnlyMemory<byte> tx)
     {

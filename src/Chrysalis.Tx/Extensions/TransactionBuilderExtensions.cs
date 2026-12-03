@@ -30,7 +30,7 @@ public static class TransactionBuilderExtensions
     /// A nonzero <paramref name="defaultFee"/> is fixed and must cover its own minimum.
     /// </summary>
     public static TransactionBuilder CalculateFee(
-        this TransactionBuilder builder, List<IScript> scripts, ulong defaultFee = 0, int mockWitnessFee = 1,
+        this TransactionBuilder builder, List<Script> scripts, ulong defaultFee = 0, int mockWitnessFee = 1,
         List<ResolvedInput>? availableInputs = null, string? changeAddress = null,
         List<ResolvedInput>? resolvedInputs = null, List<ResolvedInput>? referenceInputs = null)
     {
@@ -236,7 +236,7 @@ public static class TransactionBuilderExtensions
     /// <summary>
     /// Computes and sets the script data hash on the builder from the current redeemers and script language.
     /// </summary>
-    public static TransactionBuilder ComputeAndSetScriptDataHash(this TransactionBuilder builder, List<IScript> scripts)
+    public static TransactionBuilder ComputeAndSetScriptDataHash(this TransactionBuilder builder, List<Script> scripts)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(scripts);
@@ -398,7 +398,7 @@ public static class TransactionBuilderExtensions
         {
             ulong keyDep = builder.Pparams?.KeyDeposit ?? 2_000_000;
             ulong poolDep = builder.Pparams?.PoolDeposit ?? 500_000_000;
-            foreach (ICertificate cert in builder.CertificatesList)
+            foreach (Certificate cert in builder.CertificatesList)
             {
                 deposits += cert.GetDeposit(keyDep, poolDep);
                 refunds += cert.GetRefund(keyDep, poolDep);

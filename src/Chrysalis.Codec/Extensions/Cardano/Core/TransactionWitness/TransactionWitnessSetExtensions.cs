@@ -32,7 +32,7 @@ public static class TransactionWitnessSetExtensions
     /// </summary>
     /// <param name="self">The transaction witness set instance.</param>
     /// <returns>The native scripts, or null.</returns>
-    public static IEnumerable<INativeScript>? NativeScriptSet(this ITransactionWitnessSet self)
+    public static IEnumerable<NativeScript>? NativeScriptSet(this ITransactionWitnessSet self)
     {
         ArgumentNullException.ThrowIfNull(self);
         return self switch

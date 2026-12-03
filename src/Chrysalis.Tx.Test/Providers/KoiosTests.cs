@@ -139,13 +139,13 @@ public class KoiosTests
         ReadOnlyMemory<byte> v3Current = Assert.NotNull(results[4].Output.ScriptRef());
         ReadOnlyMemory<byte> v3Legacy = Assert.NotNull(results[5].Output.ScriptRef());
         Assert.Equal(v3Current.ToArray(), v3Legacy.ToArray());
-        PlutusV3Script decodedV3 = Assert.IsType<PlutusV3Script>(CborSerializer.Deserialize<IScript>(v3Current));
-        Assert.Equal(PlutusV3Hash, decodedV3.HashHex());
+        PlutusV3Script decodedV3 = Assert.IsType<PlutusV3Script>(CborSerializer.Deserialize<Script>(v3Current).Value);
+        Assert.Equal(PlutusV3Hash, ((Script)decodedV3).HashHex());
 
         // Row 6: native timelock script
         ReadOnlyMemory<byte> nativeRaw = Assert.NotNull(results[6].Output.ScriptRef());
-        MultiSigScript decodedNative = Assert.IsType<MultiSigScript>(CborSerializer.Deserialize<IScript>(nativeRaw));
-        Assert.Equal(NativeHash, decodedNative.HashHex());
+        MultiSigScript decodedNative = Assert.IsType<MultiSigScript>(CborSerializer.Deserialize<Script>(nativeRaw).Value);
+        Assert.Equal(NativeHash, ((Script)decodedNative).HashHex());
     }
 
     [Theory]
@@ -414,11 +414,11 @@ public class KoiosTests
         Metadata expected = Assert.IsType<Metadata>(CborSerializer.Deserialize<PostMaryTransaction>(f04).AuxiliaryData?.Metadata());
         Assert.Equal(CborSerializer.Serialize(expected), CborSerializer.Serialize(actual));
 
-        MetadatumMap label674 = Assert.IsType<MetadatumMap>(actual.Value[674]);
-        MetadatumList msg = Assert.IsType<MetadatumList>(label674.Value.Single(p => p.Key is MetadataText { Value: "msg" }).Value);
-        Assert.Equal("synthetic transfer", Assert.IsType<MetadataText>(Assert.Single(msg.Value)).Value);
-        MetadatumMap nested = Assert.IsType<MetadatumMap>(label674.Value.Single(p => p.Key is MetadataText { Value: "nested" }).Value);
-        Assert.Equal(3UL, Assert.IsType<MetadatumIntUlong>(nested.Value.Single(p => p.Key is MetadataText { Value: "counter" }).Value).Value);
+        MetadatumMap label674 = Assert.IsType<MetadatumMap>(actual.Value[674].Value);
+        MetadatumList msg = Assert.IsType<MetadatumList>(label674.Value.Single(p => p.Key is MetadataText { Value: "msg" }).Value.Value);
+        Assert.Equal("synthetic transfer", Assert.IsType<MetadataText>(Assert.Single(msg.Value).Value).Value);
+        MetadatumMap nested = Assert.IsType<MetadatumMap>(label674.Value.Single(p => p.Key is MetadataText { Value: "nested" }).Value.Value);
+        Assert.Equal(3UL, Assert.IsType<MetadatumIntUlong>(nested.Value.Single(p => p.Key is MetadataText { Value: "counter" }).Value.Value).Value);
     }
 
     [Fact]

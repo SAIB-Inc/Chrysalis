@@ -244,7 +244,7 @@ public class TxBench
         if (scripted)
         {
             InputBuilder spend = new(input, AlonzoTransactionOutput.Create(addr, Lovelace.Create(10000000), null));
-            _ = b.AddInput(useReference ? spend.PlutusScriptRef(script.HashHex(), PlutusInt.Create(0), PlutusInt.Create(1))
+            _ = b.AddInput(useReference ? spend.PlutusScriptRef(ScriptExtension.HashHex(script), PlutusInt.Create(0), PlutusInt.Create(1))
                 : spend.PlutusScript(script, PlutusInt.Create(0), PlutusInt.Create(1)));
         }
         else

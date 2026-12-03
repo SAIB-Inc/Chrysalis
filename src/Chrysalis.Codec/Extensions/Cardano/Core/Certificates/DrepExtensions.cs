@@ -19,7 +19,7 @@ public static class DRepExtensions
         DRepScriptHash dRepScriptHash => dRepScriptHash.Tag,
         Abstain abstain => abstain.Tag,
         DRepNoConfidence dRepNoConfidence => dRepNoConfidence.Tag,
-        null => throw CborError.Validation(-1, nameof(DRep), "initialized DRep", "default value")
+        null => throw CborUnionWire.Uninitialized(nameof(DRep))
     };
 
     /// <summary>

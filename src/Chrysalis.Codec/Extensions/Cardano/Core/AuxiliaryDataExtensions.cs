@@ -1,5 +1,6 @@
+using Chrysalis.Codec.Serialization;
 using CMetadata = Chrysalis.Codec.Types.Cardano.Core.Metadata;
-using CAuxiliaryData = Chrysalis.Codec.Types.Cardano.Core.IAuxiliaryData;
+using CAuxiliaryData = Chrysalis.Codec.Types.Cardano.Core.AuxiliaryData;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 
@@ -15,76 +16,56 @@ public static class AuxiliaryDataExtensions
     /// </summary>
     /// <param name="self">The auxiliary data instance.</param>
     /// <returns>The metadata, or null if not present.</returns>
-    public static CMetadata? Metadata(this CAuxiliaryData self)
+    public static CMetadata? Metadata(this CAuxiliaryData self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.TransactionMetadata,
-            CMetadata metadata => metadata,
-            ShellyMaAuxiliaryData shellyMaAuxiliaryData => shellyMaAuxiliaryData.TransactionMetadata,
-            _ => null
-        };
-    }
+        PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.TransactionMetadata,
+        CMetadata metadata => metadata,
+        ShellyMaAuxiliaryData shellyMaAuxiliaryData => shellyMaAuxiliaryData.TransactionMetadata,
+        null => throw CborUnionWire.Uninitialized(nameof(AuxiliaryData))
+    };
 
     /// <summary>
     /// Gets the native script set from the auxiliary data, if present.
     /// </summary>
     /// <param name="self">The auxiliary data instance.</param>
     /// <returns>The native scripts, or null if not present.</returns>
-    public static IEnumerable<INativeScript>? NativeScriptSet(this CAuxiliaryData self)
+    public static IEnumerable<NativeScript>? NativeScriptSet(this CAuxiliaryData self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.NativeScripts,
-            ShellyMaAuxiliaryData shellyMaAuxiliaryData => shellyMaAuxiliaryData.AuxiliaryScripts,
-            _ => null
-        };
-    }
+        PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.NativeScripts,
+        ShellyMaAuxiliaryData shellyMaAuxiliaryData => shellyMaAuxiliaryData.AuxiliaryScripts,
+        _ => null
+    };
 
     /// <summary>
     /// Gets the Plutus V1 script set from the auxiliary data, if present.
     /// </summary>
     /// <param name="self">The auxiliary data instance.</param>
     /// <returns>The Plutus V1 scripts, or null if not present.</returns>
-    public static IEnumerable<ReadOnlyMemory<byte>>? PlutusV1ScriptSet(this CAuxiliaryData self)
+    public static IEnumerable<ReadOnlyMemory<byte>>? PlutusV1ScriptSet(this CAuxiliaryData self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.PlutusV1Scripts,
-            _ => null
-        };
-    }
+        PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.PlutusV1Scripts,
+        _ => null
+    };
 
     /// <summary>
     /// Gets the Plutus V2 script set from the auxiliary data, if present.
     /// </summary>
     /// <param name="self">The auxiliary data instance.</param>
     /// <returns>The Plutus V2 scripts, or null if not present.</returns>
-    public static IEnumerable<ReadOnlyMemory<byte>>? PlutusV2ScriptSet(this CAuxiliaryData self)
+    public static IEnumerable<ReadOnlyMemory<byte>>? PlutusV2ScriptSet(this CAuxiliaryData self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.PlutusV2Scripts,
-            _ => null
-        };
-    }
+        PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.PlutusV2Scripts,
+        _ => null
+    };
 
     /// <summary>
     /// Gets the Plutus V3 script set from the auxiliary data, if present.
     /// </summary>
     /// <param name="self">The auxiliary data instance.</param>
     /// <returns>The Plutus V3 scripts, or null if not present.</returns>
-    public static IEnumerable<ReadOnlyMemory<byte>>? PlutusV3ScriptSet(this CAuxiliaryData self)
+    public static IEnumerable<ReadOnlyMemory<byte>>? PlutusV3ScriptSet(this CAuxiliaryData self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.PlutusV3Scripts,
-            _ => null
-        };
-    }
+        PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.PlutusV3Scripts,
+        _ => null
+    };
 }

@@ -77,7 +77,7 @@ public delegate void PreBuildHook<T>(TransactionBuilder builder, InputOutputMapp
 /// <typeparam name="T">The transaction parameter type.</typeparam>
 /// <param name="parameter">The transaction parameters.</param>
 /// <returns>The constructed native script.</returns>
-public delegate INativeScript NativeScriptBuilder<T>(T parameter);
+public delegate NativeScript NativeScriptBuilder<T>(T parameter);
 
 /// <summary>
 /// Builds transaction metadata from the given parameters.

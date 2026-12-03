@@ -3,7 +3,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using CProposalProcedure = Chrysalis.Codec.Types.Cardano.Core.Governance.ProposalProcedure;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
-using CCertificate = Chrysalis.Codec.Types.Cardano.Core.Certificates.ICertificate;
+using CCertificate = Chrysalis.Codec.Types.Cardano.Core.Certificates.Certificate;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Extensions.Cardano.Core.Byron;

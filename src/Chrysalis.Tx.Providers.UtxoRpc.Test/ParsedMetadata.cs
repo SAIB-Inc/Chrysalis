@@ -19,7 +19,7 @@ internal static class ParsedMetadata
         }
     }
 
-    private static bool Matches(Spec.Metadatum expected, ITransactionMetadatum actual)
+    private static bool Matches(Spec.Metadatum expected, TransactionMetadatum actual)
     {
         switch (expected.MetadatumCase)
         {
@@ -43,7 +43,7 @@ internal static class ParsedMetadata
                 foreach (Spec.MetadatumPair pair in expected.Map.Pairs)
                 {
                     bool found = false;
-                    foreach (KeyValuePair<ITransactionMetadatum, ITransactionMetadatum> entry in map.Value)
+                    foreach (KeyValuePair<TransactionMetadatum, TransactionMetadatum> entry in map.Value)
                     {
                         if (Matches(pair.Key, entry.Key) && Matches(pair.Value, entry.Value)) { found = true; break; }
                     }

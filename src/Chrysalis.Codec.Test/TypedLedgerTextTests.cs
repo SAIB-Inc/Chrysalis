@@ -59,7 +59,7 @@ public class TypedLedgerTextTests
     [InlineData(Field.PoolMetadataUrl)]
     public void TransactionReaderRejectsChunkedTextAtTheTypedLeaf(Field field)
     {
-        ICertificate ReadCertificate(string text)
+        Certificate ReadCertificate(string text)
         {
             byte[] data = Convert.FromHexString($"84{Body(field, text)}A0F5F6");
             PostMaryTransaction tx = (PostMaryTransaction)ITransaction.Read(data, Era.Conway);
@@ -67,7 +67,7 @@ public class TypedLedgerTextTests
         }
 
         Assert.Equal("abc", GetText(ReadCertificateLeaf(ReadCertificate(Definite), field)));
-        ICertificate certificate = ReadCertificate(Chunked);
+        Certificate certificate = ReadCertificate(Chunked);
         CborDecodeException error = Assert.Throws<CborDecodeException>(() => ReadCertificateLeaf(certificate, field));
         AssertDefiniteTextError(field, error);
     }
@@ -79,7 +79,7 @@ public class TypedLedgerTextTests
     [InlineData(Field.PoolMetadataUrl)]
     public void BlockBodyReaderRejectsChunkedTextAtTheTypedLeaf(Field field)
     {
-        ICertificate ReadCertificate(string text)
+        Certificate ReadCertificate(string text)
         {
             // The block header is an unused lazy slice; only the body is under test.
             byte[] data = Convert.FromHexString($"8207858081{Body(field, text)}81A0A080");
@@ -88,7 +88,7 @@ public class TypedLedgerTextTests
         }
 
         Assert.Equal("abc", GetText(ReadCertificateLeaf(ReadCertificate(Definite), field)));
-        ICertificate certificate = ReadCertificate(Chunked);
+        Certificate certificate = ReadCertificate(Chunked);
         CborDecodeException error = Assert.Throws<CborDecodeException>(() => ReadCertificateLeaf(certificate, field));
         AssertDefiniteTextError(field, error);
     }
@@ -163,17 +163,17 @@ public class TypedLedgerTextTests
 
     private static string Relay(Field field, string text) => field == Field.SingleHostDns ? $"8301F6{text}" : $"8202{text}";
 
-    private static ICborType ReadCertificateLeaf(ICertificate certificate, Field field) => field switch
+    private static ICborType ReadCertificateLeaf(Certificate certificate, Field field) => field switch
     {
-        Field.AnchorUrl => ((ResignCommitteeColdCert)certificate).Anchor!.Value,
-        Field.SingleHostDns or Field.MultiHostDns => ((PoolRegistration)certificate).Relays.Single() switch
+        Field.AnchorUrl when certificate is ResignCommitteeColdCert resign => resign.Anchor!.Value,
+        Field.SingleHostDns or Field.MultiHostDns when certificate is PoolRegistration pool => pool.Relays.Single() switch
         {
             SingleHostAddr addr => addr,
             SingleHostName single => single,
             MultiHostName multi => multi,
             null => throw new InvalidOperationException()
         },
-        Field.PoolMetadataUrl => ((PoolRegistration)certificate).PoolMetadata!.Value,
+        Field.PoolMetadataUrl when certificate is PoolRegistration pool => pool.PoolMetadata!.Value,
         _ => throw new ArgumentOutOfRangeException(nameof(field))
     };
 

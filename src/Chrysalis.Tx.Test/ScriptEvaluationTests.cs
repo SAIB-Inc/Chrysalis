@@ -69,7 +69,7 @@ public sealed class ScriptEvaluationTests
     private static TransactionBuilder Mint(int language, string result)
     {
         byte[] wrapped = TestScripts.Wrap($"(program 1.0.0 (lam redeemer {result}))");
-        IScript script = language switch
+        Script script = language switch
         {
             1 => PlutusV1Script.Create(1, wrapped),
             2 => PlutusV2Script.Create(2, wrapped),

@@ -24,7 +24,7 @@ public sealed class UtxoTests
         TransactionInput reference = TransactionInput.Create(new byte[32], 0);
         Address address = Address.Create(TestData.AddressBytes());
         Lovelace amount = Lovelace.Create(10);
-        CborEncodedValue script = new(CborSerializer.Serialize<IScript>(PlutusV1Script.Create(1, new byte[] { 0 })));
+        CborEncodedValue script = new(CborSerializer.Serialize<Script>(PlutusV1Script.Create(1, new byte[] { 0 })));
         ResolvedInput present = new(reference, PostAlonzoTransactionOutput.Create(address, amount, null, script));
         ResolvedInput absent = new(reference, PostAlonzoTransactionOutput.Create(address, amount, null, null));
         _ = Assert.Throws<NotNullException>(() => ParityTests.EqualOutputs([present], [absent]));

@@ -204,10 +204,7 @@ internal static class ProtocolOracles
         // UTxO JSON cannot carry a supplemental transaction datum; hash and inline
         // forms are represented by datumhash and inlineDatum/inlineDatumRaw instead.
         Assert.Equal(JsonValueKind.Null, expected.GetProperty("datum").ValueKind);
-        // Inspect the union directly: a nullable hash must distinguish absence from empty bytes.
-        ReadOnlyMemory<byte>? datumHash = null;
-        if (actual is AlonzoTransactionOutput alonzo) { datumHash = alonzo.DatumHash; }
-        else if (actual is PostAlonzoTransactionOutput post && post.Datum is DatumHashOption hash) { datumHash = hash.DatumHash; }
+        ReadOnlyMemory<byte>? datumHash = actual.DatumHash();
         if (expected.TryGetProperty("datumhash", out JsonElement hashJson)) { AssertOptionalHex(hashJson, datumHash); }
         else
         {
@@ -226,7 +223,7 @@ internal static class ProtocolOracles
             return;
         }
         _ = Assert.NotNull(rawScript);
-        IScript decoded = CborSerializer.Deserialize<IScript>(rawScript.Value);
+        Script decoded = CborSerializer.Deserialize<Script>(rawScript.Value);
         (string language, string type, ReadOnlyMemory<byte> bytes) = decoded switch
         {
             MultiSigScript native => ("SimpleScriptLanguage", "SimpleScript", native.NativeScript.Raw),

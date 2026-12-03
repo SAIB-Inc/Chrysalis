@@ -1,5 +1,6 @@
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
-using CNativeScript = Chrysalis.Codec.Types.Cardano.Core.Scripts.INativeScript;
+using CNativeScript = Chrysalis.Codec.Types.Cardano.Core.Scripts.NativeScript;
 
 namespace Chrysalis.Codec.Extensions.Cardano.Core.Common;
 
@@ -13,81 +14,61 @@ public static class NativeScriptExtensions
     /// </summary>
     /// <param name="self">The native script instance.</param>
     /// <returns>The type tag value.</returns>
-    public static int Tag(this CNativeScript self)
+    public static int Tag(this CNativeScript self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            ScriptPubKey scriptPubKey => scriptPubKey.Tag,
-            ScriptAll scriptAll => scriptAll.Tag,
-            ScriptAny scriptAny => scriptAny.Tag,
-            ScriptNOfK scriptNOfK => scriptNOfK.Tag,
-            InvalidBefore invalidBefore => invalidBefore.Tag,
-            InvalidHereafter invalidHereAfter => invalidHereAfter.Tag,
-            _ => throw new NotSupportedException()
-        };
-    }
+        ScriptPubKey scriptPubKey => scriptPubKey.Tag,
+        ScriptAll scriptAll => scriptAll.Tag,
+        ScriptAny scriptAny => scriptAny.Tag,
+        ScriptNOfK scriptNOfK => scriptNOfK.Tag,
+        InvalidBefore invalidBefore => invalidBefore.Tag,
+        InvalidHereafter invalidHereAfter => invalidHereAfter.Tag,
+        null => throw CborUnionWire.Uninitialized(nameof(NativeScript))
+    };
 
     /// <summary>
     /// Gets the address key hash for a ScriptPubKey script.
     /// </summary>
     /// <param name="self">The native script instance.</param>
     /// <returns>The address key hash bytes.</returns>
-    public static ReadOnlyMemory<byte> AddressKeyHash(this CNativeScript self)
+    public static ReadOnlyMemory<byte> AddressKeyHash(this CNativeScript self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            ScriptPubKey scriptPubKey => scriptPubKey.KeyHash,
-            _ => throw new NotSupportedException()
-        };
-    }
+        ScriptPubKey scriptPubKey => scriptPubKey.KeyHash,
+        _ => throw new NotSupportedException()
+    };
 
     /// <summary>
     /// Gets the child scripts from a multi-script (All, Any, or NOfK).
     /// </summary>
     /// <param name="self">The native script instance.</param>
     /// <returns>The child scripts.</returns>
-    public static IEnumerable<CNativeScript> Scripts(this CNativeScript self)
+    public static IEnumerable<CNativeScript> Scripts(this CNativeScript self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            ScriptAll { Scripts: { IsIndefinite: true, HasSetTag: false } scripts } => scripts,
-            ScriptAny { Scripts: { IsIndefinite: false, HasSetTag: false } scripts } => scripts,
-            ScriptNOfK { Scripts: { IsIndefinite: false, HasSetTag: false } scripts } => scripts,
-            _ => []
-        };
-    }
+        ScriptAll scripts => scripts.Scripts,
+        ScriptAny scripts => scripts.Scripts,
+        ScriptNOfK scripts => scripts.Scripts,
+        _ => []
+    };
 
     /// <summary>
     /// Gets the required signature count for a ScriptNOfK script.
     /// </summary>
     /// <param name="self">The native script instance.</param>
     /// <returns>The required count N.</returns>
-    public static int N(this CNativeScript self)
+    public static int N(this CNativeScript self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            ScriptNOfK scriptNOfK => scriptNOfK.N,
-            _ => throw new NotSupportedException()
-        };
-    }
+        ScriptNOfK scriptNOfK => scriptNOfK.N,
+        _ => throw new NotSupportedException()
+    };
 
     /// <summary>
     /// Gets the slot number for time-lock scripts (InvalidBefore or InvalidHereafter).
     /// </summary>
     /// <param name="self">The native script instance.</param>
     /// <returns>The slot number.</returns>
-    public static ulong Slot(this CNativeScript self)
+    public static ulong Slot(this CNativeScript self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            InvalidBefore invalidBefore => invalidBefore.Slot,
-            InvalidHereafter invalidHereAfter => invalidHereAfter.Slot,
-            _ => throw new NotSupportedException()
-        };
-    }
+        InvalidBefore invalidBefore => invalidBefore.Slot,
+        InvalidHereafter invalidHereAfter => invalidHereAfter.Slot,
+        _ => throw new NotSupportedException()
+    };
 }

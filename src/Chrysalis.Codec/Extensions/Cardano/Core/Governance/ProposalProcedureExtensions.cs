@@ -29,7 +29,7 @@ public static class ProposalProcedureExtensions
     /// </summary>
     /// <param name="self">The proposal procedure instance.</param>
     /// <returns>The governance action.</returns>
-    public static IGovAction GovAction(this CProposalProcedure self) => self.GovAction;
+    public static GovAction GovAction(this CProposalProcedure self) => self.GovAction;
 
     /// <summary>
     /// Gets the anchor from the proposal.

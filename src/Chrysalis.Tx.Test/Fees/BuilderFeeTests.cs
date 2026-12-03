@@ -26,6 +26,7 @@ using Chrysalis.Wallet.Models.Keys;
 using Chrysalis.Wallet.Utils;
 using Xunit;
 using static Chrysalis.Tx.Test.Cli.CliVectors;
+using Script = Chrysalis.Codec.Types.Cardano.Core.Scripts.Script;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.Tx.Test.Fees;
@@ -282,7 +283,7 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
     public void SignPreservesEveryAlonzoWitnessField()
     {
         AlonzoTransactionWitnessSet old = AlonzoTransactionWitnessSet.Create(
-            nativeScripts: CborList.Create<INativeScript>([ScriptPubKey.Create(0, new byte[28])]),
+            nativeScripts: CborList.Create<NativeScript>([ScriptPubKey.Create(0, new byte[28])]),
             bootstrapWitnesses: CborList.Create([Bootstrap()]),
             plutusV1Scripts: CborList.Create<ReadOnlyMemory<byte>>(["B"u8.ToArray()]),
             plutusDataSet: CborList.Create<IPlutusData>([PlutusInt.Create(123)]),
@@ -336,7 +337,7 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
         Assert.Equal(seed.Body.ScriptDataHash()?.ToArray(), tx.Body.ScriptDataHash()?.ToArray());
         Assert.True(pp.CostModelsForScriptLanguage?.PlutusV2?.IsIndefinite);
         PlutusV2Script v2 = PlutusV2Script.Create(2, script.ScriptBytes);
-        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address().Span[0], .. v2.Hash()]),
+        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address().Span[0], .. ((Script)v2).Hash()]),
             input.Output.Amount(), DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42))));
         PostMaryTransaction v2Tx = await ScriptSpend(pp, locked, collateral, v2, (_, _) => Result(units.Mem, units.Steps)).Complete();
         Assert.Equal(LedgerScriptDataHash(v2Tx, 1, pp.CostModelsForScriptLanguage?.PlutusV2), v2Tx.Body.ScriptDataHash()?.ToArray());
@@ -502,7 +503,7 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
     {
         JsonElement row = fixture.Row("F11");
         ProtocolParams pp = fixture.Pp(row);
-        ScriptPubKey mint = ScriptPubKey.Create(0, Enumerable.Repeat((byte)0x11, 28).ToArray());
+        NativeScript mint = ScriptPubKey.Create(0, Enumerable.Repeat((byte)0x11, 28).ToArray());
         ScriptPubKey unused = ScriptPubKey.Create(0, Enumerable.Repeat((byte)0x22, 28).ToArray());
         ResolvedInput spend = NativeReference(Utxo(1, 5_000_000), mint), reference = NativeReference(Utxo(2, 5_000_000), unused);
         TransactionBuilder b = Low(pp, spend, 2_000_000).AddReferenceInput(reference.Outref)
@@ -512,7 +513,22 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
         Assert.Equal(FeeEngine.MinFee(Sign(b.Build(), 2), pp, referenceScriptSize: size), b.Fee);
     }
 
-    private static ResolvedInput NativeReference(ResolvedInput input, ScriptPubKey script) => new(input.Outref,
+    [Fact]
+    public void NativeMintNeedsBothKeysFromADefiniteNestedScript()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F11"));
+        NativeScript script = ScriptAll.Create(1, CborList.Create<NativeScript>(
+            [ScriptPubKey.Create(0, Key(0x11)), ScriptPubKey.Create(0, Key(0x22))]));
+        ResolvedInput spend = NativeReference(Utxo(1, 5_000_000), script);
+        TransactionBuilder b = Low(pp, spend, 2_000_000).AddMint(MintBuilder.Create().AddToken(script.HashHex(), "00", 1).Build());
+        _ = b.CalculateFee([], resolvedInputs: [spend]);
+        ulong size = FeeEngine.ReferenceScriptSize([spend.Outref], [], [spend]);
+        Assert.Equal(FeeEngine.MinFee(Sign(b.Build(), 3), pp, referenceScriptSize: size), b.Fee);
+    }
+
+    private static byte[] Key(byte b) => [.. Enumerable.Repeat(b, 28)];
+
+    private static ResolvedInput NativeReference(ResolvedInput input, NativeScript script) => new(input.Outref,
         PostAlonzoTransactionOutput.Create(PayAddress, input.Output.Amount(), scriptRef: new CborEncodedValue(CborSerializer.Serialize(MultiSigScript.Create(0, script)))));
 
     [Fact]
@@ -741,7 +757,6 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
     {
         ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
         ResolvedInput spend = Utxo(0xe4, 10_000_000);
-        static byte[] Key(byte b) => [.. Enumerable.Repeat(b, 28)];
         ScriptPubKey policyScript = ScriptPubKey.Create(0, Key(0x77));
         PoolRegistration poolReg = PoolRegistration.Create(3, Key(0x22), new byte[32], 0, 0, new CborRationalNumber(0, 1),
             new RewardAccount((byte[])[0xe0, .. new byte[28]]), CborList.Create<ReadOnlyMemory<byte>>([Key(0x33)]), CborList.Create<Relay>([]), null);
@@ -757,7 +772,7 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
             })
         });
         ProposalProcedure proposal = ProposalProcedure.Create(0, new RewardAccount((byte[])[0xe0, .. new byte[28]]),
-            TreasuryWithdrawalsAction.Create(2, [], Convert.FromHexString(policyScript.HashHex())),
+            TreasuryWithdrawalsAction.Create(2, [], Convert.FromHexString(((NativeScript)policyScript).HashHex())),
             Anchor.Create("https://example.invalid", new byte[32]));
         TransactionBuilder b = Low(pp, spend, 2_000_000)
             .AddCertificate(StakeDelegation.Create(2, Credential.Create(0, Key(0x11)), Key(0x99)))
@@ -817,10 +832,10 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
     public async Task DRepCertificatesWithoutAnAnchorWriteTheLedgerForm()
     {
         JsonElement row = fixture.Row("F14");
-        RegDrepCert cli = Assert.IsType<RegDrepCert>(((ConwayTransactionBody)fixture.Tx(row).Body).Certificates!.Value.ElementAt(1));
+        RegDrepCert cli = Assert.IsType<RegDrepCert>(((ConwayTransactionBody)fixture.Tx(row).Body).Certificates!.Value.ElementAt(1).Value);
         PostMaryTransaction built = await new TxBuilder(new CliSnapshotProvider(fixture.Pp(row), [Utxo(0x31, 600_000_000)])).AddInput(Utxo(0x31, 600_000_000))
             .AddRegisterDRep(cli.DRepCredential, cli.Coin).AddUpdateDRep(cli.DRepCredential).SetChangeAddress(Recipient).Complete();
-        ICertificate[] certificates = [.. ((ConwayTransactionBody)built.Body).Certificates!.Value];
+        Certificate[] certificates = [.. ((ConwayTransactionBody)built.Body).Certificates!.Value];
         Assert.Equal(Convert.ToHexStringLower(cli.Raw.Span), Convert.ToHexStringLower(certificates[0].Raw.Span));
         Assert.Equal("8312" + Convert.ToHexStringLower(cli.DRepCredential.Raw.Span) + "f6", Convert.ToHexStringLower(certificates[1].Raw.Span));
     }
@@ -914,7 +929,7 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
         return HashUtil.Blake2b256([.. witnesses.Redeemers?.Raw.ToArray() ?? [], .. datums, 0xa1, language, 0x99, (byte)(costs.Length >> 8), (byte)costs.Length, .. items]);
     }
 
-    private static TxBuilder ScriptSpend(ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, IScript script,
+    private static TxBuilder ScriptSpend(ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, Script script,
         Func<PostMaryTransaction, IReadOnlyList<ResolvedInput>, Task<IReadOnlyList<EvaluationResult>>> evaluate, string? to = null) =>
         new TxBuilder(new CliSnapshotProvider(pp, [input, collateral])).AddInput(input, PlutusInt.Create(42)).PayLovelace(to ?? Recipient, 2_000_000)
             .SetChangeAddress(to ?? Recipient).ProvideScript(script).ProvideCollateral([collateral]).UseEvaluator(evaluate);

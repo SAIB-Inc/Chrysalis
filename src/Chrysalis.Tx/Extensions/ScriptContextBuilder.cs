@@ -11,6 +11,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Wallet.Utils;
@@ -306,28 +307,17 @@ public static class ScriptContextBuilder
             // Plutus script: [language, script_bytestring]
             CborReader reader = new(rawInner.AsSpan(2));
             byte[] scriptBytes = reader.ReadByteStringToArray();
-            return OptionSome(Bytes(ComputeScriptHash(language, scriptBytes)));
+            return OptionSome(Bytes(ScriptExtension.HashPrefixed(language, scriptBytes)));
         }
 
         if (language == 0)
         {
             // Native script: [0, native_script_cbor]
             ReadOnlySpan<byte> nativeScriptCbor = rawInner.AsSpan(2);
-            return OptionSome(Bytes(ComputeScriptHash(0, nativeScriptCbor)));
+            return OptionSome(Bytes(ScriptExtension.HashPrefixed(0, nativeScriptCbor)));
         }
 
         return OptionNone();
-    }
-
-    /// <summary>
-    /// Computes a Cardano script hash: blake2b-224(language_byte || script_bytes).
-    /// </summary>
-    private static byte[] ComputeScriptHash(int language, ReadOnlySpan<byte> scriptBytes)
-    {
-        byte[] prefixed = new byte[1 + scriptBytes.Length];
-        prefixed[0] = (byte)language;
-        scriptBytes.CopyTo(prefixed.AsSpan(1));
-        return HashUtil.Blake2b224(prefixed);
     }
 
     // ────────────────────── Input Conversion ──────────────────────
@@ -512,9 +502,9 @@ public static class ScriptContextBuilder
         return Constr(0, lowerBound, upperBound);
     }
 
-    // ────────────────────── ICertificate Conversion (V3) ──────────────────────
+    // ────────────────────── Certificate Conversion (V3) ──────────────────────
 
-    private static VmConstr CertificateToPlutusData(ICertificate cert) => cert switch
+    private static VmConstr CertificateToPlutusData(Certificate cert) => cert switch
     {
         // Reg = Constr 0 [credential, deposit_option]
         StakeRegistration reg => Constr(0,
@@ -590,7 +580,9 @@ public static class ScriptContextBuilder
         ResignCommitteeColdCert resign => Constr(10,
             CredentialToPlutusData(resign.ColdCredential)),
 
-        _ => throw new InvalidOperationException($"Unsupported certificate type: {cert.GetType().Name}")
+        GenesisKeyDelegation => throw new InvalidOperationException($"Unsupported certificate type: {nameof(GenesisKeyDelegation)}"),
+        MoveInstantaneousRewardsCert => throw new InvalidOperationException($"Unsupported certificate type: {nameof(MoveInstantaneousRewardsCert)}"),
+        null => throw CborUnionWire.Uninitialized(nameof(Certificate))
     };
 
     private static VmConstr DRepToPlutusData(DRep drep) => drep switch
@@ -599,7 +591,7 @@ public static class ScriptContextBuilder
         DRepScriptHash script => Constr(0, Constr(1, Bytes(script.ScriptHash))),
         Abstain => EmptyConstr(1),
         DRepNoConfidence => EmptyConstr(2),
-        null => throw new InvalidOperationException("Uninitialized DRep union value.")
+        null => throw CborUnionWire.Uninitialized(nameof(DRep))
     };
 
     // ────────────────────── Voter/Vote Conversion ──────────────────────
@@ -684,7 +676,7 @@ public static class ScriptContextBuilder
             : Constr(0, Bytes(hash));
     }
 
-    // ────────────────────── IScript Purpose / IScript Info ──────────────────────
+    // ────────────────────── Script Purpose / Script Info ──────────────────────
 
     /// <summary>
     /// Builds ScriptPurpose from a redeemer key, matching against sorted inputs/mints/etc.
@@ -694,7 +686,7 @@ public static class ScriptContextBuilder
         int tag, ulong index,
         List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
-        List<ICertificate> certificates,
+        List<Certificate> certificates,
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters,
         List<ProposalProcedure> proposals)
@@ -744,7 +736,7 @@ public static class ScriptContextBuilder
         int tag, ulong index,
         List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
-        List<ICertificate> certificates,
+        List<Certificate> certificates,
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters,
         List<ProposalProcedure> proposals,
@@ -833,7 +825,7 @@ public static class ScriptContextBuilder
             AddressToPlutusData(procedure.RewardAccount.Value),
             GovActionToPlutusData(procedure.GovAction));
 
-    private static VmConstr GovActionToPlutusData(IGovAction action) => action switch
+    private static VmConstr GovActionToPlutusData(GovAction action) => action switch
     {
         ParameterChangeAction pca => Constr(0,
             pca.ActionId is not null ? OptionSome(GovActionIdToPlutusData(pca.ActionId.Value)) : OptionNone(),
@@ -865,7 +857,7 @@ public static class ScriptContextBuilder
 
         InfoAction => EmptyConstr(6),
 
-        _ => throw new InvalidOperationException($"Unsupported IGovAction type: {action.GetType().Name}")
+        null => throw CborUnionWire.Uninitialized(nameof(GovAction))
     };
 
     private static VmMap WithdrawalsMapToPlutusData(Dictionary<RewardAccount, ulong> withdrawals)
@@ -889,7 +881,7 @@ public static class ScriptContextBuilder
         List<RedeemerInfo> redeemers,
         List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
-        List<ICertificate> certificates,
+        List<Certificate> certificates,
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters,
         List<ProposalProcedure> proposals)
@@ -1022,7 +1014,7 @@ public static class ScriptContextBuilder
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint = SortMint(body.Mint);
 
         // Certificates
-        List<ICertificate> certificates = body.Certificates?.ToList() ?? [];
+        List<Certificate> certificates = body.Certificates?.ToList() ?? [];
 
         // Withdrawals — sorted by parsed address (network, credential type, hash) like Aiken
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals = SortWithdrawals(body.Withdrawals);
@@ -1085,7 +1077,7 @@ public static class ScriptContextBuilder
         );
     }
 
-    // ────────────────────── IScript Context V3 ──────────────────────
+    // ────────────────────── Script Context V3 ──────────────────────
 
     /// <summary>
     /// Builds a V3 ScriptContext for a specific redeemer.
@@ -1096,7 +1088,7 @@ public static class ScriptContextBuilder
         RedeemerInfo redeemer,
         List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
-        List<ICertificate> certificates,
+        List<Certificate> certificates,
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters,
         List<ProposalProcedure> proposals,
@@ -1122,7 +1114,7 @@ public static class ScriptContextBuilder
         return Constr(0, txInfo, redeemerData, scriptInfo);
     }
 
-    // ────────────────────── Find IScript ──────────────────────
+    // ────────────────────── Find Script ──────────────────────
 
     /// <summary>
     /// Finds the script bytes and optional datum for a redeemer.
@@ -1162,7 +1154,7 @@ public static class ScriptContextBuilder
                     };
 
                     byte[]? scriptHash = GetPaymentScriptHash(addressBytes) ?? throw new InvalidOperationException("Spend input does not have a script payment credential");
-                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(scriptHash) ?? throw new InvalidOperationException($"IScript not found: {Convert.ToHexString(scriptHash)}");
+                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(scriptHash) ?? throw new InvalidOperationException($"Script not found: {Convert.ToHexString(scriptHash)}");
 
                     // Resolve datum
                     VmPlutusData? datum = null;
@@ -1226,16 +1218,16 @@ public static class ScriptContextBuilder
 
             case 2: // Cert
                 {
-                    List<ICertificate> certificates = body.Certificates?.ToList() ?? [];
+                    List<Certificate> certificates = body.Certificates?.ToList() ?? [];
                     int idx = (int)redeemer.Index;
                     if (idx >= certificates.Count)
                     {
                         throw new InvalidOperationException("Cert redeemer index out of range");
                     }
 
-                    ICertificate cert = certificates[idx];
-                    byte[]? hash = GetCertificateScriptHash(cert) ?? throw new InvalidOperationException("ICertificate does not have a script credential");
-                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(hash) ?? throw new InvalidOperationException($"ICertificate script not found: {Convert.ToHexString(hash)}");
+                    Certificate cert = certificates[idx];
+                    byte[]? hash = GetCertificateScriptHash(cert) ?? throw new InvalidOperationException("Certificate does not have a script credential");
+                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(hash) ?? throw new InvalidOperationException($"Certificate script not found: {Convert.ToHexString(hash)}");
                     return (script.Value.scriptBytes, script.Value.version, null);
                 }
 
@@ -1244,34 +1236,8 @@ public static class ScriptContextBuilder
         }
     }
 
-    private static byte[]? GetCertificateScriptHash(ICertificate cert)
-    {
-        Credential? credential = cert switch
-        {
-            RegCert r => r.StakeCredential,
-            StakeDeregistration d => d.StakeCredential,
-            UnRegCert u => u.StakeCredential,
-            StakeDelegation d => d.StakeCredential,
-            VoteDelegCert v => v.StakeCredential,
-            StakeVoteDelegCert sv => sv.StakeCredential,
-            StakeRegDelegCert sr => sr.StakeCredential,
-            VoteRegDelegCert vr => vr.StakeCredential,
-            StakeVoteRegDelegCert svr => svr.StakeCredential,
-            RegDrepCert r => r.DRepCredential,
-            UnRegDrepCert u => u.DRepCredential,
-            UpdateDrepCert u => u.DRepCredential,
-            AuthCommitteeHotCert a => a.ColdCredential,
-            _ => null
-        };
-
-        if (credential is null)
-        {
-            return null;
-        }
-
-        // CredentialType 1 = ScriptHash
-        return credential.Value.Type == 1 ? credential.Value.Hash.ToArray() : null;
-    }
+    private static byte[]? GetCertificateScriptHash(Certificate cert) =>
+        CertificateCredential.WitnessCredential(cert) is { Type: 1 } credential ? credential.Hash.ToArray() : null;
 
     // ────────────────────── Redeemer Extraction ──────────────────────
 
@@ -1342,7 +1308,7 @@ public static class ScriptContextBuilder
 
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint = SortMint(body.Mint);
 
-        List<ICertificate> certificates = body.Certificates?.ToList() ?? [];
+        List<Certificate> certificates = body.Certificates?.ToList() ?? [];
 
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals = SortWithdrawals(body.Withdrawals);
 
@@ -1461,7 +1427,7 @@ public sealed class DataLookupTable
         {
             foreach (ReadOnlyMemory<byte> script in plutusV1Scripts)
             {
-                byte[] hash = ScriptHash(1, script.Span);
+                byte[] hash = ScriptExtension.HashPrefixed(1, script.Span);
                 table._scripts[Convert.ToHexString(hash)] = (script.ToArray(), 1);
             }
         }
@@ -1470,7 +1436,7 @@ public sealed class DataLookupTable
         {
             foreach (ReadOnlyMemory<byte> script in plutusV2Scripts)
             {
-                byte[] hash = ScriptHash(2, script.Span);
+                byte[] hash = ScriptExtension.HashPrefixed(2, script.Span);
                 table._scripts[Convert.ToHexString(hash)] = (script.ToArray(), 2);
             }
         }
@@ -1479,7 +1445,7 @@ public sealed class DataLookupTable
         {
             foreach (ReadOnlyMemory<byte> script in plutusV3Scripts)
             {
-                byte[] hash = ScriptHash(3, script.Span);
+                byte[] hash = ScriptExtension.HashPrefixed(3, script.Span);
                 table._scripts[Convert.ToHexString(hash)] = (script.ToArray(), 3);
             }
         }
@@ -1513,7 +1479,7 @@ public sealed class DataLookupTable
                     // Plutus script version: 1=V1, 2=V2, 3=V3 (language 0 = NativeScript, skip)
                     if (language is >= 1 and <= 3)
                     {
-                        byte[] hash = ScriptHash(language, scriptBytes);
+                        byte[] hash = ScriptExtension.HashPrefixed(language, scriptBytes);
                         table._scripts[Convert.ToHexString(hash)] = (scriptBytes, language);
                     }
                 }
@@ -1539,17 +1505,6 @@ public sealed class DataLookupTable
     {
         string key = Convert.ToHexString(datumHash);
         return _datums.TryGetValue(key, out byte[]? datum) ? datum : null;
-    }
-
-    /// <summary>
-    /// Computes a Cardano script hash: blake2b-224(version_byte || script_bytes).
-    /// </summary>
-    private static byte[] ScriptHash(int version, ReadOnlySpan<byte> scriptBytes)
-    {
-        byte[] prefixed = new byte[1 + scriptBytes.Length];
-        prefixed[0] = (byte)version;
-        scriptBytes.CopyTo(prefixed.AsSpan(1));
-        return HashUtil.Blake2b224(prefixed);
     }
 }
 
