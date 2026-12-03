@@ -52,7 +52,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// </summary>
     public NetworkType NetworkType { get; }
 
-    private readonly ConcurrentDictionary<string, IScript> _scriptCache = new();
+    private readonly ConcurrentDictionary<string, Script> _scriptCache = new();
 
     /// <summary>
     /// Initializes a new Blockfrost provider with the given API key and network.
@@ -187,12 +187,12 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     private async Task<ResolvedInput> ProcessUtxoAsync(BlockfrostUtxo utxo, ulong index, string operation, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        IScript? script = utxo.ReferenceScriptHash is { } hash
+        Script? script = utxo.ReferenceScriptHash is { } hash
             ? await GetScriptCachedAsync(hash, cancellationToken).ConfigureAwait(false) : null;
         return ProviderHttp.Map(utxo, item => MapOutput(item, index, script, operation), Provider, operation);
     }
 
-    private static ResolvedInput MapOutput(BlockfrostUtxo utxo, ulong index, IScript? script, string operation)
+    private static ResolvedInput MapOutput(BlockfrostUtxo utxo, ulong index, Script? script, string operation)
     {
         if (utxo.TxHash is not { Length: 64 } hash || string.IsNullOrEmpty(utxo.Address) || utxo.Amount is null)
         {
@@ -227,13 +227,13 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
             _ => null
         };
         ITransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(ChrysalisWallet.Address.FromBech32(utxo.Address).ToBytes()),
-            value, datum, script is null ? null : new CborEncodedValue(CborSerializer.Serialize(script)));
+            value, datum, script is { } present ? new CborEncodedValue(CborSerializer.Serialize(present)) : null);
         return new(outref, output);
     }
 
-    private async Task<IScript> GetScriptCachedAsync(string scriptHash, CancellationToken cancellationToken)
+    private async Task<Script> GetScriptCachedAsync(string scriptHash, CancellationToken cancellationToken)
     {
-        if (_scriptCache.TryGetValue(scriptHash, out IScript? script)) { return script; }
+        if (_scriptCache.TryGetValue(scriptHash, out Script script)) { return script; }
         script = await GetScript(scriptHash, cancellationToken).ConfigureAwait(false);
         _ = _scriptCache.TryAdd(scriptHash, script);
         return script;
@@ -245,7 +245,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// <param name="scriptHash">The script hash.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The script object.</returns>
-    public async Task<IScript> GetScript(string scriptHash, CancellationToken cancellationToken = default)
+    public async Task<Script> GetScript(string scriptHash, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptHash);
         cancellationToken.ThrowIfCancellationRequested();
@@ -259,7 +259,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
         }
         string endpoint = language == "timelock" ? "json" : "cbor";
         using JsonDocument body = (await _http.GetJsonAsync<JsonDocument>($"{path}/{endpoint}", operation, null, cancellationToken).ConfigureAwait(false))!;
-        IScript script = ProviderHttp.Map<JsonElement, IScript>(body.RootElement, element =>
+        Script script = ProviderHttp.Map<JsonElement, Script>(body.RootElement, element =>
         {
             if (language == "timelock")
             {
@@ -507,7 +507,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
 
     private static Metadata MapMetadata(List<BlockfrostMetadataResponse> raw)
     {
-        Dictionary<ulong, ITransactionMetadatum> metadata = [];
+        Dictionary<ulong, TransactionMetadatum> metadata = [];
         foreach (BlockfrostMetadataResponse? item in raw)
         {
             if (item is not { Label: { } label, Metadata: { } hex })
@@ -517,7 +517,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
             byte[] bytes = Convert.FromHexString(hex);
             Metadata map = CborSerializer.Deserialize<Metadata>(bytes, out int consumed);
             if (consumed != bytes.Length || !HasSingleMetadataEntry(bytes) || map.Value is not { Count: 1 } entries ||
-                !entries.TryGetValue(label, out ITransactionMetadatum? value) || !metadata.TryAdd(label, value))
+                !entries.TryGetValue(label, out TransactionMetadatum value) || !metadata.TryAdd(label, value))
             {
                 throw ProviderHttp.Unusable(Provider, nameof(GetTransactionMetadataAsync), "invalid or duplicate metadata label or value");
             }

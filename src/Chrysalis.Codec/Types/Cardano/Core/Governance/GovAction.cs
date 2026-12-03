@@ -9,12 +9,12 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Governance;
 
 [CborSerializable]
 [CborUnion]
-public partial interface IGovAction : ICborType;
+public readonly partial union GovAction(ParameterChangeAction, HardForkInitiationAction, TreasuryWithdrawalsAction, NoConfidence, UpdateCommittee, NewConstitution, InfoAction) : ICborType;
 
 [CborSerializable]
 [CborList]
 [CborIndex(0)]
-public readonly partial record struct ParameterChangeAction : IGovAction
+public readonly partial record struct ParameterChangeAction : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1), CborNullable] public partial GovActionId? ActionId { get; }
@@ -25,7 +25,7 @@ public readonly partial record struct ParameterChangeAction : IGovAction
 [CborSerializable]
 [CborList]
 [CborIndex(1)]
-public readonly partial record struct HardForkInitiationAction : IGovAction
+public readonly partial record struct HardForkInitiationAction : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1), CborNullable] public partial GovActionId? ActionId { get; }
@@ -35,7 +35,7 @@ public readonly partial record struct HardForkInitiationAction : IGovAction
 [CborSerializable]
 [CborList]
 [CborIndex(2)]
-public readonly partial record struct TreasuryWithdrawalsAction : IGovAction
+public readonly partial record struct TreasuryWithdrawalsAction : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial Dictionary<RewardAccount, ulong> Withdrawals { get; }
@@ -45,7 +45,7 @@ public readonly partial record struct TreasuryWithdrawalsAction : IGovAction
 [CborSerializable]
 [CborList]
 [CborIndex(3)]
-public readonly partial record struct NoConfidence : IGovAction
+public readonly partial record struct NoConfidence : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1), CborNullable] public partial GovActionId? ActionId { get; }
@@ -54,7 +54,7 @@ public readonly partial record struct NoConfidence : IGovAction
 [CborSerializable]
 [CborList]
 [CborIndex(4)]
-public readonly partial record struct UpdateCommittee : IGovAction
+public readonly partial record struct UpdateCommittee : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1), CborNullable] public partial GovActionId? ActionId { get; }
@@ -66,7 +66,7 @@ public readonly partial record struct UpdateCommittee : IGovAction
 [CborSerializable]
 [CborList]
 [CborIndex(5)]
-public readonly partial record struct NewConstitution : IGovAction
+public readonly partial record struct NewConstitution : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1), CborNullable] public partial GovActionId? ActionId { get; }
@@ -76,7 +76,7 @@ public readonly partial record struct NewConstitution : IGovAction
 [CborSerializable]
 [CborList]
 [CborIndex(6)]
-public readonly partial record struct InfoAction : IGovAction
+public readonly partial record struct InfoAction : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
 }

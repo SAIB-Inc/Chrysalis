@@ -67,7 +67,7 @@ public sealed class OutputBuilder
     }
 
     /// <summary>Attaches a script reference.</summary>
-    public OutputBuilder WithScriptRef(IScript script)
+    public OutputBuilder WithScriptRef(Script script)
     {
         _scriptRef = new CborEncodedValue(CborSerializer.Serialize(script));
         return this;

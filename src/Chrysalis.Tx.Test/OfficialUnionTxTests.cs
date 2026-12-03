@@ -61,7 +61,7 @@ public sealed class OfficialUnionTxTests
                 .SetChangeAddress(changeAddr)
                 .Complete();
             ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(built.Body);
-            VoteDelegCert cert = Assert.IsType<VoteDelegCert>(Assert.Single(body.Certificates!.Value));
+            VoteDelegCert cert = Assert.IsType<VoteDelegCert>(Assert.Single(body.Certificates!.Value).Value);
             Assert.Equal(drep.Raw.ToArray(), cert.DRep.Raw.ToArray());
             Assert.True(cert.DRep.Equals(cert.DRep));
 
@@ -98,7 +98,10 @@ public sealed class OfficialUnionTxTests
 
         MethodInfo drepToPlutus = typeof(ScriptContextBuilder).GetMethod("DRepToPlutusData", BindingFlags.Static | BindingFlags.NonPublic)!;
         TargetInvocationException tie = Assert.Throws<TargetInvocationException>(() => drepToPlutus.Invoke(null, [default(DRep)]));
-        _ = Assert.IsType<InvalidOperationException>(tie.InnerException);
+        _ = Assert.IsType<CborValidationException>(tie.InnerException);
+        _ = await Assert.ThrowsAsync<CborValidationException>(() => new TxBuilder(new CliSnapshotProvider(pp, [Funds]))
+            .AddInput(Funds).DeployScript(default).SetChangeAddress(changeAddr).Complete());
+        _ = Assert.Throws<CborValidationException>(() => ScriptExtension.Version(default));
     }
 
     [Fact]
@@ -120,6 +123,13 @@ public sealed class OfficialUnionTxTests
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Certificates.Relay"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Certificates.Target"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Protocol.ProtocolParamUpdate"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Certificates.Certificate"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Governance.GovAction"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Scripts.Script"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Scripts.NativeScript"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Transaction.TransactionMetadatum"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Transaction.MetadatumInt"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.AuxiliaryData"), unionTypes);
 
         List<string> violations = [];
         foreach (string dllPath in dllPaths)

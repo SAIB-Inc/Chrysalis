@@ -30,5 +30,5 @@ internal static class TestData
         AlonzoTransactionBody.Create(CborList.Create<TransactionInput>([]), CborList.Create<ITransactionOutput>([]), 0,
             null, null, null, null, null, null, null, null, null, null, null),
         PostAlonzoTransactionWitnessSet.Create(null, null, null, null, null, null, null, null), true,
-        metadata ? Metadata.Create(new Dictionary<ulong, ITransactionMetadatum> { [674] = MetadataText.Create("placeholder") }) : null);
+        metadata ? Metadata.Create(new Dictionary<ulong, TransactionMetadatum> { [674] = MetadataText.Create("placeholder") }) : null);
 }

@@ -33,7 +33,7 @@ public readonly partial record struct PostMaryTransaction : ITransaction
     [CborOrder(0)] public partial ITransactionBody Body { get; }
     [CborOrder(1)] public partial ITransactionWitnessSet Witnesses { get; }
     [CborOrder(2)] public partial bool IsValid { get; }
-    [CborOrder(3)] public partial IAuxiliaryData? AuxiliaryData { get; }
+    [CborOrder(3)] public partial AuxiliaryData? AuxiliaryData { get; }
 }
 
 [CborSerializable]
@@ -42,7 +42,7 @@ public readonly partial record struct AllegraTransaction : ITransaction
 {
     [CborOrder(0)] public partial ITransactionBody Body { get; }
     [CborOrder(1)] public partial ITransactionWitnessSet Witnesses { get; }
-    [CborOrder(2), CborNullable] public partial IAuxiliaryData? AuxiliaryData { get; }
+    [CborOrder(2), CborNullable] public partial AuxiliaryData? AuxiliaryData { get; }
 }
 
 [CborSerializable]

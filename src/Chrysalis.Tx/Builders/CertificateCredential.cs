@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
@@ -6,7 +7,7 @@ namespace Chrysalis.Tx.Builders;
 internal static class CertificateCredential
 {
     // Conway/TxCert.hs: witness author, not necessarily the credential receiving a delegation.
-    internal static Credential? WitnessCredential(ICertificate certificate) => certificate switch
+    internal static Credential? WitnessCredential(Certificate certificate) => certificate switch
     {
         StakeRegistration or PoolRegistration or PoolRetirement => null,
         StakeDeregistration c => c.StakeCredential,
@@ -24,6 +25,6 @@ internal static class CertificateCredential
         UnRegDrepCert c => c.DRepCredential,
         UpdateDrepCert c => c.DRepCredential,
         GenesisKeyDelegation or MoveInstantaneousRewardsCert => throw new NotSupportedException("Pre-Conway certificate is not supported."),
-        _ => throw new NotSupportedException($"Unsupported Conway certificate {certificate.GetType().Name}.")
+        null => throw CborUnionWire.Uninitialized(nameof(Certificate))
     };
 }

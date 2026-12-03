@@ -32,8 +32,7 @@ internal static class ParsedOutputs
         }
 
         IDatumOption? option = actual.DatumOption();
-        ReadOnlyMemory<byte>? hash = actual is AlonzoTransactionOutput alonzo
-            ? alonzo.DatumHash : option is DatumHashOption byHash ? byHash.DatumHash : (ReadOnlyMemory<byte>?)null;
+        ReadOnlyMemory<byte>? hash = actual.DatumHash();
         ReadOnlyMemory<byte>? inline = option is InlineDatumOption byData ? byData.Data.Value : (ReadOnlyMemory<byte>?)null;
         Spec.Datum? datum = expected.Datum;
         if (datum is not null && (!datum.OriginalCbor.IsEmpty || datum.Payload is not null))
@@ -61,17 +60,17 @@ internal static class ParsedOutputs
             return;
         }
 
-        IScript decoded = CborSerializer.Deserialize<IScript>(Assert.IsType<ReadOnlyMemory<byte>>(script));
+        Script decoded = CborSerializer.Deserialize<Script>(Assert.IsType<ReadOnlyMemory<byte>>(script));
         switch (expected.Script.ScriptCase)
         {
             case Spec.Script.ScriptOneofCase.PlutusV1:
-                Assert.True(expected.Script.PlutusV1.Span.SequenceEqual(Assert.IsType<PlutusV1Script>(decoded).ScriptBytes.Span)); break;
+                Assert.True(expected.Script.PlutusV1.Span.SequenceEqual(Assert.IsType<PlutusV1Script>(decoded.Value).ScriptBytes.Span)); break;
             case Spec.Script.ScriptOneofCase.PlutusV2:
-                Assert.True(expected.Script.PlutusV2.Span.SequenceEqual(Assert.IsType<PlutusV2Script>(decoded).ScriptBytes.Span)); break;
+                Assert.True(expected.Script.PlutusV2.Span.SequenceEqual(Assert.IsType<PlutusV2Script>(decoded.Value).ScriptBytes.Span)); break;
             case Spec.Script.ScriptOneofCase.PlutusV3:
-                Assert.True(expected.Script.PlutusV3.Span.SequenceEqual(Assert.IsType<PlutusV3Script>(decoded).ScriptBytes.Span)); break;
+                Assert.True(expected.Script.PlutusV3.Span.SequenceEqual(Assert.IsType<PlutusV3Script>(decoded.Value).ScriptBytes.Span)); break;
             case Spec.Script.ScriptOneofCase.Native:
-                NativeEqual(expected.Script.Native, Assert.IsType<MultiSigScript>(decoded).NativeScript); break;
+                NativeEqual(expected.Script.Native, Assert.IsType<MultiSigScript>(decoded.Value).NativeScript); break;
             case Spec.Script.ScriptOneofCase.None:
             case Spec.Script.ScriptOneofCase.PlutusV4:
             default: Assert.Fail("Unsupported script in golden vector."); break;
@@ -85,22 +84,22 @@ internal static class ParsedOutputs
             ? checked((ulong)value.Int) : (ulong)new BigInteger(value.BigUInt.Span, isUnsigned: true, isBigEndian: true);
     }
 
-    private static void NativeEqual(Spec.NativeScript expected, INativeScript actual)
+    private static void NativeEqual(Spec.NativeScript expected, NativeScript actual)
     {
         switch (expected.NativeScriptCase)
         {
             case Spec.NativeScript.NativeScriptOneofCase.ScriptPubkeyHash:
-                Assert.True(expected.ScriptPubkeyHash.Span.SequenceEqual(Assert.IsType<ScriptPubKey>(actual).KeyHash.Span)); break;
+                Assert.True(expected.ScriptPubkeyHash.Span.SequenceEqual(Assert.IsType<ScriptPubKey>(actual.Value).KeyHash.Span)); break;
             case Spec.NativeScript.NativeScriptOneofCase.InvalidBefore:
-                Assert.Equal(expected.InvalidBefore, Assert.IsType<InvalidBefore>(actual).Slot); break;
+                Assert.Equal(expected.InvalidBefore, Assert.IsType<InvalidBefore>(actual.Value).Slot); break;
             case Spec.NativeScript.NativeScriptOneofCase.InvalidHereafter:
-                Assert.Equal(expected.InvalidHereafter, Assert.IsType<InvalidHereafter>(actual).Slot); break;
+                Assert.Equal(expected.InvalidHereafter, Assert.IsType<InvalidHereafter>(actual.Value).Slot); break;
             case Spec.NativeScript.NativeScriptOneofCase.ScriptAll:
-                NativeListEqual(expected.ScriptAll.Items, [.. Assert.IsType<ScriptAll>(actual).Scripts]); break;
+                NativeListEqual(expected.ScriptAll.Items, [.. Assert.IsType<ScriptAll>(actual.Value).Scripts]); break;
             case Spec.NativeScript.NativeScriptOneofCase.ScriptAny:
-                NativeListEqual(expected.ScriptAny.Items, [.. Assert.IsType<ScriptAny>(actual).Scripts]); break;
+                NativeListEqual(expected.ScriptAny.Items, [.. Assert.IsType<ScriptAny>(actual.Value).Scripts]); break;
             case Spec.NativeScript.NativeScriptOneofCase.ScriptNOfK:
-                ScriptNOfK k = Assert.IsType<ScriptNOfK>(actual);
+                ScriptNOfK k = Assert.IsType<ScriptNOfK>(actual.Value);
                 Assert.Equal((int)expected.ScriptNOfK.K, k.N);
                 NativeListEqual(expected.ScriptNOfK.Scripts, [.. k.Scripts]); break;
             case Spec.NativeScript.NativeScriptOneofCase.None:
@@ -108,7 +107,7 @@ internal static class ParsedOutputs
         }
     }
 
-    private static void NativeListEqual(RepeatedField<Spec.NativeScript> expected, List<INativeScript> actual)
+    private static void NativeListEqual(RepeatedField<Spec.NativeScript> expected, List<NativeScript> actual)
     {
         Assert.Equal(expected.Count, actual.Count);
         for (int i = 0; i < expected.Count; i++) { NativeEqual(expected[i], actual[i]); }

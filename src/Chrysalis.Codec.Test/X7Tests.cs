@@ -197,8 +197,8 @@ public class X7Tests
     {
         byte[] data = Convert.FromHexString(hex);
         Type expected = nonNegative ? typeof(MetadatumIntUlong) : typeof(MetadatumIntLong);
-        Assert.IsType(expected, IMetadatumInt.Read(data));
-        Assert.IsType(expected, ITransactionMetadatum.Read(data));
+        Assert.IsType(expected, MetadatumInt.Read(data).Value);
+        Assert.IsType(expected, TransactionMetadatum.Read(data).Value);
     }
 
     [Theory]

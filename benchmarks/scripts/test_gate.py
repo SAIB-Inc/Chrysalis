@@ -462,9 +462,12 @@ class GateTests(unittest.TestCase):
         audit = json.loads((gate.REPO / 'benchmarks/Chrysalis.Benchmarks/audit-allocations.json').read_text())
         rows = gate.catalogue(config, audit)
         direct = {row['id']: row['rule'] for row in rows if row['kind'] == 'direct'}
-        self.assertEqual(len(direct), 62)
-        for union_row in ('UnionBench.ReadFirstFamily', 'UnionBench.SwitchFirstFamily', 'UnionBench.ConstructFirstFamily', 'UnionBench.NestedFirstFamily'):
-            self.assertEqual(direct[union_row], 'D39')
+        self.assertEqual(len(direct), 66)
+        for op in ('Read', 'Switch', 'Construct', 'Nested'):
+            self.assertEqual(direct[f'UnionBench.{op}FirstFamily'], 'D39')
+            second_row = f'UnionBench.{op}SecondFamily'
+            self.assertEqual(direct[second_row], 'D39')
+            self.assertEqual(config['time']['micro'][f'unions-second-{op.lower()}'], second_row)
         self.assertLessEqual(set(direct.values()), {'D39', 'range'})
         self.assertEqual(sum(rule == 'range' for rule in direct.values()), 7)
         self.assertEqual(direct['FieldReadBench.ReadEveryField'], 'range')

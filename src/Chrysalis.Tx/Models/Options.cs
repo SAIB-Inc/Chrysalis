@@ -124,7 +124,7 @@ public record OutputOptions
     public string? Id { get; set; }
 
     /// <summary>Gets or sets the script to attach to the output.</summary>
-    public IScript? Script { get; set; }
+    public Script? Script { get; set; }
 
     /// <summary>
     /// Sets an inline datum on this output from a typed CBOR value.
@@ -147,9 +147,9 @@ public record OutputOptions
 
         OutputBuilder output = new(WalletAddress.FromBech32(parties[To]).ToBytes(), Amount ?? Lovelace.Create(1000000));
         output.SetDatumOption(Datum);
-        if (Script is not null)
+        if (Script is { } script)
         {
-            _ = output.WithScriptRef(Script);
+            _ = output.WithScriptRef(script);
         }
         return output.Build(adaPerUtxoByte);
     }
@@ -237,7 +237,7 @@ public record WithdrawalOptions<T>
     /// perturb ordering that a co-spent script depends on (e.g. a DEX that reads
     /// its settings as the first reference input).
     /// </summary>
-    public IScript? Script { get; set; }
+    public Script? Script { get; set; }
 
     /// <summary>Gets or sets the redeemer map for script validation.</summary>
     public RedeemerMap? Redeemer { get; set; }
@@ -291,7 +291,7 @@ public record WithdrawalOptions<T>
 public record CertificateOptions<T>
 {
     /// <summary>Gets or sets the certificate to publish.</summary>
-    public ICertificate? Certificate { get; set; }
+    public Certificate? Certificate { get; set; }
 
     /// <summary>Gets or sets the redeemer as PlutusData for script-witnessed certificates.
     /// When set, the certificate requires a script witness (resolved via reference inputs).</summary>

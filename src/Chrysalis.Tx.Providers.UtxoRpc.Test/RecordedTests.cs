@@ -154,7 +154,7 @@ public sealed class RecordedTests
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
         ResolvedInput value = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(hash, index, TestContext.Current.CancellationToken));
         ReadOnlyMemory<byte> bytes = Assert.IsType<ReadOnlyMemory<byte>>(value.Output.ScriptRef());
-        Assert.Equal(expected[2], Convert.ToHexStringLower(CborSerializer.Deserialize<IScript>(bytes).Hash()));
+        Assert.Equal(expected[2], Convert.ToHexStringLower(CborSerializer.Deserialize<Script>(bytes).Hash()));
     }
 
     /// <summary>Submitting the decoded recording is an exact native-byte passthrough.</summary>

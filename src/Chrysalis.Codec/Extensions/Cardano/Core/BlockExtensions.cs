@@ -203,7 +203,7 @@ public static class BlockExtensions
     /// </summary>
     /// <param name="self">The block instance.</param>
     /// <returns>The auxiliary data set dictionary.</returns>
-    public static Dictionary<int, IAuxiliaryData> AuxiliaryDataSet(this CBlock self)
+    public static Dictionary<int, AuxiliaryData> AuxiliaryDataSet(this CBlock self)
     {
         ArgumentNullException.ThrowIfNull(self);
         return self switch

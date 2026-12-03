@@ -78,15 +78,15 @@ public class BlueprintGenerationTests
     [Fact]
     public void ScriptPropertyReturnsValidPlutusV3Script()
     {
-        IScript script = Shape.MarketMarketSpend.Script;
-        Assert.NotNull(script);
-        Assert.IsType<PlutusV3Script>(script);
+        Script script = Shape.MarketMarketSpend.Script;
+        Assert.NotNull(script.Value);
+        Assert.IsType<PlutusV3Script>(script.Value);
     }
 
     [Fact]
     public void ScriptHashMatchesConstant()
     {
-        IScript script = Shape.MarketMarketSpend.Script;
+        Script script = Shape.MarketMarketSpend.Script;
         Assert.Equal(Shape.MarketMarketSpend.Hash, script.HashHex(), StringComparer.OrdinalIgnoreCase);
     }
 
@@ -283,8 +283,8 @@ public class Aiken079BlueprintTests
     {
         Assert.Equal("v2", Acceptance.FooSpend.PlutusVersion);
         Assert.Equal("v2", Acceptance.FooMint.PlutusVersion);
-        Assert.IsType<PlutusV2Script>(Acceptance.FooSpend.Script);
-        Assert.IsType<PlutusV2Script>(Acceptance.FooMint.Script);
+        Assert.IsType<PlutusV2Script>(Acceptance.FooSpend.Script.Value);
+        Assert.IsType<PlutusV2Script>(Acceptance.FooMint.Script.Value);
     }
 }
 

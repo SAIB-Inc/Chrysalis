@@ -25,7 +25,7 @@ public class TransactionBuilder
     private List<TransactionInput> _inputs = [];
     private List<ITransactionOutput> _outputs = [];
     private ulong? _validityStart;
-    private List<ICertificate>? _certificates;
+    private List<Certificate>? _certificates;
     private byte[]? _auxDataHash;
     private byte[]? _scriptDataHash;
     private List<TransactionInput>? _collateral;
@@ -39,7 +39,7 @@ public class TransactionBuilder
     // ── Witnesses ──
 
     private List<VKeyWitness>? _vkeyWitnesses;
-    private List<INativeScript>? _nativeScripts;
+    private List<NativeScript>? _nativeScripts;
     private List<BootstrapWitness>? _bootstrapWitnesses;
     private readonly List<(ReadOnlyMemory<byte> Bytes, int Version)> _plutusScripts = [];
     private List<IPlutusData>? _plutusData;
@@ -50,7 +50,7 @@ public class TransactionBuilder
 
     // ── Metadata (incremental) ──
 
-    private Dictionary<ulong, ITransactionMetadatum>? _metadata;
+    private Dictionary<ulong, TransactionMetadatum>? _metadata;
 
     // ── Auxiliary Data ──
 
@@ -109,10 +109,10 @@ public class TransactionBuilder
     public IReadOnlyList<IPlutusData>? PlutusDataSet => _plutusData;
 
     /// <summary>Gets the current certificates.</summary>
-    public CborList<ICertificate>? Certificates => WrapIfNotNull(_certificates);
+    public CborList<Certificate>? Certificates => WrapIfNotNull(_certificates);
 
     /// <summary>Gets the current certificates as a list.</summary>
-    public IReadOnlyList<ICertificate>? CertificatesList => _certificates;
+    public IReadOnlyList<Certificate>? CertificatesList => _certificates;
 
     /// <summary>Gets the current withdrawals.</summary>
     public Withdrawals? CurrentWithdrawals { get; private set; }
@@ -167,7 +167,7 @@ public class TransactionBuilder
         WitnessReqs.Add(result.Requirements);
         _ = RedeemerSet.AddSpend(result);
 
-        foreach (IScript script in result.Requirements.ScriptWitnesses)
+        foreach (Script script in result.Requirements.ScriptWitnesses)
         {
             _ = AddPlutusScript(script);
         }
@@ -218,11 +218,11 @@ public class TransactionBuilder
         AddOutput(new OutputBuilder(addressBytes, amount).WithInlineDatum(datum), isChange);
 
     /// <summary>Adds an output with an inline datum and script reference.</summary>
-    public TransactionBuilder AddOutput<T>(string bech32Address, IValue amount, T datum, IScript scriptRef, bool isChange = false) where T : ICborType =>
+    public TransactionBuilder AddOutput<T>(string bech32Address, IValue amount, T datum, Script scriptRef, bool isChange = false) where T : ICborType =>
         AddOutput(new OutputBuilder(bech32Address, amount).WithInlineDatum(datum).WithScriptRef(scriptRef), isChange);
 
     /// <summary>Adds an output with an inline datum and script reference (byte[] address).</summary>
-    public TransactionBuilder AddOutput<T>(byte[] addressBytes, IValue amount, T datum, IScript scriptRef, bool isChange = false) where T : ICborType =>
+    public TransactionBuilder AddOutput<T>(byte[] addressBytes, IValue amount, T datum, Script scriptRef, bool isChange = false) where T : ICborType =>
         AddOutput(new OutputBuilder(addressBytes, amount).WithInlineDatum(datum).WithScriptRef(scriptRef), isChange);
 
     /// <summary>Adds a fully configured output from an OutputBuilder.</summary>
@@ -277,15 +277,14 @@ public class TransactionBuilder
     // ── Certificates / Withdrawals ──
 
     /// <summary>Adds a certificate.</summary>
-    public TransactionBuilder AddCertificate(ICertificate certificate)
+    public TransactionBuilder AddCertificate(Certificate certificate)
     {
-        ArgumentNullException.ThrowIfNull(certificate);
         (_certificates ??= []).Add(certificate);
         return this;
     }
 
     /// <summary>Adds a certificate with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddCertificate(ICertificate certificate, IScript script, IPlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddCertificate(Certificate certificate, Script script, IPlutusData redeemer, params string[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         (_certificates ??= []).Add(certificate);
@@ -310,7 +309,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a withdrawal with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount, IScript script, IPlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount, Script script, IPlutusData redeemer, params string[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         (_withdrawalEntries ??= [with(CborMap<RewardAccount, ulong>.KeyComparer)])[new RewardAccount(Convert.FromHexString(rewardAddressHex))] = amount;
@@ -340,7 +339,7 @@ public class TransactionBuilder
         AddMint(MintBuilder.Create().AddToken(policyHex, assetNameHex, amount).Build());
 
     /// <summary>Adds a single token mint/burn with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddMint(string policyHex, string assetNameHex, long amount, IScript script, IPlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddMint(string policyHex, string assetNameHex, long amount, Script script, IPlutusData redeemer, params string[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         _ = AddMint(policyHex, assetNameHex, amount);
@@ -351,7 +350,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a mint operation with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddMint(MultiAssetMint mint, IScript script, IPlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddMint(MultiAssetMint mint, Script script, IPlutusData redeemer, params string[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         _ = AddMint(mint);
@@ -547,9 +546,8 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a native script.</summary>
-    public TransactionBuilder AddNativeScript(INativeScript script)
+    public TransactionBuilder AddNativeScript(NativeScript script)
     {
-        ArgumentNullException.ThrowIfNull(script);
         (_nativeScripts ??= []).Add(script);
         return this;
     }
@@ -562,9 +560,8 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a Plutus script, automatically routing by version.</summary>
-    public TransactionBuilder AddPlutusScript(IScript script)
+    public TransactionBuilder AddPlutusScript(Script script)
     {
-        ArgumentNullException.ThrowIfNull(script);
         _plutusScripts.Add((script.Bytes(), script.Version()));
         return this;
     }
@@ -647,9 +644,8 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a metadata entry under the given label.</summary>
-    public TransactionBuilder AddMetadata(ulong label, ITransactionMetadatum value)
+    public TransactionBuilder AddMetadata(ulong label, TransactionMetadatum value)
     {
-        ArgumentNullException.ThrowIfNull(value);
         (_metadata ??= [])[label] = value;
         return this;
     }
@@ -714,10 +710,10 @@ public class TransactionBuilder
     }
 
     /// <summary>Builds and returns the complete transaction.</summary>
-    public PostMaryTransaction Build() => PostMaryTransaction.Create(BuildBody(), BuildWitnessSet(), true, BuildAuxiliaryData());
+    public PostMaryTransaction Build() => PostMaryTransaction.Create(BuildBody(), BuildWitnessSet(), true, BuildAuxiliaryData() is { } aux ? aux : null);
 
     internal IReadOnlyList<TransactionInput>? CollateralInputs => _collateral;
-    internal IReadOnlyList<INativeScript>? NativeScripts => _nativeScripts;
+    internal IReadOnlyList<NativeScript>? NativeScripts => _nativeScripts;
     internal IReadOnlyList<(ReadOnlyMemory<byte> Bytes, int Version)> PlutusScripts => _plutusScripts;
     internal VotingProcedures? Votes { get; private set; }
 

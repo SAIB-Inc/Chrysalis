@@ -343,10 +343,10 @@ public sealed class TransactionTemplateBuilder<T>
             {
                 CertificateOptions<T> certOpts = new();
                 config(certOpts, param);
-                if (certOpts.Certificate is not null)
+                if (certOpts.Certificate is { } certificate)
                 {
-                    totalCertDeposits += certOpts.Certificate.GetDeposit(keyDeposit, poolDeposit);
-                    totalCertRefunds += certOpts.Certificate.GetRefund(keyDeposit, poolDeposit);
+                    totalCertDeposits += certificate.GetDeposit(keyDeposit, poolDeposit);
+                    totalCertRefunds += certificate.GetRefund(keyDeposit, poolDeposit);
                 }
             }
 
@@ -487,7 +487,7 @@ public sealed class TransactionTemplateBuilder<T>
 
         if (_nativeScriptBuilder is not null)
         {
-            INativeScript nativeScript = _nativeScriptBuilder(param);
+            NativeScript nativeScript = _nativeScriptBuilder(param);
             _ = context.TxBuilder.AddNativeScript(nativeScript);
         }
 
@@ -949,9 +949,9 @@ public sealed class TransactionTemplateBuilder<T>
             CertificateOptions<T> certOptions = new();
             config(certOptions, param);
 
-            if (certOptions.Certificate is not null)
+            if (certOptions.Certificate is { } certificate)
             {
-                _ = buildContext.TxBuilder.AddCertificate(certOptions.Certificate);
+                _ = buildContext.TxBuilder.AddCertificate(certificate);
                 int certIndex = buildContext.TxBuilder.CertificatesList!.Count - 1;
 
                 if (certOptions.RedeemerData is not null && certificatesInMap)
@@ -1144,9 +1144,9 @@ public sealed class TransactionTemplateBuilder<T>
                 rewards.Add(new RewardAccount(withdrawalAddress.ToBytes()), withdrawalOptions.Amount);
             }
             // Inline witness script (no reference input) — embed it in the witness set.
-            if (withdrawalOptions.Script is not null)
+            if (withdrawalOptions.Script is { } script)
             {
-                _ = context.TxBuilder.AddPlutusScript(withdrawalOptions.Script);
+                _ = context.TxBuilder.AddPlutusScript(script);
             }
             if (withdrawalOptions.RedeemerBuilder is not null || withdrawalOptions.Redeemer is not null)
             {

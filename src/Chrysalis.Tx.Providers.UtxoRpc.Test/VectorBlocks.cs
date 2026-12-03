@@ -15,7 +15,7 @@ internal static class VectorBlocks
         IBlock block = CborSerializer.Deserialize<BlockWithEra>(bytes).Block;
         List<ITransactionBody> bodies = [.. block.TransactionBodies()];
         List<ITransactionWitnessSet> witnesses = [.. block.TransactionWitnessSets()];
-        Dictionary<int, IAuxiliaryData> auxiliary = block.AuxiliaryDataSet();
+        Dictionary<int, AuxiliaryData> auxiliary = block.AuxiliaryDataSet();
         List<byte[]> result = [];
         for (int i = 0; i < bodies.Count; i++)
         {
@@ -24,7 +24,7 @@ internal static class VectorBlocks
             tx.Write(bodies[i].Raw.Span);
             tx.Write(witnesses[i].Raw.Span);
             tx.WriteByte(block.InvalidTransactions()?.Contains(i) == true ? (byte)0xf4 : (byte)0xf5);
-            if (auxiliary.TryGetValue(i, out IAuxiliaryData? data)) { tx.Write(data.Raw.Span); }
+            if (auxiliary.TryGetValue(i, out AuxiliaryData data)) { tx.Write(data.Raw.Span); }
             else { tx.WriteByte(0xf6); }
             result.Add(tx.ToArray());
         }

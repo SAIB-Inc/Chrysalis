@@ -8,7 +8,6 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
-using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Builders;
@@ -18,6 +17,7 @@ using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Cli;
 using Xunit;
 using static Chrysalis.Tx.Test.Cli.CliVectors;
+using Script = Chrysalis.Codec.Types.Cardano.Core.Scripts.Script;
 
 namespace Chrysalis.Tx.Test.Fees;
 
@@ -142,7 +142,7 @@ public sealed class FeeEngineTests
         }
         if (stored.ScriptRef() is { } script)
         {
-            _ = rebuilt.WithScriptRef(CborSerializer.Deserialize<IScript>(script));
+            _ = rebuilt.WithScriptRef(CborSerializer.Deserialize<Script>(script));
         }
         Assert.Equal(Convert.ToHexStringLower(stored.Raw.Span), Convert.ToHexStringLower(CborSerializer.Serialize(rebuilt.Build())));
     }
@@ -477,6 +477,7 @@ public sealed class FeeEngineTests
         Assert.Equal(Number(row, "q"), FeeEngine.MinFee(tx.Sign([Placeholder()]), pp));
         Assert.Throws<ArgumentOutOfRangeException>(() => FeeEngine.MinFee(tx, pp, -1));
         Assert.Throws<ArgumentException>(() => FeeEngine.MinFee(default(ShelleyTransaction), pp));
+        Assert.Null(PostMaryTransaction.Create(tx.Body, tx.Witnesses, true, default(AuxiliaryData)).AuxiliaryData);
 
         byte[] nonCanonical = [0xa3, 0, 0x80, 1, 0x80, 2, 0x18, 1];
         byte[] canonical = [0xa3, 0, 0x80, 1, 0x80, 2, 1];

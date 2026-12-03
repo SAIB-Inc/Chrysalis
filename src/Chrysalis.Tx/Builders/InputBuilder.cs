@@ -32,7 +32,7 @@ public sealed class InputBuilder(TransactionInput input, ITransactionOutput utxo
     /// <summary>
     /// Native script input — requires the script in the witness set.
     /// </summary>
-    public InputBuilderResult NativeScript(INativeScript script)
+    public InputBuilderResult NativeScript(NativeScript script)
     {
         WitnessRequirements reqs = new();
         _ = reqs.ScriptHashes.Add(script.HashHex());
@@ -43,7 +43,7 @@ public sealed class InputBuilder(TransactionInput input, ITransactionOutput utxo
     /// Plutus script input with an explicit datum (for UTxOs locked with a datum hash).
     /// </summary>
     public InputBuilderResult PlutusScript(
-        IScript script,
+        Script script,
         IPlutusData redeemer,
         IPlutusData datum,
         params string[] requiredSigners)
@@ -60,7 +60,7 @@ public sealed class InputBuilder(TransactionInput input, ITransactionOutput utxo
     /// Plutus script input with an inline datum (datum is in the UTxO, not in the witness set).
     /// </summary>
     public InputBuilderResult PlutusScriptInlineDatum(
-        IScript script,
+        Script script,
         IPlutusData redeemer,
         params string[] requiredSigners)
     {

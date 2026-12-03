@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Plutus.VM.EvalTx;
@@ -15,48 +16,29 @@ public static class ScriptExtension
     /// </summary>
     /// <param name="script">The script to check.</param>
     /// <returns>The script version number.</returns>
-    public static int Version(this IScript script)
+    public static int Version(this Script script) => script switch
     {
-        ArgumentNullException.ThrowIfNull(script);
-
-        return script switch
-        {
-            MultiSigScript => 0,
-            PlutusV1Script => 1,
-            PlutusV2Script => 2,
-            PlutusV3Script => 3,
-            _ => throw new NotSupportedException($"Unsupported script type: {script.GetType()}")
-        };
-    }
+        MultiSigScript => 0,
+        PlutusV1Script => 1,
+        PlutusV2Script => 2,
+        PlutusV3Script => 3,
+        null => throw CborUnionWire.Uninitialized(nameof(Script))
+    };
 
     /// <summary>
     /// Computes the script hash (blake2b-224 of version-prefixed script bytes).
     /// </summary>
     /// <param name="script">The script to hash.</param>
     /// <returns>The 28-byte script hash.</returns>
-    public static byte[] Hash(this IScript script)
-    {
-        ArgumentNullException.ThrowIfNull(script);
-
-        int version = script.Version();
-        ReadOnlySpan<byte> scriptBytes = script switch
-        {
-            MultiSigScript ms => CborSerializer.Serialize(ms.NativeScript),
-            _ => script.Bytes().Span
-        };
-
-        byte[] prefixed = new byte[1 + scriptBytes.Length];
-        prefixed[0] = (byte)version;
-        scriptBytes.CopyTo(prefixed.AsSpan(1));
-        return HashUtil.Blake2b224(prefixed);
-    }
+    public static byte[] Hash(this Script script) =>
+        script is MultiSigScript multiSig ? multiSig.NativeScript.Hash() : HashPrefixed(script.Version(), script.Bytes().Span);
 
     /// <summary>
     /// Computes the script hash and returns it as a lowercase hex string.
     /// </summary>
     /// <param name="script">The script to hash.</param>
     /// <returns>The 56-character hex-encoded script hash.</returns>
-    public static string HashHex(this IScript script) =>
+    public static string HashHex(this Script script) =>
         Convert.ToHexStringLower(script.Hash());
 
     /// <summary>
@@ -64,13 +46,13 @@ public static class ScriptExtension
     /// </summary>
     /// <param name="script">The native script to hash.</param>
     /// <returns>The 28-byte script hash.</returns>
-    public static byte[] Hash(this INativeScript script)
+    public static byte[] Hash(this NativeScript script) => HashPrefixed(0, CborSerializer.Serialize(script));
+
+    internal static byte[] HashPrefixed(int version, ReadOnlySpan<byte> scriptBytes)
     {
-        ArgumentNullException.ThrowIfNull(script);
-        byte[] cborBytes = CborSerializer.Serialize(script);
-        byte[] prefixed = new byte[1 + cborBytes.Length];
-        prefixed[0] = 0x00;
-        cborBytes.CopyTo(prefixed, 1);
+        byte[] prefixed = new byte[1 + scriptBytes.Length];
+        prefixed[0] = (byte)version;
+        scriptBytes.CopyTo(prefixed.AsSpan(1));
         return HashUtil.Blake2b224(prefixed);
     }
 
@@ -79,7 +61,7 @@ public static class ScriptExtension
     /// </summary>
     /// <param name="script">The native script to hash.</param>
     /// <returns>The 56-character hex-encoded script hash.</returns>
-    public static string HashHex(this INativeScript script) =>
+    public static string HashHex(this NativeScript script) =>
         Convert.ToHexStringLower(script.Hash());
 
     /// <summary>
@@ -87,18 +69,14 @@ public static class ScriptExtension
     /// </summary>
     /// <param name="script">The script to extract bytes from.</param>
     /// <returns>The script bytes.</returns>
-    public static ReadOnlyMemory<byte> Bytes(this IScript script)
+    public static ReadOnlyMemory<byte> Bytes(this Script script) => script switch
     {
-        ArgumentNullException.ThrowIfNull(script);
-
-        return script switch
-        {
-            PlutusV1Script plutusV1Script => plutusV1Script.ScriptBytes,
-            PlutusV2Script plutusV2Script => plutusV2Script.ScriptBytes,
-            PlutusV3Script plutusV3Script => plutusV3Script.ScriptBytes,
-            _ => throw new NotSupportedException($"Unsupported script type: {script.GetType()}")
-        };
-    }
+        PlutusV1Script plutusV1Script => plutusV1Script.ScriptBytes,
+        PlutusV2Script plutusV2Script => plutusV2Script.ScriptBytes,
+        PlutusV3Script plutusV3Script => plutusV3Script.ScriptBytes,
+        MultiSigScript => throw new NotSupportedException($"Unsupported script type: {typeof(MultiSigScript)}"),
+        null => throw CborUnionWire.Uninitialized(nameof(Script))
+    };
 
     /// <summary>
     /// Applies a single parameter to a Plutus script.
@@ -107,9 +85,8 @@ public static class ScriptExtension
     /// <param name="self">The script to parameterize.</param>
     /// <param name="parameter">The parameter to apply.</param>
     /// <returns>A new script with the parameter applied.</returns>
-    public static IScript ApplyParameters<T>(this IScript self, T parameter) where T : ICborType
+    public static Script ApplyParameters<T>(this Script self, T parameter) where T : ICborType
     {
-        ArgumentNullException.ThrowIfNull(self);
         ArgumentNullException.ThrowIfNull(parameter);
 
         if (self is MultiSigScript)
@@ -137,7 +114,8 @@ public static class ScriptExtension
             PlutusV1Script v1 => PlutusV1Script.Create(v1.Tag, appliedCbor),
             PlutusV2Script v2 => PlutusV2Script.Create(v2.Tag, appliedCbor),
             PlutusV3Script v3 => PlutusV3Script.Create(v3.Tag, appliedCbor),
-            _ => throw new NotSupportedException($"Unsupported script type: {self.GetType()}")
+            MultiSigScript => throw new UnreachableException(),
+            null => throw CborUnionWire.Uninitialized(nameof(Script))
         };
     }
 
@@ -148,12 +126,11 @@ public static class ScriptExtension
     /// <param name="self">The script to parameterize.</param>
     /// <param name="parameters">The parameters to apply in order.</param>
     /// <returns>A new script with all parameters applied.</returns>
-    public static IScript ApplyParameters<T>(this IScript self, List<T> parameters) where T : ICborType
+    public static Script ApplyParameters<T>(this Script self, List<T> parameters) where T : ICborType
     {
-        ArgumentNullException.ThrowIfNull(self);
         ArgumentNullException.ThrowIfNull(parameters);
 
-        IScript current = self;
+        Script current = self;
         foreach (T parameter in parameters)
         {
             current = current.ApplyParameters(parameter);

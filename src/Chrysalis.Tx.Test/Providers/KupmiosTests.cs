@@ -443,7 +443,7 @@ public class KupmiosTests
         // The policy compares its redeemer with the context's range: slots 10 and 20 are 1 and 2 seconds after the start.
         _ = await new TxBuilder(provider).AddUnspentOutputs([SlotNetworkConfigTests.Funds]).ProvideCollateral([SlotNetworkConfigTests.Collateral])
             .SetChangeAddress(BlockfrostTests.Address).SetValidFrom(10).SetValidUntil(20)
-            .AddMint(TestScripts.ValidityRange.HashHex(), new() { ["00"] = 1 }, TestScripts.ValidityRange, TestScripts.Range(1_767_225_601_000, 1_767_225_602_000))
+            .AddMint(((Script)TestScripts.ValidityRange).HashHex(), new() { ["00"] = 1 }, TestScripts.ValidityRange, TestScripts.Range(1_767_225_601_000, 1_767_225_602_000))
             .Complete();
         Assert.Equal(["queryLedgerState/protocolParameters", "queryNetwork/startTime", "queryLedgerState/eraSummaries"], methods);
         _ = await new TxBuilder(provider).AddUnspentOutputs([SlotNetworkConfigTests.Funds]).PayLovelace(BlockfrostTests.Address, 2_000_000)
@@ -542,10 +542,10 @@ public class KupmiosTests
         using Kupmios provider = Create(stub);
         List<ResolvedInput> results = await provider.GetUtxosAsync([BlockfrostTests.Address], timeout.Token);
         Assert.Equal(4, results.Count);
-        PlutusV3Script v3 = Assert.IsType<PlutusV3Script>(CborSerializer.Deserialize<IScript>(Assert.NotNull(results[0].Output.ScriptRef())));
-        Assert.Equal(KoiosTests.PlutusV3Hash, v3.HashHex());
-        MultiSigScript native = Assert.IsType<MultiSigScript>(CborSerializer.Deserialize<IScript>(Assert.NotNull(results[1].Output.ScriptRef())));
-        Assert.Equal(KoiosTests.NativeHash, native.HashHex());
+        PlutusV3Script v3 = Assert.IsType<PlutusV3Script>(CborSerializer.Deserialize<Script>(Assert.NotNull(results[0].Output.ScriptRef())).Value);
+        Assert.Equal(KoiosTests.PlutusV3Hash, ((Script)v3).HashHex());
+        MultiSigScript native = Assert.IsType<MultiSigScript>(CborSerializer.Deserialize<Script>(Assert.NotNull(results[1].Output.ScriptRef())).Value);
+        Assert.Equal(KoiosTests.NativeHash, ((Script)native).HashHex());
         DatumHashOption hashDatum = Assert.IsType<DatumHashOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[2].Output).Datum);
         Assert.Equal(datumHash, Convert.ToHexStringLower(hashDatum.DatumHash.Span));
         Assert.Equal("d87980", Convert.ToHexStringLower(Assert.NotNull(results[3].Output.InlineDatumRaw()).Span));

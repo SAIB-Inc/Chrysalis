@@ -410,7 +410,7 @@ public sealed class DevnetIntegrationTests
         TransactionInput collateralInput = FundingSelection.ParseInputReference(Env.Required(Env.CollateralTxIn));
         ResolvedInput collateral = await provider.GetUtxoByOutRefAsync(Convert.ToHexStringLower(collateralInput.TransactionId.Span), collateralInput.Index, deadline.Token)
             ?? throw new InvalidOperationException("The collateral output was not found.");
-        string policy = TestScripts.ValidityRange.HashHex();
+        string policy = ((Script)TestScripts.ValidityRange).HashHex();
         long Ms(ulong slot) => new DateTimeOffset(SlotUtil.GetUTCTimeFromSlot(slots, (long)slot)).ToUnixTimeMilliseconds();
         FundedIntegrationTests.SelfTransfer? built = null;
         await FundedIntegrationTests.WithWalletKeyAsync(async (key, ct) => built = await FundedIntegrationTests.BuildSelfTransferAsync(key, collateralInput, 2_000_000,
@@ -496,7 +496,7 @@ public sealed class DevnetIntegrationTests
         byte[] datumHash = [.. Enumerable.Repeat((byte)0x11, 32)];
         CborEncodedValue inlineDatum = new(Convert.FromHexString("d87980"));
         CborEncodedValue plutusV3 = new(CborSerializer.Serialize(PlutusV3Script.Create(3, Convert.FromHexString("450101002499"))));
-        CborEncodedValue native = new(CborSerializer.Serialize(MultiSigScript.Create(0, CborSerializer.Deserialize<INativeScript>(Convert.FromHexString("820180")))));
+        CborEncodedValue native = new(CborSerializer.Serialize(MultiSigScript.Create(0, CborSerializer.Deserialize<NativeScript>(Convert.FromHexString("820180")))));
         _ = builder
             .AddOutput(PostAlonzoTransactionOutput.Create(to, value, DatumHashOption.Create(0, datumHash), null))
             .AddOutput(PostAlonzoTransactionOutput.Create(to, value, InlineDatumOption.Create(1, inlineDatum), null))

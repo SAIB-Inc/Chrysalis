@@ -163,7 +163,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         return new(outref, output);
     }
 
-    private static IScript Script(JsonElement reference, string operation)
+    private static Script Script(JsonElement reference, string operation)
     {
         if (reference.GetProperty("hash").GetString() is not { Length: 56 } hash || !hash.All(Uri.IsHexDigit))
         {
@@ -183,7 +183,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         string? bytesHex = reference.GetProperty("bytes").GetString();
         if (string.IsNullOrEmpty(bytesHex)) { throw ProviderHttp.Unusable(Provider, operation, "missing script bytes"); }
         byte[] bytes = HexStringCache.FromHexString(bytesHex);
-        IScript script = CreatePlutus(type, bytes);
+        Script script = CreatePlutus(type, bytes);
         if (!string.Equals(script.HashHex(), hash, StringComparison.OrdinalIgnoreCase))
         {
             CborReader reader = new(bytes);
@@ -193,7 +193,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         }
         return ProviderValues.RequireScriptHash(script, hash, Provider, operation);
 
-        static IScript CreatePlutus(string kind, byte[] scriptBytes) => kind switch
+        static Script CreatePlutus(string kind, byte[] scriptBytes) => kind switch
         {
             "plutusV1" => PlutusV1Script.Create(1, scriptBytes),
             "plutusV2" => PlutusV2Script.Create(2, scriptBytes),

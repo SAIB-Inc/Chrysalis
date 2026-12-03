@@ -423,9 +423,9 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
             throw ProviderHttp.Unusable(Provider, operation, "missing script language or bytes");
         }
         byte[] bytes = HexStringCache.FromHexString(script.IScript);
-        IScript value = script.Language switch
+        Script value = script.Language switch
         {
-            "native" => MultiSigScript.Create(0, CborSerializer.Deserialize<INativeScript>(bytes)),
+            "native" => MultiSigScript.Create(0, CborSerializer.Deserialize<NativeScript>(bytes)),
             "plutus:v1" => PlutusV1Script.Create(1, bytes),
             "plutus:v2" => PlutusV2Script.Create(2, bytes),
             "plutus:v3" => PlutusV3Script.Create(3, bytes),

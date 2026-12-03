@@ -98,9 +98,9 @@ public class BlockfrostTests
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json("""[{"label":"1","metadata":"bf0102ff"}]"""));
         using Blockfrost provider = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
         Metadata metadata = Assert.IsType<Metadata>(await provider.GetTransactionMetadataAsync(Hash, timeout.Token));
-        KeyValuePair<ulong, ITransactionMetadatum> entry = Assert.Single(metadata.Value);
+        KeyValuePair<ulong, TransactionMetadatum> entry = Assert.Single(metadata.Value);
         Assert.Equal(1UL, entry.Key);
-        Assert.Equal(2UL, Assert.IsType<MetadatumIntUlong>(entry.Value).Value);
+        Assert.Equal(2UL, Assert.IsType<MetadatumIntUlong>(entry.Value.Value).Value);
     }
 
     // Pinned Blockfrost openapi-v0.1.93.yaml:14545 (description), 14559 (message example).
@@ -410,8 +410,8 @@ public class BlockfrostTests
         byte[] key = new byte[28];
         string signature = $$"""{"type":"sig","keyHash":"{{Convert.ToHexStringLower(key)}}"}""";
         ScriptPubKey leaf = ScriptPubKey.Create(0, key);
-        CborList<INativeScript> scripts = CborList.Create<INativeScript>([leaf]);
-        (string Json, INativeScript Script) example = kind switch
+        CborList<NativeScript> scripts = CborList.Create<NativeScript>([leaf]);
+        (string Json, NativeScript Script) example = kind switch
         {
             "sig" => (signature, leaf),
             "all" => ($$"""{"type":"all","scripts":[{{signature}}]}""", ScriptAll.Create(1, scripts)),
@@ -420,12 +420,12 @@ public class BlockfrostTests
             "after" => ("""{"type":"after","slot":42}""", InvalidBefore.Create(4, 42)),
             _ => ("""{"type":"before","slot":43}""", InvalidHereafter.Create(5, 43))
         };
-        MultiSigScript expected = MultiSigScript.Create(0, example.Script);
+        Script expected = MultiSigScript.Create(0, example.Script);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = ScriptHandler("timelock", $$"""{"json":{{example.Json}}}""");
         using Blockfrost provider = new("CANARY-test-project", handler: stub);
-        MultiSigScript actual = Assert.IsType<MultiSigScript>(await provider.GetScript(expected.HashHex(), timeout.Token));
-        Assert.Equal(CborSerializer.Serialize(expected.NativeScript), CborSerializer.Serialize(actual.NativeScript));
+        MultiSigScript actual = Assert.IsType<MultiSigScript>((await provider.GetScript(expected.HashHex(), timeout.Token)).Value);
+        Assert.Equal(CborSerializer.Serialize(example.Script), CborSerializer.Serialize(actual.NativeScript));
     }
 
     [Theory]

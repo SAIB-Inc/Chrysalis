@@ -5,44 +5,44 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 [CborSerializable]
 [CborUnion]
-public partial interface ITransactionMetadatum : ICborType;
+public readonly partial union TransactionMetadatum(MetadatumMap, MetadatumList, MetadatumBytes, MetadataText, MetadatumIntLong, MetadatumIntUlong) : ICborType;
 
 [CborSerializable]
-public readonly partial record struct MetadatumMap : ITransactionMetadatum
+public readonly partial record struct MetadatumMap : ICborType
 {
-    public partial List<KeyValuePair<ITransactionMetadatum, ITransactionMetadatum>> Value { get; }
+    public partial List<KeyValuePair<TransactionMetadatum, TransactionMetadatum>> Value { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct MetadatumList : ITransactionMetadatum
+public readonly partial record struct MetadatumList : ICborType
 {
-    public partial List<ITransactionMetadatum> Value { get; }
+    public partial List<TransactionMetadatum> Value { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct MetadatumBytes : ITransactionMetadatum
+public readonly partial record struct MetadatumBytes : ICborType
 {
     public partial byte[] Value { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct MetadataText : ITransactionMetadatum
+public readonly partial record struct MetadataText : ICborType
 {
     public partial string Value { get; }
 }
 
 [CborSerializable]
 [CborUnion]
-public partial interface IMetadatumInt : ITransactionMetadatum;
+public readonly partial union MetadatumInt(MetadatumIntLong, MetadatumIntUlong) : ICborType;
 
 [CborSerializable]
-public readonly partial record struct MetadatumIntLong : IMetadatumInt
+public readonly partial record struct MetadatumIntLong : ICborType
 {
     public partial long Value { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct MetadatumIntUlong : IMetadatumInt
+public readonly partial record struct MetadatumIntUlong : ICborType
 {
     public partial ulong Value { get; }
 }
