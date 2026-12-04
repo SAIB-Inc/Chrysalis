@@ -243,8 +243,45 @@ public class FreshReencodeTests
     public void ConwayAccepts32ByteTransactionId()
     {
         byte[] bytes = [0x82, 0x58, 32, .. new byte[32], 0x00];
-        Assert.Equal(32, CborSerializer.Deserialize<TransactionInput>(bytes).TransactionId.Length);
+        ReadOnlyMemory<byte> id = CborSerializer.Deserialize<TransactionInput>(bytes).TransactionId;
+        Assert.Equal(32, id.Length);
+        Assert.True(bytes.AsSpan().Overlaps(id.Span, out int offset));
+        Assert.Equal(3, offset);
         _ = Reencode("Conway 32-byte transaction id", bytes, Read<TransactionInput>);
+    }
+
+    [Theory]
+    [InlineData(31)]
+    [InlineData(33)]
+    public void ConwayTransactionIdHasExactly32Bytes(int length)
+    {
+        byte[] id = new byte[length];
+        byte[] input = [0x82, 0x58, (byte)length, .. id, 0x00];
+        byte[] body = [0xA3, 0x00, 0x81, .. input, 0x01, 0x80, 0x02, 0x00];
+        CborList<TransactionInput> inputs = ConwayTransactionBody.Read(body).Inputs;
+        Assert.Equal(1, inputs.Count);
+        Assert.Multiple(
+            () => AssertWrongTransactionId(() => TransactionInput.Read(input)),
+            () => AssertWrongTransactionId(() => CborSerializer.Deserialize<TransactionInput>(input)),
+            () => AssertWrongTransactionId(() => Assert.Equal(input, inputs.First().Raw.ToArray())),
+            () => AssertWrongTransactionId(() => TransactionInput.Create(id, 0)));
+    }
+
+    [Fact]
+    public void ConwayChunkedTransactionIdChecksLogicalLength()
+    {
+        byte[] prefix = [0x82, 0x5F, 0x50, .. new byte[16], 0x50, .. new byte[16]];
+        byte[] valid = [.. prefix, 0xFF, 0x00];
+        byte[] invalid = [.. prefix, 0x41, 0x00, 0xFF, 0x00];
+        Assert.Equal(32, TransactionInput.Read(valid).TransactionId.Length);
+        AssertWrongTransactionId(() => TransactionInput.Read(invalid));
+    }
+
+    private static void AssertWrongTransactionId(Action read)
+    {
+        CborValidationException error = Assert.Throws<CborValidationException>(read);
+        Assert.Contains(nameof(TransactionInput.TransactionId), error.TypePath, StringComparison.Ordinal);
+        Assert.Contains("32", error.Expected, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -256,7 +293,101 @@ public class FreshReencodeTests
         Assert.Collection(witnesses.VKeyWitnesses!.Value,
             entry => Assert.Equal(witness, entry.Raw.ToArray()),
             entry => Assert.Equal(witness, entry.Raw.ToArray()));
+        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(ITransaction.Read(TransactionWithWitnesses(bytes), Era.Conway));
+        Assert.Equal(bytes, transaction.Witnesses.Raw.ToArray());
         _ = Reencode("Conway repeated witnesses", bytes, Read<PostAlonzoTransactionWitnessSet>);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(5, false)]
+    [InlineData(6, false)]
+    [InlineData(7, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    [InlineData(4, true)]
+    [InlineData(6, true)]
+    [InlineData(7, true)]
+    public void ConwayRejectsPresentEmptyWitnessList(int key, bool tagged)
+    {
+        byte[] witness = tagged ? [0xA1, (byte)key, 0xD9, 0x01, 0x02, 0x80] : [0xA1, (byte)key, 0x80];
+        AssertEmptyConwayWitnessRejected(witness);
+    }
+
+    [Theory]
+    [InlineData("A105A0")]
+    [InlineData("A105BFFF")]
+    [InlineData("A1009FFF")]
+    [InlineData("A100D901029FFF")]
+    public void ConwayRejectsOtherPresentEmptyWitnessCollections(string hex) =>
+        AssertEmptyConwayWitnessRejected(Convert.FromHexString(hex));
+
+    [Fact]
+    public void ConwayChecksAllWitnessMapsOnRequestButNotOnHeaderRead()
+    {
+        ConwayBlock fixture = ConwayBlock.Read(Hex(File.ReadAllBytes(LocalPath("conway.block"))));
+        byte[] block = [0x85, .. fixture.Header.Raw.Span, 0x80, 0x82, 0xA0, 0xA1, 0x00, 0x80, 0xA0, 0x80];
+        ConwayBlock conway = ConwayBlock.Read(block);
+        Assert.Equal(fixture.Header.Raw.ToArray(), conway.Header.Raw.ToArray());
+        Assert.Equal(2, BabbageBlock.Read(block).TransactionWitnessSets.Count);
+        _ = Assert.ThrowsAny<CborDecodeException>(() => conway.TransactionWitnessSets);
+    }
+
+    [Fact]
+    public void ConwayWrongWitnessMapReportsItsOwnPositionAndKind()
+    {
+        byte[] scalar = [0x42, 0x11, 0x22];
+        byte[] block = [0x85, 0x80, 0x80, 0x82, 0xA0, .. scalar, 0xA0, 0x80];
+        CborDecodeException later = Assert.Throws<CborDecodeException>(() => ConwayBlock.Read(block).TransactionWitnessSets);
+        Assert.Equal(6, later.Offset); // SAIB's cursor is just past the wrong item's head at byte 5.
+        Assert.Equal("byte string", later.Actual);
+        CborDecodeException direct = Assert.Throws<CborDecodeException>(() => ITransaction.Read(TransactionWithWitnesses(scalar), Era.Conway));
+        Assert.Equal(3, direct.Offset); // The same item starts at byte 2 of the transaction.
+        Assert.Equal("byte string", direct.Actual);
+    }
+
+    [Fact]
+    public void ConwayAllowsAbsentWitnessKeysAndBabbageAllowsAnEmptyWitnessList()
+    {
+        _ = ITransaction.Read(TransactionWithWitnesses([0xA0]), Era.Conway);
+        _ = ITransaction.Read(TransactionWithWitnesses([0xA1, 0x00, 0x80]), Era.Babbage);
+    }
+
+    private static byte[] TransactionWithWitnesses(ReadOnlySpan<byte> witness) => [0x84, 0xA0, .. witness, 0xF5, 0xF6];
+
+    private static void AssertEmptyConwayWitnessRejected(ReadOnlySpan<byte> witness)
+    {
+        byte[] transaction = TransactionWithWitnesses(witness);
+        CborDecodeException error = Assert.ThrowsAny<CborDecodeException>(() => ITransaction.Read(transaction, Era.Conway));
+        Assert.Contains("nonempty", error.Expected, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Category", "Integration")]
+    [InlineData("alonzo9.block", 0)]
+    [InlineData("alonzo14.block", 2)]
+    public void HistoricalPlutusConstructorSlotKeepsOriginalAndChoosesFreshTag(string file, int witnessIndex)
+    {
+        string? root = Environment.GetEnvironmentVariable("CHRYSALIS_X8_PALLAS");
+        Assert.False(string.IsNullOrWhiteSpace(root), "Run TestData/FetchX8Pallas.py and set CHRYSALIS_X8_PALLAS.");
+        string digest = Assert.Single(Manifest(PallasManifest, 4, 1), row => row[1] == file)[0];
+        byte[] wire = Hex(Verified(Path.Combine(root!, file), digest));
+        BlockWithEra block = BlockWithEra.Read(wire);
+        AlonzoCompatibleBlock alonzo = Assert.IsType<AlonzoCompatibleBlock>(block.Block);
+        PlutusConstr original = Assert.IsType<PlutusConstr>(alonzo.TransactionWitnessSets.ElementAt(witnessIndex).PlutusDataSet!.Value.First());
+        Assert.StartsWith("D8668200", Convert.ToHexString(original.Raw.Span), StringComparison.Ordinal);
+        Assert.Equal(original.Raw.ToArray(), CborSerializer.Serialize(original));
+        Assert.Equal(wire, CborSerializer.Serialize(block));
+        PlutusConstr fresh = PlutusConstr.Create(ConstructorAlternative(original), original.Fields);
+        Assert.StartsWith("D879", Convert.ToHexString(fresh.Raw.Span), StringComparison.Ordinal);
+        Assert.Equal(ConstructorAlternative(original), ConstructorAlternative(fresh));
+        Assert.Equal(original.Fields.Raw.ToArray(), fresh.Fields.Raw.ToArray());
     }
 
     [Fact]

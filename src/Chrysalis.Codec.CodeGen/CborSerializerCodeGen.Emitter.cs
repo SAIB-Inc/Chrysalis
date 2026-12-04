@@ -330,6 +330,10 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"    _ => ({fqType}){nonNullType}.Read({fieldRef})");
                 _ = sb.AppendLine("};");
             }
+            else if (NormalizeTypeName(typePath) == "Chrysalis.Codec.Types.Cardano.Core.ConwayBlock" && prop.PropertyName == "TransactionWitnessSets")
+            {
+                _ = sb.AppendLine($"return Transaction.TransactionEraReader.ReadConwayWitnessSets({fieldRef});");
+            }
             else if (prop.CborList is { } cborList)
             {
                 _ = EmitCborListPartialProperty(sb, cborList, fieldRef);

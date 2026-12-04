@@ -108,7 +108,7 @@ public sealed class Qr1QueryArgumentTests
         Assert.True(conwayAddr.IsIndefinite);
         BaseQuery negAddr = Assert.IsType<BaseQuery>(CheckQuery(Hex("82209F0681420102FF"), typeof(BaseQuery)));
         Assert.True(Assert.IsType<UtxoByAddressQuery>(negAddr.InnerQuery).IsIndefinite);
-        BaseQuery negTxIn = Assert.IsType<BaseQuery>(CheckQuery(Hex("82209F0F81820000FF"), typeof(BaseQuery)));
+        BaseQuery negTxIn = Assert.IsType<BaseQuery>(CheckQuery(Hex("82209F0F8182" + X33UnionDispatchTests.EncodedTxId + "00FF"), typeof(BaseQuery)));
         Assert.True(Assert.IsType<UtxoByTxInQuery>(negTxIn.InnerQuery).IsIndefinite);
         foreach (string hex in new[] { "82009F0082182200FF", "82009F068000FF" })
         {

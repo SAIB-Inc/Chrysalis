@@ -148,4 +148,25 @@ public class Tier2aTxMapTests
         Assert.Equal(8UL, dupMint.TokenBundleByPolicyId(policyHex)!["61"]);
         Assert.Equal([policyHex], dupOut.PolicyId());
     }
+
+    [Fact]
+    public void UnsignedPolicyLookupRejectsABurn()
+    {
+        MultiAssetMint mint = MultiAssetMint.Read(Convert.FromHexString("A141AAA1416124"));
+        _ = Assert.Throws<OverflowException>(() => mint.TokenBundleByPolicyId("AA"));
+    }
+
+    [Fact]
+    public void PolicyLookupUsesLastQuantitiesAndKeepsTheOutputRange()
+    {
+        // The last policy replaces the first; within it, the last asset quantity wins.
+        MultiAssetMint mint = MultiAssetMint.Read(Convert.FromHexString("A241AAA141610141AAA2416102416124"));
+        Assert.Equal(-5L, Assert.Single(mint.SignedTokenBundleByPolicyId("AA")!).Value);
+        _ = Assert.Throws<OverflowException>(() => mint.TokenBundleByPolicyId("AA"));
+        MultiAssetMint positive = MultiAssetMint.Read(Convert.FromHexString("A141AAA2416124416102"));
+        Assert.Equal(2L, positive.SignedTokenBundleByPolicyId("AA")!["61"]);
+        Assert.Equal(2UL, positive.TokenBundleByPolicyId("AA")!["61"]);
+        MultiAssetOutput output = MultiAssetOutput.Read(Convert.FromHexString("A141AAA141611BFFFFFFFFFFFFFFFF"));
+        Assert.Equal(ulong.MaxValue, output.TokenBundleByPolicyId("AA")!["61"]);
+    }
 }

@@ -9,6 +9,7 @@ namespace Chrysalis.Network.Tests;
 
 public sealed class X33UnionDispatchTests
 {
+    internal const string EncodedTxId = "58200000000000000000000000000000000000000000000000000000000000000000";
     internal delegate T Read<T>(ReadOnlyMemory<byte> data, out int consumed);
 
     [Fact]
@@ -77,17 +78,17 @@ public sealed class X33UnionDispatchTests
     [InlineData("820681420102", typeof(UtxoByAddressQuery), 6)]
     [InlineData("820181420102", typeof(UtxoByAddressQuery), 6)]
     [InlineData("820F81825820000000000000000000000000000000000000000000000000000000000000000000", typeof(UtxoByTxInQuery), 39)]
-    [InlineData("820F829F0000FF820001", typeof(UtxoByTxInQuery), 10)] // The next TxIn requires advancing past the first TxIn break.
+    [InlineData("820F829F" + EncodedTxId + "00FF82" + EncodedTxId + "01", typeof(UtxoByTxInQuery), 76)] // The next TxIn requires advancing past the first TxIn break.
     [InlineData("820F8183000102", typeof(GlobalQuery), 7)] // Lazy TxIn lookalike with unread third element.
     [InlineData("820F82830001810203", typeof(GlobalQuery), 9)] // Misaligned lazy TxIn lookalike.
-    [InlineData("820F818200F817", typeof(UtxoByTxInQuery), 7)] // Legacy raw TxIn with root simple-value F8 17.
-    [InlineData("820F81820081F817", typeof(UtxoByTxInQuery), 8)] // Legacy raw TxIn with nested simple-value F8 17.
-    [InlineData("8206820F818200F817", typeof(BaseQuery), 9)] // Wrapped legacy raw TxIn with F8 17.
+    [InlineData("820F8182" + EncodedTxId + "F817", typeof(UtxoByTxInQuery), 40)] // Legacy raw TxIn with root simple-value F8 17.
+    [InlineData("820F8182" + EncodedTxId + "81F817", typeof(UtxoByTxInQuery), 41)] // Legacy raw TxIn with nested simple-value F8 17.
+    [InlineData("8206820F8182" + EncodedTxId + "F817", typeof(BaseQuery), 42)] // Wrapped legacy raw TxIn with F8 17.
     [InlineData("82009F0082182200FF", typeof(GlobalQuery), 9)] // Synthetic R1: indefinite level inside complete frame does not rescan.
     [InlineData("9F0082182200FF", typeof(BaseQuery), 7)] // Synthetic R1: definite child below unframed indefinite ancestor makes the one scan.
     [InlineData("8200820082069F0681420102FF", typeof(BaseQuery), 13)] // Synthetic R2: Conway wrapper around indefinite UtxoByAddressQuery.
     [InlineData("82209F0681420102FF", typeof(BaseQuery), 9)] // Synthetic R2: negative BaseQuery around indefinite UtxoByAddressQuery.
-    [InlineData("82209F0F81820000FF", typeof(BaseQuery), 9)] // Synthetic R2: negative BaseQuery around indefinite UtxoByTxInQuery.
+    [InlineData("82209F0F8182" + EncodedTxId + "00FF", typeof(BaseQuery), 42)] // Synthetic R2: negative BaseQuery around indefinite UtxoByTxInQuery.
     [InlineData("82009F068000FF", typeof(GlobalQuery), 7)] // Synthetic R2 control: extra item inside indefinite inner array stays Global.
     public void LegacyQueryOverlapIsUnchanged(string hex, Type expectedType, int expectedConsumed)
     {
