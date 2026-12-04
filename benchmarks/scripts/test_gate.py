@@ -817,7 +817,7 @@ class ReviewGateTests(unittest.TestCase):
                 self.assertNotIn('heavy', call.call_args.args[0])
 
 
-    def test_x11_five_micro_rows_resolve_independently_and_seal_one_noise_session(self):
+    def test_union_micro_rows_resolve_independently_and_seal_one_noise_session(self):
         import fnmatch
         import gate_azure_guest as guest
         import gate_bundle
@@ -825,52 +825,55 @@ class ReviewGateTests(unittest.TestCase):
         import gate_time
         config = gate_prepare.azure_config(json.loads((gate.GATE / 'gated.json').read_text()))
         audit = json.loads((gate.REPO / 'benchmarks/Chrysalis.Benchmarks/audit-allocations.json').read_text())
-        payload = json.loads((gate.GATE / 'plans/noise-records-x11.json').read_text())
-        self.assertEqual(set(payload), {'noiseRecords', 'entries'})
-        self.assertIs(payload['noiseRecords'], True)
-        self.assertEqual([(e['id'], e['kind'], e['aPairs'], e['chargeSeconds']) for e in payload['entries']], [
-            ('time/micro-unions-read', 'time', 16, 8), ('time/micro-unions-switch', 'time', 16, 8),
-            ('time/micro-unions-construct', 'time', 32, 8), ('time/micro-unions-nested', 'time', 16, 8),
-            ('time/micro-field-read', 'time', 16, 20),
-        ])
-        area_patterns = config['areas']['CBOR decode']['time']
-        for entry in payload['entries']:
-            self.assertTrue(any(fnmatch.fnmatchcase(entry['id'], pattern) for pattern in area_patterns), entry['id'])
-        selected = gate.select_rows(SimpleNamespace(mode='release', plan=None, only=None), config, audit, plan_entries=payload)
-        bundled = gate_bundle.time_rows(selected, config)
-        self.assertEqual(
-            {row['id']: row['microFilter'] for row in bundled},
-            {
-                'time/micro-unions-read': 'UnionBench.ReadFirstFamily',
-                'time/micro-unions-switch': 'UnionBench.SwitchFirstFamily',
-                'time/micro-unions-construct': 'UnionBench.ConstructFirstFamily',
-                'time/micro-unions-nested': 'UnionBench.NestedFirstFamily',
-                'time/micro-field-read': 'FieldReadBench.ReadEveryField',
-            },
-        )
-        unfrozen = copy.deepcopy(config)
-        for entry in payload['entries']:
-            unfrozen['time']['noise']['Standard_F8als_v7'].pop(entry['id'], None)
-        noise_seal = dict(gated=unfrozen, mode='release', noiseRecords=True, sessionPerRow=False, orderingProof=True,
-                          rows=[dict(item, sides=dict(baseline=side(), candidate=side())) for item in selected])
-        plans = gate_prepare.time_plans(noise_seal)
-        self.assertEqual(len(plans), 1)
-        plan = plans[0]
-        _, expanded = guest.results_limits(plan, strict=True)
-        processes = (expanded - guest.MAX_RESULTS) // guest.PER_PROCESS_EXPANDED
-        self.assertEqual((plan['rawSeconds'], plan['measurementCutoffSeconds'], plan['destroyGuardSeconds'], plan['limitUsd'], processes),
-                         (2652, 3533, 3878, 0.9115, 218))
-        self.assertEqual(plan['design'], 'noise-band')
-        self.assertFalse(plan['repeatAllowed'])
-        self.assertEqual(plan['orderingProof'], gate_prepare.ORDERING_WORK)
-        change_seal = dict(gated=unfrozen, mode='change', noiseRecords=False, sessionPerRow=False, orderingProof=False,
-                           rows=[dict(item, sides=dict(baseline=side(), candidate=side())) for item in selected])
-        with self.assertRaisesRegex(ValueError, 'Missing frozen Azure noise record'):
-            gate_prepare.time_plans(change_seal)
-        frozen = gate_prepare.time_plans(dict(change_seal, gated=config))
-        self.assertEqual(sorted(row['id'] for plan in frozen for row in plan['rows']), sorted(entry['id'] for entry in payload['entries']))
-        self.assertTrue(all(gate_time.noise_band(row['noise'], 'azure') is not None for plan in frozen for row in plan['rows']))
-        self.assertEqual(gate_prepare.time_plans(dict(noise_seal, gated=config)), [])
+        for name, prefix, family, limits in (
+            ('x11', 'time/micro-unions', 'First', (2652, 3533, 3878, 0.9115, 218)),
+            ('x13', 'time/micro-unions-second', 'Second', (1912, 2682, 3027, 0.7210, 184)),
+        ):
+            with self.subTest(plan=name):
+                payload = json.loads((gate.GATE / f'plans/noise-records-{name}.json').read_text())
+                expected_rows = [
+                    (f'{prefix}-{suffix}', 'time', pairs, 8, f'UnionBench.{suffix.title()}{family}Family')
+                    for suffix, pairs in (('read', 16), ('switch', 16), ('construct', 32), ('nested', 16))
+                ]
+                if name == 'x11':
+                    expected_rows.append(('time/micro-field-read', 'time', 16, 20, 'FieldReadBench.ReadEveryField'))
+                self.assertEqual(set(payload), {'noiseRecords', 'entries'})
+                self.assertIs(payload['noiseRecords'], True)
+                self.assertEqual([(e['id'], e['kind'], e['aPairs'], e['chargeSeconds']) for e in payload['entries']],
+                                 [row[:4] for row in expected_rows])
+                area_patterns = config['areas']['CBOR decode']['time']
+                for entry in payload['entries']:
+                    self.assertTrue(any(fnmatch.fnmatchcase(entry['id'], pattern) for pattern in area_patterns), entry['id'])
+                selected = gate.select_rows(SimpleNamespace(mode='release', plan=None, only=None), config, audit, plan_entries=payload)
+                bundled = gate_bundle.time_rows(selected, config)
+                self.assertEqual({row['id']: row['microFilter'] for row in bundled}, {row[0]: row[4] for row in expected_rows})
+                unfrozen = copy.deepcopy(config)
+                if name == 'x11':
+                    for entry in payload['entries']:
+                        unfrozen['time']['noise']['Standard_F8als_v7'].pop(entry['id'], None)
+                noise_seal = dict(gated=unfrozen, mode='release', noiseRecords=True, sessionPerRow=False, orderingProof=True,
+                                  rows=[dict(item, sides=dict(baseline=side(), candidate=side())) for item in selected])
+                plans = gate_prepare.time_plans(noise_seal)
+                self.assertEqual(len(plans), 1)
+                plan = plans[0]
+                self.assertCountEqual([row['id'] for row in plan['rows']], [entry['id'] for entry in payload['entries']])
+                _, expanded = guest.results_limits(plan, strict=True)
+                processes = (expanded - guest.MAX_RESULTS) // guest.PER_PROCESS_EXPANDED
+                self.assertEqual((plan['rawSeconds'], plan['measurementCutoffSeconds'], plan['destroyGuardSeconds'], plan['limitUsd'], processes),
+                                 limits)
+                self.assertEqual(plan['design'], 'noise-band')
+                self.assertFalse(plan['repeatAllowed'])
+                self.assertEqual(plan['limitWithRepeatUsd'], plan['limitUsd'])
+                self.assertEqual(plan['orderingProof'], gate_prepare.ORDERING_WORK)
+                change_seal = dict(gated=unfrozen, mode='change', noiseRecords=False, sessionPerRow=False, orderingProof=False,
+                                   rows=[dict(item, sides=dict(baseline=side(), candidate=side())) for item in selected])
+                with self.assertRaisesRegex(ValueError, 'Missing frozen Azure noise record'):
+                    gate_prepare.time_plans(change_seal)
+                if name == 'x11':
+                    frozen = gate_prepare.time_plans(dict(change_seal, gated=config))
+                    self.assertEqual(sorted(row['id'] for plan in frozen for row in plan['rows']), sorted(entry['id'] for entry in payload['entries']))
+                    self.assertTrue(all(gate_time.noise_band(row['noise'], 'azure') is not None for plan in frozen for row in plan['rows']))
+                    self.assertEqual(gate_prepare.time_plans(dict(noise_seal, gated=config)), [])
 
     def test_x11_benchmark_sources_stay_net10_pin_safe(self):
         import re
