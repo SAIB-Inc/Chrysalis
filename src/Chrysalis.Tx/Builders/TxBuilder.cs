@@ -3,6 +3,7 @@ using Chrysalis.Codec.Extensions;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -48,6 +49,7 @@ public class TxBuilder
 
     // ── Certificates ──
     private readonly List<CertificateDirective> _certificateDirectives = [];
+    private HashSet<ReadOnlyMemory<byte>>? _registeredPools;
 
     // ── Withdrawals ──
     private readonly List<WithdrawalDirective> _withdrawalDirectives = [];
@@ -260,11 +262,34 @@ public class TxBuilder
         return this;
     }
 
+    /// <summary>Deregister a stake credential and state the deposit it paid.</summary>
+    public TxBuilder AddDeregisterStake(Credential credential, ulong deposit)
+    {
+        _certificateDirectives.Add(new CertificateDirective(UnRegCert.Create(8, credential, deposit)));
+        return this;
+    }
+
+    /// <summary>Deregister a stake credential with a stated deposit and a script witness.</summary>
+    public TxBuilder AddDeregisterStake(Credential credential, ulong deposit, Script script, ICborType redeemer)
+    {
+        ArgumentNullException.ThrowIfNull(redeemer);
+        _certificateDirectives.Add(new CertificateDirective(UnRegCert.Create(8, credential, deposit), script, ToPlutusData(redeemer)));
+        return this;
+    }
+
     /// <summary>Register a pool.</summary>
     public TxBuilder AddRegisterPool(PoolRegistration poolParams)
     {
         _certificateDirectives.Add(new CertificateDirective(poolParams));
         return this;
+    }
+
+    /// <summary>Update a pool that is already registered, without paying a deposit.</summary>
+    public TxBuilder AddUpdatePool(PoolRegistration poolParams)
+    {
+        _registeredPools ??= [with(ReadOnlyMemoryComparer.Instance)];
+        _ = _registeredPools.Add(poolParams.Operator);
+        return AddRegisterPool(poolParams);
     }
 
     /// <summary>Retire a pool at a given epoch.</summary>
@@ -673,22 +698,22 @@ public class TxBuilder
         builder.RejectSignatures();
         builder.IntegrateWithdrawals();
         List<ResolvedInput> spending = [.. _explicitInputs.Select(input => input.Utxo)];
-        List<ResolvedInput> pool = [.. _unspentOutputs.Where(candidate => !spending.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)
-            && !_referenceInputs.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0))];
+        List<ResolvedInput> pool = DistinctInputs(_unspentOutputs.Where(candidate => !spending.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)
+            && !_referenceInputs.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)));
         List<Script> scripts = [.. allScripts.Concat(refScripts).Where(script => script.Version() > 0)];
         ReindexRedeemers(builder, null);
         _ = builder.SetFee(300_000);
         if (builder.Redeemers is { })
         {
-            _ = await EvaluateScripts(builder, builder.Build(), DistinctInputs(spending, _referenceInputs)).ConfigureAwait(false);
+            _ = await EvaluateScripts(builder, builder.Build(), DistinctInputs(spending.Concat(_referenceInputs))).ConfigureAwait(false);
         }
-        return await Balance(builder, _changeAddress, spending, _referenceInputs, _collateralPool ?? [.. pool], scripts, pool, evaluate: true)
-            .ConfigureAwait(false);
+        return await Balance(builder, _changeAddress, spending, _referenceInputs, _collateralPool ?? [.. pool], scripts, pool, inPlace: true, evaluate: true)
+            .ConfigureAwait(false) ?? throw new InvalidOperationException("Fee structure did not settle.");
     }
 
-    internal async Task<PostMaryTransaction> Finalize(
+    internal async Task<PostMaryTransaction?> Finalize(
         TransactionBuilder builder, string changeAddress, List<ResolvedInput> resolvedInputs, List<ResolvedInput> allUtxos,
-        List<ResolvedInput> collateralPool, bool evaluate = true)
+        List<ResolvedInput> collateralPool, List<ResolvedInput> spare, bool evaluate = true)
     {
         builder.RejectSignatures();
         _pparams ??= await _provider.GetParametersAsync().ConfigureAwait(false);
@@ -715,28 +740,29 @@ public class TxBuilder
                 }
             }
         }
-        return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, scripts, null, evaluate).ConfigureAwait(false);
+        return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, scripts, spare, inPlace: false, evaluate).ConfigureAwait(false);
     }
 
-    private async Task<PostMaryTransaction> Balance(TransactionBuilder builder, string changeAddress,
+    private async Task<PostMaryTransaction?> Balance(TransactionBuilder builder, string changeAddress,
         List<ResolvedInput> spending, List<ResolvedInput> allUtxos, List<ResolvedInput> collateralPool,
-        List<Script> scripts, List<ResolvedInput>? pool, bool evaluate)
+        List<Script> scripts, List<ResolvedInput> pool, bool inPlace, bool evaluate)
     {
-        int structureLimit = (pool?.Count ?? 0) + collateralPool.Count + 2;
+        int structureLimit = pool.Count + collateralPool.Count + 2;
         int repairs = 0;
+        bool rebuild = false;
         List<(int Tag, ulong Index, ulong Mem, ulong Steps)[]> seen = [];
-        (ulong budget, ulong deficit) = TransactionBuilderExtensions.BuildChangeOutput(builder, spending, changeAddress, includeCertificateCoins: pool is null);
+        (ulong budget, OutputValue? deficit) = TransactionBuilderExtensions.BuildChangeOutput(builder, spending, changeAddress, _registeredPools);
         if (builder.Redeemers is { } && builder.CollateralInputs is null
             && (collateralPool.Count == 0 || !TransactionBuilderExtensions.TrySelectCollateral(builder, 0, collateralPool)))
         {
             throw new InvalidOperationException("Insufficient collateral funds.");
         }
         SetIntegrityHash();
-        while (repairs <= structureLimit)
+        while (!rebuild && repairs <= structureLimit)
         {
-            if (deficit > 0)
+            if (deficit is { } || builder.Inputs.Count == 0)
             {
-                if (!AddSpending(deficit))
+                if (!AddSpending(deficit ?? Lovelace.Create(0), orLargest: !deficit.HasValue))
                 {
                     throw new InvalidOperationException("Insufficient spending funds.");
                 }
@@ -752,8 +778,8 @@ public class TxBuilder
             {
                 TransactionBuilderExtensions.RejectFixedFee(fee);
                 bool changed = fee.Status.HasFlag(FeeStatus.SpendingShort) &&
-                    (AddSpending(fee.SpendingRequest) || TransactionBuilderExtensions.TryDropChange(builder));
-                if (fee.Status.HasFlag(FeeStatus.CollateralShort) && collateralPool.Count > 0)
+                    (AddSpending(Lovelace.Create(fee.SpendingRequest), orLargest: true) || TransactionBuilderExtensions.TryDropChange(builder));
+                if (!rebuild && fee.Status.HasFlag(FeeStatus.CollateralShort) && collateralPool.Count > 0)
                 {
                     changed |= TransactionBuilderExtensions.TrySelectCollateral(builder, fee.FeeHint, collateralPool);
                 }
@@ -771,7 +797,7 @@ public class TxBuilder
                 return result;
             }
             seen.Add(UnitVector(present));
-            if (!await EvaluateScripts(builder, result, DistinctInputs(spending, allUtxos)).ConfigureAwait(false))
+            if (!await EvaluateScripts(builder, result, DistinctInputs(spending.Concat(allUtxos))).ConfigureAwait(false))
             {
                 return result;
             }
@@ -782,7 +808,7 @@ public class TxBuilder
             }
             SetIntegrityHash();
         }
-        throw new InvalidOperationException("Fee structure did not settle.");
+        return rebuild ? null : throw new InvalidOperationException("Fee structure did not settle.");
 
         void SetIntegrityHash()
         {
@@ -792,52 +818,68 @@ public class TxBuilder
             }
         }
 
-        bool AddSpending(ulong request)
+        bool AddSpending(OutputValue request, bool orLargest)
         {
-            if (pool is not { Count: > 0 })
+            if (pool.Count == 0)
             {
                 return false;
             }
-            List<ResolvedInput> remaining = [.. pool.Where(candidate => !(builder.CollateralInputs ?? []).Any(input => InputComparer.Compare(input, candidate.Outref) == 0))];
             // Collateral can overlap spending under the ledger rules, but first use any other candidates.
-            if (remaining.Count == 0)
+            List<ResolvedInput> remaining = [.. pool.Where(candidate => !(builder.CollateralInputs ?? []).Any(input => InputComparer.Compare(input, candidate.Outref) == 0))];
+            List<ResolvedInput> selected = Choose(remaining, request, orLargest, _coinSelectionStrategy);
+            if (selected.Count == 0 && remaining.Count < pool.Count)
             {
-                remaining.AddRange(pool);
+                selected = Choose(pool, request, orLargest, _coinSelectionStrategy);
             }
-            List<ResolvedInput> selected = request == 0 || remaining.Aggregate((UInt128)0, (sum, input) => sum + input.Output.Amount().Lovelace()) < request
-                ? [remaining.MaxBy(input => input.Output.Amount().Lovelace())!]
-                : SelectForRequest(remaining, request);
             if (selected.Count == 0)
             {
                 return false;
             }
-            List<TransactionInput> previous = [.. builder.Inputs.Order(InputComparer)];
+            List<TransactionInput> previous = inPlace ? [.. builder.Inputs.Order(InputComparer)] : [];
             foreach (ResolvedInput input in selected)
             {
-                _ = builder.AddInput(input.Outref);
+                if (inPlace)
+                {
+                    _ = builder.AddInput(input.Outref);
+                }
                 spending.Add(input);
                 _ = pool.Remove(input);
+            }
+            if (!inPlace)
+            {
+                rebuild = true;
+                return true;
             }
             if (builder.Redeemers is { })
             {
                 ReindexRedeemers(builder, previous);
                 SetIntegrityHash();
             }
-            (budget, deficit) = TransactionBuilderExtensions.BuildChangeOutput(builder, spending, changeAddress, includeCertificateCoins: pool is null);
+            (budget, deficit) = TransactionBuilderExtensions.BuildChangeOutput(builder, spending, changeAddress, _registeredPools);
             return true;
         }
     }
 
-    private List<ResolvedInput> SelectForRequest(List<ResolvedInput> candidates, ulong request)
+    internal static List<ResolvedInput> Choose(List<ResolvedInput> candidates, OutputValue request, bool orLargest,
+        CoinSelectionStrategy strategy = CoinSelectionStrategy.LargestFirst)
     {
+        List<ResolvedInput> selected;
         try
         {
-            return CoinSelectionUtil.Select(candidates, [Lovelace.FromAmount(request)], _coinSelectionStrategy).Inputs;
+            selected = CoinSelectionUtil.Select(candidates, [request], strategy).Inputs;
         }
         catch (InvalidOperationException)
         {
-            return [];
+            selected = [];
         }
+        if (selected.Count == 0 && !orLargest && strategy == CoinSelectionStrategy.RandomImprove && request is LovelaceWithMultiAsset)
+        {
+            // RandomImprove may miss an asset already covered by a selected input.
+            return Choose(candidates, request, orLargest, CoinSelectionStrategy.LargestFirst);
+        }
+        return selected.Count == 0 && orLargest && candidates.Count > 0
+            ? [candidates.MaxBy(input => input.Output.Amount().Lovelace())!]
+            : selected;
     }
 
     private static (int Tag, ulong Index, ulong Mem, ulong Steps)[] UnitVector(Redeemers redeemers) =>
@@ -851,11 +893,11 @@ public class TxBuilder
 
     // ── Type Conversion ──
 
-    private static List<ResolvedInput> DistinctInputs(List<ResolvedInput> first, List<ResolvedInput> second)
+    private static List<ResolvedInput> DistinctInputs(IEnumerable<ResolvedInput> inputs)
     {
         SortedSet<TransactionInput> seen = [with(InputComparer)];
         List<ResolvedInput> result = [];
-        foreach (ResolvedInput input in first.Concat(second))
+        foreach (ResolvedInput input in inputs)
         {
             if (seen.Add(input.Outref))
             {

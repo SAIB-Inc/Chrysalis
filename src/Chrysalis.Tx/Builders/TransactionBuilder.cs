@@ -33,7 +33,7 @@ public class TransactionBuilder
     private List<TransactionInput>? _referenceInputs;
     private List<ProposalProcedure>? _proposals;
     private ulong? _treasuryValue;
-    private ulong? _donation;
+    internal ulong? Donation { get; private set; }
     // Keep both presence flags in the space formerly used by the nullable network ID.
     private (int NetworkId, bool HasNetworkId, bool HasRedeemers) _compactState;
 
@@ -504,7 +504,7 @@ public class TransactionBuilder
     /// <summary>Sets the donation amount.</summary>
     public TransactionBuilder SetDonation(ulong donation)
     {
-        _donation = donation;
+        Donation = donation;
         return this;
     }
 
@@ -689,7 +689,7 @@ public class TransactionBuilder
             votingProcedures: Votes,
             proposalProcedures: WrapIfNotNull(_proposals),
             treasuryValue: _treasuryValue,
-            donation: _donation);
+            donation: Donation);
     }
 
     /// <summary>Builds the witness set.</summary>
