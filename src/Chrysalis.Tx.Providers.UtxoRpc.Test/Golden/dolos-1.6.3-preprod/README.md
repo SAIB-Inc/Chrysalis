@@ -10,7 +10,7 @@ UTxOs, no native reference script, and the required output shapes; choose a
 transaction with metadata inside the server's retained history. Get approval
 before recording. Set `CHRYSALIS_UTXORPC_RECORD_DIR`,
 `CHRYSALIS_UTXORPC_RECORD_ADDRESS` and `CHRYSALIS_UTXORPC_RECORD_TX` for
-`dotnet test --filter 'FullyQualifiedName~Recorder.RecordsPublicAnswers'` only. Unset them afterwards.
+`dotnet test -- --filter 'FullyQualifiedName~Recorder.RecordsPublicAnswers'` only. Unset them afterwards.
 Update the manifest's requests, tips, dates and SHA-256s. Rebuild, run the offline
 recorded tests, and run parity with the recorded address added, in that session.
 
@@ -34,7 +34,7 @@ only when Blockfrost omits it. When Blockfrost reports a script, UTxO RPC must
 report it too, with the same language.
 
 Recapture that scalar separately with
-`dotnet test --filter 'FullyQualifiedName~Recorder.RecordsReferenceScriptHash'`,
+`dotnet test -- --filter 'FullyQualifiedName~Recorder.RecordsReferenceScriptHash'`,
 with
 `CHRYSALIS_TEST_BLOCKFROST_KEY_FILE`, the preprod network and record directory
 set. The test process reads the key, calls the immutable endpoint once and

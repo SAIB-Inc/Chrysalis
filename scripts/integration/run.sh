@@ -40,4 +40,4 @@ launcher=()
 if command -v heavy >/dev/null 2>&1; then
   launcher=(heavy)
 fi
-exec ${launcher[@]+"${launcher[@]}"} dotnet test src/Chrysalis.IntegrationTests/Chrysalis.IntegrationTests.csproj -m:8 --filter "$filter" "$@"
+exec ${launcher[@]+"${launcher[@]}"} dotnet test --project src/Chrysalis.IntegrationTests/Chrysalis.IntegrationTests.csproj "$@" -- --filter "$filter"
