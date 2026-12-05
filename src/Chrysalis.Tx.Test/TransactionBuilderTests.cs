@@ -262,6 +262,14 @@ public class TransactionBuilderTests
     }
 
     [Fact]
+    public void GetRefund_PoolRetirement_ReturnsZero()
+    {
+        // The pool deposit is returned at the retirement epoch, not in the transaction.
+        Certificate cert = PoolRetirement.Create(4, FakeCredentialHash, 10);
+        Assert.Equal(0UL, cert.GetRefund(2_000_000, 500_000_000));
+    }
+
+    [Fact]
     public void GetRefund_RegCert_ReturnsZero()
     {
         // Registration certs do not produce refunds

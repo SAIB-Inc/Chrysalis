@@ -1,5 +1,4 @@
 using Chrysalis.Codec.Types;
-using Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
@@ -15,7 +14,6 @@ using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Utils;
-using Chrysalis.Wallet.Models.Enums;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.Tx.Builders;
@@ -272,14 +270,29 @@ public sealed class TransactionTemplateBuilder<T>
         return this;
     }
 
-    private async Task<PostMaryTransaction> EvaluateTemplate(T param, bool eval = true)
+    private async Task<PostMaryTransaction> EvaluateTemplate(T param, bool eval)
+    {
+        BuildRun run = new();
+        while (true)
+        {
+            (int, int) before = run.Progress;
+            if (await Attempt(param, eval, run).ConfigureAwait(false) is { } tx)
+            {
+                return tx;
+            }
+            if (run.Progress.CompareTo(before) <= 0)
+            {
+                throw new InvalidOperationException("Fee structure did not settle.");
+            }
+        }
+    }
+
+    private async Task<PostMaryTransaction?> Attempt(T param, bool eval, BuildRun run)
     {
         BuildContext context = new()
         {
-            TxBuilder = TransactionBuilder.Create(await _provider!.GetParametersAsync().ConfigureAwait(false))
+            TxBuilder = TransactionBuilder.Create(run.Pparams ??= await _provider!.GetParametersAsync().ConfigureAwait(false))
         };
-
-        NetworkType networkType = _provider.NetworkType;
 
         Dictionary<string, string> parties = ResolveParties(param);
 
@@ -310,89 +323,40 @@ public sealed class TransactionTemplateBuilder<T>
             context.IsSmartContractTx = true;
         }
 
-        // Mark as smart contract tx if any withdrawal has a redeemer
-        if (!context.IsSmartContractTx)
-        {
-            foreach (WithdrawalConfig<T> config in _withdrawalConfigs)
-            {
-                WithdrawalOptions<T> probeOptions = new() { From = "", Amount = 0 };
-                config(probeOptions, param);
-                if (probeOptions.RedeemerBuilder is not null || probeOptions.Redeemer is not null)
-                {
-                    context.IsSmartContractTx = true;
-                    break;
-                }
-            }
-        }
-
-        ulong feeBuffer = 5000000;
-        List<OutputValue> requiredAmount = [];
+        const ulong feeBuffer = 5_000_000;
         int changeIndex = 0;
-        ProcessOutputs(param, context, parties, requiredAmount, ref changeIndex, 0);
+        ProcessOutputs(param, context, parties, ref changeIndex, 0);
+        ProcessWithdrawals(param, context, parties);
 
-        // Compute certificate deposits/refunds for the balance equation:
-        // inputs + withdrawals + refunds = outputs + fee + deposits
-        ulong totalCertDeposits = 0;
-        ulong totalCertRefunds = 0;
-        if (_certificateConfigs.Count > 0)
+        (List<ResolvedInput> utxos, List<ResolvedInput> allUtxos) = run.Utxos ??= await GetAllUtxos(parties, context).ConfigureAwait(false);
+
+        TransactionInputEqualityComparer outrefs = new();
+        Dictionary<(ReadOnlyMemory<byte>, ulong), ResolvedInput> utxoLookup = [with(outrefs)];
+        foreach (ResolvedInput utxo in allUtxos)
         {
-            ulong keyDeposit = context.TxBuilder.Pparams?.KeyDeposit ?? 2_000_000;
-            ulong poolDeposit = context.TxBuilder.Pparams?.PoolDeposit ?? 500_000_000;
-
-            foreach (CertificateConfig<T> config in _certificateConfigs)
-            {
-                CertificateOptions<T> certOpts = new();
-                config(certOpts, param);
-                if (certOpts.Certificate is { } certificate)
-                {
-                    totalCertDeposits += certificate.GetDeposit(keyDeposit, poolDeposit);
-                    totalCertRefunds += certificate.GetRefund(keyDeposit, poolDeposit);
-                }
-            }
-
-            if (totalCertDeposits > 0)
-            {
-                requiredAmount.Add(Lovelace.Create(totalCertDeposits));
-            }
+            utxoLookup[(utxo.Outref.TransactionId, utxo.Outref.Index)] = utxo;
         }
-
-        (List<ResolvedInput> utxos, List<ResolvedInput> allUtxos) = await GetAllUtxos(parties, context).ConfigureAwait(false);
-
-        List<ResolvedInput> specifiedInputsUtxos = GetSpecifiedInputsUtxos(context.SpecifiedInputs, allUtxos);
+        List<ResolvedInput> specifiedInputsUtxos = GetSpecifiedInputsUtxos(context.SpecifiedInputs, utxoLookup);
         context.ResolvedInputs.AddRange(specifiedInputsUtxos);
 
-        // Remove specified inputs and excluded UTxOs from the coin selection pool
-        HashSet<(string TxHash, ulong Index)> excludedOutRefs = [];
-        foreach (TransactionInput specInput in context.SpecifiedInputs)
-        {
-            _ = excludedOutRefs.Add((Convert.ToHexStringLower(specInput.TransactionId.Span), specInput.Index));
-        }
-        foreach (TransactionInput exclInput in _excludedUtxos)
-        {
-            _ = excludedOutRefs.Add((Convert.ToHexStringLower(exclInput.TransactionId.Span), exclInput.Index));
-        }
+        HashSet<(ReadOnlyMemory<byte>, ulong)> excludedOutRefs = context.SpecifiedInputs.Concat(_excludedUtxos).Concat(context.ReferenceInputs)
+            .Select(input => (input.TransactionId, input.Index)).ToHashSet(outrefs);
+        List<ResolvedInput> pool = [.. utxos.DistinctBy(utxo => (utxo.Outref.TransactionId, utxo.Outref.Index), outrefs)
+            .Where(utxo => !run.Reserved.Contains(utxo) && !excludedOutRefs.Contains((utxo.Outref.TransactionId, utxo.Outref.Index)))];
 
-        List<ResolvedInput> coinSelectionPool = [.. utxos
-            .Where(u => !excludedOutRefs.Contains((Convert.ToHexStringLower(u.Outref.TransactionId.Span), u.Outref.Index)))];
-
-        CoinSelectionResult coinSelectionResult = PerformCoinSelection(
-            coinSelectionPool,
-            requiredAmount,
-            specifiedInputsUtxos,
-            feeBuffer,
-            context
-        );
+        // An estimate the wallet cannot meet is not a verdict. Balance sees the later terms.
+        List<ResolvedInput> selected = run.Selected ??= TxBuilder.Choose(pool,
+            TransactionBuilderExtensions.Shortfall(context.TxBuilder, specifiedInputsUtxos, feeBuffer) ?? Lovelace.Create(0),
+            orLargest: specifiedInputsUtxos.Count == 0);
 
         // Create a prioritized list of inputs for collateral selection
-        List<ResolvedInput> prioritizedInputsForCollateral = [.. coinSelectionResult.Inputs];
+        List<ResolvedInput> prioritizedInputsForCollateral = [.. selected];
 
+        HashSet<(ReadOnlyMemory<byte>, ulong)> selectedInputIds = selected
+            .Select(i => (i.Outref.TransactionId, i.Outref.Index)).ToHashSet(outrefs);
         if (context.IsSmartContractTx)
         {
-            // Add remaining UTXOs that weren't selected
-            HashSet<(ReadOnlyMemory<byte> TransactionId, ulong Index)> selectedInputIds = coinSelectionResult.Inputs
-                .Select(i => (i.Outref.TransactionId, i.Outref.Index))
-                .ToHashSet(new TransactionInputEqualityComparer());
-
+            // Add remaining UTXOs that were not selected
             IOrderedEnumerable<ResolvedInput> remainingUtxos = utxos
                 .Where(u => !selectedInputIds.Contains((u.Outref.TransactionId, u.Outref.Index)))
                 .OrderByDescending(u => u.Output.Amount().Lovelace());
@@ -401,9 +365,10 @@ public sealed class TransactionTemplateBuilder<T>
         }
 
         // Add coin-selected inputs (change output built by Finalize)
-        foreach (ResolvedInput consumedInput in coinSelectionResult.Inputs)
+        foreach (ResolvedInput consumedInput in selected)
         {
             context.ResolvedInputs.Add(consumedInput);
+            utxoLookup[(consumedInput.Outref.TransactionId, consumedInput.Outref.Index)] = consumedInput;
             _ = context.TxBuilder.AddInput(consumedInput.Outref);
         }
 
@@ -425,8 +390,6 @@ public sealed class TransactionTemplateBuilder<T>
         Dictionary<string, int> inputIdToOrderedIndex = GetInputIdToOrderedIndex(context.InputsById, sortedInputs);
         Dictionary<string, (ulong inputIndex, Dictionary<string, int> outputIndices)> stringIndexedAssociations = GetIndexedAssociations(context.AssociationsByInputId, inputIdToOrderedIndex);
         Dictionary<string, ulong> refInputIdToOrderedIndex = GetRefInputIdToOrderedIndex(context.ReferenceInputsById, sortedRefInputs);
-
-        ProcessWithdrawals(param, context, parties);
 
         if (_requiredSigners.Count > 0)
         {
@@ -516,18 +479,56 @@ public sealed class TransactionTemplateBuilder<T>
             hook(context.TxBuilder, mapping, param);
         }
 
-        // ── Finalize via TxBuilder (shared fee convergence + change + collateral) ──
-        // resolvedInputs = actual consumed inputs (for change calculation)
-        // allUtxos = all UTxOs including reference inputs (for script evaluation)
-        TxBuilder txBuilder = new(_provider!);
-        _ = txBuilder.SetChangeAddress(changeAddrBech32);
+        if (context.HasGeneratedSpendRedeemer && !sortedInputs.Select(input => (input.TransactionId, input.Index))
+            .SequenceEqual(context.TxBuilder.Inputs.Order(TxBuilder.InputComparer).Select(input => (input.TransactionId, input.Index)), outrefs))
+        {
+            throw new InvalidOperationException("A pre-build hook changed the spending inputs after a spend redeemer was generated.");
+        }
+
+        // Pre-build hooks can add references directly to the builder.
+        List<ResolvedInput> reserved = [.. pool.Where(utxo => (context.TxBuilder.ReferenceInputs ?? [])
+            .Any(reference => TxBuilder.InputComparer.Compare(reference, utxo.Outref) == 0))];
+        run.Reserved.UnionWith(reserved);
+        if (selected.Any(run.Reserved.Contains))
+        {
+            run.Selected = null;
+            return null;
+        }
+        // Hooks can also change the spending set. Price exactly the inputs the body will carry.
+        List<ResolvedInput> spending = [with(context.TxBuilder.Inputs.Count)];
+        HashSet<(ReadOnlyMemory<byte>, ulong)> spendingOutrefs = [with(outrefs)];
+        foreach (TransactionInput input in context.TxBuilder.Inputs)
+        {
+            (ReadOnlyMemory<byte>, ulong) key = (input.TransactionId, input.Index);
+            if (!spendingOutrefs.Add(key))
+            {
+                throw new InvalidOperationException($"Duplicate spending input {Convert.ToHexStringLower(input.TransactionId.Span)}#{input.Index}.");
+            }
+            spending.Add(utxoLookup.TryGetValue(key, out ResolvedInput? resolved)
+                ? resolved : TransactionBuilderExtensions.Resolve(input, allUtxos));
+        }
+
+        // Keep the template's picks in each retry, but let hooks add their own inputs again.
+        List<ResolvedInput> retryPool = [.. pool.Except(reserved).Where(utxo =>
+        {
+            (ReadOnlyMemory<byte>, ulong) key = (utxo.Outref.TransactionId, utxo.Outref.Index);
+            return !spendingOutrefs.Contains(key) || selectedInputIds.Contains(key);
+        })];
+        List<ResolvedInput> spare = [.. retryPool.Except(selected)];
+
+        // Finalize prices this attempt, or removes the inputs it needs from spare.
+        TxBuilder finalizer = run.Finalizer ??= new TxBuilder(_provider!).SetChangeAddress(changeAddrBech32);
         if (_evaluator is not null)
         {
-            _ = txBuilder.UseEvaluator(_evaluator);
+            _ = finalizer.UseEvaluator(_evaluator);
         }
-        return await txBuilder.Finalize(
-            context.TxBuilder, changeAddrBech32, context.ResolvedInputs, allUtxos,
-            prioritizedInputsForCollateral, eval).ConfigureAwait(false);
+        PostMaryTransaction? result = await finalizer.Finalize(context.TxBuilder, changeAddrBech32, spending, allUtxos,
+            prioritizedInputsForCollateral, spare, eval).ConfigureAwait(false);
+        if (!result.HasValue)
+        {
+            run.Selected = [.. retryPool.Except(spare)];
+        }
+        return result;
     }
 
     /// <summary>
@@ -564,246 +565,6 @@ public sealed class TransactionTemplateBuilder<T>
         public bool Equals((ReadOnlyMemory<byte> TransactionId, ulong Index) x, (ReadOnlyMemory<byte> TransactionId, ulong Index) y) => x.Index == y.Index && ReadOnlyMemoryComparer.Instance.Equals(x.TransactionId, y.TransactionId);
 
         public int GetHashCode((ReadOnlyMemory<byte> TransactionId, ulong Index) obj) => HashCode.Combine(ReadOnlyMemoryComparer.Instance.GetHashCode(obj.TransactionId), obj.Index);
-    }
-
-    private static CoinSelectionResult PerformCoinSelection(
-        List<ResolvedInput> utxos,
-        List<OutputValue> requiredAmount,
-        List<ResolvedInput> specifiedInputsUtxos,
-        ulong feeBuffer,
-        BuildContext context
-    )
-    {
-        RequirementsResult requirements = CalculateRequirements(requiredAmount, specifiedInputsUtxos, context.Mints);
-        requirements.RequiredAmounts.Add(Lovelace.Create(feeBuffer));
-        // Step 2: Perform coin selection
-        CoinSelectionResult selection = CoinSelectionUtil.Select(utxos, requirements.RequiredAmounts);
-
-        // Step 3: Calculate change
-        CalculateChange(selection, requirements);
-
-        return selection;
-    }
-
-    private static RequirementsResult CalculateRequirements(
-        List<OutputValue> requiredAmount,
-        List<ResolvedInput> specifiedInputsUtxos,
-        Dictionary<string, Dictionary<string, long>> mints)
-    {
-        ulong requestedLovelace = requiredAmount.Aggregate(0UL, (sum, amount) => sum + amount.Lovelace());
-        Dictionary<string, ulong> requestedAssets = [];
-
-        // Extract requested assets
-        foreach (OutputValue amount in requiredAmount)
-        {
-            if (amount is LovelaceWithMultiAsset lovelaceWithMultiAsset)
-            {
-                ExtractAssets(lovelaceWithMultiAsset.MultiAsset, requestedAssets);
-            }
-        }
-
-        // Process specified inputs
-        ulong specifiedInputsLovelace = specifiedInputsUtxos.Aggregate(0UL, (sum, utxo) => sum + utxo.Output.Amount().Lovelace());
-        Dictionary<string, ulong> specifiedInputsAssets = [];
-
-        foreach (ResolvedInput utxo in specifiedInputsUtxos)
-        {
-            if (utxo.Output.Amount() is LovelaceWithMultiAsset lovelaceWithMultiAsset)
-            {
-                ExtractAssets(lovelaceWithMultiAsset.MultiAsset, specifiedInputsAssets);
-            }
-        }
-
-        // Process minted assets
-        Dictionary<string, ulong> mintedAssets = [];
-        foreach ((string policyId, Dictionary<string, long> assets) in mints)
-        {
-            foreach ((string assetName, long amount) in assets)
-            {
-                string assetKey = BuildAssetKey(policyId, assetName);
-                mintedAssets[assetKey] = (ulong)((long)mintedAssets.GetValueOrDefault(assetKey, 0UL) + amount);
-            }
-        }
-
-        // Adjust requirements based on specified inputs and mints
-        ulong adjustedLovelace = requestedLovelace > specifiedInputsLovelace ? requestedLovelace - specifiedInputsLovelace : 0;
-        Dictionary<string, ulong> adjustedAssets = AdjustAssetsForMintsAndInputs(requestedAssets, mintedAssets, specifiedInputsAssets);
-
-        // Build required amounts for coin selection
-        List<OutputValue> requiredAmounts = BuildRequiredAmounts(adjustedLovelace, adjustedAssets);
-
-        return new RequirementsResult
-        {
-            OriginalRequestedLovelace = requestedLovelace,
-            OriginalRequestedAssets = [with(requestedAssets)],
-            OriginalSpecifiedInputsAssets = specifiedInputsAssets,
-            OriginalMintedAssets = mintedAssets,
-            RequiredAmounts = requiredAmounts,
-            SpecifiedInputsLovelace = specifiedInputsLovelace
-        };
-    }
-
-    private static void ExtractAssets(MultiAssetOutput? multiAsset, Dictionary<string, ulong> assetDict)
-    {
-        if (multiAsset is not { } ma || ma.Value.IsEmpty)
-        {
-            return;
-        }
-
-        foreach ((ReadOnlyMemory<byte> policyId, TokenBundleOutput tokenBundle) in ma.Value)
-        {
-            string policyHex = HexStringCache.ToHexString(policyId);
-
-            foreach ((ReadOnlyMemory<byte> assetName, ulong amount) in tokenBundle.Value)
-            {
-                string assetHex = HexStringCache.ToHexString(assetName);
-                string assetKey = BuildAssetKey(policyHex, assetHex);
-
-                assetDict[assetKey] = assetDict.GetValueOrDefault(assetKey, 0UL) + amount;
-            }
-        }
-    }
-
-    private static string BuildAssetKey(string policyId, string assetName) =>
-        string.Concat(policyId, assetName).ToUpperInvariant();
-
-    private static Dictionary<string, ulong> AdjustAssetsForMintsAndInputs(
-    Dictionary<string, ulong> requestedAssets,
-    Dictionary<string, ulong> mintedAssets,
-    Dictionary<string, ulong> specifiedInputsAssets)
-    {
-        Dictionary<string, ulong> adjusted = [with(requestedAssets)];
-
-        // Subtract minted assets
-        foreach ((string assetKey, ulong mintAmount) in mintedAssets)
-        {
-            if (mintAmount > 0)
-            {
-                if (adjusted.TryGetValue(assetKey, out ulong requested))
-                {
-                    adjusted[assetKey] = requested > mintAmount
-                        ? requested - mintAmount
-                        : 0UL;
-                    if (adjusted[assetKey] <= 0)
-                    {
-                        _ = adjusted.Remove(assetKey);
-                    }
-                }
-            }
-            else
-            {
-                // Burning - add to requirements
-                adjusted[assetKey] = adjusted.GetValueOrDefault(assetKey, 0UL) + mintAmount;
-            }
-        }
-
-        // Subtract specified input assets
-        foreach ((string assetKey, ulong inputAmount) in specifiedInputsAssets)
-        {
-            if (adjusted.TryGetValue(assetKey, out ulong required))
-            {
-                adjusted[assetKey] = required > inputAmount
-                    ? required - inputAmount
-                    : 0UL;
-                if (adjusted[assetKey] <= 0)
-                {
-                    _ = adjusted.Remove(assetKey);
-                }
-            }
-        }
-
-        return adjusted;
-    }
-
-    private static List<OutputValue> BuildRequiredAmounts(ulong adjustedLovelace, Dictionary<string, ulong> adjustedAssets)
-    {
-        List<OutputValue> requiredAmounts = [];
-        Lovelace lovelace = Lovelace.Create(adjustedLovelace);
-
-        if (adjustedAssets.Count == 0)
-        {
-            requiredAmounts.Add(lovelace);
-        }
-        else
-        {
-            Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> multiAssetDict = [with(ReadOnlyMemoryComparer.Instance)];
-
-            Dictionary<string, List<KeyValuePair<string, ulong>>> assetsByPolicy = adjustedAssets
-                .Where(a => a.Value > 0)
-                .GroupBy(a => a.Key[..56])
-                .ToDictionary(g => g.Key, g => g.ToList());
-
-            foreach ((string policyIdHex, List<KeyValuePair<string, ulong>> assets) in assetsByPolicy)
-            {
-                ReadOnlyMemory<byte> policyId = HexStringCache.FromHexString(policyIdHex);
-                Dictionary<ReadOnlyMemory<byte>, ulong> tokenBundle = [with(ReadOnlyMemoryComparer.Instance)];
-
-                foreach (KeyValuePair<string, ulong> asset in assets)
-                {
-                    ReadOnlyMemory<byte> assetNameBytes = HexStringCache.FromHexString(asset.Key[56..]);
-                    tokenBundle[assetNameBytes] = asset.Value;
-                }
-
-                multiAssetDict[policyId] = TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create(tokenBundle));
-            }
-
-            MultiAssetOutput multiAssetOutput = MultiAssetOutput.Create(CborMap<ReadOnlyMemory<byte>, TokenBundleOutput>.Create(multiAssetDict));
-            LovelaceWithMultiAsset lovelaceWithAssets = LovelaceWithMultiAsset.Create(lovelace.Amount, multiAssetOutput);
-            requiredAmounts.Add(lovelaceWithAssets);
-        }
-
-        return requiredAmounts;
-    }
-
-    private static void CalculateChange(CoinSelectionResult selection, RequirementsResult requirements)
-    {
-        // Handle excess lovelace
-        if (requirements.SpecifiedInputsLovelace > requirements.OriginalRequestedLovelace)
-        {
-            selection.LovelaceChange += requirements.SpecifiedInputsLovelace - requirements.OriginalRequestedLovelace;
-        }
-
-        // Handle asset change
-        foreach ((string assetKey, ulong amount) in requirements.OriginalSpecifiedInputsAssets)
-        {
-            ulong consumedByOutput = requirements.OriginalRequestedAssets.GetValueOrDefault(assetKey, 0UL);
-            ulong mintAmount = requirements.OriginalMintedAssets.GetValueOrDefault(assetKey, 0UL);
-
-            if (consumedByOutput < amount && mintAmount >= 0)
-            {
-                ulong changeAmount = amount - consumedByOutput;
-                if (changeAmount > 0)
-                {
-                    ReadOnlyMemory<byte> policyId = HexStringCache.FromHexString(assetKey[..56]);
-                    ReadOnlyMemory<byte> assetNameBytes = HexStringCache.FromHexString(assetKey[56..]);
-                    AddAssetToChange(selection.AssetsChange, policyId, assetNameBytes, changeAmount);
-                }
-            }
-        }
-
-        // Handle mint excess
-        foreach ((string assetKey, ulong amount) in requirements.OriginalMintedAssets.Where(a => a.Value > 0))
-        {
-            ulong requiredAmount = requirements.OriginalRequestedAssets.GetValueOrDefault(assetKey, 0UL);
-            ulong excessAmount = amount - requiredAmount;
-
-            if (excessAmount > 0)
-            {
-                ReadOnlyMemory<byte> policyId = HexStringCache.FromHexString(assetKey[..56]);
-                ReadOnlyMemory<byte> assetNameBytes = HexStringCache.FromHexString(assetKey[56..]);
-                AddAssetToChange(selection.AssetsChange, policyId, assetNameBytes, excessAmount);
-            }
-        }
-    }
-
-    private sealed record RequirementsResult
-    {
-        public required ulong OriginalRequestedLovelace { get; init; }
-        public required Dictionary<string, ulong> OriginalRequestedAssets { get; init; }
-        public required Dictionary<string, ulong> OriginalSpecifiedInputsAssets { get; init; }
-        public required Dictionary<string, ulong> OriginalMintedAssets { get; init; }
-        public required List<OutputValue> RequiredAmounts { get; init; }
-        public required ulong SpecifiedInputsLovelace { get; init; }
     }
 
     private async Task<(List<ResolvedInput> changeUtxos, List<ResolvedInput> allUtxos)> GetAllUtxos(
@@ -991,6 +752,7 @@ public sealed class TransactionTemplateBuilder<T>
                 RedeemerValue value = RedeemerValue.Create(redeemerData, redeemerExUnits);
 
                 buildContext.Redeemers[key] = value;
+                buildContext.HasGeneratedSpendRedeemer |= redeemerTag == RedeemerTag.Spend;
             }
             catch (Exception error) when (error is InvalidOperationException or CborDecodeException)
             {
@@ -1085,11 +847,6 @@ public sealed class TransactionTemplateBuilder<T>
             MintOptions<T> mintOptions = new() { Policy = "", Assets = [] };
             config(mintOptions, param);
 
-            if (!context.Mints.TryGetValue(mintOptions.Policy, out Dictionary<string, long>? value))
-            {
-                value = [];
-                context.Mints[mintOptions.Policy] = value;
-            }
             if (mintOptions.RedeemerBuilder != null || mintOptions.Redeemer is not null)
             {
                 context.IsSmartContractTx = true;
@@ -1097,7 +854,6 @@ public sealed class TransactionTemplateBuilder<T>
 
             foreach ((string assetName, long amount) in mintOptions.Assets)
             {
-                value[assetName] = amount;
                 _ = context.TxBuilder.AddMint(MultiAssetMint.Create(CborMap<ReadOnlyMemory<byte>, TokenBundleMint>.Create([new(
                     HexStringCache.FromHexString(mintOptions.Policy),
                     TokenBundleMint.Create(CborMap<ReadOnlyMemory<byte>, long>.Create([new(HexStringCache.FromHexString(assetName), amount)])))])));
@@ -1105,7 +861,7 @@ public sealed class TransactionTemplateBuilder<T>
         }
     }
 
-    private void ProcessOutputs(T param, BuildContext context, Dictionary<string, string> parties, List<OutputValue> requiredAmount, ref int changeIndex, ulong fee)
+    private void ProcessOutputs(T param, BuildContext context, Dictionary<string, string> parties, ref int changeIndex, ulong fee)
     {
         int outputIndex = 0;
         foreach (OutputConfig<T> config in _outputConfigs)
@@ -1124,7 +880,6 @@ public sealed class TransactionTemplateBuilder<T>
             ITransactionOutput output = outputOptions.BuildOutput(parties, context.TxBuilder.Pparams?.AdaPerUTxOByte ?? 4310);
 
             _ = context.TxBuilder.AddOutput(output);
-            requiredAmount.Add(output.Amount());
 
             changeIndex++;
             outputIndex++;
@@ -1166,16 +921,9 @@ public sealed class TransactionTemplateBuilder<T>
         foreach ((RedeemerKey key, RedeemerValue value) in map.Value) { target[key] = value; }
     }
 
-    private static List<ResolvedInput> GetSpecifiedInputsUtxos(List<TransactionInput> specifiedInputs, List<ResolvedInput> allUtxos)
+    private static List<ResolvedInput> GetSpecifiedInputsUtxos(List<TransactionInput> specifiedInputs,
+        Dictionary<(ReadOnlyMemory<byte>, ulong), ResolvedInput> utxoLookup)
     {
-        // Create lookup dictionary for O(1) access instead of O(n) per input
-        Dictionary<(ReadOnlyMemory<byte>, ulong), ResolvedInput> utxoLookup = [with(new TransactionInputEqualityComparer())];
-
-        foreach (ResolvedInput utxo in allUtxos)
-        {
-            utxoLookup[(utxo.Outref.TransactionId, utxo.Outref.Index)] = utxo;
-        }
-
         List<ResolvedInput> specifiedInputsUtxos = [with(specifiedInputs.Count)];
 
         foreach (TransactionInput input in specifiedInputs)
@@ -1251,48 +999,6 @@ public sealed class TransactionTemplateBuilder<T>
         return indexedAssociations;
     }
 
-    private static void AddAssetToChange(
-        Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> assetsChange,
-        ReadOnlyMemory<byte> policyId,
-        ReadOnlyMemory<byte> assetName,
-        ulong amount
-    )
-    {
-        if (assetsChange.TryGetValue(policyId, out TokenBundleOutput existingPolicy))
-        {
-            // TokenBundleOutput is a readonly record struct with lazy-decoded Value.
-            // .Value is immutable; copy via ToDictionary(), modify, and rebuild.
-            Dictionary<ReadOnlyMemory<byte>, ulong> tokenBundle = existingPolicy.Value.ToDictionary();
-
-            if (tokenBundle.TryGetValue(assetName, out ulong existingAmount))
-            {
-                ulong newAmount = existingAmount + amount;
-                if (newAmount <= 0)
-                {
-                    _ = tokenBundle.Remove(assetName);
-                }
-                else
-                {
-                    tokenBundle[assetName] = newAmount;
-                }
-            }
-            else if (amount > 0)
-            {
-                tokenBundle[assetName] = amount;
-            }
-
-            assetsChange[policyId] = TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create(tokenBundle));
-        }
-        else if (amount > 0)
-        {
-            Dictionary<ReadOnlyMemory<byte>, ulong> tokenBundle = new(ReadOnlyMemoryComparer.Instance)
-            {
-                [assetName] = amount
-            };
-            assetsChange[policyId] = TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create(tokenBundle));
-        }
-    }
-
     private Dictionary<string, string> MergeParties(Dictionary<string, string> staticParties, Dictionary<string, (string address, bool isChange)> dynamicParties)
     {
         Dictionary<string, string> result = [with(staticParties)];
@@ -1307,10 +1013,21 @@ public sealed class TransactionTemplateBuilder<T>
         return result;
     }
 
+    private sealed class BuildRun
+    {
+        public ProtocolParams? Pparams { get; set; }
+        public (List<ResolvedInput>, List<ResolvedInput>)? Utxos { get; set; }
+        public List<ResolvedInput>? Selected { get; set; }
+        public HashSet<ResolvedInput> Reserved { get; } = [];
+        public (int, int) Progress => (Reserved.Count, Selected?.Count ?? -1);
+        public TxBuilder? Finalizer { get; set; }
+    }
+
     private sealed class BuildContext
     {
         public TransactionBuilder TxBuilder { get; set; } = null!;
         public bool IsSmartContractTx { get; set; }
+        public bool HasGeneratedSpendRedeemer { get; set; }
         public List<TransactionInput> ReferenceInputs { get; set; } = [];
         public Dictionary<string, TransactionInput> InputsById { get; } = [];
         public Dictionary<string, TransactionInput> ReferenceInputsById { get; } = [];
@@ -1321,6 +1038,5 @@ public sealed class TransactionTemplateBuilder<T>
         public List<ResolvedInput> PreResolvedUtxos { get; } = [];
         public List<TransactionInput> UnresolvedOutRefs { get; } = [];
         public Dictionary<RedeemerKey, RedeemerValue> Redeemers { get; } = [with(Builders.TxBuilder.RedeemerKeyComparer)];
-        public Dictionary<string, Dictionary<string, long>> Mints { get; } = [];
     }
 }

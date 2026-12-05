@@ -22,6 +22,7 @@ using Chrysalis.Tx.Fees;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Cli;
+using Chrysalis.Tx.Utils;
 using Chrysalis.Wallet.Models.Keys;
 using Chrysalis.Wallet.Utils;
 using Xunit;
@@ -850,6 +851,594 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.FromAmount(2_000_000); })
             .Build();
         Assert.Equal(Convert.ToHexStringLower(fixture.Vectors.Bytes(Text(row, "tx"))), Hex(await template(0)));
+    }
+
+    [Theory]
+    [InlineData("stake registration", -2_000_000L)]
+    [InlineData("stake deregistration", 2_000_000L)]
+    [InlineData("DRep registration", -500_000_000L)]
+    [InlineData("DRep deregistration", 500_000_000L)]
+    [InlineData("pool registration", -500_000_000L)]
+    [InlineData("pool retirement", 0L)]
+    [InlineData("proposal", -1_000_000_000L)]
+    [InlineData("donation", -100_000L)]
+    [InlineData("withdrawal", 1_000_000L)]
+    public async Task CompleteBalancesEveryLedgerTerm(string term, long delta)
+    {
+        const ulong coin = 2_000_000_000;
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        Credential credential = Credential.Create(0, Key(0x22));
+        TxBuilder builder = Transfer(pp, Utxo(1, coin), 2_000_000);
+        _ = term switch
+        {
+            "stake registration" => builder.AddRegisterStake(credential),
+            "stake deregistration" => builder.AddDeregisterStake(credential),
+            "DRep registration" => builder.AddRegisterDRep(credential, 500_000_000),
+            "DRep deregistration" => builder.AddUnregisterDRep(credential, 500_000_000),
+            "pool registration" => builder.AddRegisterPool(Assert.IsType<PoolRegistration>(
+                Assert.Single(((ConwayTransactionBody)fixture.Tx(fixture.Row("F15")).Body).Certificates!.Value).Value)),
+            "pool retirement" => builder.AddRetirePool(Convert.ToHexStringLower(Key(0x22)), 10),
+            "proposal" => builder.AddProposal(Assert.Single(((ConwayTransactionBody)fixture.Tx(fixture.Row("F16")).Body).ProposalProcedures!.Value)),
+            "donation" => builder.SetDonation(100_000),
+            "withdrawal" => builder.AddWithdrawal("e0" + new string('3', 56), 1_000_000),
+            _ => throw new ArgumentOutOfRangeException(nameof(term))
+        };
+        AssertConservation(await builder.Complete(), (ulong)((long)coin + delta));
+    }
+
+    [Theory]
+    [InlineData("F06")]
+    [InlineData("F14")]
+    [InlineData("F15")]
+    [InlineData("F16")]
+    public void StoredCliRowsRebalance(string id)
+    {
+        JsonElement row = fixture.Row(id);
+        ConwayTransactionBody body = (ConwayTransactionBody)fixture.Tx(row).Body;
+        ResolvedInput[] inputs = fixture.Inputs(row);
+        ITransactionOutput[] outputs = [.. body.Outputs()];
+        TransactionBuilder b = TransactionBuilder.Create(fixture.Pp(row));
+        foreach (TransactionInput input in body.Inputs()) { _ = b.AddInput(input); }
+        foreach (ITransactionOutput output in outputs[..^1]) { _ = b.AddOutput(output); }
+        if (body.Certificates is { } certs)
+        {
+            foreach (Certificate certificate in certs) { _ = b.AddCertificate(certificate); }
+        }
+        if (body.Withdrawals is { } withdrawals) { _ = b.SetWithdrawals(withdrawals); }
+        if (body.Mint is { } mint) { _ = b.SetMint(mint); }
+        if (body.ProposalProcedures is { } proposals)
+        {
+            foreach (ProposalProcedure proposal in proposals) { _ = b.AddProposalProcedure(proposal); }
+        }
+        if (body.TreasuryValue is { } treasury) { _ = b.SetTreasuryValue(treasury); }
+        if (body.Donation is { } donation) { _ = b.SetDonation(donation); }
+        _ = b.CalculateFee([], changeAddress: CliSnapshotProvider.Bech32(outputs[^1]), resolvedInputs: [.. inputs]);
+        PostMaryTransaction tx = b.Build();
+        AssertConservation(tx, outputs.Aggregate(body.Fee(), (coin, output) => coin + output.Amount().Lovelace()));
+        Assert.Equal(outputs[^1].Amount().ToAssetList().Order(), tx.Body.Outputs().Last().Amount().ToAssetList().Order());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompleteSelectsTokensFromThePool(bool burn)
+    {
+        const ulong payment = 2_000_000, explicitCoin = 10_000_000, poolCoin = 3_000_000;
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        NativeScript script = ScriptPubKey.Create(0, Key(0x22));
+        string policy = script.HashHex();
+        const string name = "00";
+        OutputValue assets = ((OutputValue)Lovelace.Create(poolCoin)).WithToken(policy, name, 2);
+        ResolvedInput holder = new(Utxo(2, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, assets));
+        TxBuilder builder = new TxBuilder(new CliSnapshotProvider(pp, [holder])).SetChangeAddress(Recipient)
+            .AddInput(Utxo(1, explicitCoin)).AddUnspentOutputs([holder]);
+        _ = burn ? builder.PayLovelace(Recipient, payment).AddMint(policy, new() { [name] = -1 }, script)
+            : builder.PayAssets(Recipient, ((OutputValue)Lovelace.Create(payment)).WithToken(policy, name, 1));
+
+        PostMaryTransaction tx = await builder.Complete();
+        Assert.Contains(tx.Body.Inputs(), input => SameOutref(input, holder.Outref));
+        AssertConservation(tx, explicitCoin + poolCoin);
+        long minted = ((ConwayTransactionBody)tx.Body).Mint?.Value.Single().Value.Value.Single().Value ?? 0;
+        ulong tokensOut = tx.Body.Outputs().Aggregate(0UL, (n, output) => n + (output.Amount().QuantityOf(policy, name) ?? 0));
+        Assert.Equal((ulong)(2 + minted), tokensOut);
+        Assert.Equal(burn ? -1L : 0L, minted);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RandomImproveDoesNotRejectAFundedTwoAssetPayment(bool funded)
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        OutputValue funds = Policies(funded ? 2 : 1).WithLovelace(20_000_000);
+        ResolvedInput wallet = new(Utxo(1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, funds));
+        OutputValue payment = Policies(2).WithLovelace(3_000_000);
+        TxBuilder builder = new TxBuilder(new CliSnapshotProvider(pp, [wallet])).SetChangeAddress(Recipient)
+            .AddUnspentOutputs([wallet]).UseCoinSelector(CoinSelectionStrategy.RandomImprove).PayAssets(Recipient, payment);
+        if (!funded)
+        {
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(builder.Complete);
+            Assert.Equal("Insufficient spending funds.", error.Message);
+            return;
+        }
+
+        PostMaryTransaction tx = await builder.Complete();
+        Assert.True(SameOutref(wallet.Outref, Assert.Single(tx.Body.Inputs())));
+        AssertConservation(tx, 20_000_000);
+        Assert.Equal(funds.ToAssetList().Order(), tx.Body.Outputs().SelectMany(output => output.Amount().ToAssetList()).Order());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TemplateBalancesHookAddedSpendingFromTheSnapshot(bool retry)
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput specified = Utxo(1, 20_000_000), hooked = Utxo(2, 3_000_000), spare = Utxo(3, 2_500_000);
+        CliSnapshotProvider provider = new(pp, [hooked, spare]);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
+            .AddInput((options, _) => options.Utxo = specified)
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(retry ? 25_000_000UL : 5_000_000UL); })
+            .SetPreBuildHook((builder, _, _) => builder.AddInput(hooked.Outref)).Build();
+
+        PostMaryTransaction tx = (PostMaryTransaction)await template(0);
+        TransactionInput[] expected = retry ? [specified.Outref, hooked.Outref, spare.Outref] : [specified.Outref, hooked.Outref];
+        Assert.Equal(expected.Select(Hex).Order(), tx.Body.Inputs().Select(Hex).Order());
+        AssertConservation(tx, retry ? 25_500_000UL : 23_000_000UL);
+        Assert.Equal(1, provider.UtxoQueries);
+        Assert.Equal(2, provider.ParameterQueries);
+        Assert.Equal(0, provider.OutrefQueries);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TemplateRejectsInvalidHookSpendingOutrefs(bool duplicate)
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput specified = Utxo(1, 20_000_000);
+        CliSnapshotProvider provider = new(pp, []);
+        TransactionInput outref = Utxo(duplicate ? (byte)1 : (byte)2, 0).Outref;
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
+            .AddInput((options, _) => options.Utxo = specified)
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(5_000_000); })
+            .SetPreBuildHook((builder, _, _) => builder.AddInput(outref)).Build();
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
+        Assert.StartsWith(duplicate ? "Duplicate spending input " : "Unresolved input ", error.Message, StringComparison.Ordinal);
+        Assert.Equal(1, provider.UtxoQueries);
+        Assert.Equal(0, provider.OutrefQueries);
+    }
+
+    [Fact]
+    public async Task TemplateCreditsANormalizedSpendingOutrefOnlyOnce()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput specified = Utxo(1, 20_000_000);
+        CliSnapshotProvider provider = new(pp, []);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
+            .AddInput((options, _) => options.Utxo = specified)
+            .AddInput((options, _) => options.Utxo = specified)
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(5_000_000); })
+            .SetPreBuildHook((builder, _, _) => builder.SetInputs([builder.Inputs[0]])).Build();
+
+        PostMaryTransaction tx = (PostMaryTransaction)await template(0);
+        Assert.True(SameOutref(specified.Outref, Assert.Single(tx.Body.Inputs())));
+        AssertConservation(tx, 20_000_000);
+        Assert.Equal(1, provider.UtxoQueries);
+        Assert.Equal(0, provider.OutrefQueries);
+    }
+
+    [Fact]
+    public async Task CompleteDoesNotCreditDuplicateWalletOutrefs()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        OutputValue funds = Policies(1).WithLovelace(10_000_000);
+        ResolvedInput first = new(Utxo(1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, funds));
+        ResolvedInput copy = new(Utxo(1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, funds));
+        Assert.True(SameOutref(first.Outref, copy.Outref));
+        OutputValue payment = ((OutputValue)Lovelace.Create(3_000_000)).WithToken(Key(1), [0], 2);
+        TxBuilder builder = new TxBuilder(new CliSnapshotProvider(pp, [first])).SetChangeAddress(Recipient)
+            .AddUnspentOutputs([first]).AddUnspentOutputs([copy]).PayAssets(Recipient, payment);
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(builder.Complete);
+        Assert.Equal("Insufficient spending funds.", error.Message);
+    }
+
+    [Fact]
+    public void ATokenShortfallThrows()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput spend = Utxo(1, 10_000_000);
+        OutputValue payment = ((OutputValue)Lovelace.Create(2_000_000)).WithToken(Key(1), [0], 1);
+        TransactionBuilder b = TransactionBuilder.Create(pp).AddInput(spend.Outref).AddOutput(Recipient, payment);
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            b.CalculateFee([], changeAddress: Recipient, resolvedInputs: [spend]));
+        Assert.Equal("Insufficient spending funds.", error.Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TemplateSelectsAgainFromItsSnapshot(bool covered)
+    {
+        const ulong fee = 200_000, payment = 2_000_000;
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01")) with { MinFeeA = 0, MinFeeB = fee };
+        OutputValue change = Policies(40).WithLovelace(2_000_000);
+        ulong min = FeeEngine.MinLovelace(new OutputBuilder(PayAddress.Value.ToArray(), change).Build(), pp.AdaPerUTxOByte!.Value);
+        byte[] paidPolicy = Key(41);
+        OutputValue paid = ((OutputValue)Lovelace.Create(payment)).WithToken(paidPolicy, [0], 1);
+        ulong coin = payment + fee + min - 990_000;
+        OutputValue value = change.WithLovelace(coin).WithToken(paidPolicy, [0], 1);
+        ResolvedInput a = new(Utxo(1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, value));
+        ResolvedInput b = Utxo(2, covered ? 1_000_000UL : 1UL);
+        CliSnapshotProvider provider = new(pp, [a, b]);
+        int outputs = 0;
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
+            .AddOutput((options, _, _) => { outputs++; options.To = "change"; options.Amount = paid; })
+            .SetPreBuildHook((builder, _, _) =>
+            {
+                if (outputs == 1) { Assert.True(SameOutref(a.Outref, Assert.Single(builder.Inputs))); }
+            }).Build();
+        if (covered)
+        {
+            PostMaryTransaction tx = (PostMaryTransaction)await template(0);
+            Assert.Contains(tx.Body.Inputs(), input => SameOutref(input, b.Outref));
+            AssertConservation(tx, coin + 1_000_000);
+            Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs().SelectMany(output => output.Amount().ToAssetList()).Order());
+            ITransactionOutput returned = tx.Body.Outputs().Last();
+            Assert.True(returned.Amount().Lovelace() >= FeeEngine.MinLovelace(returned, pp.AdaPerUTxOByte!.Value));
+            CliSnapshotProvider control = new(pp, [new(a.Outref, PostAlonzoTransactionOutput.Create(PayAddress, value.WithLovelace(coin + 1_000_000)))]);
+            _ = await TransactionTemplateBuilder.Create<int>(control).SetChangeAddress(Recipient)
+                .AddOutput((options, _, _) => { options.To = "change"; options.Amount = paid; }).Build()(0);
+            Assert.Equal(control.ParameterQueries, provider.ParameterQueries);
+        }
+        else
+        {
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
+            Assert.Equal("Insufficient spending funds.", error.Message);
+        }
+        Assert.Equal(2, outputs);
+        Assert.Equal(1, provider.UtxoQueries);
+    }
+
+    [Fact]
+    public async Task TemplateRetryBuildsRedeemersAtTheNewIndices()
+    {
+        const ulong fee = 200_000;
+        (ProtocolParams parameters, ResolvedInput seed, _, PlutusV3Script script, _) = ScriptVector();
+        ProtocolParams pp = parameters with { MinFeeA = 0, MinFeeB = fee, ExecutionCosts = ExUnitPrices.Create(new(0, 1), new(0, 1)) };
+        ResolvedInput spent = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(seed.Output.Address()),
+            Lovelace.Create(1_000_000), Assert.IsType<PostAlonzoTransactionOutput>(seed.Output).Datum));
+        OutputValue change = Policies(40).WithLovelace(2_000_000);
+        ulong min = FeeEngine.MinLovelace(new OutputBuilder(PayAddress.Value.ToArray(), change).Build(), pp.AdaPerUTxOByte!.Value);
+        byte[] paidPolicy = Key(41);
+        OutputValue paid = ((OutputValue)Lovelace.Create(2_000_000)).WithToken(paidPolicy, [0], 1);
+        OutputValue firstValue = change.WithLovelace(min + fee + 10_000).WithToken(paidPolicy, [0], 1);
+        ResolvedInput first = new(Utxo(0x30, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, firstValue));
+        ResolvedInput spare = Utxo(0x01, 1_000_000);
+        bool sawNewPointer = false;
+        List<ulong> hookIndices = [];
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [first, spare]))
+            .SetChangeAddress(Recipient)
+            .AddInput((options, ignored) =>
+            {
+                options.Utxo = spent;
+                options.Id = "script";
+                _ = options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("script").InputIndex));
+            })
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = paid; })
+            .SetPreBuildHook((builder, mapping, ignored) =>
+            {
+                hookIndices.Add(mapping.GetInput("script").InputIndex);
+                _ = builder.AddPlutusScript(script);
+            })
+            .UseEvaluator((candidate, _) =>
+            {
+                KeyValuePair<RedeemerKey, RedeemerValue> entry = Entry(candidate);
+                sawNewPointer |= entry.Key.Index == 1 && Hex(entry.Value.Data) == Hex(PlutusInt.Create(1));
+                return Task.FromResult<IReadOnlyList<EvaluationResult>>([new(0, entry.Key.Index, new(0, 0))]);
+            }).Build();
+        PostMaryTransaction tx = (PostMaryTransaction)await template(0);
+        Assert.True(SameOutref(spent.Outref, tx.Body.Inputs().ElementAt(1)));
+        Assert.Equal(1UL, Entry(tx).Key.Index);
+        Assert.Equal(Hex(PlutusInt.Create(1)), Hex(Entry(tx).Value.Data));
+        Assert.Equal([0UL, 1UL], hookIndices);
+        Assert.True(sawNewPointer);
+
+        static KeyValuePair<RedeemerKey, RedeemerValue> Entry(PostMaryTransaction tx) =>
+            Assert.Single(Assert.IsType<RedeemerMap>(((PostAlonzoTransactionWitnessSet)tx.Witnesses).Redeemers?.Value).Value);
+    }
+
+    [Fact]
+    public async Task TemplateRejectsHookEditsThatStaleAGeneratedSpendRedeemer()
+    {
+        (ProtocolParams pp, ResolvedInput seed, _, PlutusV3Script script, _) = ScriptVector();
+        ResolvedInput spent = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(seed.Output.Address()),
+            Lovelace.Create(20_000_000), Assert.IsType<PostAlonzoTransactionOutput>(seed.Output).Datum));
+        ResolvedInput earlier = Utxo(0x01, 3_000_000), collateral = Utxo(0x30, 10_000_000);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [earlier, collateral]))
+            .SetChangeAddress(Recipient)
+            .AddInput((options, ignored) =>
+            {
+                options.Utxo = spent;
+                options.Id = "script";
+                _ = options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("script").InputIndex));
+            })
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .SetPreBuildHook((builder, _, _) => builder.AddInput(earlier.Outref).AddPlutusScript(script))
+            .Build(eval: false);
+
+        PostMaryTransaction? returned = null;
+        Exception? error = await Record.ExceptionAsync(async () => { returned = (PostMaryTransaction)await template(0); });
+        if (returned is { } tx)
+        {
+            TransactionInput[] inputs = [.. tx.Body.Inputs().Order(TxBuilder.InputComparer)];
+            Assert.Equal(2, inputs.Length);
+            Assert.True(SameOutref(earlier.Outref, inputs[0]));
+            Assert.True(SameOutref(spent.Outref, inputs[1]));
+            KeyValuePair<RedeemerKey, RedeemerValue> entry = Assert.Single(
+                Assert.IsType<RedeemerMap>(((PostAlonzoTransactionWitnessSet)tx.Witnesses).Redeemers?.Value).Value);
+            Assert.Fail($"Expected rejection: the script moved to index 1; returned redeemer index {entry.Key.Index}, datum CBOR {Hex(entry.Value.Data)}.");
+        }
+        Assert.Equal("A pre-build hook changed the spending inputs after a spend redeemer was generated.",
+            Assert.IsType<InvalidOperationException>(error).Message);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task TemplateNeverSpendsAReferenceInput(bool hook, bool retry)
+    {
+        const ulong fee = 200_000, payment = 2_000_000;
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01")) with { MinFeeA = 0, MinFeeB = fee };
+        ResolvedInput reference = Utxo(1, 30_000_000);
+        ResolvedInput spare = Utxo(2, retry ? 1_000_000UL : 20_000_000UL);
+        List<ResolvedInput> wallet = [reference, spare];
+        OutputValue paid = Lovelace.Create(payment);
+        if (retry)
+        {
+            OutputValue change = Policies(40).WithLovelace(2_000_000);
+            ulong min = FeeEngine.MinLovelace(new OutputBuilder(PayAddress.Value.ToArray(), change).Build(), pp.AdaPerUTxOByte!.Value);
+            paid = paid.WithToken(Key(41), [0], 1);
+            OutputValue first = change.WithLovelace(payment + fee + min - 990_000).WithToken(Key(41), [0], 1);
+            wallet.Add(new(Utxo(3, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, first)));
+        }
+        CliSnapshotProvider provider = new(pp, wallet);
+        int hooks = 0;
+        TransactionTemplateBuilder<int> builder = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = paid; });
+        if (hook)
+        {
+            _ = builder.SetPreBuildHook((draft, _, _) => { hooks++; _ = draft.AddReferenceInput(reference.Outref); });
+        }
+        else
+        {
+            _ = builder.AddReferenceInput((options, _) => options.Utxo = reference);
+        }
+        PostMaryTransaction tx = (PostMaryTransaction)await builder.Build()(0);
+        Assert.DoesNotContain(tx.Body.Inputs(), input => SameOutref(input, reference.Outref));
+        Assert.True(SameOutref(reference.Outref, Assert.Single(((ConwayTransactionBody)tx.Body).ReferenceInputs!.Value)));
+        Assert.Contains(tx.Body.Inputs(), input => SameOutref(input, spare.Outref));
+        if (hook && !retry) { Assert.Equal(2, hooks); }
+        Assert.Equal(1, provider.UtxoQueries);
+    }
+
+    [Fact]
+    public async Task TemplateWithAmpleExplicitInputsNeedsNoWalletUtxo()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput input = Utxo(1, 30_000_000);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [input]))
+            .SetChangeAddress(Recipient).AddInput((options, _) => options.Utxo = input)
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(10_000_000); }).Build();
+        PostMaryTransaction tx = (PostMaryTransaction)await template(0);
+        Assert.True(SameOutref(input.Outref, Assert.Single(tx.Body.Inputs())));
+        AssertConservation(tx, 30_000_000);
+    }
+
+    [Fact]
+    public async Task TemplatePaysOnePoolDepositPerOperator()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        PoolRegistration pool = Assert.IsType<PoolRegistration>(
+            Assert.Single(((ConwayTransactionBody)fixture.Tx(fixture.Row("F15")).Body).Certificates!.Value).Value);
+        PoolRegistration update = PoolRegistration.Create(pool.Tag, pool.Operator.ToArray(), pool.VrfKeyHash, pool.Pledge,
+            pool.Cost + 1, pool.Margin, pool.RewardAccount, pool.PoolOwners, pool.Relays, pool.PoolMetadata);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [Utxo(1, 600_000_000)]))
+            .SetChangeAddress(Recipient)
+            .AddCertificate((options, _) => options.Certificate = pool)
+            .AddCertificate((options, _) => options.Certificate = update)
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); }).Build();
+        AssertConservation((PostMaryTransaction)await template(0), 100_000_000);
+    }
+
+    [Fact]
+    public async Task TemplateBurnSelectsTheBurnedTokens()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        NativeScript script = ScriptPubKey.Create(0, Key(1));
+        string policy = script.HashHex();
+        OutputValue token = ((OutputValue)Lovelace.Create(3_000_000)).WithToken(policy, "00", 2);
+        ResolvedInput holder = new(Utxo(2, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, token));
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [Utxo(1, 30_000_000), holder]))
+            .SetChangeAddress(Recipient).AddMint((options, _) => { options.Policy = policy; options.Assets["00"] = -1; })
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .SetPreBuildHook((builder, _, _) => builder.AddNativeScript(script)).Build();
+        PostMaryTransaction tx = (PostMaryTransaction)await template(0);
+        Assert.Contains(tx.Body.Inputs(), input => SameOutref(input, holder.Outref));
+        Assert.Equal(-1L, ((ConwayTransactionBody)tx.Body).Mint!.Value.Value.Single().Value.Value.Single().Value);
+        Assert.Equal((policy, "00", 1UL), Assert.Single(tx.Body.Outputs().SelectMany(output => output.Amount().ToAssetList())));
+    }
+
+    [Fact]
+    public async Task CompleteSpendsItsCollateralWhenOnlyItHoldsTheToken()
+    {
+        (ProtocolParams parameters, ResolvedInput input, _, PlutusV3Script script, _) = ScriptVector();
+        ProtocolParams pp = parameters with { MinFeeA = 0, MinFeeB = 200_000, ExecutionCosts = ExUnitPrices.Create(new(0, 1), new(0, 1)) };
+        byte[] policy = Key(1);
+        OutputValue assets = ((OutputValue)Lovelace.Create(10_000_000)).WithToken(policy, [0], 2).WithToken(Key(3), [0], 1);
+        ResolvedInput large = new(Utxo(1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, assets));
+        OutputValue other = ((OutputValue)Lovelace.Create(3_000_000)).WithToken(Key(2), [0], 1);
+        ResolvedInput small = new(Utxo(2, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, other));
+        OutputValue payment = ((OutputValue)Lovelace.Create(2_000_000)).WithToken(policy, [0], 2);
+        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [input, large, small]))
+            .AddInput(input, PlutusInt.Create(42)).PayAssets(Recipient, payment).SetChangeAddress(Recipient)
+            .AddUnspentOutputs([large, small]).ProvideScript(script).ProvideCollateral([large, small])
+            .UseEvaluator((candidate, _) =>
+            {
+                Redeemers? redeemers = ((PostAlonzoTransactionWitnessSet)candidate.Witnesses).Redeemers;
+                return Task.FromResult<IReadOnlyList<EvaluationResult>>(
+                    [.. TransactionBuilderExtensions.RedeemerUnits(redeemers).Select(unit => new EvaluationResult(unit.Tag, unit.Index, new(0, 0)))]);
+            }).Complete();
+        Assert.True(SameOutref(large.Outref, Assert.Single(((ConwayTransactionBody)tx.Body).Collateral!.Value)));
+        Assert.Contains(tx.Body.Inputs(), spent => SameOutref(spent, large.Outref));
+        Assert.Equal(assets.ToAssetList().Order(), tx.Body.Outputs().SelectMany(output => output.Amount().ToAssetList()).Order());
+        ITransactionOutput returned = tx.Body.CollateralChange()!;
+        Assert.Equal(assets.Lovelace() - tx.Body.TotalCollateral()!.Value, returned.Amount().Lovelace());
+        Assert.Equal(assets.ToAssetList().Order(), returned.Amount().ToAssetList().Order());
+        Assert.True(returned.Amount().Lovelace() >= FeeEngine.MinLovelace(returned, pp.AdaPerUTxOByte!.Value));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACollateralReturnOfZeroIsSkipped(bool tokens)
+    {
+        const ulong fee = 200_000;
+        ProtocolParams pp = fixture.Pp(fixture.Row("F09"));
+        ulong coin = FeeEngine.RequiredCollateral(fee, pp.CollateralPercentage!.Value);
+        OutputValue amount = tokens ? Policies(1).WithLovelace(coin) : Lovelace.Create(coin);
+        ResolvedInput candidate = new(Utxo(1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, amount));
+        TransactionBuilder b = TransactionBuilder.Create(pp);
+        Assert.False(TransactionBuilderExtensions.TrySelectCollateral(b, fee, [candidate]));
+        Assert.Null(b.CollateralInputs);
+        Assert.Null(b.CollateralReturn);
+    }
+
+    [Fact]
+    public void APoolRegisteredTwicePaysOneDeposit()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput spend = Utxo(1, 2_000_000_000);
+        PoolRegistration pool = Assert.IsType<PoolRegistration>(
+            Assert.Single(((ConwayTransactionBody)fixture.Tx(fixture.Row("F15")).Body).Certificates!.Value).Value);
+        PoolRegistration update = PoolRegistration.Create(pool.Tag, pool.Operator.ToArray(), pool.VrfKeyHash, pool.Pledge,
+            pool.Cost + 1, pool.Margin, pool.RewardAccount, pool.PoolOwners, pool.Relays, pool.PoolMetadata);
+        TransactionBuilder b = Low(pp, spend, 2_000_000).AddCertificate(pool).AddCertificate(update);
+        _ = b.CalculateFee([], changeAddress: Recipient, resolvedInputs: [spend]);
+        AssertConservation(b.Build(), 1_500_000_000);
+    }
+
+    [Fact]
+    public async Task AddUpdatePoolPaysNoDeposit()
+    {
+        const ulong coin = 2_000_000_000;
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        PoolRegistration pool = Assert.IsType<PoolRegistration>(
+            Assert.Single(((ConwayTransactionBody)fixture.Tx(fixture.Row("F15")).Body).Certificates!.Value).Value);
+        PoolRegistration update = PoolRegistration.Create(pool.Tag, pool.Operator.ToArray(), pool.VrfKeyHash, pool.Pledge,
+            pool.Cost + 1, pool.Margin, pool.RewardAccount, pool.PoolOwners, pool.Relays, pool.PoolMetadata);
+        AssertConservation(await Transfer(pp, Utxo(1, coin), 2_000_000).AddUpdatePool(update).Complete(), coin);
+        PostMaryTransaction tx = await Transfer(pp, Utxo(1, coin), 2_000_000).AddRegisterPool(pool).AddUpdatePool(update).Complete();
+        Assert.Equal(2, ((ConwayTransactionBody)tx.Body).Certificates!.Value.Count);
+        AssertConservation(tx, coin);
+    }
+
+    [Fact]
+    public async Task DeregistrationWithAStatedDepositRefundsIt()
+    {
+        const ulong input = 10_000_000, deposit = 3_000_000;
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01")) with { KeyDeposit = 2_000_000 };
+        PostMaryTransaction tx = await Transfer(pp, Utxo(1, input), 2_000_000)
+            .AddDeregisterStake(Credential.Create(0, Key(1)), deposit).Complete();
+        Certificate certificate = Assert.Single(((ConwayTransactionBody)tx.Body).Certificates!.Value);
+        Assert.Equal(deposit, Assert.IsType<UnRegCert>(certificate.Value).Coin);
+        AssertConservation(tx, input + deposit);
+    }
+
+    [Fact]
+    public void MissingDepositParameterThrows()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01")) with { KeyDeposit = null };
+        ResolvedInput spend = Utxo(1, 10_000_000);
+        TransactionBuilder b = Low(pp, spend, 2_000_000).AddCertificate(StakeRegistration.Create(0, Credential.Create(0, Key(1))));
+        InvalidDataException error = Assert.Throws<InvalidDataException>(() =>
+            b.CalculateFee([], changeAddress: Recipient, resolvedInputs: [spend]));
+        Assert.Equal("Missing protocol parameter KeyDeposit.", error.Message);
+    }
+
+    [Fact]
+    public async Task CoinSumsDoNotWrap()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        TxBuilder builder = Transfer(pp, Utxo(1, ulong.MaxValue), 2_000_000).AddInput(Utxo(2, ulong.MaxValue));
+        _ = await Assert.ThrowsAsync<OverflowException>(builder.Complete);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task ABuildPaidByRewardsStillSpendsOneInput(bool template, bool hasUtxo)
+    {
+        const ulong withdrawal = 20_000_000, payment = 5_000_000;
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        string reward = "e0" + new string('3', 56);
+        ResolvedInput wallet = Utxo(1, 10_000_000);
+        List<ResolvedInput> pool = hasUtxo ? [wallet] : [];
+        CliSnapshotProvider provider = new(pp, pool);
+        async Task<PostMaryTransaction> Build() => template
+            ? (PostMaryTransaction)await TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
+                .AddStaticParty("rewards", WalletAddress.FromBytes(Convert.FromHexString(reward)).ToBech32())
+                .AddWithdrawal((options, _) => { options.From = "rewards"; options.Amount = withdrawal; })
+                .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(payment); }).Build()(0)
+            : await new TxBuilder(provider).SetChangeAddress(Recipient).AddUnspentOutputs(pool)
+                .AddWithdrawal(reward, withdrawal).PayLovelace(Recipient, payment).Complete();
+
+        if (hasUtxo)
+        {
+            PostMaryTransaction tx = await Build();
+            Assert.True(SameOutref(wallet.Outref, Assert.Single(tx.Body.Inputs())));
+            AssertConservation(tx, 30_000_000);
+        }
+        else
+        {
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(Build);
+            Assert.Equal("Insufficient spending funds.", error.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnUnmetEstimateDoesNotSweepTheWallet(bool explicitInput)
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput largest = Utxo(1, 6_000_000);
+        OutputValue token = Policies(1).WithLovelace(1_000_000);
+        List<ResolvedInput> wallet = [largest, .. Enumerable.Range(2, 3).Select(id => new ResolvedInput(
+            Utxo((byte)id, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, token)))];
+        TransactionTemplateBuilder<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, wallet))
+            .SetChangeAddress(Recipient)
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(450_000_000); })
+            .AddCertificate((options, _) => options.Certificate = UnRegDrepCert.Create(17, Credential.Create(0, Key(1)), 500_000_000));
+        if (explicitInput) { _ = template.AddInput((options, _) => options.Utxo = largest); }
+        PostMaryTransaction tx = (PostMaryTransaction)await template.Build()(0);
+        Assert.True(SameOutref(largest.Outref, Assert.Single(tx.Body.Inputs())));
+        AssertConservation(tx, 506_000_000);
+    }
+
+    private static OutputValue Policies(int count)
+    {
+        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> tokens = [];
+        for (int policy = 1; policy <= count; policy++)
+        {
+            tokens.Add(Key((byte)policy), new() { [(byte[])[0]] = 1 });
+        }
+        return ValueExtensions.FromPolicyMap(0, tokens);
     }
 
     [Fact]

@@ -108,11 +108,11 @@ public class Tier2aTxMapTests
             .AddInput(utxo.Outref)
             .SetFee(0);
         string changeAddr = Chrysalis.Wallet.Models.Addresses.Address.FromBytes(AddrBytes).ToBech32();
-        (ulong budget, ulong deficit) = TransactionBuilderExtensions.BuildChangeOutput(balBuilder, [utxo], changeAddr, includeCertificateCoins: false);
+        (ulong budget, OutputValue? deficit) = TransactionBuilderExtensions.BuildChangeOutput(balBuilder, [utxo], changeAddr);
         Assert.Equal(5_000_002UL, budget);
-        Assert.Equal(0UL, deficit);
+        Assert.Null(deficit);
 
-        // 4. TransactionBuilderExtensions: collateral return AggregateAssets on duplicate nested multi-asset counts last-wins once.
+        // 4. TransactionBuilderExtensions: collateral return on duplicate nested multi-asset counts last-wins once.
         OutputValue dupMultiVal = LovelaceWithMultiAsset.Read(
             Convert.FromHexString($"821A004C4B40A2581C{policyHex}A1416101581C{policyHex}A2416102416105"));
         ResolvedInput colUtxo = new(

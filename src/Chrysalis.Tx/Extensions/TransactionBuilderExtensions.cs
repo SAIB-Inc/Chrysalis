@@ -7,6 +7,7 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -52,8 +53,8 @@ public static class TransactionBuilderExtensions
         if (changeAddress is not null && resolvedInputs is not null)
         {
             List<ResolvedInput> spending = [.. builder.Inputs.Select(input => Resolve(input, resolutions!))];
-            (ulong surplus, ulong deficit) = BuildChangeOutput(builder, spending, changeAddress);
-            if (deficit != 0)
+            (ulong surplus, OutputValue? deficit) = BuildChangeOutput(builder, spending, changeAddress);
+            if (deficit is { })
             {
                 throw new InvalidOperationException("Insufficient spending funds.");
             }
@@ -327,11 +328,13 @@ public static class TransactionBuilderExtensions
             }
 
             ulong returnLovelace = totalCollateralLovelace - totalCollateral;
-            Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> aggregatedAssets = AggregateAssets(selected);
+            NetValue value = new();
+            foreach (ResolvedInput input in selected)
+            {
+                value.Add(input.Output.Amount(), 1);
+            }
 
-            OutputValue returnValue = aggregatedAssets.Count > 0
-                ? LovelaceWithMultiAsset.Create(returnLovelace, MultiAssetOutput.Create(CborMap<ReadOnlyMemory<byte>, TokenBundleOutput>.Create(aggregatedAssets)))
-                : Lovelace.Create(returnLovelace);
+            OutputValue returnValue = ValueExtensions.FromPolicyMap(returnLovelace, value.Tokens(1));
 
             Address returnAddress = selected[0].Output switch
             {
@@ -366,117 +369,155 @@ public static class TransactionBuilderExtensions
 
     // ──────────── Change Output Building ────────────
 
-    /// <summary>
-    /// Builds a multi-asset change output from the difference between resolved inputs and current outputs.
-    /// </summary>
-    internal static (ulong Budget, ulong Deficit) BuildChangeOutput(
-        TransactionBuilder builder, List<ResolvedInput> resolvedInputs, string changeAddress, bool includeCertificateCoins = true)
+    /// <summary>Replaces change with the net surplus and returns its coin and any shortfall.</summary>
+    internal static (ulong Budget, OutputValue? Deficit) BuildChangeOutput(
+        TransactionBuilder builder, List<ResolvedInput> resolvedInputs, string changeAddress,
+        HashSet<ReadOnlyMemory<byte>>? registeredPools = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(resolvedInputs);
         ArgumentNullException.ThrowIfNull(changeAddress);
         RemoveChange(builder);
 
-        // Compute total input value from resolved inputs
-        OutputValue totalIn = Lovelace.Create(0);
-        foreach (ResolvedInput utxo in resolvedInputs)
-        {
-            totalIn = totalIn.Merge(utxo.Output.Amount());
-        }
-
-        // Compute total output value (excluding change)
-        OutputValue totalOut = Lovelace.Create(0);
-        for (int i = 0; i < builder.Outputs.Count; i++)
-        {
-            totalOut = totalOut.Merge(builder.Outputs[i].Amount());
-        }
-
-        // Account for implicit inputs (withdrawals, refunds) and implicit outputs (deposits)
-        ulong deposits = 0;
-        ulong refunds = 0;
-        if (includeCertificateCoins && builder.CertificatesList is not null)
-        {
-            ulong keyDep = builder.Pparams?.KeyDeposit ?? 2_000_000;
-            ulong poolDep = builder.Pparams?.PoolDeposit ?? 500_000_000;
-            foreach (Certificate cert in builder.CertificatesList)
-            {
-                deposits += cert.GetDeposit(keyDep, poolDep);
-                refunds += cert.GetRefund(keyDep, poolDep);
-            }
-        }
-
-        ulong totalWithdrawals = 0;
-        if (builder.CurrentWithdrawals is { } withdrawals)
-        {
-            foreach (KeyValuePair<RewardAccount, ulong> kvp in withdrawals.Value)
-            {
-                totalWithdrawals += kvp.Value;
-            }
-        }
-
-        // Account for minted/burned tokens in value conservation:
-        // inputs + mint + withdrawals + refunds = outputs + fee + deposits
-        OutputValue mintValue = Lovelace.Create(0);
-        if (builder.Mint is not null)
-        {
-            Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> positiveAssets = [with(ReadOnlyMemoryComparer.Instance)];
-            Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> negativeAssets = [with(ReadOnlyMemoryComparer.Instance)];
-
-            foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleMint> policy in builder.Mint.Value.Value)
-            {
-                foreach (KeyValuePair<ReadOnlyMemory<byte>, long> asset in policy.Value.Value)
-                {
-                    if (asset.Value > 0)
-                    {
-                        if (!positiveAssets.TryGetValue(policy.Key, out Dictionary<ReadOnlyMemory<byte>, ulong>? bundle))
-                        {
-                            bundle = [with(ReadOnlyMemoryComparer.Instance)];
-                            positiveAssets[policy.Key] = bundle;
-                        }
-                        bundle[asset.Key] = (ulong)asset.Value;
-                    }
-                    else if (asset.Value < 0)
-                    {
-                        if (!negativeAssets.TryGetValue(policy.Key, out Dictionary<ReadOnlyMemory<byte>, ulong>? bundle))
-                        {
-                            bundle = [with(ReadOnlyMemoryComparer.Instance)];
-                            negativeAssets[policy.Key] = bundle;
-                        }
-                        bundle[asset.Key] = (ulong)-asset.Value;
-                    }
-                }
-            }
-
-            if (positiveAssets.Count > 0)
-            {
-                Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> posMulti = [with(ReadOnlyMemoryComparer.Instance)];
-                foreach (KeyValuePair<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> kv in positiveAssets)
-                {
-                    posMulti[kv.Key] = TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create(kv.Value));
-                }
-                mintValue = mintValue.Merge(LovelaceWithMultiAsset.Create(0, MultiAssetOutput.Create(CborMap<ReadOnlyMemory<byte>, TokenBundleOutput>.Create(posMulti))));
-            }
-
-            if (negativeAssets.Count > 0)
-            {
-                Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> negMulti = [with(ReadOnlyMemoryComparer.Instance)];
-                foreach (KeyValuePair<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> kv in negativeAssets)
-                {
-                    negMulti[kv.Key] = TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create(kv.Value));
-                }
-                totalOut = totalOut.Merge(LovelaceWithMultiAsset.Create(0, MultiAssetOutput.Create(CborMap<ReadOnlyMemory<byte>, TokenBundleOutput>.Create(negMulti))));
-            }
-        }
-
-        OutputValue available = totalIn.Merge(mintValue).Merge(Lovelace.Create(checked(totalWithdrawals + refunds)));
-        OutputValue required = totalOut.Merge(Lovelace.Create(deposits));
-        OutputValue change = available.Subtract(required);
-        if (change.Lovelace() != 0 || change is LovelaceWithMultiAsset)
+        NetValue net = Net(builder, resolvedInputs, registeredPools);
+        if (net.Side(1) is { } change)
         {
             ITransactionOutput output = new OutputBuilder(changeAddress, change).Build();
             _ = builder.AddOutputInternal(output, isChange: true);
+            return (change.Lovelace(), net.Side(-1));
         }
-        return (change.Lovelace(), required.Lovelace() > available.Lovelace() ? required.Lovelace() - available.Lovelace() : 0);
+        return (0, net.Side(-1));
+    }
+
+    internal static OutputValue? Shortfall(TransactionBuilder builder, List<ResolvedInput> inputs, ulong headroom)
+    {
+        NetValue net = Net(builder, inputs, null);
+        net.Coin -= headroom;
+        return net.Side(-1);
+    }
+
+    // Consumed minus produced, before the fee.
+    private static NetValue Net(TransactionBuilder builder, List<ResolvedInput> inputs, HashSet<ReadOnlyMemory<byte>>? registeredPools)
+    {
+        NetValue net = new();
+        foreach (ResolvedInput input in inputs)
+        {
+            net.Add(input.Output.Amount(), 1);
+        }
+        foreach (ITransactionOutput output in builder.Outputs)
+        {
+            net.Add(output.Amount(), -1);
+        }
+        if (builder.Mint is { } mint)
+        {
+            foreach ((ReadOnlyMemory<byte> policy, TokenBundleMint bundle) in mint.Value)
+            {
+                foreach ((ReadOnlyMemory<byte> name, long quantity) in bundle.Value)
+                {
+                    net.Add(policy, name, quantity);
+                }
+            }
+        }
+        if (builder.CurrentWithdrawals is { } withdrawals)
+        {
+            foreach (KeyValuePair<RewardAccount, ulong> withdrawal in withdrawals.Value)
+            {
+                net.Coin += withdrawal.Value;
+            }
+        }
+        net.Coin += CertificateCoins(builder, registeredPools);
+        if (builder.ProposalProcedures is { } proposals)
+        {
+            foreach (ProposalProcedure proposal in proposals)
+            {
+                net.Coin -= proposal.Deposit;
+            }
+        }
+        net.Coin -= builder.Donation ?? 0;
+        return net;
+    }
+
+    private static Int128 CertificateCoins(TransactionBuilder builder, HashSet<ReadOnlyMemory<byte>>? registeredPools)
+    {
+        Int128 coin = 0;
+        HashSet<ReadOnlyMemory<byte>>? pools = null;
+        foreach (Certificate certificate in builder.CertificatesList ?? [])
+        {
+            if (certificate is PoolRegistration pool)
+            {
+                pools ??= new HashSet<ReadOnlyMemory<byte>>(registeredPools ?? [], ReadOnlyMemoryComparer.Instance);
+                if (!pools.Add(pool.Operator))
+                {
+                    continue;
+                }
+            }
+            ulong keyDeposit = certificate is StakeRegistration or StakeDeregistration
+                ? FeeEngine.Parameter(builder.Pparams?.KeyDeposit, nameof(ProtocolParams.KeyDeposit)) : 0;
+            ulong poolDeposit = certificate is PoolRegistration
+                ? FeeEngine.Parameter(builder.Pparams?.PoolDeposit, nameof(ProtocolParams.PoolDeposit)) : 0;
+            coin += (Int128)certificate.GetRefund(keyDeposit, poolDeposit) - certificate.GetDeposit(keyDeposit, poolDeposit);
+        }
+        return coin;
+    }
+
+    private sealed class NetValue
+    {
+        private readonly Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, Int128>> _policies = [with(ReadOnlyMemoryComparer.Instance)];
+        public Int128 Coin { get; set; }
+
+        public void Add(OutputValue value, int sign)
+        {
+            Coin += (Int128)value.Lovelace() * sign;
+            if (value is LovelaceWithMultiAsset assets)
+            {
+                foreach ((ReadOnlyMemory<byte> policy, TokenBundleOutput bundle) in assets.MultiAsset.Value)
+                {
+                    foreach ((ReadOnlyMemory<byte> name, ulong quantity) in bundle.Value)
+                    {
+                        Add(policy, name, (Int128)quantity * sign);
+                    }
+                }
+            }
+        }
+
+        public void Add(ReadOnlyMemory<byte> policy, ReadOnlyMemory<byte> name, Int128 quantity)
+        {
+            if (!_policies.TryGetValue(policy, out Dictionary<ReadOnlyMemory<byte>, Int128>? bundle))
+            {
+                bundle = [with(ReadOnlyMemoryComparer.Instance)];
+                _policies.Add(policy, bundle);
+            }
+            bundle[name] = bundle.GetValueOrDefault(name) + quantity;
+        }
+
+        public Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> Tokens(int sign)
+        {
+            Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> policies = [with(ReadOnlyMemoryComparer.Instance)];
+            foreach ((ReadOnlyMemory<byte> policy, Dictionary<ReadOnlyMemory<byte>, Int128> bundle) in _policies)
+            {
+                Dictionary<ReadOnlyMemory<byte>, ulong>? tokens = null;
+                foreach ((ReadOnlyMemory<byte> name, Int128 quantity) in bundle)
+                {
+                    if (Int128.Sign(quantity) == sign)
+                    {
+                        tokens ??= [with(ReadOnlyMemoryComparer.Instance)];
+                        tokens.Add(name, checked((ulong)(quantity * sign)));
+                    }
+                }
+                if (tokens is not null)
+                {
+                    policies.Add(policy, tokens);
+                }
+            }
+            return policies;
+        }
+
+        public OutputValue? Side(int sign)
+        {
+            ulong coin = Int128.Sign(Coin) == sign ? checked((ulong)(Coin * sign)) : 0;
+            Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> tokens = Tokens(sign);
+            return coin == 0 && tokens.Count == 0 ? null : ValueExtensions.FromPolicyMap(coin, tokens);
+        }
     }
 
     // ──────────── Redeemer Update ────────────
@@ -534,44 +575,6 @@ public static class TransactionBuilderExtensions
     }
 
     // ──────────── Helpers ────────────
-
-    private static Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> AggregateAssets(
-        List<ResolvedInput> inputs)
-    {
-        Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> result = [with(ReadOnlyMemoryComparer.Instance)];
-
-        foreach (ResolvedInput input in inputs)
-        {
-            if (input.Output.Amount() is not LovelaceWithMultiAsset multiAsset)
-            {
-                continue;
-            }
-
-            foreach ((ReadOnlyMemory<byte> policyId, TokenBundleOutput tokenBundle) in multiAsset.MultiAsset.Value)
-            {
-                if (!result.TryGetValue(policyId, out TokenBundleOutput existingBundle))
-                {
-                    result[policyId] = tokenBundle;
-                    continue;
-                }
-
-                Dictionary<ReadOnlyMemory<byte>, ulong> merged = [with(ReadOnlyMemoryComparer.Instance)];
-                foreach ((ReadOnlyMemory<byte> name, ulong amount) in existingBundle.Value)
-                {
-                    merged[name] = amount;
-                }
-
-                foreach ((ReadOnlyMemory<byte> name, ulong amount) in tokenBundle.Value)
-                {
-                    merged[name] = merged.TryGetValue(name, out ulong existing) ? existing + amount : amount;
-                }
-
-                result[policyId] = TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create(merged));
-            }
-        }
-
-        return result;
-    }
 
     private static ITransactionOutput WithAmount(ITransactionOutput output, OutputValue newValue) => output switch
     {
