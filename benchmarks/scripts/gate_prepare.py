@@ -265,7 +265,8 @@ def rehearse_case(case, base, members, plan, scratch):
         script.write_text(text)
         try:
             proc = subprocess.run(['/bin/bash', str(script)], cwd=work, capture_output=True,
-                                  env={'PATH': '/usr/bin:/bin', 'P2_MACHINE_CREATED_UNIX': str(int(time.time()))},
+                                  env={'PATH': '/usr/bin:/bin', 'P2_MACHINE_CREATED_UNIX': str(int(time.time())),
+                                       'HOME': str(temp)},
                                   timeout=min(plan['measurementCutoffSeconds'], REHEARSAL_WALL_SECONDS))
         except subprocess.TimeoutExpired as error:
             raise ValueError(f'rehearsal {case} exceeded its wall limit') from error

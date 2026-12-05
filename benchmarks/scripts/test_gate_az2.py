@@ -1749,9 +1749,10 @@ def test_rehearse_case_glue_gen0_rerun_and_wall_limit(tmp_path, monkeypatch, cap
     base, members, plan = rehearsal_fixture(tmp_path / 'fix')
     old_work, old_temp, orig_run = guest.WORK, guest.TEMP, prepare.subprocess.run
     run_env = lambda extra: (lambda cmd, **kw: orig_run(cmd, **({**kw, 'env': {**kw['env'], **extra}} if 'env' in kw else kw)))
-    monkeypatch.setattr(prepare.subprocess, 'run', run_env({'REHEARSAL_MODE': 'gen0'}))
     dest = tmp_path / 'out/rehearsal'
-    prepare.rehearse(base, members, plan, tmp_path / 'sc-ok', dest)
+    with patch.object(prepare.subprocess, 'run', side_effect=run_env({'REHEARSAL_MODE': 'gen0'})) as run:
+        prepare.rehearse(base, members, plan, tmp_path / 'sc-ok', dest)
+    assert [c.kwargs['env'].get('HOME') for c in run.call_args_list if 'env' in c.kwargs] == [str(tmp_path / 'sc-ok' / t / 'temp') for t in ('fail-1', 'fail-2', 'pass')]
     assert (guest.WORK, guest.TEMP) == (old_work, old_temp)
     script_text = (tmp_path / 'sc-ok/pass/temp/remote-session.sh').read_text()
     assert not any(k in script_text for k in ('PYTHONHOME', 'LD_LIBRARY_PATH', 'python3.12'))
