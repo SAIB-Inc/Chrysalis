@@ -516,13 +516,26 @@ public sealed class FeeEngineTests
             _ => [.. Convert.FromHexString(prefix), .. existing.Raw.Span, 0xff, 0xff]
         };
         byte[] envelope = [0x84, .. seed.Body.Raw.Span, .. map, 0xf5, 0xf6];
-        ITransaction tx = ITransaction.Read(envelope, Era.Conway);
+        Era era = prefix is "A100F6" or "A102F7" ? Era.Babbage : Era.Conway;
+        ITransaction tx = ITransaction.Read(envelope, era);
         byte[] key = new byte[32];
         key[0] = 1;
         VKeyWitness added = VKeyWitness.Create(key, new byte[64]);
         ProtocolParams pp = Pp(row);
         Assert.Equal(expected, FeeEngine.MinFee(tx.Sign([added]), pp));
         Assert.Equal(expected, FeeEngine.MinFee(tx, pp, 1));
+    }
+
+    /// <summary>Conway rejects a present null or undefined witness field before quoting a fee.</summary>
+    [Theory]
+    [InlineData("A100F6")]
+    [InlineData("A102F7")]
+    public void ConwayRejectsNullOrUndefinedWitnessField(string field)
+    {
+        PostMaryTransaction seed = Tx(Row("F01"));
+        byte[] envelope = [0x84, .. seed.Body.Raw.Span, .. Convert.FromHexString(field), 0xf5, 0xf6];
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => ITransaction.Read(envelope, Era.Conway));
+        Assert.Contains("nonempty", error.Expected, StringComparison.Ordinal);
     }
 
     /// <summary>The signer re-encodes known map keys and omits unknown fields of a concrete witness-set decode.</summary>

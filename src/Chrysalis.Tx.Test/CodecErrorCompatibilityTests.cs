@@ -20,6 +20,10 @@ public class CodecErrorCompatibilityTests
     public void InvalidMultiAssetIsNotAMissingPolicy()
     {
         MultiAssetOutput assets = MultiAssetOutput.Read(Convert.FromHexString("A141AA01"));
+        MultiAssetMint mint = MultiAssetMint.Read(Convert.FromHexString("A141AA01"));
+        Assert.Null(mint.SignedTokenBundleByPolicyId("not hex"));
+        Assert.Null(mint.SignedTokenBundleByPolicyId("BB"));
+        _ = Assert.ThrowsAny<CborDecodeException>(() => mint.SignedTokenBundleByPolicyId("AA"));
         Assert.Null(assets.TokenBundleByPolicyId("not hex"));
         _ = Assert.ThrowsAny<CborDecodeException>(() => assets.TokenBundleByPolicyId("AA"));
     }

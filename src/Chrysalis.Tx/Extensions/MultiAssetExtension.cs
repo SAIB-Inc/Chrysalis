@@ -1,5 +1,4 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 
@@ -33,36 +32,39 @@ public static class MultiAssetExtension
     /// <param name="self">The multi-asset value.</param>
     /// <param name="policyId">The policy ID hex string.</param>
     /// <returns>The token bundle dictionary, or null if not found.</returns>
+    /// <exception cref="OverflowException">The selected mint bundle includes a negative quantity.</exception>
     public static Dictionary<string, ulong>? TokenBundleByPolicyId(this IMultiAsset self, string policyId)
     {
         ArgumentNullException.ThrowIfNull(self);
-        ArgumentNullException.ThrowIfNull(policyId);
-
-        try
+        if (DecodePolicyId(policyId) is not { } policy) { return null; }
+        return self switch
         {
-            ReadOnlyMemory<byte> policyIdMemory = Convert.FromHexString(policyId);
-            return self switch
+            MultiAssetOutput output => FindTokenBundle(output.Value, policy, static bundle => bundle.ToDict()),
+            MultiAssetMint mint => FindTokenBundle(mint.Value, policy, static bundle =>
             {
-                MultiAssetOutput multiAssetOutput => FindTokenBundle(multiAssetOutput.Value, policyIdMemory, static bundle => bundle.ToDict()),
-                MultiAssetMint multiAssetMint => FindTokenBundle(multiAssetMint.Value, policyIdMemory, static bundle =>
-                {
-                    CborMap<ReadOnlyMemory<byte>, long> entries = bundle.Value;
-                    Dictionary<string, ulong> result = [with(Math.Clamp(entries.Count, 0, 256))];
-                    foreach ((ReadOnlyMemory<byte> asset, long qty) in entries) { result[Convert.ToHexString(asset.Span)] = (ulong)qty; }
-                    return result;
-                }),
-                _ => null
-            };
-        }
-        catch (FormatException error) when (error is not CborDecodeException)
-        {
-            return null;
-        }
+                CborMap<ReadOnlyMemory<byte>, long> entries = bundle.Value;
+                Dictionary<string, ulong> result = [with(Math.Clamp(entries.Count, 0, 256))];
+                foreach ((ReadOnlyMemory<byte> asset, long qty) in entries) { result[Convert.ToHexString(asset.Span)] = checked((ulong)qty); }
+                return result;
+            }),
+            _ => null
+        };
     }
 
-    private static Dictionary<string, ulong>? FindTokenBundle<TBundle>(
+    /// <summary>Gets signed mint quantities (negative for burns) by hex asset name, or null for an invalid or absent policy ID.</summary>
+    public static Dictionary<string, long>? SignedTokenBundleByPolicyId(this MultiAssetMint self, string policyId) =>
+        DecodePolicyId(policyId) is { } policy ? FindTokenBundle(self.Value, policy, TokenBundleMintExtensions.Value) : null;
+
+    private static byte[]? DecodePolicyId(string policyId)
+    {
+        ArgumentNullException.ThrowIfNull(policyId);
+        try { return Convert.FromHexString(policyId); }
+        catch (FormatException) { return null; }
+    }
+
+    private static Dictionary<string, TQuantity>? FindTokenBundle<TBundle, TQuantity>(
         CborMap<ReadOnlyMemory<byte>, TBundle> bundles,
         ReadOnlyMemory<byte> policyId,
-        Func<TBundle, Dictionary<string, ulong>> converter) =>
+        Func<TBundle, Dictionary<string, TQuantity>> converter) =>
         bundles.TryGetValue(policyId, out TBundle? bundle) ? converter(bundle) : null;
 }

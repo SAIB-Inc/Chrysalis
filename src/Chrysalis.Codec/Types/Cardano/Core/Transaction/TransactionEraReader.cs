@@ -1,5 +1,6 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using SAIB.Cbor;
 using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -51,6 +52,21 @@ internal static class TransactionEraReader
 
     internal static ITransactionWitnessSet ReadWitnesses(ReadOnlyMemory<byte> data, Era? era, out int consumed) =>
         era is <= Era.Alonzo ? AlonzoTransactionWitnessSet.Read(data, out consumed) : ReadWitnesses(data, out consumed);
+
+    internal static CborList<PostAlonzoTransactionWitnessSet> ReadConwayWitnessSets(ReadOnlyMemory<byte> data)
+    {
+        CborList<PostAlonzoTransactionWitnessSet> list = CborList<PostAlonzoTransactionWitnessSet>.Read(data);
+        CborReader reader = new(list.Raw.Span);
+        reader.ReadBeginArray();
+        _ = reader.ReadSize();
+        for (int i = 0; i < list.Count; i++)
+        {
+            int start = list.Raw.Length - reader.Buffer.Length;
+            int length = reader.ReadDataItem().Length;
+            ValidateFields(list.Raw.Slice(start, length), Era.Conway, witnesses: true, list.Raw);
+        }
+        return list;
+    }
 
     private static Era InferBodyEra(ReadOnlyMemory<byte> data)
     {
@@ -105,6 +121,15 @@ internal static class TransactionEraReader
         {
             origin = fieldOffset;
         }
+        try { ValidateFieldMap(data, era, witnesses, transaction, origin); }
+        catch (CborException error)
+        {
+            throw CborError.Wrap(error, data, witnesses ? "ITransaction.Witnesses" : "ITransaction.Body", "map with integer field keys", origin);
+        }
+    }
+
+    private static void ValidateFieldMap(ReadOnlyMemory<byte> data, Era era, bool witnesses, ReadOnlyMemory<byte> transaction, int origin)
+    {
         CborReader reader = new(data.Span);
         reader.ReadBeginMap();
         int remaining = reader.ReadSize();
@@ -125,10 +150,28 @@ internal static class TransactionEraReader
             {
                 throw CborError.Decode(transaction, at, witnesses ? "ITransaction.Witnesses" : "ITransaction.Body", "unique field key", key);
             }
+            if (witnesses && era == Era.Conway && !IsNonemptyWitnessCollection(reader, key))
+            {
+                throw CborError.Decode(transaction, origin + data.Length - reader.Buffer.Length, "ITransaction.Witnesses", $"nonempty witness collection for key {key}");
+            }
             seen |= bit;
             reader.SkipDataItem();
             remaining -= remaining > 0 ? 1 : 0;
         }
+    }
+
+    private static bool IsNonemptyWitnessCollection(CborReader reader, int key)
+    {
+        // Sets may carry tag 258. Redeemers (key 5) can be an array or a map.
+        if (key != 5 && !reader.Buffer.IsEmpty && (reader.Buffer[0] >> 5) == 6 &&
+            (!reader.TryReadSemanticTag(out ulong tag) || tag != 258)) { return false; }
+        if (reader.Buffer.IsEmpty) { return false; }
+        int major = reader.Buffer[0] >> 5;
+        if (major == 4) { reader.ReadBeginArray(); }
+        else if (key == 5 && major == 5) { reader.ReadBeginMap(); }
+        else { return false; }
+        int count = reader.ReadSize();
+        return HasPair(reader, count);
     }
 
     private static bool IsBodyKey(int key, Era era) => key switch
