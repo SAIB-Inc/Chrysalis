@@ -63,7 +63,7 @@ public static class TransactionValidator
 
     private static void CheckCollateralForScripts(TransactionBuilder builder, List<string> issues)
     {
-        bool hasScripts = builder.Redeemers is not null || builder.RedeemerSet.HasRedeemers;
+        bool hasScripts = builder.Redeemers is { } || builder.RedeemerSet.HasRedeemers;
         bool hasCollateral = builder.Collateral is not null && builder.Collateral.Count > 0;
 
         if (hasScripts && !hasCollateral)

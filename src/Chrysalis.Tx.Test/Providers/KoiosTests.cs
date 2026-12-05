@@ -126,11 +126,11 @@ public class KoiosTests
         Assert.Equal(42UL, namedAsset.Value);
 
         // Row 2: datum hash only
-        DatumHashOption hashDatum = Assert.IsType<DatumHashOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[2].Output).Datum);
+        DatumHashOption hashDatum = Assert.IsType<DatumHashOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[2].Output).Datum?.Value);
         Assert.Equal(new string('a', 64), Convert.ToHexStringLower(hashDatum.DatumHash.Span));
 
         // Row 3: inline datum preferred over datum_hash
-        InlineDatumOption inlineDatum = Assert.IsType<InlineDatumOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[3].Output).Datum);
+        InlineDatumOption inlineDatum = Assert.IsType<InlineDatumOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[3].Output).Datum?.Value);
         Assert.Equal("182a", Convert.ToHexStringLower(inlineDatum.Data.Value.Span));
 
         // Rows 4 and 5: current and legacy PlutusV3 forms produce equal script bytes

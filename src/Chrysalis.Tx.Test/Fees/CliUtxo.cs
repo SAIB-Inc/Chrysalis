@@ -31,7 +31,7 @@ internal static class CliUtxo
 
     // Policies, then asset names, in the ledger's byte order (ordinal on their lowercase hex), which F03's capture does not keep:
     // cardano-ledger 95b369053f, Mary/Value.hs:108-115 (AssetName derives Ord).
-    private static IValue ReadValue(JsonElement value) => ProviderValues.Create(CliVectors.Number(value, "lovelace"), value.EnumerateObject()
+    private static OutputValue ReadValue(JsonElement value) => ProviderValues.Create(CliVectors.Number(value, "lovelace"), value.EnumerateObject()
         .Where(policy => policy.Name != "lovelace").OrderBy(policy => policy.Name, StringComparer.Ordinal)
         .SelectMany(policy => policy.Value.EnumerateObject().OrderBy(asset => asset.Name, StringComparer.Ordinal)
             .Select(asset => ((ReadOnlyMemory<byte>)Convert.FromHexString(policy.Name), (ReadOnlyMemory<byte>)Convert.FromHexString(asset.Name), asset.Value.GetUInt64()))),

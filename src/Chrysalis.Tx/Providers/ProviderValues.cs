@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Numerics;
 using System.Text.Json;
 using Chrysalis.Codec.Extensions.Cardano.Core;
+using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Utils;
@@ -19,7 +20,7 @@ namespace Chrysalis.Tx.Providers;
 public static class ProviderValues
 {
     /// <summary>Groups by policy, rejecting a repeated policy and asset-name pair.</summary>
-    public static IValue Create(ulong lovelace, IEnumerable<(ReadOnlyMemory<byte> Policy, ReadOnlyMemory<byte> Name, ulong Quantity)> assets,
+    public static OutputValue Create(ulong lovelace, IEnumerable<(ReadOnlyMemory<byte> Policy, ReadOnlyMemory<byte> Name, ulong Quantity)> assets,
         string provider, string operation)
     {
         ArgumentNullException.ThrowIfNull(assets);
@@ -34,13 +35,7 @@ public static class ProviderValues
             }
             if (!bundle.TryAdd(name, quantity)) { throw ProviderHttp.Unusable(provider, operation, "repeated asset"); }
         }
-        if (byPolicy.Count == 0) { return Lovelace.Create(lovelace); }
-        Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> output = [with(ReadOnlyMemoryComparer.Instance)];
-        foreach ((ReadOnlyMemory<byte> policy, Dictionary<ReadOnlyMemory<byte>, ulong> bundle) in byPolicy)
-        {
-            output.Add(policy, TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create(bundle)));
-        }
-        return LovelaceWithMultiAsset.Create(lovelace, MultiAssetOutput.Create(CborMap<ReadOnlyMemory<byte>, TokenBundleOutput>.Create(output)));
+        return ValueExtensions.FromPolicyMap(lovelace, byPolicy);
     }
 
     /// <summary>Converts a published decimal to an exact, reduced unsigned ledger ratio.</summary>

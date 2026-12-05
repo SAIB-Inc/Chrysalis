@@ -158,7 +158,7 @@ public class Tier2aCborMapTests
         Assert.Equal(5UL, foundQty);
         Assert.Equal(0, probeAlloc);
 
-        IValue val = LovelaceWithMultiAsset.Read(Convert.FromHexString("821A001E8480A141AAA1416105"));
+        OutputValue val = LovelaceWithMultiAsset.Read(Convert.FromHexString("821A001E8480A141AAA1416105"));
         ulong? qty = null;
         void ReadQty() => qty = val.QuantityOf(policy, asset);
         long qtyAlloc = AllocationAssert.Measure(() => { for (int i = 0; i < 64; i++) { ReadQty(); } }, ReadQty);
@@ -349,17 +349,39 @@ public class Tier2aCborMapTests
 
         // Nested duplicate policy + duplicate asset in ValueExtensions (no double counting!)
         byte[] maDupWire = Convert.FromHexString("821A001E8480A241AAA141610141AAA2416102416105");
-        IValue maVal = LovelaceWithMultiAsset.Read(maDupWire);
+        OutputValue maVal = LovelaceWithMultiAsset.Read(maDupWire);
         ReadOnlyMemory<byte> pol = new byte[] { 0xAA };
         ReadOnlyMemory<byte> ast = "a"u8.ToArray();
         Assert.Equal(5UL, maVal.QuantityOf(pol, ast));
         Assert.Equal(5UL, maVal.ToAssetDictionary()["aa61"]);
         (string PolicyId, string AssetName, ulong Quantity) only = Assert.Single(maVal.ToAssetList());
         Assert.Equal(("aa", "61", 5UL), only);
-        IValue merged = maVal.Merge(Lovelace.Create(1));
+        OutputValue merged = maVal.Merge(Lovelace.Create(1));
         Assert.Equal(5UL, merged.QuantityOf(pol, ast));
-        IValue subtracted = maVal.Subtract(LovelaceWithMultiAsset.Read(Convert.FromHexString("8200A141AAA1416102")));
+        OutputValue subtracted = maVal.Subtract(LovelaceWithMultiAsset.Read(Convert.FromHexString("8200A141AAA1416102")));
         Assert.Equal(3UL, subtracted.QuantityOf(pol, ast));
+
+        string policy = new('a', 56);
+        string name64 = new('b', 64);
+        OutputValue coinOnly = Lovelace.Create(1);
+        OutputValue withAssets = coinOnly.WithToken(policy, "61", 5).WithToken(policy, "", 7).WithToken(policy, name64, 9);
+        Assert.Null(withAssets.QuantityOf(policy + "62"));
+        Assert.Null(withAssets.QuantityOf(policy + "6"));
+        Assert.Null(withAssets.QuantityOf(policy + "zz"));
+        Assert.Null(withAssets.QuantityOf(policy + name64 + "00"));
+        Assert.Null(coinOnly.QuantityOf(policy + "61"));
+        Assert.Equal(5UL, withAssets.QuantityOf(policy + "61"));
+        Assert.Equal(7UL, withAssets.QuantityOf(policy));
+        Assert.Equal(9UL, withAssets.QuantityOf(policy + name64));
+
+        Assert.True(ValueExtensions.FromPolicyMap(7, []) is Lovelace { Amount: 7 });
+        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> singlePolicy = new() { [new byte[28]] = new() { [new byte[] { 1 }] = 2 } };
+        Assert.True(ValueExtensions.FromPolicyMap(7, singlePolicy) is LovelaceWithMultiAsset);
+        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> duplicatePolicies = new(singlePolicy) { [new byte[28]] = new() { [new byte[] { 2 }] = 3 } };
+        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> duplicateNames = new() { [new byte[28]] = new() { [new byte[] { 1 }] = 2, [new byte[] { 1 }] = 3 } };
+        Assert.Multiple(
+            () => Assert.Throws<ArgumentException>(() => ValueExtensions.FromPolicyMap(7, duplicatePolicies)),
+            () => Assert.Throws<ArgumentException>(() => ValueExtensions.FromPolicyMap(7, duplicateNames)));
     }
 
     [Fact]

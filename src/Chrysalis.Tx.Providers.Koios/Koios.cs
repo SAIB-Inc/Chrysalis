@@ -140,8 +140,8 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
             string name = asset.GetProperty("asset_name").GetString() ?? throw ProviderHttp.Unusable(Provider, operation, "missing asset name");
             assets.Add((HexStringCache.FromHexString(policy), HexStringCache.FromHexString(name), Amount(asset.GetProperty("quantity"))));
         }
-        IValue value = ProviderValues.Create(lovelace, assets, Provider, operation);
-        IDatumOption? datum = null;
+        OutputValue value = ProviderValues.Create(lovelace, assets, Provider, operation);
+        DatumOption? datum = null;
         if (row.TryGetProperty("inline_datum", out JsonElement inlineDatum) && inlineDatum.ValueKind != JsonValueKind.Null)
         {
             string? inlineBytes = inlineDatum.GetProperty("bytes").GetString();

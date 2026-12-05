@@ -30,7 +30,7 @@ public static class CoinSelectionUtil
     /// </summary>
     public static CoinSelectionResult Select(
         List<ResolvedInput> availableUtxos,
-        List<IValue> requestedAmount,
+        List<OutputValue> requestedAmount,
         CoinSelectionStrategy strategy = CoinSelectionStrategy.LargestFirst,
         int maxInputs = int.MaxValue) => strategy switch
         {
@@ -48,7 +48,7 @@ public static class CoinSelectionUtil
     /// <returns>A coin selection result with selected inputs and change.</returns>
     public static CoinSelectionResult LargestFirstAlgorithm(
     List<ResolvedInput> availableUtxos,
-    List<IValue> requestedAmount,
+    List<OutputValue> requestedAmount,
     int maxInputs = int.MaxValue
     )
     {
@@ -66,7 +66,7 @@ public static class CoinSelectionUtil
         Dictionary<string, ulong> requiredAssets = [];
         bool isLovelaceOnlyRequest = true;
 
-        foreach (IValue value in requestedAmount)
+        foreach (OutputValue value in requestedAmount)
         {
             requestedLovelace += value.Lovelace();
 
@@ -85,14 +85,14 @@ public static class CoinSelectionUtil
 
         List<UtxoInfo> utxoInfo = [.. availableUtxos.Select(utxo =>
         {
-            bool isLovelaceOnly = utxo.Output.Amount() is not LovelaceWithMultiAsset;
+            OutputValue amount = utxo.Output.Amount();
+            bool isLovelaceOnly = amount is not LovelaceWithMultiAsset;
 
             int assetsCovered = 0;
             Dictionary<string, ulong> utxoAssets = [];
 
-            if (!isLovelaceOnly)
+            if (amount is LovelaceWithMultiAsset lovelaceWithMultiAsset)
             {
-                LovelaceWithMultiAsset lovelaceWithMultiAsset = (LovelaceWithMultiAsset)utxo.Output.Amount();
                 ExtractAssets(lovelaceWithMultiAsset.MultiAsset, utxoAssets);
 
                 foreach (KeyValuePair<string, ulong> requiredAsset in requiredAssets)
@@ -105,7 +105,7 @@ public static class CoinSelectionUtil
                 }
             }
 
-            return new UtxoInfo(utxo, utxo.Output.Amount().Lovelace(), isLovelaceOnly, assetsCovered, utxoAssets);
+            return new UtxoInfo(utxo, amount.Lovelace(), isLovelaceOnly, assetsCovered, utxoAssets);
         })];
 
         if (isLovelaceOnlyRequest)
@@ -190,7 +190,7 @@ public static class CoinSelectionUtil
     /// </summary>
     public static CoinSelectionResult RandomImproveAlgorithm(
         List<ResolvedInput> availableUtxos,
-        List<IValue> requestedAmount,
+        List<OutputValue> requestedAmount,
         int maxInputs = int.MaxValue)
     {
         if (availableUtxos == null || availableUtxos.Count == 0)
@@ -203,7 +203,7 @@ public static class CoinSelectionUtil
         ulong requestedLovelace = 0;
         Dictionary<string, ulong> requiredAssets = [];
 
-        foreach (IValue value in requestedAmount)
+        foreach (OutputValue value in requestedAmount)
         {
             requestedLovelace += value.Lovelace();
             if (value is LovelaceWithMultiAsset lma)
@@ -355,11 +355,11 @@ public static class CoinSelectionUtil
             return;
         }
 
-        List<string> policies = multiAsset.PolicyId()?.ToList() ?? [];
+        List<string> policies = MultiAssetExtension.PolicyId(multiAsset)?.ToList() ?? [];
 
         foreach (string policy in policies)
         {
-            Dictionary<string, ulong> tokenBundle = multiAsset.TokenBundleByPolicyId(policy) ?? [];
+            Dictionary<string, ulong> tokenBundle = MultiAssetExtension.TokenBundleByPolicyId(multiAsset, policy) ?? [];
 
             foreach (KeyValuePair<string, ulong> token in tokenBundle)
             {
@@ -374,7 +374,7 @@ public static class CoinSelectionUtil
 
     private static Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> CalculateAssetsChange(
     List<ResolvedInput> selectedUtxos,
-    List<IValue> requestedAmounts)
+    List<OutputValue> requestedAmounts)
     {
         Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> selectedAssetsByPolicy = [with(ReadOnlyMemoryComparer.Instance)];
         Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> requestedAssetsByPolicy = [with(ReadOnlyMemoryComparer.Instance)];
@@ -408,7 +408,7 @@ public static class CoinSelectionUtil
         }
 
         // Process requested amounts
-        foreach (IValue value in requestedAmounts)
+        foreach (OutputValue value in requestedAmounts)
         {
             if (value is LovelaceWithMultiAsset lovelaceWithMultiAsset)
             {

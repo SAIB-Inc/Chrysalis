@@ -141,9 +141,8 @@ public class TxBuilder
     }
 
     /// <summary>Pay value (ADA + tokens) to an address.</summary>
-    public TxBuilder PayAssets(string bech32Address, IValue value)
+    public TxBuilder PayAssets(string bech32Address, OutputValue value)
     {
-        ArgumentNullException.ThrowIfNull(value);
         _outputDirectives.Add(new OutputDirective(bech32Address, value));
         return this;
     }
@@ -156,17 +155,15 @@ public class TxBuilder
     }
 
     /// <summary>Lock value at a script address with an inline datum.</summary>
-    public TxBuilder LockAssets<T>(string bech32Address, IValue value, T datum) where T : ICborType
+    public TxBuilder LockAssets<T>(string bech32Address, OutputValue value, T datum) where T : ICborType
     {
-        ArgumentNullException.ThrowIfNull(value);
         _outputDirectives.Add(new OutputDirective(bech32Address, value, CborSerializer.Serialize(datum)));
         return this;
     }
 
     /// <summary>Lock value at a script address with an inline datum and script reference.</summary>
-    public TxBuilder LockAssets<T>(string bech32Address, IValue value, T datum, Script scriptRef) where T : ICborType
+    public TxBuilder LockAssets<T>(string bech32Address, OutputValue value, T datum, Script scriptRef) where T : ICborType
     {
-        ArgumentNullException.ThrowIfNull(value);
         _outputDirectives.Add(new OutputDirective(bech32Address, value, CborSerializer.Serialize(datum), scriptRef));
         return this;
     }
@@ -681,7 +678,7 @@ public class TxBuilder
         List<Script> scripts = [.. allScripts.Concat(refScripts).Where(script => script.Version() > 0)];
         ReindexRedeemers(builder, null);
         _ = builder.SetFee(300_000);
-        if (builder.Redeemers is not null)
+        if (builder.Redeemers is { })
         {
             _ = await EvaluateScripts(builder, builder.Build(), DistinctInputs(spending, _referenceInputs)).ConfigureAwait(false);
         }
@@ -698,7 +695,7 @@ public class TxBuilder
         builder.IntegrateWithdrawals();
         builder.IntegrateRedeemerSet();
         List<Script> scripts = [];
-        if (builder.Redeemers is not null)
+        if (builder.Redeemers is { })
         {
             foreach ((ReadOnlyMemory<byte> data, int version) in builder.PlutusScripts)
             {
@@ -729,7 +726,7 @@ public class TxBuilder
         int repairs = 0;
         List<(int Tag, ulong Index, ulong Mem, ulong Steps)[]> seen = [];
         (ulong budget, ulong deficit) = TransactionBuilderExtensions.BuildChangeOutput(builder, spending, changeAddress, includeCertificateCoins: pool is null);
-        if (builder.Redeemers is not null && builder.CollateralInputs is null
+        if (builder.Redeemers is { } && builder.CollateralInputs is null
             && (collateralPool.Count == 0 || !TransactionBuilderExtensions.TrySelectCollateral(builder, 0, collateralPool)))
         {
             throw new InvalidOperationException("Insufficient collateral funds.");
@@ -769,16 +766,16 @@ public class TxBuilder
                 continue;
             }
 
-            if (!evaluate || builder.Redeemers is null)
+            if (!evaluate || builder.Redeemers is not { } present)
             {
                 return result;
             }
-            seen.Add(UnitVector(builder.Redeemers));
+            seen.Add(UnitVector(present));
             if (!await EvaluateScripts(builder, result, DistinctInputs(spending, allUtxos)).ConfigureAwait(false))
             {
                 return result;
             }
-            (int, ulong, ulong, ulong)[] next = UnitVector(builder.Redeemers!);
+            (int, ulong, ulong, ulong)[] next = UnitVector(builder.Redeemers!.Value);
             if (seen.Count == 4 || seen.Any(previous => previous.AsSpan().SequenceEqual(next)))
             {
                 throw new InvalidOperationException("script units did not settle");
@@ -789,7 +786,7 @@ public class TxBuilder
 
         void SetIntegrityHash()
         {
-            if (builder.Redeemers is not null && scripts.Count > 0)
+            if (builder.Redeemers is { } && scripts.Count > 0)
             {
                 _ = builder.ComputeAndSetScriptDataHash(scripts);
             }
@@ -821,7 +818,7 @@ public class TxBuilder
                 spending.Add(input);
                 _ = pool.Remove(input);
             }
-            if (builder.Redeemers is not null)
+            if (builder.Redeemers is { })
             {
                 ReindexRedeemers(builder, previous);
                 SetIntegrityHash();
@@ -843,7 +840,7 @@ public class TxBuilder
         }
     }
 
-    private static (int Tag, ulong Index, ulong Mem, ulong Steps)[] UnitVector(IRedeemers redeemers) =>
+    private static (int Tag, ulong Index, ulong Mem, ulong Steps)[] UnitVector(Redeemers redeemers) =>
         [.. TransactionBuilderExtensions.RedeemerUnits(redeemers).Order()];
 
     internal static IComparer<TransactionInput> InputComparer { get; } = Comparer<TransactionInput>.Create(static (a, b) =>
@@ -1096,9 +1093,10 @@ public class TxBuilder
             return directive.RawOutput;
         }
 
+        OutputValue amount = directive.Amount!.Value;
         OutputBuilder ob = directive.AddressBytes is not null
-            ? new OutputBuilder(directive.AddressBytes, directive.Amount!)
-            : new OutputBuilder(directive.Bech32Address!, directive.Amount!);
+            ? new OutputBuilder(directive.AddressBytes, amount)
+            : new OutputBuilder(directive.Bech32Address!, amount);
 
         if (directive.DatumCbor is not null)
         {
@@ -1133,12 +1131,12 @@ public class TxBuilder
     {
         public string? Bech32Address { get; }
         public byte[]? AddressBytes { get; }
-        public IValue? Amount { get; }
+        public OutputValue? Amount { get; }
         public byte[]? DatumCbor { get; }
         public Script? ScriptRef { get; }
         public ITransactionOutput? RawOutput { get; }
 
-        public OutputDirective(string bech32Address, IValue amount, byte[]? datumCbor = null, Script? scriptRef = null)
+        public OutputDirective(string bech32Address, OutputValue amount, byte[]? datumCbor = null, Script? scriptRef = null)
         {
             Bech32Address = bech32Address;
             Amount = amount;
@@ -1146,7 +1144,7 @@ public class TxBuilder
             ScriptRef = scriptRef;
         }
 
-        public OutputDirective(byte[] addressBytes, IValue amount, byte[]? datumCbor = null, Script? scriptRef = null)
+        public OutputDirective(byte[] addressBytes, OutputValue amount, byte[]? datumCbor = null, Script? scriptRef = null)
         {
             AddressBytes = addressBytes;
             Amount = amount;

@@ -326,7 +326,7 @@ public sealed class TransactionTemplateBuilder<T>
         }
 
         ulong feeBuffer = 5000000;
-        List<IValue> requiredAmount = [];
+        List<OutputValue> requiredAmount = [];
         int changeIndex = 0;
         ProcessOutputs(param, context, parties, requiredAmount, ref changeIndex, 0);
 
@@ -568,7 +568,7 @@ public sealed class TransactionTemplateBuilder<T>
 
     private static CoinSelectionResult PerformCoinSelection(
         List<ResolvedInput> utxos,
-        List<IValue> requiredAmount,
+        List<OutputValue> requiredAmount,
         List<ResolvedInput> specifiedInputsUtxos,
         ulong feeBuffer,
         BuildContext context
@@ -586,7 +586,7 @@ public sealed class TransactionTemplateBuilder<T>
     }
 
     private static RequirementsResult CalculateRequirements(
-        List<IValue> requiredAmount,
+        List<OutputValue> requiredAmount,
         List<ResolvedInput> specifiedInputsUtxos,
         Dictionary<string, Dictionary<string, long>> mints)
     {
@@ -594,7 +594,7 @@ public sealed class TransactionTemplateBuilder<T>
         Dictionary<string, ulong> requestedAssets = [];
 
         // Extract requested assets
-        foreach (IValue amount in requiredAmount)
+        foreach (OutputValue amount in requiredAmount)
         {
             if (amount is LovelaceWithMultiAsset lovelaceWithMultiAsset)
             {
@@ -630,7 +630,7 @@ public sealed class TransactionTemplateBuilder<T>
         Dictionary<string, ulong> adjustedAssets = AdjustAssetsForMintsAndInputs(requestedAssets, mintedAssets, specifiedInputsAssets);
 
         // Build required amounts for coin selection
-        List<IValue> requiredAmounts = BuildRequiredAmounts(adjustedLovelace, adjustedAssets);
+        List<OutputValue> requiredAmounts = BuildRequiredAmounts(adjustedLovelace, adjustedAssets);
 
         return new RequirementsResult
         {
@@ -715,9 +715,9 @@ public sealed class TransactionTemplateBuilder<T>
         return adjusted;
     }
 
-    private static List<IValue> BuildRequiredAmounts(ulong adjustedLovelace, Dictionary<string, ulong> adjustedAssets)
+    private static List<OutputValue> BuildRequiredAmounts(ulong adjustedLovelace, Dictionary<string, ulong> adjustedAssets)
     {
-        List<IValue> requiredAmounts = [];
+        List<OutputValue> requiredAmounts = [];
         Lovelace lovelace = Lovelace.Create(adjustedLovelace);
 
         if (adjustedAssets.Count == 0)
@@ -802,7 +802,7 @@ public sealed class TransactionTemplateBuilder<T>
         public required Dictionary<string, ulong> OriginalRequestedAssets { get; init; }
         public required Dictionary<string, ulong> OriginalSpecifiedInputsAssets { get; init; }
         public required Dictionary<string, ulong> OriginalMintedAssets { get; init; }
-        public required List<IValue> RequiredAmounts { get; init; }
+        public required List<OutputValue> RequiredAmounts { get; init; }
         public required ulong SpecifiedInputsLovelace { get; init; }
     }
 
@@ -1105,7 +1105,7 @@ public sealed class TransactionTemplateBuilder<T>
         }
     }
 
-    private void ProcessOutputs(T param, BuildContext context, Dictionary<string, string> parties, List<IValue> requiredAmount, ref int changeIndex, ulong fee)
+    private void ProcessOutputs(T param, BuildContext context, Dictionary<string, string> parties, List<OutputValue> requiredAmount, ref int changeIndex, ulong fee)
     {
         int outputIndex = 0;
         foreach (OutputConfig<T> config in _outputConfigs)

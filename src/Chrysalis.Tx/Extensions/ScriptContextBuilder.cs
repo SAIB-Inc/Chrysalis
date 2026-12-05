@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Chrysalis.Codec.Extensions;
+using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
@@ -180,16 +181,11 @@ public static class ScriptContextBuilder
     /// Converts Codec Value to VM PlutusData (Map format for Plutus).
     /// Value = Map&lt;PolicyId, Map&lt;AssetName, Quantity&gt;&gt;
     /// </summary>
-    private static VmMap ValueToPlutusData(IValue value)
+    private static VmMap ValueToPlutusData(OutputValue value)
     {
         List<(VmPlutusData Key, VmPlutusData Value)> entries = [];
 
-        ulong lovelace = value switch
-        {
-            Lovelace l => l.Amount,
-            LovelaceWithMultiAsset lma => lma.Amount,
-            _ => 0
-        };
+        ulong lovelace = value.Lovelace();
 
         // ADA entry: empty policy id => { empty asset name => lovelace }
         if (lovelace > 0)
@@ -274,14 +270,14 @@ public static class ScriptContextBuilder
     /// <summary>
     /// DatumOption: NoOutputDatum = Constr 0 [] | OutputDatumHash = Constr 1 [hash] | OutputDatum = Constr 2 [data]
     /// </summary>
-    private static VmConstr DatumOptionToPlutusData(IDatumOption? datum) => datum switch
-    {
-        null => EmptyConstr(0),
-        DatumHashOption dh => Constr(1, Bytes(dh.DatumHash)),
-        InlineDatumOption inline => Constr(2,
-            Plutus.Cbor.CborReader.DecodePlutusData(inline.Data.GetValue())),
-        _ => EmptyConstr(0)
-    };
+    private static VmConstr DatumOptionToPlutusData(DatumOption? datum) => datum is { } option
+        ? option switch
+        {
+            DatumHashOption dh => Constr(1, Bytes(dh.DatumHash)),
+            InlineDatumOption inline => Constr(2, Plutus.Cbor.CborReader.DecodePlutusData(inline.Data.GetValue())),
+            null => throw CborUnionWire.Uninitialized(nameof(DatumOption))
+        }
+        : EmptyConstr(0);
 
     /// <summary>
     /// ScriptRef: Option&lt;ScriptHash&gt; — parse [language, script_bytes], compute proper script hash.
@@ -785,27 +781,23 @@ public static class ScriptContextBuilder
         ITransactionOutput output,
         DataLookupTable lookupTable)
     {
-        VmPlutusData? datum = null;
-
-        // Resolve datum from output
-        if (output is PostAlonzoTransactionOutput postAlonzo)
-        {
-            datum = postAlonzo.Datum switch
-            {
-                DatumHashOption dh => ResolveDatum(dh.DatumHash, lookupTable),
-                InlineDatumOption inline => Plutus.Cbor.CborReader.DecodePlutusData(
-                    inline.Data.GetValue()),
-                _ => null
-            };
-        }
-        else if (output is AlonzoTransactionOutput alonzo && alonzo.DatumHash is not null)
-        {
-            datum = ResolveDatum(alonzo.DatumHash.Value, lookupTable);
-        }
+        VmPlutusData? datum = OutputDatum(output, lookupTable);
 
         // ScriptInfo::Spending = Constr 1 [out_ref, datum_option]
         VmPlutusData datumOption = datum is not null ? OptionSome(datum) : OptionNone();
         return Constr(1, TxOutRefToPlutusData(input), datumOption);
+    }
+
+    private static VmPlutusData? OutputDatum(ITransactionOutput output, DataLookupTable lookupTable)
+    {
+        if (output is AlonzoTransactionOutput alonzo)
+        {
+            return alonzo.DatumHash is { } hash ? ResolveDatum(hash, lookupTable) : null;
+        }
+
+        DatumOption? datum = output is PostAlonzoTransactionOutput postAlonzo ? postAlonzo.Datum : null;
+        return datum is DatumHashOption datumHash ? ResolveDatum(datumHash.DatumHash, lookupTable)
+            : datum is InlineDatumOption inline ? Plutus.Cbor.CborReader.DecodePlutusData(inline.Data.GetValue()) : null;
     }
 
     private static VmPlutusData? ResolveDatum(ReadOnlyMemory<byte> datumHash, DataLookupTable lookupTable)
@@ -1157,21 +1149,7 @@ public static class ScriptContextBuilder
                     (byte[] scriptBytes, int version)? script = lookupTable.GetScript(scriptHash) ?? throw new InvalidOperationException($"Script not found: {Convert.ToHexString(scriptHash)}");
 
                     // Resolve datum
-                    VmPlutusData? datum = null;
-                    if (output is PostAlonzoTransactionOutput postAlonzo)
-                    {
-                        datum = postAlonzo.Datum switch
-                        {
-                            DatumHashOption dh => ResolveDatum(dh.DatumHash, lookupTable),
-                            InlineDatumOption inline => Plutus.Cbor.CborReader.DecodePlutusData(
-                                inline.Data.GetValue()),
-                            _ => null
-                        };
-                    }
-                    else if (output is AlonzoTransactionOutput alonzo && alonzo.DatumHash is not null)
-                    {
-                        datum = ResolveDatum(alonzo.DatumHash.Value, lookupTable);
-                    }
+                    VmPlutusData? datum = OutputDatum(output, lookupTable);
 
                     return (script.Value.scriptBytes, script.Value.version, datum);
                 }
@@ -1242,9 +1220,8 @@ public static class ScriptContextBuilder
     // ────────────────────── Redeemer Extraction ──────────────────────
 
     /// <inheritdoc/>
-    public static List<RedeemerInfo> ExtractRedeemers(IRedeemers? redeemers) => redeemers is null
-            ? []
-            : redeemers switch
+    public static List<RedeemerInfo> ExtractRedeemers(Redeemers? redeemers) => redeemers is { } present
+            ? present switch
             {
                 RedeemerList list => [.. list.Value.Select(e => new RedeemerInfo(
                     e.Tag, e.Index,
@@ -1256,8 +1233,9 @@ public static class ScriptContextBuilder
                     CborSerializer.Serialize(kv.Value.Data),
                     kv.Value.ExUnits.Mem, kv.Value.ExUnits.Steps))],
 
-                _ => []
-            };
+                null => throw CborUnionWire.Uninitialized(nameof(Redeemers))
+            }
+            : [];
 
     // ────────────────────── Top-Level: Evaluate All Redeemers ──────────────────────
 

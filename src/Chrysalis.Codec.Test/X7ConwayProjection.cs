@@ -78,7 +78,7 @@ internal static class X7ConwayProjection
             }
         }
         Assert.Equal(Count("datums"), witnesses.PlutusDataSet?.ToArray().Length ?? 0);
-        RedeemerMap redeemers = Assert.IsType<RedeemerMap>(witnesses.Redeemers);
+        RedeemerMap redeemers = Assert.IsType<RedeemerMap>(witnesses.Redeemers?.Value);
         Assert.Equal(cli.GetProperty("redeemers").EnumerateArray().Select(row => row.GetProperty("redeemer").GetProperty("execution units"))
             .Select(units => (units.GetProperty("memory").GetUInt64(), units.GetProperty("steps").GetUInt64())).Order(),
             redeemers.Value.Select(kv => kv.Value).Select(row => (row.ExUnits.Mem, row.ExUnits.Steps)).Order());

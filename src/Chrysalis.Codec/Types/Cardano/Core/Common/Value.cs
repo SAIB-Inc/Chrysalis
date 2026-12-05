@@ -7,10 +7,10 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Common;
 
 [CborSerializable]
 [CborUnion]
-public partial interface IValue : ICborType;
+public readonly partial union OutputValue(Lovelace, LovelaceWithMultiAsset) : ICborType;
 
 [CborSerializable]
-public readonly partial record struct Lovelace : IValue
+public readonly partial record struct Lovelace : ICborType
 {
     [CborOrder(0)] public partial ulong Amount { get; }
 
@@ -25,7 +25,7 @@ public readonly partial record struct Lovelace : IValue
 
 [CborSerializable]
 [CborList]
-public readonly partial record struct LovelaceWithMultiAsset : IValue
+public readonly partial record struct LovelaceWithMultiAsset : ICborType
 {
     [CborOrder(0)] public partial ulong Amount { get; }
     [CborOrder(1)] public partial MultiAssetOutput MultiAsset { get; }

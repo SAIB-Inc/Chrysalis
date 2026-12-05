@@ -112,7 +112,7 @@ public sealed class NarrowSafetyTests
         using JsonDocument expected = ProtocolOracles.GoldenUtxo();
         UtxoByAddressResponse original = CborSerializer.Deserialize<UtxoByAddressResponse>(OfflineIntegrationTests.Resource("wire/c1-in-p7-009.cbor").AsMemory(2));
         KeyValuePair<TransactionInput, ITransactionOutput> pair = Assert.Single(original.Utxos);
-        IDatumOption? datum = field == "datum" ? DatumHashOption.Create(0, new byte[32]) : null;
+        DatumOption? datum = field == "datum" ? DatumHashOption.Create(0, new byte[32]) : null;
         CborEncodedValue? script = field == "script" ? new CborEncodedValue(Convert.FromHexString("82024101")) : null;
         PostAlonzoTransactionOutput changed = PostAlonzoTransactionOutput.Create(new Address(pair.Value.Address().ToArray()), pair.Value.Amount(), datum, script);
         UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, ITransactionOutput> { [pair.Key] = changed });
@@ -177,7 +177,7 @@ public sealed class NarrowSafetyTests
         string outref = Assert.Single(expected).Key;
         JsonObject fields = expected[outref]!.AsObject();
         ResolvedInput source = Input(1, 10_000_000_000);
-        IDatumOption? datum = null;
+        DatumOption? datum = null;
         CborEncodedValue? script = null;
         switch (form)
         {

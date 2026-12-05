@@ -41,7 +41,7 @@ public static class TransactionBuilderExtensions
         builder.IntegrateWithdrawals();
         builder.IntegrateRedeemerSet();
         _ = builder.ComputeAndSetAuxDataHash();
-        if (builder.Redeemers is not null && scripts.Count > 0)
+        if (builder.Redeemers is { } && scripts.Count > 0)
         {
             _ = builder.ComputeAndSetScriptDataHash(scripts);
         }
@@ -64,7 +64,7 @@ public static class TransactionBuilderExtensions
         {
             _ = TryDropChange(builder);
         }
-        if (builder.Redeemers is not null && builder.CollateralInputs is null && availableInputs is { Count: > 0 }
+        if (builder.Redeemers is { } && builder.CollateralInputs is null && availableInputs is { Count: > 0 }
             && !TrySelectCollateral(builder, 0, availableInputs))
         {
             throw new InvalidOperationException("Insufficient collateral funds.");
@@ -257,7 +257,7 @@ public static class TransactionBuilderExtensions
             langVersion == 2 ? fixedLength : null);
         byte[] costModelBytes = CborSerializer.Serialize(costModel);
         PostAlonzoTransactionWitnessSet ws = builder.BuildWitnessSet();
-        byte[] scriptDataHash = DataHashUtil.CalculateScriptDataHash(builder.Redeemers!, ws.PlutusDataSet, costModelBytes);
+        byte[] scriptDataHash = DataHashUtil.CalculateScriptDataHash(builder.Redeemers.GetValueOrDefault(), ws.PlutusDataSet, costModelBytes);
         return builder.SetScriptDataHash(scriptDataHash);
     }
 
@@ -329,7 +329,7 @@ public static class TransactionBuilderExtensions
             ulong returnLovelace = totalCollateralLovelace - totalCollateral;
             Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> aggregatedAssets = AggregateAssets(selected);
 
-            IValue returnValue = aggregatedAssets.Count > 0
+            OutputValue returnValue = aggregatedAssets.Count > 0
                 ? LovelaceWithMultiAsset.Create(returnLovelace, MultiAssetOutput.Create(CborMap<ReadOnlyMemory<byte>, TokenBundleOutput>.Create(aggregatedAssets)))
                 : Lovelace.Create(returnLovelace);
 
@@ -378,14 +378,14 @@ public static class TransactionBuilderExtensions
         RemoveChange(builder);
 
         // Compute total input value from resolved inputs
-        IValue totalIn = Lovelace.Create(0);
+        OutputValue totalIn = Lovelace.Create(0);
         foreach (ResolvedInput utxo in resolvedInputs)
         {
             totalIn = totalIn.Merge(utxo.Output.Amount());
         }
 
         // Compute total output value (excluding change)
-        IValue totalOut = Lovelace.Create(0);
+        OutputValue totalOut = Lovelace.Create(0);
         for (int i = 0; i < builder.Outputs.Count; i++)
         {
             totalOut = totalOut.Merge(builder.Outputs[i].Amount());
@@ -416,7 +416,7 @@ public static class TransactionBuilderExtensions
 
         // Account for minted/burned tokens in value conservation:
         // inputs + mint + withdrawals + refunds = outputs + fee + deposits
-        IValue mintValue = Lovelace.Create(0);
+        OutputValue mintValue = Lovelace.Create(0);
         if (builder.Mint is not null)
         {
             Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> positiveAssets = [with(ReadOnlyMemoryComparer.Instance)];
@@ -468,9 +468,9 @@ public static class TransactionBuilderExtensions
             }
         }
 
-        IValue available = totalIn.Merge(mintValue).Merge(Lovelace.Create(checked(totalWithdrawals + refunds)));
-        IValue required = totalOut.Merge(Lovelace.Create(deposits));
-        IValue change = available.Subtract(required);
+        OutputValue available = totalIn.Merge(mintValue).Merge(Lovelace.Create(checked(totalWithdrawals + refunds)));
+        OutputValue required = totalOut.Merge(Lovelace.Create(deposits));
+        OutputValue change = available.Subtract(required);
         if (change.Lovelace() != 0 || change is LovelaceWithMultiAsset)
         {
             ITransactionOutput output = new OutputBuilder(changeAddress, change).Build();
@@ -481,12 +481,14 @@ public static class TransactionBuilderExtensions
 
     // ──────────── Redeemer Update ────────────
 
-    internal static IEnumerable<(int Tag, ulong Index, ulong Mem, ulong Steps)> RedeemerUnits(IRedeemers? redeemers) => redeemers switch
-    {
-        RedeemerMap map => map.Value.Select(entry => (entry.Key.Tag, entry.Key.Index, entry.Value.ExUnits.Mem, entry.Value.ExUnits.Steps)),
-        RedeemerList list => list.Value.Select(entry => (entry.Tag, entry.Index, entry.ExUnits.Mem, entry.ExUnits.Steps)),
-        _ => []
-    };
+    internal static IEnumerable<(int Tag, ulong Index, ulong Mem, ulong Steps)> RedeemerUnits(Redeemers? redeemers) => redeemers is { } present
+        ? present switch
+        {
+            RedeemerMap map => map.Value.Select(entry => (entry.Key.Tag, entry.Key.Index, entry.Value.ExUnits.Mem, entry.Value.ExUnits.Steps)),
+            RedeemerList list => list.Value.Select(entry => (entry.Tag, entry.Index, entry.ExUnits.Mem, entry.ExUnits.Steps)),
+            null => throw CborUnionWire.Uninitialized(nameof(Redeemers))
+        }
+        : [];
 
     internal static bool UpdateRedeemersWithEvalResults(
         TransactionBuilder builder, IReadOnlyList<Plutus.VM.Models.EvaluationResult> evalResult)
@@ -500,21 +502,23 @@ public static class TransactionBuilderExtensions
             }
         }
         bool changed = false;
-        IRedeemers? updated = builder.Redeemers switch
-        {
-            RedeemerList list => RedeemerList.Create([.. list.Value.Select(entry => RedeemerEntry.Create(entry.Tag, entry.Index, entry.Data,
-                Take(entry.Tag, entry.Index, entry.ExUnits)))]),
-            RedeemerMap map => RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(map.Value.Select(entry => KeyValuePair.Create(
-                entry.Key, RedeemerValue.Create(entry.Value.Data, Take(entry.Key.Tag, entry.Key.Index, entry.Value.ExUnits)))))),
-            _ => null
-        };
+        Redeemers? updated = builder.Redeemers is { } present
+            ? present switch
+            {
+                RedeemerList list => RedeemerList.Create([.. list.Value.Select(entry => RedeemerEntry.Create(entry.Tag, entry.Index, entry.Data,
+                    Take(entry.Tag, entry.Index, entry.ExUnits)))]),
+                RedeemerMap map => RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(map.Value.Select(entry => KeyValuePair.Create(
+                    entry.Key, RedeemerValue.Create(entry.Value.Data, Take(entry.Key.Tag, entry.Key.Index, entry.Value.ExUnits)))))),
+                null => throw CborUnionWire.Uninitialized(nameof(Redeemers))
+            }
+            : null;
         if (evaluated.Count != 0)
         {
             throw new InvalidOperationException($"Unknown evaluated redeemer {evaluated.Keys.First()}.");
         }
-        if (changed && updated is not null)
+        if (changed && updated is { } redeemers)
         {
-            _ = builder.SetRedeemers(updated);
+            _ = builder.SetRedeemers(redeemers);
         }
         return changed;
 
@@ -569,7 +573,7 @@ public static class TransactionBuilderExtensions
         return result;
     }
 
-    private static ITransactionOutput WithAmount(ITransactionOutput output, IValue newValue) => output switch
+    private static ITransactionOutput WithAmount(ITransactionOutput output, OutputValue newValue) => output switch
     {
         AlonzoTransactionOutput alonzo => AlonzoTransactionOutput.Create(
             alonzo.Address, newValue, alonzo.DatumHash),

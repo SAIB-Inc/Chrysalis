@@ -43,7 +43,7 @@ internal static class FeeSolver
             returnBase = checked(DraftSize.EncodedLength(collateralReturn) - width);
         }
 
-        IRedeemers? redeemers = draft.Witnesses switch
+        Redeemers? redeemers = draft.Witnesses switch
         {
             PostAlonzoTransactionWitnessSet witness => witness.Redeemers,
             AlonzoTransactionWitnessSet witness => witness.Redeemers,

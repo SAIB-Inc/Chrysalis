@@ -17,29 +17,28 @@ namespace Chrysalis.Tx.Builders;
 public sealed class OutputBuilder
 {
     private readonly byte[] _addressBytes;
-    private IDatumOption? _datum;
+    private DatumOption? _datum;
     private CborEncodedValue? _scriptRef;
 
     /// <summary>Whether this output is the change output.</summary>
     internal bool IsChange { get; set; }
 
     /// <summary>Sets the datum option directly (for pre-serialized datums).</summary>
-    internal void SetDatumOption(IDatumOption? datum) => _datum = datum;
+    internal void SetDatumOption(DatumOption? datum) => _datum = datum;
 
     /// <summary>Gets the output amount.</summary>
-    internal IValue Amount { get; }
+    internal OutputValue Amount { get; }
 
     /// <summary>Creates an output builder with a bech32 address and value.</summary>
-    public OutputBuilder(string bech32Address, IValue amount)
+    public OutputBuilder(string bech32Address, OutputValue amount)
     {
         ArgumentException.ThrowIfNullOrEmpty(bech32Address, nameof(bech32Address));
-        ArgumentNullException.ThrowIfNull(amount);
         _addressBytes = Wallet.Models.Addresses.Address.FromBech32(bech32Address).ToBytes();
         Amount = amount;
     }
 
     /// <summary>Creates an output builder with raw address bytes and value.</summary>
-    public OutputBuilder(byte[] addressBytes, IValue amount)
+    public OutputBuilder(byte[] addressBytes, OutputValue amount)
     {
         _addressBytes = addressBytes;
         Amount = amount;

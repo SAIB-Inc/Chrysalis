@@ -26,13 +26,13 @@ public record InputOptions<T>
     public ResolvedInput? Utxo { get; set; }
 
     /// <summary>Gets or sets the minimum required value for the input.</summary>
-    public IValue? MinAmount { get; set; }
+    public OutputValue? MinAmount { get; set; }
 
     /// <summary>Gets or sets a specific UTxO reference to consume.</summary>
     public TransactionInput? UtxoRef { get; set; }
 
     /// <summary>Gets or sets the datum option for script inputs.</summary>
-    public IDatumOption? Datum { get; set; }
+    public DatumOption? Datum { get; set; }
 
     /// <summary>Gets or sets the identifier for this input configuration.</summary>
     public string? Id { get; set; }
@@ -112,10 +112,10 @@ public record OutputOptions
     public string To { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the output value.</summary>
-    public IValue? Amount { get; set; }
+    public OutputValue? Amount { get; set; }
 
     /// <summary>Gets or sets the datum option for the output.</summary>
-    public IDatumOption? Datum { get; set; }
+    public DatumOption? Datum { get; set; }
 
     /// <summary>Gets or sets the associated input identifier for mapping.</summary>
     public string? AssociatedInputId { get; set; }

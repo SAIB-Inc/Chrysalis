@@ -47,8 +47,8 @@ public class RedeemerBuilderTests
         WitnessRequirements reqs = new() { RedeemerData = MakeRedeemer(42) };
         builder.AddSpend(new InputBuilderResult(MakeInput(0, 0), MakeOutput(), reqs));
 
-        IRedeemers redeemers = builder.Build();
-        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers);
+        Redeemers redeemers = builder.Build();
+        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers.Value);
 
         Assert.Single(map.Value);
         Assert.True(HasKey(map, 0, 0)); // Spend tag=0, Index=0 (sorts first)
@@ -63,8 +63,8 @@ public class RedeemerBuilderTests
         builder.AddSpend(new InputBuilderResult(MakeInput(1, 0), MakeOutput(), new() { RedeemerData = MakeRedeemer(2) }));
         builder.AddSpend(new InputBuilderResult(MakeInput(0, 0), MakeOutput(), new() { RedeemerData = MakeRedeemer(1) }));
 
-        IRedeemers redeemers = builder.Build();
-        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers);
+        Redeemers redeemers = builder.Build();
+        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers.Value);
 
         Assert.Equal(3, map.Value.Count);
         Assert.True(HasKey(map, 0, 0));
@@ -81,8 +81,8 @@ public class RedeemerBuilderTests
         builder.AddMint("AA", MakeRedeemer(1));
         builder.AddMint("BB", MakeRedeemer(3));
 
-        IRedeemers redeemers = builder.Build();
-        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers);
+        Redeemers redeemers = builder.Build();
+        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers.Value);
 
         Assert.Equal(3, map.Value.Count);
         Assert.True(HasKey(map, 1, 0));
@@ -98,8 +98,8 @@ public class RedeemerBuilderTests
         builder.AddSpend(new InputBuilderResult(MakeInput(0, 0), MakeOutput(), new() { RedeemerData = MakeRedeemer(1) }));
         builder.UpdateExUnits(0, 0, ExUnits.Create(1000, 2000));
 
-        IRedeemers redeemers = builder.Build();
-        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers);
+        Redeemers redeemers = builder.Build();
+        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers.Value);
 
         RedeemerValue val = GetValue(map, 0, 0);
         Assert.Equal(1000UL, val.ExUnits.Mem);

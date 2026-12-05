@@ -236,7 +236,7 @@ public class BorrowedCodecTests
         (byte[] oBuf, ReadOnlyMemory<byte> oIn) = Pad(PostAlonzoOutputWire(datumWire));
         PostAlonzoTransactionOutput post = PostAlonzoTransactionOutput.Read(oIn);
         ReadOnlyMemory<byte> inlineRaw = post.InlineDatumRaw()!.Value;
-        byte[] detached = ((InlineDatumOption)post.Datum!).Data.GetValue();
+        byte[] detached = post.Datum is InlineDatumOption inline ? inline.Data.GetValue() : throw new InvalidOperationException("Expected inline datum.");
         oBuf.AsSpan().Fill(0x99);
         Assert.Equal(expected, inlineRaw.ToArray());
         Assert.Equal(expected, detached);
@@ -269,7 +269,7 @@ public class BorrowedCodecTests
         Assert.Equal(Convert.FromHexString("112233"), arr2);
 
         (byte[] oBuf, ReadOnlyMemory<byte> oIn) = Pad(PostAlonzoOutputWire(Convert.FromHexString("D81843445566")));
-        byte[] val = ((InlineDatumOption)PostAlonzoTransactionOutput.Read(oIn).Datum!).Data.GetValue();
+        byte[] val = PostAlonzoTransactionOutput.Read(oIn).Datum is InlineDatumOption inline ? inline.Data.GetValue() : throw new InvalidOperationException("Expected inline datum.");
         oBuf.AsSpan().Fill(0x99);
         Assert.Equal(Convert.FromHexString("445566"), val);
     }

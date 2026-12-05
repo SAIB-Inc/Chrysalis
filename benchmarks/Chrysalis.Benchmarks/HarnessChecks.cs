@@ -375,9 +375,9 @@ internal static class HarnessChecks
 
     private static void UnionBenchLegacyInterfaceBuildersWork()
     {
-        if (ModelGraph.IsOfficialUnion(typeof(IValue)))
+        if (ModelGraph.IsOfficialUnion(typeof(ITransactionOutput)))
         {
-            throw new InvalidDataException("IValue must not be detected as an official struct union.");
+            throw new InvalidDataException("ITransactionOutput must not be detected as an official struct union.");
         }
 
         ArrayBufferWriter<byte> lovelaceBuf = new();
@@ -397,17 +397,17 @@ internal static class HarnessChecks
         {
             throw new InvalidDataException("LegacyValueOutput.Read did not produce a 1-element list wrapper.");
         }
-        (Func<int> read, Func<int> @switch, Func<int> construct) = UnionBench.BuildDirectAll([(typeof(IValue), [(typeof(Lovelace), lovelaceBytes)])]);
+        (Func<int> read, Func<int> @switch, Func<int> construct) = UnionBench.BuildDirectAll([(typeof(ITransactionOutput), [(typeof(AlonzoTransactionOutput), alonzoOutputBytes)])]);
         (int readSum, int switchSum, int constructSum) = (read(), @switch(), construct());
         int nestedSum = UnionBench.BuildNestedAll(
         [
             new(typeof(AlonzoTransactionOutput), nameof(AlonzoTransactionOutput.Amount), null, [alonzoOutputBytes]),
-            new(typeof(LegacyValueOutput), nameof(LegacyValueOutput.Amounts), typeof(IValue), [lovelaceBytes])
+            new(typeof(LegacyValueOutput), nameof(LegacyValueOutput.Amounts), UnionBench.ResolveUnion(typeof(Lovelace), "OutputValue", "IValue"), [lovelaceBytes])
         ])();
 
-        if (readSum != lovelaceBytes.Length * 2
-            || switchSum != lovelaceBytes.Length
-            || constructSum != lovelaceBytes.Length
+        if (readSum != alonzoOutputBytes.Length * 2
+            || switchSum != alonzoOutputBytes.Length
+            || constructSum != alonzoOutputBytes.Length
             || nestedSum != lovelaceBytes.Length * 2)
         {
             throw new InvalidDataException($"Unexpected legacy-interface UnionBench sums: {readSum}, {switchSum}, {constructSum}, {nestedSum}.");
@@ -427,6 +427,8 @@ internal static class HarnessChecks
             [b.ReadFirstFamily(), b.SwitchFirstFamily(), b.ConstructFirstFamily(), b.NestedFirstFamily()], [1_464, 732, 732, 694]);
         CheckFamily("UnionBenchSecondFamilySumsAreTheInputBytes", "second-family", static b =>
             [b.ReadSecondFamily(), b.SwitchSecondFamily(), b.ConstructSecondFamily(), b.NestedSecondFamily()], [744, 372, 372, 75]);
+        CheckFamily("UnionBenchThirdFamilySumsAreTheInputBytes", "third-family", static b =>
+            [b.ReadThirdFamily(), b.SwitchThirdFamily(), b.ConstructThirdFamily(), b.NestedThirdFamily()], [230, 115, 115, 46]);
 
         void CheckFamily(string name, string family, Func<UnionBench, int[]> measure, int[] expected) => Check(name, () =>
         {

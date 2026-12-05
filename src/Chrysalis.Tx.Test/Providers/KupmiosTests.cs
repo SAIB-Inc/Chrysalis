@@ -546,7 +546,7 @@ public class KupmiosTests
         Assert.Equal(KoiosTests.PlutusV3Hash, ((Script)v3).HashHex());
         MultiSigScript native = Assert.IsType<MultiSigScript>(CborSerializer.Deserialize<Script>(Assert.NotNull(results[1].Output.ScriptRef())).Value);
         Assert.Equal(KoiosTests.NativeHash, ((Script)native).HashHex());
-        DatumHashOption hashDatum = Assert.IsType<DatumHashOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[2].Output).Datum);
+        DatumHashOption hashDatum = Assert.IsType<DatumHashOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[2].Output).Datum?.Value);
         Assert.Equal(datumHash, Convert.ToHexStringLower(hashDatum.DatumHash.Span));
         Assert.Equal("d87980", Convert.ToHexStringLower(Assert.NotNull(results[3].Output.InlineDatumRaw()).Span));
     }

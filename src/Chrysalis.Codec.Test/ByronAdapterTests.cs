@@ -149,9 +149,9 @@ public class ByronAdapterTests
         IBlock block = blockWithEra.Block;
 
         ITransactionOutput firstOutput = block.TransactionBodies().First().Outputs().First();
-        IValue amount = firstOutput.Amount();
+        OutputValue amount = firstOutput.Amount();
 
-        Lovelace lovelace = Assert.IsType<Lovelace>(amount);
+        Lovelace lovelace = Assert.IsType<Lovelace>(amount.Value);
         Assert.True(lovelace.Amount > 0);
     }
 
@@ -271,8 +271,8 @@ public class ByronAdapterTests
                 ReadOnlyMemory<byte> address = output.Address();
                 Assert.False(address.IsEmpty);
 
-                IValue amount = output.Amount();
-                Lovelace lovelace = Assert.IsType<Lovelace>(amount);
+                OutputValue amount = output.Amount();
+                Lovelace lovelace = Assert.IsType<Lovelace>(amount.Value);
                 Assert.True(lovelace.Amount > 0);
             }
         }

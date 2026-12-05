@@ -462,12 +462,14 @@ class GateTests(unittest.TestCase):
         audit = json.loads((gate.REPO / 'benchmarks/Chrysalis.Benchmarks/audit-allocations.json').read_text())
         rows = gate.catalogue(config, audit)
         direct = {row['id']: row['rule'] for row in rows if row['kind'] == 'direct'}
-        self.assertEqual(len(direct), 66)
+        self.assertEqual(len(direct), 70)
         for op in ('Read', 'Switch', 'Construct', 'Nested'):
             self.assertEqual(direct[f'UnionBench.{op}FirstFamily'], 'D39')
             second_row = f'UnionBench.{op}SecondFamily'
             self.assertEqual(direct[second_row], 'D39')
             self.assertEqual(config['time']['micro'][f'unions-second-{op.lower()}'], second_row)
+            self.assertEqual(direct[f'UnionBench.{op}ThirdFamily'], 'D39')
+            self.assertEqual(config['time']['micro'][f'unions-third-{op.lower()}'], f'UnionBench.{op}ThirdFamily')
         self.assertLessEqual(set(direct.values()), {'D39', 'range'})
         self.assertEqual(sum(rule == 'range' for rule in direct.values()), 7)
         self.assertEqual(direct['FieldReadBench.ReadEveryField'], 'range')
@@ -828,6 +830,7 @@ class ReviewGateTests(unittest.TestCase):
         for name, prefix, family, limits in (
             ('x11', 'time/micro-unions', 'First', (2652, 3533, 3878, 0.9115, 218)),
             ('x13', 'time/micro-unions-second', 'Second', (1912, 2682, 3027, 0.7210, 184)),
+            ('x14', 'time/micro-unions-third', 'Third', (1912, 2682, 3027, 0.7210, 184)),
         ):
             with self.subTest(plan=name):
                 payload = json.loads((gate.GATE / f'plans/noise-records-{name}.json').read_text())

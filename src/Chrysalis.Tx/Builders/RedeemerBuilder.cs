@@ -92,9 +92,9 @@ public sealed class RedeemerBuilder
     }
 
     /// <summary>
-    /// Builds the final IRedeemers with auto-computed indices from sorted key order.
+    /// Builds the final Redeemers with auto-computed indices from sorted key order.
     /// </summary>
-    public IRedeemers Build()
+    public Redeemers Build()
     {
         List<RedeemerEntry> entries = [];
 

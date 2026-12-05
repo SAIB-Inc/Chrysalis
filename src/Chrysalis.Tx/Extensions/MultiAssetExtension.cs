@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 
@@ -14,17 +15,12 @@ public static class MultiAssetExtension
     /// </summary>
     /// <param name="self">The multi-asset value.</param>
     /// <returns>An enumerable of policy ID hex strings.</returns>
-    public static IEnumerable<string> PolicyId(this IMultiAsset self)
+    public static IEnumerable<string> PolicyId(this MultiAsset self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-
-        return self switch
-        {
-            MultiAssetOutput multiAssetOutput => multiAssetOutput.Value.Select(kv => Convert.ToHexString(kv.Key.Span)),
-            MultiAssetMint multiAssetMint => multiAssetMint.Value.Select(kv => Convert.ToHexString(kv.Key.Span)),
-            _ => throw new InvalidOperationException("Unknown multi asset type")
-        };
-    }
+        MultiAssetOutput multiAssetOutput => multiAssetOutput.Value.Select(kv => Convert.ToHexString(kv.Key.Span)),
+        MultiAssetMint multiAssetMint => multiAssetMint.Value.Select(kv => Convert.ToHexString(kv.Key.Span)),
+        null => throw CborUnionWire.Uninitialized(nameof(MultiAsset))
+    };
 
     /// <summary>
     /// Gets the token bundle for a specific policy ID as a dictionary of asset name hex to quantity.
@@ -33,9 +29,8 @@ public static class MultiAssetExtension
     /// <param name="policyId">The policy ID hex string.</param>
     /// <returns>The token bundle dictionary, or null if not found.</returns>
     /// <exception cref="OverflowException">The selected mint bundle includes a negative quantity.</exception>
-    public static Dictionary<string, ulong>? TokenBundleByPolicyId(this IMultiAsset self, string policyId)
+    public static Dictionary<string, ulong>? TokenBundleByPolicyId(this MultiAsset self, string policyId)
     {
-        ArgumentNullException.ThrowIfNull(self);
         if (DecodePolicyId(policyId) is not { } policy) { return null; }
         return self switch
         {
@@ -47,7 +42,7 @@ public static class MultiAssetExtension
                 foreach ((ReadOnlyMemory<byte> asset, long qty) in entries) { result[Convert.ToHexString(asset.Span)] = checked((ulong)qty); }
                 return result;
             }),
-            _ => null
+            null => throw CborUnionWire.Uninitialized(nameof(MultiAsset))
         };
     }
 

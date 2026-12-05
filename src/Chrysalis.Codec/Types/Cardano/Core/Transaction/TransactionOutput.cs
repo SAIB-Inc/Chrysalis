@@ -13,7 +13,7 @@ public partial interface ITransactionOutput : ICborType;
 public readonly partial record struct AlonzoTransactionOutput : ITransactionOutput
 {
     [CborOrder(0)] public partial Address Address { get; }
-    [CborOrder(1)] public partial IValue Amount { get; }
+    [CborOrder(1)] public partial OutputValue Amount { get; }
     [CborOrder(2)] public partial ReadOnlyMemory<byte>? DatumHash { get; }
 }
 
@@ -22,7 +22,7 @@ public readonly partial record struct AlonzoTransactionOutput : ITransactionOutp
 public readonly partial record struct PostAlonzoTransactionOutput : ITransactionOutput
 {
     [CborProperty(0)] public partial Address Address { get; }
-    [CborProperty(1)] public partial IValue Amount { get; }
-    [CborProperty(2)] public partial IDatumOption? Datum { get; }
+    [CborProperty(1)] public partial OutputValue Amount { get; }
+    [CborProperty(2)] public partial DatumOption? Datum { get; }
     [CborProperty(3)] public partial CborEncodedValue? ScriptRef { get; }
 }
