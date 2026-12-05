@@ -114,7 +114,7 @@ internal static class DraftSize
         throw new ArgumentException("Transaction body has no fee field or required total collateral.", nameof(body));
     }
 
-    internal static ulong CoinWidth(IValue amount)
+    internal static ulong CoinWidth(OutputValue amount)
     {
         CborReader reader = new(CborSerializer.SerializeToMemory(amount).Span);
         if (amount is LovelaceWithMultiAsset)

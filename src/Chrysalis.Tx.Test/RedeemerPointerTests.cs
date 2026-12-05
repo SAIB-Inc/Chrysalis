@@ -165,7 +165,7 @@ public sealed class RedeemerPointerTests
             return [];
         }
 
-        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers);
+        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers.Value);
         CborMap<RedeemerKey, RedeemerValue> entries = map.Value;
         // Decoding collapses duplicate keys, so check the original wire count before comparing pointers.
         Assert.Equal(0xA0 + entries.Count, CborSerializer.Serialize(map)[0]);

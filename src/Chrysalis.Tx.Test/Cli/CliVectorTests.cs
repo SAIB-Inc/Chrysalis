@@ -131,7 +131,7 @@ public sealed class CliVectorTests
             {
                 PostAlonzoTransactionOutput tagged = Assert.IsType<PostAlonzoTransactionOutput>(output);
                 CborEncodedValue data = CliVectors.Text(label, "layer") == "inline-datum"
-                    ? Assert.IsType<InlineDatumOption>(tagged.Datum).Data
+                    ? Assert.IsType<InlineDatumOption>(tagged.Datum?.Value).Data
                     : Assert.IsType<CborEncodedValue>(tagged.ScriptRef);
                 Assert.Equal(CliVectors.Number(label, "length"), (ulong)data.Value.Length);
             }

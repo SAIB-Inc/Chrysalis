@@ -3,7 +3,7 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Wallet.Utils;
-using Redeemers = Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.IRedeemers;
+using Redeemers = Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.Redeemers;
 
 namespace Chrysalis.Tx.Utils;
 
@@ -25,7 +25,6 @@ public static class DataHashUtil
         byte[] languageViews
     )
     {
-        ArgumentNullException.ThrowIfNull(redeemers);
         ArgumentNullException.ThrowIfNull(languageViews);
 
         byte[] encodedBytes;

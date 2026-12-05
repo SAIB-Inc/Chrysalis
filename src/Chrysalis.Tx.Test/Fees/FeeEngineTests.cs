@@ -631,7 +631,7 @@ public sealed class FeeEngineTests
     private static ProtocolParams Pp(JsonElement row) => Vectors.Parameters(Text(row, "parameters"));
     private static ITransactionOutput Output(JsonElement row) => Tx(row).Body.Outputs().ElementAt(checked((int)Number(row, "output")));
     private static ITransactionOutput? Return(PostMaryTransaction tx) => ((ConwayTransactionBody)tx.Body).CollateralReturn;
-    private static IRedeemers? Redeemers(PostMaryTransaction tx) => ((PostAlonzoTransactionWitnessSet)tx.Witnesses).Redeemers;
+    private static Redeemers? Redeemers(PostMaryTransaction tx) => ((PostAlonzoTransactionWitnessSet)tx.Witnesses).Redeemers;
     private static VKeyWitness Placeholder() => VKeyWitness.Create(new byte[32], new byte[64]);
     private static int OneWitnessDelta(PostMaryTransaction tx) => ((PostMaryTransaction)tx.Sign([Placeholder()])).Witnesses.Raw.Length - tx.Witnesses.Raw.Length;
     private static ulong LedgerSize(PostMaryTransaction tx) => (ulong)tx.Body.Raw.Length + (ulong)tx.Witnesses.Raw.Length + (ulong)(tx.AuxiliaryData?.Raw.Length ?? 1) + 1;

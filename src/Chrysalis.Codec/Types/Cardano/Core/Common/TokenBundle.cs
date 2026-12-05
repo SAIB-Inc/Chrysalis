@@ -5,16 +5,16 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Common;
 
 [CborSerializable]
 [CborUnion]
-public partial interface ITokenBundle : ICborType;
+public readonly partial union TokenBundle(TokenBundleOutput, TokenBundleMint) : ICborType;
 
 [CborSerializable]
-public readonly partial record struct TokenBundleOutput : ITokenBundle
+public readonly partial record struct TokenBundleOutput : ICborType
 {
     public partial CborMap<ReadOnlyMemory<byte>, ulong> Value { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct TokenBundleMint : ITokenBundle
+public readonly partial record struct TokenBundleMint : ICborType
 {
     public partial CborMap<ReadOnlyMemory<byte>, long> Value { get; }
 }

@@ -18,6 +18,7 @@ using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Plutus.Types;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
+using Chrysalis.Tx.Fees;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Xunit;
@@ -96,6 +97,21 @@ public sealed class OfficialUnionTxTests
         Assert.Equal(Abstain.Create(3).Raw.ToArray(), CborSerializer.Serialize(wrong));
         _ = Assert.Throws<CborValidationException>(() => new TxBuilder(new CliSnapshotProvider(pp, [Funds])).AddVoteDelegation(delegator, wrong));
 
+        Address address = new(AddressBytes);
+        DatumHashOption wrongDatumCase = DatumHashOption.Create(1, new byte[32]);
+        DatumOption wrongDatum = wrongDatumCase;
+        Assert.Equal(wrongDatumCase.Raw.ToArray(), CborSerializer.Serialize(wrongDatum));
+        _ = Assert.Throws<CborValidationException>(() => PostAlonzoTransactionOutput.Create(address, Lovelace.Create(1), wrongDatum));
+        _ = Assert.Throws<CborValidationException>(() => PostAlonzoTransactionOutput.Create(address, new OutputValue(default(Lovelace))));
+        _ = Assert.Throws<CborValidationException>(() => AlonzoTransactionOutput.Create(address, default));
+        Assert.Null(PostAlonzoTransactionOutput.Create(address, Lovelace.Create(1), new DatumOption?(default)).Datum);
+        Assert.Null(PostAlonzoTransactionWitnessSet.Create(redeemers: new Redeemers?(default)).Redeemers);
+        _ = Assert.Throws<CborValidationException>(() => PostAlonzoTransactionWitnessSet.Create(redeemers: new Redeemers(default(RedeemerList))));
+        _ = Assert.Throws<CborValidationException>(() => MultiAssetExtension.PolicyId(default));
+        _ = Assert.Throws<CborValidationException>(() => MultiAssetExtension.TokenBundleByPolicyId(default, new string('a', 56)));
+        _ = Assert.Throws<CborValidationException>(() => ScriptContextBuilder.ExtractRedeemers(new Redeemers?(default)));
+        _ = Assert.Throws<CborValidationException>(() => FeeEngine.ScriptFee(new Redeemers?(default), pp));
+
         MethodInfo drepToPlutus = typeof(ScriptContextBuilder).GetMethod("DRepToPlutusData", BindingFlags.Static | BindingFlags.NonPublic)!;
         TargetInvocationException tie = Assert.Throws<TargetInvocationException>(() => drepToPlutus.Invoke(null, [default(DRep)]));
         _ = Assert.IsType<CborValidationException>(tie.InnerException);
@@ -130,6 +146,11 @@ public sealed class OfficialUnionTxTests
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Transaction.TransactionMetadatum"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Transaction.MetadatumInt"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.AuxiliaryData"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.OutputValue"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.MultiAsset"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.TokenBundle"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.DatumOption"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.Redeemers"), unionTypes);
 
         List<string> violations = [];
         foreach (string dllPath in dllPaths)

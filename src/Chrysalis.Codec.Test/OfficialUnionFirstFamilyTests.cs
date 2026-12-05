@@ -7,15 +7,18 @@ using Chrysalis.Codec.Extensions.Cardano.Core;
 using Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Governance;
+using Chrysalis.Codec.Extensions.Cardano.Core.TransactionWitness;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
+using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using CScript = Chrysalis.Codec.Types.Cardano.Core.Scripts.Script;
@@ -83,6 +86,12 @@ public class OfficialUnionFirstFamilyTests
     private static readonly byte[] MetadatumWire = [0xA1, 1, 0x61, 0x61];
     private static readonly byte[] MetadatumIntWire = [0x24];
     private static readonly byte[] AuxiliaryDataWire = [0xD9, 1, 3, 0xA1, 0, 0xA1, 1, 0x61, 0x61];
+    private static readonly byte[] LovelaceWire = Convert.FromHexString("1A001E8480");
+    private static readonly byte[] LovelaceWithMultiAssetWire = Convert.FromHexString("821A001E8480A1581C" + Hash28Hex + "A1416105");
+    private static readonly byte[] DatumHashWire = Convert.FromHexString("82005820" + new string('1', 64));
+    private static readonly byte[] InlineDatumWire = Convert.FromHexString("8201D81843D87980");
+    private static readonly byte[] RedeemerListWire = Convert.FromHexString("8184000000821903E81907D0");
+    private static readonly byte[] RedeemerMapWire = Convert.FromHexString("A18200008200821903E81907D0");
 
     [Fact]
     public void FirstFamilyUnionsHoldOneReference()
@@ -99,6 +108,11 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TransactionMetadatum>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<MetadatumInt>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<AuxiliaryData>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<OutputValue>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<MultiAsset>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TokenBundle>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<DatumOption>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Redeemers>());
     }
 
     [Fact]
@@ -149,6 +163,31 @@ public class OfficialUnionFirstFamilyTests
     }
 
     [Fact]
+    public void ThirdFamilyReadsAsItsCaseAndSerializesItsBytes()
+    {
+        Assert.True(OutputValue.Read(LovelaceWire) is Lovelace);
+        Assert.True(CborSerializer.Deserialize<OutputValue>(LovelaceWire) is Lovelace);
+        Assert.Equal(LovelaceWire, CborSerializer.Serialize(OutputValue.Read(LovelaceWire)));
+        Assert.True(OutputValue.Read(LovelaceWithMultiAssetWire) is LovelaceWithMultiAsset);
+        Assert.True(CborSerializer.Deserialize<OutputValue>(LovelaceWithMultiAssetWire) is LovelaceWithMultiAsset);
+        Assert.Equal(LovelaceWithMultiAssetWire, CborSerializer.Serialize(OutputValue.Read(LovelaceWithMultiAssetWire)));
+        Assert.True(DatumOption.Read(DatumHashWire) is DatumHashOption);
+        Assert.True(CborSerializer.Deserialize<DatumOption>(DatumHashWire) is DatumHashOption);
+        Assert.Equal(DatumHashWire, CborSerializer.Serialize(DatumOption.Read(DatumHashWire)));
+        Assert.True(DatumOption.Read(InlineDatumWire) is InlineDatumOption);
+        Assert.True(CborSerializer.Deserialize<DatumOption>(InlineDatumWire) is InlineDatumOption);
+        Assert.Equal(InlineDatumWire, CborSerializer.Serialize(DatumOption.Read(InlineDatumWire)));
+        Assert.True(Redeemers.Read(RedeemerListWire) is RedeemerList);
+        Assert.True(CborSerializer.Deserialize<Redeemers>(RedeemerListWire) is RedeemerList);
+        Assert.Equal(RedeemerListWire, CborSerializer.Serialize(Redeemers.Read(RedeemerListWire)));
+        Assert.True(Redeemers.Read(RedeemerMapWire) is RedeemerMap);
+        Assert.True(CborSerializer.Deserialize<Redeemers>(RedeemerMapWire) is RedeemerMap);
+        Assert.Equal(RedeemerMapWire, CborSerializer.Serialize(Redeemers.Read(RedeemerMapWire)));
+        _ = Assert.Throws<CborDecodeException>(() => MultiAsset.Read(LovelaceWithMultiAssetWire.AsMemory(6)));
+        _ = Assert.Throws<CborDecodeException>(() => TokenBundle.Read(new byte[] { 0xA1, 0x41, 0x61, 5 }));
+    }
+
+    [Fact]
     public void DefaultUnionValuesAreInspectableAndNonSerializable()
     {
         CheckDefault<Nonce>("Nonce(default)", static u => u is null, static (w, u) => Nonce.Write(w, u));
@@ -163,6 +202,11 @@ public class OfficialUnionFirstFamilyTests
         CheckDefault<TransactionMetadatum>("TransactionMetadatum(default)", static u => u is null, static (w, u) => TransactionMetadatum.Write(w, u));
         CheckDefault<MetadatumInt>("MetadatumInt(default)", static u => u is null, static (w, u) => MetadatumInt.Write(w, u));
         CheckDefault<AuxiliaryData>("AuxiliaryData(default)", static u => u is null, static (w, u) => AuxiliaryData.Write(w, u));
+        CheckDefault<OutputValue>("OutputValue(default)", static u => u is null, static (w, u) => OutputValue.Write(w, u));
+        CheckDefault<MultiAsset>("MultiAsset(default)", static u => u is null, static (w, u) => MultiAsset.Write(w, u));
+        CheckDefault<TokenBundle>("TokenBundle(default)", static u => u is null, static (w, u) => TokenBundle.Write(w, u));
+        CheckDefault<DatumOption>("DatumOption(default)", static u => u is null, static (w, u) => DatumOption.Write(w, u));
+        CheckDefault<Redeemers>("Redeemers(default)", static u => u is null, static (w, u) => Redeemers.Write(w, u));
     }
 
     private static void CheckDefault<T>(string expectedToString, Func<T, bool> isNullPattern, Action<IBufferWriter<byte>, T> write)
@@ -432,6 +476,54 @@ public class OfficialUnionFirstFamilyTests
         AssertOneCaseBox(() => sink = AuxiliaryData.Read(AuxiliaryDataWire).Raw.Length, () => boxed = PostAlonzoAuxiliaryDataMap.Read(AuxiliaryDataWire));
         AssertOneCaseBox(() => { AuxiliaryData x = auxiliaryDataCase; sink = x.Raw.Length; }, () => boxed = auxiliaryDataCase);
         Assert.Equal(0, Bytes(() => sink = auxiliaryData is PostAlonzoAuxiliaryDataMap ? 1 : 0));
+        GC.KeepAlive(sink);
+        GC.KeepAlive(boxed);
+    }
+
+    [Fact]
+    public void ThirdFamilyRejectsWhatItCannotRead()
+    {
+        Assert.Multiple(
+            () => Assert.Throws<CborDecodeException>(() => OutputValue.Read((byte[])[0xC1, .. LovelaceWire])),
+            () => Assert.Throws<CborDecodeException>(() => DatumOption.Read((byte[])[0xC1, .. DatumHashWire])),
+            () => Assert.Throws<CborDecodeException>(() => Redeemers.Read((byte[])[0xC1, .. RedeemerMapWire])));
+        _ = Assert.Throws<CborDecodeException>(() => OutputValue.Read(new byte[] { 0x81, 0 }));
+        _ = Assert.Throws<CborDecodeException>(() => OutputValue.Read(new byte[] { 0x83, 0, 0xA0, 0 }));
+        _ = Assert.Throws<CborDecodeException>(() => DatumOption.Read(new byte[] { 0x82, 2, 0 }));
+        _ = Assert.Throws<CborDecodeException>(() => DatumOption.Read((byte[])[0x83, .. DatumHashWire.AsSpan(1), 0]));
+        _ = Assert.Throws<CborDecodeException>(() => Redeemers.Read(Convert.FromHexString("60")));
+        AssertWriteRefused(w => DatumOption.Write(w, new DatumOption(default(InlineDatumOption))));
+        AssertWriteRefused(w => DatumOption.Write(w, DatumHashOption.Create(1, new byte[32])));
+    }
+
+    [Fact]
+    public void ThirdFamilyReadAndConstructAllocateOneCaseBoxAndSwitchAllocatesZeroBytes()
+    {
+        int sink = 0;
+        object? boxed = null;
+
+        LovelaceWithMultiAsset amountCase = LovelaceWithMultiAsset.Read(LovelaceWithMultiAssetWire);
+        OutputValue amount = amountCase;
+        AssertOneCaseBox(() => sink = OutputValue.Read(LovelaceWithMultiAssetWire).Raw.Length, () => boxed = LovelaceWithMultiAsset.Read(LovelaceWithMultiAssetWire));
+        AssertOneCaseBox(() => { OutputValue x = amountCase; sink = x.Raw.Length; }, () => boxed = amountCase);
+        Assert.Equal(0, Bytes(() => sink = amount is LovelaceWithMultiAsset ? 1 : 0));
+
+        InlineDatumOption datumCase = InlineDatumOption.Read(InlineDatumWire);
+        DatumOption datum = datumCase;
+        AssertOneCaseBox(() => sink = DatumOption.Read(InlineDatumWire).Raw.Length, () => boxed = InlineDatumOption.Read(InlineDatumWire));
+        AssertOneCaseBox(() => { DatumOption x = datumCase; sink = x.Raw.Length; }, () => boxed = datumCase);
+        Assert.Equal(0, Bytes(() => sink = datum is InlineDatumOption ? 1 : 0));
+
+        RedeemerMap redeemersCase = RedeemerMap.Read(RedeemerMapWire);
+        Redeemers redeemers = redeemersCase;
+        AssertOneCaseBox(() => sink = Redeemers.Read(RedeemerMapWire).Raw.Length, () => boxed = RedeemerMap.Read(RedeemerMapWire));
+        AssertOneCaseBox(() => { Redeemers x = redeemersCase; sink = x.Raw.Length; }, () => boxed = redeemersCase);
+        Assert.Equal(0, Bytes(() => sink = redeemers is RedeemerMap ? 1 : 0));
+
+        MultiAssetOutput assets = amountCase.MultiAsset;
+        AssertOneCaseBox(() => { MultiAsset x = assets; sink = x.Raw.Length; }, () => boxed = assets);
+        TokenBundleOutput bundle = Assert.Single(assets.Value).Value;
+        AssertOneCaseBox(() => { TokenBundle x = bundle; sink = x.Raw.Length; }, () => boxed = bundle);
         GC.KeepAlive(sink);
         GC.KeepAlive(boxed);
     }
@@ -726,7 +818,7 @@ public class OfficialUnionFirstFamilyTests
                     .Any(static a => a.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute"))
                 .OrderBy(static t => t.Name, StringComparer.Ordinal)
         ];
-        Assert.Equal(["AuxiliaryData", "Certificate", "DRep", "GovAction", "MetadatumInt", "NativeScript", "Nonce", "ProtocolParamUpdate", "Relay", "Script", "Target", "TransactionMetadatum"], [.. officialUnions.Select(static t => t.Name)]);
+        Assert.Equal(["AuxiliaryData", "Certificate", "DRep", "DatumOption", "GovAction", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "ProtocolParamUpdate", "Redeemers", "Relay", "Script", "Target", "TokenBundle", "TransactionMetadatum"], [.. officialUnions.Select(static t => t.Name)]);
 
         string platformAssemblies = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string
             ?? throw new InvalidOperationException("Missing TRUSTED_PLATFORM_ASSEMBLIES.");
@@ -796,6 +888,14 @@ public class OfficialUnionFirstFamilyTests
     [Fact]
     public void ExtensionsHandleAllCasesAndDefaultContract()
     {
+        _ = Assert.Throws<CborValidationException>(() => default(OutputValue).Lovelace());
+        _ = Assert.Throws<CborValidationException>(() => default(OutputValue).WithLovelace(1));
+        _ = Assert.Throws<CborValidationException>(() => default(OutputValue).ToAssetDictionary());
+        _ = Assert.Throws<CborValidationException>(() => default(DatumOption).Option());
+        Assert.Empty(default(OutputValue).MultiAsset());
+        Assert.Empty(default(Redeemers).ToList());
+        Assert.True(default(DatumOption).Data().IsEmpty);
+
         byte[] hash = new byte[28];
         hash[0] = 0xAA;
         DRep addr = DRepAddrKeyHash.Create(0, hash);

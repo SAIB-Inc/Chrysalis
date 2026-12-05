@@ -34,7 +34,8 @@ public class TransactionBuilder
     private List<ProposalProcedure>? _proposals;
     private ulong? _treasuryValue;
     private ulong? _donation;
-    private int? _networkId;
+    // Keep both presence flags in the space formerly used by the nullable network ID.
+    private (int NetworkId, bool HasNetworkId, bool HasRedeemers) _compactState;
 
     // ── Witnesses ──
 
@@ -43,6 +44,7 @@ public class TransactionBuilder
     private List<BootstrapWitness>? _bootstrapWitnesses;
     private readonly List<(ReadOnlyMemory<byte> Bytes, int Version)> _plutusScripts = [];
     private List<IPlutusData>? _plutusData;
+    private Redeemers _redeemers;
 
     // ── Withdrawals (incremental) ──
 
@@ -103,7 +105,15 @@ public class TransactionBuilder
     public IReadOnlyList<ReadOnlyMemory<byte>>? RequiredSigners => _requiredSigners;
 
     /// <summary>Gets the current redeemers.</summary>
-    public IRedeemers? Redeemers { get; private set; }
+    public Redeemers? Redeemers
+    {
+        get => _compactState.HasRedeemers ? _redeemers : null;
+        private set
+        {
+            _redeemers = value.GetValueOrDefault();
+            _compactState.HasRedeemers = value.HasValue;
+        }
+    }
 
     /// <summary>Gets the current Plutus data set.</summary>
     public IReadOnlyList<IPlutusData>? PlutusDataSet => _plutusData;
@@ -202,27 +212,27 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds an output with a bech32 address and value.</summary>
-    public TransactionBuilder AddOutput(string bech32Address, IValue amount, bool isChange = false) =>
+    public TransactionBuilder AddOutput(string bech32Address, OutputValue amount, bool isChange = false) =>
         AddOutput(new OutputBuilder(bech32Address, amount) { }, isChange);
 
     /// <summary>Adds an output with raw address bytes and value.</summary>
-    public TransactionBuilder AddOutput(byte[] addressBytes, IValue amount, bool isChange = false) =>
+    public TransactionBuilder AddOutput(byte[] addressBytes, OutputValue amount, bool isChange = false) =>
         AddOutput(new OutputBuilder(addressBytes, amount), isChange);
 
     /// <summary>Adds an output with an inline datum.</summary>
-    public TransactionBuilder AddOutput<T>(string bech32Address, IValue amount, T datum, bool isChange = false) where T : ICborType =>
+    public TransactionBuilder AddOutput<T>(string bech32Address, OutputValue amount, T datum, bool isChange = false) where T : ICborType =>
         AddOutput(new OutputBuilder(bech32Address, amount).WithInlineDatum(datum), isChange);
 
     /// <summary>Adds an output with an inline datum (byte[] address).</summary>
-    public TransactionBuilder AddOutput<T>(byte[] addressBytes, IValue amount, T datum, bool isChange = false) where T : ICborType =>
+    public TransactionBuilder AddOutput<T>(byte[] addressBytes, OutputValue amount, T datum, bool isChange = false) where T : ICborType =>
         AddOutput(new OutputBuilder(addressBytes, amount).WithInlineDatum(datum), isChange);
 
     /// <summary>Adds an output with an inline datum and script reference.</summary>
-    public TransactionBuilder AddOutput<T>(string bech32Address, IValue amount, T datum, Script scriptRef, bool isChange = false) where T : ICborType =>
+    public TransactionBuilder AddOutput<T>(string bech32Address, OutputValue amount, T datum, Script scriptRef, bool isChange = false) where T : ICborType =>
         AddOutput(new OutputBuilder(bech32Address, amount).WithInlineDatum(datum).WithScriptRef(scriptRef), isChange);
 
     /// <summary>Adds an output with an inline datum and script reference (byte[] address).</summary>
-    public TransactionBuilder AddOutput<T>(byte[] addressBytes, IValue amount, T datum, Script scriptRef, bool isChange = false) where T : ICborType =>
+    public TransactionBuilder AddOutput<T>(byte[] addressBytes, OutputValue amount, T datum, Script scriptRef, bool isChange = false) where T : ICborType =>
         AddOutput(new OutputBuilder(addressBytes, amount).WithInlineDatum(datum).WithScriptRef(scriptRef), isChange);
 
     /// <summary>Adds a fully configured output from an OutputBuilder.</summary>
@@ -525,7 +535,8 @@ public class TransactionBuilder
     /// <summary>Sets the network ID.</summary>
     public TransactionBuilder SetNetworkId(int networkId)
     {
-        _networkId = networkId;
+        _compactState.NetworkId = networkId;
+        _compactState.HasNetworkId = true;
         return this;
     }
 
@@ -621,7 +632,7 @@ public class TransactionBuilder
     /// Prefer using AddInput(InputBuilderResult), AddMint with script, or AddCertificate with script
     /// which auto-populate RedeemerSet. Only use this for pre-built redeemers.
     /// </summary>
-    public TransactionBuilder SetRedeemers(IRedeemers redeemers)
+    public TransactionBuilder SetRedeemers(Redeemers redeemers)
     {
         Redeemers = redeemers;
         return this;
@@ -671,7 +682,7 @@ public class TransactionBuilder
             scriptDataHash: _scriptDataHash is not null ? (ReadOnlyMemory<byte>?)new ReadOnlyMemory<byte>(_scriptDataHash) : null,
             collateral: WrapIfNotNull(_collateral),
             requiredSigners: WrapIfNotNull(_requiredSigners),
-            networkId: _networkId,
+            networkId: _compactState.HasNetworkId ? _compactState.NetworkId : null,
             collateralReturn: CollateralReturn,
             totalCollateral: TotalCollateral,
             referenceInputs: WrapIfNotNull(_referenceInputs),
@@ -763,7 +774,7 @@ public class TransactionBuilder
     /// </summary>
     internal void IntegrateRedeemerSet()
     {
-        if (Redeemers is null && RedeemerSet.HasRedeemers)
+        if (Redeemers is not { } && RedeemerSet.HasRedeemers)
         {
             Redeemers = RedeemerSet.Build();
         }

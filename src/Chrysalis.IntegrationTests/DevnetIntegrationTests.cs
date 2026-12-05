@@ -427,7 +427,7 @@ public sealed class DevnetIntegrationTests
             new { transaction = new { cbor = Convert.ToHexStringLower(transfer.SignedBytes) } }, 4, deadline.Token);
         Assert.Equal(HttpStatusCode.OK, status);
         JsonElement budget = Assert.Single(body.GetProperty("result").EnumerateArray()).GetProperty("budget");
-        RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(signed.Witnesses).Redeemers).Value).Value;
+        RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(signed.Witnesses).Redeemers?.Value).Value).Value;
         Assert.Equal(budget.GetProperty("memory").GetUInt64(), redeemer.ExUnits.Mem);
         Assert.Equal(budget.GetProperty("cpu").GetUInt64(), redeemer.ExUnits.Steps);
 

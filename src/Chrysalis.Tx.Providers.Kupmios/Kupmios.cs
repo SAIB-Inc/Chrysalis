@@ -389,13 +389,13 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
             return ((ReadOnlyMemory<byte>)policy, (ReadOnlyMemory<byte>)name, pair.Value);
         });
         TransactionInput outref = TransactionInput.Create(HexStringCache.FromHexString(match.TransactionId), (ulong)match.OutputIndex);
-        IValue value = ProviderValues.Create(match.Value.Coins, assets, Provider, operation);
-        IDatumOption? datum = CreateDatumOption(match, operation);
+        OutputValue value = ProviderValues.Create(match.Value.Coins, assets, Provider, operation);
+        DatumOption? datum = CreateDatumOption(match, operation);
         CborEncodedValue? script = CreateScriptReference(match, operation);
         return new(outref, PostAlonzoTransactionOutput.Create(CreateAddress(match.Address), value, datum, script));
     }
 
-    private static IDatumOption? CreateDatumOption(KupoMatch match, string operation)
+    private static DatumOption? CreateDatumOption(KupoMatch match, string operation)
     {
         if (match.DatumHash is { Length: not 64 }) { throw ProviderHttp.Unusable(Provider, operation, "invalid datum hash"); }
         if (match.DatumType == "hash" && string.IsNullOrEmpty(match.DatumHash))

@@ -65,7 +65,8 @@ public class TransactionBuilderTests
     public void BuildDoesNotOverrideManualRedeemers()
     {
         TransactionBuilder builder = new();
-        IRedeemers manualRedeemers = RedeemerList.Create([
+        Assert.False(builder.Redeemers.HasValue);
+        Redeemers manualRedeemers = RedeemerList.Create([
             RedeemerEntry.Create(0, 0, PlutusInt.Create(42), ExUnits.Create(100, 200))
         ]);
 
@@ -80,10 +81,19 @@ public class TransactionBuilderTests
             .AddOutput(MakeOutput(5_000_000))
             .SetFee(200_000);
 
-        _ = builder.Build();
+        Assert.Null(builder.BuildBody().NetworkId);
+        _ = builder.SetNetworkId(0);
+        Assert.Equal(0, builder.BuildBody().NetworkId);
 
         // Manual redeemers should take precedence
-        Assert.Same(manualRedeemers, builder.Redeemers);
+        Assert.NotNull(builder.BuildWitnessSet().Redeemers);
+        Assert.Same(manualRedeemers.Value, builder.Redeemers?.Value);
+
+        _ = builder.SetRedeemers(default);
+        Assert.True(builder.Redeemers.HasValue);
+        Assert.Null(builder.BuildWitnessSet().Redeemers);
+        Assert.True(builder.Redeemers.HasValue);
+        Assert.Equal(0, builder.BuildBody().NetworkId);
     }
 
     // ── AddMint with script ──

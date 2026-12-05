@@ -29,7 +29,7 @@ public sealed class ScriptEvaluationTests
     public void EvaluateSetsNonZeroUnitsForAV3UnitMintResult()
     {
         TransactionBuilder builder = Mint(3, "(con unit ())").Evaluate([Funds], null);
-        RedeemerMap map = Assert.IsType<RedeemerMap>(builder.BuildWitnessSet().Redeemers);
+        RedeemerMap map = Assert.IsType<RedeemerMap>(builder.BuildWitnessSet().Redeemers?.Value);
         RedeemerValue redeemer = Assert.Single(map.Value).Value;
         Assert.True(redeemer.ExUnits.Mem > 0 && redeemer.ExUnits.Steps > 0);
     }

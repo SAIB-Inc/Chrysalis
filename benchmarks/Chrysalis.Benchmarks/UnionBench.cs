@@ -5,10 +5,12 @@ using BenchmarkDotNet.Attributes;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
+using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Benchmarks;
@@ -18,6 +20,7 @@ public class UnionBench
 {
     private Func<int> _read = null!, _switch = null!, _construct = null!, _nested = null!;
     private Func<int> _readSecond = null!, _switchSecond = null!, _constructSecond = null!, _nestedSecond = null!;
+    private Func<int> _readThird = null!, _switchThird = null!, _constructThird = null!, _nestedThird = null!;
 
     internal readonly record struct NestedSpec(
         Type ParentType,
@@ -113,6 +116,7 @@ public class UnionBench
             new(typeof(ParameterChangeAction), nameof(ParameterChangeAction.ProtocolParamUpdate), null, paramChanges)
         ]);
         SetupSecondFamily(hash28, hash29, hash32, voteCerts[0], paramChanges[0]);
+        SetupThirdFamily(hash28, hash29, hash32);
     }
 
     [Benchmark] public int ReadFirstFamily() => _read();
@@ -125,8 +129,13 @@ public class UnionBench
     [Benchmark] public int ConstructSecondFamily() => _constructSecond();
     [Benchmark] public int NestedSecondFamily() => _nestedSecond();
 
-    private static Type ResolveUnion(Type caseType, string name) => caseType.Assembly.GetType($"{caseType.Namespace}.{name}")
-        ?? caseType.Assembly.GetType($"{caseType.Namespace}.I{name}")!;
+    [Benchmark] public int ReadThirdFamily() => _readThird();
+    [Benchmark] public int SwitchThirdFamily() => _switchThird();
+    [Benchmark] public int ConstructThirdFamily() => _constructThird();
+    [Benchmark] public int NestedThirdFamily() => _nestedThird();
+
+    internal static Type ResolveUnion(Type caseType, string name, string? legacyName = null) => caseType.Assembly.GetType($"{caseType.Namespace}.{name}")
+        ?? caseType.Assembly.GetType($"{caseType.Namespace}.{legacyName ?? $"I{name}"}")!;
 
     private void SetupSecondFamily(byte[] hash28, byte[] hash29, byte[] hash32, ReadOnlyMemory<byte> voteCert, ReadOnlyMemory<byte> paramChange)
     {
@@ -178,6 +187,27 @@ public class UnionBench
             new(typeof(ProposalProcedure), nameof(ProposalProcedure.GovAction), null, [proposal]),
             new(typeof(MultiSigScript), nameof(MultiSigScript.NativeScript), null, [multiSig]),
             new(typeof(ScriptAll), nameof(ScriptAll.Scripts), nativeType, [all])
+        ]);
+    }
+
+    private void SetupThirdFamily(byte[] hash28, byte[] hash29, byte[] hash32)
+    {
+        byte[] lovelace = Convert.FromHexString("1A001E8480");
+        byte[] multiAsset = [0x82, .. lovelace, 0xA1, 0x58, 28, .. hash28, 0xA1, 0x41, 0x61, 5];
+        byte[] datumHash = [0x82, 0, 0x58, 32, .. hash32];
+        byte[] inlineDatum = Convert.FromHexString("8201D81843D87980");
+        byte[] redeemerList = Convert.FromHexString("8184000000821903E81907D0");
+        byte[] redeemerMap = Convert.FromHexString("A18200008200821903E81907D0");
+        (_readThird, _switchThird, _constructThird) = BuildDirectAll(
+        [
+            (ResolveUnion(typeof(Lovelace), "OutputValue", "IValue"), [(typeof(Lovelace), lovelace), (typeof(LovelaceWithMultiAsset), multiAsset)]),
+            (ResolveUnion(typeof(DatumHashOption), "DatumOption"), [(typeof(DatumHashOption), datumHash), (typeof(InlineDatumOption), inlineDatum)]),
+            (ResolveUnion(typeof(RedeemerList), "Redeemers"), [(typeof(RedeemerList), redeemerList), (typeof(RedeemerMap), redeemerMap)])
+        ]);
+        _nestedThird = BuildNestedAll(
+        [
+            new(typeof(PostAlonzoTransactionOutput), nameof(PostAlonzoTransactionOutput.Amount), null, [(byte[])[0xA2, 0, 0x58, 29, .. hash29, 1, .. lovelace]]),
+            new(typeof(AlonzoTransactionOutput), nameof(AlonzoTransactionOutput.Amount), null, [(byte[])[0x83, 0x58, 29, .. hash29, .. multiAsset, 0xF6]])
         ]);
     }
 

@@ -7,16 +7,16 @@ namespace Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 
 [CborSerializable]
 [CborUnion]
-public partial interface IRedeemers : ICborType;
+public readonly partial union Redeemers(RedeemerList, RedeemerMap) : ICborType;
 
 [CborSerializable]
-public readonly partial record struct RedeemerList : IRedeemers
+public readonly partial record struct RedeemerList : ICborType
 {
     public partial List<RedeemerEntry> Value { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct RedeemerMap : IRedeemers
+public readonly partial record struct RedeemerMap : ICborType
 {
     public partial CborMap<RedeemerKey, RedeemerValue> Value { get; }
 }

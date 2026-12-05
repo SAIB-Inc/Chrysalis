@@ -24,8 +24,8 @@ public class CodecErrorCompatibilityTests
         Assert.Null(mint.SignedTokenBundleByPolicyId("not hex"));
         Assert.Null(mint.SignedTokenBundleByPolicyId("BB"));
         _ = Assert.ThrowsAny<CborDecodeException>(() => mint.SignedTokenBundleByPolicyId("AA"));
-        Assert.Null(assets.TokenBundleByPolicyId("not hex"));
-        _ = Assert.ThrowsAny<CborDecodeException>(() => assets.TokenBundleByPolicyId("AA"));
+        Assert.Null(MultiAssetExtension.TokenBundleByPolicyId(assets, "not hex"));
+        _ = Assert.ThrowsAny<CborDecodeException>(() => MultiAssetExtension.TokenBundleByPolicyId(assets, "AA"));
     }
 
     /// <summary>Hashing a datum set still rejects a non-Plutus first item.</summary>

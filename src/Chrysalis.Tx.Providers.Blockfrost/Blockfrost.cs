@@ -217,9 +217,9 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
                 assets.Add((HexStringCache.FromHexString(unit[..56]), HexStringCache.FromHexString(unit[56..]), quantity));
             }
         }
-        IValue value = ProviderValues.Create(lovelace ?? throw ProviderHttp.Unusable(Provider, operation, "missing lovelace"), assets, Provider, operation);
+        OutputValue value = ProviderValues.Create(lovelace ?? throw ProviderHttp.Unusable(Provider, operation, "missing lovelace"), assets, Provider, operation);
         TransactionInput outref = TransactionInput.Create(HexStringCache.FromHexString(hash), index);
-        IDatumOption? datum = utxo switch
+        DatumOption? datum = utxo switch
         {
             { InlineDatum: { } inline } => InlineDatumOption.Create(1, new CborEncodedValue(HexStringCache.FromHexString(inline))),
             { DataHash: { Length: 64 } dataHash } => DatumHashOption.Create(0, HexStringCache.FromHexString(dataHash)),

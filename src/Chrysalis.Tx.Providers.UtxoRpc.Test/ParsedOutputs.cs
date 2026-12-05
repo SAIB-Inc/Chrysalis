@@ -31,7 +31,7 @@ internal static class ParsedOutputs
             }
         }
 
-        IDatumOption? option = actual.DatumOption();
+        DatumOption? option = actual.DatumOption();
         ReadOnlyMemory<byte>? hash = actual.DatumHash();
         ReadOnlyMemory<byte>? inline = option is InlineDatumOption byData ? byData.Data.Value : (ReadOnlyMemory<byte>?)null;
         Spec.Datum? datum = expected.Datum;

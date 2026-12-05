@@ -32,7 +32,7 @@ public static class OutputExtensions
     /// </summary>
     /// <param name="self">The transaction output instance.</param>
     /// <returns>The output value.</returns>
-    public static IValue Amount(this ITransactionOutput self)
+    public static OutputValue Amount(this ITransactionOutput self)
     {
         ArgumentNullException.ThrowIfNull(self);
         return self switch
@@ -55,11 +55,7 @@ public static class OutputExtensions
         return self switch
         {
             AlonzoTransactionOutput alonzoTxOutput => alonzoTxOutput.DatumHash,
-            PostAlonzoTransactionOutput postAlonzoTxOutput => postAlonzoTxOutput.Datum switch
-            {
-                DatumHashOption datumHashOption => (ReadOnlyMemory<byte>?)datumHashOption.DatumHash,
-                _ => null
-            },
+            PostAlonzoTransactionOutput postAlonzoTxOutput => postAlonzoTxOutput.Datum is DatumHashOption datumHashOption ? (ReadOnlyMemory<byte>?)datumHashOption.DatumHash : null,
             _ => null
         };
     }
@@ -69,7 +65,7 @@ public static class OutputExtensions
     /// </summary>
     /// <param name="self">The transaction output instance.</param>
     /// <returns>The datum option, or null.</returns>
-    public static IDatumOption? DatumOption(this ITransactionOutput self)
+    public static DatumOption? DatumOption(this ITransactionOutput self)
     {
         ArgumentNullException.ThrowIfNull(self);
         return self switch

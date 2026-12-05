@@ -184,8 +184,8 @@ builder.AddOutput("addr_test1qz...", Lovelace.Create(5_000_000))
     .Add();
 
 // Multi-asset outputs
-IValue value = Value.FromLovelace(2_000_000)
-    .WithToken(policyHex, assetNameHex, 100);
+OutputValue value = Lovelace.Create(2_000_000);
+value = value.WithToken(policyHex, assetNameHex, 100);
 builder.AddOutput("addr_test1qz...", value).Add();
 
 // Minting
@@ -200,8 +200,8 @@ string txHash = await provider.SubmitTransactionAsync(signed);
 <summary>Value arithmetic</summary>
 
 ```csharp
-IValue total = value1.Merge(value2);
-IValue remaining = total.Subtract(spent);
+OutputValue total = value1.Merge(value2);
+OutputValue remaining = total.Subtract(spent);
 ulong? qty = value.QuantityOf(policyHex, assetNameHex);
 Dictionary<string, ulong> assets = value.ToAssetDictionary();
 ```

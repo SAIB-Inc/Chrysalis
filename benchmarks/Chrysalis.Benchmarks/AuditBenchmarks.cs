@@ -180,7 +180,7 @@ public class BlockBench
 [MemoryDiagnoser]
 public class TxBench
 {
-    internal CoreBench core = new(); internal ProtocolParams pp = null!; internal PlutusV3Script script; internal IRedeemers redeemers = null!;
+    internal CoreBench core = new(); internal ProtocolParams pp = null!; internal PlutusV3Script script; internal RedeemerList redeemers;
     internal Tx.Models.RationalNumber step = new(721, 10000000), memory = new(577, 10000);
 #if !CHRYSALIS_PINNED_HARNESS
     private PostMaryTransaction transferDraft, scriptDraft, referenceDraft;
@@ -279,7 +279,7 @@ public class TxBench
     [Benchmark] public ulong ScriptFee() => FeeEngine.ScriptFee(redeemers, pp);
 #endif
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public ulong ScriptFeeLoop() { ulong fee = 0; foreach (RedeemerEntry x in ((RedeemerList)redeemers).Value) { fee += (x.ExUnits.Mem * memory.Numerator / memory.Denominator) + (x.ExUnits.Steps * step.Numerator / step.Denominator); } return fee; }
+    [Benchmark] public ulong ScriptFeeLoop() { ulong fee = 0; foreach (RedeemerEntry x in redeemers.Value) { fee += (x.ExUnits.Mem * memory.Numerator / memory.Denominator) + (x.ExUnits.Steps * step.Numerator / step.Denominator); } return fee; }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
 #if CHRYSALIS_PINNED_HARNESS
     [Benchmark] public ulong LinearFee() => FeeUtil.CalculateFeeWithWitness(300, pp.MinFeeA!.Value, pp.MinFeeB!.Value, 1);

@@ -1,5 +1,6 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -20,40 +21,48 @@ public static class FeeEngine
     }
 
     /// <summary>Computes the fee for the sum of the redeemers' execution units, rounded up once.</summary>
-    public static ulong ScriptFee(IRedeemers? redeemers, ProtocolParams pp)
+    public static ulong ScriptFee(Redeemers? redeemers, ProtocolParams pp)
     {
         ArgumentNullException.ThrowIfNull(pp);
         return checked((ulong)ScriptFeeWide(redeemers, pp));
     }
 
-    internal static UInt128 ScriptFeeWide(IRedeemers? redeemers, ProtocolParams pp)
+    internal static UInt128 ScriptFeeWide(Redeemers? redeemers, ProtocolParams pp)
     {
-        if (redeemers is null)
+        if (redeemers is not { } present)
         {
             return 0;
         }
-        UInt128 mem = 0;
-        UInt128 steps = 0;
-        switch (redeemers)
+        (UInt128 mem, UInt128 steps) = present switch
         {
-            case RedeemerList list:
-                foreach (RedeemerEntry entry in list.Value)
-                {
-                    mem += entry.ExUnits.Mem;
-                    steps += entry.ExUnits.Steps;
-                }
-                break;
-            case RedeemerMap map:
-                foreach ((_, RedeemerValue value) in map.Value)
-                {
-                    mem += value.ExUnits.Mem;
-                    steps += value.ExUnits.Steps;
-                }
-                break;
-            default: throw new ArgumentException("Unknown redeemer form.", nameof(redeemers));
-        }
+            RedeemerList list => SumList(list),
+            RedeemerMap map => SumMap(map),
+            null => throw CborUnionWire.Uninitialized(nameof(Redeemers))
+        };
         ExUnitPrices price = Parameter(pp.ExecutionCosts, nameof(pp.ExecutionCosts));
         return ExactFee.Script(mem, steps, price.MemPrice, price.StepPrice);
+
+        static (UInt128 Mem, UInt128 Steps) SumList(RedeemerList list)
+        {
+            UInt128 mem = 0, steps = 0;
+            foreach (RedeemerEntry entry in list.Value)
+            {
+                mem += entry.ExUnits.Mem;
+                steps += entry.ExUnits.Steps;
+            }
+            return (mem, steps);
+        }
+
+        static (UInt128 Mem, UInt128 Steps) SumMap(RedeemerMap map)
+        {
+            UInt128 mem = 0, steps = 0;
+            foreach ((_, RedeemerValue value) in map.Value)
+            {
+                mem += value.ExUnits.Mem;
+                steps += value.ExUnits.Steps;
+            }
+            return (mem, steps);
+        }
     }
 
     /// <summary>Computes the tiered reference-script fee, rounded down once. Sizes over 204,800 bytes are rejected.</summary>
@@ -166,7 +175,7 @@ public static class FeeEngine
     public static ulong LeastValidCoin(ITransactionOutput output, ulong coinsPerUtxoByte)
     {
         ArgumentNullException.ThrowIfNull(output);
-        IValue amount = output.Amount();
+        OutputValue amount = output.Amount();
         ulong coin = amount.Lovelace();
         ulong length = DraftSize.EncodedLength(output);
         if (coin >= MinimumOutput(length, coinsPerUtxoByte))
