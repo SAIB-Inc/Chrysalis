@@ -744,10 +744,15 @@ class LauncherTests(unittest.TestCase):
             status = launch(root, env, send=send)
         if send == 'group-kill':
             deadline = time.monotonic() + 12
-            proof = root / 'time/runs' / APP / 'watchdog-proof.json'
-            while not proof.exists():
-                self.assertLess(time.monotonic(), deadline); time.sleep(.05)
-            time.sleep(.1)
+            run = root / 'time/runs' / APP
+            result = run / 'watchdog-result.txt'
+            session_log = run / 'remote-session.log'
+            # Both the watchdog and the delayed session stub still write to this fixture.
+            session_ends = {'Session STUB', 'Injected STUB CLI failure'}
+            while not (result.exists() and result.read_text() == 'Independent watchdog proved our app absent\n'
+                       and session_ends.intersection(session_log.read_text().splitlines())):
+                self.assertLess(time.monotonic(), deadline, 'Watchdog or session stub did not finish')
+                time.sleep(.05)
         log = (root / 'console.log').read_text()
         self.assertNotIn('preflight-not-a-token', log)
         self.assertNotIn('CANARY_ambient', log)

@@ -125,7 +125,7 @@ internal static class QueryUnionReader
 
     private static bool TryTxIn(ref ReadOnlySpan<byte> data, bool requireExactEnd)
     {
-        // TransactionInput.Read is lazy: require exact two-element arity in framed mode so extra items stay Global.
+        // A framed input must have exactly two fields; an array with extra fields stays a GlobalQuery.
         if (!TryArray(ref data, out int count) || (requireExactEnd && count >= 0 && count != 2)
             || !TrySkipField(ref data) || !TrySkipField(ref data))
         {
