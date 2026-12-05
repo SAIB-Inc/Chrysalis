@@ -51,6 +51,10 @@ public sealed class X33UnionDispatchTests
     }
 
     [Fact]
+    public void TransactionInputQueryRejectsEmptyTransactionIdOnRead() =>
+        Assert.Throws<CborValidationException>(() => IQueryReq.Read(Convert.FromHexString("820F81824000"), out _));
+
+    [Fact]
     public void EncodedHeaderDoesNotProbeByThrowing() =>
         Assert.Equal(new byte[] { 0x82, 0x01, 0x02 }, CheckRead<INetworkBlockHeader, ShelleyN2NHeader>(INetworkBlockHeader.Read, Convert.FromHexString("D81843820102")).Header.Value.ToArray());
 

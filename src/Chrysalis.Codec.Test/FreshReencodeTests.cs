@@ -24,6 +24,7 @@ namespace Chrysalis.Codec.Test;
 public class FreshReencodeTests
 {
     private delegate ICborType Decode(ReadOnlyMemory<byte> bytes, out int consumed);
+    private const string EncodedTxId = "58200000000000000000000000000000000000000000000000000000000000000000";
     private const string LocalManifest = "x8-local.tsv";
     private const string PallasManifest = "pallas-x8.tsv";
     private static readonly string[] PreprodFixtureFolders = ["blocks", "transactions"];
@@ -265,6 +266,17 @@ public class FreshReencodeTests
             () => AssertWrongTransactionId(() => CborSerializer.Deserialize<TransactionInput>(input)),
             () => AssertWrongTransactionId(() => Assert.Equal(input, inputs.First().Raw.ToArray())),
             () => AssertWrongTransactionId(() => TransactionInput.Create(id, 0)));
+    }
+
+    [Theory]
+    [InlineData("80")]
+    [InlineData("81" + EncodedTxId)]
+    [InlineData("83" + EncodedTxId + "0000")]
+    public void TransactionInputWrongFieldCountFailsAtArrayHead(string hex)
+    {
+        byte[] input = Convert.FromHexString(hex);
+        Assert.Equal(0, Assert.Throws<CborDecodeException>(() => TransactionInput.Read(input)).Offset);
+        Assert.Equal(0, Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<TransactionInput>(input)).Offset);
     }
 
     [Fact]
