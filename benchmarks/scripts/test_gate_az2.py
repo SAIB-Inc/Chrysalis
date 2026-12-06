@@ -2274,6 +2274,7 @@ def test_w_controls_timing_plan_seals_a16_with_frozen_noise():
 
 MICROS = [f'time/micro-{name}' for name in ('hashing', 'signing', 'transactions', 'plutus', 'encoding', 'n2c')]
 UNIONS = [f'time/micro-{name}' for name in ('unions-read', 'unions-switch', 'unions-construct', 'unions-nested', 'field-read')]
+SECOND = [rid.replace('unions-', 'unions-second-') for rid in UNIONS]
 
 
 @pytest.mark.parametrize('name, mode, sessions', [
@@ -2286,6 +2287,7 @@ UNIONS = [f'time/micro-{name}' for name in ('unions-read', 'unions-switch', 'uni
                                  (['time/micro-encoding', 'time/micro-signing'], 184, 1.0682),
                                  (['time/micro-n2c', 'time/micro-hashing'], 184, 0.7375)]),
     ('sb3-leg1', 'change', [(UNIONS, 218, 0.9115)]),
+    ('sb4-leg1', 'change', [(SECOND, 250, 0.9527)]),
 ])
 def test_batch_live_plan_files_seal_their_sessions(name, mode, sessions):
     import fnmatch
@@ -2300,10 +2302,11 @@ def test_batch_live_plan_files_seal_their_sessions(name, mode, sessions):
     # A plan's entries are the rows it selects whatever its areas name (gate.py:727); sb3-leg1 times its 5 listed rows by Main's
     # ruling 4 (build/DECISIONS.md:1713-1716), and the other plans' areas name exactly HEAD's (B1 leg 2's) rows.
     assert not config['_noiseRecords'] and [r['id'] for r in selected] == [e['id'] for e in entries['entries']]
-    if name == 'sb3-leg1':
+    if name in ('sb3-leg1', 'sb4-leg1'):
+        cal = lambda n: json.loads((gate.GATE / f'plans/noise-records-{n}.json').read_text())['entries']
         assert areas == ['CBOR decode']
         assert [(r['id'], r['pairs'], r['chargeSeconds']) for r in selected] == [
-            (e['id'], e['aPairs'], e['chargeSeconds']) for e in json.loads((gate.GATE / 'plans/noise-records-x11.json').read_text())['entries']]
+            (e['id'], e['aPairs'], e['chargeSeconds']) for e in (cal('x11') if name == 'sb3-leg1' else cal('x13') + cal('x11')[-1:])]
     else:
         assert [r['id'] for r in selected] == (config['time']['required'] if name == 'b1-leg1' else named)
         assert named == [e['id'] for e in json.loads((gate.GATE / 'plans/head-vs-1714.json').read_text())['entries']]
@@ -2313,6 +2316,11 @@ def test_batch_live_plan_files_seal_their_sessions(name, mode, sessions):
     assert [([r['id'] for r in plan['rows']], (guest.results_limits(plan, strict=True)[1] - guest.MAX_RESULTS)
              // guest.PER_PROCESS_EXPANDED, plan['limitUsd']) for plan in plans] == sessions
     assert all(r['noise'] is not None and timing.noise_band(r['noise'], 'azure') is not None for plan in plans for r in plan['rows'])
+    if name == 'sb4-leg1':
+        plan, = plans
+        assert [plan[k] for k in ('rawSeconds', 'measurementCutoffSeconds', 'destroyGuardSeconds')] == [2908, 3828, 4173]
+        assert [(r['aPairs'], r['bPairs']) for r in plan['rows']] == [(0, 16), (0, 16), (0, 32), (0, 32), (0, 16)]
+        assert not plan['repeatAllowed'] and plan['limitWithRepeatUsd'] == plan['limitUsd']
 
 
 ENC_SIDES = dict(baseline=side('10.0.9', 'pin'), candidate=side('11.0.0', 'head'))
