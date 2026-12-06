@@ -39,39 +39,7 @@ public sealed class TranslationGoldenTests
     ];
 
     // Each entry names one item's exact keys from the pinned ledger side; remove it when the item is fixed.
-    private static readonly (string Field, string Item, int[] Cases, int Nodes, string Keys, Func<VmData, IEnumerable<string>> Where)[] Known =
-    [
-        ("txCerts", "T6 M-f 1: no registration or deregistration deposit from protocol version 10",
-            [18, 34, 37, 39, 42, 46, 48, 49, 63, 71, 78, 86, 89, 91, 92], 42, "00f754bd1306734bf4b7b6bf3b9b3e3154b305a184cf767a5ed5f4716f1a6529",
-            certs => from c in Items(certs) where Tag(c.Node) <= 1 && Tag(Field(c.Node, 1)) == 0 select $"{c.Path}.1"),
-        ("proposalProcedures", "T6 M-f 3 (T7): a proposal return credential has one constructor too many",
-            [13, 18, 28, 34, 37, 39, 42, 43, 46, 48, 49, 51, 62, 63, 71, 77, 78, 84, 87, 89, 90, 91, 92, 94, 98], 463, "62300db7d9e2e660c28f076895f9c6233012b7a33b3ac07b32ed7c10375193e0",
-            proposals => from p in Items(proposals) select $"{p.Path}.1{Wrapped(Field(p.Node, 1))}"),
-        ("proposalProcedures", "T6 M-f 3 (T7): a treasury withdrawal key has one constructor too many",
-            [28, 34, 37, 39, 42, 46, 48, 49, 51, 63, 71, 77, 78, 84, 87, 89, 90, 91, 94, 98], 856, "bd3c0d12de9fd52a92634fda4ef26415396167da0d4df4fb40f56f01279e2451",
-            proposals => Items(proposals).Where(p => Tag(Field(p.Node, 2)) == 2).SelectMany(p =>
-                ((VmMap)Field(Field(p.Node, 2), 0)).Entries.Select((e, i) => $"{p.Path}.2.0{{{i}}}.key{Wrapped(e.Key)}"))),
-        ("proposalProcedures", "T6 M-f 12 (T7): changed parameters are replaced by an empty map",
-            [13, 28, 34, 37, 39, 42, 43, 46, 49, 51, 63, 71, 77, 78, 84, 87, 89, 90, 91, 92, 94, 98], 72, "f4cffd962641fb5150a03744238e4393c05d81ef5676923a43b1f2d828ecdb64",
-            proposals => from p in Items(proposals) let action = Field(p.Node, 2)
-                         where Tag(action) == 0 && Field(action, 1) is VmMap { Entries.IsEmpty: false } select $"{p.Path}.2.1"),
-        ("proposalProcedures", "T6 M-f 13 (T7): a hard-fork version is a list instead of a constructor",
-            [13, 18, 28, 34, 37, 39, 42, 43, 46, 48, 49, 51, 63, 77, 84, 87, 89, 90, 91, 92, 94, 98], 64, "37884d62121ebb5eb16f4513986ed17ea81b066975610e1b765f69f041790105",
-            proposals => from p in Items(proposals) where Tag(Field(p.Node, 2)) == 1 select $"{p.Path}.2.1"),
-        ("proposalProcedures", "T6 M-f 14 (T7): committee update members and threshold are placeholders",
-            [13, 28, 34, 37, 39, 42, 43, 46, 48, 49, 62, 63, 71, 77, 78, 84, 87, 89, 90, 91, 92, 94, 98], 207, "9ccd6612c8797c196d65ca919c486cb54db53cfa3389f1f92954ea3928b372a3",
-            proposals => Items(proposals).Where(p => Tag(Field(p.Node, 2)) == 4).SelectMany(p => CommitteeNodes(Field(p.Node, 2), p.Path)))
-    ];
-    private static IEnumerable<(VmData Node, string Path)> Items(VmData node) => ((VmList)node).Values.Select((item, i) => (item, $"[{i}]"));
-    private static VmData Field(VmData node, int index) => ((VmConstr)node).Fields[index];
-    private static int Tag(VmData node) => (int)((VmConstr)node).Tag;
-    private static string Wrapped(VmData credential) => Tag(credential) == 0 ? ".0" : "";
-    private static IEnumerable<string> CommitteeNodes(VmData action, string path)
-    {
-        if (Field(action, 1) is VmList { Values.IsEmpty: false }) { yield return $"{path}.2.1"; }
-        if (Field(action, 2) is VmMap { Entries.IsEmpty: false }) { yield return $"{path}.2.2"; }
-        yield return $"{path}.2.3";
-    }
+    private static readonly (string Field, string Item, int[] Cases, int Nodes, string Keys, Func<VmData, IEnumerable<string>> Where)[] Known = [];
 
     [Fact]
     public void TheGoldenFileIsThePinnedSet()
@@ -137,7 +105,7 @@ public sealed class TranslationGoldenTests
         ConwayTransactionBody body = (ConwayTransactionBody)tx.Body;
         PostAlonzoTransactionWitnessSet witnesses = (PostAlonzoTransactionWitnessSet)tx.Witnesses;
         List<ResolvedInput> utxos = [.. c.Utxos.Select(p => CborSerializer.Deserialize<ResolvedInput>((byte[])[0x82, .. p.Key.Span, .. p.Value.Span]))];
-        if (c.Version == 3) { return ScriptContextBuilder.BuildTxInfoV3(body, witnesses, utxos, Slots); }
+        if (c.Version == 3) { return ScriptContextBuilder.BuildTxInfoV3(body, witnesses, utxos, Slots, c.Major); }
         return ScriptContextBuilder.BuildLegacyTxInfo(c.Version, body, witnesses, utxos, Slots,
             [.. body.Inputs.OrderBy(i => i.TransactionId, ByteMemoryComparer.Instance).ThenBy(i => i.Index).Select(i => (i,
                 utxos.Single(u => u.Outref.Index == i.Index && u.Outref.TransactionId.Span.SequenceEqual(i.TransactionId.Span)).Output))],
