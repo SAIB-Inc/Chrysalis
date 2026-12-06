@@ -43,16 +43,14 @@ public sealed class ChainReplayTests
         Assert.Equal([1, 2, 3], cases.SelectMany(Languages).Distinct().Order());
     }
 
-    /// <summary>A Plutus V3 transaction the chain accepted passes our evaluation, with each redeemer inside the units it declared.</summary>
+    /// <summary>A Plutus transaction the chain accepted passes our evaluation, with each redeemer inside the units it declared.</summary>
     [Fact]
-    public void PlutusV3TransactionsGetTheChainsVerdictWithinTheirUnits()
+    public void ScriptTransactionsGetTheChainsVerdictWithinTheirUnits()
     {
         (JsonElement manifest, ChainCase[] cases) = Corpus.Value;
         CostMdls costModels = Assert.IsType<CostMdls>(CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1).CostModelsForScriptLanguage);
         int protocolMajor = manifest.GetProperty("source").GetProperty("protocolMajor").GetInt32();
-        ChainCase[] v3 = [.. cases.Where(chain => Languages(chain) is [3])];
-        Assert.NotEmpty(v3);
-        foreach (ChainCase chain in v3)
+        foreach (ChainCase chain in cases)
         {
             Assert.True(Passes(chain, costModels, protocolMajor) == chain.Tx.IsValid, chain.Id);
         }
