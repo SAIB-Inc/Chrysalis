@@ -220,6 +220,12 @@ public static class CoinSelectionUtil
         foreach (KeyValuePair<string, ulong> required in requiredAssets)
         {
             ulong remaining = required.Value;
+            // Inputs taken for an earlier asset count toward this one.
+            foreach (int taken in selectedIndices)
+            {
+                ulong held = GetAssetAmount(availableUtxos[taken], required.Key);
+                remaining = remaining > held ? remaining - held : 0;
+            }
             List<int> candidates = [.. availableIndices
                 .Where(i => !selectedIndices.Contains(i) && HasAsset(availableUtxos[i], required.Key))];
 
@@ -376,95 +382,20 @@ public static class CoinSelectionUtil
     List<ResolvedInput> selectedUtxos,
     List<OutputValue> requestedAmounts)
     {
-        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> selectedAssetsByPolicy = [with(ReadOnlyMemoryComparer.Instance)];
-        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> requestedAssetsByPolicy = [with(ReadOnlyMemoryComparer.Instance)];
-
-        // Process selected UTXOs
+        TransactionBuilderExtensions.NetValue net = new();
         foreach (ResolvedInput utxo in selectedUtxos)
         {
-            if (utxo.Output.Amount() is LovelaceWithMultiAsset lovelaceWithMultiAsset)
-            {
-                MultiAssetOutput multiAsset = lovelaceWithMultiAsset.MultiAsset;
-                if (multiAsset.Value.IsEmpty)
-                {
-                    continue;
-                }
-
-                foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput> policyEntry in multiAsset.Value)
-                {
-                    if (!selectedAssetsByPolicy.TryGetValue(policyEntry.Key, out Dictionary<ReadOnlyMemory<byte>, ulong>? selectedAssets))
-                    {
-                        selectedAssets = [with(ReadOnlyMemoryComparer.Instance)];
-                        selectedAssetsByPolicy[policyEntry.Key] = selectedAssets;
-                    }
-
-                    foreach (KeyValuePair<ReadOnlyMemory<byte>, ulong> assetEntry in policyEntry.Value.Value)
-                    {
-                        ulong amount = assetEntry.Value;
-                        selectedAssets[assetEntry.Key] = selectedAssets.TryGetValue(assetEntry.Key, out ulong existing) ? existing + amount : amount;
-                    }
-                }
-            }
+            net.Add(utxo.Output.Amount(), 1);
         }
-
-        // Process requested amounts
         foreach (OutputValue value in requestedAmounts)
         {
-            if (value is LovelaceWithMultiAsset lovelaceWithMultiAsset)
-            {
-                MultiAssetOutput multiAsset = lovelaceWithMultiAsset.MultiAsset;
-                if (multiAsset.Value.IsEmpty)
-                {
-                    continue;
-                }
-
-                foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput> policyEntry in multiAsset.Value)
-                {
-                    if (!requestedAssetsByPolicy.TryGetValue(policyEntry.Key, out Dictionary<ReadOnlyMemory<byte>, ulong>? requestedAssets))
-                    {
-                        requestedAssets = [with(ReadOnlyMemoryComparer.Instance)];
-                        requestedAssetsByPolicy[policyEntry.Key] = requestedAssets;
-                    }
-
-                    foreach (KeyValuePair<ReadOnlyMemory<byte>, ulong> assetEntry in policyEntry.Value.Value)
-                    {
-                        ulong amount = assetEntry.Value;
-                        requestedAssets[assetEntry.Key] = requestedAssets.TryGetValue(assetEntry.Key, out ulong existing) ? existing + amount : amount;
-                    }
-                }
-            }
+            net.Add(value, -1);
         }
 
-        // Calculate change using optimized lookups
         Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> assetsChange = [with(ReadOnlyMemoryComparer.Instance)];
-
-        foreach ((ReadOnlyMemory<byte> policyId, Dictionary<ReadOnlyMemory<byte>, ulong> selectedAssets) in selectedAssetsByPolicy)
+        foreach ((ReadOnlyMemory<byte> policyId, Dictionary<ReadOnlyMemory<byte>, ulong> tokens) in net.Tokens(1))
         {
-            Dictionary<ReadOnlyMemory<byte>, ulong> assetChanges = [with(ReadOnlyMemoryComparer.Instance)];
-            bool hasChange = false;
-
-            foreach ((ReadOnlyMemory<byte> assetName, ulong selectedAmount) in selectedAssets)
-            {
-                ulong requestedAmount = 0;
-
-                if (requestedAssetsByPolicy.TryGetValue(policyId, out Dictionary<ReadOnlyMemory<byte>, ulong>? requestedTokens) &&
-                    requestedTokens.TryGetValue(assetName, out ulong requested))
-                {
-                    requestedAmount = requested;
-                }
-
-                if (selectedAmount > requestedAmount)
-                {
-                    ulong change = selectedAmount - requestedAmount;
-                    assetChanges[assetName] = change;
-                    hasChange = true;
-                }
-            }
-
-            if (hasChange)
-            {
-                assetsChange[policyId] = TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create(assetChanges));
-            }
+            assetsChange[policyId] = TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create(tokens));
         }
 
         return assetsChange;

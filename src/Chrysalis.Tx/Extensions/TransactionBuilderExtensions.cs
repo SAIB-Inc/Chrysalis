@@ -460,7 +460,7 @@ public static class TransactionBuilderExtensions
         return coin;
     }
 
-    private sealed class NetValue
+    internal sealed class NetValue
     {
         private readonly Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, Int128>> _policies = [with(ReadOnlyMemoryComparer.Instance)];
         public Int128 Coin { get; set; }
