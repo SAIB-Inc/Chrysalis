@@ -101,6 +101,7 @@ class RunnerOptInTests(unittest.TestCase):
             result["arguments"],
         )
         self.assertIn("--no-build", result["arguments"])
+        self.assertEqual(["--", "--filter", "Category=Integration&Known!=F2&FullyQualifiedName!~DijkstraIntegrationTests&FullyQualifiedName!~BlockfrostPreprodParametersMatchCli"], result["arguments"][-3:])
 
     def test_devnet_refuses_another_network(self):
         for magic in ("1", None):

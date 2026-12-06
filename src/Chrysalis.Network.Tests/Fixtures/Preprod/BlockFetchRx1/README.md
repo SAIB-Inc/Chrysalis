@@ -18,7 +18,7 @@ which this small-fixture test intentionally does not request.
 For the full 1,000-block offline regression, point
 `CHRYSALIS_BLOCKFETCH_RECORDING` at the approved
 `work/Chrysalis-perf/benchmarks/out/p1-n2n-recording-a` directory, then run the
-network tests through `heavy dotnet test -m:8 -c Release`. Set `NUGET_PACKAGES` to
+network tests through `heavy dotnet test -c Release`. Set `NUGET_PACKAGES` to
 `work/.nuget/packages`, `DOTNET_CLI_TELEMETRY_OPTOUT=1`, and `DOTNET_NOLOGO=1` first.
 The same tests validate the complete recording's SHA manifest before replaying all
 original protocol payloads. The no-throw test counts process-wide first-chance

@@ -75,22 +75,23 @@ chmod +x build-rs.sh
 
 ### Tests
 
-Every test project uses xUnit v3 on VSTest. Keep `Category!=Integration` to
-exclude opt-in integration tests.
+Every test project uses xUnit v3 on Microsoft Testing Platform (MTP). Use
+an MTP-capable IDE test explorer; the VSTest adapter is no longer included.
 
 ```bash
 dotnet build -c Release -warnaserror -m:8
-mkdir -p out
-results=$(mktemp -d out/test-results.XXXXXX)
-dotnet test -c Release --no-build --no-restore --filter "Category!=Integration" --logger trx --results-directory "$results" -m:8
-python3 scripts/test-manifest.py "$results" > "$results/manifest.txt"
+bash scripts/test.sh
 ```
 
-Compare manifests from the same operating system with `diff -u before.txt after.txt`.
-The manifest keeps duplicate cases and records a JSON `[name, outcome]` pair per line,
-so newly skipped or failed cases change the comparison.
-For a project referencing `coverlet.collector`, append `--collect:"XPlat Code Coverage"`
-to collect coverage.
+The script excludes integration tests and prints a fresh results folder. Set
+`results` to the printed folder (for example, `results=out/test-results.ABC123`).
+Run `python3 scripts/test-manifest.py "$results" > "$results/manifest.txt"`,
+then `diff -u before.txt after.txt` to compare names and outcomes on the same OS.
+For a focused run, pass the filter after `--`, for example:
+`dotnet test --project src/Chrysalis.Codec.Test -c Release --no-build -- --filter "FullyQualifiedName~CborTests"`.
+Use `--report-xunit-trx` to write a TRX report and `--timeout` to limit the whole run.
+For coverage on projects referencing `coverlet.MTP`, pass `-- --coverlet` (or
+add `--coverlet` after an existing `--`). Plain `dotnet test` also includes integration tests.
 
 ## Commit Conventions
 

@@ -1,6 +1,6 @@
 # UTxO RPC tests
 
-Offline: `dotnet test --filter 'Category!=Integration'`. Every golden has a SHA-256
+Offline: `dotnet test -- --filter 'Category!=Integration'`. Every golden has a SHA-256
 and provenance line in `Golden/manifest.tsv`; missing or changed files fail.
 
 ## Live
@@ -24,13 +24,13 @@ Only preprod is allowed. Never put a key value on the command line or in a log.
 | `CHRYSALIS_UTXORPC_RECORD_TX` | Recent public transaction with metadata |
 
 First run: unset the wallet key file and all three `RECORD_*` variables, then run
-`dotnet test --filter 'Category=Integration'`. This performs reads and Blockfrost
+`dotnet test -- --filter 'Category=Integration'`. This performs reads and Blockfrost
 parity without spending. Add the manifest's recorded address to the address list
 to accept a fresh recording against Blockfrost in that same session.
 
 Second run, only with separate approval for that execution: set the wallet key
 file and both fee-budget variables, then run
-`dotnet test --filter 'FullyQualifiedName~FundedTransferTests'`. Only an ADA-only
+`dotnet test -- --filter 'FullyQualifiedName~FundedTransferTests'`. Only an ADA-only
 input is used; every output pays the wallet, and the fee must not exceed 1 ADA.
 The ledger reserves the fee before submission, even if submission later fails;
 it is never rolled back. No resubmission occurs. Waiting is bounded by ten
@@ -58,7 +58,7 @@ transaction-endpoint hash golden checks the decoded native reference script.
 
 To recapture the immutable Blockfrost hash, set the network, Blockfrost key-file
 path and record directory, then run
-`dotnet test --filter 'FullyQualifiedName~Recorder.RecordsReferenceScriptHash'`.
+`dotnet test -- --filter 'FullyQualifiedName~Recorder.RecordsReferenceScriptHash'`.
 Only that test process reads the key and makes one request; it stores only the
 endpoint, UTC date and unchanged hash. Update its manifest date and SHA-256,
 then rebuild and run the recorded tests. Unset the record directory afterwards.

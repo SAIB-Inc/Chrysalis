@@ -15,7 +15,7 @@ project=src/Chrysalis.Codec.Test
 export CHRYSALIS_X8_PALLAS="<MAC_ROOT>/home/.cache/chrysalis/corpora/pallas-daecef59a1979d89515524d9583cc28655af182c"
 export CHRYSALIS_X8_MAINNET="<MAC_ROOT>/data/corpora/mainnet-203130896"
 /usr/bin/python3 "$project/TestData/FetchX8Pallas.py" "$CHRYSALIS_X8_PALLAS"
-dotnet test "$project" -c Release --no-build --no-restore --filter Corpus=CodecReencode
+dotnet test "$project" -c Release --no-build --no-restore -- --filter Corpus=CodecReencode
 ```
 
 Only the Pallas staging command contacts the network. It fetches the archive if needed,

@@ -41,6 +41,7 @@ jobs:
               - 'global.json'
               - 'NuGet.Config'
               - 'scripts/test-manifest.py'
+              - 'scripts/test.sh'
               - 'scripts/pack.sh'
               - '.github/workflows/ci.yml'
 
@@ -91,7 +92,7 @@ jobs:
 
       - name: Test
         if: steps.changes.outputs.code != 'false'
-        run: dotnet test -c Release --no-build --no-restore --filter "Category!=Integration" --logger trx --results-directory out/test-results
+        run: bash scripts/test.sh
 
       - name: Pack (dry run)
         if: steps.changes.outputs.code != 'false' && runner.os == 'Linux'
