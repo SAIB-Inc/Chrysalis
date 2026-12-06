@@ -21,15 +21,18 @@ case "${1:-}" in
       printf '%s\n' "run.sh --devnet: CHRYSALIS_NETWORK_MAGIC is not the devnet's" >&2
       exit 2
     fi
+    part=${CHRYSALIS_DEVNET_PART:-}
+    [[ -z $part || $part =~ ^[A-Za-z0-9_.]{1,128}$ ]] || { printf '%s\n' 'run.sh --devnet: CHRYSALIS_DEVNET_PART must be a test-name fragment' >&2; exit 2; }
     export CHRYSALIS_IT_FUNDED=1
     filter="$filter&FullyQualifiedName!~DijkstraIntegrationTests&FullyQualifiedName!~BlockfrostPreprodParametersMatchCli"
+    [ -z "$part" ] || filter="$filter&FullyQualifiedName~$part"
     shift ;;
   --include-known) filter='Category=Integration'; shift ;;
   --funded) export CHRYSALIS_IT_FUNDED=1; filter='Category=Integration&FullyQualifiedName~FundedIntegrationTests'; shift ;;
   --help)
     printf '%s\n' 'Usage: run.sh [--devnet|--include-known|--funded|--dijkstra [--funded]] [dotnet test options]' \
       'Default excludes only known-defect traits. Missing environment produces real skips.' \
-      '--devnet runs only inside the Mac devnet guest (started by the container runner devnet mode).' \
+      '--devnet runs only inside a devnet guest (gcp-container-devnet on the GCP box); CHRYSALIS_DEVNET_PART=<test-name fragment> narrows the selection.' \
       'See src/Chrysalis.IntegrationTests/README.md before configuring credentials.'
     exit 0 ;;
 esac
