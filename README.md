@@ -192,7 +192,7 @@ builder.AddOutput("addr_test1qz...", value).Add();
 builder.AddMint(policyHex, assetNameHex, 1_000);
 
 // Sign and submit
-ITransaction signed = tx.Sign(paymentKey, stakeKey);
+Transaction signed = tx.Sign(paymentKey, stakeKey);
 string txHash = await provider.SubmitTransactionAsync(signed);
 ```
 

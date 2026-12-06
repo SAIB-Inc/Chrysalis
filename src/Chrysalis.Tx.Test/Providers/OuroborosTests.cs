@@ -84,7 +84,7 @@ public class OuroborosTests
     [Fact]
     public async Task SubmitsAConwayTransactionUnderTheConwayTagWithoutAskingTheTip()
     {
-        ITransaction tx = ITransaction.Read(Fixture("transfer-ouroboros.cbor"), Era.Conway);
+        Transaction tx = Transaction.Read(Fixture("transfer-ouroboros.cbor"), Era.Conway);
         string? id = null;
         List<(int Protocol, byte[] Payload)> sent = await ServeAsync(async (p, ct) => id = await p.SubmitTransactionAsync(tx, ct), "8101");
         Assert.All(sent, segment => Assert.Equal(6, segment.Protocol));
@@ -103,7 +103,7 @@ public class OuroborosTests
     {
         byte[] frame = Fixture("c10-out-p6-002.cbor");
         frame[3] = (byte)era;
-        ITransaction tx = ITransaction.Read(frame.AsMemory(7), era);
+        Transaction tx = Transaction.Read(frame.AsMemory(7), era);
         List<(int Protocol, byte[] Payload)> sent = await ServeAsync(async (p, ct) => _ = await p.SubmitTransactionAsync(tx, ct), "8101");
         (int protocol, byte[] payload) = Assert.Single(sent);
         Assert.Equal(6, protocol);
@@ -184,8 +184,8 @@ public class OuroborosTests
             [Convert.FromHexString(ListOutput), Convert.FromHexString(MapOutput), Convert.FromHexString(PlainOutput)],
             utxos.Select(u => CborSerializer.Serialize(u.Output)));
         Assert.Equal(Enumerable.Repeat((byte)0x22, 32), utxos[0].Output.DatumHash()!.Value.ToArray());
-        AlonzoTransactionOutput plain = Assert.IsType<AlonzoTransactionOutput>(utxos[2].Output);
-        Assert.Null(plain.DatumHash());
+        AlonzoTransactionOutput plain = Assert.IsType<AlonzoTransactionOutput>(utxos[2].Output.Value);
+        Assert.Null(((TransactionOutput)plain).DatumHash());
     }
 
     [Theory]
@@ -316,9 +316,9 @@ public class OuroborosTests
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         await using Ouroboros provider = new("missing-test-node.sock");
-        await Assert.ThrowsAsync<ArgumentNullException>(() => provider.SubmitTransactionAsync(null!, timeout.Token));
+        await Assert.ThrowsAsync<ArgumentException>(() => provider.SubmitTransactionAsync(default, timeout.Token));
         ArgumentException bodyError = await Assert.ThrowsAsync<ArgumentException>(() =>
-            provider.SubmitTransactionAsync(ITransaction.Read(Convert.FromHexString("83a3008001800200a0f6"), Era.Allegra), timeout.Token));
+            provider.SubmitTransactionAsync(Transaction.Read(Convert.FromHexString("83a3008001800200a0f6"), Era.Allegra), timeout.Token));
         Assert.Equal("tx", bodyError.ParamName);
         ArgumentOutOfRangeException indexError = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             provider.GetUtxoByOutRefAsync(BlockfrostTests.Hash, 65536, timeout.Token));
@@ -369,7 +369,7 @@ public class OuroborosTests
         ResolvedInput? outref = await provider.GetUtxoByOutRefAsync(TxHash, 0, deadline.Token);
         Assert.NotNull(outref);
         Assert.Equal(0UL, outref.Outref.Index);
-        Assert.Equal(((PostMaryTransaction)BlockfrostTests.Transaction).Body.Hash(),
+        Assert.Equal(Assert.IsType<PostMaryTransaction>(BlockfrostTests.Transaction.Value).Body.Hash(),
             await provider.SubmitTransactionAsync(BlockfrostTests.Transaction, deadline.Token), StringComparer.OrdinalIgnoreCase);
         Assert.Empty(replies);
         Assert.Equal(1, node.Accepts);
@@ -650,7 +650,7 @@ public class OuroborosTests
         Assert.Equal(0, node.Accepts);
         _ = await Assert.ThrowsAsync<NotSupportedException>(() => provider.GetTransactionMetadataAsync(TxHash, deadline.Token));
         _ = await Assert.ThrowsAsync<ArgumentNullException>(() => provider.GetUtxosAsync(null!, deadline.Token));
-        _ = await Assert.ThrowsAsync<ArgumentNullException>(() => provider.SubmitTransactionAsync(null!, deadline.Token));
+        _ = await Assert.ThrowsAsync<ArgumentException>(() => provider.SubmitTransactionAsync(default, deadline.Token));
         _ = await Assert.ThrowsAsync<ArgumentException>(() => provider.GetUtxoByOutRefAsync("bad", 0, deadline.Token));
         Assert.Equal(canceled.Token, (await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.GetParametersAsync(canceled.Token))).CancellationToken);
     }
@@ -840,7 +840,7 @@ public class OuroborosTests
         await requestReceived.Task.WaitAsync(deadline.Token);
         clock.Timers[^1].OnDispose = () => onReplyDisposed(provider);
         sendReply.TrySetResult();
-        Assert.Equal(((PostMaryTransaction)BlockfrostTests.Transaction).Body.Hash(), await pending, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(Assert.IsType<PostMaryTransaction>(BlockfrostTests.Transaction.Value).Body.Hash(), await pending, StringComparer.OrdinalIgnoreCase);
         await verify(provider, node, deadline.Token);
     }
 

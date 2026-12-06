@@ -72,16 +72,16 @@ public class ByronAdapterTests
     // -- Unified API Adapter Tests --
 
     [Fact]
-    public void TransactionBodies_ReturnsAdaptersForByronBlock()
+    public void TransactionBodies_ReturnsByronTxCases()
     {
         byte[] cborRaw = LoadTestBlock("byron2.block");
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        IBlock block = blockWithEra.Block;
+        Block block = blockWithEra.Block;
 
-        IEnumerable<ITransactionBody> txBodies = block.TransactionBodies();
+        IEnumerable<TransactionBody> txBodies = block.TransactionBodies();
 
         Assert.NotEmpty(txBodies);
-        Assert.All(txBodies, txBody => Assert.IsType<ByronTransactionBodyAdapter>(txBody));
+        Assert.All(txBodies, txBody => Assert.IsType<ByronTx>(txBody.Value));
     }
 
     [Fact]
@@ -89,9 +89,9 @@ public class ByronAdapterTests
     {
         byte[] cborRaw = LoadTestBlock("genesis.block");
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        IBlock block = blockWithEra.Block;
+        Block block = blockWithEra.Block;
 
-        IEnumerable<ITransactionBody> txBodies = block.TransactionBodies();
+        IEnumerable<TransactionBody> txBodies = block.TransactionBodies();
 
         Assert.Empty(txBodies);
     }
@@ -101,9 +101,9 @@ public class ByronAdapterTests
     {
         byte[] cborRaw = LoadTestBlock("byron2.block");
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        IBlock block = blockWithEra.Block;
+        Block block = blockWithEra.Block;
 
-        ITransactionBody firstTx = block.TransactionBodies().First();
+        TransactionBody firstTx = block.TransactionBodies().First();
         IEnumerable<TransactionInput> inputs = firstTx.Inputs();
 
         Assert.NotEmpty(inputs);
@@ -115,17 +115,17 @@ public class ByronAdapterTests
     }
 
     [Fact]
-    public void Outputs_ReturnsAdaptersForByron()
+    public void Outputs_ReturnsByronTxOutCases()
     {
         byte[] cborRaw = LoadTestBlock("byron2.block");
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        IBlock block = blockWithEra.Block;
+        Block block = blockWithEra.Block;
 
-        ITransactionBody firstTx = block.TransactionBodies().First();
-        IEnumerable<ITransactionOutput> outputs = firstTx.Outputs();
+        TransactionBody firstTx = block.TransactionBodies().First();
+        IEnumerable<TransactionOutput> outputs = firstTx.Outputs();
 
         Assert.NotEmpty(outputs);
-        Assert.All(outputs, output => Assert.IsType<ByronTransactionOutputAdapter>(output));
+        Assert.All(outputs, output => Assert.IsType<ByronTxOut>(output.Value));
     }
 
     [Fact]
@@ -133,9 +133,9 @@ public class ByronAdapterTests
     {
         byte[] cborRaw = LoadTestBlock("byron2.block");
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        IBlock block = blockWithEra.Block;
+        Block block = blockWithEra.Block;
 
-        ITransactionOutput firstOutput = block.TransactionBodies().First().Outputs().First();
+        TransactionOutput firstOutput = block.TransactionBodies().First().Outputs().First();
         ReadOnlyMemory<byte> address = firstOutput.Address();
 
         Assert.False(address.IsEmpty);
@@ -146,9 +146,9 @@ public class ByronAdapterTests
     {
         byte[] cborRaw = LoadTestBlock("byron2.block");
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        IBlock block = blockWithEra.Block;
+        Block block = blockWithEra.Block;
 
-        ITransactionOutput firstOutput = block.TransactionBodies().First().Outputs().First();
+        TransactionOutput firstOutput = block.TransactionBodies().First().Outputs().First();
         OutputValue amount = firstOutput.Amount();
 
         Lovelace lovelace = Assert.IsType<Lovelace>(amount.Value);
@@ -160,9 +160,9 @@ public class ByronAdapterTests
     {
         byte[] cborRaw = LoadTestBlock("byron2.block");
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        IBlock block = blockWithEra.Block;
+        Block block = blockWithEra.Block;
 
-        ITransactionBody firstTx = block.TransactionBodies().First();
+        TransactionBody firstTx = block.TransactionBodies().First();
         ulong fee = firstTx.Fee();
 
         Assert.Equal(0UL, fee);
@@ -173,9 +173,9 @@ public class ByronAdapterTests
     {
         byte[] cborRaw = LoadTestBlock("byron2.block");
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        IBlock block = blockWithEra.Block;
+        Block block = blockWithEra.Block;
 
-        ITransactionBody firstTx = block.TransactionBodies().First();
+        TransactionBody firstTx = block.TransactionBodies().First();
         string hash = firstTx.Hash();
 
         Assert.NotNull(hash);
@@ -187,9 +187,9 @@ public class ByronAdapterTests
     {
         byte[] cborRaw = LoadTestBlock("byron2.block");
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        IBlock block = blockWithEra.Block;
+        Block block = blockWithEra.Block;
 
-        ITransactionBody firstTx = block.TransactionBodies().First();
+        TransactionBody firstTx = block.TransactionBodies().First();
 
         Assert.Null(firstTx.ValidFrom());
         Assert.Null(firstTx.ValidTo());
@@ -211,9 +211,9 @@ public class ByronAdapterTests
     {
         byte[] cborRaw = LoadTestBlock("byron2.block");
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        IBlock block = blockWithEra.Block;
+        Block block = blockWithEra.Block;
 
-        ITransactionOutput firstOutput = block.TransactionBodies().First().Outputs().First();
+        TransactionOutput firstOutput = block.TransactionBodies().First().Outputs().First();
 
         Assert.Null(firstOutput.DatumHash());
         Assert.Null(firstOutput.DatumOption());
@@ -225,7 +225,7 @@ public class ByronAdapterTests
     {
         byte[] cborRaw = LoadTestBlock("byron2.block");
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        ByronMainBlock byron = (ByronMainBlock)blockWithEra.Block;
+        ByronMainBlock byron = Assert.IsType<ByronMainBlock>(blockWithEra.Block.Value);
 
         ByronTxIn firstInput = byron.Body.TxPayload.First().Transaction.Inputs.First();
         TransactionInput input = firstInput.ToTransactionInput();
@@ -246,16 +246,16 @@ public class ByronAdapterTests
     {
         byte[] cborRaw = LoadTestBlock(filename);
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        IBlock block = blockWithEra.Block;
+        Block block = blockWithEra.Block;
 
         _ = block.Slot();
         _ = block.Height();
         string hash = block.Hash();
-        IEnumerable<ITransactionBody> txBodies = block.TransactionBodies();
+        IEnumerable<TransactionBody> txBodies = block.TransactionBodies();
 
         Assert.True(hash.Length == 64);
 
-        foreach (ITransactionBody txBody in txBodies)
+        foreach (TransactionBody txBody in txBodies)
         {
             string txHash = txBody.Hash();
             Assert.Equal(64, txHash.Length);
@@ -263,10 +263,10 @@ public class ByronAdapterTests
             IEnumerable<TransactionInput> inputs = txBody.Inputs();
             Assert.NotEmpty(inputs);
 
-            IEnumerable<ITransactionOutput> outputs = txBody.Outputs();
+            IEnumerable<TransactionOutput> outputs = txBody.Outputs();
             Assert.NotEmpty(outputs);
 
-            foreach (ITransactionOutput output in outputs)
+            foreach (TransactionOutput output in outputs)
             {
                 ReadOnlyMemory<byte> address = output.Address();
                 Assert.False(address.IsEmpty);

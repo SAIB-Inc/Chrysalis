@@ -24,7 +24,7 @@ public partial record CurrentEraQueryResponse(
 [CborSerializable]
 [CborList]
 public partial record UtxoByAddressResponse(
-    [CborOrder(0)] Dictionary<TransactionInput, ITransactionOutput> Utxos
+    [CborOrder(0)] Dictionary<TransactionInput, TransactionOutput> Utxos
 ) : CborRecord;
 
 /// <summary>

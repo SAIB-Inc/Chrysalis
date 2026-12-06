@@ -20,7 +20,7 @@ public readonly partial record struct BlockWithEra : ICborType
     [CborUnionHint(nameof(EraNumber), 5, typeof(AlonzoCompatibleBlock))]
     [CborUnionHint(nameof(EraNumber), 6, typeof(BabbageBlock))]
     [CborUnionHint(nameof(EraNumber), 7, typeof(ConwayBlock))]
-    public partial IBlock Block { get; }
+    public partial Block Block { get; }
 
     /// <summary>Reads a block with caller-supplied context for an unknown-era error.</summary>
     public static BlockWithEra Read(ReadOnlyMemory<byte> data, (ulong Slot, ReadOnlyMemory<byte> Hash) point) =>

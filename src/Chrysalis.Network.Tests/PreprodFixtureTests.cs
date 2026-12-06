@@ -26,6 +26,23 @@ public class PreprodFixtureTests
     public static IEnumerable<object[]> Messages() => Names("messages", "id");
     public static IEnumerable<object[]> Blocks() => Names("blocks", "file");
     public static IEnumerable<object[]> Transactions() => Names("transactions", "file");
+    [Fact]
+    public void UtxoResponseReadsBothOutputCasesAndWritesEachValue()
+    {
+        string hash = new('0', 64);
+        string address = new('0', 58);
+        byte[] wire = Convert.FromHexString($"81A2825820{hash}0082581D{address}00825820{hash}01A200581D{address}0100");
+        UtxoByAddressResponse read = CborSerializer.Deserialize<UtxoByAddressResponse>(wire);
+        Assert.Equal(2, read.Utxos.Count);
+        TransactionInput first = Assert.Single(read.Utxos.Keys, input => input.Index == 0);
+        TransactionInput second = Assert.Single(read.Utxos.Keys, input => input.Index == 1);
+        _ = Assert.IsType<AlonzoTransactionOutput>(read.Utxos[first].Value);
+        _ = Assert.IsType<PostAlonzoTransactionOutput>(read.Utxos[second].Value);
+        UtxoByAddressResponse fresh = new(read.Utxos);
+        Assert.True(fresh.Raw.IsEmpty);
+        Assert.Equal(wire, CborSerializer.Serialize(fresh));
+    }
+
 
     [Theory]
     [MemberData(nameof(WireSegments))]
@@ -88,7 +105,7 @@ public class PreprodFixtureTests
         byte[] bytes = AssertIntegrity(expected);
         BlockWithEra envelope = Decode<BlockWithEra>(bytes);
         Assert.Equal(expected.GetProperty("eraTag").GetInt32(), envelope.EraNumber);
-        _ = Assert.IsType<ConwayBlock>(envelope.Block);
+        _ = Assert.IsType<ConwayBlock>(envelope.Block.Value);
         Assert.Equal(expected.GetProperty("slot").GetUInt64(), envelope.Block.Slot());
         Assert.Equal(expected.GetProperty("headerHash").GetString(), envelope.Block.Hash());
         Chain.ChainPoint point = new Chain.ChainSyncHeader(6, null, envelope.Block.Header().Raw).ExtractPoint();
@@ -110,8 +127,8 @@ public class PreprodFixtureTests
         JsonElement expected = PreprodFixtures.Find("transactions", "file", file);
         byte[] bytes = AssertIntegrity(expected);
         PostMaryTransaction transaction = Decode<PostMaryTransaction>(bytes);
-        ITransactionBody body = transaction.Body;
-        _ = Assert.IsType<ConwayTransactionBody>(body);
+        TransactionBody body = transaction.Body;
+        _ = Assert.IsType<ConwayTransactionBody>(body.Value);
         Assert.True(transaction.IsValid);
         Assert.Equal(expected.GetProperty("bodyBytes").GetInt32(), body.Raw.Length);
         Assert.Equal(Convert.FromHexString(expected.GetProperty("txId").GetString()!), Convert.FromHexString(body.Hash()));
@@ -402,7 +419,7 @@ public class PreprodFixtureTests
                 break;
             case "c1-in-p7-009.cbor":
                 UtxoByAddressResponse utxos = Decode<UtxoByAddressResponse>(payload);
-                KeyValuePair<TransactionInput, ITransactionOutput> utxo = Assert.Single(utxos.Utxos);
+                KeyValuePair<TransactionInput, TransactionOutput> utxo = Assert.Single(utxos.Utxos);
                 Assert.Equal("61ca9620c4203111cf895efd1814ef7618777e19ff88f8cca4cfcadb66d46a1f", Convert.ToHexStringLower(utxo.Key.TransactionId.Span));
                 Assert.Equal(0UL, utxo.Key.Index);
                 Assert.Equal(10000000000UL, utxo.Value.Amount().Lovelace());

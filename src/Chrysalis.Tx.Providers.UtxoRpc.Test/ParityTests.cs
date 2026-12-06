@@ -148,13 +148,13 @@ public sealed class ParityTests
 
     internal static void EqualOutputs(List<ResolvedInput> expected, List<ResolvedInput> actual)
     {
-        Dictionary<string, ITransactionOutput> found = [with(actual.Count, StringComparer.Ordinal)];
+        Dictionary<string, TransactionOutput> found = [with(actual.Count, StringComparer.Ordinal)];
         foreach (ResolvedInput item in actual) { found.Add(Key(item), item.Output); }
         Assert.Equal(expected.Count, found.Count);
         foreach (ResolvedInput item in expected)
         {
             string key = Key(item);
-            Assert.True(found.TryGetValue(key, out ITransactionOutput? output), $"Missing output {key}.");
+            Assert.True(found.TryGetValue(key, out TransactionOutput output), $"Missing output {key}.");
             Assert.True(item.Output.Address().Span.SequenceEqual(output.Address().Span), $"Address differs at {key}.");
             Assert.Equal(item.Output.Amount().Lovelace(), output.Amount().Lovelace());
             Dictionary<string, TokenBundleOutput> assets = item.Output.Amount().MultiAsset();

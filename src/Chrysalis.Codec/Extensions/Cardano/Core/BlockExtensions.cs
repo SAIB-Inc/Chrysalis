@@ -1,5 +1,6 @@
-using CBlock = Chrysalis.Codec.Types.Cardano.Core.IBlock;
+using CBlock = Chrysalis.Codec.Types.Cardano.Core.Block;
 using Chrysalis.Codec.Extensions.Cardano.Core.Header;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -18,16 +19,13 @@ public static class BlockExtensions
     /// </summary>
     /// <param name="self">The block instance.</param>
     /// <returns>The absolute slot number.</returns>
-    public static ulong Slot(this CBlock self)
+    public static ulong Slot(this CBlock self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            ByronMainBlock byron => byron.Header.ConsensusData.ToAbsoluteSlot(),
-            ByronEbBlock ebb => ebb.Header.ConsensusData.ToAbsoluteSlot(),
-            _ => self.Header().HeaderBody.Slot()
-        };
-    }
+        ByronMainBlock byron => byron.Header.ConsensusData.ToAbsoluteSlot(),
+        ByronEbBlock ebb => ebb.Header.ConsensusData.ToAbsoluteSlot(),
+        AlonzoCompatibleBlock or BabbageBlock or ConwayBlock => self.Header().HeaderBody.Slot(),
+        null => throw CborUnionWire.Uninitialized(nameof(Block))
+    };
 
     /// <summary>
     /// Gets the block height (block number) from any block era.
@@ -35,16 +33,13 @@ public static class BlockExtensions
     /// </summary>
     /// <param name="self">The block instance.</param>
     /// <returns>The block height.</returns>
-    public static ulong Height(this CBlock self)
+    public static ulong Height(this CBlock self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            ByronMainBlock byron => byron.Header.ConsensusData.Difficulty.FirstOrDefault(),
-            ByronEbBlock => 0,
-            _ => self.Header().HeaderBody.BlockNumber()
-        };
-    }
+        ByronMainBlock byron => byron.Header.ConsensusData.Difficulty.FirstOrDefault(),
+        ByronEbBlock => 0,
+        AlonzoCompatibleBlock or BabbageBlock or ConwayBlock => self.Header().HeaderBody.BlockNumber(),
+        null => throw CborUnionWire.Uninitialized(nameof(Block))
+    };
 
     /// <summary>
     /// Computes the Blake2b-256 hash of the block as a lowercase hex string.
@@ -52,16 +47,13 @@ public static class BlockExtensions
     /// </summary>
     /// <param name="self">The block instance.</param>
     /// <returns>The hex-encoded hash string.</returns>
-    public static string Hash(this CBlock self)
+    public static string Hash(this CBlock self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            ByronMainBlock byron => Convert.ToHexStringLower(HashByronHeader(1, byron.Header.Raw.Span)),
-            ByronEbBlock ebb => Convert.ToHexStringLower(HashByronHeader(0, ebb.Header.Raw.Span)),
-            _ => self.Header().Hash()
-        };
-    }
+        ByronMainBlock byron => Convert.ToHexStringLower(HashByronHeader(1, byron.Header.Raw.Span)),
+        ByronEbBlock ebb => Convert.ToHexStringLower(HashByronHeader(0, ebb.Header.Raw.Span)),
+        AlonzoCompatibleBlock or BabbageBlock or ConwayBlock => self.Header().Hash(),
+        null => throw CborUnionWire.Uninitialized(nameof(Block))
+    };
 
     /// <summary>
     /// Gets the era from any block type.
@@ -70,18 +62,14 @@ public static class BlockExtensions
     /// </summary>
     /// <param name="self">The block instance.</param>
     /// <returns>The era.</returns>
-    public static Era Era(this CBlock self)
+    public static Era Era(this CBlock self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            ByronMainBlock or ByronEbBlock => Types.Cardano.Core.Era.Byron,
-            AlonzoCompatibleBlock => Types.Cardano.Core.Era.Alonzo,
-            BabbageBlock => Types.Cardano.Core.Era.Babbage,
-            ConwayBlock => Types.Cardano.Core.Era.Conway,
-            _ => throw new NotSupportedException()
-        };
-    }
+        ByronMainBlock or ByronEbBlock => Types.Cardano.Core.Era.Byron,
+        AlonzoCompatibleBlock => Types.Cardano.Core.Era.Alonzo,
+        BabbageBlock => Types.Cardano.Core.Era.Babbage,
+        ConwayBlock => Types.Cardano.Core.Era.Conway,
+        null => throw CborUnionWire.Uninitialized(nameof(Block))
+    };
 
     /// <summary>
     /// Gets the precise era from a <see cref="BlockWithEra"/> using its era number tag.
@@ -105,17 +93,14 @@ public static class BlockExtensions
     /// </summary>
     /// <param name="self">The block instance.</param>
     /// <returns>The block header.</returns>
-    public static BlockHeader Header(this CBlock self)
+    public static BlockHeader Header(this CBlock self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.Header,
-            BabbageBlock babbageBlock => babbageBlock.Header,
-            ConwayBlock conwayBlock => conwayBlock.Header,
-            _ => throw new NotSupportedException()
-        };
-    }
+        AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.Header,
+        BabbageBlock babbageBlock => babbageBlock.Header,
+        ConwayBlock conwayBlock => conwayBlock.Header,
+        ByronMainBlock or ByronEbBlock => throw new NotSupportedException(),
+        null => throw CborUnionWire.Uninitialized(nameof(Block))
+    };
 
     /// <summary>
     /// Computes the Blake2b-256 hash of the block header as a hex string.
@@ -166,69 +151,56 @@ public static class BlockExtensions
     /// </summary>
     /// <param name="self">The block instance.</param>
     /// <returns>The transaction bodies.</returns>
-    public static IEnumerable<ITransactionBody> TransactionBodies(this CBlock self)
+    public static IEnumerable<TransactionBody> TransactionBodies(this CBlock self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            ByronMainBlock byron => byron.Body.TxPayload
-                .Select(payload => (ITransactionBody)new ByronTransactionBodyAdapter(payload)),
-            ByronEbBlock => [],
-            AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.TransactionBodies.Cast<ITransactionBody>(),
-            BabbageBlock babbageBlock => babbageBlock.TransactionBodies.Cast<ITransactionBody>(),
-            ConwayBlock conwayBlock => conwayBlock.TransactionBodies.Cast<ITransactionBody>(),
-            _ => []
-        };
-    }
+        ByronMainBlock byron => byron.Body.TxPayload
+            .Select(static p => (TransactionBody)p.Transaction),
+        ByronEbBlock => [],
+        AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.TransactionBodies.Select(static b => (TransactionBody)b),
+        BabbageBlock babbageBlock => babbageBlock.TransactionBodies.Select(static b => (TransactionBody)b),
+        ConwayBlock conwayBlock => conwayBlock.TransactionBodies.Select(static b => (TransactionBody)b),
+        null => throw CborUnionWire.Uninitialized(nameof(Block))
+    };
 
     /// <summary>
     /// Gets the transaction witness sets from the block.
     /// </summary>
     /// <param name="self">The block instance.</param>
     /// <returns>The transaction witness sets.</returns>
-    public static IEnumerable<ITransactionWitnessSet> TransactionWitnessSets(this CBlock self)
+    public static IEnumerable<TransactionWitnessSet> TransactionWitnessSets(this CBlock self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.TransactionWitnessSets.Cast<ITransactionWitnessSet>(),
-            BabbageBlock babbageBlock => babbageBlock.TransactionWitnessSets.Cast<ITransactionWitnessSet>(),
-            ConwayBlock conwayBlock => conwayBlock.TransactionWitnessSets.Cast<ITransactionWitnessSet>(),
-            _ => []
-        };
-    }
+        AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.TransactionWitnessSets.Select(static b => (TransactionWitnessSet)b),
+        BabbageBlock babbageBlock => babbageBlock.TransactionWitnessSets.Select(static b => (TransactionWitnessSet)b),
+        ConwayBlock conwayBlock => conwayBlock.TransactionWitnessSets.Select(static b => (TransactionWitnessSet)b),
+        ByronMainBlock or ByronEbBlock => [],
+        null => throw CborUnionWire.Uninitialized(nameof(Block))
+    };
 
     /// <summary>
     /// Gets the auxiliary data set mapping transaction indices to auxiliary data.
     /// </summary>
     /// <param name="self">The block instance.</param>
     /// <returns>The auxiliary data set dictionary.</returns>
-    public static Dictionary<int, AuxiliaryData> AuxiliaryDataSet(this CBlock self)
+    public static Dictionary<int, AuxiliaryData> AuxiliaryDataSet(this CBlock self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.AuxiliaryDataSet.Value.ToDictionary(),
-            BabbageBlock babbageBlock => babbageBlock.AuxiliaryDataSet.Value.ToDictionary(),
-            ConwayBlock conwayBlock => conwayBlock.AuxiliaryDataSet.Value.ToDictionary(),
-            _ => []
-        };
-    }
+        AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.AuxiliaryDataSet.Value.ToDictionary(),
+        BabbageBlock babbageBlock => babbageBlock.AuxiliaryDataSet.Value.ToDictionary(),
+        ConwayBlock conwayBlock => conwayBlock.AuxiliaryDataSet.Value.ToDictionary(),
+        ByronMainBlock or ByronEbBlock => [],
+        null => throw CborUnionWire.Uninitialized(nameof(Block))
+    };
 
     /// <summary>
     /// Gets the indices of invalid transactions in the block, if any.
     /// </summary>
     /// <param name="self">The block instance.</param>
     /// <returns>The invalid transaction indices, or null.</returns>
-    public static IEnumerable<int>? InvalidTransactions(this CBlock self)
+    public static IEnumerable<int>? InvalidTransactions(this CBlock self) => self switch
     {
-        ArgumentNullException.ThrowIfNull(self);
-        return self switch
-        {
-            AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.InvalidTransactions,
-            BabbageBlock babbageBlock => babbageBlock.InvalidTransactions,
-            ConwayBlock conwayBlock => conwayBlock.InvalidTransactions,
-            _ => null
-        };
-    }
+        AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.InvalidTransactions,
+        BabbageBlock babbageBlock => babbageBlock.InvalidTransactions,
+        ConwayBlock conwayBlock => conwayBlock.InvalidTransactions,
+        ByronMainBlock or ByronEbBlock => null,
+        null => throw CborUnionWire.Uninitialized(nameof(Block))
+    };
 }

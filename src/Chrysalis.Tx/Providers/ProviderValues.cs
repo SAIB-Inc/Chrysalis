@@ -148,9 +148,8 @@ public static class ProviderValues
     /// <summary>Reads each field of a lazily decoded output once, so a malformed field fails here rather than in the caller.</summary>
     /// <param name="output">The decoded output.</param>
     /// <returns>The same output.</returns>
-    public static ITransactionOutput CheckedOutput(ITransactionOutput output)
+    public static TransactionOutput CheckedOutput(TransactionOutput output)
     {
-        ArgumentNullException.ThrowIfNull(output);
         _ = (output.Address(), output.Amount(), output.DatumHash(), output.ScriptRef());
         return output;
     }

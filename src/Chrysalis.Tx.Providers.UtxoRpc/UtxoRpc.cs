@@ -174,7 +174,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
         writer.WriteUInt64(item.TxoRef.Index);
         writer.WriteEndArray(2);
         return new ResolvedInput(TransactionInput.Read(reference.WrittenMemory),
-            ProviderValues.CheckedOutput(CborSerializer.Deserialize<ITransactionOutput>(item.NativeBytes.Memory)));
+            ProviderValues.CheckedOutput(CborSerializer.Deserialize<TransactionOutput>(item.NativeBytes.Memory)));
     }
 
     /// <summary>Reads one output by its transaction hash and index.</summary>
@@ -250,9 +250,8 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
     /// <param name="tx">The signed transaction.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The server's 32-byte reference as lower-case hex.</returns>
-    public async Task<string> SubmitTransactionAsync(ITransaction tx, CancellationToken cancellationToken = default)
+    public async Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(tx);
         cancellationToken.ThrowIfCancellationRequested();
         SubmitTxResponse response = await UnaryAsync(_methods.SubmitTx, new SubmitTxRequest
         {

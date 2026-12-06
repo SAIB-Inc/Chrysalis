@@ -51,7 +51,7 @@ public interface ICardanoDataProvider
     /// <param name="tx">The signed transaction to submit.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The transaction hash on successful submission.</returns>
-    Task<string> SubmitTransactionAsync(ITransaction tx, CancellationToken cancellationToken = default);
+    Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Retrieves a specific UTxO by its output reference (transaction hash + index).

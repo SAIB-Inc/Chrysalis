@@ -739,7 +739,7 @@ public class CborTests(ITestOutputHelper output)
             Assert.Equal(wire.Length, consumed);
             if (expected.RootElement.GetBoolean())
             {
-                ByronMainBlock block = Assert.IsType<ByronMainBlock>(envelope.Block);
+                ByronMainBlock block = Assert.IsType<ByronMainBlock>(envelope.Block.Value);
                 Assert.True(wire.AsSpan(2).SequenceEqual(block.Raw.Span));
             }
             else
@@ -916,8 +916,8 @@ public class CborTests(ITestOutputHelper output)
 
         PostMaryTransaction tx = CborSerializer.Deserialize<PostMaryTransaction>(Convert.FromHexString(unsignedTx));
 
-        Assert.NotNull(tx.Body);
-        Assert.NotNull(tx.Witnesses);
+        Assert.NotNull(tx.Body.Value);
+        Assert.NotNull(tx.Witnesses.Value);
 
         string serializedHex = Convert.ToHexString(CborSerializer.Serialize(tx));
         Assert.Equal(unsignedTx, serializedHex, StringComparer.OrdinalIgnoreCase);

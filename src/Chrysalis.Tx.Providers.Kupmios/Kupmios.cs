@@ -310,9 +310,8 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
     /// <param name="tx">The signed transaction.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The transaction hash.</returns>
-    public async Task<string> SubmitTransactionAsync(ITransaction tx, CancellationToken cancellationToken = default)
+    public async Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(tx);
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(SubmitTransactionAsync);
         using HttpRequestMessage request = RpcRequest(new

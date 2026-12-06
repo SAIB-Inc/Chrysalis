@@ -23,7 +23,7 @@ public class TransactionBuilder
     // ── Body ──
 
     private List<TransactionInput> _inputs = [];
-    private List<ITransactionOutput> _outputs = [];
+    private List<TransactionOutput> _outputs = [];
     private ulong? _validityStart;
     private List<Certificate>? _certificates;
     private byte[]? _auxDataHash;
@@ -35,7 +35,9 @@ public class TransactionBuilder
     private ulong? _treasuryValue;
     internal ulong? Donation { get; private set; }
     // Keep both presence flags in the space formerly used by the nullable network ID.
-    private (int NetworkId, bool HasNetworkId, bool HasRedeemers) _compactState;
+    private (int NetworkId, bool HasNetworkId, bool HasRedeemers, bool HasChangeOutput, bool HasCollateralReturn) _compactState;
+    private TransactionOutput _changeOutput;
+    private TransactionOutput _collateralReturn;
 
     // ── Witnesses ──
 
@@ -64,7 +66,15 @@ public class TransactionBuilder
     public ProtocolParams? Pparams { get; set; }
 
     /// <summary>Gets or sets the change output for fee adjustment.</summary>
-    public ITransactionOutput? ChangeOutput { get; set; }
+    public TransactionOutput? ChangeOutput
+    {
+        get => _compactState.HasChangeOutput ? _changeOutput : null;
+        set
+        {
+            _changeOutput = value.GetValueOrDefault();
+            _compactState.HasChangeOutput = value.HasValue;
+        }
+    }
 
     /// <summary>Gets or sets the change output index for fee adjustment.</summary>
     public int? ChangeOutputIndex { get; set; }
@@ -81,7 +91,7 @@ public class TransactionBuilder
     public IReadOnlyList<TransactionInput> Inputs => _inputs;
 
     /// <summary>Gets the current transaction outputs.</summary>
-    public IReadOnlyList<ITransactionOutput> Outputs => _outputs;
+    public IReadOnlyList<TransactionOutput> Outputs => _outputs;
 
     /// <summary>Gets the current fee.</summary>
     public ulong Fee { get; private set; }
@@ -128,7 +138,15 @@ public class TransactionBuilder
     public Withdrawals? CurrentWithdrawals { get; private set; }
 
     /// <summary>Gets the current collateral return output.</summary>
-    public ITransactionOutput? CollateralReturn { get; private set; }
+    public TransactionOutput? CollateralReturn
+    {
+        get => _compactState.HasCollateralReturn ? _collateralReturn : null;
+        private set
+        {
+            _collateralReturn = value.GetValueOrDefault();
+            _compactState.HasCollateralReturn = value.HasValue;
+        }
+    }
 
     /// <summary>Gets the current proposal procedures.</summary>
     public CborList<ProposalProcedure>? ProposalProcedures => WrapIfNotNull(_proposals);
@@ -205,11 +223,7 @@ public class TransactionBuilder
     // ── Outputs ──
 
     /// <summary>Adds a raw transaction output.</summary>
-    public TransactionBuilder AddOutput(ITransactionOutput output, bool isChange = false)
-    {
-        ArgumentNullException.ThrowIfNull(output);
-        return AddOutputInternal(output, isChange);
-    }
+    public TransactionBuilder AddOutput(TransactionOutput output, bool isChange = false) => AddOutputInternal(output, isChange);
 
     /// <summary>Adds an output with a bech32 address and value.</summary>
     public TransactionBuilder AddOutput(string bech32Address, OutputValue amount, bool isChange = false) =>
@@ -242,7 +256,7 @@ public class TransactionBuilder
         return AddOutputInternal(output.Build(Pparams?.AdaPerUTxOByte), isChange || output.IsChange);
     }
 
-    internal TransactionBuilder AddOutputInternal(ITransactionOutput output, bool isChange)
+    internal TransactionBuilder AddOutputInternal(TransactionOutput output, bool isChange)
     {
         if (isChange)
         {
@@ -255,7 +269,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Replaces all transaction outputs.</summary>
-    public TransactionBuilder SetOutputs(List<ITransactionOutput> outputs)
+    public TransactionBuilder SetOutputs(List<TransactionOutput> outputs)
     {
         _outputs = [.. outputs];
         return this;
@@ -410,7 +424,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Sets the collateral return output.</summary>
-    public TransactionBuilder SetCollateralReturn(ITransactionOutput collateralReturn)
+    public TransactionBuilder SetCollateralReturn(TransactionOutput collateralReturn)
     {
         CollateralReturn = collateralReturn;
         return this;

@@ -40,7 +40,7 @@ public sealed class BuilderFollowUpTests
             return;
         }
 
-        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(await template(0));
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0)).Value);
         TransactionInput input = Assert.Single(tx.Body.Inputs());
         Assert.Equal((Convert.ToHexStringLower(small.Outref.TransactionId.Span), small.Outref.Index),
             (Convert.ToHexStringLower(input.TransactionId.Span), input.Index));
@@ -71,7 +71,7 @@ public sealed class BuilderFollowUpTests
             return;
         }
 
-        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(await template(0));
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0)).Value);
         (string Id, ulong Index)[] expected = [(hookedId, hooked.Outref.Index), (Convert.ToHexStringLower(other.Outref.TransactionId.Span), other.Outref.Index)];
         Assert.Equal(expected.Order(), tx.Body.Inputs().Select(input => (Convert.ToHexStringLower(input.TransactionId.Span), input.Index)).Order());
         Assert.Equal(50_000_000UL, tx.Body.Outputs().Aggregate(tx.Body.Fee(), (sum, output) => sum + output.Amount().Lovelace()));
@@ -96,10 +96,10 @@ public sealed class BuilderFollowUpTests
             .AddDeregisterStake(Credential.Create(1, script.Hash()), statedDeposit, script, PlutusInt.Create(42))
             .Complete();
 
-        Certificate certificate = Assert.Single(((ConwayTransactionBody)tx.Body).Certificates!.Value);
+        Certificate certificate = Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Certificates!.Value);
         Assert.Equal(statedDeposit, Assert.IsType<UnRegCert>(certificate.Value).Coin);
         Assert.Equal(13_000_000UL, tx.Body.Outputs().Aggregate(tx.Body.Fee(), (sum, output) => sum + output.Amount().Lovelace()));
-        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses);
+        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
         RedeemerMap redeemers = Assert.IsType<RedeemerMap>(witnesses.Redeemers?.Value);
         KeyValuePair<RedeemerKey, RedeemerValue> redeemer = Assert.Single(redeemers.Value);
         Assert.Equal((2, 0UL), (redeemer.Key.Tag, redeemer.Key.Index));

@@ -111,11 +111,11 @@ public sealed class NarrowSafetyTests
     {
         using JsonDocument expected = ProtocolOracles.GoldenUtxo();
         UtxoByAddressResponse original = CborSerializer.Deserialize<UtxoByAddressResponse>(OfflineIntegrationTests.Resource("wire/c1-in-p7-009.cbor").AsMemory(2));
-        KeyValuePair<TransactionInput, ITransactionOutput> pair = Assert.Single(original.Utxos);
+        KeyValuePair<TransactionInput, TransactionOutput> pair = Assert.Single(original.Utxos);
         DatumOption? datum = field == "datum" ? DatumHashOption.Create(0, new byte[32]) : null;
         CborEncodedValue? script = field == "script" ? new CborEncodedValue(Convert.FromHexString("82024101")) : null;
         PostAlonzoTransactionOutput changed = PostAlonzoTransactionOutput.Create(new Address(pair.Value.Address().ToArray()), pair.Value.Amount(), datum, script);
-        UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, ITransactionOutput> { [pair.Key] = changed });
+        UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, TransactionOutput> { [pair.Key] = changed });
         _ = Assert.ThrowsAny<XunitException>(() => ProtocolOracles.AssertUtxos(expected.RootElement.GetProperty("utxos"), actual));
     }
 
@@ -204,7 +204,7 @@ public sealed class NarrowSafetyTests
                 throw new InvalidOperationException("Unknown literal fixture form.");
         }
         PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(source.Output.Address().ToArray()), source.Output.Amount(), datum, script);
-        UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, ITransactionOutput> { [FundingSelection.ParseInputReference(outref)] = output });
+        UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, TransactionOutput> { [FundingSelection.ParseInputReference(outref)] = output });
         using (JsonDocument correct = JsonDocument.Parse(expected.ToJsonString()))
         {
             ProtocolOracles.AssertUtxos(correct.RootElement, actual);

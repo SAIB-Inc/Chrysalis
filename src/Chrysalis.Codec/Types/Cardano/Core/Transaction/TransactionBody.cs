@@ -1,6 +1,7 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
+using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 
@@ -8,14 +9,14 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 [CborSerializable]
 [CborUnion]
-public partial interface ITransactionBody : ICborType;
+public readonly partial union TransactionBody(ConwayTransactionBody, BabbageTransactionBody, AlonzoTransactionBody, ByronTx) : ICborType;
 
 [CborSerializable]
 [CborMap]
-public readonly partial record struct ConwayTransactionBody : ITransactionBody
+public readonly partial record struct ConwayTransactionBody : ICborType
 {
     [CborProperty(0)] public partial CborList<TransactionInput> Inputs { get; }
-    [CborProperty(1)] public partial CborList<ITransactionOutput> Outputs { get; }
+    [CborProperty(1)] public partial CborList<TransactionOutput> Outputs { get; }
     [CborProperty(2)] public partial ulong Fee { get; }
     [CborProperty(3)] public partial ulong? TimeToLive { get; }
     [CborProperty(4)] public partial CborList<Certificate>? Certificates { get; }
@@ -27,7 +28,7 @@ public readonly partial record struct ConwayTransactionBody : ITransactionBody
     [CborProperty(13)] public partial CborList<TransactionInput>? Collateral { get; }
     [CborProperty(14)] public partial CborList<ReadOnlyMemory<byte>>? RequiredSigners { get; }
     [CborProperty(15)] public partial int? NetworkId { get; }
-    [CborProperty(16)] public partial ITransactionOutput? CollateralReturn { get; }
+    [CborProperty(16)] public partial TransactionOutput? CollateralReturn { get; }
     [CborProperty(17)] public partial ulong? TotalCollateral { get; }
     [CborProperty(18)] public partial CborList<TransactionInput>? ReferenceInputs { get; }
     [CborProperty(19)] public partial VotingProcedures? VotingProcedures { get; }
@@ -38,10 +39,10 @@ public readonly partial record struct ConwayTransactionBody : ITransactionBody
 
 [CborSerializable]
 [CborMap]
-public readonly partial record struct BabbageTransactionBody : ITransactionBody
+public readonly partial record struct BabbageTransactionBody : ICborType
 {
     [CborProperty(0)] public partial CborList<TransactionInput> Inputs { get; }
-    [CborProperty(1)] public partial CborList<ITransactionOutput> Outputs { get; }
+    [CborProperty(1)] public partial CborList<TransactionOutput> Outputs { get; }
     [CborProperty(2)] public partial ulong Fee { get; }
     [CborProperty(3)] public partial ulong? TimeToLive { get; }
     [CborProperty(4)] public partial CborList<Certificate>? Certificates { get; }
@@ -54,17 +55,17 @@ public readonly partial record struct BabbageTransactionBody : ITransactionBody
     [CborProperty(13)] public partial CborList<TransactionInput>? Collateral { get; }
     [CborProperty(14)] public partial CborList<ReadOnlyMemory<byte>>? RequiredSigners { get; }
     [CborProperty(15)] public partial int? NetworkId { get; }
-    [CborProperty(16)] public partial ITransactionOutput? CollateralReturn { get; }
+    [CborProperty(16)] public partial TransactionOutput? CollateralReturn { get; }
     [CborProperty(17)] public partial ulong? TotalCollateral { get; }
     [CborProperty(18)] public partial CborList<TransactionInput>? ReferenceInputs { get; }
 }
 
 [CborSerializable]
 [CborMap]
-public readonly partial record struct AlonzoTransactionBody : ITransactionBody
+public readonly partial record struct AlonzoTransactionBody : ICborType
 {
     [CborProperty(0)] public partial CborList<TransactionInput> Inputs { get; }
-    [CborProperty(1)] public partial CborList<ITransactionOutput> Outputs { get; }
+    [CborProperty(1)] public partial CborList<TransactionOutput> Outputs { get; }
     [CborProperty(2)] public partial ulong Fee { get; }
     [CborProperty(3)] public partial ulong? TimeToLive { get; }
     [CborProperty(4)] public partial CborList<Certificate>? Certificates { get; }

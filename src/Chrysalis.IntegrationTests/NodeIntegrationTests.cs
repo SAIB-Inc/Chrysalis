@@ -332,7 +332,7 @@ public sealed class NodeIntegrationTests
         Assert.Contains(capturedReason, cli, StringComparison.Ordinal);
         await using Ouroboros provider = new(Env.Required(Env.Socket), Env.NetworkMagic);
         ProviderException failure = await Assert.ThrowsAsync<ProviderException>(() =>
-            provider.SubmitTransactionAsync(ITransaction.Read(transaction, Era.Conway), deadline.Token));
+            provider.SubmitTransactionAsync(Transaction.Read(transaction, Era.Conway), deadline.Token));
         Assert.Equal("Ouroboros SubmitTransactionAsync: transaction rejected", failure.Message);
         Assert.False(failure.IsTransient);
         Assert.Contains(capturedReason, failure.Detail, StringComparison.Ordinal);

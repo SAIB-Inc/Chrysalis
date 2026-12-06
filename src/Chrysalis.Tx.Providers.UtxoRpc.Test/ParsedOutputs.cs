@@ -15,7 +15,7 @@ namespace Chrysalis.Tx.Providers.UtxoRpcTests;
 /// <summary>Compares independently parsed output fields with the decoded ledger output.</summary>
 internal static class ParsedOutputs
 {
-    internal static void Equal(Spec.TxOutput expected, ITransactionOutput actual)
+    internal static void Equal(Spec.TxOutput expected, TransactionOutput actual)
     {
         Assert.True(expected.Address.Span.SequenceEqual(actual.Address().Span));
         Assert.Equal(Unsigned(expected.Coin), actual.Amount().Lovelace());

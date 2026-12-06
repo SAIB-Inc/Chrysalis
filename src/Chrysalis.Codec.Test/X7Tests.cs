@@ -157,9 +157,9 @@ public class X7Tests
     public void X7EraSelectionDoesNotGuessTheTransactionShape()
     {
         byte[] data = ReadGolden("ledger-conway");
-        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(ITransaction.Read(data, Era.Conway));
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(Transaction.Read(data, Era.Conway).Value);
         X7ConwayProjection.Check(tx, data, CliGolden("ledger-conway").GetProperty("stdout"));
-        CborDecodeException missingEra = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<ITransaction>(data));
+        CborDecodeException missingEra = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<Transaction>(data));
         Assert.Equal("explicit transaction era", missingEra.Expected);
     }
 
@@ -167,11 +167,11 @@ public class X7Tests
     public void X7ConwayPreprodReadsWithTheExplicitEra()
     {
         byte[] raw = ReadGolden("g1-conway");
-        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(ITransaction.Read(raw, Era.Conway, out int consumed));
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(Transaction.Read(raw, Era.Conway, out int consumed).Value);
         Assert.Equal(raw.Length, consumed);
         X7ConwayProjection.Check(tx, raw, CliGolden("g1-conway").GetProperty("stdout"));
         Assert.Equal(raw, CborSerializer.Serialize(tx));
-        CborDecodeException error = Assert.Throws<CborDecodeException>(() => ITransaction.Read(ReadGolden("ledger-conway"), Era.Alonzo));
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => Transaction.Read(ReadGolden("ledger-conway"), Era.Alonzo));
         Assert.Equal((84, "18", "field key valid for Alonzo"), (error.Offset, error.Actual, error.Expected));
     }
 
@@ -224,27 +224,27 @@ public class X7Tests
     [InlineData("84A0A200800080F5F6", 5)]
     public void X7ExplicitEraRejectsDuplicatesBeforeReturning(string hex, int offset)
     {
-        CborDecodeException error = Assert.Throws<CborDecodeException>(() => ITransaction.Read(Convert.FromHexString(hex), Era.Babbage));
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => Transaction.Read(Convert.FromHexString(hex), Era.Babbage));
         Assert.Equal((offset, "0", "unique field key"), (error.Offset, error.Actual, error.Expected));
     }
 
     [Fact]
     public void X7ExplicitEraChecksEnvelopeArity() => Assert.Equal("transaction envelope of 4 fields",
-        Assert.Throws<CborDecodeException>(() => ITransaction.Read(Convert.FromHexString("83A0A0F6"), Era.Alonzo)).Expected);
+        Assert.Throws<CborDecodeException>(() => Transaction.Read(Convert.FromHexString("83A0A0F6"), Era.Alonzo)).Expected);
 
     [Fact]
     public void X7ExplicitOlderEraBindsBodyAndWitnesses()
     {
         byte[] raw = Convert.FromHexString("84A3008001800201A0F5F6");
-        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(ITransaction.Read(raw, Era.Alonzo));
-        _ = Assert.IsType<AlonzoTransactionBody>(tx.Body);
-        _ = Assert.IsType<AlonzoTransactionWitnessSet>(tx.Witnesses);
-        _ = Assert.IsType<ConwayTransactionBody>(PostMaryTransaction.Read(raw).Body);
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(Transaction.Read(raw, Era.Alonzo).Value);
+        _ = Assert.IsType<AlonzoTransactionBody>(tx.Body.Value);
+        _ = Assert.IsType<AlonzoTransactionWitnessSet>(tx.Witnesses.Value);
+        _ = Assert.IsType<ConwayTransactionBody>(PostMaryTransaction.Read(raw).Body.Value);
     }
 
     [Fact]
     public void X7EraLessBodyKeySixChoosesAnOlderBody() =>
-        _ = Assert.IsType<AlonzoTransactionBody>(PostMaryTransaction.Read(Convert.FromHexString("84A10682A000A0F5F6")).Body);
+        _ = Assert.IsType<AlonzoTransactionBody>(PostMaryTransaction.Read(Convert.FromHexString("84A10682A000A0F5F6")).Body.Value);
 
     [Theory]
     [InlineData("A10C00")]
@@ -275,12 +275,12 @@ public class X7Tests
         _ = Assert.IsType<X7Optional>(IX7Overlap.Read(Convert.FromHexString("81F6")));
         Assert.Contains("MultiAssetMint.Read", Assert.Throws<CborDecodeException>(() => MultiAsset.Read(Convert.FromHexString("A0"))).Expected, StringComparison.Ordinal);
         Assert.Contains("TokenBundleMint.Read", Assert.Throws<CborDecodeException>(() => TokenBundle.Read(Convert.FromHexString("A0"))).Expected, StringComparison.Ordinal);
-        Assert.Contains("BlockWithEra.Read", Assert.Throws<CborDecodeException>(() => IBlock.Read(BlockFixture("shelley1.block").Block.Raw)).Expected, StringComparison.Ordinal);
+        Assert.Contains("BlockWithEra.Read", Assert.Throws<CborDecodeException>(() => Block.Read(BlockFixture("shelley1.block").Block.Raw)).Expected, StringComparison.Ordinal);
         Assert.Contains("X7MapA, X7MapB", Assert.Throws<CborDecodeException>(() => IX7Map.Read(Convert.FromHexString("A10101"))).Expected, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void X7ByronMainBlockIsNotRejectedByTheOpaqueProofShape() => _ = Assert.IsType<ByronMainBlock>(IBlock.Read(BlockFixture("byron1.block").Block.Raw));
+    public void X7ByronMainBlockIsNotRejectedByTheOpaqueProofShape() => _ = Assert.IsType<ByronMainBlock>(Block.Read(BlockFixture("byron1.block").Block.Raw).Value);
     [Fact]
     public void X7TaggedOrLargeGenericPrimitive() { Assert.Equal(2_147_483_648L, Assert.IsType<CborLong>(CborPrimitive.Read(Convert.FromHexString("1A80000000")).Value).Value); _ = Assert.Throws<CborDecodeException>(() => CborPrimitive.Read(Convert.FromHexString("C18101"))); }
     [Fact]

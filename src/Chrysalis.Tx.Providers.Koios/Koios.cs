@@ -158,7 +158,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
             && referenceScript.ValueKind != JsonValueKind.Null
             ? new CborEncodedValue(CborSerializer.Serialize(Script(referenceScript, operation))) : null;
         TransactionInput outref = TransactionInput.Create(HexStringCache.FromHexString(txHash), index);
-        ITransactionOutput output = PostAlonzoTransactionOutput.Create(
+        TransactionOutput output = PostAlonzoTransactionOutput.Create(
             new Address(ChrysalisWallet.Address.FromBech32(address).ToBytes()), value, datum, scriptRef);
         return new(outref, output);
     }
@@ -335,9 +335,8 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
     /// <param name="tx">The signed transaction.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The transaction hash.</returns>
-    public async Task<string> SubmitTransactionAsync(ITransaction tx, CancellationToken cancellationToken = default)
+    public async Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(tx);
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(SubmitTransactionAsync);
         using HttpRequestMessage request = new(HttpMethod.Post, "submittx")

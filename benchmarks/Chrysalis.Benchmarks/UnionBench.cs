@@ -8,6 +8,7 @@ using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
+using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -26,6 +27,7 @@ public class UnionBench
     private Func<int> _readSecond = null!, _switchSecond = null!, _constructSecond = null!, _nestedSecond = null!;
     private Func<int> _readThird = null!, _switchThird = null!, _constructThird = null!, _nestedThird = null!;
     private Func<int> _readFourth = null!, _switchFourth = null!, _constructFourth = null!, _nestedFourth = null!;
+    private Func<int> _readFifth = null!, _switchFifth = null!, _constructFifth = null!, _nestedFifth = null!;
 
     internal readonly record struct NestedSpec(
         Type ParentType,
@@ -123,6 +125,7 @@ public class UnionBench
         SetupSecondFamily(hash28, hash29, hash32, voteCerts[0], paramChanges[0]);
         SetupThirdFamily(hash28, hash29, hash32);
         SetupFourthFamily();
+        SetupFifthFamily(hash29, hash32);
     }
 
     [Benchmark] public int ReadFirstFamily() => _read();
@@ -144,6 +147,10 @@ public class UnionBench
     [Benchmark] public int SwitchFourthFamily() => _switchFourth();
     [Benchmark] public int ConstructFourthFamily() => _constructFourth();
     [Benchmark] public int NestedFourthFamily() => _nestedFourth();
+    [Benchmark] public int ReadFifthFamily() => _readFifth();
+    [Benchmark] public int SwitchFifthFamily() => _switchFifth();
+    [Benchmark] public int ConstructFifthFamily() => _constructFifth();
+    [Benchmark] public int NestedFifthFamily() => _nestedFifth();
 
     internal static Type ResolveUnion(Type caseType, string name, string? legacyName = null) => caseType.Assembly.GetType($"{caseType.Namespace}.{name}")
         ?? caseType.Assembly.GetType($"{caseType.Namespace}.{legacyName ?? $"I{name}"}")!;
@@ -253,6 +260,41 @@ public class UnionBench
         ]);
     }
 
+    private void SetupFifthFamily(byte[] hash29, byte[] hash32)
+    {
+        string h29 = Convert.ToHexString(hash29), h32 = Convert.ToHexString(hash32);
+        byte[] list = Convert.FromHexString($"82581D{h29}1A001E8480"), map = Convert.FromHexString($"A200581D{h29}011A001E8480");
+        byte[] alonzoHeader = Convert.FromHexString($"8F0000F65820{h32}5820{h32}824040824040005820{h32}5820{h32}0000400900");
+        byte[] babbageHeader = Convert.FromHexString($"8A0000F65820{h32}5820{h32}824040005820{h32}845820{h32}000040820900");
+        byte[] body = Convert.FromHexString("A3008001800200"), postWitnesses = Convert.FromHexString("A10080");
+        byte[] modern = [0x84, .. body, .. postWitnesses, 0xF5, 0xF6], legacy = [0x83, .. body, .. postWitnesses, 0xF6];
+        Type outputs = ResolveUnion(typeof(AlonzoTransactionOutput), "TransactionOutput");
+        Type bodies = ResolveUnion(typeof(ConwayTransactionBody), "TransactionBody");
+        Type headers = ResolveUnion(typeof(AlonzoHeaderBody), "BlockHeaderBody");
+        Type witnesses = ResolveUnion(typeof(PostAlonzoTransactionWitnessSet), "TransactionWitnessSet");
+        Type transactions = ResolveUnion(typeof(PostMaryTransaction), "Transaction");
+        (Type UnionType, (Type CaseType, ReadOnlyMemory<byte> Wire)[] Vectors)[] cases =
+        [
+            (outputs, [(typeof(AlonzoTransactionOutput), list), (typeof(PostAlonzoTransactionOutput), map)]),
+            (bodies, [(typeof(ConwayTransactionBody), body), (typeof(BabbageTransactionBody), Convert.FromHexString("A50080018002000682A0001280")),
+                (typeof(AlonzoTransactionBody), Convert.FromHexString("A40080018002000682A000"))]),
+            (headers, [(typeof(AlonzoHeaderBody), alonzoHeader), (typeof(BabbageHeaderBody), babbageHeader)]),
+            (witnesses, [(typeof(PostAlonzoTransactionWitnessSet), postWitnesses), (typeof(AlonzoTransactionWitnessSet), Convert.FromHexString("A10180"))]),
+            (transactions, [(typeof(PostMaryTransaction), modern), (typeof(AllegraTransaction), legacy), (typeof(ShelleyTransaction), legacy)])
+        ];
+        _readFifth = BuildReadAll([.. cases.Take(3).Select(group => (group.UnionType, group.Vectors.Select(item => item.Wire).ToArray())),
+            (witnesses, [postWitnesses])]);
+        _switchFifth = BuildSwitchCases(cases);
+        _constructFifth = BuildConstructAll(cases);
+        _nestedFifth = BuildNestedAll(
+        [
+            new(typeof(BlockHeader), nameof(BlockHeader.HeaderBody), null, [(byte[])[0x82, .. alonzoHeader, 0x40], (byte[])[0x82, .. babbageHeader, 0x40]]),
+            new(typeof(PostMaryTransaction), nameof(PostMaryTransaction.Body), null, [modern]),
+            new(typeof(PostMaryTransaction), nameof(PostMaryTransaction.Witnesses), null, [modern]),
+            new(typeof(ConwayTransactionBody), nameof(ConwayTransactionBody.Outputs), outputs, [(byte[])[0xA3, 0, 0x80, 1, 0x82, .. list, .. map, 2, 0]])
+        ]);
+    }
+
     internal static (Func<int> Read, Func<int> Switch, Func<int> Construct) BuildDirectAll(
         (Type UnionType, (Type CaseType, ReadOnlyMemory<byte> Wire)[] Vectors)[] groups)
     {
@@ -356,7 +398,31 @@ public class UnionBench
         return Expression.Lambda<Func<int>>(Expression.Block([sum], body)).Compile();
     }
 
-    internal static Func<int> BuildConstructAll((Type UnionType, (Type CaseType, ReadOnlyMemory<byte> Wire)[] Cases)[] groups)
+    private static Func<int> BuildSwitchCases((Type UnionType, (Type CaseType, ReadOnlyMemory<byte> Wire)[] Vectors)[] groups)
+    {
+        ParameterExpression sum = Expression.Variable(typeof(int), "sum");
+        List<Expression> steps = [Expression.Assign(sum, Expression.Constant(0))];
+        foreach ((Type unionType, (Type CaseType, ReadOnlyMemory<byte> Wire)[] cases) in groups)
+        {
+            PropertyInfo? value = ModelGraph.IsOfficialUnion(unionType) ? unionType.GetProperty("Value")! : null;
+            Array held = Array.CreateInstance(unionType, cases.Length);
+            ConstantExpression array = Expression.Constant(held, unionType.MakeArrayType());
+            for (int i = 0; i < cases.Length; i++)
+            {
+                (Type caseType, ReadOnlyMemory<byte> wire) = cases[i];
+                object decoded = ResolveReadMethod(caseType).Invoke(null, [wire, 0])!;
+                object union = value is null ? decoded : unionType.GetConstructor([caseType])!.Invoke([decoded]);
+                object? @case = value is null ? union : value.GetValue(union);
+                if (@case?.GetType() != caseType) { throw new InvalidDataException($"{unionType.Name} did not hold {caseType.Name}."); }
+                held.SetValue(union, i);
+                steps.Add(Expression.AddAssign(sum, BuildSwitchExpr(unionType, Expression.ArrayIndex(array, Expression.Constant(i)))));
+            }
+        }
+        steps.Add(sum);
+        return Expression.Lambda<Func<int>>(Expression.Block([sum], steps)).Compile();
+    }
+
+    internal static Func<int> BuildConstructAll((Type UnionType, (Type CaseType, ReadOnlyMemory<byte> Wire)[] Vectors)[] groups)
     {
         ParameterExpression sum = Expression.Variable(typeof(int), "sum");
         List<ParameterExpression> locals = [sum];

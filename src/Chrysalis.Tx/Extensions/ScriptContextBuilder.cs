@@ -239,10 +239,10 @@ public static class ScriptContextBuilder
     // ────────────────────── Output Conversion ──────────────────────
 
     /// <summary>
-    /// Converts a Codec ITransactionOutput to VM PlutusData (V3 format).
+    /// Converts a Codec TransactionOutput to VM PlutusData (V3 format).
     /// TxOut = Constr 0 [address, value, datum_option, script_ref_option]
     /// </summary>
-    private static VmConstr OutputToPlutusData(ITransactionOutput output) => output switch
+    private static VmConstr OutputToPlutusData(TransactionOutput output) => output switch
     {
         PostAlonzoTransactionOutput postAlonzo => Constr(0,
             AddressToPlutusData(postAlonzo.Address.Value),
@@ -258,8 +258,8 @@ public static class ScriptContextBuilder
                 : EmptyConstr(0),  // NoOutputDatum
             OptionNone()  // No script ref in Alonzo
         ),
-        ByronTransactionOutputAdapter => throw new NotSupportedException(ByronAddressNotSupported),
-        _ => throw new InvalidOperationException($"Unsupported output type: {output.GetType().Name}")
+        ByronTxOut => throw new NotSupportedException(ByronAddressNotSupported),
+        null => throw CborUnionWire.Uninitialized(nameof(TransactionOutput))
     };
 
     /// <summary>
@@ -327,11 +327,11 @@ public static class ScriptContextBuilder
     /// <summary>
     /// TxInInfo = Constr 0 [out_ref, resolved_output]
     /// </summary>
-    private static VmConstr TxInInfoToPlutusData(TransactionInput input, ITransactionOutput output) => Constr(0, TxOutRefToPlutusData(input), OutputToPlutusData(output));
+    private static VmConstr TxInInfoToPlutusData(TransactionInput input, TransactionOutput output) => Constr(0, TxOutRefToPlutusData(input), OutputToPlutusData(output));
 
     // ────────────────────── Sorted Inputs ──────────────────────
 
-    private static List<(TransactionInput Input, ITransactionOutput Output)> SortAndResolveInputs(
+    private static List<(TransactionInput Input, TransactionOutput Output)> SortAndResolveInputs(
         IEnumerable<TransactionInput> inputs,
         IReadOnlyList<ResolvedInput> utxos) => [.. inputs
             .OrderBy(i => i.TransactionId, ByteMemoryComparer.Instance)
@@ -692,7 +692,7 @@ public static class ScriptContextBuilder
 
     private static VmConstr BuildScriptPurpose(
         RedeemerInfo redeemer,
-        List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
+        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates,
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
@@ -710,7 +710,7 @@ public static class ScriptContextBuilder
             _ => throw new InvalidOperationException($"Unsupported redeemer tag: {redeemer.Tag}")
         };
 
-    private static VmPlutusData? OutputDatum(ITransactionOutput output, DataLookupTable lookupTable)
+    private static VmPlutusData? OutputDatum(TransactionOutput output, DataLookupTable lookupTable)
     {
         if (output is AlonzoTransactionOutput alonzo)
         {
@@ -860,7 +860,7 @@ public static class ScriptContextBuilder
 
     private static VmMap RedeemersToPlutusData(
         List<RedeemerInfo> redeemers,
-        List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
+        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates,
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
@@ -974,7 +974,7 @@ public static class ScriptContextBuilder
 
     private static VmConstr StakingHash(VmPlutusData credential) => Constr(0, credential);
 
-    private static VmConstr OutputV1(ITransactionOutput output, string where)
+    private static VmConstr OutputV1(TransactionOutput output, string where)
     {
         if (output.InlineDatumRaw() is not null)
         {
@@ -1005,7 +1005,7 @@ public static class ScriptContextBuilder
             .Select(w => ((VmPlutusData)StakingHash(CredentialFromRewardAccount(w.Account)), (VmPlutusData)Int(w.Coin)));
 
     private static VmConstr LegacyPurpose(int language, int tag, ulong index,
-        List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
+        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates, List<(RewardAccount Account, ulong Coin)> sortedWithdrawals) => tag switch
         {
@@ -1018,7 +1018,7 @@ public static class ScriptContextBuilder
 
     internal static VmPlutusData BuildLegacyTxInfo(int language, ConwayTransactionBody body, PostAlonzoTransactionWitnessSet witnessSet,
         IReadOnlyList<ResolvedInput> utxos, SlotNetworkConfig? slotConfig,
-        List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
+        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates, List<(RewardAccount Account, ulong Coin)> sortedWithdrawals, List<RedeemerInfo> redeemers)
     {
@@ -1032,7 +1032,7 @@ public static class ScriptContextBuilder
         }
 
         bool v1 = language == 1;
-        VmPlutusData Input((TransactionInput Input, ITransactionOutput Output) pair, string source) => Constr(0,
+        VmPlutusData Input((TransactionInput Input, TransactionOutput Output) pair, string source) => Constr(0,
             LegacyTxOutRef(pair.Input), v1 ? OutputV1(pair.Output, $"{source} {Convert.ToHexStringLower(pair.Input.TransactionId.Span)}#{pair.Input.Index}")
                 : OutputToPlutusData(pair.Output));
         List<VmPlutusData> fields = [List(sortedInputs.Select(pair => Input(pair, "input")))];
@@ -1063,14 +1063,14 @@ public static class ScriptContextBuilder
     }
 
     internal static List<VmPlutusData> LegacyArguments(int language, VmPlutusData txInfo, RedeemerInfo redeemer, VmPlutusData? datum,
-        List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
+        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates, List<(RewardAccount Account, ulong Coin)> sortedWithdrawals)
     {
         VmConstr purpose = LegacyPurpose(language, redeemer.Tag, redeemer.Index, sortedInputs, sortedMint, certificates, sortedWithdrawals);
         if (redeemer.Tag == 0 && datum is null)
         {
-            (TransactionInput input, ITransactionOutput output) = sortedInputs[(int)redeemer.Index];
+            (TransactionInput input, TransactionOutput output) = sortedInputs[(int)redeemer.Index];
             string reason = output.DatumHash() is { } hash
                 ? $"datum hash {Convert.ToHexStringLower(hash.Span)} has no datum in the witness set" : "output has no datum";
             throw new InvalidOperationException($"Plutus V{language} spend {Convert.ToHexStringLower(input.TransactionId.Span)}#{input.Index}: {reason}.");
@@ -1123,11 +1123,11 @@ public static class ScriptContextBuilder
         int protocolVersion)
     {
         // Sort and resolve inputs
-        List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs =
+        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs =
             SortAndResolveInputs(body.Inputs, utxos);
 
         // Reference inputs
-        List<(TransactionInput Input, ITransactionOutput Output)> referenceInputs =
+        List<(TransactionInput Input, TransactionOutput Output)> referenceInputs =
             body.ReferenceInputs is { } presentReferenceInputs
                 ? SortAndResolveInputs(presentReferenceInputs, utxos)
                 : [];
@@ -1200,7 +1200,7 @@ public static class ScriptContextBuilder
     public static VmPlutusData BuildScriptContextV3(
         VmPlutusData txInfo,
         RedeemerInfo redeemer,
-        List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
+        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates,
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
@@ -1222,7 +1222,7 @@ public static class ScriptContextBuilder
     /// <param name="protocolVersion">The major protocol version for translating the script's purpose.</param>
     public static VmPlutusData BuildScriptContextV3(
         VmPlutusData txInfo, RedeemerInfo redeemer,
-        List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
+        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates, List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters, List<ProposalProcedure> proposals, DataLookupTable lookupTable,
@@ -1270,7 +1270,7 @@ public static class ScriptContextBuilder
 
     private static (byte[] ScriptBytes, int Version, VmPlutusData? Datum) FindScript(
         RedeemerInfo redeemer,
-        List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs,
+        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates, List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters, List<ProposalProcedure> proposals, DataLookupTable lookupTable)
@@ -1279,12 +1279,13 @@ public static class ScriptContextBuilder
         {
             case 0: // Spend
                 {
-                    (_, ITransactionOutput output) = Pointed(redeemer, sortedInputs);
+                    (_, TransactionOutput output) = Pointed(redeemer, sortedInputs);
                     ReadOnlyMemory<byte> addressBytes = output switch
                     {
                         PostAlonzoTransactionOutput p => p.Address.Value,
                         AlonzoTransactionOutput a => a.Address.Value,
-                        _ => throw new InvalidOperationException("Unknown output type")
+                        ByronTxOut => throw new InvalidOperationException("Unknown output type"),
+                        null => throw CborUnionWire.Uninitialized(nameof(TransactionOutput))
                     };
 
                     byte[]? scriptHash = GetPaymentScriptHash(addressBytes) ?? throw new InvalidOperationException("Spend input does not have a script payment credential");
@@ -1424,7 +1425,7 @@ public static class ScriptContextBuilder
         DataLookupTable lookupTable = DataLookupTable.FromTransaction(witnessSet, utxos);
 
         // Pre-compute sorted collections (shared across all redeemers)
-        List<(TransactionInput Input, ITransactionOutput Output)> sortedInputs =
+        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs =
             SortAndResolveInputs(body.Inputs, utxos);
 
         List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint = SortMint(body.Mint);

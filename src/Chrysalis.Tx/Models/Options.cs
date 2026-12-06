@@ -141,7 +141,7 @@ public record OutputOptions
     /// <param name="parties">The party identifier to address mapping.</param>
     /// <param name="adaPerUtxoByte">The ADA per UTxO byte protocol parameter.</param>
     /// <returns>The constructed transaction output.</returns>
-    public ITransactionOutput BuildOutput(Dictionary<string, string> parties, ulong adaPerUtxoByte)
+    public TransactionOutput BuildOutput(Dictionary<string, string> parties, ulong adaPerUtxoByte)
     {
         ArgumentNullException.ThrowIfNull(parties);
 

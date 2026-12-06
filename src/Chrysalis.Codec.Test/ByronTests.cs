@@ -94,10 +94,10 @@ public class ByronTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Assert.Equal(1, blockWithEra.EraNumber);
 
-        IBlock block = blockWithEra.Block;
-        _ = Assert.IsType<ByronMainBlock>(block);
+        Block block = blockWithEra.Block;
+        _ = Assert.IsType<ByronMainBlock>(block.Value);
 
-        _ = (ByronMainBlock)block;
+        _ = Assert.IsType<ByronMainBlock>(block.Value);
     }
 
     [Fact]
@@ -108,8 +108,8 @@ public class ByronTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Assert.Equal(0, blockWithEra.EraNumber);
 
-        IBlock block = blockWithEra.Block;
-        _ = Assert.IsType<ByronEbBlock>(block);
+        Block block = blockWithEra.Block;
+        _ = Assert.IsType<ByronEbBlock>(block.Value);
     }
 
     [Theory]
@@ -148,7 +148,7 @@ public class ByronTests
         byte[] cborRaw = LoadTestBlock("byron1.block");
 
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        ByronMainBlock byron = (ByronMainBlock)blockWithEra.Block;
+        ByronMainBlock byron = Assert.IsType<ByronMainBlock>(blockWithEra.Block.Value);
 
         Assert.False(byron.Header.PrevBlock.IsEmpty);
         Assert.False(byron.Header.ConsensusData.PublicKey.IsEmpty);
@@ -161,7 +161,7 @@ public class ByronTests
         byte[] cborRaw = LoadTestBlock("byron2.block");
 
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
-        ByronMainBlock byron = (ByronMainBlock)blockWithEra.Block;
+        ByronMainBlock byron = Assert.IsType<ByronMainBlock>(blockWithEra.Block.Value);
 
         Assert.True(byron.Body.TxPayload.Count > 0);
 

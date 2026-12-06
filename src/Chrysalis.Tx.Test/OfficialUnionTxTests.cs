@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -21,7 +22,11 @@ using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Fees;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
+using Chrysalis.Tx.Providers;
 using Chrysalis.Tx.Test.Cli;
+using Chrysalis.Tx.Test.Providers;
+using Chrysalis.Wallet.Models.Keys;
+using SAIB.Cbor.Serialization;
 using Xunit;
 using CodecPlutusData = Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData;
 
@@ -29,6 +34,85 @@ namespace Chrysalis.Tx.Test;
 
 public sealed class OfficialUnionTxTests
 {
+    [Fact]
+    public void OptionalBuilderOutputsKeepPresenceSeparateFromTheirStorage()
+    {
+        TransactionBuilder builder = new();
+        Assert.Null(builder.ChangeOutput);
+        Assert.Null(builder.CollateralReturn);
+        Assert.DoesNotContain(16, Keys(builder.Build().Body));
+
+        TransactionOutput output = Funds.Output;
+        builder.ChangeOutput = output;
+        _ = builder.SetCollateralReturn(output);
+        Assert.Equal(output, Assert.NotNull(builder.ChangeOutput));
+        Assert.Equal(output, Assert.NotNull(builder.CollateralReturn));
+        Assert.Contains(16, Keys(builder.Build().Body));
+
+        builder.ChangeOutput = null;
+        _ = builder.ClearCollateralReturn();
+        Assert.Null(builder.ChangeOutput);
+        Assert.Null(builder.CollateralReturn);
+        Assert.DoesNotContain(16, Keys(builder.Build().Body));
+
+        static int[] Keys(TransactionBody body)
+        {
+            CborReader reader = new(body.Raw.Span);
+            reader.ReadBeginMap();
+            int[] keys = new int[reader.ReadSize()];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                keys[i] = reader.ReadInt32();
+                reader.SkipDataItem();
+            }
+            return keys;
+        }
+    }
+
+    [Fact]
+    public async Task FifthFamilyCallersKeepTheirExceptionContracts()
+    {
+        PrivateKey key = new(new byte[32], new byte[32]);
+        PrivateKey[] keys = [key];
+        List<VKeyWitness> witnesses = [];
+        Transaction missing = default;
+        Transaction shelley = Transaction.Read(Convert.FromHexString("83A3008001800200A0F6"), Era.Shelley);
+        _ = Assert.Throws<CborValidationException>(() => missing.Sign(key));
+        _ = Assert.Throws<CborValidationException>(() => missing.Sign(keys));
+        _ = Assert.Throws<CborValidationException>(() => missing.Sign(Array.Empty<PrivateKey>()));
+        _ = Assert.Throws<CborValidationException>(() => missing.Sign(witnesses));
+        Assert.Equal("Transaction type not supported", Assert.Throws<InvalidOperationException>(() => shelley.Sign(key)).Message);
+        Assert.Equal("Transaction type not supported", Assert.Throws<InvalidOperationException>(() => shelley.Sign(keys)).Message);
+        Assert.Equal("Transaction type not supported", Assert.Throws<InvalidOperationException>(() => shelley.Sign(witnesses)).Message);
+        Assert.Equal(shelley, shelley.Sign(Array.Empty<PrivateKey>()));
+
+        ProtocolParams pp = CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1);
+        _ = Assert.Throws<ArgumentException>("tx", () => FeeEngine.MinFee(missing, pp));
+        _ = Assert.Throws<CborValidationException>(() => FeeEngine.MinLovelace(default, 1));
+        _ = Assert.Throws<CborValidationException>(() => FeeEngine.LeastValidCoin(default, 1));
+        TransactionBuilder low = new();
+        _ = low.AddOutput(default(TransactionOutput));
+        _ = Assert.Throws<CborValidationException>(() => low.Build());
+        TxBuilder high = new TxBuilder(new CliSnapshotProvider(pp, [Funds])).AddInput(Funds)
+            .SetChangeAddress(CliSnapshotProvider.Bech32(Funds.Output));
+        _ = high.AddOutput(default);
+        _ = await Assert.ThrowsAsync<CborValidationException>(high.Complete);
+
+        _ = Assert.Throws<CborValidationException>(() => ProviderValues.CheckedOutput(default));
+        ProviderException translated = Assert.Throws<ProviderException>(() => ProviderHttp.Map(
+            default(TransactionOutput), ProviderValues.CheckedOutput, "Ouroboros", "GetUtxosAsync"));
+        Assert.Equal("Ouroboros GetUtxosAsync: unusable response: CborValidationException", translated.Message);
+
+        using StubHttpHandler stub = new(_ => StubHttpHandler.Json("unexpected request"));
+        using Blockfrost provider = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
+        using CancellationTokenSource cancellation = new();
+        _ = await Assert.ThrowsAsync<CborValidationException>(() => provider.SubmitTransactionAsync(missing, cancellation.Token));
+        Assert.Empty(stub.Requests);
+        await cancellation.CancelAsync();
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.SubmitTransactionAsync(missing, cancellation.Token));
+        Assert.Empty(stub.Requests);
+    }
+
     private static readonly byte[] AddressBytes = [0x60, .. new byte[28]];
     private static readonly ResolvedInput Funds = new(
         TransactionInput.Create(new byte[32], 0),
@@ -65,8 +149,8 @@ public sealed class OfficialUnionTxTests
             })
             .Build(eval: false);
         _ = await Assert.ThrowsAsync<CborValidationException>(() => Template(default(CodecPlutusData))(0));
-        PostMaryTransaction built = Assert.IsType<PostMaryTransaction>(await Template(CborString.Create("not Plutus data"))(0));
-        Assert.Null(Assert.IsType<PostAlonzoTransactionWitnessSet>(built.Witnesses).Redeemers);
+        PostMaryTransaction built = Assert.IsType<PostMaryTransaction>((await Template(CborString.Create("not Plutus data"))(0)).Value);
+        Assert.Null(Assert.IsType<PostAlonzoTransactionWitnessSet>(built.Witnesses.Value).Redeemers);
     }
 
     [Fact]
@@ -98,13 +182,13 @@ public sealed class OfficialUnionTxTests
                 .PayLovelace(changeAddr, 2_000_000)
                 .SetChangeAddress(changeAddr)
                 .Complete();
-            ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(built.Body);
+            ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(built.Body.Value);
             VoteDelegCert cert = Assert.IsType<VoteDelegCert>(Assert.Single(body.Certificates!.Value).Value);
             Assert.Equal(drep.Raw.ToArray(), cert.DRep.Raw.ToArray());
             Assert.True(cert.DRep.Equals(cert.DRep));
 
             PlutusDataConstr txInfo = Assert.IsType<PlutusDataConstr>(
-                ScriptContextBuilder.BuildTxInfoV3(body, (PostAlonzoTransactionWitnessSet)built.Witnesses, [Funds], SlotNetworkConfig.Preprod));
+                ScriptContextBuilder.BuildTxInfoV3(body, Assert.IsType<PostAlonzoTransactionWitnessSet>(built.Witnesses.Value), [Funds], SlotNetworkConfig.Preprod));
             PlutusDataList certs = Assert.IsType<PlutusDataList>(txInfo.Fields[5]);
             PlutusDataConstr txCert = Assert.IsType<PlutusDataConstr>(Assert.Single(certs.Values));
             Assert.Equal(2, (long)txCert.Tag);
@@ -172,6 +256,12 @@ public sealed class OfficialUnionTxTests
 
         HashSet<(string AssemblyName, string FullName)> unionTypes = CollectUnionTypes(dllPaths);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Governance.DRep"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Block"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Header.BlockHeaderBody"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Transaction.Transaction"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Transaction.TransactionBody"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Transaction.TransactionOutput"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.TransactionWitnessSet"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Protocol.Nonce"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Certificates.Relay"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Certificates.Target"), unionTypes);

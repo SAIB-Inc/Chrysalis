@@ -34,7 +34,11 @@
     "UnionBench.ReadFourthFamily": {"rule": "D39"},
     "UnionBench.SwitchFourthFamily": {"rule": "D39"},
     "UnionBench.ConstructFourthFamily": {"rule": "D39"},
-    "UnionBench.NestedFourthFamily": {"rule": "D39"}
+    "UnionBench.NestedFourthFamily": {"rule": "D39"},
+    "UnionBench.ReadFifthFamily": {"rule": "D39"},
+    "UnionBench.SwitchFifthFamily": {"rule": "D39"},
+    "UnionBench.ConstructFifthFamily": {"rule": "D39"},
+    "UnionBench.NestedFifthFamily": {"rule": "D39"}
   },
   "replays": ["tcp", "offline", "offline-n2c"],
   "time": {
@@ -70,7 +74,7 @@
       "maxDraws": 6, "gen0BudgetBytes": 16777216
     },
     "option": 2,
-    "micro": {"hashing": "CoreBench.Blake256,FixtureHashBench.*", "signing": "CoreBench.Sign,CoreBench.Verify,CoreBench.Address*", "transactions": "TxBench.SimpleBuildSign,TxBench.SimpleBuildFeeSign,TxBench.ScriptBuildFeeSign,TxBench.ScriptFee,TxBench.ScriptFeeLoop,TxBench.LinearFee", "plutus": "VmBench.*,CorpusVmBench.*", "encoding": "CoreBench.Serialize*,BlockBench.Reencode*,EncodingBench.*,FieldReadBench.ReadEveryField", "n2c": "NetworkHeaderBench.*", "unions-read": "UnionBench.ReadFirstFamily", "unions-switch": "UnionBench.SwitchFirstFamily", "unions-construct": "UnionBench.ConstructFirstFamily", "unions-nested": "UnionBench.NestedFirstFamily", "unions-second-read": "UnionBench.ReadSecondFamily", "unions-second-switch": "UnionBench.SwitchSecondFamily", "unions-second-construct": "UnionBench.ConstructSecondFamily", "unions-second-nested": "UnionBench.NestedSecondFamily", "unions-third-read": "UnionBench.ReadThirdFamily", "unions-third-switch": "UnionBench.SwitchThirdFamily", "unions-third-construct": "UnionBench.ConstructThirdFamily", "unions-third-nested": "UnionBench.NestedThirdFamily", "unions-fourth-read": "UnionBench.ReadFourthFamily", "unions-fourth-switch": "UnionBench.SwitchFourthFamily", "unions-fourth-construct": "UnionBench.ConstructFourthFamily", "unions-fourth-nested": "UnionBench.NestedFourthFamily", "field-read": "FieldReadBench.ReadEveryField"}
+    "micro": {"hashing": "CoreBench.Blake256,FixtureHashBench.*", "signing": "CoreBench.Sign,CoreBench.Verify,CoreBench.Address*", "transactions": "TxBench.SimpleBuildSign,TxBench.SimpleBuildFeeSign,TxBench.ScriptBuildFeeSign,TxBench.ScriptFee,TxBench.ScriptFeeLoop,TxBench.LinearFee", "plutus": "VmBench.*,CorpusVmBench.*", "encoding": "CoreBench.Serialize*,BlockBench.Reencode*,EncodingBench.*,FieldReadBench.ReadEveryField", "n2c": "NetworkHeaderBench.*", "unions-read": "UnionBench.ReadFirstFamily", "unions-switch": "UnionBench.SwitchFirstFamily", "unions-construct": "UnionBench.ConstructFirstFamily", "unions-nested": "UnionBench.NestedFirstFamily", "unions-second-read": "UnionBench.ReadSecondFamily", "unions-second-switch": "UnionBench.SwitchSecondFamily", "unions-second-construct": "UnionBench.ConstructSecondFamily", "unions-second-nested": "UnionBench.NestedSecondFamily", "unions-third-read": "UnionBench.ReadThirdFamily", "unions-third-switch": "UnionBench.SwitchThirdFamily", "unions-third-construct": "UnionBench.ConstructThirdFamily", "unions-third-nested": "UnionBench.NestedThirdFamily", "unions-fourth-read": "UnionBench.ReadFourthFamily", "unions-fourth-switch": "UnionBench.SwitchFourthFamily", "unions-fourth-construct": "UnionBench.ConstructFourthFamily", "unions-fourth-nested": "UnionBench.NestedFourthFamily", "unions-fifth-read": "UnionBench.ReadFifthFamily", "unions-fifth-switch": "UnionBench.SwitchFifthFamily", "unions-fifth-construct": "UnionBench.ConstructFifthFamily", "unions-fifth-nested": "UnionBench.NestedFifthFamily", "field-read": "FieldReadBench.ReadEveryField"}
   },
   "areas": {
     "Network receive": {"bytes": ["replay/*", "CoreBench.MuxDecodeHeader", "NetworkHeaderBench.*"], "time": ["time/preprod-*", "time/micro-n2c"]},

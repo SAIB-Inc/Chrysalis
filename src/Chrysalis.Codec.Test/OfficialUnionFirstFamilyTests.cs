@@ -15,6 +15,7 @@ using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
+using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -121,6 +122,12 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<PlutusBigInt>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<PlutusBool>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<CborPrimitive>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Block>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<BlockHeaderBody>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Transaction>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TransactionBody>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TransactionOutput>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TransactionWitnessSet>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<PlutusCredential>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Referenced<PlutusCredential>>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<CborOption<Referenced<PlutusCredential>>>());
@@ -222,6 +229,12 @@ public class OfficialUnionFirstFamilyTests
         CheckDefault<PlutusBigInt>("PlutusBigInt(default)", static u => u is null, PlutusBigInt.Write);
         CheckDefault<PlutusBool>("PlutusBool(default)", static u => u is null, PlutusBool.Write);
         CheckDefault<CborPrimitive>("CborPrimitive(default)", static u => u is null, CborPrimitive.Write);
+        CheckDefault<Block>("Block(default)", static u => u is null, Block.Write);
+        CheckDefault<BlockHeaderBody>("BlockHeaderBody(default)", static u => u is null, BlockHeaderBody.Write);
+        CheckDefault<Transaction>("Transaction(default)", static u => u is null, Transaction.Write);
+        CheckDefault<TransactionBody>("TransactionBody(default)", static u => u is null, TransactionBody.Write);
+        CheckDefault<TransactionOutput>("TransactionOutput(default)", static u => u is null, TransactionOutput.Write);
+        CheckDefault<TransactionWitnessSet>("TransactionWitnessSet(default)", static u => u is null, TransactionWitnessSet.Write);
         CheckDefault<PlutusCredential>("Credential(default)", static u => u is null, PlutusCredential.Write);
         CheckDefault<Referenced<PlutusCredential>>("Referenced(default)", static u => u is null, Referenced<PlutusCredential>.Write);
         CheckDefault<CborOption<Referenced<PlutusCredential>>>("CborOption(default)", static u => u is null, CborOption<Referenced<PlutusCredential>>.Write);
@@ -679,6 +692,23 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(PlutusFalse.Create().Raw.ToArray(), output.WrittenSpan.ToArray());
     }
 
+    [Fact]
+    public void FifthFamilyReadsAllocateOneCaseBox()
+    {
+        byte[] list = Convert.FromHexString("82581D" + new string('0', 58) + "00");
+        byte[] body = Convert.FromHexString("A3008001800200");
+        byte[] header = Convert.FromHexString(X16UnionTests.BabbageHeaderWire);
+        byte[] witnesses = [0xA1, 0x00, 0x80];
+        object? boxed = null;
+        int sink = 0;
+        AssertOneCaseBox(() => sink = TransactionOutput.Read(list).Raw.Length, () => boxed = AlonzoTransactionOutput.Read(list));
+        AssertOneCaseBox(() => sink = TransactionBody.Read(body).Raw.Length, () => boxed = ConwayTransactionBody.Read(body));
+        AssertOneCaseBox(() => sink = BlockHeaderBody.Read(header).Raw.Length, () => boxed = BabbageHeaderBody.Read(header));
+        AssertOneCaseBox(() => sink = TransactionWitnessSet.Read(witnesses).Raw.Length, () => boxed = PostAlonzoTransactionWitnessSet.Read(witnesses));
+        GC.KeepAlive(boxed);
+        Assert.Equal(witnesses.Length, sink);
+    }
+
     private static string CSharpTypeName(Type type) => type.IsGenericType
         ? type.GetGenericTypeDefinition().FullName!.Split('`')[0] + "<" + string.Join(", ", type.GetGenericArguments().Select(CSharpTypeName)) + ">"
         : type.FullName!;
@@ -866,8 +896,8 @@ public class OfficialUnionFirstFamilyTests
 
         // 4. DRep & ProtocolParamUpdate from ledger/conway.cbor, ledger/babbage.cbor, and X7CliGoldens.json.
         byte[] conwayTxBytes = VerifiedOracle("TestData/X8Sources/ledger/conway.cbor", "af8e6ddbe10cf726dd56ffb41a92830bca723954c287413a4c1077774d5679b3");
-        PostMaryTransaction conwayTx = (PostMaryTransaction)ITransaction.Read(conwayTxBytes, Era.Conway);
-        ConwayTransactionBody conwayBody = (ConwayTransactionBody)conwayTx.Body;
+        PostMaryTransaction conwayTx = Assert.IsType<PostMaryTransaction>(Transaction.Read(conwayTxBytes, Era.Conway).Value);
+        ConwayTransactionBody conwayBody = Assert.IsType<ConwayTransactionBody>(conwayTx.Body.Value);
         int drepCount = 0;
         int relayCount = 0;
         int proposalCount = 0;
@@ -940,8 +970,8 @@ public class OfficialUnionFirstFamilyTests
 
         int babbagePpuCount = 0;
         byte[] babbageTxBytes = VerifiedOracle("TestData/X8Sources/ledger/babbage.cbor", "df17f7472a16c1c03add8a396633499b34f4bb900da4eb4a42bb76de355801cc");
-        PostMaryTransaction babbageTx = (PostMaryTransaction)ITransaction.Read(babbageTxBytes, Era.Babbage);
-        if (((BabbageTransactionBody)babbageTx.Body).Update is { } update)
+        PostMaryTransaction babbageTx = Assert.IsType<PostMaryTransaction>(Transaction.Read(babbageTxBytes, Era.Babbage).Value);
+        if (Assert.IsType<BabbageTransactionBody>(babbageTx.Body.Value).Update is { } update)
         {
             foreach (ProtocolParamUpdate ppu in update.ProposedProtocolParameterUpdates.Value.Values)
             {
@@ -955,8 +985,8 @@ public class OfficialUnionFirstFamilyTests
         using JsonDocument goldenDoc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "X7CliGoldens.json")));
         JsonElement cliConway = goldenDoc.RootElement.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("id").GetString() == "ledger-conway");
         byte[] cliTxBytes = Convert.FromHexString(cliConway.GetProperty("cborHex").GetString()!);
-        PostMaryTransaction cliTx = (PostMaryTransaction)ITransaction.Read(cliTxBytes, Era.Conway);
-        Assert.NotNull(cliTx.Body);
+        PostMaryTransaction cliTx = Assert.IsType<PostMaryTransaction>(Transaction.Read(cliTxBytes, Era.Conway).Value);
+        Assert.NotNull(cliTx.Body.Value);
     }
 
     private static byte[] VerifiedOracle(string relativePath, string expectedSha256) =>
@@ -973,7 +1003,7 @@ public class OfficialUnionFirstFamilyTests
                     .Any(static a => a.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute"))
                 .OrderBy(static t => t.Name, StringComparer.Ordinal)
         ];
-        Assert.Equal(["AuxiliaryData", "CborOption`1", "CborPrimitive", "Certificate", "Credential", "DRep", "DatumOption", "GovAction", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "PlutusBigInt", "PlutusBool", "PlutusData", "ProtocolParamUpdate", "Redeemers", "Referenced`1", "Relay", "Script", "Target", "TokenBundle", "TransactionMetadatum"], [.. officialUnions.Select(static t => t.Name)]);
+        Assert.Equal(["AuxiliaryData", "Block", "BlockHeaderBody", "CborOption`1", "CborPrimitive", "Certificate", "Credential", "DRep", "DatumOption", "GovAction", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "PlutusBigInt", "PlutusBool", "PlutusData", "ProtocolParamUpdate", "Redeemers", "Referenced`1", "Relay", "Script", "Target", "TokenBundle", "Transaction", "TransactionBody", "TransactionMetadatum", "TransactionOutput", "TransactionWitnessSet"], [.. officialUnions.Select(static t => t.Name)]);
 
         string platformAssemblies = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string
             ?? throw new InvalidOperationException("Missing TRUSTED_PLATFORM_ASSEMBLIES.");

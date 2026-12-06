@@ -51,9 +51,9 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     {
         JsonElement row = fixture.Row(id);
         PostMaryTransaction tx = fixture.Tx(row);
-        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses);
+        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
         RedeemerInfo declared = Assert.Single(ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers));
-        EvaluationResult actual = Assert.Single(ScriptContextBuilder.EvaluateTx(Assert.IsType<ConwayTransactionBody>(tx.Body),
+        EvaluationResult actual = Assert.Single(ScriptContextBuilder.EvaluateTx(Assert.IsType<ConwayTransactionBody>(tx.Body.Value),
             witnesses, CliInputs(row), SlotNetworkConfig.Preview, fixture.Pp(row).CostModelsForScriptLanguage));
         Assert.Equal((declared.Tag, declared.Index, declared.ExUnitsMem, declared.ExUnitsSteps), (actual.RedeemerTag, actual.Index, actual.ExUnits.Mem, actual.ExUnits.Steps));
     }
@@ -569,7 +569,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     {
         JsonElement row = fixture.Row(id);
         PostMaryTransaction seed = fixture.Tx(row);
-        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(seed.Witnesses);
+        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(seed.Witnesses.Value);
         RedeemerInfo declared = Assert.Single(ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers));
         List<ResolvedInput> inputs = CliInputs(row);
         ResolvedInput spend = inputs.Single(input => Outref(input.Outref) == Outref(seed.Body.Inputs().Single()));
@@ -590,7 +590,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
                 .ProvideScript(PlutusV2Script.Create(2, Assert.Single(witnesses.PlutusV2Scripts!.Value)));
         }
         PostMaryTransaction tx = await builder.Complete();
-        RedeemerInfo actual = Assert.Single(ScriptContextBuilder.ExtractRedeemers(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses).Redeemers));
+        RedeemerInfo actual = Assert.Single(ScriptContextBuilder.ExtractRedeemers(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers));
         Assert.Equal((declared.ExUnitsMem, declared.ExUnitsSteps), (actual.ExUnitsMem, actual.ExUnitsSteps));
     }
 
@@ -837,7 +837,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         JsonElement row = fixture.Row("F01b");
         using JsonDocument entries = JsonDocument.Parse(fixture.Vectors.Bytes(Text(row, "utxo")));
         ByronAddress address = ByronAddressExtensions.FromBase58(Text(entries.RootElement.EnumerateObject().Single().Value, "address"));
-        ResolvedInput reference = new(Reference.Outref, new ByronTransactionOutputAdapter(ByronTxOut.Create(address, 5_000_000)));
+        ResolvedInput reference = new(Reference.Outref, ByronTxOut.Create(address, 5_000_000));
         TransactionBuilder builder = Mint(Probe(language, language == 2 ? "red ctx" : "ctx")).AddReferenceInput(reference.Outref);
         NotSupportedException error = Assert.Throws<NotSupportedException>(() => Evaluate(builder, [Funds, reference]));
         Assert.Contains("Byron address", error.Message, StringComparison.Ordinal);
@@ -879,8 +879,8 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         }
         ConwayTransactionBody body = builder.BuildBody();
         PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
-        id = Hex(Convert.FromHexString(body.Hash()));
-        List<(TransactionInput, ITransactionOutput)> inputs = [(Funds.Outref, Funds.Output), (later.Outref, later.Output)];
+        id = Hex(Convert.FromHexString(((TransactionBody)body).Hash()));
+        List<(TransactionInput, TransactionOutput)> inputs = [(Funds.Outref, Funds.Output), (later.Outref, later.Output)];
         List<(ReadOnlyMemory<byte>, TokenBundleMint)> mint = [.. body.Mint!.Value.Value.Select(pair => (pair.Key, pair.Value))];
         List<Certificate> certificates = [.. body.Certificates!.Value];
         List<(RewardAccount, ulong)> withdrawals = [(scriptReward, 13), (keyReward, 17)];
@@ -910,13 +910,13 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         string? raw = withDatum.Value.TryGetProperty("inlineDatumRaw", out JsonElement inline) ? inline.GetString() : null;
         DatumOption datum = hash is not null ? DatumHashOption.Create(0, Convert.FromHexString(hash)) : InlineDatumOption.Create(1, new CborEncodedValue(Convert.FromHexString(raw!)));
         PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(input.Output.Address()), input.Output.Amount(), datum,
-            scriptRef: Assert.IsType<PostAlonzoTransactionOutput>(input.Output).ScriptRef);
+            scriptRef: Assert.IsType<PostAlonzoTransactionOutput>(input.Output.Value).ScriptRef);
         inputs[inputs.IndexOf(input)] = new(input.Outref, output);
         if (hash is not null)
         {
             Assert.Equal(hash, Hex(Assert.IsType<DatumHashOption>(output.Datum?.Value).DatumHash));
-            Assert.Null(output.InlineDatumRaw());
-            PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses);
+            Assert.Null(((TransactionOutput)output).InlineDatumRaw());
+            PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
             Assert.Equal(hash, Hex(HashUtil.Blake2b256(CborSerializer.Serialize(Assert.Single(witnesses.PlutusDataSet!.Value)))));
         }
         else

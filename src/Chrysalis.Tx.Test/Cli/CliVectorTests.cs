@@ -99,10 +99,10 @@ public sealed class CliVectorTests
                 continue;
             }
             byte[] bytes = vectors.Bytes(path);
-            PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(ITransaction.Read(bytes, Era.Conway, out int consumed));
+            PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(Transaction.Read(bytes, Era.Conway, out int consumed).Value);
             Assert.Equal(bytes.Length, consumed);
             Assert.Equal(bytes.Length, CborSerializer.GetEncodedLength(tx));
-            decoded.Add(path, Assert.IsType<ConwayTransactionBody>(tx.Body));
+            decoded.Add(path, Assert.IsType<ConwayTransactionBody>(tx.Body.Value));
             _ = tx.Witnesses;
         }
 
@@ -125,11 +125,11 @@ public sealed class CliVectorTests
         }
         if (kind == "min-utxo")
         {
-            ITransactionOutput output = body.Outputs.ElementAt(checked((int)CliVectors.Number(row, "output")));
+            TransactionOutput output = body.Outputs.ElementAt(checked((int)CliVectors.Number(row, "output")));
             Assert.Equal(CliVectors.Number(row, "minimum"), output.Amount().Lovelace());
             if (row.TryGetProperty("label", out JsonElement label))
             {
-                PostAlonzoTransactionOutput tagged = Assert.IsType<PostAlonzoTransactionOutput>(output);
+                PostAlonzoTransactionOutput tagged = Assert.IsType<PostAlonzoTransactionOutput>(output.Value);
                 CborEncodedValue data = CliVectors.Text(label, "layer") == "inline-datum"
                     ? Assert.IsType<InlineDatumOption>(tagged.Datum?.Value).Data
                     : Assert.IsType<CborEncodedValue>(tagged.ScriptRef);
@@ -160,7 +160,7 @@ public sealed class CliVectorTests
         if (body.Collateral is { } collateral)
         {
             ulong total = Assert.IsType<ulong>(body.TotalCollateral);
-            ulong returned = Assert.IsAssignableFrom<ITransactionOutput>(body.CollateralReturn).Amount().Lovelace();
+            ulong returned = Assert.IsType<TransactionOutput>(body.CollateralReturn).Amount().Lovelace();
             Assert.Equal(Sum(collateral.Select(InputCoin)), returned + total);
             ProtocolParams parameters = vectors.Parameters(CliVectors.Text(row, "parameters"));
             ulong percent = Assert.IsType<ulong>(parameters.CollateralPercentage);

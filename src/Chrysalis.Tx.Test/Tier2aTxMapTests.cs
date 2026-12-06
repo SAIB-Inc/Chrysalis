@@ -66,7 +66,7 @@ public class Tier2aTxMapTests
         TransactionBuilder dupAdd = BaseBuilder()
             .AddWithdrawal(RewardA, 1_000_000)
             .AddWithdrawal(RewardA, 2_000_000);
-        ConwayTransactionBody dupBody = Assert.IsType<ConwayTransactionBody>(dupAdd.Build().Body);
+        ConwayTransactionBody dupBody = Assert.IsType<ConwayTransactionBody>(dupAdd.Build().Body.Value);
         byte[] wire = CborSerializer.Serialize(dupBody.Withdrawals!.Value);
         CborReader reader = new(wire);
         reader.ReadBeginMap();
@@ -120,7 +120,7 @@ public class Tier2aTxMapTests
             AlonzoTransactionOutput.Create(Address.Create(AddrBytes), dupMultiVal, null));
         TransactionBuilder colBuilder = TransactionBuilder.Create(pp);
         Assert.True(TransactionBuilderExtensions.TrySelectCollateral(colBuilder, 100_000, [colUtxo]));
-        ITransactionOutput colRet = Assert.IsAssignableFrom<ITransactionOutput>(colBuilder.CollateralReturn);
+        TransactionOutput colRet = Assert.IsType<TransactionOutput>(colBuilder.CollateralReturn);
         Assert.Equal(5UL, colRet.Amount().QuantityOf(Convert.FromHexString(policyHex), "a"u8.ToArray()));
 
         // 5. TransactionBuilderExtensions.UpdateRedeemersWithEvalResults on duplicate redeemer keeps 1 entry and does not throw.

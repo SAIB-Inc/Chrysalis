@@ -12,9 +12,9 @@ internal static class VectorBlocks
     internal static async Task<List<byte[]>> ReadAsync(string name)
     {
         byte[] bytes = Convert.FromHexString((await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Golden/u5c-factory/blocks", name + ".block"))).Trim());
-        IBlock block = CborSerializer.Deserialize<BlockWithEra>(bytes).Block;
-        List<ITransactionBody> bodies = [.. block.TransactionBodies()];
-        List<ITransactionWitnessSet> witnesses = [.. block.TransactionWitnessSets()];
+        Block block = CborSerializer.Deserialize<BlockWithEra>(bytes).Block;
+        List<TransactionBody> bodies = [.. block.TransactionBodies()];
+        List<TransactionWitnessSet> witnesses = [.. block.TransactionWitnessSets()];
         Dictionary<int, AuxiliaryData> auxiliary = block.AuxiliaryDataSet();
         List<byte[]> result = [];
         for (int i = 0; i < bodies.Count; i++)

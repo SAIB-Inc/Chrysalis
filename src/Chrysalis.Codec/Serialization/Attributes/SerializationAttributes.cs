@@ -26,7 +26,7 @@ public sealed class CborSerializableAttribute : Attribute;
 /// [CborMap]
 /// public partial record TransactionBody(
 ///     [CborProperty(0)] CborList&lt;TransactionInput&gt; Inputs,
-///     [CborProperty(1)] CborList&lt;ITransactionOutput&gt; Outputs,
+///     [CborProperty(1)] CborList&lt;TransactionOutput&gt; Outputs,
 ///     [CborProperty(2)] ulong Fee
 /// ) : CborRecord;
 /// </code>
@@ -177,7 +177,7 @@ public sealed class CborOrderAttribute(int order) : Attribute
 ///     [CborProperty(1)] OutputValue Amount,
 ///     [CborProperty(2)] DatumOption? Datum,
 ///     [CborProperty(3)] CborEncodedValue? ScriptRef
-/// ) : CborRecord, ITransactionOutput;
+/// ) : CborRecord, ICborType; // listed as a case of the TransactionOutput union
 /// </code>
 /// </example>
 /// </summary>

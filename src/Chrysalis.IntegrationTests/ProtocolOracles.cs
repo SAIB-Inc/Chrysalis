@@ -171,13 +171,13 @@ internal static class ProtocolOracles
     {
         AssertNonEmptyReferenceUtxos(expected);
         Assert.NotEmpty(actual.Utxos);
-        Dictionary<string, ITransactionOutput> outputs = actual.Utxos.ToDictionary(
+        Dictionary<string, TransactionOutput> outputs = actual.Utxos.ToDictionary(
             pair => Convert.ToHexStringLower(pair.Key.TransactionId.Span) + "#" + pair.Key.Index.ToString(CultureInfo.InvariantCulture), pair => pair.Value, StringComparer.OrdinalIgnoreCase);
         Assert.Equal(expected.EnumerateObject().Count(), outputs.Count);
         foreach (JsonProperty input in expected.EnumerateObject())
         {
-            Assert.True(outputs.TryGetValue(input.Name, out ITransactionOutput? output), "Missing CLI UTxO: " + input.Name);
-            Assert.NotNull(output);
+            Assert.True(outputs.TryGetValue(input.Name, out TransactionOutput output), "Missing CLI UTxO: " + input.Name);
+            Assert.NotNull(output.Value);
             byte[] address = input.Value.TryGetProperty("addressHex", out JsonElement addressHex)
                 ? Convert.FromHexString(addressHex.GetString()!) : WalletAddress.FromBech32(input.Value.GetProperty("address").GetString()!).ToBytes();
             Assert.True(output.Address().ToArray().AsSpan().SequenceEqual(address), "CLI UTxO address differs: " + input.Name);
@@ -199,7 +199,7 @@ internal static class ProtocolOracles
         }
     }
 
-    private static void AssertDatumAndScript(JsonElement expected, ITransactionOutput actual)
+    private static void AssertDatumAndScript(JsonElement expected, TransactionOutput actual)
     {
         // UTxO JSON cannot carry a supplemental transaction datum; hash and inline
         // forms are represented by datumhash and inlineDatum/inlineDatumRaw instead.

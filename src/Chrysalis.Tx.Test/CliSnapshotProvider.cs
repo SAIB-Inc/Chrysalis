@@ -21,7 +21,7 @@ internal sealed class CliSnapshotProvider(ProtocolParams parameters, List<Resolv
         ParameterQueries++;
         return Task.FromResult(parameters);
     }
-    internal static string Bech32(ITransactionOutput output) => WalletAddress.FromBytes(output.Address().ToArray()).ToBech32();
+    internal static string Bech32(TransactionOutput output) => WalletAddress.FromBytes(output.Address().ToArray()).ToBech32();
     public Task<List<ResolvedInput>> GetUtxosAsync(List<string> address, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(address);
@@ -33,6 +33,6 @@ internal sealed class CliSnapshotProvider(ProtocolParams parameters, List<Resolv
         OutrefQueries++;
         return Task.FromResult(inputs.FirstOrDefault(input => string.Equals(Convert.ToHexStringLower(input.Outref.TransactionId.Span), txHash, StringComparison.OrdinalIgnoreCase) && input.Outref.Index == index));
     }
-    public Task<string> SubmitTransactionAsync(ITransaction tx, CancellationToken cancellationToken = default) => throw new NotSupportedException("Submission is deliberately through the production mini-protocol, not this CLI snapshot adapter.");
+    public Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default) => throw new NotSupportedException("Submission is deliberately through the production mini-protocol, not this CLI snapshot adapter.");
     public Task<Metadata?> GetTransactionMetadataAsync(string txHash, CancellationToken cancellationToken = default) => Task.FromResult<Metadata?>(null);
 }

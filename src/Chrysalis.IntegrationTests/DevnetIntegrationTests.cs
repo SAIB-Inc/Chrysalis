@@ -418,7 +418,7 @@ public sealed class DevnetIntegrationTests
                 .PayAssets(address, LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(policy)))
                 .SetValidFrom(validFrom).SetValidUntil(validUntil).ProvideCollateral([collateral]), provider, ct), deadline.Token);
         FundedIntegrationTests.SelfTransfer transfer = built ?? throw new InvalidOperationException("The transaction was not built.");
-        PostMaryTransaction signed = Assert.IsType<PostMaryTransaction>(transfer.Signed);
+        PostMaryTransaction signed = Assert.IsType<PostMaryTransaction>(transfer.Signed.Value);
         // The token has its own output, so the change stays ADA-only for later funded tests.
         _ = Assert.Single(signed.Body.Outputs(), output => output.Amount() is LovelaceWithMultiAsset);
 
@@ -427,7 +427,7 @@ public sealed class DevnetIntegrationTests
             new { transaction = new { cbor = Convert.ToHexStringLower(transfer.SignedBytes) } }, 4, deadline.Token);
         Assert.Equal(HttpStatusCode.OK, status);
         JsonElement budget = Assert.Single(body.GetProperty("result").EnumerateArray()).GetProperty("budget");
-        RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(signed.Witnesses).Redeemers?.Value).Value).Value;
+        RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(signed.Witnesses.Value).Redeemers?.Value).Value).Value;
         Assert.Equal(budget.GetProperty("memory").GetUInt64(), redeemer.ExUnits.Mem);
         Assert.Equal(budget.GetProperty("cpu").GetUInt64(), redeemer.ExUnits.Steps);
 
@@ -456,7 +456,7 @@ public sealed class DevnetIntegrationTests
         string transferOutref = transfer.TxId + "#" + transfer.Index.ToString(CultureInfo.InvariantCulture);
         await FundedIntegrationTests.WaitForOutputAsync(transferOutref, 2_000_000, cancellationToken);
 
-        int outputCount = Assert.IsType<PostMaryTransaction>(transfer.Signed).Body.Outputs().Count();
+        int outputCount = Assert.IsType<PostMaryTransaction>(transfer.Signed.Value).Body.Outputs().Count();
         string[] cliArgs = ["utxo", .. Enumerable.Range(0, outputCount).SelectMany(i => new[] { "--tx-in", transfer.TxId + "#" + i.ToString(CultureInfo.InvariantCulture) }), "--output-json"];
         return (transfer, outputCount, cliArgs);
     }

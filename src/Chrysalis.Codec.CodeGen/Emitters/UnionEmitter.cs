@@ -71,7 +71,7 @@ public sealed partial class CborSerializerCodeGen
             string alternatives = string.Join(", ", leaves.Select(leaf => leaf.BaseIdentifier));
             string help = union.FullyQualifiedName switch
             {
-                "Chrysalis.Codec.Types.Cardano.Core.IBlock" => "; use BlockWithEra.Read or a concrete block reader",
+                "Chrysalis.Codec.Types.Cardano.Core.Block" => "; use BlockWithEra.Read or a concrete block reader",
                 "Chrysalis.Codec.Types.Cardano.Core.Common.MultiAsset" => "; use MultiAssetOutput.Read or MultiAssetMint.Read",
                 "Chrysalis.Codec.Types.Cardano.Core.Common.TokenBundle" => "; use TokenBundleOutput.Read or TokenBundleMint.Read",
                 _ => ""
@@ -276,8 +276,8 @@ public sealed partial class CborSerializerCodeGen
         {
             "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData" => "PlutusWire.ReadData",
             "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBigInt" => "PlutusWire.ReadInteger",
-            "Chrysalis.Codec.Types.Cardano.Core.Transaction.ITransactionBody" => "TransactionEraReader.ReadBody",
-            "Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.ITransactionWitnessSet" => "global::Chrysalis.Codec.Types.Cardano.Core.Transaction.TransactionEraReader.ReadWitnesses",
+            "Chrysalis.Codec.Types.Cardano.Core.Transaction.TransactionBody" => "TransactionEraReader.ReadBody",
+            "Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.TransactionWitnessSet" => "global::Chrysalis.Codec.Types.Cardano.Core.Transaction.TransactionEraReader.ReadWitnesses",
             "Chrysalis.Codec.Types.Cardano.Core.Protocol.ProtocolParamUpdate" => "ProtocolUpdateWire.Read",
             "Chrysalis.Codec.Types.CborPrimitive" => "PrimitiveWire.Read",
             _ => null
@@ -285,7 +285,7 @@ public sealed partial class CborSerializerCodeGen
 
         internal static bool HasBuiltInReader(SerializableTypeMetadata metadata) =>
             GetBuiltInReaderMethod(metadata) is not null
-            || NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Transaction.ITransaction";
+            || NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Transaction.Transaction";
 
         private static bool EmitBuiltInReader(StringBuilder sb, SerializableTypeMetadata metadata)
         {
@@ -302,7 +302,7 @@ public sealed partial class CborSerializerCodeGen
                 return true;
             }
 
-            if (NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Transaction.ITransaction")
+            if (NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Transaction.Transaction")
             {
                 _ = sb.AppendLine($"throw CborError.Decode(data, 0, \"{metadata.FullyQualifiedName}\", \"explicit transaction era\");");
                 return true;

@@ -1,3 +1,5 @@
+using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,12 +11,18 @@ public partial class GeneratorIsolationTests
     [Fact]
     public void DisjointHeaderBodyRangesSwitchOnTheFullLengthAheadOfTheWalk()
     {
-        string declarations = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "HeaderBody.cs.txt"))
-            .Replace("namespace Chrysalis.Codec.Types.Cardano.Core.Header;", "namespace HeaderBodyProbe;", StringComparison.Ordinal);
-        Assert.Contains("namespace HeaderBodyProbe;", declarations, StringComparison.Ordinal);
-        GeneratorDriver driver = GenerateWithoutErrors("HeaderBodyProbe", "global using System;\nusing Chrysalis.Codec.Types.Cardano.Core.Header;\n" + declarations);
+        string declarations = $$"""
+            global using System;
+            using Chrysalis.Codec.Serialization;
+            using Chrysalis.Codec.Serialization.Attributes;
+            namespace HeaderBodyProbe;
+            [CborSerializable, CborUnion] public partial interface IHeaderBody : ICborType;
+            [CborSerializable, CborList] public readonly partial record struct AlonzoHeaderBody : IHeaderBody { {{Fields(15)}} }
+            [CborSerializable, CborList] public readonly partial record struct BabbageHeaderBody : IHeaderBody { {{Fields(10)}} }
+            """;
+        GeneratorDriver driver = GenerateWithoutErrors("HeaderBodyProbe", declarations);
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        StatementSyntax[] body = UnwrappedReadBody(GeneratedText(driver, "HeaderBodyProbe.IBlockHeaderBody"));
+        StatementSyntax[] body = UnwrappedReadBody(GeneratedText(driver, "HeaderBodyProbe.IHeaderBody"));
         IfStatementSyntax guard = Assert.IsType<IfStatementSyntax>(body[0]);
         Assert.Contains(guard.Condition.DescendantNodes().OfType<BinaryExpressionSyntax>(),
             binary => binary.IsKind(SyntaxKind.EqualsExpression) && binary.Right is LiteralExpressionSyntax { Token.Value: 4 });
@@ -25,6 +33,26 @@ public partial class GeneratorIsolationTests
         AssertCaseReturn(sizeSwitch, 10, "HeaderBodyProbe.BabbageHeaderBody.Read(data, out bytesConsumed)");
         Assert.DoesNotContain(guard.DescendantNodes().OfType<InvocationExpressionSyntax>(), IsMatches0);
         Assert.Contains(body.Skip(1).SelectMany(statement => statement.DescendantNodes().OfType<InvocationExpressionSyntax>()), IsMatches0);
+    }
+
+    private static string Fields(int count) => string.Join(' ', Enumerable.Range(0, count).Select(i =>
+        $"[CborOrder({i})] public partial int{(i == count - 1 ? "?" : "")} Field{i} {{ get; }}"));
+
+    [Fact]
+    public void ShippedHeaderBodyUnionDispatchesOnArrayLength()
+    {
+        string declarations = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "HeaderBody.cs.txt"))
+            .Replace("namespace Chrysalis.Codec.Types.Cardano.Core.Header;", "namespace HeaderBodyProbe;", StringComparison.Ordinal);
+        Assert.Contains("namespace HeaderBodyProbe;", declarations, StringComparison.Ordinal);
+        GeneratorDriver driver = GenerateWithoutErrors("HeaderBodyProbe", "global using System;\nusing Chrysalis.Codec.Types.Cardano.Core.Header;\n" + declarations);
+        Assert.Empty(driver.GetRunResult().Diagnostics);
+        string reader = GeneratedText(driver, "HeaderBodyProbe.BlockHeaderBody");
+        Assert.Contains("CborUnionWire.ReadArrayLength(data.Span, 15)", reader, StringComparison.Ordinal);
+        Assert.Contains("15 =>", reader, StringComparison.Ordinal);
+        Assert.Contains("10 =>", reader, StringComparison.Ordinal);
+        _ = Assert.IsType<AlonzoHeaderBody>(BlockHeaderBody.Read(HeaderBodyUnionTests.HeaderParts("alonzo.block").Body).Value);
+        _ = Assert.IsType<BabbageHeaderBody>(BlockHeaderBody.Read(HeaderBodyUnionTests.HeaderParts("babbage.block").Body).Value);
+        _ = Assert.Throws<CborDecodeException>(() => BlockHeaderBody.Read(Convert.FromHexString("89000000000000000000")));
     }
 
     [Theory]
