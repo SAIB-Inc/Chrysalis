@@ -14,7 +14,7 @@ public class CoinSelectionTests
     private const string PolicyQ = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     private const string PolicyR = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
 
-    private static ResolvedInput MakeUtxo(byte id, ulong lovelace) =>
+    internal static ResolvedInput MakeUtxo(byte id, ulong lovelace) =>
         new(
             TransactionInput.Create(new byte[] { id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, 0),
             AlonzoTransactionOutput.Create(
@@ -174,6 +174,22 @@ public class CoinSelectionTests
 
         Assert.Throws<OverflowException>(() =>
             CoinSelectionUtil.Select(utxos, [Lovelace.Create(10_000_000)], CoinSelectionStrategy.LargestFirst));
+    }
+
+    [Fact]
+    public void AssetsChangeReturnsADifferenceThatFitsAfterASideSumPassesUlong()
+    {
+        List<ResolvedInput> utxos = [MakeTokenUtxo(1, 5_000_000, (PolicyP, "01", ulong.MaxValue)), MakeTokenUtxo(2, 5_000_000, (PolicyP, "01", 1))];
+        OutputValue request = ((OutputValue)Lovelace.Create(10_000_000)).WithToken(PolicyP, "01", 1);
+        CoinSelectionResult result = CoinSelectionUtil.Select(utxos, [request], CoinSelectionStrategy.LargestFirst);
+
+        Assert.Equal(2, result.Inputs.Count);
+        Assert.All(utxos, input => Assert.Contains(input, result.Inputs));
+        KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput> policy = Assert.Single(result.AssetsChange);
+        Assert.Equal(PolicyP, Convert.ToHexStringLower(policy.Key.Span));
+        KeyValuePair<ReadOnlyMemory<byte>, ulong> token = Assert.Single(policy.Value.Value);
+        Assert.Equal(("01", ulong.MaxValue), (Convert.ToHexStringLower(token.Key.Span), token.Value));
+        Assert.Equal(0UL, result.LovelaceChange);
     }
 
     [Theory]
