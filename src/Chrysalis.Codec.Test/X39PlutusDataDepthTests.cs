@@ -83,7 +83,7 @@ public class X39PlutusDataDepthTests
 
         OnDefaultStack(() =>
         {
-            ITransactionWitnessSet set = CborSerializer.Deserialize<ITransactionWitnessSet>(witnessSet);
+            TransactionWitnessSet set = CborSerializer.Deserialize<TransactionWitnessSet>(witnessSet);
             IEnumerable<PlutusData>? dataSet = set.PlutusDataSet();
             Assert.NotNull(dataSet);
             PlutusData only = Assert.Single(dataSet);

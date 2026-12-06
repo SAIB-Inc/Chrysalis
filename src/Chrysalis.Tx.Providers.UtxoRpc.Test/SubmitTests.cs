@@ -16,7 +16,7 @@ public sealed class SubmitTests
     [Fact]
     public async Task SendsTheSerializedTransactionOnce()
     {
-        ITransaction tx = TestData.Transaction();
+        Transaction tx = TestData.Transaction();
         byte[] expected = CborSerializer.Serialize(tx);
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         fake.Submit.Handler = (request, _) =>
@@ -71,7 +71,7 @@ public sealed class SubmitTests
         };
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
         using CancellationTokenSource caller = new();
-        ITransaction tx = TestData.Transaction();
+        Transaction tx = TestData.Transaction();
         SynchronizationContext? previous = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(new CancelOnResume(caller));
         Task<string> submission = provider.SubmitTransactionAsync(tx, caller.Token);

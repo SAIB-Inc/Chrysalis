@@ -127,7 +127,7 @@ public class ProviderCallerTests
             }
         }
 
-        public Task<string> SubmitTransactionAsync(ITransaction tx, CancellationToken cancellationToken = default) =>
+        public Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default) =>
             inner.SubmitTransactionAsync(tx, cancellationToken);
 
         public Task<Metadata?> GetTransactionMetadataAsync(string txHash, CancellationToken cancellationToken = default) =>

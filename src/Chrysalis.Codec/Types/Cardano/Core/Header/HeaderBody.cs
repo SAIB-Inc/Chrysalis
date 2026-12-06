@@ -5,11 +5,11 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Header;
 
 [CborSerializable]
 [CborUnion]
-public partial interface IBlockHeaderBody : ICborType;
+public readonly partial union BlockHeaderBody(AlonzoHeaderBody, BabbageHeaderBody) : ICborType;
 
 [CborSerializable]
 [CborList]
-public readonly partial record struct AlonzoHeaderBody : IBlockHeaderBody
+public readonly partial record struct AlonzoHeaderBody : ICborType
 {
     [CborOrder(0)] public partial ulong BlockNumber { get; }
     [CborOrder(1)] public partial ulong Slot { get; }
@@ -30,7 +30,7 @@ public readonly partial record struct AlonzoHeaderBody : IBlockHeaderBody
 
 [CborSerializable]
 [CborList]
-public readonly partial record struct BabbageHeaderBody : IBlockHeaderBody
+public readonly partial record struct BabbageHeaderBody : ICborType
 {
     [CborOrder(0)] public partial ulong BlockNumber { get; }
     [CborOrder(1)] public partial ulong Slot { get; }

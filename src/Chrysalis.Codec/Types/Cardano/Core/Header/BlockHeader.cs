@@ -7,6 +7,6 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Header;
 [CborList]
 public readonly partial record struct BlockHeader : ICborType
 {
-    [CborOrder(0)] public partial IBlockHeaderBody HeaderBody { get; }
+    [CborOrder(0)] public partial BlockHeaderBody HeaderBody { get; }
     [CborOrder(1)] public partial ReadOnlyMemory<byte> BodySignature { get; }
 }

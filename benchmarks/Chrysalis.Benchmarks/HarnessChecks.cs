@@ -375,9 +375,10 @@ internal static class HarnessChecks
 
     private static void UnionBenchLegacyInterfaceBuildersWork()
     {
-        if (ModelGraph.IsOfficialUnion(typeof(ITransactionOutput)))
+        Type outputUnion = UnionBench.ResolveUnion(typeof(AlonzoTransactionOutput), "TransactionOutput");
+        if (ModelGraph.IsOfficialUnion(outputUnion) == outputUnion.IsInterface)
         {
-            throw new InvalidDataException("ITransactionOutput must not be detected as an official struct union.");
+            throw new InvalidDataException("The output type must be an official union exactly when it is not an interface.");
         }
 
         ArrayBufferWriter<byte> lovelaceBuf = new();
@@ -397,7 +398,7 @@ internal static class HarnessChecks
         {
             throw new InvalidDataException("LegacyValueOutput.Read did not produce a 1-element list wrapper.");
         }
-        (Func<int> read, Func<int> @switch, Func<int> construct) = UnionBench.BuildDirectAll([(typeof(ITransactionOutput), [(typeof(AlonzoTransactionOutput), alonzoOutputBytes)])]);
+        (Func<int> read, Func<int> @switch, Func<int> construct) = UnionBench.BuildDirectAll([(outputUnion, [(typeof(AlonzoTransactionOutput), alonzoOutputBytes)])]);
         (int readSum, int switchSum, int constructSum) = (read(), @switch(), construct());
         int nestedSum = UnionBench.BuildNestedAll(
         [
@@ -431,6 +432,8 @@ internal static class HarnessChecks
             [b.ReadThirdFamily(), b.SwitchThirdFamily(), b.ConstructThirdFamily(), b.NestedThirdFamily()], [230, 115, 115, 46]);
         CheckFamily("UnionBenchFourthFamilySumsAreTheInputBytes", "fourth-family", static b =>
             [b.ReadFourthFamily(), b.SwitchFourthFamily(), b.ConstructFourthFamily(), b.NestedFourthFamily()], [374, 187, 187, 42]);
+        CheckFamily("UnionBenchFifthFamilySumsAreTheInputBytes", "fifth-family", static b =>
+            [b.ReadFifthFamily(), b.SwitchFifthFamily(), b.ConstructFifthFamily(), b.NestedFifthFamily()], [826, 453, 453, 389]);
 
         void CheckFamily(string name, string family, Func<UnionBench, int[]> measure, int[] expected) => Check(name, () =>
         {

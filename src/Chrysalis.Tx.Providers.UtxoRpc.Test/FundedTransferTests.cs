@@ -53,7 +53,7 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             byte[] self = Address.FromBech32(wallet).ToBytes();
             ulong? paymentIndex = null;
             ulong index = 0;
-            foreach (ITransactionOutput item in unsigned.Body.Outputs())
+            foreach (TransactionOutput item in unsigned.Body.Outputs())
             {
                 Assert.True(item.Address().Span.SequenceEqual(self), "An output pays another address.");
                 if (item.Amount().Lovelace() == 2_000_000 && item.Amount().MultiAsset().Count == 0) { paymentIndex ??= index; }
@@ -61,12 +61,12 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             }
             _ = Assert.NotNull(paymentIndex);
             phase = "signing";
-            ITransaction signed;
+            Transaction signed;
             using (JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(LiveSettings.Require(LiveSettings.WalletKeyFile))))
             {
                 PrivateKey key = new(Convert.FromHexString(document.RootElement.GetProperty("Key").GetString()!),
                     Convert.FromHexString(document.RootElement.GetProperty("Chaincode").GetString()!));
-                signed = unsigned.Sign(key);
+                signed = TransactionExtension.Sign(unsigned, key);
             }
             phase = "fee budget";
             await ReserveFeeAsync(ledger, budget, hash, fee);

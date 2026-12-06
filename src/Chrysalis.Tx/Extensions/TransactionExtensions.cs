@@ -16,15 +16,15 @@ public static class TransactionExtension
     /// <summary>
     /// Signs a transaction with the given private key.
     /// </summary>
-    public static ITransaction Sign(this ITransaction self, PrivateKey privateKey)
+    public static Transaction Sign(this Transaction self, PrivateKey privateKey)
     {
-        ArgumentNullException.ThrowIfNull(self);
         ArgumentNullException.ThrowIfNull(privateKey);
 
         PostMaryTransaction tx = self switch
         {
             PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            _ => throw new InvalidOperationException("Transaction type not supported")
+            AllegraTransaction or ShelleyTransaction => throw new InvalidOperationException("Transaction type not supported"),
+            null => throw CborUnionWire.Uninitialized(nameof(Transaction))
         };
         byte[] txBodyBytes = CborSerializer.Serialize(tx.Body);
         byte[] signature = privateKey.Sign(HashUtil.Blake2b256(txBodyBytes));
@@ -41,9 +41,9 @@ public static class TransactionExtension
     /// Signs a transaction with multiple private keys in a single call.
     /// Hashes the transaction body once and accumulates all witnesses.
     /// </summary>
-    public static ITransaction Sign(this ITransaction self, params PrivateKey[] keys)
+    public static Transaction Sign(this Transaction self, params PrivateKey[] keys)
     {
-        ArgumentNullException.ThrowIfNull(self);
+        if (self is null) { throw CborUnionWire.Uninitialized(nameof(Transaction)); }
         ArgumentNullException.ThrowIfNull(keys);
 
         if (keys.Length == 0)
@@ -59,7 +59,8 @@ public static class TransactionExtension
         PostMaryTransaction tx = self switch
         {
             PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            _ => throw new InvalidOperationException("Transaction type not supported")
+            AllegraTransaction or ShelleyTransaction => throw new InvalidOperationException("Transaction type not supported"),
+            null => throw CborUnionWire.Uninitialized(nameof(Transaction))
         };
 
         byte[] txHash = HashUtil.Blake2b256(CborSerializer.Serialize(tx.Body));
@@ -79,15 +80,15 @@ public static class TransactionExtension
     /// <summary>
     /// Signs a transaction with the given list of VKey witnesses.
     /// </summary>
-    public static ITransaction Sign(this ITransaction self, List<VKeyWitness> vKeyWitnesses)
+    public static Transaction Sign(this Transaction self, List<VKeyWitness> vKeyWitnesses)
     {
-        ArgumentNullException.ThrowIfNull(self);
         ArgumentNullException.ThrowIfNull(vKeyWitnesses);
 
         PostMaryTransaction tx = self switch
         {
             PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            _ => throw new InvalidOperationException("Transaction type not supported")
+            AllegraTransaction or ShelleyTransaction => throw new InvalidOperationException("Transaction type not supported"),
+            null => throw CborUnionWire.Uninitialized(nameof(Transaction))
         };
         List<VKeyWitness> vkeyWitnessSet = tx.Witnesses.VKeyWitnessSet() is not null ?
             [.. tx.Witnesses.VKeyWitnessSet()!] : [];
@@ -104,7 +105,7 @@ public static class TransactionExtension
             AlonzoTransactionWitnessSet ws => PostAlonzoTransactionWitnessSet.Create(
                 nativeScripts: ws.NativeScripts, bootstrapWitnesses: ws.BootstrapWitnesses,
                 plutusV1Scripts: ws.PlutusV1Scripts, plutusDataSet: ws.PlutusDataSet, redeemers: ws.Redeemers),
-            _ => throw new InvalidOperationException("Witness set type not supported")
+            null => throw CborUnionWire.Uninitialized(nameof(TransactionWitnessSet))
         };
 
         PostAlonzoTransactionWitnessSet newWitnessSet = PostAlonzoTransactionWitnessSet.Create(

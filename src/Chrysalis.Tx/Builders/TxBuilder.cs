@@ -3,6 +3,7 @@ using Chrysalis.Codec.Extensions;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -171,9 +172,8 @@ public class TxBuilder
     }
 
     /// <summary>Add a raw transaction output (escape hatch).</summary>
-    public TxBuilder AddOutput(ITransactionOutput output)
+    public TxBuilder AddOutput(TransactionOutput output)
     {
-        ArgumentNullException.ThrowIfNull(output);
         _outputDirectives.Add(new OutputDirective(output));
         return this;
     }
@@ -690,7 +690,7 @@ public class TxBuilder
         // ── Add outputs ──
         foreach (OutputDirective output in _outputDirectives)
         {
-            ITransactionOutput built = BuildOutput(output, _pparams);
+            TransactionOutput built = BuildOutput(output, _pparams);
             _ = builder.AddOutput(built);
         }
 
@@ -976,10 +976,20 @@ public class TxBuilder
     /// </summary>
     private async Task<bool> EvaluateScripts(TransactionBuilder builder, PostMaryTransaction transaction, List<ResolvedInput> resolvedInputs)
     {
-        IReadOnlyList<Plutus.VM.Models.EvaluationResult> evaluated = _evaluator is not null
-            ? await _evaluator(transaction, resolvedInputs).ConfigureAwait(false)
-            : ScriptContextBuilder.EvaluateTx((ConwayTransactionBody)transaction.Body, (PostAlonzoTransactionWitnessSet)transaction.Witnesses,
-                resolvedInputs, await SlotsFor((ConwayTransactionBody)transaction.Body).ConfigureAwait(false), builder.Pparams?.CostModelsForScriptLanguage);
+        IReadOnlyList<Plutus.VM.Models.EvaluationResult> evaluated;
+        if (_evaluator is { } evaluator)
+        {
+            evaluated = await evaluator(transaction, resolvedInputs).ConfigureAwait(false);
+        }
+        else
+        {
+            if (transaction.Body is not ConwayTransactionBody body || transaction.Witnesses is not PostAlonzoTransactionWitnessSet witnesses)
+            {
+                throw new InvalidCastException("Expected a Conway transaction body and post-Alonzo witnesses.");
+            }
+            evaluated = ScriptContextBuilder.EvaluateTx(body, witnesses, resolvedInputs,
+                await SlotsFor(body).ConfigureAwait(false), builder.Pparams?.CostModelsForScriptLanguage);
+        }
         return TransactionBuilderExtensions.UpdateRedeemersWithEvalResults(builder, evaluated);
     }
 
@@ -1107,13 +1117,14 @@ public class TxBuilder
         return null;
     }
 
-    private static byte[] ExtractScriptHash(ITransactionOutput output)
+    private static byte[] ExtractScriptHash(TransactionOutput output)
     {
         ReadOnlyMemory<byte> addressBytes = output switch
         {
             AlonzoTransactionOutput alonzo => alonzo.Address.Value,
             PostAlonzoTransactionOutput postAlonzo => postAlonzo.Address.Value,
-            _ => throw new InvalidOperationException("Unsupported output type")
+            ByronTxOut => throw new InvalidOperationException("Unsupported output type"),
+            null => throw CborUnionWire.Uninitialized(nameof(TransactionOutput))
         };
 
         // Payment credential is bytes 1..29 of the address
@@ -1122,11 +1133,11 @@ public class TxBuilder
 
     // ── Output Building ──
 
-    private static ITransactionOutput BuildOutput(OutputDirective directive, ProtocolParams pparams)
+    private static TransactionOutput BuildOutput(OutputDirective directive, ProtocolParams pparams)
     {
-        if (directive.RawOutput is not null)
+        if (directive.RawOutput is { } rawOutput)
         {
-            return directive.RawOutput;
+            return rawOutput;
         }
 
         OutputValue amount = directive.Amount!.Value;
@@ -1170,7 +1181,7 @@ public class TxBuilder
         public OutputValue? Amount { get; }
         public byte[]? DatumCbor { get; }
         public Script? ScriptRef { get; }
-        public ITransactionOutput? RawOutput { get; }
+        public TransactionOutput? RawOutput { get; }
 
         public OutputDirective(string bech32Address, OutputValue amount, byte[]? datumCbor = null, Script? scriptRef = null)
         {
@@ -1188,7 +1199,7 @@ public class TxBuilder
             ScriptRef = scriptRef;
         }
 
-        public OutputDirective(ITransactionOutput rawOutput) => RawOutput = rawOutput;
+        public OutputDirective(TransactionOutput rawOutput) => RawOutput = rawOutput;
     }
 
     private sealed record MintDirective(

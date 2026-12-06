@@ -28,13 +28,6 @@ public class BorrowedCodecTests
     private static readonly Type NullableRomType = typeof(ReadOnlyMemory<byte>?);
     private static readonly Type ByteArrayType = typeof(byte[]);
 
-    private sealed class UnknownTxBody : ITransactionBody
-    {
-        public ReadOnlyMemory<byte> Raw => ReadOnlyMemory<byte>.Empty;
-        public int ConstrIndex => -1;
-        public bool IsIndefinite => false;
-    }
-
     private static (byte[] Wire, int Offset, int Length) DefBytes(int length, byte firstByte = 0x11, string tagHex = "")
     {
         byte[] tag = tagHex.Length == 0 ? [] : Convert.FromHexString(tagHex);
@@ -126,25 +119,25 @@ public class BorrowedCodecTests
             (_, ReadOnlyMemory<byte> input) = Pad(outWire);
             PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Read(input, out int consumed);
             Assert.Equal(outWire.Length, consumed);
-            Assert.True(output.InlineDatumRaw()!.Value.Equals(input.Slice(datumStart + off, n)));
+            Assert.True(((TransactionOutput)output).InlineDatumRaw()!.Value.Equals(input.Slice(datumStart + off, n)));
         }
 
-        Assert.Null(PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null, hashOnly: true)).InlineDatumRaw());
-        Assert.Null(PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null)).InlineDatumRaw());
-        Assert.Null(AlonzoTransactionOutput.Read(Convert.FromHexString("8242010205")).InlineDatumRaw());
-        _ = Assert.Throws<ArgumentNullException>(() => ((ITransactionOutput)null!).InlineDatumRaw());
+        Assert.Null(((TransactionOutput)PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null, hashOnly: true))).InlineDatumRaw());
+        Assert.Null(((TransactionOutput)PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null))).InlineDatumRaw());
+        Assert.Null(((TransactionOutput)AlonzoTransactionOutput.Read(Convert.FromHexString("8242010205"))).InlineDatumRaw());
+        _ = Assert.Throws<CborValidationException>(() => default(TransactionOutput).InlineDatumRaw());
     }
 
     [Fact]
     public void DatumHashIsNullUnlessTheOutputCarriesAHash()
     {
         byte[] hash = [.. Enumerable.Repeat((byte)0xAB, 32)];
-        ITransactionOutput noDatum = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null));
-        ITransactionOutput inline = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire([0xD8, 0x18, 0x42, 0x18, 0x2A]));
-        ITransactionOutput hashed = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null, hashOnly: true));
-        ITransactionOutput listPlain = AlonzoTransactionOutput.Read(Convert.FromHexString("8242010205"));
+        TransactionOutput noDatum = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null));
+        TransactionOutput inline = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire([0xD8, 0x18, 0x42, 0x18, 0x2A]));
+        TransactionOutput hashed = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null, hashOnly: true));
+        TransactionOutput listPlain = AlonzoTransactionOutput.Read(Convert.FromHexString("8242010205"));
         byte[] listHashedWire = [0x83, 0x42, 0x01, 0x02, 0x05, 0x58, 0x20, .. hash];
-        ITransactionOutput listHashed = AlonzoTransactionOutput.Read(listHashedWire);
+        TransactionOutput listHashed = AlonzoTransactionOutput.Read(listHashedWire);
 
         Assert.Null(noDatum.DatumHash());
         Assert.Null(inline.DatumHash());
@@ -158,16 +151,16 @@ public class BorrowedCodecTests
     public void DatumHashOfCardanoCliOutputs()
     {
         byte[] wire = X10CborListTests.ReadCliWire(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "cli", "cases", "M-g1.tx")));
-        ITransactionOutput[] outputs = [.. CborSerializer.Deserialize<PostMaryTransaction>(wire).Body.Outputs()];
+        TransactionOutput[] outputs = [.. CborSerializer.Deserialize<PostMaryTransaction>(wire).Body.Outputs()];
 
         Assert.Equal(21, outputs.Length);
-        _ = Assert.IsType<AlonzoTransactionOutput>(outputs[0]); // M01: plain output, list form
+        _ = Assert.IsType<AlonzoTransactionOutput>(outputs[0].Value); // M01: plain output, list form
         Assert.Null(outputs[0].DatumHash());
-        _ = Assert.IsType<AlonzoTransactionOutput>(outputs[9]); // M10: --tx-out-datum-hash, list form
+        _ = Assert.IsType<AlonzoTransactionOutput>(outputs[9].Value); // M10: --tx-out-datum-hash, list form
         Assert.Equal(Enumerable.Repeat((byte)0x22, 32), outputs[9].DatumHash()!.Value.ToArray());
-        _ = Assert.IsType<PostAlonzoTransactionOutput>(outputs[10]); // M11: inline datum, map form
+        _ = Assert.IsType<PostAlonzoTransactionOutput>(outputs[10].Value); // M11: inline datum, map form
         Assert.Null(outputs[10].DatumHash());
-        _ = Assert.IsType<PostAlonzoTransactionOutput>(outputs[16]); // M17: reference script, map form, no datum
+        _ = Assert.IsType<PostAlonzoTransactionOutput>(outputs[16].Value); // M17: reference script, map form, no datum
         Assert.Null(outputs[16].DatumHash());
     }
 
@@ -235,7 +228,7 @@ public class BorrowedCodecTests
         byte[] datumWire = wireHex.StartsWith("D818", StringComparison.Ordinal) ? wire : [0xD8, 0x18, .. wire];
         (byte[] oBuf, ReadOnlyMemory<byte> oIn) = Pad(PostAlonzoOutputWire(datumWire));
         PostAlonzoTransactionOutput post = PostAlonzoTransactionOutput.Read(oIn);
-        ReadOnlyMemory<byte> inlineRaw = post.InlineDatumRaw()!.Value;
+        ReadOnlyMemory<byte> inlineRaw = ((TransactionOutput)post).InlineDatumRaw()!.Value;
         byte[] detached = post.Datum is InlineDatumOption inline ? inline.Data.GetValue() : throw new InvalidOperationException("Expected inline datum.");
         oBuf.AsSpan().Fill(0x99);
         Assert.Equal(expected, inlineRaw.ToArray());
@@ -312,7 +305,7 @@ public class BorrowedCodecTests
             X32LazyBytesMap valMap = X32LazyBytesMap.Read(valMapWire);
             AssertError(Assert.Throws<CborDecodeException>(() => _ = valMap.Value), 3 + offset, "Chrysalis.Codec.Test.X32LazyBytesMap.Value.entry", "byte string", actual);
             PostAlonzoTransactionOutput post = PostAlonzoTransactionOutput.Read(outWire);
-            AssertError(Assert.Throws<CborDecodeException>(() => _ = post.InlineDatumRaw()), 2 + offset, "Chrysalis.Codec.Types.Cardano.Core.Common.InlineDatumOption.Data.Chrysalis.Codec.Types.CborEncodedValue.Value", "byte string", actual);
+            AssertError(Assert.Throws<CborDecodeException>(() => _ = ((TransactionOutput)post).InlineDatumRaw()), 2 + offset, "Chrysalis.Codec.Types.Cardano.Core.Common.InlineDatumOption.Data.Chrysalis.Codec.Types.CborEncodedValue.Value", "byte string", actual);
         }
         else
         {
@@ -329,36 +322,41 @@ public class BorrowedCodecTests
     [Fact]
     public void TransactionBlockAndByronHashesMatchOneShotOracles()
     {
-        IBlock[] blocks =
+        Block[] blocks =
         [
             AlonzoCompatibleBlock.Read(Pad(Convert.FromHexString(File.ReadAllText(Path.Combine("TestData", "alonzo.block")).Trim())).Slice),
             BabbageBlock.Read(Pad(Convert.FromHexString(File.ReadAllText(Path.Combine("TestData", "babbage.block")).Trim())).Slice),
             ConwayBlock.Read(Pad(Convert.FromHexString(File.ReadAllText(Path.Combine("TestData", "conway.block")).Trim())).Slice),
         ];
-        foreach (IBlock block in blocks)
+        foreach (Block block in blocks)
         {
             BlockHeader header = block.Header();
             byte[] expectedHeaderBytes = Blake2b.HashData(32, header.Raw.Span);
             Assert.Equal(Convert.ToHexStringLower(expectedHeaderBytes), header.Hash());
             Assert.NotEqual(Convert.ToHexString(expectedHeaderBytes), header.Hash());
 
-            ITransactionBody txBody = block.TransactionBodies().First();
+            TransactionBody txBody = block.TransactionBodies().First();
             byte[] expectedTxBytes = Blake2b.HashData(32, txBody.Raw.Span);
             Assert.Equal(Convert.ToHexString(expectedTxBytes), txBody.Hash());
             Assert.NotEqual(Convert.ToHexStringLower(expectedTxBytes), txBody.Hash());
         }
 
-        // Empty-Raw serializer fallback on a boxed decoded ConwayTransactionBody
+        // The concrete case still re-encodes when its preserved bytes are cleared.
         (_, ReadOnlyMemory<byte> paddedTx) = Pad(Convert.FromHexString("A3008001818242010205021864"));
-        object boxed = ConwayTransactionBody.Read(paddedTx);
+        ConwayTransactionBody original = ConwayTransactionBody.Read(paddedTx);
+        object boxed = original;
         typeof(ConwayTransactionBody).GetProperty("_raw", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(boxed, ReadOnlyMemory<byte>.Empty);
-        ITransactionBody emptyRawBody = (ITransactionBody)boxed;
+        ConwayTransactionBody emptyRawBody = (ConwayTransactionBody)boxed;
         Assert.True(emptyRawBody.Raw.IsEmpty);
-        Assert.Equal(Convert.ToHexString(Blake2b.HashData(32, CborSerializer.Serialize(emptyRawBody))), emptyRawBody.Hash());
+        Assert.Equal(Convert.ToHexString(Blake2b.HashData(32, original.Raw.Span)),
+            Convert.ToHexString(Blake2b.HashData(32, CborSerializer.Serialize(emptyRawBody))));
+        TransactionBody held = emptyRawBody;
+        _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(held));
+        _ = Assert.Throws<CborValidationException>(() => held.Hash());
 
         Assert.Equal(Convert.ToHexStringLower(Blake2b.HashData(32, [])), default(BlockHeader).Hash());
-        _ = Assert.Throws<ArgumentNullException>(() => ((ITransactionBody)null!).Hash());
+        _ = Assert.Throws<CborValidationException>(() => default(TransactionBody).Hash());
 
         foreach (byte tag in ByronTags)
         {
@@ -383,27 +381,26 @@ public class BorrowedCodecTests
         byte[] emptyBody = Convert.FromHexString("A3008001800200");
         byte[] twoOutBody = Convert.FromHexString("A300800182824201020182420304020205");
 
-        Assert.Empty(AlonzoTransactionBody.Read(emptyBody).Outputs());
-        Assert.Empty(BabbageTransactionBody.Read(emptyBody).Outputs());
-        Assert.Empty(ConwayTransactionBody.Read(emptyBody).Outputs());
+        Assert.Empty(((TransactionBody)AlonzoTransactionBody.Read(emptyBody)).Outputs());
+        Assert.Empty(((TransactionBody)BabbageTransactionBody.Read(emptyBody)).Outputs());
+        Assert.Empty(((TransactionBody)ConwayTransactionBody.Read(emptyBody)).Outputs());
 
         AlonzoTransactionBody alonzoTwo = AlonzoTransactionBody.Read(twoOutBody);
         BabbageTransactionBody babbageTwo = BabbageTransactionBody.Read(twoOutBody);
         ConwayTransactionBody conwayTwo = ConwayTransactionBody.Read(twoOutBody);
-        AssertOutputsEqual(alonzoTwo.Outputs(), alonzoTwo.Outputs.Cast<ITransactionOutput>());
-        AssertOutputsEqual(babbageTwo.Outputs(), babbageTwo.Outputs.Cast<ITransactionOutput>());
-        AssertOutputsEqual(conwayTwo.Outputs(), conwayTwo.Outputs.Cast<ITransactionOutput>());
+        AssertOutputsEqual(((TransactionBody)alonzoTwo).Outputs(), alonzoTwo.Outputs);
+        AssertOutputsEqual(((TransactionBody)babbageTwo).Outputs(), babbageTwo.Outputs);
+        AssertOutputsEqual(((TransactionBody)conwayTwo).Outputs(), conwayTwo.Outputs);
 
         byte[] byronRaw = Convert.FromHexString(File.ReadAllText(Path.Combine("TestData", "byron2.block")).Trim());
         Assert.NotEmpty(BlockWithEra.Read(byronRaw).Block.TransactionBodies().First().Outputs());
-        Assert.Empty(new UnknownTxBody().Outputs());
-        _ = Assert.Throws<ArgumentNullException>(() => ((ITransactionBody)null!).Outputs());
+        _ = Assert.Throws<CborValidationException>(() => default(TransactionBody).Outputs());
     }
 
-    private static void AssertOutputsEqual(IEnumerable<ITransactionOutput> actual, IEnumerable<ITransactionOutput> expected)
+    private static void AssertOutputsEqual(IEnumerable<TransactionOutput> actual, IEnumerable<TransactionOutput> expected)
     {
-        ITransactionOutput[] a = [.. actual];
-        ITransactionOutput[] e = [.. expected];
+        TransactionOutput[] a = [.. actual];
+        TransactionOutput[] e = [.. expected];
         Assert.Equal(2, a.Length);
         Assert.Equal(e.Length, a.Length);
         for (int i = 0; i < e.Length; i++)

@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
@@ -18,8 +19,8 @@ internal static class FeeSolver
             throw new ArgumentException("Without change the fee must consume the spending budget.", nameof(inputs));
         }
 
-        ITransactionOutput? collateralReturn = inputs.CollateralBalance.HasValue ? draft.Body.CollateralChange() : null;
-        if (inputs.ReturnPresent != (collateralReturn is not null)
+        TransactionOutput? collateralReturn = inputs.CollateralBalance.HasValue ? draft.Body.CollateralChange() : null;
+        if (inputs.ReturnPresent != collateralReturn.HasValue
             || (inputs.ReturnPresent && draft.Body.TotalCollateral() is null))
         {
             throw new ArgumentException("A return requires a matching output, total and collateral balance.", nameof(inputs));
@@ -30,24 +31,24 @@ internal static class FeeSolver
         ulong changeBase = 0;
         if (inputs.ChangeIndex is { } index)
         {
-            ITransactionOutput change = DraftSize.ChangeAt(draft.Body, index);
+            TransactionOutput change = DraftSize.ChangeAt(draft.Body, index);
             ulong width = DraftSize.CoinWidth(change.Amount());
             fixedLength = checked(fixedLength - width);
             changeBase = checked(DraftSize.EncodedLength(change) - width);
         }
         ulong returnBase = 0;
-        if (collateralReturn is not null)
+        if (collateralReturn is { } returnedOutput)
         {
-            ulong width = DraftSize.CoinWidth(collateralReturn.Amount());
+            ulong width = DraftSize.CoinWidth(returnedOutput.Amount());
             fixedLength = checked(fixedLength - width - totalWidth);
-            returnBase = checked(DraftSize.EncodedLength(collateralReturn) - width);
+            returnBase = checked(DraftSize.EncodedLength(returnedOutput) - width);
         }
 
         Redeemers? redeemers = draft.Witnesses switch
         {
             PostAlonzoTransactionWitnessSet witness => witness.Redeemers,
             AlonzoTransactionWitnessSet witness => witness.Redeemers,
-            _ => null
+            null => throw CborUnionWire.Uninitialized(nameof(TransactionWitnessSet))
         };
         UInt128 constant = checked(FeeEngine.Parameter(pp.MinFeeB, nameof(pp.MinFeeB)) + FeeEngine.ScriptFeeWide(redeemers, pp)
             + FeeEngine.ReferenceScriptFeeWide(inputs.ReferenceScriptSize, pp) + inputs.Padding);

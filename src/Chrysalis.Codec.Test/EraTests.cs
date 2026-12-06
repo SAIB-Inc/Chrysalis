@@ -87,7 +87,7 @@ public class EraTests
         UnknownEra value = BlockWithEra.ReadUnknownEra(followed, point);
         AssertUnknown(value, tag, EraEnvelope.Block, raw);
         Assert.Equal(point, value.Point);
-        Assert.False((object)value is IBlock);
+        Assert.False((object)value is Block);
         Assert.Equal(raw, CborSerializer.Serialize(value));
         _ = Assert.Throws<ArgumentException>(() => BlockWithEra.ReadUnknownEra(EnvelopeBytes(7, BlockBody())));
         followed.AsSpan().Clear();
@@ -256,7 +256,7 @@ public class EraTests
         BlockWithEra block = CborSerializer.Deserialize<BlockWithEra>(bytes, out int consumed);
         Assert.Equal(bytes.Length, consumed);
         Assert.Equal(fixture.GetProperty("blockTag").GetInt32(), block.EraNumber);
-        Assert.IsType(blockType, block.Block);
+        Assert.IsType(blockType, block.Block.Value);
         Assert.Equal(bytes, CborSerializer.Serialize(block));
         byte[] headerBytes = EnvelopeBytes(fixture.GetProperty("headerTag").GetUInt64(), HeaderBody(bytes));
         N2NBlockHeader header = CborSerializer.Deserialize<N2NBlockHeader>(headerBytes);
@@ -348,7 +348,7 @@ public class EraTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
 
         Assert.Equal(2, blockWithEra.EraNumber);
-        _ = Assert.IsType<AlonzoCompatibleBlock>(blockWithEra.Block);
+        _ = Assert.IsType<AlonzoCompatibleBlock>(blockWithEra.Block.Value);
     }
 
     [Fact]
@@ -359,7 +359,7 @@ public class EraTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
 
         Assert.Equal(3, blockWithEra.EraNumber);
-        _ = Assert.IsType<AlonzoCompatibleBlock>(blockWithEra.Block);
+        _ = Assert.IsType<AlonzoCompatibleBlock>(blockWithEra.Block.Value);
     }
 
     [Fact]
@@ -370,7 +370,7 @@ public class EraTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
 
         Assert.Equal(4, blockWithEra.EraNumber);
-        _ = Assert.IsType<AlonzoCompatibleBlock>(blockWithEra.Block);
+        _ = Assert.IsType<AlonzoCompatibleBlock>(blockWithEra.Block.Value);
     }
 
     // --- Isomorphic round-trips ---

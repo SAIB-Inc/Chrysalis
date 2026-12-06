@@ -122,9 +122,9 @@ public sealed class B1GoldenProvenanceTests
         using JsonDocument before = JsonDocument.Parse(Read("Dijkstra/utxos-before.json"));
         using JsonDocument after = JsonDocument.Parse(Read("Dijkstra/utxos-after.json"));
         string? address = Assert.Single(before.RootElement.EnumerateObject()).Value.GetProperty("address").GetString();
-        ITransactionOutput[] outputs = [.. transaction.Body.Outputs()];
+        TransactionOutput[] outputs = [.. transaction.Body.Outputs()];
         Assert.Equal(2, outputs.Length);
-        Dictionary<TransactionInput, ITransactionOutput> resolved = [];
+        Dictionary<TransactionInput, TransactionOutput> resolved = [];
         for (int index = 0; index < outputs.Length; index++)
         {
             resolved.Add(TransactionInput.Create(Convert.FromHexString(txid), checked((ulong)index)), outputs[index]);

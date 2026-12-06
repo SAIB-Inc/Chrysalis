@@ -39,10 +39,10 @@ public sealed class LedgerConformanceVectorTests
         {
             try
             {
-                ITransaction transaction = ITransaction.Read(vector.Cbor, Era.Conway, out int consumed);
+                Transaction transaction = Transaction.Read(vector.Cbor, Era.Conway, out int consumed);
                 if (transaction is not PostMaryTransaction || consumed != vector.Cbor.Length)
                 {
-                    errors.Add($"{vector.Name}: decoded {transaction.GetType().Name}, consumed {consumed} of {vector.Cbor.Length} bytes");
+                    errors.Add($"{vector.Name}: decoded {transaction.Value!.GetType().Name}, consumed {consumed} of {vector.Cbor.Length} bytes");
                 }
             }
             catch (CborDecodeException error)
@@ -63,7 +63,7 @@ public sealed class LedgerConformanceVectorTests
         int checkedCount = 0;
         foreach (Vector vector in corpus.Vectors.Where(candidate => candidate.Success))
         {
-            PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(ITransaction.Read(vector.Cbor, Era.Conway));
+            PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(Transaction.Read(vector.Cbor, Era.Conway).Value);
             if (!transaction.IsValid)
             {
                 continue;

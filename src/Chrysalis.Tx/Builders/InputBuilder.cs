@@ -10,7 +10,7 @@ namespace Chrysalis.Tx.Builders;
 /// </summary>
 public sealed record InputBuilderResult(
     TransactionInput Input,
-    ITransactionOutput Utxo,
+    TransactionOutput Utxo,
     WitnessRequirements Requirements);
 
 /// <summary>
@@ -18,10 +18,10 @@ public sealed record InputBuilderResult(
 /// Follows CML's SingleInputBuilder pattern — each input declares upfront
 /// what witnesses it needs (payment key, native script, or Plutus script).
 /// </summary>
-public sealed class InputBuilder(TransactionInput input, ITransactionOutput utxo)
+public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
 {
     private readonly TransactionInput _input = input;
-    private readonly ITransactionOutput _utxo = utxo;
+    private readonly TransactionOutput _utxo = utxo;
 
     /// <summary>
     /// Standard payment key input — no scripts, just a signature.

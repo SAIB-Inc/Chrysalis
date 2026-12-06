@@ -33,7 +33,7 @@ internal static class DraftSize
 
     // Sign emits a definite map with canonical keys and a definite tag-258 VKey list.
     // Existing list items and other witness values keep their encoded bytes.
-    internal static ulong SignedWitnessLength(ITransactionWitnessSet witnesses, int extra)
+    internal static ulong SignedWitnessLength(TransactionWitnessSet witnesses, int extra)
     {
         CborReader reader = new(CborSerializer.SerializeToMemory(witnesses).Span);
         reader.ReadBeginMap();
@@ -85,7 +85,7 @@ internal static class DraftSize
         return (ulong)(before - reader.Buffer.Length);
     }
 
-    internal static (ulong Fee, ulong Total) BodyWidths(ITransactionBody body, bool includeTotal)
+    internal static (ulong Fee, ulong Total) BodyWidths(TransactionBody body, bool includeTotal)
     {
         CborReader reader = new(CborSerializer.SerializeToMemory(body).Span);
         reader.ReadBeginMap();
@@ -125,7 +125,7 @@ internal static class DraftSize
         return ReadUIntWidth(ref reader);
     }
 
-    internal static ITransactionOutput ChangeAt(ITransactionBody body, int index) => body.Outputs().ElementAt(index);
+    internal static TransactionOutput ChangeAt(TransactionBody body, int index) => body.Outputs().ElementAt(index);
 
     private static ulong ReadUIntWidth(ref CborReader reader)
     {

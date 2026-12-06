@@ -1,4 +1,4 @@
-using CBlock = Chrysalis.Codec.Types.Cardano.Core.IBlock;
+using CBlock = Chrysalis.Codec.Types.Cardano.Core.Block;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Redeemer = Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.RedeemerEntry;
@@ -37,8 +37,6 @@ public static class InputExtensions
         CBlock block
     )
     {
-        ArgumentNullException.ThrowIfNull(block);
-
         int txBodyIndex = block.TransactionBodies()
             .Select((tb, index) => new { tb, index })
             .Where(x => x.tb.Inputs().Any(i => i.TransactionId().Span.SequenceEqual(self.TransactionId().Span) && i.Index() == self.Index()))
@@ -57,12 +55,13 @@ public static class InputExtensions
                     .FirstOrDefault())
             .FirstOrDefault();
 
-        ITransactionWitnessSet? witnessSet = block.TransactionWitnessSets()
+        TransactionWitnessSet witnessSet = block.TransactionWitnessSets()
             .Select((witnessSet, index) => new { witnessSet, index })
             .Where(e => e.index == txBodyIndex)
             .Select(e => e.witnessSet)
             .FirstOrDefault();
 
+        // FirstOrDefault returns the no-case union, not a nullable wrapper.
         if (witnessSet is null)
         {
             return null;

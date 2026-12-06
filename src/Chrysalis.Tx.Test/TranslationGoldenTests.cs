@@ -100,10 +100,10 @@ public sealed class TranslationGoldenTests
     }
     private static VmData Build(Case c)
     {
-        PostMaryTransaction tx = (PostMaryTransaction)ITransaction.Read(c.Tx, Era.Conway, out int consumed);
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(Transaction.Read(c.Tx, Era.Conway, out int consumed).Value);
         Assert.Equal(c.Tx.Length, consumed);
-        ConwayTransactionBody body = (ConwayTransactionBody)tx.Body;
-        PostAlonzoTransactionWitnessSet witnesses = (PostAlonzoTransactionWitnessSet)tx.Witnesses;
+        ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(tx.Body.Value);
+        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
         List<ResolvedInput> utxos = [.. c.Utxos.Select(p => CborSerializer.Deserialize<ResolvedInput>((byte[])[0x82, .. p.Key.Span, .. p.Value.Span]))];
         if (c.Version == 3) { return ScriptContextBuilder.BuildTxInfoV3(body, witnesses, utxos, Slots, c.Major); }
         return ScriptContextBuilder.BuildLegacyTxInfo(c.Version, body, witnesses, utxos, Slots,

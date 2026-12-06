@@ -429,11 +429,11 @@ public class PrivateKeyTests
         Assert.True(Ed25519.Verify(Ed25519.SignCrypto(message, extendedKey), message, point));
     }
 
-    private static ITransaction CliTransaction() =>
-        ITransaction.Read(Convert.FromHexString("84" + CliBody + "a0f5f6"), Era.Conway);
+    private static Transaction CliTransaction() =>
+        Transaction.Read(Convert.FromHexString("84" + CliBody + "a0f5f6"), Era.Conway);
 
-    private static VKeyWitness[] Witnesses(ITransaction signed) =>
-        [.. ((PostMaryTransaction)signed).Witnesses.VKeyWitnessSet() ?? []];
+    private static VKeyWitness[] Witnesses(Transaction signed) =>
+        [.. Assert.IsType<PostMaryTransaction>(signed.Value).Witnesses.VKeyWitnessSet() ?? []];
 
     private static void AssertVerifiesTheBody(VKeyWitness witness) =>
         Assert.True(Ed25519.Verify(witness.Signature.ToArray(), HashUtil.Blake2b256(Convert.FromHexString(CliBody)), witness.VKey.ToArray()));

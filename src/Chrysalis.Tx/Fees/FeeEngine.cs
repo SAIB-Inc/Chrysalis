@@ -150,10 +150,9 @@ public static class FeeEngine
     /// Chrysalis <c>Sign</c>'s definite witness map and tagged definite VKey list, retaining the
     /// original Alonzo witness classes too. A signer using other framing may produce a different size.
     /// </remarks>
-    public static ulong MinFee(ITransaction tx, ProtocolParams pp, int extraVKeyWitnesses = 0, ulong referenceScriptSize = 0)
+    public static ulong MinFee(Transaction tx, ProtocolParams pp, int extraVKeyWitnesses = 0, ulong referenceScriptSize = 0)
     {
         ArgumentNullException.ThrowIfNull(pp);
-        ArgumentNullException.ThrowIfNull(tx);
         ArgumentOutOfRangeException.ThrowIfNegative(extraVKeyWitnesses);
         if (tx is not PostMaryTransaction envelope)
         {
@@ -164,17 +163,13 @@ public static class FeeEngine
     }
 
     /// <summary>Computes minimum lovelace from the output's actual encoded size (Babbage onward, including list-form outputs).</summary>
-    public static ulong MinLovelace(ITransactionOutput output, ulong coinsPerUtxoByte)
-    {
-        ArgumentNullException.ThrowIfNull(output);
-        return checked((ulong)MinimumOutput(DraftSize.EncodedLength(output), coinsPerUtxoByte));
-    }
+    public static ulong MinLovelace(TransactionOutput output, ulong coinsPerUtxoByte) =>
+        checked((ulong)MinimumOutput(DraftSize.EncodedLength(output), coinsPerUtxoByte));
 
     /// <summary>Finds the least coin no smaller than the output's coin that covers its own encoded size (Babbage onward).</summary>
     /// <remarks>An already funded output is left alone. Only the coin's width may change, not its tokens or other fields.</remarks>
-    public static ulong LeastValidCoin(ITransactionOutput output, ulong coinsPerUtxoByte)
+    public static ulong LeastValidCoin(TransactionOutput output, ulong coinsPerUtxoByte)
     {
-        ArgumentNullException.ThrowIfNull(output);
         OutputValue amount = output.Amount();
         ulong coin = amount.Lovelace();
         ulong length = DraftSize.EncodedLength(output);

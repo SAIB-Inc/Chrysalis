@@ -137,7 +137,7 @@ public sealed class RedeemerPointerTests
     private static StakeDelegation Delegation(byte[] script) => StakeDelegation.Create(2, Credential.Create(1, script), PoolHash);
 
     private static async Task<PostMaryTransaction> Build(TransactionTemplateBuilder<int> template) =>
-        (PostMaryTransaction)await template.Build(eval: false)(0);
+        Assert.IsType<PostMaryTransaction>((await template.Build(eval: false)(0)).Value);
 
     private static string Bech32(string account) => WalletAddress.FromBytes(Convert.FromHexString(account)).ToBech32();
 

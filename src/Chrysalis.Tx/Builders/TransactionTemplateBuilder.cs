@@ -880,7 +880,7 @@ public sealed class TransactionTemplateBuilder<T>
                 associations[outputOptions.Id] = outputIndex;
             }
 
-            ITransactionOutput output = outputOptions.BuildOutput(parties, context.TxBuilder.Pparams?.AdaPerUTxOByte ?? 4310);
+            TransactionOutput output = outputOptions.BuildOutput(parties, context.TxBuilder.Pparams?.AdaPerUTxOByte ?? 4310);
 
             _ = context.TxBuilder.AddOutput(output);
 

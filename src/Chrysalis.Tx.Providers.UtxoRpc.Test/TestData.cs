@@ -22,12 +22,12 @@ internal static class TestData
     internal static string Address(byte marker = 1) => WalletAddress.FromBytes(AddressBytes(marker)).ToBech32();
     internal static AnyUtxoData Output(uint index = 0) => new()
     {
-        NativeBytes = ByteString.CopyFrom(CborSerializer.Serialize<ITransactionOutput>(AlonzoTransactionOutput.Create(
+        NativeBytes = ByteString.CopyFrom(CborSerializer.Serialize<TransactionOutput>(AlonzoTransactionOutput.Create(
             LedgerAddress.Create(AddressBytes()), Lovelace.Create(10), null))),
         TxoRef = new TxoRef { Hash = ByteString.CopyFrom(new byte[32]), Index = index }
     };
-    internal static ITransaction Transaction(bool metadata = true) => PostMaryTransaction.Create(
-        AlonzoTransactionBody.Create(CborList.Create<TransactionInput>([]), CborList.Create<ITransactionOutput>([]), 0,
+    internal static Transaction Transaction(bool metadata = true) => PostMaryTransaction.Create(
+        AlonzoTransactionBody.Create(CborList.Create<TransactionInput>([]), CborList.Create<TransactionOutput>([]), 0,
             null, null, null, null, null, null, null, null, null, null, null),
         PostAlonzoTransactionWitnessSet.Create(null, null, null, null, null, null, null, null), true,
         metadata ? Metadata.Create(new Dictionary<ulong, TransactionMetadatum> { [674] = MetadataText.Create("placeholder") }) : null);

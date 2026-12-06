@@ -14,6 +14,7 @@ using Chrysalis.Network.Cbor.LocalTxSubmit;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Wallet.Models.Enums;
 
 namespace Chrysalis.Tx.Providers;
@@ -149,14 +150,14 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
     private static List<ResolvedInput> MapOutputs(UtxoByAddressResponse utxos, string operation)
     {
         ResolvedInputSet resolvedInputs = new(Provider, operation);
-        foreach ((TransactionInput key, ITransactionOutput value) in utxos.Utxos)
+        foreach ((TransactionInput key, TransactionOutput value) in utxos.Utxos)
         {
             resolvedInputs.Add(operation, ProviderHttp.Map((key, value), Checked, Provider, operation));
         }
         return resolvedInputs.ToList();
 
         // The output is kept exactly as the node encoded it (list or map form), so datum hashes and scripts survive.
-        static ResolvedInput Checked((TransactionInput Key, ITransactionOutput Value) pair) =>
+        static ResolvedInput Checked((TransactionInput Key, TransactionOutput Value) pair) =>
             new(TransactionInput.Create(pair.Key.TransactionId, pair.Key.Index), ProviderValues.CheckedOutput(pair.Value));
     }
 
@@ -192,19 +193,19 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
     /// <param name="tx">The signed transaction, with an Alonzo, Babbage or Conway body.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The transaction id in uppercase hex. A rejection's Detail holds the node's reason.</returns>
-    public Task<string> SubmitTransactionAsync(ITransaction tx, CancellationToken cancellationToken = default)
+    public Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(tx);
         if (tx is not PostMaryTransaction postMaryTx) { throw new ArgumentException("Expected a post-Mary transaction.", nameof(tx)); }
         // The body decodes on each read (CborSerializerCodeGen.Emitter.cs:228-231), so read it once.
-        ITransactionBody body = postMaryTx.Body;
+        TransactionBody body = postMaryTx.Body;
         // The era of the transaction's encoding, not the ledger's (B5); the node re-reads it in the ledger's era.
         Era era = body switch
         {
             ConwayTransactionBody => Era.Conway,
             BabbageTransactionBody => Era.Babbage,
             AlonzoTransactionBody => Era.Alonzo,
-            _ => throw new ArgumentException("Expected an Alonzo, Babbage or Conway transaction body.", nameof(tx)),
+            ByronTx => throw new ArgumentException("Expected an Alonzo, Babbage or Conway transaction body.", nameof(tx)),
+            null => throw CborUnionWire.Uninitialized(nameof(TransactionBody))
         };
         cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(IsDisposed, this);

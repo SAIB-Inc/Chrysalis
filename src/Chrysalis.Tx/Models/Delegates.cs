@@ -60,7 +60,7 @@ public delegate void CertificateConfig<T>(CertificateOptions<T> options, T param
 /// <typeparam name="T">The transaction parameter type.</typeparam>
 /// <param name="parameter">The transaction parameters.</param>
 /// <returns>The built transaction.</returns>
-public delegate Task<ITransaction> TransactionTemplate<T>(T parameter);
+public delegate Task<Transaction> TransactionTemplate<T>(T parameter);
 
 /// <summary>
 /// Hook invoked before final transaction build for custom modifications.

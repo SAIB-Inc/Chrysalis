@@ -38,7 +38,7 @@ public class BlockfrostRecordedTests
             ulong index = item.GetProperty("output_index").GetUInt64();
             ResolvedInput resolved = Assert.Single(actual, row => row.Outref.Index == index
                 && Convert.ToHexStringLower(row.Outref.TransactionId.Span) == hash);
-            ITransactionOutput output = resolved.Output;
+            TransactionOutput output = resolved.Output;
             Assert.True(WalletAddress.FromBech32(item.GetProperty("address").GetString()!).ToBytes().AsSpan().SequenceEqual(output.Address().Span));
             JsonElement amounts = item.GetProperty("amount");
             foreach (JsonElement amount in amounts.EnumerateArray())

@@ -27,7 +27,7 @@ namespace Chrysalis.IntegrationTests;
 /// <summary>Explicitly opted-in, fee-capped single self-transfer; never creates or exports a key.</summary>
 public sealed class FundedIntegrationTests
 {
-    internal sealed record SelfTransfer(string Address, byte[] AddressBytes, JsonElement ParametersJson, ResolvedInput Selected, PostMaryTransaction Unsigned, ITransaction Signed, byte[] SignedBytes, string TxId, ulong Fee, int Index);
+    internal sealed record SelfTransfer(string Address, byte[] AddressBytes, JsonElement ParametersJson, ResolvedInput Selected, PostMaryTransaction Unsigned, Transaction Signed, byte[] SignedBytes, string TxId, ulong Fee, int Index);
 
     /// <summary>Builds/signs/submits one small self-transfer and checks public CLI hash, fee and inclusion.</summary>
     [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.WalletFile, Env.FundedOptIn, Env.CollateralTxIn])]
@@ -94,14 +94,14 @@ public sealed class FundedIntegrationTests
         _ = builder.AddInput(selected).PayLovelace(address, transfer).SetChangeAddress(address);
         addOutputs?.Invoke(builder, address);
         PostMaryTransaction unsigned = await builder.Complete().WaitAsync(cancellationToken);
-        ITransaction signed = unsigned.Sign(key);
-        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(signed);
-        ITransactionBody body = transaction.Body;
+        Transaction signed = TransactionExtension.Sign(unsigned, key);
+        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(signed.Value);
+        TransactionBody body = transaction.Body;
         ulong fee = body.Fee();
         Assert.InRange(fee, 1UL, maximumFee);
         byte[] signedBytes = CborSerializer.Serialize(signed);
         string txid = body.Hash();
-        ITransactionOutput[] outputs = [.. body.Outputs()];
+        TransactionOutput[] outputs = [.. body.Outputs()];
         Assert.All(outputs, output => Assert.True(output.Address().ToArray().AsSpan().SequenceEqual(addressBytes), "An output pays another address."));
         int index = Array.FindIndex(outputs, output => output.Amount().Lovelace() == transfer);
         Assert.True(index >= 0);
@@ -149,7 +149,7 @@ public sealed class FundedIntegrationTests
         string spendLine = $"| {DateTimeOffset.UtcNow:O} | {built.TxId} | {transfer} | {built.Fee} | reserved before submit; self-transfer, net spend is fee |\n";
         await File.AppendAllTextAsync(Path.Combine(directory, "spend-log.md"), spendLine, cancellationToken);
         using NodeClient node = await NodeConnections.OpenAsync(cancellationToken);
-        FundingSelection.AssertExactlySelected(Assert.IsType<PostMaryTransaction>(built.Signed).Body.Inputs(), [built.Selected.Outref]);
+        FundingSelection.AssertExactlySelected(Assert.IsType<PostMaryTransaction>(built.Signed.Value).Body.Inputs(), [built.Selected.Outref]);
         _ = Assert.IsType<AcceptTx>(await node.LocalTxSubmit.SubmitTxAsync(new SubmitTx(0, new EraTx((int)Era.Conway, new Codec.Types.CborEncodedValue(built.SignedBytes))), cancellationToken));
         string outref = built.TxId + "#" + built.Index.ToString(CultureInfo.InvariantCulture);
         await WaitForOutputAsync(outref, transfer, cancellationToken);

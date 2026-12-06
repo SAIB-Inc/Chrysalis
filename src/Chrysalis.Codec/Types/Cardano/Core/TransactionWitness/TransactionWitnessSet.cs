@@ -7,11 +7,11 @@ namespace Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 
 [CborSerializable]
 [CborUnion]
-public partial interface ITransactionWitnessSet : ICborType;
+public readonly partial union TransactionWitnessSet(PostAlonzoTransactionWitnessSet, AlonzoTransactionWitnessSet) : ICborType;
 
 [CborSerializable]
 [CborMap]
-public readonly partial record struct PostAlonzoTransactionWitnessSet : ITransactionWitnessSet
+public readonly partial record struct PostAlonzoTransactionWitnessSet : ICborType
 {
     [CborProperty(0)] public partial CborList<VKeyWitness>? VKeyWitnesses { get; }
     [CborProperty(1)] public partial CborList<NativeScript>? NativeScripts { get; }
@@ -25,7 +25,7 @@ public readonly partial record struct PostAlonzoTransactionWitnessSet : ITransac
 
 [CborSerializable]
 [CborMap]
-public readonly partial record struct AlonzoTransactionWitnessSet : ITransactionWitnessSet
+public readonly partial record struct AlonzoTransactionWitnessSet : ICborType
 {
     [CborProperty(0)] public partial CborList<VKeyWitness>? VKeyWitnesses { get; }
     [CborProperty(1)] public partial CborList<NativeScript>? NativeScripts { get; }

@@ -305,7 +305,7 @@ public class FreshReencodeTests
         Assert.Collection(witnesses.VKeyWitnesses!.Value,
             entry => Assert.Equal(witness, entry.Raw.ToArray()),
             entry => Assert.Equal(witness, entry.Raw.ToArray()));
-        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(ITransaction.Read(TransactionWithWitnesses(bytes), Era.Conway));
+        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(Transaction.Read(TransactionWithWitnesses(bytes), Era.Conway).Value);
         Assert.Equal(bytes, transaction.Witnesses.Raw.ToArray());
         _ = Reencode("Conway repeated witnesses", bytes, Read<PostAlonzoTransactionWitnessSet>);
     }
@@ -359,7 +359,7 @@ public class FreshReencodeTests
         CborDecodeException later = Assert.Throws<CborDecodeException>(() => ConwayBlock.Read(block).TransactionWitnessSets);
         Assert.Equal(6, later.Offset); // SAIB's cursor is just past the wrong item's head at byte 5.
         Assert.Equal("byte string", later.Actual);
-        CborDecodeException direct = Assert.Throws<CborDecodeException>(() => ITransaction.Read(TransactionWithWitnesses(scalar), Era.Conway));
+        CborDecodeException direct = Assert.Throws<CborDecodeException>(() => Transaction.Read(TransactionWithWitnesses(scalar), Era.Conway));
         Assert.Equal(3, direct.Offset); // The same item starts at byte 2 of the transaction.
         Assert.Equal("byte string", direct.Actual);
     }
@@ -367,8 +367,8 @@ public class FreshReencodeTests
     [Fact]
     public void ConwayAllowsAbsentWitnessKeysAndBabbageAllowsAnEmptyWitnessList()
     {
-        _ = ITransaction.Read(TransactionWithWitnesses([0xA0]), Era.Conway);
-        _ = ITransaction.Read(TransactionWithWitnesses([0xA1, 0x00, 0x80]), Era.Babbage);
+        _ = Transaction.Read(TransactionWithWitnesses([0xA0]), Era.Conway);
+        _ = Transaction.Read(TransactionWithWitnesses([0xA1, 0x00, 0x80]), Era.Babbage);
     }
 
     private static byte[] TransactionWithWitnesses(ReadOnlySpan<byte> witness) => [0x84, 0xA0, .. witness, 0xF5, 0xF6];
@@ -376,7 +376,7 @@ public class FreshReencodeTests
     private static void AssertEmptyConwayWitnessRejected(ReadOnlySpan<byte> witness)
     {
         byte[] transaction = TransactionWithWitnesses(witness);
-        CborDecodeException error = Assert.ThrowsAny<CborDecodeException>(() => ITransaction.Read(transaction, Era.Conway));
+        CborDecodeException error = Assert.ThrowsAny<CborDecodeException>(() => Transaction.Read(transaction, Era.Conway));
         Assert.Contains("nonempty", error.Expected, StringComparison.Ordinal);
     }
 
@@ -391,7 +391,7 @@ public class FreshReencodeTests
         string digest = Assert.Single(Manifest(PallasManifest, 4, 1), row => row[1] == file)[0];
         byte[] wire = Hex(Verified(Path.Combine(root!, file), digest));
         BlockWithEra block = BlockWithEra.Read(wire);
-        AlonzoCompatibleBlock alonzo = Assert.IsType<AlonzoCompatibleBlock>(block.Block);
+        AlonzoCompatibleBlock alonzo = Assert.IsType<AlonzoCompatibleBlock>(block.Block.Value);
         PlutusConstr original = Assert.IsType<PlutusConstr>(alonzo.TransactionWitnessSets.ElementAt(witnessIndex).PlutusDataSet!.Value.First().Value);
         Assert.StartsWith("D8668200", Convert.ToHexString(original.Raw.Span), StringComparison.Ordinal);
         Assert.Equal(original.Raw.ToArray(), CborSerializer.Serialize(original));
@@ -511,11 +511,11 @@ public class FreshReencodeTests
             "block-alonzo" => Read<AlonzoCompatibleBlock>,
             "block-babbage" => Read<BabbageBlock>,
             "block-conway" => Read<ConwayBlock>,
-            "pallas-legacy-tx" => (raw, out consumed) => ITransaction.Read(raw, Era.Alonzo, out consumed),
+            "pallas-legacy-tx" => (raw, out consumed) => Transaction.Read(raw, Era.Alonzo, out consumed),
             "Byron" => Read<ByronTxPayload>,
             "byron-header" => Read<ByronBlockHead>,
             "header" => Read<BlockHeader>,
-            _ when Enum.TryParse(codec, out Era era) => (raw, out consumed) => ITransaction.Read(raw, era, out consumed),
+            _ when Enum.TryParse(codec, out Era era) => (raw, out consumed) => Transaction.Read(raw, era, out consumed),
             _ => throw new InvalidOperationException($"Unknown fixture decoder: {codec}")
         };
         _ = Reencode(fixture, bytes, read);
@@ -533,6 +533,9 @@ public class FreshReencodeTests
     private static ICborType Read<T>(ReadOnlyMemory<byte> bytes, out int consumed) where T : ICborType =>
         CborSerializer.Deserialize<T>(bytes, out consumed);
 
+    private static Type CaseType(ICborType value) =>
+        value is IUnion { Value: { } @case } ? @case.GetType() : value.GetType();
+
     private static ReadOnlyMemory<byte> Reencode(string fixture, ReadOnlyMemory<byte> bytes, Decode read)
     {
         ICborType decoded = read(bytes, out int consumed);
@@ -542,7 +545,7 @@ public class FreshReencodeTests
         Assert.False(rebuilt.Raw.IsEmpty);
         ICborType reread = read(rebuilt.Raw, out consumed);
         Assert.Equal(rebuilt.Raw.Length, consumed);
-        Assert.Equal(decoded.GetType(), reread.GetType());
+        Assert.Equal(CaseType(decoded), CaseType(reread));
         JsonElement before = JsonSerializer.SerializeToElement(Value(decoded), ProjectionOptions);
         JsonElement after = JsonSerializer.SerializeToElement(Value(reread), ProjectionOptions);
         Assert.True(JsonElement.DeepEquals(before, after), $"{fixture}: fresh bytes decode to a different value.");

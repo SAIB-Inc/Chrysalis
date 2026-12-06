@@ -22,8 +22,8 @@ internal static class X7ConwayProjection
         CborReader reader = new(raw);
         reader.ReadBeginArray();
         Assert.Equal(4, reader.ReadSize());
-        ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(tx.Body);
-        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses);
+        ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(tx.Body.Value);
+        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
         ScanMap(ref reader, raw, body);
         ScanMap(ref reader, raw, witnesses);
         Assert.Equal(reader.ReadBoolean(), tx.IsValid);
@@ -39,11 +39,11 @@ internal static class X7ConwayProjection
         InputRefs("collateral inputs", body.Collateral!.Value);
         InputRefs("reference inputs", body.ReferenceInputs?.ToArray() ?? []);
         Assert.Equal(Count("outputs"), body.Outputs.ToArray().Length);
-        foreach ((ITransactionOutput output, JsonElement projection) in body.Outputs.Zip(cli.GetProperty("outputs").EnumerateArray()))
+        foreach ((TransactionOutput output, JsonElement projection) in body.Outputs.Zip(cli.GetProperty("outputs").EnumerateArray()))
         {
             CheckOutput(output, projection);
         }
-        CheckOutput(Assert.IsAssignableFrom<ITransactionOutput>(body.CollateralReturn), cli.GetProperty("return collateral"));
+        CheckOutput(Assert.IsType<TransactionOutput>(body.CollateralReturn), cli.GetProperty("return collateral"));
         Assert.Equal(Count("certificates"), body.Certificates?.ToArray().Length ?? 0);
         Assert.Equal(Count("withdrawals"), body.Withdrawals?.Value.Count ?? 0);
         if (body.Withdrawals is { } withdrawals)
@@ -87,7 +87,7 @@ internal static class X7ConwayProjection
             + (witnesses.PlutusV2Scripts?.ToArray().Length ?? 0) + (witnesses.PlutusV3Scripts?.ToArray().Length ?? 0));
     }
 
-    private static void CheckOutput(ITransactionOutput output, JsonElement cli)
+    private static void CheckOutput(TransactionOutput output, JsonElement cli)
     {
         ulong amount = output.Amount() switch { Lovelace ada => ada.Amount, LovelaceWithMultiAsset multi => multi.Amount, _ => throw new InvalidOperationException() };
         Assert.Equal(cli.GetProperty("amount").GetProperty("lovelace").GetUInt64(), amount);

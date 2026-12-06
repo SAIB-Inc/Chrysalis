@@ -20,7 +20,7 @@ public class BlockfrostTests
 {
     internal static string Hash { get; } = new('0', 64);
     internal static string Address { get; } = Chrysalis.Wallet.Models.Addresses.Address.FromBytes([0x60, .. new byte[28]]).ToBech32();
-    internal static ITransaction Transaction { get; } = new TransactionBuilder().Build();
+    internal static Transaction Transaction { get; } = new TransactionBuilder().Build();
 
     internal static string Output(int index) => Output(index, null);
 

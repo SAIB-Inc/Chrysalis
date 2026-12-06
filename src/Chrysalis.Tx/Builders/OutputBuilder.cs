@@ -83,10 +83,10 @@ public sealed class OutputBuilder
     /// Builds the output in the form the ledger writes it (cardano-ledger 95b369053f, Babbage/TxOut.hs:514-519): a list when it has
     /// neither an inline datum nor a reference script, else a map. With a UTxO byte cost, raises its coin to the least valid one.
     /// </summary>
-    internal ITransactionOutput Build(ulong? coinsPerUtxoByte = null)
+    internal TransactionOutput Build(ulong? coinsPerUtxoByte = null)
     {
         Address address = new(_addressBytes);
-        ITransactionOutput built = (_datum, _scriptRef) switch
+        TransactionOutput built = (_datum, _scriptRef) switch
         {
             (null, null) => AlonzoTransactionOutput.Create(address, Amount, null),
             (DatumHashOption hash, null) => AlonzoTransactionOutput.Create(address, Amount, hash.DatumHash),

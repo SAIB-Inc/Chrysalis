@@ -12,7 +12,7 @@ public static class HeaderExtensions
     /// </summary>
     /// <param name="self">The block header instance.</param>
     /// <returns>The block header body.</returns>
-    public static IBlockHeaderBody HeaderBody(this BlockHeader self) => self.HeaderBody;
+    public static BlockHeaderBody HeaderBody(this BlockHeader self) => self.HeaderBody;
 
     /// <summary>
     /// Gets the body signature from the block header.

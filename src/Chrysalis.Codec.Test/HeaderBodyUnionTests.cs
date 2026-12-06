@@ -8,7 +8,7 @@ namespace Chrysalis.Codec.Test;
 
 public class HeaderBodyUnionTests
 {
-    private const string Union = "Chrysalis.Codec.Types.Cardano.Core.Header.IBlockHeaderBody";
+    private const string Union = "Chrysalis.Codec.Types.Cardano.Core.Header.BlockHeaderBody";
 
     [Theory]
     [InlineData("shelley1.block", true)]
@@ -28,8 +28,8 @@ public class HeaderBodyUnionTests
         ulong slot = fields.ReadUInt64();
         byte[]? previous = fields.Buffer[0] == 0xF6 ? null : fields.ReadByteString().ToArray();
 
-        IBlockHeaderBody decoded = IBlockHeaderBody.Read(body, out int consumed);
-        Assert.IsType(alonzo ? typeof(AlonzoHeaderBody) : typeof(BabbageHeaderBody), decoded);
+        BlockHeaderBody decoded = BlockHeaderBody.Read(body, out int consumed);
+        Assert.IsType(alonzo ? typeof(AlonzoHeaderBody) : typeof(BabbageHeaderBody), decoded.Value);
         Assert.Equal(body.Length, consumed);
         Assert.Equal(body, decoded.Raw.ToArray());
         Assert.Equal((number, slot), (decoded.BlockNumber(), decoded.Slot()));
@@ -42,8 +42,8 @@ public class HeaderBodyUnionTests
             BabbageHeaderBody b => BabbageHeaderBody.Create(b.BlockNumber, b.Slot, b.IssuerVkey, b.VrfVkey, b.VrfResult, b.BodySize, b.BodyHash, b.OperationalCert, b.ProtocolVersion).Raw.ToArray(),
             _ => throw new InvalidOperationException("Unexpected header body.")
         });
-        IBlockHeaderBody viaHeader = CborSerializer.Deserialize<BlockHeader>(header).HeaderBody;
-        Assert.IsType(decoded.GetType(), viaHeader);
+        BlockHeaderBody viaHeader = CborSerializer.Deserialize<BlockHeader>(header).HeaderBody;
+        Assert.IsType(decoded.Value!.GetType(), viaHeader.Value);
         Assert.Equal(body, viaHeader.Raw.ToArray());
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(TestData("unknown-era-manifest.json")));
         foreach (JsonElement golden in manifest.RootElement.EnumerateArray().Where(row => row.GetProperty("path").GetString() == file && row.TryGetProperty("slot", out _)))
@@ -80,10 +80,10 @@ public class HeaderBodyUnionTests
     public void IndefiniteHeaderBodyStillDecodes(string file, bool alonzo)
     {
         byte[] body = [0x9F, .. Items(HeaderParts(file).Body).SelectMany(item => item), 0xFF];
-        IBlockHeaderBody decoded = IBlockHeaderBody.Read(body, out int consumed);
-        Assert.IsType(alonzo ? typeof(AlonzoHeaderBody) : typeof(BabbageHeaderBody), decoded);
+        BlockHeaderBody decoded = BlockHeaderBody.Read(body, out int consumed);
+        Assert.IsType(alonzo ? typeof(AlonzoHeaderBody) : typeof(BabbageHeaderBody), decoded.Value);
         Assert.Equal(body.Length, consumed);
-        Assert.True(decoded.IsIndefinite);
+        Assert.True(IsIndefinite(decoded));
     }
 
     [Fact]
@@ -92,17 +92,19 @@ public class HeaderBodyUnionTests
         List<byte[]> items = Items(HeaderParts("preprod-conway.block.cbor").Body);
         ulong slot = new CborReader(items[1]).ReadUInt64();
         items[0] = Convert.FromHexString("6161");
-        BabbageHeaderBody body = Assert.IsType<BabbageHeaderBody>(IBlockHeaderBody.Read(Definite(items), out _));
+        BabbageHeaderBody body = Assert.IsType<BabbageHeaderBody>(BlockHeaderBody.Read(Definite(items), out _).Value);
         Assert.Equal(slot, body.Slot);
         _ = Assert.Throws<CborDecodeException>(() => body.BlockNumber);
     }
 
+    private static bool IsIndefinite<T>(T value) where T : ICborType => value.IsIndefinite;
+
     private static void AssertRefused(byte[] data) =>
-        Assert.StartsWith(Union, Assert.Throws<CborDecodeException>(() => IBlockHeaderBody.Read(data, out _)).TypePath, StringComparison.Ordinal);
+        Assert.StartsWith(Union, Assert.Throws<CborDecodeException>(() => BlockHeaderBody.Read(data, out _)).TypePath, StringComparison.Ordinal);
 
     private static string TestData(string name) => Path.Combine(AppContext.BaseDirectory, "TestData", name);
 
-    private static (byte[] Header, byte[] Body) HeaderParts(string file)
+    internal static (byte[] Header, byte[] Body) HeaderParts(string file)
     {
         byte[] bytes = Path.GetExtension(file) == ".cbor"
             ? File.ReadAllBytes(TestData(file))

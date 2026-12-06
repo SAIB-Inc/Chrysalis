@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Utils;
@@ -105,7 +106,7 @@ public static class TransactionBuilderExtensions
         _ = builder.SetFee(solved.Fee);
         if (builder.ChangeOutputIndex is { } index)
         {
-            List<ITransactionOutput> outputs = [.. builder.Outputs];
+            List<TransactionOutput> outputs = [.. builder.Outputs];
             outputs[index] = ChangeCoin(outputs[index], solved.Change);
             builder.ChangeOutput = outputs[index];
             _ = builder.SetOutputs(outputs);
@@ -128,13 +129,13 @@ public static class TransactionBuilderExtensions
         ulong referenceSize = resolutions is null ? 0 : FeeEngine.ReferenceScriptSize(builder.Inputs, builder.ReferenceInputs ?? [], resolutions);
         ulong? collateral = builder.CollateralInputs is { Count: > 0 } collateralInputs
             ? resolutions is not null ? SumCoins(collateralInputs.Select(input => Resolve(input, resolutions)))
-                : builder.TotalCollateral is { } total ? checked(total + (builder.CollateralReturn?.Amount().Lovelace() ?? 0)) : null
+                : builder.TotalCollateral is { } total ? checked(total + (builder.CollateralReturn is { } returnedOutput ? returnedOutput.Amount().Lovelace() : 0)) : null
             : null;
         if (builder.ChangeOutputIndex is null && inputs.Budget.HasValue && inputs.FixedFee.HasValue && inputs.Budget != inputs.FixedFee)
         {
             throw new InvalidOperationException("Without change the fixed fee must consume the spending budget.");
         }
-        if (collateral is { } balance && builder.CollateralReturn is null && builder.TotalCollateral.HasValue)
+        if (collateral is { } balance && !builder.CollateralReturn.HasValue && builder.TotalCollateral.HasValue)
         {
             _ = builder.SetTotalCollateral(balance);
         }
@@ -143,7 +144,7 @@ public static class TransactionBuilderExtensions
         {
             ChangeIndex = builder.ChangeOutputIndex,
             CollateralBalance = collateral,
-            ReturnPresent = collateral.HasValue && builder.CollateralReturn is not null,
+            ReturnPresent = collateral.HasValue && builder.CollateralReturn.HasValue,
             ReferenceScriptSize = referenceSize,
             SigningDelta = signingDelta
         });
@@ -167,7 +168,7 @@ public static class TransactionBuilderExtensions
     {
         if (builder.ChangeOutputIndex is { } index)
         {
-            List<ITransactionOutput> outputs = [.. builder.Outputs];
+            List<TransactionOutput> outputs = [.. builder.Outputs];
             outputs.RemoveAt(index);
             _ = builder.SetOutputs(outputs);
             builder.ChangeOutputIndex = null;
@@ -204,7 +205,7 @@ public static class TransactionBuilderExtensions
         }
     }
 
-    internal static ITransactionOutput ChangeCoin(ITransactionOutput output, ulong coin) => WithAmount(output,
+    internal static TransactionOutput ChangeCoin(TransactionOutput output, ulong coin) => WithAmount(output,
         output.Amount() is LovelaceWithMultiAsset assets ? LovelaceWithMultiAsset.Create(coin, assets.MultiAsset) : Lovelace.FromAmount(coin));
 
     private static ulong SumCoins(IEnumerable<ResolvedInput> inputs) => inputs.Aggregate(0UL, (sum, input) => checked(sum + input.Output.Amount().Lovelace()));
@@ -340,16 +341,17 @@ public static class TransactionBuilderExtensions
             {
                 AlonzoTransactionOutput alonzo => alonzo.Address,
                 PostAlonzoTransactionOutput postAlonzo => postAlonzo.Address,
-                _ => throw new InvalidOperationException("Invalid transaction output type")
+                ByronTxOut => throw new InvalidOperationException("Invalid transaction output type"),
+                null => throw CborUnionWire.Uninitialized(nameof(TransactionOutput))
             };
 
-            ITransactionOutput returnOutput = new OutputBuilder(returnAddress.Value.ToArray(), returnValue).Build();
+            TransactionOutput returnOutput = new OutputBuilder(returnAddress.Value.ToArray(), returnValue).Build();
             if (returnLovelace < FeeEngine.MinLovelace(returnOutput, cost))
             {
                 continue;
             }
 
-            if (builder.CollateralReturn is not null && builder.CollateralInputs is { } original
+            if (builder.CollateralReturn.HasValue && builder.CollateralInputs is { } original
                 && original.Count == selected.Count
                 && original.Zip(selected).All(pair => TxBuilder.InputComparer.Compare(pair.First, pair.Second.Outref) == 0))
             {
@@ -382,7 +384,7 @@ public static class TransactionBuilderExtensions
         NetValue net = Net(builder, resolvedInputs, registeredPools);
         if (net.Side(1) is { } change)
         {
-            ITransactionOutput output = new OutputBuilder(changeAddress, change).Build();
+            TransactionOutput output = new OutputBuilder(changeAddress, change).Build();
             _ = builder.AddOutputInternal(output, isChange: true);
             return (change.Lovelace(), net.Side(-1));
         }
@@ -404,7 +406,7 @@ public static class TransactionBuilderExtensions
         {
             net.Add(input.Output.Amount(), 1);
         }
-        foreach (ITransactionOutput output in builder.Outputs)
+        foreach (TransactionOutput output in builder.Outputs)
         {
             net.Add(output.Amount(), -1);
         }
@@ -583,12 +585,13 @@ public static class TransactionBuilderExtensions
 
     // ──────────── Helpers ────────────
 
-    private static ITransactionOutput WithAmount(ITransactionOutput output, OutputValue newValue) => output switch
+    private static TransactionOutput WithAmount(TransactionOutput output, OutputValue newValue) => output switch
     {
         AlonzoTransactionOutput alonzo => AlonzoTransactionOutput.Create(
             alonzo.Address, newValue, alonzo.DatumHash),
         PostAlonzoTransactionOutput postAlonzo => PostAlonzoTransactionOutput.Create(
             postAlonzo.Address, newValue, postAlonzo.Datum, postAlonzo.ScriptRef),
-        _ => throw new InvalidOperationException($"Unsupported transaction output type: {output.GetType().Name}")
+        ByronTxOut => throw new InvalidOperationException("Unsupported transaction output type: ByronTxOut"),
+        null => throw CborUnionWire.Uninitialized(nameof(TransactionOutput))
     };
 }

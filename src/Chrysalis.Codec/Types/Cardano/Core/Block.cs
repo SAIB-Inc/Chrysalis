@@ -1,5 +1,6 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
+using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
@@ -8,11 +9,11 @@ namespace Chrysalis.Codec.Types.Cardano.Core;
 
 [CborSerializable]
 [CborUnion]
-public partial interface IBlock : ICborType;
+public readonly partial union Block(AlonzoCompatibleBlock, BabbageBlock, ConwayBlock, ByronMainBlock, ByronEbBlock) : ICborType;
 
 [CborSerializable]
 [CborList]
-public readonly partial record struct AlonzoCompatibleBlock : IBlock
+public readonly partial record struct AlonzoCompatibleBlock : ICborType
 {
     [CborOrder(0)] public partial BlockHeader Header { get; }
     [CborOrder(1)] public partial CborList<AlonzoTransactionBody> TransactionBodies { get; }
@@ -23,7 +24,7 @@ public readonly partial record struct AlonzoCompatibleBlock : IBlock
 
 [CborSerializable]
 [CborList]
-public readonly partial record struct BabbageBlock : IBlock
+public readonly partial record struct BabbageBlock : ICborType
 {
     [CborOrder(0)] public partial BlockHeader Header { get; }
     [CborOrder(1)] public partial CborList<BabbageTransactionBody> TransactionBodies { get; }
@@ -34,7 +35,7 @@ public readonly partial record struct BabbageBlock : IBlock
 
 [CborSerializable]
 [CborList]
-public readonly partial record struct ConwayBlock : IBlock
+public readonly partial record struct ConwayBlock : ICborType
 {
     [CborOrder(0)] public partial BlockHeader Header { get; }
     [CborOrder(1)] public partial CborList<ConwayTransactionBody> TransactionBodies { get; }

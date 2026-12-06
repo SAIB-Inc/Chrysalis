@@ -49,6 +49,7 @@ public class CoreBench
     internal string addrText = null!;
     internal TransactionInput input; internal MuxSegment small = null!, large = null!;
     internal ArrayBufferWriter<byte> writer = new(2048);
+    private Func<byte[], int> readUnion = null!;
 #if !CHRYSALIS_PINNED_HARNESS
     internal PublicKey derivePublicKey = new([], []);
     internal Func<PublicKey, int, PublicKey>? derivePublicFn;
@@ -62,6 +63,8 @@ public class CoreBench
         input = TransactionInput.Create(payload.AsMemory(0, 32), 0); inputBytes = CborSerializer.Serialize(input);
         address = new byte[57]; address[0] = 0; payload.AsSpan(0, 56).CopyTo(address.AsSpan(1)); addrText = Bech32Util.Encode(address, "addr_test");
         outputBytes = CborSerializer.Serialize(AlonzoTransactionOutput.Create(Address.Create(address), Lovelace.Create(5000000), null));
+        readUnion = typeof(CoreBench).GetMethod(nameof(ReadThroughFacade), BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(UnionBench.ResolveUnion(typeof(AlonzoTransactionOutput), "TransactionOutput")).CreateDelegate<Func<byte[], int>>();
         msg = payload.AsSpan(0, 32).ToArray(); byte[] seed = RandomNumberGenerator.GetBytes(32); key = Ed25519.ExpandedPrivateKeyFromSeed(seed); CryptographicOperations.ZeroMemory(seed); pub = key.AsSpan(32, 32).ToArray(); sig = Ed25519.Sign(msg, key); if (!Ed25519.Verify(sig, msg, pub))
         {
             throw new InvalidOperationException("Generated-key signature failed verification");
@@ -95,7 +98,16 @@ public class CoreBench
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public TransactionInput InputCreateNoFinalCopy() { ArrayBufferWriter<byte> w = new(); CborWriter cw = new(w); cw.WriteBeginArray(2); cw.WriteByteString(payload.AsSpan(0, 32)); cw.WriteUInt64(0); return TransactionInput.Read(w.WrittenMemory); }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public ITransactionOutput GeneratedUnionRead() => CborSerializer.Deserialize<ITransactionOutput>(outputBytes);
+    [Benchmark] public int GeneratedUnionRead() => readUnion(outputBytes);
+
+    private static int ReadThroughFacade<T>(byte[] bytes) where T : ICborType
+    {
+        T value = CborSerializer.Deserialize<T>(bytes);
+        UnionReadSink<T>.Value = value;
+        return UnionReadSink<T>.Value.Raw.Length;
+    }
+
+    private static class UnionReadSink<T> { public static T Value = default!; }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public AlonzoTransactionOutput GeneratedConcreteRead() => CborSerializer.Deserialize<AlonzoTransactionOutput>(outputBytes);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
@@ -155,13 +167,23 @@ public class BlockBench
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public long DecodeBlockSetLazy() { long n = 0; foreach (byte[] b in blocks) { n += CborSerializer.Deserialize<BlockWithEra>(b).Raw.Length; } return n; }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public ulong DecodeBlockReadInputs() { BlockWithEra b = CborSerializer.Deserialize<BlockWithEra>(blocks[0]); ulong n = 0; foreach (ITransactionBody t in b.Block.TransactionBodies()) { foreach (TransactionInput i in t.Inputs()) { n += i.Index + (ulong)i.TransactionId.Length; } } return n; }
+    [Benchmark] public ulong DecodeBlockReadInputs() => SumInputs(CborSerializer.Deserialize<BlockWithEra>(blocks[0]).Block.TransactionBodies(), static body => body.Inputs());
+
+    private static ulong SumInputs<T>(IEnumerable<T> bodies, Func<T, IEnumerable<TransactionInput>> inputs)
+    {
+        ulong total = 0;
+        foreach (T body in bodies)
+        {
+            foreach (TransactionInput input in inputs(body)) { total += input.Index + (ulong)input.TransactionId.Length; }
+        }
+        return total;
+    }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public byte[] ReencodeRawBlock() => CborSerializer.Serialize(block);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public ReadOnlyMemory<byte> ReencodeRawBlockMemory() => CborSerializer.SerializeToMemory(block);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public byte[] ReencodeConwayContainer() { ConwayBlock c = (ConwayBlock)block.Block; return CborSerializer.Serialize(ConwayBlock.Create(c.Header, c.TransactionBodies, c.TransactionWitnessSets, c.AuxiliaryDataSet, c.InvalidTransactions)); }
+    [Benchmark] public byte[] ReencodeConwayContainer() { if (block.Block is not ConwayBlock c) { throw new InvalidCastException("Expected a Conway block."); } return CborSerializer.Serialize(ConwayBlock.Create(c.Header, c.TransactionBodies, c.TransactionWitnessSets, c.AuxiliaryDataSet, c.InvalidTransactions)); }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public ConwayTransactionBody DecodeTxBodyLazy() => CborSerializer.Deserialize<ConwayTransactionBody>(txs[0]);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
@@ -206,11 +228,11 @@ public class TxBench
         script = PlutusV3Script.Create(3, File.ReadAllBytes(Path.Combine(Fixtures.Root, "../data/plutus_use_cases/escrow-redeem_1-1.flat"))); redeemers = RedeemerList.Create([RedeemerEntry.Create(0, 0, PlutusInt.Create(1), ExUnits.Create(1000, 2000))]);
 #if !CHRYSALIS_PINNED_HARNESS
         Address address = Address.Create(core.address);
-        ITransactionOutput change = AlonzoTransactionOutput.Create(address, Lovelace.Create(4_800_000), null);
+        AlonzoTransactionOutput change = AlonzoTransactionOutput.Create(address, Lovelace.Create(4_800_000), null);
         transferDraft = NewBuilder(false).AddOutput(change).Build();
         scriptDraft = NewBuilder(true).AddOutput(change).Build();
         TransactionInput scriptInput = TransactionInput.Create(core.payload.AsMemory(64, 32), 0);
-        ITransactionOutput scriptOutput = PostAlonzoTransactionOutput.Create(address, Lovelace.Create(2_000_000), scriptRef: new CborEncodedValue(script.Raw));
+        PostAlonzoTransactionOutput scriptOutput = PostAlonzoTransactionOutput.Create(address, Lovelace.Create(2_000_000), scriptRef: new CborEncodedValue(script.Raw));
         referenceDraft = NewBuilder(true, useReference: true).AddReferenceInput(scriptInput).AddOutput(change).Build();
         ulong referenceSize = FeeEngine.ReferenceScriptSize([], [scriptInput], [new ResolvedInput(scriptInput, scriptOutput)]);
         transferInputs = new FeeInputs(ChangeIndex: 1, Budget: 5_000_000, SigningDelta: SigningDelta(transferDraft));
@@ -233,7 +255,8 @@ public class TxBench
     }
     private ulong SigningDelta(PostMaryTransaction draft)
     {
-        PostMaryTransaction signed = (PostMaryTransaction)draft.Sign([VKeyWitness.Create(core.pub, new byte[64])]);
+        List<VKeyWitness> witnesses = [VKeyWitness.Create(core.pub, new byte[64])];
+        if (TransactionExtension.Sign(draft, witnesses) is not PostMaryTransaction signed) { throw new InvalidCastException("Expected a post-Mary transaction."); }
         return checked((ulong)(signed.Witnesses.Raw.Length - draft.Witnesses.Raw.Length));
     }
 #endif
@@ -411,5 +434,8 @@ public class NetworkHeaderBench
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public ChainPoint ExtractPointCurrent() => decoded.ExtractPoint();
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public ChainPoint ExtractPointDirectHashAlternative() { BlockHeader header = CborSerializer.Deserialize<Codec.Types.Cardano.Core.Header.BlockHeader>(decoded.HeaderCbor); IBlockHeaderBody body = header.HeaderBody; return new(body.Slot(), Blake2Fast.Blake2b.HashData(32, decoded.HeaderCbor.Span), body.BlockNumber()); }
+    [Benchmark] public ChainPoint ExtractPointDirectHashAlternative() { BlockHeader header = CborSerializer.Deserialize<Codec.Types.Cardano.Core.Header.BlockHeader>(decoded.HeaderCbor); return Point(header.HeaderBody, static body => body.Slot(), static body => body.BlockNumber(), decoded.HeaderCbor); }
+
+    private static ChainPoint Point<T>(T body, Func<T, ulong> slot, Func<T, ulong> number, ReadOnlyMemory<byte> header) =>
+        new(slot(body), Blake2Fast.Blake2b.HashData(32, header.Span), number(body));
 }

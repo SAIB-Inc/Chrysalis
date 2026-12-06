@@ -90,7 +90,7 @@ public record ChainSyncHeader(
         }
 
         BlockHeader header = CborSerializer.Deserialize<BlockHeader>(HeaderCbor);
-        IBlockHeaderBody body = header.HeaderBody;
+        BlockHeaderBody body = header.HeaderBody;
         ulong headerSlot = body.Slot();
         ulong blockNumber = body.BlockNumber();
         byte[] headerHash = Blake2Fast.Blake2b.HashData(32, header.Raw.Span);

@@ -7,7 +7,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 internal static class TransactionEraReader
 {
-    internal static ITransaction Read(ReadOnlyMemory<byte> data, Era era, out int consumed)
+    internal static Transaction Read(ReadOnlyMemory<byte> data, Era era, out int consumed)
     {
         if (era is >= Era.Shelley and <= Era.Conway)
         {
@@ -32,25 +32,25 @@ internal static class TransactionEraReader
                 return modern with { SelectedEra = era };
             case Era.Byron:
             default:
-                throw CborError.Decode(data, 0, nameof(ITransaction), "supported transaction era", era);
+                throw CborError.Decode(data, 0, nameof(Transaction), "supported transaction era", era);
         }
     }
 
-    internal static ITransactionBody ReadBody(ReadOnlyMemory<byte> data, out int consumed) =>
+    internal static TransactionBody ReadBody(ReadOnlyMemory<byte> data, out int consumed) =>
         ReadBody(data, InferBodyEra(data), out consumed);
 
-    internal static ITransactionBody ReadBody(ReadOnlyMemory<byte> data, Era? era, out int consumed) => (era ?? InferBodyEra(data)) switch
+    internal static TransactionBody ReadBody(ReadOnlyMemory<byte> data, Era? era, out int consumed) => (era ?? InferBodyEra(data)) switch
     {
         Era.Conway => ConwayTransactionBody.Read(data, out consumed),
         Era.Babbage => BabbageTransactionBody.Read(data, out consumed),
         Era.Byron or Era.Shelley or Era.Allegra or Era.Mary or Era.Alonzo => AlonzoTransactionBody.Read(data, out consumed),
-        _ => throw CborError.Decode(data, 0, nameof(ITransactionBody), "supported transaction era", era)
+        _ => throw CborError.Decode(data, 0, nameof(TransactionBody), "supported transaction era", era)
     };
 
-    internal static ITransactionWitnessSet ReadWitnesses(ReadOnlyMemory<byte> data, out int consumed) =>
+    internal static TransactionWitnessSet ReadWitnesses(ReadOnlyMemory<byte> data, out int consumed) =>
         PostAlonzoTransactionWitnessSet.Read(data, out consumed);
 
-    internal static ITransactionWitnessSet ReadWitnesses(ReadOnlyMemory<byte> data, Era? era, out int consumed) =>
+    internal static TransactionWitnessSet ReadWitnesses(ReadOnlyMemory<byte> data, Era? era, out int consumed) =>
         era is <= Era.Alonzo ? AlonzoTransactionWitnessSet.Read(data, out consumed) : ReadWitnesses(data, out consumed);
 
     internal static CborList<PostAlonzoTransactionWitnessSet> ReadConwayWitnessSets(ReadOnlyMemory<byte> data)
@@ -110,7 +110,7 @@ internal static class TransactionEraReader
         }
         if (size != expected)
         {
-            throw CborError.Decode(data, 0, nameof(ITransaction), $"transaction envelope of {expected} fields", size);
+            throw CborError.Decode(data, 0, nameof(Transaction), $"transaction envelope of {expected} fields", size);
         }
     }
 
@@ -124,7 +124,7 @@ internal static class TransactionEraReader
         try { ValidateFieldMap(data, era, witnesses, transaction, origin); }
         catch (CborException error)
         {
-            throw CborError.Wrap(error, data, witnesses ? "ITransaction.Witnesses" : "ITransaction.Body", "map with integer field keys", origin);
+            throw CborError.Wrap(error, data, witnesses ? "Transaction.Witnesses" : "Transaction.Body", "map with integer field keys", origin);
         }
     }
 
@@ -143,16 +143,16 @@ internal static class TransactionEraReader
                 : IsBodyKey(key, era);
             if (!allowed)
             {
-                throw CborError.Decode(transaction, at, witnesses ? "ITransaction.Witnesses" : "ITransaction.Body", $"field key valid for {era}", key);
+                throw CborError.Decode(transaction, at, witnesses ? "Transaction.Witnesses" : "Transaction.Body", $"field key valid for {era}", key);
             }
             uint bit = 1U << key;
             if ((seen & bit) != 0)
             {
-                throw CborError.Decode(transaction, at, witnesses ? "ITransaction.Witnesses" : "ITransaction.Body", "unique field key", key);
+                throw CborError.Decode(transaction, at, witnesses ? "Transaction.Witnesses" : "Transaction.Body", "unique field key", key);
             }
             if (witnesses && era == Era.Conway && !IsNonemptyWitnessCollection(reader, key))
             {
-                throw CborError.Decode(transaction, origin + data.Length - reader.Buffer.Length, "ITransaction.Witnesses", $"nonempty witness collection for key {key}");
+                throw CborError.Decode(transaction, origin + data.Length - reader.Buffer.Length, "Transaction.Witnesses", $"nonempty witness collection for key {key}");
             }
             seen |= bit;
             reader.SkipDataItem();

@@ -126,7 +126,7 @@ internal static class DijkstraProbes
         return new { path = name, sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)) };
     }
 
-    internal static void AssertNetSpend(ulong input, IEnumerable<ITransactionOutput> outputs)
+    internal static void AssertNetSpend(ulong input, IEnumerable<TransactionOutput> outputs)
     {
         ulong netSpend = checked(input - outputs.Aggregate(0UL, (sum, output) => checked(sum + output.Amount().Lovelace())));
         Assert.InRange(netSpend, 1UL, 50_000_000UL);
@@ -164,7 +164,7 @@ internal static class DijkstraProbes
         const ulong transfer = 2_000_000;
         _ = builder.AddInput(selected).PayLovelace(address, transfer).SetChangeAddress(address);
         PostMaryTransaction unsigned = await builder.Complete().WaitAsync(ct);
-        _ = Assert.IsType<ConwayTransactionBody>(unsigned.Body);
+        _ = Assert.IsType<ConwayTransactionBody>(unsigned.Body.Value);
         ulong fee = unsigned.Body.Fee();
         Assert.InRange(fee, 1UL, 500_000UL);
         AssertNetSpend(selected.Output.Amount().Lovelace(), unsigned.Body.Outputs());
@@ -173,7 +173,7 @@ internal static class DijkstraProbes
         await FundedIntegrationTests.WithWalletKeyAsync(async (key, token) =>
         {
             Assert.Equal(key.GetPublicKey().ToBlake2b224(), WalletAddress.FromBech32(address).ToBytes().AsSpan(1, 28).ToArray());
-            ITransaction signed = unsigned.Sign(key);
+            Transaction signed = TransactionExtension.Sign(unsigned, key);
             byte[] bytes = CborSerializer.Serialize(signed);
             string txid = Convert.ToHexStringLower(Blake2Fast.Blake2b.HashData(32, CborSerializer.Serialize(unsigned.Body)));
             await File.WriteAllTextAsync(Path.Combine(Env.OutputDirectory, "conway.signed.json"), JsonSerializer.Serialize(new { type = "Tx ConwayEra", cborHex = Convert.ToHexStringLower(bytes) }), token);

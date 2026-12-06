@@ -129,7 +129,7 @@ public sealed class FeeEngineTests
     public void MinLovelaceMatchesCli(string id, int index)
     {
         JsonElement row = Row(id, index);
-        ITransactionOutput stored = Output(row);
+        TransactionOutput stored = Output(row);
         Assert.Equal(Number(row, "minimum"), FeeEngine.MinLovelace(stored, Pp(row).AdaPerUTxOByte!.Value));
         OutputBuilder rebuilt = new(stored.Address().ToArray(), stored.Amount());
         if (stored.DatumOption() is { } datum)
@@ -156,7 +156,7 @@ public sealed class FeeEngineTests
     public void LeastValidCoinUsesStartingWidth(string id, string fromZero)
     {
         JsonElement row = Row(id);
-        ITransactionOutput output = Output(row);
+        TransactionOutput output = Output(row);
         ulong cost = Pp(row).AdaPerUTxOByte!.Value;
         Assert.Equal(Number(Row(fromZero), "minimum"), FeeEngine.LeastValidCoin(TransactionBuilderExtensions.ChangeCoin(output, 0), cost));
         Assert.Equal(Number(row, "minimum"), FeeEngine.LeastValidCoin(TransactionBuilderExtensions.ChangeCoin(output, Number(row, "startCoin")), cost));
@@ -422,7 +422,7 @@ public sealed class FeeEngineTests
     {
         JsonElement row = Row("F09");
         PostMaryTransaction seed = Tx(row);
-        byte[] prefix = [0xa5, 0, 0x80, 1, 0x80, 2, 0, 16, .. Return(seed)!.Raw.Span, 17];
+        byte[] prefix = [0xa5, 0, 0x80, 1, 0x80, 2, 0, 16, .. Return(seed)!.Value.Raw.Span, 17];
         PostMaryTransaction WithBody(byte[] bytes) => PostMaryTransaction.Create(ConwayTransactionBody.Read(bytes), seed.Witnesses, true, null);
         ProtocolParams pp = Pp(row) with { AdaPerUTxOByte = 0, MinFeeA = 1 };
         FeeInputs inputs = new(CollateralBalance: 10_000_000, ReturnPresent: true);
@@ -474,7 +474,7 @@ public sealed class FeeEngineTests
         JsonElement row = Row("F01");
         PostMaryTransaction tx = Tx(row);
         ProtocolParams pp = Pp(row);
-        Assert.Equal(Number(row, "q"), FeeEngine.MinFee(tx.Sign([Placeholder()]), pp));
+        Assert.Equal(Number(row, "q"), FeeEngine.MinFee(TransactionExtension.Sign(tx, [Placeholder()]), pp));
         Assert.Throws<ArgumentOutOfRangeException>(() => FeeEngine.MinFee(tx, pp, -1));
         Assert.Throws<ArgumentException>(() => FeeEngine.MinFee(default(ShelleyTransaction), pp));
         Assert.Null(PostMaryTransaction.Create(tx.Body, tx.Witnesses, true, default(AuxiliaryData)).AuxiliaryData);
@@ -489,7 +489,7 @@ public sealed class FeeEngineTests
     [Fact]
     public void MinFeePreservesAlonzoRedeemerWithAddedWitness()
     {
-        ITransaction tx = ITransaction.Read(Convert.FromHexString("84a3008001800200a1058184000000821903e800f5f6"), Era.Alonzo);
+        Transaction tx = Transaction.Read(Convert.FromHexString("84a3008001800200a1058184000000821903e800f5f6"), Era.Alonzo);
         ProtocolParams pp = Pp(Row("F13")) with { MinFeeA = 1, MinFeeB = 0, ExecutionCosts = ExUnitPrices.Create(new(1, 1), new(1, 1)) };
         // 1,000 script + list(1), repriced body(9), existing witness map(12), null(1), new key(1), tag(3), list(1), witness(101).
         Assert.Equal(1_129UL, FeeEngine.MinFee(tx, pp, 1));
@@ -517,12 +517,12 @@ public sealed class FeeEngineTests
         };
         byte[] envelope = [0x84, .. seed.Body.Raw.Span, .. map, 0xf5, 0xf6];
         Era era = prefix is "A100F6" or "A102F7" ? Era.Babbage : Era.Conway;
-        ITransaction tx = ITransaction.Read(envelope, era);
+        Transaction tx = Transaction.Read(envelope, era);
         byte[] key = new byte[32];
         key[0] = 1;
         VKeyWitness added = VKeyWitness.Create(key, new byte[64]);
         ProtocolParams pp = Pp(row);
-        Assert.Equal(expected, FeeEngine.MinFee(tx.Sign([added]), pp));
+        Assert.Equal(expected, FeeEngine.MinFee(TransactionExtension.Sign(tx, [added]), pp));
         Assert.Equal(expected, FeeEngine.MinFee(tx, pp, 1));
     }
 
@@ -534,7 +534,7 @@ public sealed class FeeEngineTests
     {
         PostMaryTransaction seed = Tx(Row("F01"));
         byte[] envelope = [0x84, .. seed.Body.Raw.Span, .. Convert.FromHexString(field), 0xf5, 0xf6];
-        CborDecodeException error = Assert.Throws<CborDecodeException>(() => ITransaction.Read(envelope, Era.Conway));
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => Transaction.Read(envelope, Era.Conway));
         Assert.Contains("nonempty", error.Expected, StringComparison.Ordinal);
     }
 
@@ -546,11 +546,11 @@ public sealed class FeeEngineTests
     {
         JsonElement row = Row("F01b");
         PostMaryTransaction seed = Tx(row);
-        PostAlonzoTransactionWitnessSet witnesses = (PostAlonzoTransactionWitnessSet)seed.Witnesses;
+        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(seed.Witnesses.Value);
         byte[] map = [0xa1, 0x18, key, .. witnesses.BootstrapWitnesses!.Value.Raw.Span];
         PostMaryTransaction tx = PostMaryTransaction.Create(seed.Body, PostAlonzoTransactionWitnessSet.Read(map), seed.IsValid, seed.AuxiliaryData);
         ProtocolParams pp = Pp(row);
-        PostMaryTransaction signed = (PostMaryTransaction)tx.Sign([Placeholder()]);
+        PostMaryTransaction signed = Assert.IsType<PostMaryTransaction>(TransactionExtension.Sign(tx, [Placeholder()]).Value);
         if (key == 8)
         {
             Assert.True(signed.Witnesses.Raw.Length < tx.Witnesses.Raw.Length);
@@ -579,7 +579,7 @@ public sealed class FeeEngineTests
                 key[0] = (byte)i;
                 added.Add(VKeyWitness.Create(key, new byte[64]));
             }
-            ulong expected = FeeEngine.MinFee(tx.Sign(added), pp, referenceScriptSize: referenceSize);
+            ulong expected = FeeEngine.MinFee(TransactionExtension.Sign(tx, added), pp, referenceScriptSize: referenceSize);
             ulong actual = FeeEngine.MinFee(tx, pp, count, referenceSize);
             Assert.True(expected == actual, $"{id}[{index}] with {count} added keys: expected {expected}, got {actual}.");
         }
@@ -606,9 +606,9 @@ public sealed class FeeEngineTests
     public void RejectsNullFeeInputs()
     {
         ProtocolParams pp = Pp(Row("F01"));
-        Assert.Throws<ArgumentNullException>("tx", () => FeeEngine.MinFee(null!, pp));
-        Assert.Throws<ArgumentNullException>("output", () => FeeEngine.MinLovelace(null!, 1));
-        Assert.Throws<ArgumentNullException>("output", () => FeeEngine.LeastValidCoin(null!, 1));
+        Assert.Throws<ArgumentException>("tx", () => FeeEngine.MinFee(default, pp));
+        Assert.Throws<CborValidationException>(() => FeeEngine.MinLovelace(default, 1));
+        Assert.Throws<CborValidationException>(() => FeeEngine.LeastValidCoin(default, 1));
         Assert.Throws<ArgumentNullException>("inputs", () => FeeEngine.ReferenceScriptSize(null!, [], []));
         Assert.Throws<ArgumentNullException>("referenceInputs", () => FeeEngine.ReferenceScriptSize([], null!, []));
     }
@@ -627,13 +627,13 @@ public sealed class FeeEngineTests
     }
 
     private static JsonElement Row(string id, int index = 0) => Vectors.Cases.Single(item => Text(item, "id") == id).GetProperty("rows")[index];
-    private static PostMaryTransaction Tx(JsonElement row) => (PostMaryTransaction)ITransaction.Read(Vectors.Bytes(Text(row, "tx")), Era.Conway);
+    private static PostMaryTransaction Tx(JsonElement row) => Assert.IsType<PostMaryTransaction>(Transaction.Read(Vectors.Bytes(Text(row, "tx")), Era.Conway).Value);
     private static ProtocolParams Pp(JsonElement row) => Vectors.Parameters(Text(row, "parameters"));
-    private static ITransactionOutput Output(JsonElement row) => Tx(row).Body.Outputs().ElementAt(checked((int)Number(row, "output")));
-    private static ITransactionOutput? Return(PostMaryTransaction tx) => ((ConwayTransactionBody)tx.Body).CollateralReturn;
-    private static Redeemers? Redeemers(PostMaryTransaction tx) => ((PostAlonzoTransactionWitnessSet)tx.Witnesses).Redeemers;
+    private static TransactionOutput Output(JsonElement row) => Tx(row).Body.Outputs().ElementAt(checked((int)Number(row, "output")));
+    private static TransactionOutput? Return(PostMaryTransaction tx) => Assert.IsType<ConwayTransactionBody>(tx.Body.Value).CollateralReturn;
+    private static Redeemers? Redeemers(PostMaryTransaction tx) => Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers;
     private static VKeyWitness Placeholder() => VKeyWitness.Create(new byte[32], new byte[64]);
-    private static int OneWitnessDelta(PostMaryTransaction tx) => ((PostMaryTransaction)tx.Sign([Placeholder()])).Witnesses.Raw.Length - tx.Witnesses.Raw.Length;
+    private static int OneWitnessDelta(PostMaryTransaction tx) => Assert.IsType<PostMaryTransaction>(TransactionExtension.Sign(tx, [Placeholder()]).Value).Witnesses.Raw.Length - tx.Witnesses.Raw.Length;
     private static ulong LedgerSize(PostMaryTransaction tx) => (ulong)tx.Body.Raw.Length + (ulong)tx.Witnesses.Raw.Length + (ulong)(tx.AuxiliaryData?.Raw.Length ?? 1) + 1;
     private static ulong Quote(PostMaryTransaction tx, JsonElement row) => FeeEngine.MinFee(tx, Pp(row), checked((int)Number(row, "w")), Number(row, "s"));
     private static RedeemerList Units(params (ulong Mem, ulong Steps)[] units) => RedeemerList.Create([.. units.Select((u, i) =>
@@ -659,7 +659,7 @@ public sealed class FeeEngineTests
         Address address = new(seed.Body.Outputs().First().Address());
         PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(address, Lovelace.FromAmount(1));
         ConwayTransactionBody body = ConwayTransactionBody.Create(
-            inputs: ((ConwayTransactionBody)seed.Body).Inputs, outputs: CborList.Create<ITransactionOutput>([output]), fee: 0,
+            inputs: Assert.IsType<ConwayTransactionBody>(seed.Body.Value).Inputs, outputs: CborList.Create<TransactionOutput>([output]), fee: 0,
             collateralReturn: inputs.ReturnPresent ? output : null,
             totalCollateral: inputs.CollateralBalance is { } balance ? inputs.ReturnPresent ? 0 : balance : null);
         PostMaryTransaction tx = PostMaryTransaction.Create(body, seed.Witnesses, true, null);

@@ -226,7 +226,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
             { DataHash: not null } => throw ProviderHttp.Unusable(Provider, operation, "invalid datum hash"),
             _ => null
         };
-        ITransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(ChrysalisWallet.Address.FromBech32(utxo.Address).ToBytes()),
+        TransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(ChrysalisWallet.Address.FromBech32(utxo.Address).ToBytes()),
             value, datum, script is { } present ? new CborEncodedValue(CborSerializer.Serialize(present)) : null);
         return new(outref, output);
     }
@@ -387,9 +387,8 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// <param name="tx">The signed transaction.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The transaction hash.</returns>
-    public async Task<string> SubmitTransactionAsync(ITransaction tx, CancellationToken cancellationToken = default)
+    public async Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(tx);
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(SubmitTransactionAsync);
         using HttpRequestMessage request = CreateTransactionRequest("tx/submit", tx);
@@ -397,7 +396,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
             (response, ct) => _http.ReadJsonAsync<string>(response, operation, ct), jsonRpc: false, cancellationToken).ConfigureAwait(false);
     }
 
-    private static HttpRequestMessage CreateTransactionRequest(string path, ITransaction tx) => new(HttpMethod.Post, path)
+    private static HttpRequestMessage CreateTransactionRequest(string path, Transaction tx) => new(HttpMethod.Post, path)
     {
         Content = new ByteArrayContent(CborSerializer.Serialize(tx)) { Headers = { ContentType = new MediaTypeHeaderValue("application/cbor") } }
     };
@@ -409,9 +408,8 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// <param name="tx">The unsigned transaction to evaluate.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A dictionary mapping (tag, index) to (mem, steps) execution units.</returns>
-    public async Task<Dictionary<(int Tag, ulong Index), (ulong Mem, ulong Steps)>> EvaluateTransactionAsync(ITransaction tx, CancellationToken cancellationToken = default)
+    public async Task<Dictionary<(int Tag, ulong Index), (ulong Mem, ulong Steps)>> EvaluateTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(tx);
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(EvaluateTransactionAsync);
         using HttpRequestMessage request = CreateTransactionRequest("utils/txs/evaluate", tx);

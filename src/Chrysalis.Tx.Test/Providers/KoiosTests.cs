@@ -110,7 +110,7 @@ public class KoiosTests
         Assert.Equal(mainBytes, results[0].Output.Address().ToArray());
         Assert.Equal(2_000_000UL, results[0].Output.Amount().Lovelace());
         Assert.Empty(results[0].Output.Amount().MultiAsset());
-        Assert.Null(Assert.IsType<PostAlonzoTransactionOutput>(results[0].Output).Datum);
+        Assert.Null(Assert.IsType<PostAlonzoTransactionOutput>(results[0].Output.Value).Datum);
         Assert.Null(results[0].Output.ScriptRef());
 
         // Row 1: multi-asset from number, empty asset name, u64-max quantity
@@ -126,11 +126,11 @@ public class KoiosTests
         Assert.Equal(42UL, namedAsset.Value);
 
         // Row 2: datum hash only
-        DatumHashOption hashDatum = Assert.IsType<DatumHashOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[2].Output).Datum?.Value);
+        DatumHashOption hashDatum = Assert.IsType<DatumHashOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[2].Output.Value).Datum?.Value);
         Assert.Equal(new string('a', 64), Convert.ToHexStringLower(hashDatum.DatumHash.Span));
 
         // Row 3: inline datum preferred over datum_hash
-        InlineDatumOption inlineDatum = Assert.IsType<InlineDatumOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[3].Output).Datum?.Value);
+        InlineDatumOption inlineDatum = Assert.IsType<InlineDatumOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[3].Output.Value).Datum?.Value);
         Assert.Equal("182a", Convert.ToHexStringLower(inlineDatum.Data.Value.Span));
 
         // Rows 4 and 5: current and legacy PlutusV3 forms produce equal script bytes

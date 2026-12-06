@@ -69,7 +69,7 @@ public sealed class ChainReplayTests
         foreach (JsonElement record in corpus.RootElement.GetProperty("transactions").EnumerateArray())
         {
             string id = record.GetProperty("id").GetString()!;
-            cases.Add(new ChainCase(id, pins[id], (PostMaryTransaction)ITransaction.Read(Convert.FromHexString(record.GetProperty("tx").GetString()!), Era.Conway),
+            cases.Add(new ChainCase(id, pins[id], Assert.IsType<PostMaryTransaction>(Transaction.Read(Convert.FromHexString(record.GetProperty("tx").GetString()!), Era.Conway).Value),
                 [.. record.GetProperty("utxos").EnumerateArray().Select(utxo => CborSerializer.Deserialize<ResolvedInput>(Convert.FromHexString(utxo.GetString()!)))]));
         }
         return (manifest.RootElement.Clone(), [.. cases]);
@@ -103,8 +103,8 @@ public sealed class ChainReplayTests
 
     private sealed record ChainCase(string Id, JsonElement Pin, PostMaryTransaction Tx, List<ResolvedInput> Utxos)
     {
-        public ConwayTransactionBody Body => Assert.IsType<ConwayTransactionBody>(Tx.Body);
+        public ConwayTransactionBody Body => Assert.IsType<ConwayTransactionBody>(Tx.Body.Value);
 
-        public PostAlonzoTransactionWitnessSet Witnesses => Assert.IsType<PostAlonzoTransactionWitnessSet>(Tx.Witnesses);
+        public PostAlonzoTransactionWitnessSet Witnesses => Assert.IsType<PostAlonzoTransactionWitnessSet>(Tx.Witnesses.Value);
     }
 }

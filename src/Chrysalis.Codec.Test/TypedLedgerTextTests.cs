@@ -62,8 +62,8 @@ public class TypedLedgerTextTests
         Certificate ReadCertificate(string text)
         {
             byte[] data = Convert.FromHexString($"84{Body(field, text)}A0F5F6");
-            PostMaryTransaction tx = (PostMaryTransaction)ITransaction.Read(data, Era.Conway);
-            return ((ConwayTransactionBody)tx.Body).Certificates!.Value.Single();
+            PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(Transaction.Read(data, Era.Conway).Value);
+            return Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Certificates!.Value.Single();
         }
 
         Assert.Equal("abc", GetText(ReadCertificateLeaf(ReadCertificate(Definite), field)));
@@ -83,7 +83,7 @@ public class TypedLedgerTextTests
         {
             // The block header is an unused lazy slice; only the body is under test.
             byte[] data = Convert.FromHexString($"8207858081{Body(field, text)}81A0A080");
-            ConwayBlock block = (ConwayBlock)BlockWithEra.Read(data).Block;
+            ConwayBlock block = Assert.IsType<ConwayBlock>(BlockWithEra.Read(data).Block.Value);
             return block.TransactionBodies.Single().Certificates!.Value.Single();
         }
 
