@@ -1,6 +1,7 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
@@ -34,13 +35,21 @@ public sealed class WitnessRequirements
     public List<Script> ScriptWitnesses { get; } = [];
 
     /// <summary>Plutus datums to include in the witness set.</summary>
-    public List<IPlutusData> Datums { get; } = [];
+    public List<PlutusData> Datums { get; } = [];
 
     /// <summary>Required signer key hashes (for Plutus scripts that check signatories).</summary>
     public List<string> RequiredSigners { get; } = [];
 
+    private PlutusData _redeemerData;
+
     /// <summary>Redeemer data associated with this input/action.</summary>
-    public IPlutusData? RedeemerData { get; set; }
+    public PlutusData? RedeemerData
+    {
+        get => _redeemerData is null ? null : _redeemerData;
+        set => _redeemerData = value is { } data
+            ? data is null ? throw CborUnionWire.Uninitialized(nameof(PlutusData)) : data
+            : default;
+    }
 
     internal List<ReadOnlyMemory<byte>> BootstrapAttributes { get; } = [];
 
@@ -213,5 +222,5 @@ public sealed class WitnessRequirements
     /// <summary>
     /// Returns true if any Plutus scripts are involved (redeemers, script witnesses).
     /// </summary>
-    public bool HasPlutusScripts => RedeemerData is not null || ScriptWitnesses.Count > 0;
+    public bool HasPlutusScripts => _redeemerData is not null || ScriptWitnesses.Count > 0;
 }

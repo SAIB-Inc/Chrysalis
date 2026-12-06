@@ -80,7 +80,7 @@ public static class TransactionWitnessSetExtensions
     /// </summary>
     /// <param name="self">The transaction witness set instance.</param>
     /// <returns>The Plutus data items, or null.</returns>
-    public static IEnumerable<IPlutusData>? PlutusDataSet(this ITransactionWitnessSet self)
+    public static IEnumerable<PlutusData>? PlutusDataSet(this ITransactionWitnessSet self)
     {
         ArgumentNullException.ThrowIfNull(self);
         return self switch

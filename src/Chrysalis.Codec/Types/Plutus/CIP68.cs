@@ -14,7 +14,7 @@ namespace Chrysalis.Codec.Types.Plutus;
 [CborSerializable]
 [CborConstr(0)]
 public partial record Cip68<T>(
-    [CborOrder(0)] IPlutusData Metadata,
+    [CborOrder(0)] PlutusData Metadata,
     [CborOrder(1)] int Version,
     [CborOrder(2)] T? Extra
 ) : ICborType

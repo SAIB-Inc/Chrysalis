@@ -387,7 +387,7 @@ public class ByronAddressTests
         _ = Assert.Throws<NotSupportedException>(byron.ToBech32);
         _ = Assert.Throws<NotSupportedException>(byron.GetPrefix);
         _ = Assert.Throws<NotSupportedException>(byron.ToPlutusAddress);
-        _ = Assert.Throws<NotSupportedException>(byron.ToPlutusStakeReference);
+        _ = Assert.Throws<NotSupportedException>(() => byron.ToPlutusStakeReference());
         Assert.Null(byron.GetPaymentKeyHash());
         Assert.Null(byron.GetStakeKeyHash());
         Assert.Null(byron.GetPointer());

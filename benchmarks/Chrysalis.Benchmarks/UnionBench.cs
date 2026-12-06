@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using BenchmarkDotNet.Attributes;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -12,6 +13,9 @@ using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using SAIB.Cbor.Serialization;
+using PlutusAddress = Chrysalis.Codec.Types.Plutus.Address.Address;
+using PlutusKey = Chrysalis.Codec.Types.Plutus.Address.VerificationKey;
+using PlutusScript = Chrysalis.Codec.Types.Plutus.Address.Script;
 
 namespace Chrysalis.Benchmarks;
 
@@ -21,6 +25,7 @@ public class UnionBench
     private Func<int> _read = null!, _switch = null!, _construct = null!, _nested = null!;
     private Func<int> _readSecond = null!, _switchSecond = null!, _constructSecond = null!, _nestedSecond = null!;
     private Func<int> _readThird = null!, _switchThird = null!, _constructThird = null!, _nestedThird = null!;
+    private Func<int> _readFourth = null!, _switchFourth = null!, _constructFourth = null!, _nestedFourth = null!;
 
     internal readonly record struct NestedSpec(
         Type ParentType,
@@ -117,6 +122,7 @@ public class UnionBench
         ]);
         SetupSecondFamily(hash28, hash29, hash32, voteCerts[0], paramChanges[0]);
         SetupThirdFamily(hash28, hash29, hash32);
+        SetupFourthFamily();
     }
 
     [Benchmark] public int ReadFirstFamily() => _read();
@@ -133,6 +139,11 @@ public class UnionBench
     [Benchmark] public int SwitchThirdFamily() => _switchThird();
     [Benchmark] public int ConstructThirdFamily() => _constructThird();
     [Benchmark] public int NestedThirdFamily() => _nestedThird();
+
+    [Benchmark] public int ReadFourthFamily() => _readFourth();
+    [Benchmark] public int SwitchFourthFamily() => _switchFourth();
+    [Benchmark] public int ConstructFourthFamily() => _constructFourth();
+    [Benchmark] public int NestedFourthFamily() => _nestedFourth();
 
     internal static Type ResolveUnion(Type caseType, string name, string? legacyName = null) => caseType.Assembly.GetType($"{caseType.Namespace}.{name}")
         ?? caseType.Assembly.GetType($"{caseType.Namespace}.{legacyName ?? $"I{name}"}")!;
@@ -208,6 +219,37 @@ public class UnionBench
         [
             new(typeof(PostAlonzoTransactionOutput), nameof(PostAlonzoTransactionOutput.Amount), null, [(byte[])[0xA2, 0, 0x58, 29, .. hash29, 1, .. lovelace]]),
             new(typeof(AlonzoTransactionOutput), nameof(AlonzoTransactionOutput.Amount), null, [(byte[])[0x83, 0x58, 29, .. hash29, .. multiAsset, 0xF6]])
+        ]);
+    }
+
+    private void SetupFourthFamily()
+    {
+        const string hash = "AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD";
+        byte[] constructor = Convert.FromHexString("D8799F0102FF"), map = Convert.FromHexString("A10102");
+        byte[] payment = Convert.FromHexString("D8799F581C" + hash + "FF");
+        (Type, ReadOnlyMemory<byte>)[] integers =
+        [
+            (typeof(PlutusUint64), Convert.FromHexString("1A001E8480")), (typeof(PlutusInt64), Convert.FromHexString("3903E7")),
+            (typeof(PlutusBigUint), Convert.FromHexString("C249010000000000000000")), (typeof(PlutusBigNint), Convert.FromHexString("C349010000000000000000"))
+        ];
+        Type data = ResolveUnion(typeof(PlutusConstr), "PlutusData");
+        (_readFourth, _switchFourth, _constructFourth) = BuildDirectAll(
+        [
+            (data, [(typeof(PlutusConstr), constructor), (typeof(PlutusMap), map), (typeof(PlutusList), new byte[] { 0x9F, 1, 2, 0xFF }), .. integers, (typeof(PlutusBoundedBytes), new byte[] { 0x44, 1, 2, 3, 4 })]),
+            (ResolveUnion(typeof(PlutusUint64), "PlutusBigInt"), integers),
+            (ResolveUnion(typeof(PlutusFalse), "PlutusBool"), [(typeof(PlutusFalse), Convert.FromHexString("D87980")), (typeof(PlutusTrue), Convert.FromHexString("D87A80"))]),
+            (ResolveUnion(typeof(CborInt), "CborPrimitive"),
+             [(typeof(CborInt), Convert.FromHexString("182A")), (typeof(CborLong), Convert.FromHexString("1A80000000")),
+              (typeof(CborULong), Convert.FromHexString("1BFFFFFFFFFFFFFFFF")), (typeof(CborString), Convert.FromHexString("6161")),
+              (typeof(CborBytes), Convert.FromHexString("4101")), (typeof(CborBool), Convert.FromHexString("F5")),
+              (typeof(CborDouble), Convert.FromHexString("FB3FF8000000000000")), (typeof(CborArray), Convert.FromHexString("8101")), (typeof(CborMap), map)]),
+            (ResolveUnion(typeof(PlutusKey), "Credential"), [(typeof(PlutusKey), payment), (typeof(PlutusScript), Convert.FromHexString("D87A9F581C" + hash + "FF"))])
+        ]);
+        _nestedFourth = BuildNestedAll(
+        [
+            new(typeof(RedeemerEntry), nameof(RedeemerEntry.Data), null, [Convert.FromHexString("840000D8799F0102FF821903E81907D0")]),
+            new(typeof(PlutusConstr), nameof(PlutusConstr.Fields), data, [constructor]),
+            new(typeof(PlutusAddress), nameof(PlutusAddress.PaymentCredential), null, [(byte[])[0xD8, 0x79, 0x9F, .. payment, 0xD8, 0x7A, 0x80, 0xFF]])
         ]);
     }
 

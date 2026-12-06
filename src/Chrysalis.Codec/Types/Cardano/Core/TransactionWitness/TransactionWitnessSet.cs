@@ -17,7 +17,7 @@ public readonly partial record struct PostAlonzoTransactionWitnessSet : ITransac
     [CborProperty(1)] public partial CborList<NativeScript>? NativeScripts { get; }
     [CborProperty(2)] public partial CborList<BootstrapWitness>? BootstrapWitnesses { get; }
     [CborProperty(3)] public partial CborList<ReadOnlyMemory<byte>>? PlutusV1Scripts { get; }
-    [CborProperty(4)] public partial CborList<IPlutusData>? PlutusDataSet { get; }
+    [CborProperty(4)] public partial CborList<PlutusData>? PlutusDataSet { get; }
     [CborProperty(5)] public partial Redeemers? Redeemers { get; }
     [CborProperty(6)] public partial CborList<ReadOnlyMemory<byte>>? PlutusV2Scripts { get; }
     [CborProperty(7)] public partial CborList<ReadOnlyMemory<byte>>? PlutusV3Scripts { get; }
@@ -31,6 +31,6 @@ public readonly partial record struct AlonzoTransactionWitnessSet : ITransaction
     [CborProperty(1)] public partial CborList<NativeScript>? NativeScripts { get; }
     [CborProperty(2)] public partial CborList<BootstrapWitness>? BootstrapWitnesses { get; }
     [CborProperty(3)] public partial CborList<ReadOnlyMemory<byte>>? PlutusV1Scripts { get; }
-    [CborProperty(4)] public partial CborList<IPlutusData>? PlutusDataSet { get; }
+    [CborProperty(4)] public partial CborList<PlutusData>? PlutusDataSet { get; }
     [CborProperty(5)] public partial Redeemers? Redeemers { get; }
 }

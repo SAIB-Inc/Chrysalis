@@ -43,7 +43,7 @@ public class CodecErrorCompatibilityTests
     public void TemplateBuilderSkipsANonPlutusRedeemer()
     {
         NonPlutusPayload payload = new(new byte[] { 0x1C });
-        _ = Assert.ThrowsAny<CborDecodeException>(() => CborSerializer.Deserialize<IPlutusData>(CborSerializer.Serialize(payload)));
+        _ = Assert.ThrowsAny<CborDecodeException>(() => CborSerializer.Deserialize<PlutusData>(CborSerializer.Serialize(payload)));
         Type builder = typeof(TransactionTemplateBuilder<int>);
         Type contextType = builder.GetNestedType("BuildContext", BindingFlags.NonPublic)!.MakeGenericType(typeof(int));
         object context = Activator.CreateInstance(contextType, nonPublic: true)!;

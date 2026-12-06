@@ -19,9 +19,13 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using Chrysalis.Codec.Types.Plutus.Address;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using CScript = Chrysalis.Codec.Types.Cardano.Core.Scripts.Script;
+using Credential = Chrysalis.Codec.Types.Cardano.Core.Transaction.Credential;
+using PlutusCredential = Chrysalis.Codec.Types.Plutus.Address.Credential;
+using PlutusScript = Chrysalis.Codec.Types.Plutus.Address.Script;
 using Target = Chrysalis.Codec.Types.Cardano.Core.Certificates.Target;
 
 namespace Chrysalis.Codec.Test;
@@ -113,6 +117,13 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TokenBundle>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<DatumOption>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Redeemers>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<PlutusData>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<PlutusBigInt>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<PlutusBool>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<CborPrimitive>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<PlutusCredential>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Referenced<PlutusCredential>>());
+        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<CborOption<Referenced<PlutusCredential>>>());
     }
 
     [Fact]
@@ -207,6 +218,13 @@ public class OfficialUnionFirstFamilyTests
         CheckDefault<TokenBundle>("TokenBundle(default)", static u => u is null, static (w, u) => TokenBundle.Write(w, u));
         CheckDefault<DatumOption>("DatumOption(default)", static u => u is null, static (w, u) => DatumOption.Write(w, u));
         CheckDefault<Redeemers>("Redeemers(default)", static u => u is null, static (w, u) => Redeemers.Write(w, u));
+        CheckDefault<PlutusData>("PlutusData(default)", static u => u is null, PlutusData.Write);
+        CheckDefault<PlutusBigInt>("PlutusBigInt(default)", static u => u is null, PlutusBigInt.Write);
+        CheckDefault<PlutusBool>("PlutusBool(default)", static u => u is null, PlutusBool.Write);
+        CheckDefault<CborPrimitive>("CborPrimitive(default)", static u => u is null, CborPrimitive.Write);
+        CheckDefault<PlutusCredential>("Credential(default)", static u => u is null, PlutusCredential.Write);
+        CheckDefault<Referenced<PlutusCredential>>("Referenced(default)", static u => u is null, Referenced<PlutusCredential>.Write);
+        CheckDefault<CborOption<Referenced<PlutusCredential>>>("CborOption(default)", static u => u is null, CborOption<Referenced<PlutusCredential>>.Write);
     }
 
     private static void CheckDefault<T>(string expectedToString, Func<T, bool> isNullPattern, Action<IBufferWriter<byte>, T> write)
@@ -528,6 +546,143 @@ public class OfficialUnionFirstFamilyTests
         GC.KeepAlive(boxed);
     }
 
+    private const string PlutusCredentialWire = "D8799F581C" + Hash28Hex + "FF";
+    private const string PointerWire = "D87A83010203";
+
+    [Fact]
+    public void FourthFamilyReadsAsItsCaseAndWritesItsBytes()
+    {
+        (string Hex, Type Case)[] integers =
+        [
+            ("1A001E8480", typeof(PlutusUint64)), ("3903E7", typeof(PlutusInt64)),
+            ("C249010000000000000000", typeof(PlutusBigUint)), ("C349010000000000000000", typeof(PlutusBigNint))
+        ];
+        CheckVectors(PlutusData.Read, PlutusData.Write,
+            [("D8799F0102FF", typeof(PlutusConstr)), ("A10102", typeof(PlutusMap)), ("9F0102FF", typeof(PlutusList)), .. integers, ("4401020304", typeof(PlutusBoundedBytes))]);
+        CheckVectors(PlutusBigInt.Read, PlutusBigInt.Write, integers);
+        CheckVectors(PlutusBool.Read, PlutusBool.Write, [("D87980", typeof(PlutusFalse)), ("D87A80", typeof(PlutusTrue))]);
+        CheckVectors(CborPrimitive.Read, CborPrimitive.Write,
+            [("182A", typeof(CborInt)), ("1A80000000", typeof(CborLong)), ("1BFFFFFFFFFFFFFFFF", typeof(CborULong)),
+             ("6161", typeof(CborString)), ("4101", typeof(CborBytes)), ("F5", typeof(CborBool)),
+             ("FB3FF8000000000000", typeof(CborDouble)), ("8101", typeof(CborArray)), ("A10102", typeof(CborMap))]);
+        CheckVectors(PlutusCredential.Read, PlutusCredential.Write, [(PlutusCredentialWire, typeof(VerificationKey)), ("D87A9F581C" + Hash28Hex + "FF", typeof(PlutusScript))]);
+        CheckVectors(Referenced<PlutusCredential>.Read, Referenced<PlutusCredential>.Write,
+            [("D87981" + PlutusCredentialWire, typeof(Inline<PlutusCredential>)), (PointerWire, typeof(PointerRef<PlutusCredential>))]);
+        CheckVectors(CborOption<Referenced<PlutusCredential>>.Read, CborOption<Referenced<PlutusCredential>>.Write,
+            [("D8799F" + PointerWire + "FF", typeof(Some<Referenced<PlutusCredential>>)), ("D87A80", typeof(None<Referenced<PlutusCredential>>))]);
+
+        byte[] wideNegative = Convert.FromHexString("3B8000000000000000");
+        Assert.All([PlutusData.Read(wideNegative).Value, PlutusBigInt.Read(wideNegative).Value], held =>
+        {
+            PlutusBigNint value = Assert.IsType<PlutusBigNint>(held);
+            Assert.Equal(wideNegative, value.Raw.ToArray());
+            Assert.Equal(wideNegative[1..], value.Value.ToArray());
+        });
+    }
+
+    private static void CheckVectors<T>(Func<ReadOnlyMemory<byte>, T> read, Action<IBufferWriter<byte>, T> write, (string Hex, Type Case)[] vectors)
+        where T : ICborType, IUnion
+    {
+        ArrayBufferWriter<byte> output = new();
+        foreach ((string hex, Type expected) in vectors)
+        {
+            byte[] bytes = Convert.FromHexString(hex);
+            T value = read(bytes);
+            Assert.IsType(expected, value.Value);
+            Assert.Equal(bytes, value.Raw.ToArray());
+            write(output, value);
+            Assert.Equal(bytes, output.WrittenSpan.ToArray());
+            output.Clear();
+        }
+    }
+
+    [Fact]
+    public void FourthFamilyRejectsForeignWireAndDefaultWrites()
+    {
+        byte[] foreign = [0x41, 0];
+        Assert.Equal(nameof(PlutusData), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusData.Read("`"u8.ToArray())).TypePath));
+        Assert.Equal(nameof(PlutusBigInt), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusBigInt.Read(foreign)).TypePath));
+        Assert.Equal(nameof(CborPrimitive), UnionPathComponent(Assert.Throws<CborDecodeException>(() => CborPrimitive.Read(new byte[] { 0xF6 })).TypePath));
+        Assert.Equal(nameof(PlutusBool), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusBool.Read(foreign)).TypePath));
+        Assert.Equal(nameof(Chrysalis.Codec.Types.Plutus.Address.Credential), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusCredential.Read(foreign)).TypePath));
+        Assert.Equal(nameof(Referenced<>), UnionPathComponent(Assert.Throws<CborDecodeException>(() => Referenced<PlutusCredential>.Read(foreign)).TypePath));
+        Assert.Equal(nameof(CborOption<>), UnionPathComponent(Assert.Throws<CborDecodeException>(() => CborOption<Referenced<PlutusCredential>>.Read(foreign)).TypePath));
+        AssertWriteRefused(w => PlutusData.Write(w, default));
+        AssertWriteRefused(w => PlutusBigInt.Write(w, default));
+        AssertWriteRefused(w => PlutusBool.Write(w, default));
+        AssertWriteRefused(w => CborPrimitive.Write(w, default));
+        AssertWriteRefused(w => PlutusCredential.Write(w, default));
+        AssertWriteRefused(w => Referenced<PlutusCredential>.Write(w, default));
+        AssertWriteRefused(w => CborOption<Referenced<PlutusCredential>>.Write(w, default));
+    }
+
+    private static string UnionPathComponent(string path)
+    {
+        int generic = path.IndexOf('<', StringComparison.Ordinal);
+        string outer = generic < 0 ? path : path[..generic];
+        return outer[(outer.LastIndexOf('.', StringComparison.Ordinal) + 1)..];
+    }
+
+    [Fact]
+    public void FourthFamilyReadAllocatesOneCaseBox()
+    {
+        int sink = 0;
+        object? boxed = null;
+        byte[] credential = Convert.FromHexString(PlutusCredentialWire);
+        byte[] option = Convert.FromHexString("D8799F" + PointerWire + "FF");
+        AssertOneCaseBox(() => sink = PlutusData.Read(LovelaceWire).Raw.Length, () => boxed = PlutusUint64.Read(LovelaceWire));
+        AssertOneCaseBox(() => sink = PlutusCredential.Read(credential).Raw.Length, () => boxed = VerificationKey.Read(credential));
+        AssertOneCaseBox(() => sink = CborOption<Referenced<PlutusCredential>>.Read(option).Raw.Length, () => boxed = Some<Referenced<PlutusCredential>>.Read(option));
+        GC.KeepAlive(sink);
+        GC.KeepAlive(boxed);
+    }
+
+    [Fact]
+    public void FourthFamilyGenericCasesComposeAndRoundTrip()
+    {
+        Referenced<PlutusCredential> inline = Inline<PlutusCredential>.Create(VerificationKey.Create(new byte[28]));
+        Referenced<PlutusCredential> pointer = PointerRef<PlutusCredential>.Create(1, 2, 3);
+        CborOption<Referenced<PlutusCredential>> none = None<Referenced<PlutusCredential>>.Create();
+        CborOption<Referenced<PlutusCredential>> some = Some<Referenced<PlutusCredential>>.Create(pointer);
+        static int Position(Referenced<PlutusCredential> reference) => reference switch
+        {
+            Inline<PlutusCredential> => 0,
+            PointerRef<PlutusCredential> p => (int)p.SlotNumber,
+            null => -1
+        };
+        static int PositionOrNone(CborOption<Referenced<PlutusCredential>> option) => option switch
+        {
+            None<Referenced<PlutusCredential>> => -2,
+            Some<Referenced<PlutusCredential>> s => Position(s.Value),
+            null => -1
+        };
+        Assert.Equal(0, Position(inline));
+        Assert.Equal(1, Position(pointer));
+        Assert.Equal(-2, PositionOrNone(none));
+        byte[] bytes = CborSerializer.Serialize(some);
+        Assert.Equal(1, PositionOrNone(CborOption<Referenced<PlutusCredential>>.Read(bytes)));
+    }
+
+    [Fact]
+    public void FourthFamilyWriteRejectsBytelessMembersButNotFieldlessCases()
+    {
+        PlutusData integer = new(default(PlutusUint64));
+        Referenced<PlutusCredential> reference = new(default(Inline<PlutusCredential>));
+        AssertWriteRefused(w => PlutusData.Write(w, integer));
+        AssertWriteRefused(w => Referenced<PlutusCredential>.Write(w, reference));
+        _ = Assert.Throws<CborValidationException>(() => RedeemerValue.Create(integer, ExUnits.Create(1, 2)));
+        ArrayBufferWriter<byte> output = new();
+        CborOption<PlutusData>.Write(output, new CborOption<PlutusData>(default(None<PlutusData>)));
+        Assert.Equal(None<PlutusData>.Create().Raw.ToArray(), output.WrittenSpan.ToArray());
+        output.Clear();
+        PlutusData.Write(output, new PlutusData(default(PlutusFalse)));
+        Assert.Equal(PlutusFalse.Create().Raw.ToArray(), output.WrittenSpan.ToArray());
+    }
+
+    private static string CSharpTypeName(Type type) => type.IsGenericType
+        ? type.GetGenericTypeDefinition().FullName!.Split('`')[0] + "<" + string.Join(", ", type.GetGenericArguments().Select(CSharpTypeName)) + ">"
+        : type.FullName!;
+
     private static long Bytes(Action action) => AllocationAssert.Measure(action, action);
 
     internal static void AssertOneCaseBox(Action unionStep, Action boxedCaseStep)
@@ -818,7 +973,7 @@ public class OfficialUnionFirstFamilyTests
                     .Any(static a => a.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute"))
                 .OrderBy(static t => t.Name, StringComparer.Ordinal)
         ];
-        Assert.Equal(["AuxiliaryData", "Certificate", "DRep", "DatumOption", "GovAction", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "ProtocolParamUpdate", "Redeemers", "Relay", "Script", "Target", "TokenBundle", "TransactionMetadatum"], [.. officialUnions.Select(static t => t.Name)]);
+        Assert.Equal(["AuxiliaryData", "CborOption`1", "CborPrimitive", "Certificate", "Credential", "DRep", "DatumOption", "GovAction", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "PlutusBigInt", "PlutusBool", "PlutusData", "ProtocolParamUpdate", "Redeemers", "Referenced`1", "Relay", "Script", "Target", "TokenBundle", "TransactionMetadatum"], [.. officialUnions.Select(static t => t.Name)]);
 
         string platformAssemblies = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string
             ?? throw new InvalidOperationException("Missing TRUSTED_PLATFORM_ASSEMBLIES.");
@@ -831,13 +986,14 @@ public class OfficialUnionFirstFamilyTests
         ];
         CSharpParseOptions parseOptions = new(LanguageVersion.Latest);
 
-        foreach (Type unionType in officialUnions)
+        foreach (Type type in officialUnions)
         {
+            Type unionType = type.IsGenericTypeDefinition ? type.MakeGenericType(typeof(int)) : type;
             string[] caseNames =
             [
                 .. unionType.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
                     .Where(static c => c.GetParameters().Length == 1)
-                    .Select(static c => c.GetParameters()[0].ParameterType.FullName!)
+                    .Select(static c => CSharpTypeName(c.GetParameters()[0].ParameterType))
                     .OrderBy(static n => n, StringComparer.Ordinal)
             ];
             Assert.NotEmpty(caseNames);
@@ -855,7 +1011,7 @@ public class OfficialUnionFirstFamilyTests
                     namespace SwitchAudit;
                     public static class Probe
                     {
-                        public static int Classify({{unionType.FullName}} value) => value switch
+                        public static int Classify({{CSharpTypeName(unionType)}} value) => value switch
                         {
                             {{arms}}
                         };
@@ -877,7 +1033,8 @@ public class OfficialUnionFirstFamilyTests
                     [CSharpSyntaxTree.ParseText(BuildSwitch(caseNames.Where(c => c != omitted), includeNull: true), parseOptions, cancellationToken: CancellationToken.None)],
                     refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
                 Diagnostic diag = Assert.Single(partialComp.GetDiagnostics(cancellationToken: CancellationToken.None), static d => d.Id == "CS8509");
-                string shortName = omitted[(omitted.LastIndexOf('.', StringComparison.Ordinal) + 1)..];
+                string name = omitted.Split('<')[0];
+                string shortName = name[(name.LastIndexOf('.', StringComparison.Ordinal) + 1)..];
                 Assert.Contains(shortName, diag.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
             }
 
@@ -888,6 +1045,9 @@ public class OfficialUnionFirstFamilyTests
     [Fact]
     public void ExtensionsHandleAllCasesAndDefaultContract()
     {
+        Assert.True(default(PlutusData).Raw().IsEmpty);
+        PlutusData datum = PlutusUint64.Create(1);
+        Assert.Equal(new byte[] { 1 }, datum.Raw().ToArray());
         _ = Assert.Throws<CborValidationException>(() => default(OutputValue).Lovelace());
         _ = Assert.Throws<CborValidationException>(() => default(OutputValue).WithLovelace(1));
         _ = Assert.Throws<CborValidationException>(() => default(OutputValue).ToAssetDictionary());

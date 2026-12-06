@@ -1,4 +1,5 @@
 using System.Numerics;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -94,7 +95,7 @@ public partial record EraSummary(
 [CborSerializable]
 [CborList]
 public partial record EraBound(
-    [CborOrder(0)] IPlutusBigInt Time,
+    [CborOrder(0)] PlutusBigInt Time,
     [CborOrder(1)] ulong Slot,
     [CborOrder(2)] ulong Epoch,
     [CborOrder(3)] ulong? NextPerasRound
@@ -102,13 +103,16 @@ public partial record EraBound(
 {
     /// <summary>The time since the system start in picoseconds; past 2^64 the node writes it as a bignum.</summary>
     /// <exception cref="InvalidOperationException">Thrown when the node sent a negative time.</exception>
-    public BigInteger TimePicoseconds => Time switch
+    public BigInteger TimePicoseconds => ToTimePicoseconds(Time);
+
+    private static BigInteger ToTimePicoseconds(PlutusBigInt time) => time switch
     {
         PlutusUint64 small => small.Value,
         PlutusBigUint big => new BigInteger(big.Value.Span, isUnsigned: true, isBigEndian: true),
         PlutusInt { Value: >= 0 } i32 => i32.Value,
         PlutusInt64 { Value: >= 0 } i64 => i64.Value,
-        _ => throw new InvalidOperationException("The node sent a negative time for an era bound.")
+        PlutusInt or PlutusInt64 or PlutusBigNint => throw new InvalidOperationException("The node sent a negative time for an era bound."),
+        null => throw CborUnionWire.Uninitialized(nameof(PlutusBigInt))
     };
 }
 

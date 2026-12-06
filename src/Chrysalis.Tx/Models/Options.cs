@@ -295,7 +295,7 @@ public record CertificateOptions<T>
 
     /// <summary>Gets or sets the redeemer as PlutusData for script-witnessed certificates.
     /// When set, the certificate requires a script witness (resolved via reference inputs).</summary>
-    public IPlutusData? RedeemerData { get; set; }
+    public PlutusData? RedeemerData { get; set; }
 
     /// <summary>
     /// Sets a typed redeemer for this certificate. Serializes at call time using the concrete type.
@@ -306,7 +306,7 @@ public record CertificateOptions<T>
     public CertificateOptions<T> SetRedeemer<TData>(TData data)
         where TData : ICborType
     {
-        RedeemerData = CborSerializer.Deserialize<IPlutusData>(CborSerializer.Serialize(data));
+        RedeemerData = CborSerializer.Deserialize<PlutusData>(CborSerializer.Serialize(data));
         return this;
     }
 }

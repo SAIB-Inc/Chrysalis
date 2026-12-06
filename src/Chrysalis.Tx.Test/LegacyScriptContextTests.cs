@@ -23,6 +23,8 @@ using Chrysalis.Tx.Test.Fees;
 using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Utils;
 using Xunit;
+using CodecPlutusData = Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData;
+using PlutusData = Chrysalis.Plutus.Types.PlutusData;
 using static Chrysalis.Tx.Test.Cli.CliVectors;
 
 namespace Chrysalis.Tx.Test;
@@ -33,7 +35,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     private static readonly ResolvedInput Funds = new(TransactionInput.Create(new byte[32], 7),
         PostAlonzoTransactionOutput.Create(new Address(PayAddress), Lovelace.Create(5_000_000)));
     private static readonly ResolvedInput Reference = new(TransactionInput.Create(Enumerable.Repeat((byte)1, 32).ToArray(), 2), Funds.Output);
-    private static readonly IPlutusData Datum = PlutusInt.Create(42);
+    private static readonly CodecPlutusData Datum = PlutusInt.Create(42);
     private static readonly byte[] DatumHash = HashUtil.Blake2b256(CborSerializer.Serialize(Datum));
     private const ulong Fee = 200_000;
     private const string AdaFee = "Map [(B #, Map [(B #, I 200000)])]";
@@ -220,7 +222,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         string pay = CliSnapshotProvider.Bech32(collateral.Output);
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(fixture.Pp(row), inputs, NetworkType.Preview))
             .PayLovelace(pay, 2_000_000).SetChangeAddress(pay).ProvideCollateral([collateral]);
-        IPlutusData redeemer = CborSerializer.Deserialize<IPlutusData>(declared.DataCbor);
+        CodecPlutusData redeemer = CborSerializer.Deserialize<CodecPlutusData>(declared.DataCbor);
         if (id == "F07")
         {
             _ = builder.AddInput(spend, redeemer, Assert.Single(witnesses.PlutusDataSet!.Value))
@@ -549,15 +551,15 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     private static TransactionBuilder Mint(Script policy) => new TransactionBuilder().AddInput(Funds.Outref).SetFee(Fee)
         .AddMint(policy.HashHex(), "00", 1, policy, PlutusInt.Create(9));
 
-    private static (TransactionBuilder, ResolvedInput) Spend(Script script, DatumOption? option, IPlutusData? datum = null)
+    private static (TransactionBuilder, ResolvedInput) Spend(Script script, DatumOption? option, CodecPlutusData? datum = null)
     {
         Address address = new((byte[])[0x70, .. Convert.FromHexString(script.HashHex())]);
         ResolvedInput input = new(Funds.Outref, PostAlonzoTransactionOutput.Create(address, Funds.Output.Amount(), option));
         TransactionBuilder builder = new TransactionBuilder().AddInput(input.Outref).SetFee(Fee).AddPlutusScript(script)
             .SetRedeemers(RedeemerWire((0, 0, PlutusInt.Create(9))));
-        if (datum is not null)
+        if (datum is { } present)
         {
-            _ = builder.AddPlutusData(datum);
+            _ = builder.AddPlutusData(present);
         }
         return (builder, input);
     }
@@ -610,8 +612,8 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         string bPolicy = b.HashHex();
         ulong aIndex = string.CompareOrdinal(aPolicy, bPolicy) < 0 ? 0UL : 1UL;
         ulong bIndex = 1 - aIndex;
-        IPlutusData aRed = PlutusBoundedBytes.Create(Convert.FromHexString(aPolicy));
-        IPlutusData bRed = PlutusBoundedBytes.Create(Convert.FromHexString(bPolicy));
+        CodecPlutusData aRed = PlutusBoundedBytes.Create(Convert.FromHexString(aPolicy));
+        CodecPlutusData bRed = PlutusBoundedBytes.Create(Convert.FromHexString(bPolicy));
         TransactionBuilder builder = Mint(a).AddMint(bPolicy, "00", 1, b, bRed)
             .SetRedeemers(RedeemerWire((1, aIndex, swap ? bRed : aRed), (1, bIndex, swap ? aRed : bRed)));
         return (builder, aIndex, bIndex);
@@ -628,7 +630,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         Assert.True(result.ExUnits.Mem > 0 && result.ExUnits.Steps > 0);
     }
 
-    private static RedeemerList RedeemerWire(params (int Tag, ulong Index, IPlutusData Data)[] entries) =>
+    private static RedeemerList RedeemerWire(params (int Tag, ulong Index, CodecPlutusData Data)[] entries) =>
         RedeemerList.Create([.. entries.Select(entry => RedeemerEntry.Create(entry.Tag, entry.Index, entry.Data, ExUnits.Create(0, 0)))]);
 
     private static Script Probe(int language, string parameters, params string[] checks)

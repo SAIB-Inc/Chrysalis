@@ -287,7 +287,7 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
             nativeScripts: CborList.Create<NativeScript>([ScriptPubKey.Create(0, new byte[28])]),
             bootstrapWitnesses: CborList.Create([Bootstrap()]),
             plutusV1Scripts: CborList.Create<ReadOnlyMemory<byte>>(["B"u8.ToArray()]),
-            plutusDataSet: CborList.Create<IPlutusData>([PlutusInt.Create(123)]),
+            plutusDataSet: CborList.Create<PlutusData>([PlutusInt.Create(123)]),
             redeemers: RedeemerList.Create([RedeemerEntry.Create(0, 0, PlutusInt.Create(42), ExUnits.Create(1, 2))]));
         PostMaryTransaction source = (PostMaryTransaction)ITransaction.Read(
             CborSerializer.Serialize(PostMaryTransaction.Create(fixture.Tx(fixture.Row("F01")).Body, old, true, null)),
@@ -709,8 +709,8 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
             .Build();
         PostMaryTransaction tx = (PostMaryTransaction)await template(0);
         RedeemerMap redeemers = Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses).Redeemers?.Value);
-        PlutusConstr data = Assert.IsType<PlutusConstr>(Assert.Single(redeemers.Value).Value.Data);
-        Assert.Equal(7UL, Assert.IsType<PlutusUint64>(data.Fields.ElementAt(1)).Value);
+        PlutusConstr data = Assert.IsType<PlutusConstr>(Assert.Single(redeemers.Value).Value.Data.Value);
+        Assert.Equal(7UL, Assert.IsType<PlutusUint64>(data.Fields.ElementAt(1).Value).Value);
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee());
     }
 

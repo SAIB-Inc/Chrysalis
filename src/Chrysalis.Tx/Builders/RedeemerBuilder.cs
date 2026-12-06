@@ -28,11 +28,11 @@ public sealed class RedeemerBuilder
     public RedeemerBuilder AddSpend(InputBuilderResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        if (result.Requirements.RedeemerData is not null)
+        if (result.Requirements.RedeemerData is { } redeemer)
         {
             string key = Convert.ToHexString(result.Input.TransactionId.Span)
                 + result.Input.Index.ToString("D10", System.Globalization.CultureInfo.InvariantCulture);
-            _spend[key] = new UntaggedRedeemer(result.Requirements.RedeemerData);
+            _spend[key] = new UntaggedRedeemer(redeemer);
         }
 
         return this;
@@ -41,7 +41,7 @@ public sealed class RedeemerBuilder
     /// <summary>
     /// Adds a mint redeemer for a policy. Key is the policy hash for lexicographic ordering.
     /// </summary>
-    public RedeemerBuilder AddMint(string policyIdHex, IPlutusData redeemer)
+    public RedeemerBuilder AddMint(string policyIdHex, PlutusData redeemer)
     {
         ArgumentNullException.ThrowIfNull(policyIdHex);
         _mint[policyIdHex.ToUpperInvariant()] = new UntaggedRedeemer(redeemer);
@@ -51,7 +51,7 @@ public sealed class RedeemerBuilder
     /// <summary>
     /// Adds a reward withdrawal redeemer. Key is the reward address for ordering.
     /// </summary>
-    public RedeemerBuilder AddReward(string rewardAddressHex, IPlutusData redeemer)
+    public RedeemerBuilder AddReward(string rewardAddressHex, PlutusData redeemer)
     {
         ArgumentNullException.ThrowIfNull(rewardAddressHex);
         _reward[rewardAddressHex.ToUpperInvariant()] = new UntaggedRedeemer(redeemer);
@@ -61,7 +61,7 @@ public sealed class RedeemerBuilder
     /// <summary>
     /// Adds a certificate redeemer at the given position.
     /// </summary>
-    public RedeemerBuilder AddCert(int position, IPlutusData redeemer)
+    public RedeemerBuilder AddCert(int position, PlutusData redeemer)
     {
         while (_cert.Count <= position)
         {
@@ -141,9 +141,9 @@ public sealed class RedeemerBuilder
     /// <summary>
     /// Untagged redeemer — stores data and optional execution units (set after evaluation).
     /// </summary>
-    internal sealed class UntaggedRedeemer(IPlutusData data)
+    internal sealed class UntaggedRedeemer(PlutusData data)
     {
-        public IPlutusData Data { get; } = data;
+        public PlutusData Data { get; } = data;
         public ExUnits? ExUnits { get; private set; }
 
         public void SetExUnits(ExUnits units) => ExUnits = units;

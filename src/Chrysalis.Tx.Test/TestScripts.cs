@@ -44,9 +44,9 @@ internal static class TestScripts
             TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create([new(Convert.FromHexString("00"), 1UL)])))]));
 
     // The ledger's validity range from fromMs (closed) to untilMs (open), in POSIX milliseconds.
-    internal static IPlutusData Range(long fromMs, long untilMs)
+    internal static PlutusData Range(long fromMs, long untilMs)
     {
-        static PlutusConstr Constr(int tag, params IPlutusData[] fields) => PlutusConstr.Create(tag, CborList.Create(fields));
+        static PlutusConstr Constr(int tag, params PlutusData[] fields) => PlutusConstr.Create(tag, CborList.Create(fields));
         return Constr(0, Constr(0, Constr(1, PlutusInt64.Create(fromMs)), Constr(1)), Constr(0, Constr(1, PlutusInt64.Create(untilMs)), Constr(0)));
     }
 }

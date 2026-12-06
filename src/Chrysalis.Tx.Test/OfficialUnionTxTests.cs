@@ -21,7 +21,9 @@ using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Fees;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
+using Chrysalis.Tx.Test.Cli;
 using Xunit;
+using CodecPlutusData = Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData;
 
 namespace Chrysalis.Tx.Test;
 
@@ -31,6 +33,41 @@ public sealed class OfficialUnionTxTests
     private static readonly ResolvedInput Funds = new(
         TransactionInput.Create(new byte[32], 0),
         PostAlonzoTransactionOutput.Create(new Address(AddressBytes), Lovelace.Create(5_000_000)));
+
+    [Fact]
+    public void ToPlutusDataPreservesBoxedUnionAndReadsBoxedCases()
+    {
+        PlutusConstr constructor = PlutusConstr.Read(Convert.FromHexString("D8799F0102FF"));
+        CodecPlutusData held = constructor;
+        Assert.Same(held.Value, TxBuilder.ToPlutusData(held).Value);
+        Assert.Equal(constructor.Raw.ToArray(), TxBuilder.ToPlutusData(constructor).Raw.ToArray());
+        PlutusInt integer = PlutusInt.Create(5);
+        CodecPlutusData reread = TxBuilder.ToPlutusData(integer);
+        _ = Assert.IsType<PlutusUint64>(reread.Value);
+        Assert.Equal(integer.Raw.ToArray(), reread.Raw.ToArray());
+    }
+
+    [Fact]
+    public void DefaultPlutusDataCannotConvertToVm() =>
+        Assert.Throws<CborValidationException>(() => ScriptContextBuilder.CodecPlutusDataToVm(default));
+
+    [Fact]
+    public async Task TemplateRejectsInvalidUnionButSkipsUndecodableRedeemer()
+    {
+        ProtocolParams pp = CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1);
+        TransactionTemplate<int> Template(ICborType data) => TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [Funds]))
+            .SetChangeAddress(CliSnapshotProvider.Bech32(Funds.Output))
+            .AddMint((options, ignored) =>
+            {
+                options.Policy = new string('1', 56);
+                options.Assets["01"] = 1;
+                _ = options.SetRedeemerBuilder(_ => data);
+            })
+            .Build(eval: false);
+        _ = await Assert.ThrowsAsync<CborValidationException>(() => Template(default(CodecPlutusData))(0));
+        PostMaryTransaction built = Assert.IsType<PostMaryTransaction>(await Template(CborString.Create("not Plutus data"))(0));
+        Assert.Null(Assert.IsType<PostAlonzoTransactionWitnessSet>(built.Witnesses).Redeemers);
+    }
 
     [Fact]
     public async Task TxBuilderAddVoteDelegationAndScriptContextDRepToPlutusDataCoverAllCases()
@@ -151,6 +188,13 @@ public sealed class OfficialUnionTxTests
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.TokenBundle"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.DatumOption"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.Redeemers"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBigInt"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBool"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.CborPrimitive"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Plutus.Address.Credential"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Plutus.Address.Referenced`1"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.CborOption`1"), unionTypes);
 
         List<string> violations = [];
         foreach (string dllPath in dllPaths)

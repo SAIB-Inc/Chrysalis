@@ -43,7 +43,7 @@ public class TransactionBuilder
     private List<NativeScript>? _nativeScripts;
     private List<BootstrapWitness>? _bootstrapWitnesses;
     private readonly List<(ReadOnlyMemory<byte> Bytes, int Version)> _plutusScripts = [];
-    private List<IPlutusData>? _plutusData;
+    private List<PlutusData>? _plutusData;
     private Redeemers _redeemers;
 
     // ── Withdrawals (incremental) ──
@@ -116,7 +116,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Gets the current Plutus data set.</summary>
-    public IReadOnlyList<IPlutusData>? PlutusDataSet => _plutusData;
+    public IReadOnlyList<PlutusData>? PlutusDataSet => _plutusData;
 
     /// <summary>Gets the current certificates.</summary>
     public CborList<Certificate>? Certificates => WrapIfNotNull(_certificates);
@@ -182,7 +182,7 @@ public class TransactionBuilder
             _ = AddPlutusScript(script);
         }
 
-        foreach (IPlutusData datum in result.Requirements.Datums)
+        foreach (PlutusData datum in result.Requirements.Datums)
         {
             _ = AddPlutusData(datum);
         }
@@ -294,7 +294,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a certificate with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddCertificate(Certificate certificate, Script script, IPlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddCertificate(Certificate certificate, Script script, PlutusData redeemer, params string[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         (_certificates ??= []).Add(certificate);
@@ -319,7 +319,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a withdrawal with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount, Script script, IPlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount, Script script, PlutusData redeemer, params string[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         (_withdrawalEntries ??= [with(CborMap<RewardAccount, ulong>.KeyComparer)])[new RewardAccount(Convert.FromHexString(rewardAddressHex))] = amount;
@@ -349,7 +349,7 @@ public class TransactionBuilder
         AddMint(MintBuilder.Create().AddToken(policyHex, assetNameHex, amount).Build());
 
     /// <summary>Adds a single token mint/burn with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddMint(string policyHex, string assetNameHex, long amount, Script script, IPlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddMint(string policyHex, string assetNameHex, long amount, Script script, PlutusData redeemer, params string[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         _ = AddMint(policyHex, assetNameHex, amount);
@@ -360,7 +360,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a mint operation with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddMint(MultiAssetMint mint, Script script, IPlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddMint(MultiAssetMint mint, Script script, PlutusData redeemer, params string[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         _ = AddMint(mint);
@@ -620,9 +620,8 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds Plutus data to the witness set.</summary>
-    public TransactionBuilder AddPlutusData(IPlutusData data)
+    public TransactionBuilder AddPlutusData(PlutusData data)
     {
-        ArgumentNullException.ThrowIfNull(data);
         (_plutusData ??= []).Add(data);
         return this;
     }

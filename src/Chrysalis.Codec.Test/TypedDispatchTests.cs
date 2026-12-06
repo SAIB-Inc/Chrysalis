@@ -24,6 +24,7 @@ using Chrysalis.Network.Cbor.LocalStateQuery;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using SAIB.Cbor.Serialization;
+using Credential = Chrysalis.Codec.Types.Plutus.Address.Credential;
 
 namespace Chrysalis.Codec.Test;
 
@@ -337,13 +338,13 @@ public sealed class TypedDispatchTests
         GenericDispatchChoice<DRep> drepRound = CborSerializer.Deserialize<GenericDispatchChoice<DRep>>(CborSerializer.Serialize(drepUnion));
         Assert.True(drepRound is GenericDispatchPresent<DRep> presentDrep && presentDrep.Value.Raw.Span.SequenceEqual(drep.Raw.Span));
 
-        ICborOption<IPlutusBigInt> optSome = Some<IPlutusBigInt>.Create(PlutusInt.Create(15));
-        ICborOption<IPlutusBigInt> optNone = None<IPlutusBigInt>.Create();
-        _ = Assert.IsType<Some<IPlutusBigInt>>(CborSerializer.Deserialize<ICborOption<IPlutusBigInt>>(CborSerializer.Serialize(optSome)));
-        _ = Assert.IsType<None<IPlutusBigInt>>(CborSerializer.Deserialize<ICborOption<IPlutusBigInt>>(CborSerializer.Serialize(optNone)));
+        CborOption<PlutusBigInt> optSome = Some<PlutusBigInt>.Create(PlutusInt.Create(15));
+        CborOption<PlutusBigInt> optNone = None<PlutusBigInt>.Create();
+        _ = Assert.IsType<Some<PlutusBigInt>>(CborSerializer.Deserialize<CborOption<PlutusBigInt>>(CborSerializer.Serialize(optSome)).Value);
+        _ = Assert.IsType<None<PlutusBigInt>>(CborSerializer.Deserialize<CborOption<PlutusBigInt>>(CborSerializer.Serialize(optNone)).Value);
 
-        IReferenced<ICredential> referenced = Inline<ICredential>.Create(VerificationKey.Create(new byte[28]));
-        _ = Assert.IsType<Inline<ICredential>>(CborSerializer.Deserialize<IReferenced<ICredential>>(CborSerializer.Serialize(referenced)));
+        Referenced<Credential> referenced = Inline<Credential>.Create(VerificationKey.Create(new byte[28]));
+        _ = Assert.IsType<Inline<Credential>>(CborSerializer.Deserialize<Referenced<Credential>>(CborSerializer.Serialize(referenced)).Value);
 
         Cip68<PlutusInt> cip68 = new(PlutusInt.Create(1), 1, PlutusInt.Create(99));
         Cip68<PlutusInt> cip68Round = CborSerializer.Deserialize<Cip68<PlutusInt>>(CborSerializer.Serialize(cip68));
@@ -427,7 +428,7 @@ public sealed class TypedDispatchTests
                 public static Type[] Used() =>
                 [
                     typeof(ExternalWrap<int>),
-                    typeof(ICborOption<ExternalRecord>),
+                    typeof(CborOption<ExternalRecord>),
                     typeof(CborList<ExternalRecordStruct>)
                 ];
             }
@@ -451,10 +452,10 @@ public sealed class TypedDispatchTests
             {
                 public static void VerifyColdOption(ReadOnlyMemory<byte> optionBytes)
                 {
-                    ICborOption<ExternalRecord> opt = CborSerializer.Deserialize<ICborOption<ExternalRecord>>(optionBytes);
+                    CborOption<ExternalRecord> opt = CborSerializer.Deserialize<CborOption<ExternalRecord>>(optionBytes);
                     if (opt is not Some<ExternalRecord> some || some.Value.Value != 42)
                     {
-                        throw new InvalidOperationException("Cold ICborOption<ExternalRecord> failed.");
+                        throw new InvalidOperationException("Cold CborOption<ExternalRecord> failed.");
                     }
                 }
 

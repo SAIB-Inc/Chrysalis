@@ -715,14 +715,17 @@ public sealed class TransactionTemplateBuilder<T>
                 _ = buildContext.TxBuilder.AddCertificate(certificate);
                 int certIndex = buildContext.TxBuilder.CertificatesList!.Count - 1;
 
-                if (certOptions.RedeemerData is not null && certificatesInMap)
+                if (certOptions.RedeemerData is { } redeemer)
                 {
-                    buildContext.Redeemers[RedeemerKey.Create((int)RedeemerTag.Cert, (ulong)certIndex)] =
-                        RedeemerValue.Create(certOptions.RedeemerData, RedeemerBuilder.DefaultExUnits());
-                }
-                else if (certOptions.RedeemerData is not null)
-                {
-                    _ = buildContext.TxBuilder.RedeemerSet.AddCert(certIndex, certOptions.RedeemerData);
+                    if (certificatesInMap)
+                    {
+                        buildContext.Redeemers[RedeemerKey.Create((int)RedeemerTag.Cert, (ulong)certIndex)] =
+                            RedeemerValue.Create(redeemer, RedeemerBuilder.DefaultExUnits());
+                    }
+                    else
+                    {
+                        _ = buildContext.TxBuilder.RedeemerSet.AddCert(certIndex, redeemer);
+                    }
                 }
             }
         }
@@ -736,7 +739,7 @@ public sealed class TransactionTemplateBuilder<T>
         {
             dynamic redeemer = redeemerObj;
             RedeemerTag redeemerTag;
-            IPlutusData redeemerData;
+            PlutusData redeemerData;
             ExUnits redeemerExUnits;
 
             try
@@ -754,7 +757,7 @@ public sealed class TransactionTemplateBuilder<T>
                 buildContext.Redeemers[key] = value;
                 buildContext.HasGeneratedSpendRedeemer |= redeemerTag == RedeemerTag.Spend;
             }
-            catch (Exception error) when (error is InvalidOperationException or CborDecodeException)
+            catch (Exception error) when (error is InvalidOperationException or (CborDecodeException and not CborValidationException))
             {
                 // Property extraction failed - skip this redeemer
             }

@@ -26,33 +26,33 @@ public class X39PlutusDataDepthTests
 
         OnDefaultStack(() =>
         {
-            IPlutusData root = CborSerializer.Deserialize<IPlutusData>(bytes);
+            PlutusData root = CborSerializer.Deserialize<PlutusData>(bytes);
             Assert.Equal(bytes, CborSerializer.Serialize(root));
             Assert.Equal(bytes.Length, CborSerializer.GetEncodedLength(root));
 
-            IPlutusData again = CborSerializer.Deserialize<IPlutusData>(bytes);
+            PlutusData again = CborSerializer.Deserialize<PlutusData>(bytes);
             Assert.True(root.Equals(again));
             Assert.Equal(root.GetHashCode(), again.GetHashCode());
-            _ = root.Equals(CborSerializer.Deserialize<IPlutusData>(bytes.ToArray()));
+            _ = root.Equals(CborSerializer.Deserialize<PlutusData>(bytes.ToArray()));
 
             Assert.False(string.IsNullOrEmpty(root.ToString()));
 
             if (!walk)
             {
-                Assert.NotNull(Child(root));
+                _ = Assert.NotNull(Child(root));
                 return;
             }
 
-            IPlutusData current = root;
+            PlutusData current = root;
             int levels = 0;
-            while (Child(current) is IPlutusData next)
+            while (Child(current) is { } next)
             {
                 current = next;
                 levels++;
             }
 
             Assert.Equal(Depth, levels);
-            PlutusUint64 leaf = Assert.IsType<PlutusUint64>(current);
+            PlutusUint64 leaf = Assert.IsType<PlutusUint64>(current.Value);
             Assert.Equal(0UL, leaf.Value);
         });
     }
@@ -64,7 +64,7 @@ public class X39PlutusDataDepthTests
 
         OnDefaultStack(() =>
         {
-            IPlutusData built = PlutusUint64.Create(0);
+            PlutusData built = PlutusUint64.Create(0);
             for (int i = 0; i < Depth; i++)
             {
                 built = PlutusList.Create(CborList.Create([built]));
@@ -84,9 +84,9 @@ public class X39PlutusDataDepthTests
         OnDefaultStack(() =>
         {
             ITransactionWitnessSet set = CborSerializer.Deserialize<ITransactionWitnessSet>(witnessSet);
-            IEnumerable<IPlutusData>? dataSet = set.PlutusDataSet();
+            IEnumerable<PlutusData>? dataSet = set.PlutusDataSet();
             Assert.NotNull(dataSet);
-            IPlutusData only = Assert.Single(dataSet);
+            PlutusData only = Assert.Single(dataSet);
             Assert.True(only.Raw.Span.SequenceEqual(datum));
         });
     }
@@ -98,7 +98,7 @@ public class X39PlutusDataDepthTests
             .. Enumerable.Repeat(Convert.FromHexString(close), depth).SelectMany(level => level),
         ];
 
-    private static IPlutusData? Child(IPlutusData node) =>
+    private static PlutusData? Child(PlutusData node) =>
         node switch
         {
             PlutusList list => Only(list.Value),
@@ -107,17 +107,16 @@ public class X39PlutusDataDepthTests
             _ => null,
         };
 
-    private static IPlutusData Only(CborList<IPlutusData> items)
+    private static PlutusData Only(CborList<PlutusData> items)
     {
-        IPlutusData? found = null;
-        foreach (IPlutusData item in items)
+        PlutusData? found = null;
+        foreach (PlutusData item in items)
         {
             Assert.Null(found);
             found = item;
         }
 
-        Assert.NotNull(found);
-        return found;
+        return Assert.NotNull(found);
     }
 
     // Runs on a fresh Thread of the runtime's default stack size so the test runner thread cannot mask overflow.

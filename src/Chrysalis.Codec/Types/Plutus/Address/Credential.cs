@@ -8,14 +8,14 @@ namespace Chrysalis.Codec.Types.Plutus.Address;
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public partial interface ICredential : ICborType;
+public readonly partial union Credential(VerificationKey, Script) : ICborType;
 
 /// <summary>
 /// A credential based on a verification key hash.
 /// </summary>
 [CborSerializable]
 [CborConstr(0)]
-public readonly partial record struct VerificationKey : ICredential
+public readonly partial record struct VerificationKey : ICborType
 {
     [CborOrder(0)] public partial ReadOnlyMemory<byte> VerificationKeyHash { get; }
 }
@@ -25,7 +25,7 @@ public readonly partial record struct VerificationKey : ICredential
 /// </summary>
 [CborSerializable]
 [CborConstr(1)]
-public readonly partial record struct Script : ICredential
+public readonly partial record struct Script : ICborType
 {
     [CborOrder(0)] public partial ReadOnlyMemory<byte> ScriptHash { get; }
 }

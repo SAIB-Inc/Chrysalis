@@ -407,7 +407,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         if (defKey != null && defKeyToFinalType.TryGetValue(defKey, out string? finalType))
         {
             field.CSharpType = finalType;
-            field.IsNullable = finalType.StartsWith("ICborOption<", StringComparison.Ordinal);
+            field.IsNullable = finalType.StartsWith("CborOption<", StringComparison.Ordinal);
         }
     }
 }

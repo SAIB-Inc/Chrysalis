@@ -429,6 +429,8 @@ internal static class HarnessChecks
             [b.ReadSecondFamily(), b.SwitchSecondFamily(), b.ConstructSecondFamily(), b.NestedSecondFamily()], [744, 372, 372, 75]);
         CheckFamily("UnionBenchThirdFamilySumsAreTheInputBytes", "third-family", static b =>
             [b.ReadThirdFamily(), b.SwitchThirdFamily(), b.ConstructThirdFamily(), b.NestedThirdFamily()], [230, 115, 115, 46]);
+        CheckFamily("UnionBenchFourthFamilySumsAreTheInputBytes", "fourth-family", static b =>
+            [b.ReadFourthFamily(), b.SwitchFourthFamily(), b.ConstructFourthFamily(), b.NestedFourthFamily()], [374, 187, 187, 42]);
 
         void CheckFamily(string name, string family, Func<UnionBench, int[]> measure, int[] expected) => Check(name, () =>
         {

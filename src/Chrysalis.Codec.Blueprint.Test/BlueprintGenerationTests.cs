@@ -6,6 +6,8 @@ using Chrysalis.Tx.Extensions;
 using Chrysalis.Wallet.Models.Enums;
 using Xunit;
 using Acceptance = AikenLang.AcceptanceTest079.Blueprint;
+using BlueprintAddress = CborVectors.CborVectors.Blueprint.Address;
+using BlueprintCredential = CborVectors.CborVectors.Blueprint.ICredential;
 using Shape = Fixtures.Shapes.Blueprint;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
@@ -28,25 +30,25 @@ public class BlueprintGenerationTests
         Shape.FixturesAddressAsset asset = new(Policy: bytes, Name: bytes);
         Some<Shape.FixturesAddressAsset> fallback = Some<Shape.FixturesAddressAsset>.Create(asset);
         CborList<Shape.TupleByteArrayInt> routes = CborList.Create<Shape.TupleByteArrayInt>([new(Field0: bytes, Field1: PlutusInt.Create(2))]);
-        CborList<ICborOption<IPlutusBigInt>> limits = CborList.Create<ICborOption<IPlutusBigInt>>([Some<IPlutusBigInt>.Create(PlutusInt.Create(3))]);
-        CborList<IPlutusBigInt> weights = CborList.Create<IPlutusBigInt>([PlutusInt.Create(4)]);
+        CborList<CborOption<PlutusBigInt>> limits = CborList.Create<CborOption<PlutusBigInt>>([Some<PlutusBigInt>.Create(PlutusInt.Create(3))]);
+        CborList<PlutusBigInt> weights = CborList.Create<PlutusBigInt>([PlutusInt.Create(4)]);
         CborList<Shape.FixturesAddressAsset> assets = CborList.Create([asset]);
         Shape.Ticket ticket = new(Owner: owner, Memo: null, Fallback: fallback,
             Routes: routes, Limits: limits, Weights: weights, Assets: assets);
 
         Assert.Equal(owner, ticket.Owner);
         Assert.Null(ticket.Memo);
-        Assert.Equal(fallback, ticket.Fallback);
+        Assert.Equal(fallback, ticket.Fallback?.Value);
         Assert.Equal(routes, ticket.Routes);
         Assert.Equal(limits, ticket.Limits);
         Assert.Equal(weights, ticket.Weights);
         Assert.Equal(assets, ticket.Assets);
-        byte[] fallbackBytes = CborSerializer.Serialize<ICborOption<Shape.FixturesAddressAsset>>(fallback);
-        ICborOption<Shape.FixturesAddressAsset> roundFallback = CborSerializer.Deserialize<ICborOption<Shape.FixturesAddressAsset>>(fallbackBytes);
-        _ = Assert.IsType<Some<Shape.FixturesAddressAsset>>(roundFallback);
+        byte[] fallbackBytes = CborSerializer.Serialize<CborOption<Shape.FixturesAddressAsset>>(fallback);
+        CborOption<Shape.FixturesAddressAsset> roundFallback = CborSerializer.Deserialize<CborOption<Shape.FixturesAddressAsset>>(fallbackBytes);
+        _ = Assert.IsType<Some<Shape.FixturesAddressAsset>>(roundFallback.Value);
         Assert.Equal(fallbackBytes, CborSerializer.Serialize(roundFallback));
         byte[] limitsBytes = CborSerializer.Serialize(limits);
-        CborList<ICborOption<IPlutusBigInt>>? roundLimits = CborSerializer.Deserialize<CborList<ICborOption<IPlutusBigInt>>?>(limitsBytes);
+        CborList<CborOption<PlutusBigInt>>? roundLimits = CborSerializer.Deserialize<CborList<CborOption<PlutusBigInt>>?>(limitsBytes);
         Assert.NotNull(roundLimits);
         Assert.Equal(limitsBytes, CborSerializer.Serialize(roundLimits.Value));
     }
@@ -141,11 +143,11 @@ public class ShapesBlueprintTests
             ProtocolCut: PlutusInt.Create(1));
 
         Assert.Equal(reserves, state.Reserves);
-        Assert.IsType<Some<Shape.IFixturesPolicyPolicy>>(state.Admin);
-        Assert.NotNull(state.Admin);
-        byte[] adminBytes = CborSerializer.Serialize(state.Admin!);
-        ICborOption<Shape.IFixturesPolicyPolicy> roundAdmin = CborSerializer.Deserialize<ICborOption<Shape.IFixturesPolicyPolicy>>(adminBytes);
-        _ = Assert.IsType<Some<Shape.IFixturesPolicyPolicy>>(roundAdmin);
+        Assert.IsType<Some<Shape.IFixturesPolicyPolicy>>(state.Admin?.Value);
+        _ = Assert.NotNull(state.Admin);
+        byte[] adminBytes = CborSerializer.Serialize(state.Admin.Value);
+        CborOption<Shape.IFixturesPolicyPolicy> roundAdmin = CborSerializer.Deserialize<CborOption<Shape.IFixturesPolicyPolicy>>(adminBytes);
+        _ = Assert.IsType<Some<Shape.IFixturesPolicyPolicy>>(roundAdmin.Value);
         Assert.Equal(adminBytes, CborSerializer.Serialize(roundAdmin));
     }
 
@@ -205,7 +207,7 @@ public class ShapesBlueprintTests
             Extra: PlutusInt.Create(7));
 
         Assert.Equal(operators, config.Operators);
-        Assert.IsType<PlutusInt>(config.Extra);
+        Assert.IsType<PlutusInt>(config.Extra.Value);
     }
 
     [Fact]
@@ -227,12 +229,12 @@ public class ShapesBlueprintTests
             QuoteReserve: PlutusInt.Create(300),
             BaseFee: PlutusInt.Create(2),
             QuoteFee: PlutusInt.Create(3),
-            ShareFee: Some<IPlutusBigInt>.Create(PlutusInt.Create(1)),
+            ShareFee: Some<PlutusBigInt>.Create(PlutusInt.Create(1)),
             DynamicFee: PlutusTrue.Create());
 
         Assert.IsType<Shape.Pointer>(market.Stake);
-        IPlutusBool dynamicFee = market.DynamicFee;
-        Assert.IsType<PlutusTrue>(dynamicFee);
+        PlutusBool dynamicFee = market.DynamicFee;
+        Assert.IsType<PlutusTrue>(dynamicFee.Value);
     }
 
     [Fact]
@@ -352,6 +354,51 @@ public class CborSerializationTests
             "D87A9F581C11223344112233441122334411223344112233441122334411223344FF",
             Hex(CborSerializer.Serialize(val)));
     }
+    [Theory]
+    [InlineData(0, "F6")]
+    [InlineData(1, "D87A80")]
+    [InlineData(2, "D8799FD87A9F581C11223344112233441122334411223344112233441122334411223344FFFF")]
+    public void BlueprintNullableOptionHasThreeWireValues(int kind, string stakeHex)
+    {
+        BlueprintCredential payment = CborVectors.CborVectors.Blueprint.VerificationKeyCredential.Create(PlutusBoundedBytes.Create(VkHash));
+        CborVectors.CborVectors.Blueprint.ScriptCredential script = CborVectors.CborVectors.Blueprint.ScriptCredential.Create(PlutusBoundedBytes.Create(ScHash));
+        CborOption<BlueprintCredential>? stake = kind switch
+        {
+            0 => null,
+            1 => None<BlueprintCredential>.Create(),
+            2 => Some<BlueprintCredential>.Create(script),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+        byte[] expected = Convert.FromHexString("D8799FD8799F581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDFF" + stakeHex + "FF");
+        byte[] fresh = CborSerializer.Serialize(new BlueprintAddress(payment, stake));
+        Assert.Equal(expected, fresh);
+        Assert.Equal(expected, BlueprintAddress.Create(payment, stake).Raw.ToArray());
+        BlueprintAddress round = BlueprintAddress.Read(fresh);
+        if (kind == 0)
+        {
+            Assert.Null(round.StakeCredential);
+        }
+        else if (kind == 1)
+        {
+            _ = Assert.IsType<None<BlueprintCredential>>(round.StakeCredential?.Value);
+        }
+        else
+        {
+            Some<BlueprintCredential> some = Assert.IsType<Some<BlueprintCredential>>(round.StakeCredential?.Value);
+            Assert.Equal(script.Raw.ToArray(), some.Value.Raw.ToArray());
+        }
+    }
+
+    [Fact]
+    public void BlueprintRegistersTheClosedNullableOption()
+    {
+        Assert.NotNull(CborCodecCache.GetReader<CborOption<BlueprintCredential>?>());
+        Assert.NotNull(CborCodecCache.GetWriter<CborOption<BlueprintCredential>?>());
+        byte[] bytes = Convert.FromHexString("D8799FD87A9F581C11223344112233441122334411223344112233441122334411223344FFFF");
+        CborOption<BlueprintCredential>? round = CborSerializer.Deserialize<CborOption<BlueprintCredential>?>(bytes);
+        _ = Assert.IsType<Some<BlueprintCredential>>(round?.Value);
+    }
+
 
     /// <summary>
     /// Construct Address{VK, None} via Create and verify matches Aiken CBOR.
@@ -359,11 +406,11 @@ public class CborSerializationTests
     [Fact]
     public void CreateAddressNoStake()
     {
-        CborVectors.CborVectors.Blueprint.Address val =
-            CborVectors.CborVectors.Blueprint.Address.Create(
+        BlueprintAddress val =
+            BlueprintAddress.Create(
                 CborVectors.CborVectors.Blueprint.VerificationKeyCredential.Create(
                     PlutusBoundedBytes.Create(VkHash)),
-                None<CborVectors.CborVectors.Blueprint.ICredential>.Create());
+                None<BlueprintCredential>.Create());
 
         Assert.Equal(
             "D8799FD8799F581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDFFD87A80FF",
@@ -376,22 +423,22 @@ public class CborSerializationTests
     [Fact]
     public void CreateAddressWithStake()
     {
-        CborVectors.CborVectors.Blueprint.Address val =
-            CborVectors.CborVectors.Blueprint.Address.Create(
+        BlueprintAddress val =
+            BlueprintAddress.Create(
                 CborVectors.CborVectors.Blueprint.VerificationKeyCredential.Create(
                     PlutusBoundedBytes.Create(VkHash)),
-                Some<CborVectors.CborVectors.Blueprint.ICredential>.Create(
+                Some<BlueprintCredential>.Create(
                     CborVectors.CborVectors.Blueprint.ScriptCredential.Create(
                         PlutusBoundedBytes.Create(ScHash))));
 
         Assert.Equal(
             "D8799FD8799F581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDFFD8799FD87A9F581C11223344112233441122334411223344112233441122334411223344FFFFFF",
             Hex(CborSerializer.Serialize(val)));
-        Assert.NotNull(val.StakeCredential);
-        byte[] stakeBytes = CborSerializer.Serialize(val.StakeCredential!);
-        ICborOption<CborVectors.CborVectors.Blueprint.ICredential> roundStake =
-            CborSerializer.Deserialize<ICborOption<CborVectors.CborVectors.Blueprint.ICredential>>(stakeBytes);
-        _ = Assert.IsType<Some<CborVectors.CborVectors.Blueprint.ICredential>>(roundStake);
+        _ = Assert.NotNull(val.StakeCredential);
+        byte[] stakeBytes = CborSerializer.Serialize(val.StakeCredential.Value);
+        CborOption<BlueprintCredential> roundStake =
+            CborSerializer.Deserialize<CborOption<BlueprintCredential>>(stakeBytes);
+        _ = Assert.IsType<Some<BlueprintCredential>>(roundStake.Value);
         Assert.Equal(stakeBytes, CborSerializer.Serialize(roundStake));
     }
 
@@ -403,10 +450,10 @@ public class CborSerializationTests
     {
         CborVectors.CborVectors.Blueprint.SimpleDatum val =
             CborVectors.CborVectors.Blueprint.SimpleDatum.Create(
-                CborVectors.CborVectors.Blueprint.Address.Create(
+                BlueprintAddress.Create(
                     CborVectors.CborVectors.Blueprint.VerificationKeyCredential.Create(
                         PlutusBoundedBytes.Create(VkHash)),
-                    None<CborVectors.CborVectors.Blueprint.ICredential>.Create()),
+                    None<BlueprintCredential>.Create()),
                 PlutusInt.Create(1000000),
                 PlutusBoundedBytes.Create(Convert.FromHexString("CAFE")),
                 PlutusTrue.Create());
@@ -424,10 +471,10 @@ public class CborSerializationTests
     {
         CborVectors.CborVectors.Blueprint.SimpleDatum val =
             CborVectors.CborVectors.Blueprint.SimpleDatum.Create(
-                CborVectors.CborVectors.Blueprint.Address.Create(
+                BlueprintAddress.Create(
                     CborVectors.CborVectors.Blueprint.ScriptCredential.Create(
                         PlutusBoundedBytes.Create(ScHash)),
-                    Some<CborVectors.CborVectors.Blueprint.ICredential>.Create(
+                    Some<BlueprintCredential>.Create(
                         CborVectors.CborVectors.Blueprint.VerificationKeyCredential.Create(
                             PlutusBoundedBytes.Create(VkHash)))),
                 PlutusInt.Create(0),
@@ -452,7 +499,7 @@ public class CborSerializationTests
             CborSerializer.Deserialize<CborVectors.CborVectors.Blueprint.SimpleDatum>(original);
 
         Assert.Equal("CAFE", Convert.ToHexString(val.Tag.Value.Span).ToUpperInvariant());
-        Assert.IsType<PlutusTrue>(val.Active);
+        Assert.IsType<PlutusTrue>(val.Active.Value);
         Assert.Equal(aikenHex, Hex(CborSerializer.Serialize(val)));
     }
 
@@ -467,7 +514,7 @@ public class CborSerializationTests
     public void AikenCborRoundTrip(string aikenHex)
     {
         byte[] original = Convert.FromHexString(aikenHex);
-        IPlutusData val = CborSerializer.Deserialize<IPlutusData>(original);
+        PlutusData val = CborSerializer.Deserialize<PlutusData>(original);
         Assert.Equal(aikenHex, Hex(CborSerializer.Serialize(val)));
     }
 }

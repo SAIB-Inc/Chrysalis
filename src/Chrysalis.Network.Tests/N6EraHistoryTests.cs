@@ -26,6 +26,15 @@ public sealed class N6EraHistoryTests
     private const string GenesisConfig = "818f831907e4188700000082090a0a1864140a1a001e8480051b009fdf42f6e4800091000000190800000000001864d81e820001d81e820001d81e820001d81e82000181008202000000a0a082a0a0";
     private const string SystemStart = "831907e4188700";
 
+    [Fact]
+    public void TimePicosecondsDistinguishesDefaultAndNegative()
+    {
+        EraBound missing = new(default, 0, 0, null);
+        EraBound negative = new(PlutusInt.Create(-1), 0, 0, null);
+        _ = Assert.Throws<CborValidationException>(() => missing.TimePicoseconds);
+        _ = Assert.Throws<InvalidOperationException>(() => negative.TimePicoseconds);
+    }
+
     [Theory]
     [InlineData("system-start", "8101", SystemStart)]
     [InlineData("era-history", "8200" + QueryHardFork, ResultHardFork)]

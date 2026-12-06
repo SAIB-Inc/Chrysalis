@@ -25,7 +25,7 @@ using VmMap = Chrysalis.Plutus.Types.PlutusDataMap;
 using VmList = Chrysalis.Plutus.Types.PlutusDataList;
 using VmInt = Chrysalis.Plutus.Types.PlutusDataInteger;
 using VmBytes = Chrysalis.Plutus.Types.PlutusDataByteString;
-using CodecPlutusData = Chrysalis.Codec.Types.Cardano.Core.Common.IPlutusData;
+using CodecPlutusData = Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData;
 
 namespace Chrysalis.Tx.Extensions;
 
@@ -363,7 +363,7 @@ public static class ScriptContextBuilder
     /// <remarks>Walks with a loop, not recursion, so deeply nested data converts on any thread's stack, as the node accepts it.</remarks>
     public static VmPlutusData CodecPlutusDataToVm(CodecPlutusData codecData)
     {
-        if (Items(codecData) is not { } rootItems)
+        if (OpenFrame(codecData, 0) is not { } root)
         {
             return CodecScalarToVm(codecData);
         }
@@ -372,7 +372,7 @@ public static class ScriptContextBuilder
         // converted items start in `done`. Nothing is held for an item not yet reached, so
         // pending work grows with depth, not width.
         Stack<(CodecPlutusData Node, IEnumerator<CodecPlutusData> Items, int Start)> open = new();
-        open.Push((codecData, rootItems, 0));
+        open.Push(root);
         List<VmPlutusData> done = [];
         try
         {
@@ -382,9 +382,9 @@ public static class ScriptContextBuilder
                 if (items.MoveNext())
                 {
                     CodecPlutusData item = items.Current;
-                    if (Items(item) is { } itemItems)
+                    if (OpenFrame(item, done.Count) is { } child)
                     {
-                        open.Push((item, itemItems, done.Count));
+                        open.Push(child);
                     }
                     else
                     {
@@ -422,22 +422,39 @@ public static class ScriptContextBuilder
         }
     }
 
-    // A container's items in conversion order (a map's as key, value, key, ...); null for a leaf.
-    private static IEnumerator<CodecPlutusData>? Items(CodecPlutusData data) => data switch
+    // One owned cursor per container, in conversion order; leaves do not open a frame.
+    private static (CodecPlutusData Node, IEnumerator<CodecPlutusData> Items, int Start)? OpenFrame(CodecPlutusData data, int start) => data switch
     {
-        PlutusConstr constr => ((IEnumerable<CodecPlutusData>)constr.Fields).GetEnumerator(),
-        PlutusList list => ((IEnumerable<CodecPlutusData>)list.Value).GetEnumerator(),
-        PlutusMap map => KeysAndValues(map.Value),
+        PlutusConstr constr => (data, ((IEnumerable<CodecPlutusData>)constr.Fields).GetEnumerator(), start),
+        PlutusList list => (data, ((IEnumerable<CodecPlutusData>)list.Value).GetEnumerator(), start),
+        PlutusMap map => (data, new MapItems(map.Value), start),
         _ => null,
     };
 
-    private static IEnumerator<CodecPlutusData> KeysAndValues(List<KeyValuePair<CodecPlutusData, CodecPlutusData>> pairs)
+    private sealed class MapItems(List<KeyValuePair<CodecPlutusData, CodecPlutusData>> pairs) : IEnumerator<CodecPlutusData>
     {
-        foreach (KeyValuePair<CodecPlutusData, CodecPlutusData> pair in pairs)
+        private List<KeyValuePair<CodecPlutusData, CodecPlutusData>>.Enumerator _pairs = pairs.GetEnumerator();
+        private bool _atKey;
+
+        public CodecPlutusData Current => _atKey ? _pairs.Current.Key : _pairs.Current.Value;
+
+        object System.Collections.IEnumerator.Current => throw new NotSupportedException();
+
+        public bool MoveNext()
         {
-            yield return pair.Key;
-            yield return pair.Value;
+            if (_atKey)
+            {
+                _atKey = false;
+                return true;
+            }
+
+            _atKey = _pairs.MoveNext();
+            return _atKey;
         }
+
+        public void Reset() => throw new NotSupportedException();
+
+        public void Dispose() => _pairs.Dispose();
     }
 
     private static VmPlutusData CodecScalarToVm(CodecPlutusData codecData) => codecData switch
@@ -450,7 +467,10 @@ public static class ScriptContextBuilder
 
         PlutusBoundedBytes bb => Bytes(bb.Value),
 
-        _ => throw new InvalidOperationException($"Unsupported Codec PlutusData type: {codecData.GetType().Name}"),
+        PlutusFalse or PlutusVoid => EmptyConstr(0),
+        PlutusTrue => EmptyConstr(1),
+        PlutusConstr or PlutusList or PlutusMap => throw new InvalidOperationException("A Plutus data container must be converted by the walk."),
+        null => throw CborUnionWire.Uninitialized(nameof(PlutusData)),
     };
 
     /// <summary>

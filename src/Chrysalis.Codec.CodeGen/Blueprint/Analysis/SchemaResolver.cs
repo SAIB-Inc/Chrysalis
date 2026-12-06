@@ -106,6 +106,10 @@ internal sealed class ResolvedField
 /// </summary>
 internal sealed class SchemaResolver
 {
+    // Qualify SDK leaves at their origin; a bare name may refer to a blueprint-local record.
+    internal const string SdkPlutusData = "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData";
+    private const string SdkPlutusBigInt = "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBigInt";
+
     private readonly Dictionary<string, SchemaNode> _definitions;
     private readonly Dictionary<string, ResolvedType> _resolved = [];
     private readonly HashSet<string> _inProgress = [];
@@ -192,13 +196,13 @@ internal sealed class SchemaResolver
         string? defKey = ResolveRef(refPath);
         if (defKey == null)
         {
-            return "IPlutusData";
+            return SdkPlutusData;
         }
 
         ResolvedType? resolved = ResolveDefinition(defKey);
         if (resolved == null)
         {
-            return "IPlutusData";
+            return SdkPlutusData;
         }
 
         return GetCSharpTypeName(resolved);
@@ -214,20 +218,20 @@ internal sealed class SchemaResolver
             case TypeCategory.PrimitiveBytes:
                 return "PlutusBoundedBytes";
             case TypeCategory.PrimitiveInteger:
-                return "IPlutusBigInt";
+                return SdkPlutusBigInt;
             case TypeCategory.PrimitiveBool:
-                return "IPlutusBool";
+                return "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBool";
             case TypeCategory.PrimitiveData:
-                return "IPlutusData";
+                return SdkPlutusData;
             case TypeCategory.Option:
                 string inner = type.OptionInnerType != null
                     ? GetCSharpTypeName(type.OptionInnerType)
-                    : "IPlutusData";
-                return $"ICborOption<{inner}>";
+                    : SdkPlutusData;
+                return $"CborOption<{inner}>";
             case TypeCategory.List:
                 string elem = type.ListElementType != null
                     ? GetCSharpTypeName(type.ListElementType)
-                    : "IPlutusData";
+                    : SdkPlutusData;
                 return $"CborList<{elem}>";
             case TypeCategory.Union:
                 return "I" + type.TypeName;
@@ -236,7 +240,7 @@ internal sealed class SchemaResolver
             case TypeCategory.Ref:
                 return type.TypeName;
             default:
-                return "IPlutusData";
+                return SdkPlutusData;
         }
     }
 
@@ -257,9 +261,9 @@ internal sealed class SchemaResolver
 
         if (schema.DataType == "integer")
         {
-            return "IPlutusBigInt";
+            return SdkPlutusBigInt;
         }
 
-        return "IPlutusData";
+        return SdkPlutusData;
     }
 }

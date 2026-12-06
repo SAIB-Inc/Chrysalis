@@ -266,7 +266,7 @@ public class CborTests(ITestOutputHelper output)
     public void TypedDecodeUnionFailureIsNotAnInvocationWrapper(string hex, int offset)
     {
         byte[] data = Convert.FromHexString(hex);
-        AssertRuntimeDecodeErrors(data, typeof(IPlutusData), offset, "IPlutusData");
+        AssertRuntimeDecodeErrors(data, typeof(PlutusData), offset, "PlutusData");
     }
 
     [Fact]
@@ -330,7 +330,7 @@ public class CborTests(ITestOutputHelper output)
             {
                 for (int i = 0; i < 500; i++)
                 {
-                    _ = IPlutusData.Read(data, out _);
+                    _ = PlutusData.Read(data, out _);
                 }
             },
             () =>
@@ -338,7 +338,7 @@ public class CborTests(ITestOutputHelper output)
                 matches = 0;
                 for (int i = 0; i < iterations; i++)
                 {
-                    if (IPlutusData.Read(data, out int consumed) is PlutusUint64 && consumed == 1)
+                    if (PlutusData.Read(data, out int consumed) is PlutusUint64 && consumed == 1)
                     {
                         matches++;
                     }
@@ -447,8 +447,8 @@ public class CborTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void UnionWriterRejectsNullArgument() =>
-        Assert.Throws<ArgumentNullException>("data", () => IPlutusData.Write(new ArrayBufferWriter<byte>(), null!));
+    public void UnionWriterRejectsDefaultArgument() =>
+        Assert.Throws<CborValidationException>(() => PlutusData.Write(new ArrayBufferWriter<byte>(), default));
 
     [Theory]
     [InlineData(false, 192)]
@@ -717,7 +717,7 @@ public class CborTests(ITestOutputHelper output)
             JsonElement values = expected.RootElement;
             Assert.Equal(values[0].GetInt32(), entry.Tag);
             Assert.Equal(values[1].GetUInt64(), entry.Index);
-            Assert.Equal(values[2].GetString(), Convert.ToHexString(Assert.IsType<PlutusBoundedBytes>(entry.Data).Value.Span));
+            Assert.Equal(values[2].GetString(), Convert.ToHexString(Assert.IsType<PlutusBoundedBytes>(entry.Data.Value).Value.Span));
             Assert.Equal(values[3][0].GetUInt64(), entry.ExUnits.Mem);
             Assert.Equal(values[3][1].GetUInt64(), entry.ExUnits.Steps);
             return;

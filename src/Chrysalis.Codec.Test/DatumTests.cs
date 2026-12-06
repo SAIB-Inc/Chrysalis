@@ -108,7 +108,7 @@ public partial record SundaeSwapPoolDatum(
 
     [CborOrder(5)]
     [CborIndefinite]
-    ICborOption<MultisigScript> FeeManager,  // Optional fee manager script
+    CborOption<MultisigScript> FeeManager,  // Optional fee manager script
 
     [CborOrder(6)]
     ulong MarketOpen,  // UNIX timestamp when trading is allowed (0 = open)
@@ -134,7 +134,7 @@ public class PlutusConstrTests
     {
         // Constr(0, []) should produce Tag(121) + empty array
         // D879 = Tag(121), 80 = 0-element definite array
-        PlutusConstr constr = PlutusConstr.Create(0, CborList.Create<IPlutusData>([]));
+        PlutusConstr constr = PlutusConstr.Create(0, CborList.Create<PlutusData>([]));
         string hex = Convert.ToHexString(constr.Raw.ToArray());
         Assert.Equal("D87980", hex);
     }
@@ -144,7 +144,7 @@ public class PlutusConstrTests
     {
         // Constr(0, [42]) should produce Tag(121) + 1-element array + int 42
         // D879 = Tag(121), 81 = 1-element array, 182A = int 42
-        PlutusConstr constr = PlutusConstr.Create(0, CborList.Create<IPlutusData>([PlutusInt64.Create(42)]));
+        PlutusConstr constr = PlutusConstr.Create(0, CborList.Create<PlutusData>([PlutusInt64.Create(42)]));
         string hex = Convert.ToHexString(constr.Raw.ToArray());
         Assert.Equal("D87981182A", hex);
     }
@@ -154,7 +154,7 @@ public class PlutusConstrTests
     {
         // Constr(7, [42]) should produce Tag(1280) + 1-element array + int 42
         // D90500 = Tag(1280), 81 = 1-element array, 182A = int 42
-        PlutusConstr constr = PlutusConstr.Create(7, CborList.Create<IPlutusData>([PlutusInt64.Create(42)]));
+        PlutusConstr constr = PlutusConstr.Create(7, CborList.Create<PlutusData>([PlutusInt64.Create(42)]));
         string hex = Convert.ToHexString(constr.Raw.ToArray());
         Assert.Equal("D9050081182A", hex);
     }
@@ -163,7 +163,7 @@ public class PlutusConstrTests
     public void PlutusConstr_Create_RoundTrip()
     {
         // Create, then read back and verify fields
-        PlutusConstr constr = PlutusConstr.Create(0, CborList.Create<IPlutusData>([
+        PlutusConstr constr = PlutusConstr.Create(0, CborList.Create<PlutusData>([
             PlutusInt64.Create(1),
             PlutusInt64.Create(2),
             PlutusBoundedBytes.Create(new byte[] { 0xCA, 0xFE })
@@ -171,7 +171,7 @@ public class PlutusConstrTests
 
         // Read back
         PlutusConstr readBack = PlutusConstr.Read(constr.Raw);
-        CborList<IPlutusData> fields = readBack.Fields;
+        CborList<PlutusData> fields = readBack.Fields;
         Assert.False(fields.IsIndefinite);
         Assert.False(fields.HasSetTag);
         Assert.Equal(3, fields.Count);
@@ -207,11 +207,11 @@ public class PlutusBigIntTests
     {
         byte[] magnitude = [(byte)first, .. Enumerable.Repeat((byte)rest, length - 1)];
         string expected = NodeRows.Value[row];
-        IPlutusBigInt built = negative ? PlutusBigNint.Create(magnitude) : PlutusBigUint.Create(magnitude);
+        PlutusData built = negative ? PlutusBigNint.Create(magnitude) : PlutusBigUint.Create(magnitude);
         Assert.Equal(expected, Convert.ToHexStringLower(built.Raw.Span));
-        Assert.Equal("d87981" + expected, Convert.ToHexStringLower(PlutusConstr.Create(0, CborList.Create<IPlutusData>([built])).Raw.Span));
-        IPlutusData read = CborSerializer.Deserialize<IPlutusData>(Convert.FromHexString(expected));
-        ReadOnlyMemory<byte> value = negative ? Assert.IsType<PlutusBigNint>(read).Value : Assert.IsType<PlutusBigUint>(read).Value;
+        Assert.Equal("d87981" + expected, Convert.ToHexStringLower(PlutusConstr.Create(0, CborList.Create([built])).Raw.Span));
+        PlutusData read = CborSerializer.Deserialize<PlutusData>(Convert.FromHexString(expected));
+        ReadOnlyMemory<byte> value = negative ? Assert.IsType<PlutusBigNint>(read.Value).Value : Assert.IsType<PlutusBigUint>(read.Value).Value;
         Assert.Equal(magnitude, value.ToArray());
         Assert.Equal(expected, Convert.ToHexStringLower(CborSerializer.Serialize(read)));
     }
@@ -223,17 +223,17 @@ public class PlutusBigIntTests
         byte[] magnitude = [.. Enumerable.Repeat((byte)0xFF, 64)];
         PlutusBigNint built = PlutusBigNint.Create(magnitude);
         Assert.Equal("c35840" + new string('f', 128), Convert.ToHexStringLower(built.Raw.Span));
-        Assert.Equal(magnitude, Assert.IsType<PlutusBigNint>(CborSerializer.Deserialize<IPlutusData>(built.Raw)).Value.ToArray());
+        Assert.Equal(magnitude, Assert.IsType<PlutusBigNint>(CborSerializer.Deserialize<PlutusData>(built.Raw).Value).Value.ToArray());
     }
 
     [Fact]
     public void X38ReadBigIntegerKeepsItsBytes()
     {
         // X32WireForms.json:12 (conway.cddl:346-362): 3-byte magnitude in 1+2 chunks, never emitted by Create.
-        PlutusBigUint read = Assert.IsType<PlutusBigUint>(CborSerializer.Deserialize<IPlutusData>(Convert.FromHexString("c25f4182420102ff")));
+        PlutusBigUint read = Assert.IsType<PlutusBigUint>(CborSerializer.Deserialize<PlutusData>(Convert.FromHexString("c25f4182420102ff")).Value);
         Assert.Equal("820102", Convert.ToHexStringLower(read.Value.Span));
         Assert.Equal("c25f4182420102ff", Convert.ToHexStringLower(CborSerializer.Serialize(read)));
-        Assert.Equal("d87981c25f4182420102ff", Convert.ToHexStringLower(PlutusConstr.Create(0, CborList.Create<IPlutusData>([read])).Raw.Span));
+        Assert.Equal("d87981c25f4182420102ff", Convert.ToHexStringLower(PlutusConstr.Create(0, CborList.Create<PlutusData>([read])).Raw.Span));
     }
 }
 
@@ -275,6 +275,21 @@ public class PlutusConstrBytesTests
 
 public class DatumTests
 {
+    [Fact]
+    public void PlutusAddressWithAPointerStakeCredentialGivesItsReference()
+    {
+        byte[] bytes = Convert.FromHexString("D87982D8799F581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDFFD8799FD87A83010203FF");
+        Types.Plutus.Address.Address address = Types.Plutus.Address.Address.Read(bytes);
+        Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.Credential>> some =
+            Assert.IsType<Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.Credential>>>(address.StakeCredential.Value);
+        Types.Plutus.Address.PointerRef<Types.Plutus.Address.Credential> pointer = Assert.IsType<Types.Plutus.Address.PointerRef<Types.Plutus.Address.Credential>>(some.Value.Value);
+        Assert.Equal((1UL, 2UL, 3UL), (pointer.SlotNumber, pointer.TransactionIndex, pointer.CertificateIndex));
+        Types.Plutus.Address.PointerRef<Types.Plutus.Address.Credential> rebuiltPointer = Types.Plutus.Address.PointerRef<Types.Plutus.Address.Credential>.Create(
+            pointer.SlotNumber, pointer.TransactionIndex, pointer.CertificateIndex);
+        Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.Credential>> rebuiltStake = Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.Credential>>.Create(rebuiltPointer);
+        Assert.Equal(bytes, Types.Plutus.Address.Address.Create(address.PaymentCredential, rebuiltStake).Raw.ToArray());
+    }
+
     [Theory]
     [InlineData("d8799f581c64f35d26b237ad58e099041bc14c687ea7fdc58969d7d5b66e2540ef9f9f4040ff9f581cc48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad480014df105553444dffff1b000000c1972014fa183c183cd8799fd8799f581c0bc4df2c05da7920fe0825b68f83fd96d84f215da6ef360f7057ad83ffff001a402fc340ff")]
     public void SundaeSwapPoolDatumDecodingTest(string cborHex)
@@ -307,7 +322,7 @@ public class DatumTests
         Assert.Equal(0UL, poolDatum.MarketOpen); // Market is open
         Assert.Equal(1076872000UL, poolDatum.ProtocolFees);
         // Verify fee manager
-        Some<MultisigScript> feeManager = Assert.IsType<Some<MultisigScript>>(poolDatum.FeeManager);
+        Some<MultisigScript> feeManager = Assert.IsType<Some<MultisigScript>>(poolDatum.FeeManager.Value);
         Signature signature = Assert.IsType<Signature>(feeManager.Value);
         Assert.Equal("0BC4DF2C05DA7920FE0825B68F83FD96D84F215DA6EF360F7057AD83", Convert.ToHexString(signature.KeyHash).ToUpperInvariant());
     }
@@ -320,7 +335,7 @@ public class DatumTests
 
         // Deserialize the CBOR data
         SundaeSwapPoolDatum poolDatum = CborSerializer.Deserialize<SundaeSwapPoolDatum>(originalBytes);
-        IPlutusData plutusDataDatum = CborSerializer.Deserialize<IPlutusData>(originalBytes);
+        PlutusData plutusDataDatum = CborSerializer.Deserialize<PlutusData>(originalBytes);
 
         // Re-serialize
         byte[] reserializedBytes = CborSerializer.Serialize(poolDatum);

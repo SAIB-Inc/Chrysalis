@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Plutus.Address;
 using Chrysalis.Wallet.Models.Enums;
@@ -250,9 +251,8 @@ public class Address
     /// <param name="stakeBytes">Optional stake credential bytes (e.g., StakeKeyHash).</param>
     /// <returns>An <see cref="Address"/> instance.</returns>
     /// <exception cref="NotSupportedException">For a pointer or Byron address type; use <see cref="FromPointer(NetworkType, byte[], AddressPointer, bool)"/> for pointers.</exception>
-    public static Address FromCredentials(NetworkType networkType, AddressType addressType, ICredential paymentBytes, ICredential? stakeBytes)
+    public static Address FromCredentials(NetworkType networkType, AddressType addressType, Credential paymentBytes, Credential? stakeBytes)
     {
-        ArgumentNullException.ThrowIfNull(paymentBytes);
         if (addressType is AddressType.PaymentWithPointerDelegation or AddressType.ScriptPaymentWithPointerDelegation or AddressType.Byron)
         {
             throw new NotSupportedException($"Address type {addressType} is not supported by {nameof(FromCredentials)}.");
@@ -262,18 +262,17 @@ public class Address
         {
             VerificationKey vkey => vkey.VerificationKeyHash.Span,
             Script script => script.ScriptHash.Span,
-            _ => throw new ArgumentException("Invalid payment credential type", nameof(paymentBytes))
+            null => throw CborUnionWire.Uninitialized(nameof(Credential))
         };
 
-        ReadOnlySpan<byte> skh = stakeBytes switch
+        ReadOnlySpan<byte> skh = stakeBytes is { } stake ? stake switch
         {
             VerificationKey vkey => vkey.VerificationKeyHash.Span,
             Script script => script.ScriptHash.Span,
-            null => [],
-            _ => throw new ArgumentException("Invalid stake credential type", nameof(stakeBytes))
-        };
+            null => throw CborUnionWire.Uninitialized(nameof(Credential))
+        } : [];
 
-        return new Address(networkType, addressType, pkh, skh, stakeBytes is not null);
+        return new Address(networkType, addressType, pkh, skh, stakeBytes.HasValue);
     }
 
     /// <summary>
@@ -468,7 +467,7 @@ public class Address
     /// <exception cref="NotSupportedException">For a pointer, stake-only, or Byron address.</exception>
     public PlutusAddress ToPlutusAddress()
     {
-        ICredential paymentCred = Type switch
+        Credential paymentCred = Type switch
         {
             AddressType.Base
             or AddressType.EnterprisePayment
@@ -487,18 +486,13 @@ public class Address
             _ => throw new InvalidOperationException($"Unsupported address type: {Type}")
         };
 
-        ICredential? stakeCred = CreatePlutusStakeCredential();
-        return stakeCred is not null
-            ? new PlutusAddress(
-                paymentCred,
-                Some<Inline<ICredential>>.Create(Inline<ICredential>.Create(stakeCred)))
-            : new PlutusAddress(paymentCred, new None<Inline<ICredential>>());
+        return new PlutusAddress(paymentCred, ToPlutusStakeReference());
     }
 
-    /// <summary>Converts this address's staking component to a Plutus <see cref="ICborOption{T}"/> of <see cref="IReferenced{T}"/>.</summary>
+    /// <summary>Converts this address's staking component to a Plutus <see cref="CborOption{T}"/> of <see cref="Referenced{T}"/>.</summary>
     /// <returns>A Plutus optional staking reference (<see cref="Inline{T}"/>, <see cref="PointerRef{T}"/>, or <see cref="None{T}"/>).</returns>
     /// <exception cref="NotSupportedException">This is a Byron address.</exception>
-    public ICborOption<IReferenced<ICredential>> ToPlutusStakeReference()
+    public CborOption<Referenced<Credential>> ToPlutusStakeReference()
     {
         if (Type == AddressType.Byron)
         {
@@ -508,14 +502,14 @@ public class Address
         if (Type is AddressType.PaymentWithPointerDelegation or AddressType.ScriptPaymentWithPointerDelegation)
         {
             AddressPointer ptr = AddressPointer.FromBytes(_addressBytes.AsSpan(1 + CredentialHashLength));
-            return Some<IReferenced<ICredential>>.Create(
-                PointerRef<ICredential>.Create(ptr.Slot, ptr.TransactionIndex, ptr.CertificateIndex));
+            return Some<Referenced<Credential>>.Create(
+                PointerRef<Credential>.Create(ptr.Slot, ptr.TransactionIndex, ptr.CertificateIndex));
         }
 
-        ICredential? stakeCred = CreatePlutusStakeCredential();
-        return stakeCred is not null
-            ? Some<IReferenced<ICredential>>.Create(Inline<ICredential>.Create(stakeCred))
-            : None<IReferenced<ICredential>>.Create();
+        Credential? stakeCred = CreatePlutusStakeCredential();
+        return stakeCred is { } stake
+            ? Some<Referenced<Credential>>.Create(Inline<Credential>.Create(stake))
+            : None<Referenced<Credential>>.Create();
     }
 
     /// <summary>
@@ -581,7 +575,7 @@ public class Address
         return new Address(addressBytes);
     }
 
-    private ICredential? CreatePlutusStakeCredential() => Type switch
+    private Credential? CreatePlutusStakeCredential() => Type switch
     {
         AddressType.Base or AddressType.ScriptPaymentWithDelegation
             => VerificationKey.Create(_addressBytes.AsMemory(1 + CredentialHashLength, CredentialHashLength)),
