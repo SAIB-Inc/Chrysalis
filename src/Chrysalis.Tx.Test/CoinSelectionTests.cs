@@ -10,6 +10,10 @@ namespace Chrysalis.Tx.Test;
 
 public class CoinSelectionTests
 {
+    private const string PolicyP = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    private const string PolicyQ = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    private const string PolicyR = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+
     private static ResolvedInput MakeUtxo(byte id, ulong lovelace) =>
         new(
             TransactionInput.Create(new byte[] { id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, 0),
@@ -17,6 +21,17 @@ public class CoinSelectionTests
                 Address.Create(new byte[57]),
                 Lovelace.Create(lovelace),
                 null));
+
+    private static ResolvedInput MakeTokenUtxo(byte id, ulong lovelace, params (string Policy, string Name, ulong Quantity)[] tokens)
+    {
+        ResolvedInput utxo = MakeUtxo(id, lovelace);
+        OutputValue value = utxo.Output.Amount();
+        foreach ((string policy, string name, ulong quantity) in tokens)
+        {
+            value = value.WithToken(policy, name, quantity);
+        }
+        return utxo with { Output = AlonzoTransactionOutput.Create(Address.Create(utxo.Output.Address()), value, null) };
+    }
 
     [Fact]
     public void LargestFirstSelectsSufficientInputs()
@@ -112,5 +127,98 @@ public class CoinSelectionTests
         Assert.Single(r2.Inputs);
         Assert.Equal(5_000_000UL, r1.LovelaceChange);
         Assert.Equal(5_000_000UL, r2.LovelaceChange);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RandomImproveCountsOneUtxoTowardEveryAsset(bool samePolicy)
+    {
+        string otherPolicy = samePolicy ? PolicyP : PolicyQ;
+        ResolvedInput utxo = MakeTokenUtxo(1, 20_000_000, (PolicyP, "01", 1), (otherPolicy, "02", 1));
+        OutputValue request = ((OutputValue)Lovelace.Create(3_000_000)).WithToken(PolicyP, "01", 1).WithToken(otherPolicy, "02", 1);
+
+        CoinSelectionResult result = CoinSelectionUtil.Select([utxo], [request], CoinSelectionStrategy.RandomImprove);
+
+        Assert.Equal(utxo, Assert.Single(result.Inputs));
+        Assert.Equal(17_000_000UL, result.LovelaceChange);
+        Assert.Empty(result.AssetsChange);
+    }
+
+    [Fact]
+    public void RandomImproveCountsEarlierUtxosTowardLaterAssets()
+    {
+        List<ResolvedInput> utxos =
+        [
+            MakeTokenUtxo(1, 5_000_000, (PolicyP, "01", 1), (PolicyQ, "02", 1)),
+            MakeTokenUtxo(2, 5_000_000, (PolicyP, "01", 1), (PolicyQ, "02", 1)),
+        ];
+        OutputValue request = ((OutputValue)Lovelace.Create(2_000_000)).WithToken(PolicyP, "01", 2).WithToken(PolicyQ, "02", 2);
+
+        CoinSelectionResult result = CoinSelectionUtil.Select(utxos, [request], CoinSelectionStrategy.RandomImprove);
+
+        Assert.Equal(2, result.Inputs.Count);
+        Assert.All(utxos, input => Assert.Contains(input, result.Inputs));
+        Assert.Equal(8_000_000UL, result.LovelaceChange);
+        Assert.Empty(result.AssetsChange);
+    }
+
+    [Fact]
+    public void AssetsChangeThrowsWhenTheDifferenceExceedsUlong()
+    {
+        List<ResolvedInput> utxos =
+        [
+            MakeTokenUtxo(1, 5_000_000, (PolicyP, "01", ulong.MaxValue)),
+            MakeTokenUtxo(2, 5_000_000, (PolicyP, "01", 1)),
+        ];
+
+        Assert.Throws<OverflowException>(() =>
+            CoinSelectionUtil.Select(utxos, [Lovelace.Create(10_000_000)], CoinSelectionStrategy.LargestFirst));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RandomImproveRefusesAPoolThatLacksTokens(bool shortQuantity)
+    {
+        ResolvedInput utxo = shortQuantity
+            ? MakeTokenUtxo(1, 5_000_000, (PolicyP, "01", 1), (PolicyQ, "02", 1))
+            : MakeTokenUtxo(1, 5_000_000, (PolicyP, "01", 1));
+        OutputValue request = ((OutputValue)Lovelace.Create(2_000_000)).WithToken(PolicyP, "01", shortQuantity ? 2UL : 1UL).WithToken(PolicyQ, "02", 1);
+        string missing = shortQuantity ? PolicyP + "01" : PolicyQ + "02";
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            CoinSelectionUtil.Select([utxo], [request], CoinSelectionStrategy.RandomImprove));
+        Assert.Equal($"UTxO Balance Insufficient - missing asset: {missing}", error.Message, ignoreCase: true);
+    }
+
+    [Fact]
+    public void AssetsChangeIsSelectedMinusRequested()
+    {
+        ResolvedInput utxo = MakeTokenUtxo(1, 10_000_000, (PolicyP, "01", 5), (PolicyP, "03", 2), (PolicyQ, "02", 7), (PolicyR, "04", 1));
+        OutputValue request = ((OutputValue)Lovelace.Create(2_000_000)).WithToken(PolicyP, "01", 2).WithToken(PolicyP, "03", 2).WithToken(PolicyR, "04", 1);
+
+        CoinSelectionResult result = CoinSelectionUtil.Select([utxo], [request], CoinSelectionStrategy.LargestFirst);
+
+        Assert.Equal(2, result.AssetsChange.Count);
+        KeyValuePair<ReadOnlyMemory<byte>, ulong> p = Assert.Single(result.AssetsChange[Convert.FromHexString(PolicyP)].Value);
+        KeyValuePair<ReadOnlyMemory<byte>, ulong> q = Assert.Single(result.AssetsChange[Convert.FromHexString(PolicyQ)].Value);
+        Assert.Equal(("01", 3UL), (Convert.ToHexString(p.Key.Span), p.Value));
+        Assert.Equal(("02", 7UL), (Convert.ToHexString(q.Key.Span), q.Value));
+        Assert.Equal(8_000_000UL, result.LovelaceChange);
+    }
+
+    [Fact]
+    public void AssetsChangeSumsTheSelectedUtxos()
+    {
+        List<ResolvedInput> utxos = [MakeTokenUtxo(1, 5_000_000, (PolicyP, "01", 5)), MakeTokenUtxo(2, 4_000_000, (PolicyP, "01", 4))];
+        OutputValue request = ((OutputValue)Lovelace.Create(1_000_000)).WithToken(PolicyP, "01", 6);
+
+        CoinSelectionResult result = CoinSelectionUtil.Select(utxos, [request], CoinSelectionStrategy.LargestFirst);
+
+        Assert.Equal(2, result.Inputs.Count);
+        Assert.All(utxos, input => Assert.Contains(input, result.Inputs));
+        Assert.Single(result.AssetsChange);
+        KeyValuePair<ReadOnlyMemory<byte>, ulong> token = Assert.Single(result.AssetsChange[Convert.FromHexString(PolicyP)].Value);
+        Assert.Equal(("01", 3UL), (Convert.ToHexString(token.Key.Span), token.Value));
     }
 }

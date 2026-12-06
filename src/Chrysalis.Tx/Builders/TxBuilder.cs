@@ -872,11 +872,6 @@ public class TxBuilder
         {
             selected = [];
         }
-        if (selected.Count == 0 && !orLargest && strategy == CoinSelectionStrategy.RandomImprove && request is LovelaceWithMultiAsset)
-        {
-            // RandomImprove may miss an asset already covered by a selected input.
-            return Choose(candidates, request, orLargest, CoinSelectionStrategy.LargestFirst);
-        }
         return selected.Count == 0 && orLargest && candidates.Count > 0
             ? [candidates.MaxBy(input => input.Output.Amount().Lovelace())!]
             : selected;
