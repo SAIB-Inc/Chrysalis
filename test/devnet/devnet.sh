@@ -114,6 +114,16 @@ ogmios="$tools/ogmios/ogmios"
 kupo="$tools/kupo/kupo"
 magic=$(sed -n 's/.*"networkMagic": *\([0-9][0-9]*\).*/\1/p' "$here/shelley-spec.json")
 [ -n "$magic" ]
+spec=$here/shelley-spec.json
+case "${CHRYSALIS_DEVNET_VARIANT:-default}" in
+  default) ;;
+  pv11)
+    [ "$(grep -c '"major": 10,' "$spec")" -eq 1 ] || { printf '%s\n' 'devnet.sh: the spec needs exactly one "major": 10 line' >&2; exit 2; }
+    sed 's/"major": 10,/"major": 11,/' "$spec" >"$d/spec-shelley.json"
+    spec=$d/spec-shelley.json ;;
+  *) printf '%s\n' 'devnet.sh: unknown variant' >&2; exit 2 ;;
+esac
+major=$(sed -n 's/.*"major": *\([0-9][0-9]*\),.*/\1/p' "$spec")
 exec 3>&1
 mkdir -p "$out/logs"
 : >"$d/keys"
@@ -140,7 +150,7 @@ wait_for() {
 
 start=$(date -u -d '+5 seconds' +%Y-%m-%dT%H:%M:%SZ)
 "$cli" latest genesis create-testnet-data \
-  --spec-shelley "$here/shelley-spec.json" \
+  --spec-shelley "$spec" \
   --genesis-keys 1 --pools 1 --stake-delegators 1 --utxo-keys 1 \
   --total-supply 2000000000000000 --delegated-supply 1000000000000000 \
   --start-time "$start" --out-dir "$d/data" >/dev/null
@@ -172,6 +182,10 @@ pids+=("$!")
 node_has_tip() { timeout 10 "$cli" latest query tip --testnet-magic "$magic" --socket-path "$d/node.socket" | grep -Fq '"hash"'; }
 wait_for 30 socket test -S "$d/node.socket"
 wait_for 60 tip node_has_tip
+pv=$(timeout 10 "$cli" latest query protocol-parameters --testnet-magic "$magic" --socket-path "$d/node.socket" | tr -d ' \n' \
+  | sed -n 's/.*"protocolVersion":{"major":\([0-9][0-9]*\),"minor":\([0-9][0-9]*\)}.*/\1.\2/p')
+printf 'Devnet: protocol version %s\n' "${pv:-unknown}" >&3
+[ "${pv%%.*}" = "$major" ] || { printf '%s\n' "Devnet: protocol version is not the variant's" >&3; exit 1; }
 
 "$cli" latest address key-gen --extended-key --verification-key-file "$d/wallet.vkey" --signing-key-file "$d/wallet.skey" >/dev/null
 sed -n 's/.*"cborHex": *"58[68]0\([0-9a-fA-F]\{128\}\).*/\1/p' "$d/wallet.skey" >>"$d/keys"

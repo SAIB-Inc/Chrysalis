@@ -10,10 +10,13 @@ import unittest
 
 RUNNER = Path(__file__).with_name("run.sh")
 DEVNET = Path(__file__).resolve().parents[2] / "test" / "devnet" / "devnet.sh"
+TOOLS = DEVNET.with_name("tools.json")
+SPEC = DEVNET.with_name("shelley-spec.json")
+DEVNET_FILTER = "Category=Integration&Known!=F2&FullyQualifiedName!~DijkstraIntegrationTests&FullyQualifiedName!~BlockfrostPreprodParametersMatchCli"
 
 
 class RunnerOptInTests(unittest.TestCase):
-    def invoke(self, arguments, inherited_opt_in, *, with_heavy=True, packages=None, with_wallet=True, magic=None):
+    def invoke(self, arguments, inherited_opt_in, *, with_heavy=True, packages=None, with_wallet=True, magic=None, part=None):
         with tempfile.TemporaryDirectory(prefix="chrysalis-runner-safety-") as directory:
             heavy = Path(directory) / ("heavy" if with_heavy else "dotnet")
             heavy.write_text(
@@ -31,9 +34,11 @@ class RunnerOptInTests(unittest.TestCase):
                 environment.pop("CHRYSALIS_WALLET_KEY_FILE")
             if packages is not None:
                 environment["NUGET_PACKAGES"] = packages
+            if part is not None:
+                environment["CHRYSALIS_DEVNET_PART"] = part
             if magic is not None:
                 environment["CHRYSALIS_NETWORK_MAGIC"] = str(magic)
-            output = subprocess.check_output([str(RUNNER), *arguments], env=environment, text=True)
+            output = subprocess.check_output([str(RUNNER), *arguments], env=environment, text=True, stderr=subprocess.PIPE)
             return json.loads(output)
 
     def test_dijkstra_sync_clears_inherited_funding_without_wallet(self):
@@ -123,6 +128,57 @@ class RunnerOptInTests(unittest.TestCase):
         self.assertEqual(2, result.returncode)
         self.assertIn("Usage:", result.stderr)
         self.assertNotIn("Devnet: ready", result.stdout + result.stderr)
+
+    def test_devnet_tools_pins_are_amd64(self):
+        tools = json.loads(TOOLS.read_text())
+        self.assertEqual([(t["name"], t["version"]) for t in tools], [("cardano-node", "11.1.3"), ("cardano-cli", "10.13.1.0"), ("ogmios", "v7.0.0"), ("kupo", "v2.12.0")])
+        self.assertEqual([t["members"] for t in tools], [{"bin/cardano-node": "cardano-node", "bin/cardano-cli": "cardano-cli"}, {"cardano-cli-x86_64-linux": "cardano-cli"}, {"bin/ogmios": "ogmios"}, {"bin/kupo": "kupo"}])
+        for tool in tools:
+            self.assertRegex(tool["url"], r"-(linux-amd64|x86_64-linux)\.(tar\.gz|zip)$")
+            self.assertNotRegex(tool["url"], "arm64|aarch64")
+            self.assertRegex(tool["sha256"], "^[0-9a-f]{64}$")
+
+    def test_devnet_part_narrows_the_selection(self):
+        part = "FundedSelfTransferMatchesCliAndIsConfirmed"
+        result = self.invoke(["--devnet", "--no-build"], "0", magic="42", part=part)
+        self.assertEqual(["--", "--filter", f"{DEVNET_FILTER}&FullyQualifiedName~{part}"], result["arguments"][-3:])
+        self.assertEqual(["--", "--filter", "Category=Integration&Known!=F2"], self.invoke([], "0", part=part)["arguments"][-3:])
+
+    def test_devnet_part_refuses_filter_syntax(self):
+        for part in ("a|b", "a&b", "a!b", "a~b", "(a)", "a b", "a=b", "a" * 129):
+            with self.subTest(part=part[:12]):
+                with self.assertRaises(subprocess.CalledProcessError) as refused:
+                    self.invoke(["--devnet", "--no-build"], "0", magic="42", part=part)
+                self.assertEqual(2, refused.exception.returncode)
+                self.assertIn("run.sh --devnet: CHRYSALIS_DEVNET_PART must be a test-name fragment", refused.exception.stderr)
+
+    def genesis_spec_seen(self, variant):
+        """Runs devnet.sh up to its genesis call with a stub cli that saves the --spec-shelley file it is given: (exit status, stderr, that file's text or None)."""
+        with tempfile.TemporaryDirectory(prefix="chrysalis-devnet-variant-") as directory:
+            root = Path(directory)
+            cli = root / "tools" / "cardano-node" / "cardano-cli"
+            cli.parent.mkdir(parents=True)
+            cli.write_text(f'#!/usr/bin/env bash\nwhile [ "$#" -gt 0 ]; do [ "$1" = --spec-shelley ] && cp "$2" {str(root / "seen")!r}; shift; done\nexit 1\n')
+            cli.chmod(0o755)
+            (root / "ram").mkdir()
+            env = {"PATH": os.environ["PATH"], "CHRYSALIS_DEVNET_VARIANT": variant}
+            result = subprocess.run(["bash", str(DEVNET), str(root / "tools"), str(root / "ram"), str(root / "out"), "--", "true"], env=env, text=True, capture_output=True)
+            return result.returncode, result.stderr, (root / "seen").read_text() if (root / "seen").exists() else None
+
+    def test_devnet_variant_selects_the_genesis_spec(self):
+        committed = SPEC.read_bytes()
+        for variant, major in (("default", 10), ("pv11", 11)):
+            with self.subTest(variant=variant):
+                status, _, seen = self.genesis_spec_seen(variant)
+                self.assertIsNotNone(seen)
+                spec = json.loads(seen)
+                self.assertEqual((status, spec["protocolParams"]["protocolVersion"]["major"], spec["networkMagic"]), (1, major, 42))
+        self.assertEqual(committed, SPEC.read_bytes())
+
+    def test_devnet_unknown_variant_is_refused_before_genesis(self):
+        status, stderr, seen = self.genesis_spec_seen("pv12")
+        self.assertEqual((2, None), (status, seen))
+        self.assertIn("devnet.sh: unknown variant", stderr)
 
 
 if __name__ == "__main__":
