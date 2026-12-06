@@ -829,14 +829,14 @@ class ReviewGateTests(unittest.TestCase):
         audit = json.loads((gate.REPO / 'benchmarks/Chrysalis.Benchmarks/audit-allocations.json').read_text())
         for name, prefix, family, limits in (
             ('x11', 'time/micro-unions', 'First', (2652, 3533, 3878, 0.9115, 218)),
-            ('x13', 'time/micro-unions-second', 'Second', (1912, 2682, 3027, 0.7210, 184)),
+            ('x13', 'time/micro-unions-second', 'Second', (2168, 2977, 3322, 0.7622, 216)),
             ('x14', 'time/micro-unions-third', 'Third', (1912, 2682, 3027, 0.7210, 184)),
         ):
             with self.subTest(plan=name):
                 payload = json.loads((gate.GATE / f'plans/noise-records-{name}.json').read_text())
                 expected_rows = [
                     (f'{prefix}-{suffix}', 'time', pairs, 8, f'UnionBench.{suffix.title()}{family}Family')
-                    for suffix, pairs in (('read', 16), ('switch', 16), ('construct', 32), ('nested', 16))
+                    for suffix, pairs in (('read', 16), ('switch', 16), ('construct', 32), ('nested', 32 if name == 'x13' else 16))
                 ]
                 if name == 'x11':
                     expected_rows.append(('time/micro-field-read', 'time', 16, 20, 'FieldReadBench.ReadEveryField'))

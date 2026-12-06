@@ -4,6 +4,6 @@
     {"id": "time/micro-unions-second-read", "kind": "time", "aPairs": 16, "chargeSeconds": 8},
     {"id": "time/micro-unions-second-switch", "kind": "time", "aPairs": 16, "chargeSeconds": 8},
     {"id": "time/micro-unions-second-construct", "kind": "time", "aPairs": 32, "chargeSeconds": 8},
-    {"id": "time/micro-unions-second-nested", "kind": "time", "aPairs": 16, "chargeSeconds": 8}
+    {"id": "time/micro-unions-second-nested", "kind": "time", "aPairs": 32, "chargeSeconds": 8}
   ]
 }
