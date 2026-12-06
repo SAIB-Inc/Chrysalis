@@ -8,12 +8,14 @@ using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
+using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Plutus.Cek;
 using Chrysalis.Plutus.Types;
+using Chrysalis.Plutus.VM.EvalTx;
 using Chrysalis.Plutus.VM.Models;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
@@ -22,6 +24,7 @@ using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Fees;
 using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Utils;
+using SAIB.Cbor.Serialization;
 using Xunit;
 using CodecPlutusData = Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData;
 using PlutusData = Chrysalis.Plutus.Types.PlutusData;
@@ -141,6 +144,358 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         foreach (string field in new[] { "voting procedures", "proposal procedures", "donation", "treasury value" })
         {
             _ = Assert.Single(Evaluate(GovernanceMint(3, field), [Funds]));
+        }
+    }
+
+    [Fact]
+    public void VotingScriptsRunByTheLedgersVoterOrder()
+    {
+        (TransactionBuilder builder, _, _, _) = Voting(swap: false);
+        IReadOnlyList<EvaluationResult> results = Evaluate(builder, [Funds]);
+        Assert.Collection(results, r => CheckResult(r, 0, tag: 4), r => CheckResult(r, 2, tag: 4));
+    }
+
+    [Fact]
+    public void AVotingProbeGivenTheOtherVotersHashFails()
+    {
+        (TransactionBuilder builder, _, _, _) = Voting(swap: true);
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Evaluate(builder, [Funds]));
+        Assert.Contains("vote:0", error.Message, StringComparison.Ordinal);
+        _ = Assert.IsAssignableFrom<EvaluationException>(error.InnerException);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheVotingProbeReadsItsScriptInfo(bool swapped)
+    {
+        (TransactionBuilder builder, Script a, _, List<Voter> voters) = Voting(swapped);
+        if (swapped) { _ = Assert.ThrowsAny<EvaluationException>(() => Direct(builder, a, 4, 0, voters, [])); }
+        else { Assert.True(Direct(builder, a, 4, 0, voters, []).ExUnits.Mem > 0); }
+    }
+
+    [Theory]
+    [InlineData("drep key", 2)]
+    [InlineData("pool", 4)]
+    [InlineData("missing script", 3)]
+    public void AVoteRedeemerWithoutAScriptIsRefused(string what, int voterTag)
+    {
+        TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).SetVotingProcedures(Votes((voterTag, Hash0)))
+            .SetRedeemers(RedeemerWire((4, 0, Datum)));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Evaluate(builder, []));
+        Assert.Null(error.InnerException);
+        Assert.Equal(what == "missing script" ? $"Voting script not found: {Hash0}" : "Voter does not have a script credential", error.Message);
+    }
+
+    [Theory]
+    [InlineData("parameter change")]
+    [InlineData("treasury withdrawal")]
+    public void AProposingScriptSeesItsProposal(string action)
+    {
+        (TransactionBuilder builder, _, _) = Proposing(action, mismatch: false);
+        CheckResult(Assert.Single(Evaluate(builder, [])), 1, tag: 5);
+    }
+
+    [Fact]
+    public void AProposingProbeGivenAnotherHashFails()
+    {
+        (TransactionBuilder builder, _, _) = Proposing("parameter change", mismatch: true);
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Evaluate(builder, []));
+        Assert.Contains("propose:1", error.Message, StringComparison.Ordinal);
+        _ = Assert.IsAssignableFrom<EvaluationException>(error.InnerException);
+    }
+
+    [Fact]
+    public void TheProposingProbeReadsTheLedgersScriptInfo()
+    {
+        (TransactionBuilder builder, Script probe, List<ProposalProcedure> proposals) = Proposing("parameter change", mismatch: false);
+        Assert.True(Direct(builder, probe, 5, 1, [], proposals).ExUnits.Mem > 0);
+    }
+
+    [Fact]
+    public void TheProposingContextOfAParameterChangeIsTheLedgers()
+    {
+        ProposalProcedure first = Proposal(InfoAction.Create(6));
+        ProposalProcedure last = Proposal(ParameterChangeAction.Create(0, SparseUpdate(), null, Convert.FromHexString(Hash1)), scriptAccount: true);
+        TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).AddProposalProcedure(first).AddProposalProcedure(last)
+            .SetRedeemers(RedeemerWire((5, 1, Datum)));
+        PlutusDataConstr view = View(builder);
+        PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
+        RedeemerInfo redeemer = Assert.Single(ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers));
+        PlutusDataConstr context = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.BuildScriptContextV3(view, redeemer, [], null,
+            [], [], [], [first, last], DataLookupTable.FromTransaction(witnesses, [])));
+        const string expected = $"Constr 5 [I 1, Constr 0 [I 7, Constr 1 [B #{Hash0}], Constr 0 [Constr 1 [], {SparseParameters}, Constr 0 [B #{Hash1}]]]]";
+        Assert.Equal((expected, $"Map [({expected}, I 42)]"), (Show(context.Fields[2]), Show(view.Fields[9])));
+    }
+
+    [Theory]
+    [InlineData("info action")]
+    [InlineData("no policy")]
+    [InlineData("missing script")]
+    public void AProposeRedeemerWithoutAScriptIsRefused(string what)
+    {
+        GovAction action = what == "info action" ? InfoAction.Create(6) : ParameterChangeAction.Create(0, SparseUpdate(), null,
+            what == "missing script" ? Convert.FromHexString(HashA) : (ReadOnlyMemory<byte>?)null);
+        TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).AddProposalProcedure(Proposal(action))
+            .SetRedeemers(RedeemerWire((5, 0, Datum)));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Evaluate(builder, []));
+        Assert.Equal(what == "missing script" ? $"Proposal script not found: {HashA.ToUpperInvariant()}" : "Proposal does not have a policy script", error.Message);
+        Assert.Null(error.InnerException);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ALegacyScriptCannotVote(int language)
+    {
+        Script script = Probe(language, "red ctx");
+        TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).AddPlutusScript(script).SetVotingProcedures(Votes((3, script.HashHex())))
+            .SetRedeemers(RedeemerWire((4, 0, Datum)));
+        PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
+        RedeemerInfo redeemer = Assert.Single(ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers));
+        (_, int found, PlutusData? datum) = ScriptContextBuilder.FindScript(redeemer, builder.BuildBody(), [], DataLookupTable.FromTransaction(witnesses, []));
+        Assert.Equal(language, found);
+        Assert.Null(datum);
+        NotSupportedException error = Assert.Throws<NotSupportedException>(() => Evaluate(builder, []));
+        Assert.Equal($"Plutus V{language} cannot translate a transaction with voting procedures.", error.Message);
+    }
+
+    [Fact]
+    public void TheVotesMapHasTheLedgersOrder()
+    {
+        (TransactionBuilder builder, Script a, Script b, List<Voter> voters) = Voting(swap: false);
+        builder.Votes!.Value[voters[0]].Value.Add(GovActionId.Create(new byte[32], 0), VotingProcedure.Create(0, null));
+        string tx = new('0', 64);
+        string yes = $"(Constr 0 [B #{tx}, I 1], Constr 1 [])";
+        Assert.Equal($"Map [(Constr 0 [Constr 1 [B #{a.HashHex()}]], Map [(Constr 0 [B #{tx}, I 0], Constr 0 []), {yes}]), "
+            + $"(Constr 0 [Constr 0 [B #{Hash0}]], Map [{yes}]), (Constr 1 [Constr 1 [B #{b.HashHex()}]], Map [{yes}]), "
+            + $"(Constr 1 [Constr 0 [B #{Hash1}]], Map [{yes}]), (Constr 2 [B #{HashA}], Map [{yes}])]", Show(View(builder).Fields[12]));
+    }
+
+    [Theory]
+    [InlineData("full parameter change")]
+    [InlineData("sparse parameter change")]
+    [InlineData("cost models from bytes")]
+    [InlineData("hard fork")]
+    [InlineData("treasury withdrawal")]
+    [InlineData("no confidence")]
+    [InlineData("committee update")]
+    [InlineData("new constitution")]
+    [InlineData("info")]
+    public void AProposalHasTheLedgersShape(string action)
+    {
+        GovActionId previous = GovActionId.Create(new byte[32], 4);
+        string prev = $"Constr 0 [Constr 0 [B #{Hex(previous.TransactionId)}, I 4]]";
+        const string none = "Constr 1 []", policy = $"Constr 0 [B #{HashA}]", key = $"Constr 0 [B #{Hash0}]", script = $"Constr 1 [B #{Hash1}]";
+        byte[] hash = Convert.FromHexString(HashA);
+        Credential keyMember = Credential.Create(0, Convert.FromHexString(Hash0)), scriptMember = Credential.Create(1, Convert.FromHexString(Hash1));
+        Dictionary<RewardAccount, ulong> withdrawals = new()
+        {
+            [new(Convert.FromHexString("e1" + Hash1))] = 50,
+            [new(Convert.FromHexString("f1" + Hash0))] = 30,
+            [new(Convert.FromHexString("e0" + Hash0))] = 20,
+            [new(Convert.FromHexString("f0" + Hash0))] = 10,
+            [new(Convert.FromHexString("e1" + Hash0))] = 40
+        };
+        ParameterChangeAction wire = CborSerializer.Deserialize<ParameterChangeAction>(Convert.FromHexString("8400F6A112A20082012103820323F6"));
+        if (action == "cost models from bytes")
+        {
+            ConwayProtocolParamUpdate update = Assert.IsType<ConwayProtocolParamUpdate>(wire.ProtocolParamUpdate.Value);
+            Assert.Equal(2, update.CostModels!.PlutusV1!.Value.Count);
+        }
+        (GovAction Action, string Expected) test = action switch
+        {
+            "full parameter change" => (ParameterChangeAction.Create(0, FullUpdate(), previous, hash), $"Constr 0 [{prev}, {FullParameters}, {policy}]"),
+            "sparse parameter change" => (ParameterChangeAction.Create(0, SparseUpdate(), null, null), $"Constr 0 [{none}, {SparseParameters}, {none}]"),
+            "cost models from bytes" => (wire, $"Constr 0 [{none}, Map [(I 18, Map [(I 0, List [I 1, I -2]), (I 3, List [I 3, I -4])])], {none}]"),
+            "hard fork" => (HardForkInitiationAction.Create(1, ProtocolVersion.Create(10, 2), previous), $"Constr 1 [{prev}, Constr 0 [I 10, I 2]]"),
+            "treasury withdrawal" => (TreasuryWithdrawalsAction.Create(2, withdrawals, hash),
+                $"Constr 2 [Map [(Constr 1 [B #{Hash0}], I 10), ({key}, I 20), (Constr 1 [B #{Hash0}], I 30), ({key}, I 40), (Constr 0 [B #{Hash1}], I 50)], {policy}]"),
+            "no confidence" => (NoConfidence.Create(3, previous), $"Constr 3 [{prev}]"),
+            "committee update" => (UpdateCommittee.Create(4, CborList.Create([keyMember, scriptMember]),
+                new MemberTermLimits(new() { [keyMember] = 91, [scriptMember] = 92 }), new CborRationalNumber(4, 6)),
+                $"Constr 4 [{none}, List [{script}, {key}], Map [({script}, I 92), ({key}, I 91)], Constr 0 [I 2, I 3]]"),
+            "new constitution" => (NewConstitution.Create(5, Constitution.Create(GovAnchor, hash), previous), $"Constr 5 [{prev}, Constr 0 [{policy}]]"),
+            "info" => (InfoAction.Create(6), "Constr 6 []"),
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
+        bool scriptAccount = action == "hard fork";
+        PlutusDataConstr proposal = ViewProposal(Proposal(test.Action, scriptAccount));
+        Assert.Equal($"Constr 0 [I 7, Constr {(scriptAccount ? 1 : 0)} [B #{Hash0}], {test.Expected}]", Show(proposal));
+        if (action == "full parameter change")
+        {
+            PlutusDataMap changed = Assert.IsType<PlutusDataMap>(Assert.IsType<PlutusDataConstr>(proposal.Fields[2]).Fields[1]);
+            Assert.Equal(30, changed.Entries.Length);
+            Assert.Equal(Enumerable.Range(0, 12).Concat(Enumerable.Range(16, 18)), changed.Entries.Select(p => (int)Assert.IsType<PlutusDataInteger>(p.Key).Value));
+        }
+    }
+
+    [Theory]
+    [InlineData(0UL, "Constr 1 []")]
+    [InlineData(1UL, "Constr 0 [I 1]")]
+    public void TheDonationFieldFollowsTheLedger(ulong donation, string expected) =>
+        Assert.Equal(expected, Show(View(new TransactionBuilder().SetFee(Fee).SetDonation(donation)).Fields[15]));
+
+    [Fact]
+    public void ARegistrationDepositIsShownAtTheCurrentProtocolVersion()
+    {
+        Credential credential = Credential.Create(0, new byte[28]);
+        Script policy = Probe(3, "ctx", EqualsData(Field(Field("ctx", 0), 5),
+            Data($"List [Constr 0 [Constr 0 [B #{Hash0}], Constr 0 [I 300]], Constr 1 [Constr 0 [B #{Hash0}], Constr 0 [I 400]]]")));
+        TransactionBuilder builder = Mint(policy).AddCertificate(RegCert.Create(7, credential, 300))
+            .AddCertificate(UnRegCert.Create(8, credential, 400));
+        CheckResult(Assert.Single(Evaluate(builder, [Funds])), 0);
+    }
+
+    [Theory]
+    [InlineData(9, false, true)]
+    [InlineData(9, true, false)]
+    [InlineData(10, true, true)]
+    [InlineData(10, false, false)]
+    [InlineData(11, true, true)]
+    public void ACertifyingScriptSeesTheDepositOfItsProtocolVersion(int version, bool deposit, bool passes)
+    {
+        string view = Field("ctx", 0), scriptCert = Field(Field("ctx", 2), 1), expected = Field("ctx", 1);
+        string key = $"[ (force (force (builtin fstPair))) [ (force (builtin headList)) [ (builtin unMapData) {Field(view, 9)} ] ] ]";
+        string cert = $"[ (force (builtin headList)) [ (builtin unListData) {Field(view, 5)} ] ]";
+        Script probe = Probe(3, "ctx", EqualsData(Field(scriptCert, 1), expected), EqualsData(Field(Field(key, 1), 1), expected),
+            EqualsData(Field(cert, 1), expected));
+        TransactionBuilder builder = Certifying(probe, deposit);
+        if (passes) { CheckResult(Assert.Single(Evaluate(builder, [], version)), 0, tag: 2); }
+        else { _ = Assert.IsAssignableFrom<EvaluationException>(Assert.Throws<InvalidOperationException>(() => Evaluate(builder, [], version)).InnerException); }
+    }
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(10)]
+    public void TheNewOverloadsFollowTheProtocolVersion(int version)
+    {
+        Credential credential = Credential.Create(0, new byte[28]);
+        List<Certificate> certificates = [RegCert.Create(7, credential, 300), UnRegCert.Create(8, credential, 400)];
+        TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).AddCertificate(certificates[0]).AddCertificate(certificates[1])
+            .SetRedeemers(RedeemerWire((2, 0, Datum), (2, 1, Datum)));
+        ConwayTransactionBody body = builder.BuildBody();
+        PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
+        DataLookupTable lookup = DataLookupTable.FromTransaction(witnesses, []);
+        List<RedeemerInfo> redeemers = ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers);
+        PlutusDataConstr view = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null, version));
+        PlutusData latest = ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null, 11);
+        Assert.Equal(Show(latest), Show(ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null)));
+        string reg = $"Constr 0 [Constr 0 [B #{Hash0}], {(version == 10 ? "Constr 0 [I 300]" : "Constr 1 []")}]";
+        string unreg = $"Constr 1 [Constr 0 [B #{Hash0}], {(version == 10 ? "Constr 0 [I 400]" : "Constr 1 []")}]";
+        Assert.Equal($"List [{reg}, {unreg}]", Show(view.Fields[5]));
+        Assert.Equal($"Map [(Constr 3 [I 0, {reg}], I 42), (Constr 3 [I 1, {unreg}], I 42)]", Show(view.Fields[9]));
+        foreach (RedeemerInfo redeemer in redeemers)
+        {
+            PlutusDataConstr context = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.BuildScriptContextV3(view, redeemer, [], null, certificates, [], [], [], lookup, version));
+            Assert.Equal($"Constr 3 [I {redeemer.Index}, {(redeemer.Index == 0 ? reg : unreg)}]", Show(context.Fields[2]));
+            Assert.Equal(Show(ScriptContextBuilder.BuildScriptContextV3(latest, redeemer, [], null, certificates, [], [], [], lookup, 11)),
+                Show(ScriptContextBuilder.BuildScriptContextV3(latest, redeemer, [], null, certificates, [], [], [], lookup)));
+        }
+    }
+
+    [Fact]
+    public void AFailingCertificateScriptIsNamedCert()
+    {
+        TransactionBuilder builder = Certifying(Probe(3, "ctx", "(con bool False)"), deposit: true);
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Evaluate(builder, []));
+        Assert.Contains("cert:0", error.Message, StringComparison.Ordinal);
+        _ = Assert.IsAssignableFrom<EvaluationException>(error.InnerException);
+    }
+
+    [Theory]
+    [InlineData("reserved network bit", "e2", 28)]
+    [InlineData("too long", "e0", 29)]
+    [InlineData("too short", "e0", 9)]
+    [InlineData("empty in a legacy view", "", 0)]
+    [InlineData("payment header on a return account", "00", 28)]
+    [InlineData("short return account", "00", 4)]
+    [InlineData("reward lookup", "f2", 28)]
+    [InlineData("mint lookup beside an invalid withdrawal", "e2", 28)]
+    public void AnInvalidRewardAccountIsRefused(string what, string header, int tail)
+    {
+        string account = header + new string('0', tail * 2);
+        TransactionBuilder builder = new TransactionBuilder().SetFee(Fee);
+        if (what == "mint lookup beside an invalid withdrawal") { builder = Mint(Probe(3, "ctx")); }
+        bool proposal = what is "payment header on a return account" or "short return account";
+        if (proposal)
+        {
+            _ = builder.AddProposalProcedure(ProposalProcedure.Create(7, new RewardAccount(Convert.FromHexString(account)), InfoAction.Create(6), GovAnchor));
+        }
+        else { _ = builder.AddWithdrawal(account, 1); }
+        ConwayTransactionBody body = builder.BuildBody();
+        PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+        {
+            if (proposal || what is "reserved network bit" or "too long" or "too short")
+            { _ = ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null); }
+            else if (what == "empty in a legacy view")
+            { _ = ScriptContextBuilder.BuildLegacyTxInfo(2, body, witnesses, [], null, [], null, [], [(new RewardAccount(ReadOnlyMemory<byte>.Empty), 1)], []); }
+            else
+            {
+                bool reward = what == "reward lookup";
+                _ = ScriptContextBuilder.FindScript(new RedeemerInfo(reward ? 3 : 1, 0, [], 0, 0), body, reward ? [] : [Funds],
+                    DataLookupTable.FromTransaction(witnesses, []));
+            }
+        });
+        Assert.Equal("Invalid reward account", error.Message);
+    }
+
+    [Fact]
+    public void EveryRewardAccountHeaderTheLedgerAcceptsIsRead()
+    {
+        TransactionBuilder builder = new TransactionBuilder().SetFee(Fee)
+            .AddWithdrawal("e1" + Hash0, 4).AddWithdrawal("f0" + Hash0, 1)
+            .AddWithdrawal("e0" + Hash0, 2).AddWithdrawal("f1" + Hash0, 3);
+        Assert.Equal($"Map [(Constr 1 [B #{Hash0}], I 1), (Constr 0 [B #{Hash0}], I 2), (Constr 1 [B #{Hash0}], I 3), (Constr 0 [B #{Hash0}], I 4)]",
+            Show(View(builder).Fields[6]));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void DuplicateWitnessDatumsAreOneEntry(int language)
+    {
+        PostAlonzoTransactionWitnessSet witnesses = CborSerializer.Deserialize<PostAlonzoTransactionWitnessSet>(Convert.FromHexString("A10482182A182A"));
+        Assert.Equal(2, witnesses.PlutusDataSet!.Value.Count);
+        ConwayTransactionBody body = new TransactionBuilder().SetFee(Fee).BuildBody();
+        PlutusData view = language == 3 ? ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null)
+            : ScriptContextBuilder.BuildLegacyTxInfo(language, body, witnesses, [], null, [], null, [], [], []);
+        PlutusData entry = Assert.IsType<PlutusDataConstr>(view).Fields[language == 1 ? 8 : 10];
+        if (language == 1) { _ = Assert.Single(Assert.IsType<PlutusDataList>(entry).Values); }
+        else { _ = Assert.Single(Assert.IsType<PlutusDataMap>(entry).Entries); }
+    }
+
+    [Theory]
+    [InlineData("parameter 14")]
+    [InlineData("older form, common parameters")]
+    [InlineData("zero denominator in a threshold")]
+    [InlineData("zero denominator in a parameter")]
+    public void AnUntranslatableProposalIsRefusedAndAnEquivalentOneIsNot(string what)
+    {
+        if (what == "parameter 14")
+        {
+            ParameterChangeAction wire = CborSerializer.Deserialize<ParameterChangeAction>(Convert.FromHexString("8400F6A10E0AF6"));
+            _ = Assert.IsType<BabbageProtocolParamUpdate>(wire.ProtocolParamUpdate.Value);
+            NotSupportedException error = Assert.Throws<NotSupportedException>(() => ViewProposal(Proposal(wire)));
+            Assert.Equal("A parameter change holds a protocol parameter Conway does not have (12 to 15).", error.Message);
+        }
+        else if (what == "older form, common parameters")
+        {
+            ProtocolParamUpdate older = BabbageProtocolParamUpdate.Create(minFeeA: 1, minPoolCost: 2);
+            ProtocolParamUpdate current = ConwayProtocolParamUpdate.Create(minFeeA: 1, minPoolCost: 2);
+            _ = Assert.IsType<ConwayProtocolParamUpdate>(CborSerializer.Deserialize<ProtocolParamUpdate>(CborSerializer.Serialize(older)).Value);
+            const string expected = $"Constr 0 [I 7, Constr 0 [B #{Hash0}], Constr 0 [Constr 1 [], Map [(I 0, I 1), (I 16, I 2)], Constr 1 []]]";
+            Assert.Equal((expected, expected), (Show(ViewProposal(Proposal(ParameterChangeAction.Create(0, older)))),
+                Show(ViewProposal(Proposal(ParameterChangeAction.Create(0, current))))));
+        }
+        else
+        {
+            CborRationalNumber ratio = new(1, 0);
+            GovAction action = what == "zero denominator in a threshold" ? UpdateCommittee.Create(4, CborList.Create<Credential>([]), new MemberTermLimits([]), ratio)
+                : ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(poolPledgeInfluence: ratio));
+            Assert.Equal("A ratio has a zero denominator.", Assert.Throws<InvalidOperationException>(() => ViewProposal(Proposal(action))).Message);
         }
     }
 
@@ -276,13 +631,35 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     }
 
     [Theory]
-    [InlineData(1, 5UL, "Mint redeemer index out of range")]
-    [InlineData(4, 0UL, "Unsupported redeemer tag: 4")]
-    public void TheRedeemerBeingEvaluatedIsRefusedByFindScript(int tag, ulong index, string expected)
+    [InlineData(0, 7UL, "Redeemer spend:7 points at nothing (1 in the transaction).")]
+    [InlineData(1, 5UL, "Redeemer mint:5 points at nothing (1 in the transaction).")]
+    [InlineData(2, 0UL, "Redeemer cert:0 points at nothing (0 in the transaction).")]
+    [InlineData(3, 0UL, "Redeemer reward:0 points at nothing (0 in the transaction).")]
+    [InlineData(4, 0UL, "Redeemer vote:0 points at nothing (0 in the transaction).")]
+    [InlineData(5, 0UL, "Redeemer propose:0 points at nothing (0 in the transaction).")]
+    [InlineData(1, 2147483648UL, "Redeemer mint:2147483648 points at nothing (1 in the transaction).")]
+    [InlineData(1, 4294967296UL, "Redeemer mint:4294967296 points at nothing (1 in the transaction).")]
+    public void ARedeemerThatPointsAtNothingIsRefusedByItsPointer(int tag, ulong index, string expected)
     {
-        TransactionBuilder builder = Mint(Probe(2, "red ctx")).SetRedeemers(RedeemerWire((tag, index, PlutusInt.Create(0))));
+        TransactionBuilder builder = Mint(Probe(3, "ctx")).SetRedeemers(RedeemerWire((tag, index, PlutusInt.Create(0))));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Evaluate(builder, [Funds]));
         Assert.Null(error.InnerException);
+        Assert.Equal(expected, error.Message);
+    }
+
+    [Fact]
+    public void AnUnknownRedeemerTagIsRefused() => ARedeemerThatPointsAtNothingIsRefusedByItsPointer(6, 0, "Unsupported redeemer tag: 6");
+
+    [Theory]
+    [InlineData(0, 9UL, "Redeemer spend:9 points at nothing (1 in the transaction).")]
+    [InlineData(4, 0UL, "Redeemer vote:0 points at nothing (0 in the transaction).")]
+    [InlineData(0, 2147483648UL, "Redeemer spend:2147483648 points at nothing (1 in the transaction).")]
+    [InlineData(6, 0UL, "Unsupported redeemer tag: 6")]
+    public void AV3ViewRefusesAnotherRedeemerThatPointsAtNothing(int tag, ulong index, string expected)
+    {
+        TransactionBuilder builder = Mint(Probe(3, "ctx"))
+            .SetRedeemers(RedeemerWire((1, 0, Datum), (tag, index, Datum)));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => View(builder, Funds));
         Assert.Equal(expected, error.Message);
     }
 
@@ -306,7 +683,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
             .SetRedeemers(RedeemerWire((1, 0, PlutusInt.Create(0)), (0, 7, PlutusInt.Create(0))));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Evaluate(builder, [Funds]));
         Assert.Null(error.InnerException);
-        Assert.Equal("Spend redeemer index out of range", error.Message);
+        Assert.Equal("Redeemer spend:7 points at nothing (1 in the transaction).", error.Message);
     }
 
     // Known hashes of CBOR integers 1 and 2, in reverse hash order.
@@ -452,6 +829,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     }
 
     [Theory]
+    [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
     public void AByronAdapterReferenceInputIsRefused(int language)
@@ -514,9 +892,9 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
                 inputs, mint, certificates, withdrawals, redeemers);
     }
 
-    private IReadOnlyList<EvaluationResult> Evaluate(TransactionBuilder builder, IReadOnlyList<ResolvedInput> inputs) =>
+    private IReadOnlyList<EvaluationResult> Evaluate(TransactionBuilder builder, IReadOnlyList<ResolvedInput> inputs, int protocolVersion = 11) =>
         ScriptContextBuilder.EvaluateTx(builder.BuildBody(), builder.BuildWitnessSet(), inputs, SlotNetworkConfig.Preview,
-            fixture.Pp(fixture.Row("F07")).CostModelsForScriptLanguage);
+            fixture.Pp(fixture.Row("F07")).CostModelsForScriptLanguage, protocolVersion);
 
     private List<ResolvedInput> CliInputs(JsonElement row)
     {
@@ -547,6 +925,97 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         }
         return inputs;
     }
+
+    private const string Hash0 = "00000000000000000000000000000000000000000000000000000000";
+    private const string Hash1 = "00000000000000000000000000000000000000000000000000000001";
+    private const string HashA = "0000000000000000000000000000000000000000000000000000000a";
+    private const string SparseParameters = "Map [(I 0, I 4), (I 11, List [I 1, I 2]), (I 20, List [I 3, I 5])]";
+    private const string FullParameters = "Map [(I 0, I 1), (I 1, I 2), (I 2, I 3), (I 3, I 4), (I 4, I 5), (I 5, I 6), (I 6, I 7), (I 7, I 8), (I 8, I 9), "
+        + "(I 9, List [I 3, I 10]), (I 10, List [I 1, I 5]), (I 11, List [I 3, I 4]), (I 16, I 10), (I 17, I 11), "
+        + "(I 18, Map [(I 0, List [I -17]), (I 1, List [I 18, I 19]), (I 2, List [I 20, I 21, I 22])]), "
+        + "(I 19, List [List [I 577, I 10000], List [I 721, I 10000000]]), (I 20, List [I 14000000, I 10000000000]), (I 21, List [I 62000000, I 20000000000]), "
+        + "(I 22, I 12), (I 23, I 13), (I 24, I 14), (I 25, List [List [I 1, I 2], List [I 2, I 3], List [I 3, I 5], List [I 4, I 7], List [I 5, I 9]]), "
+        + "(I 26, List [List [I 1, I 3], List [I 2, I 5], List [I 3, I 7], List [I 4, I 9], List [I 5, I 11], List [I 6, I 13], "
+        + "List [I 7, I 15], List [I 8, I 17], List [I 9, I 19], List [I 10, I 21]]), (I 27, I 15), (I 28, I 16), (I 29, I 17), "
+        + "(I 30, I 18), (I 31, I 19), (I 32, I 20), (I 33, List [I 2, I 3])]";
+
+    private static readonly Anchor GovAnchor = Anchor.Create("https://example.invalid", new byte[32]);
+
+    private static ProposalProcedure Proposal(GovAction action, bool scriptAccount = false) => ProposalProcedure.Create(7,
+        new RewardAccount(Convert.FromHexString((scriptAccount ? "f0" : "e0") + Hash0)), action, GovAnchor);
+
+    private static ConwayProtocolParamUpdate SparseUpdate() => ConwayProtocolParamUpdate.Create(
+        minFeeA: 4, treasuryGrowthRate: new CborRationalNumber(2, 4), maxTxExUnits: ExUnits.Create(3, 5));
+
+    private static ConwayProtocolParamUpdate FullUpdate() => ConwayProtocolParamUpdate.Create(
+        minFeeA: 1, minFeeB: 2, maxBlockBodySize: 3, maxTransactionSize: 4, maxBlockHeaderSize: 5, keyDeposit: 6, poolDeposit: 7, maxEpoch: 8, nOpt: 9,
+        poolPledgeInfluence: new(6, 20), expansionRate: new(2, 10), treasuryGrowthRate: new(6, 8), minPoolCost: 10, adaPerUtxoByte: 11,
+        costModels: new(CborList.Create<long>([-17]), CborList.Create<long>([18, 19]), CborList.Create<long>([20, 21, 22])),
+        executionCosts: ExUnitPrices.Create(new(577, 10000), new(721, 10000000)),
+        maxTxExUnits: ExUnits.Create(14000000, 10000000000), maxBlockExUnits: ExUnits.Create(62000000, 20000000000),
+        maxValueSize: 12, collateralPercentage: 13, maxCollateralInputs: 14,
+        poolVotingThresholds: PoolVotingThresholds.Create(new(1, 2), new(2, 3), new(3, 5), new(4, 7), new(5, 9)),
+        dRepVotingThresholds: DRepVotingThresholds.Create(new(1, 3), new(2, 5), new(3, 7), new(4, 9), new(5, 11), new(6, 13), new(7, 15), new(8, 17), new(9, 19), new(10, 21)),
+        minCommitteeSize: 15, committeeTermLimit: 16, govActionLifetime: 17, govActionDeposit: 18, dRepDeposit: 19, dRepInactivityPeriod: 20,
+        minFeeRefScriptCostPerByte: new(4, 6));
+
+    private static VotingProcedures Votes(params (int Tag, string Hash)[] voters) => new(voters.ToDictionary(
+        v => Voter.Create(v.Tag, Convert.FromHexString(v.Hash)), _ => new GovActionIdVotingProcedure(new()
+        { [GovActionId.Create(new byte[32], 1)] = VotingProcedure.Create(1, null) })));
+
+    private static (TransactionBuilder Builder, Script A, Script B, List<Voter> Voters) Voting(bool swap)
+    {
+        Script a = VoterProbe(0), b = VoterProbe(1);
+        VotingProcedures votes = Votes((4, HashA), (2, Hash1), (3, b.HashHex()), (0, Hash0), (1, a.HashHex()));
+        int[] ledgerOrder = [1, 0, 3, 2, 4];
+        List<Voter> ordered = [.. ledgerOrder.Select(tag => votes.Value.Keys.Single(v => v.Tag == tag))];
+        ulong first = (ulong)ordered.FindIndex(v => v.Tag == 1), second = (ulong)ordered.FindIndex(v => v.Tag == 3);
+        TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).SetVotingProcedures(votes).AddPlutusScript(a).AddPlutusScript(b)
+            .SetRedeemers(RedeemerWire((4, first, PlutusBoundedBytes.Create((swap ? b : a).Hash())),
+                (4, second, PlutusBoundedBytes.Create((swap ? a : b).Hash()))));
+        return (builder, a, b, ordered);
+
+        static Script VoterProbe(int voterTag) => Probe(3, "ctx", [("purpose", Field("ctx", 2)), ("voter", Field("purpose", 0)), ("cred", Field("voter", 0))],
+            HasTag("purpose", 4), HasTag("voter", voterTag), HasTag("cred", 1), EqualsData(Field("cred", 0), Field("ctx", 1)));
+    }
+
+    private static (TransactionBuilder Builder, Script Probe, List<ProposalProcedure> Proposals) Proposing(string action, bool mismatch)
+    {
+        bool parameters = action == "parameter change";
+        List<string> checks = [HasTag("purpose", 5), EqualsData(Field("purpose", 0), Data("I 1")), EqualsData(Field("proposal", 0), Data("I 7")),
+            EqualsData(Field("proposal", 1), Data($"Constr 0 [B #{Hash0}]")),
+            EqualsData(Field("action", parameters ? 2 : 1), $"[ [ (builtin constrData) (con integer 0) ] [ [ (force (builtin mkCons)) {Field("ctx", 1)} ] [ (builtin mkNilData) (con unit ()) ] ] ]")];
+        if (parameters) { checks.Add(EqualsData(Field("action", 1), Data(SparseParameters))); }
+        Script probe = Probe(3, "ctx", [("purpose", Field("ctx", 2)), ("proposal", Field("purpose", 1)), ("action", Field("proposal", 2))], [.. checks]);
+        GovAction governed = parameters ? ParameterChangeAction.Create(0, SparseUpdate(), null, probe.Hash())
+            : TreasuryWithdrawalsAction.Create(2, [], probe.Hash());
+        List<ProposalProcedure> proposals = [Proposal(InfoAction.Create(6)), Proposal(governed)];
+        TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).AddPlutusScript(probe).AddProposalProcedure(proposals[0]).AddProposalProcedure(proposals[1])
+            .SetRedeemers(RedeemerWire((5, 1, PlutusBoundedBytes.Create(mismatch ? Convert.FromHexString(Hash1) : probe.Hash()))));
+        return (builder, probe, proposals);
+    }
+
+    private static EvaluationResult Direct(TransactionBuilder builder, Script probe, int tag, ulong index, List<Voter> voters, List<ProposalProcedure> proposals)
+    {
+        PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
+        RedeemerInfo redeemer = ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers).Single(r => (r.Tag, r.Index) == (tag, index));
+        PlutusData context = ScriptContextBuilder.BuildScriptContextV3(View(builder), redeemer, [], null,
+            [], [], voters, proposals, DataLookupTable.FromTransaction(witnesses, []));
+        CborReader envelope = new(probe.Bytes().Span);
+        return Evaluator.EvaluateScript(envelope.ReadByteStringToArray(), [context], 3, 11);
+    }
+
+    private static TransactionBuilder Certifying(Script script, bool deposit) => new TransactionBuilder().SetFee(Fee).AddPlutusScript(script)
+        .AddCertificate(UnRegCert.Create(8, Credential.Create(1, script.Hash()), 400))
+        .SetRedeemers(RedeemerWire((2, 0, deposit ? PlutusConstr.Create(0, CborList.Create<CodecPlutusData>([PlutusInt.Create(400)])) : PlutusConstr.Create(1, CborList.Create<CodecPlutusData>([])))));
+
+    private static PlutusDataConstr View(TransactionBuilder builder, params ResolvedInput[] inputs) => Assert.IsType<PlutusDataConstr>(
+        ScriptContextBuilder.BuildTxInfoV3(builder.BuildBody(), builder.BuildWitnessSet(), inputs, null));
+
+    private static PlutusDataConstr ViewProposal(ProposalProcedure proposal) => Assert.IsType<PlutusDataConstr>(Assert.Single(
+        Assert.IsType<PlutusDataList>(View(new TransactionBuilder().SetFee(Fee).AddProposalProcedure(proposal)).Fields[13]).Values));
+
+    private static string HasTag(string data, int expected) => $"[ [ (builtin equalsInteger) {Tag(data)} ] (con integer {expected}) ]";
 
     private static TransactionBuilder Mint(Script policy) => new TransactionBuilder().AddInput(Funds.Outref).SetFee(Fee)
         .AddMint(policy.HashHex(), "00", 1, policy, PlutusInt.Create(9));
@@ -624,22 +1093,25 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
             $"[ [ (builtin equalsInteger) {Tag(Field("ctx", language == 3 ? 2 : 1))} ] (con integer 0) ]");
     }
 
-    private static void CheckResult(EvaluationResult result, ulong index)
+    private static void CheckResult(EvaluationResult result, ulong index, int tag = 1)
     {
-        Assert.Equal((1, index), (result.RedeemerTag, result.Index));
+        Assert.Equal((tag, index), (result.RedeemerTag, result.Index));
         Assert.True(result.ExUnits.Mem > 0 && result.ExUnits.Steps > 0);
     }
 
     private static RedeemerList RedeemerWire(params (int Tag, ulong Index, CodecPlutusData Data)[] entries) =>
         RedeemerList.Create([.. entries.Select(entry => RedeemerEntry.Create(entry.Tag, entry.Index, entry.Data, ExUnits.Create(0, 0)))]);
 
-    private static Script Probe(int language, string parameters, params string[] checks)
+    private static Script Probe(int language, string parameters, params string[] checks) => Probe(language, parameters, [], checks);
+
+    private static Script Probe(int language, string parameters, (string Name, string Value)[] bindings, params string[] checks)
     {
         string body = "(con unit ())";
         foreach (string check in checks.Reverse())
         {
             body = $"(force [ [ [ (force (builtin ifThenElse)) {check} ] (delay {body}) ] (delay (error)) ])";
         }
+        foreach ((string name, string value) in bindings.Reverse()) { body = $"[ (lam {name} {body}) {value} ]"; }
         foreach (string parameter in parameters.Split(' ').Reverse())
         {
             body = $"(lam {parameter} {body})";
