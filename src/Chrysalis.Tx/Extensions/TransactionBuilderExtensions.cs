@@ -546,8 +546,7 @@ public static class TransactionBuilderExtensions
         Redeemers? updated = builder.Redeemers is { } present
             ? present switch
             {
-                RedeemerList list => RedeemerList.Create([.. list.Value.Select(entry => RedeemerEntry.Create(entry.Tag, entry.Index, entry.Data,
-                    Take(entry.Tag, entry.Index, entry.ExUnits)))]),
+                RedeemerList list => UpdateList(list),
                 RedeemerMap map => RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(map.Value.Select(entry => KeyValuePair.Create(
                     entry.Key, RedeemerValue.Create(entry.Value.Data, Take(entry.Key.Tag, entry.Key.Index, entry.Value.ExUnits)))))),
                 null => throw CborUnionWire.Uninitialized(nameof(Redeemers))
@@ -562,6 +561,14 @@ public static class TransactionBuilderExtensions
             _ = builder.SetRedeemers(redeemers);
         }
         return changed;
+
+        RedeemerList UpdateList(RedeemerList list)
+        {
+            List<RedeemerEntry> updates = [.. ScriptContextBuilder.EffectiveListRedeemers(list).Select(entry =>
+                RedeemerEntry.Create(entry.Tag, entry.Index, entry.Data, Take(entry.Tag, entry.Index, entry.ExUnits)))];
+            changed |= updates.Count != list.Value.Count;
+            return RedeemerList.Create(updates);
+        }
 
         ExUnits Take(int tag, ulong index, ExUnits old)
         {

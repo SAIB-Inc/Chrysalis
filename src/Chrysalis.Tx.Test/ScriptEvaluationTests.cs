@@ -37,10 +37,10 @@ public sealed class ScriptEvaluationTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public void EvaluateStillRefusesV1AndV2Contexts(int language)
+    public void EvaluateOfAV1OrV2ScriptNeedsItsCostModel(int language)
     {
         TransactionBuilder builder = Mint(language, "(lam ctx (con unit ()))");
-        Assert.IsType<NotSupportedException>(Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], SlotNetworkConfig.Preview)).InnerException);
+        Assert.IsType<ArgumentNullException>(Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], SlotNetworkConfig.Preview)).InnerException);
     }
 
     [Fact]
