@@ -33,7 +33,7 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
 
     /// <summary>
     /// Gets or sets how long the node may take to send a reply it owes on the local state query, local tx submission
-    /// and local tx monitor protocols, and to answer chain-sync's find-intersect. The default is 180 seconds;
+    /// and local tx monitor protocols, to answer chain-sync's find-intersect, and to take a local state query release. The default is 180 seconds;
     /// <see cref="Timeout.InfiniteTimeSpan"/> turns the limit off. A new value applies to calls that start after it is set.
     /// </summary>
     /// <remarks>
@@ -43,6 +43,8 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
     /// <see cref="ConnectionClosedException"/> whose inner exception is a <see cref="ReplyTimeoutException"/>.
     /// After a find-intersect that failed or was cancelled, that client's <see cref="ChainSync"/> refuses further calls
     /// with <see cref="InvalidOperationException"/>; dispose the client and connect again.
+    /// If a local state query, tx monitor or tx submission call fails or is cancelled after its request is sent and its reply is still owed,
+    /// that handler refuses further requests with <see cref="InvalidOperationException"/>; dispose the client and connect again.
     /// The handshake reply has 10 seconds whatever this value is. Chain-sync's next-request is not limited, and neither is
     /// <c>LocalTxMonitor.AcquireAsync</c> while a snapshot is held: the node answers those when the chain or the mempool changes.
     /// </remarks>

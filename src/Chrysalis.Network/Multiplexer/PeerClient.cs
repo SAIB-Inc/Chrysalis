@@ -138,7 +138,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// <see cref="ConnectionClosedException"/>. A start that fails, or is cancelled after it has begun, disposes the connection.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The client has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">The client was already started.</exception>
+    /// <exception cref="InvalidOperationException">The client was already started or the accept does not match the offer.</exception>
     public async Task StartAsync(ulong networkMagic = 2, TimeSpan? keepAliveInterval = null, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -151,11 +151,15 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
 
         NetworkMagic = networkMagic;
 
-        ProposeVersions proposeVersion = HandshakeMessages.ProposeVersions(VersionTables.N2nV11AndAbove(networkMagic));
+        N2NVersionTable offer = VersionTables.N2nV11AndAbove(networkMagic);
         try
         {
             using ReplyLimit.Wait wait = Replies.Start(ProtocolType.Handshake, ReplyLimit.Handshake);
-            N2NAcceptVersion accepted = await Handshake.SendAsync<N2NAcceptVersion>(proposeVersion, cancellationToken).ConfigureAwait(false);
+            N2NAcceptVersion accepted = await Handshake.SendAsync<N2NAcceptVersion>(HandshakeMessages.ProposeVersions(offer), cancellationToken).ConfigureAwait(false);
+            if (!offer.Value.ContainsKey(accepted.Version) || accepted.VersionData.NetworkMagic != networkMagic)
+            {
+                throw new InvalidOperationException("The peer accepted a version or network magic outside the handshake offer.");
+            }
             NegotiatedVersion = accepted.Version;
         }
         catch

@@ -269,9 +269,10 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
         {
             ObjectDisposedException.ThrowIf(IsProviderDisposeError(error, cancellationToken), this);
             Exception failure = ProviderHttp.TransportFailure(Provider, operation, error, cancellationToken);
-            // The state-query helpers' text says what the node answered (LocalStateQueryExtension.cs:189,196); it goes in Detail.
-            throw error is InvalidOperationException and not ConnectionClosedException && failure is ProviderException known
-                ? new ProviderException(known.Message, known.IsTransient, ProviderHttp.Redact(error.Message, []))
+            // The state-query helpers' text says what the node answered (LocalStateQueryExtension.cs:189,196); a refused handshake's
+            // says why, and a retry meets the same refusal.
+            throw error is HandshakeRefusedException or (InvalidOperationException and not ConnectionClosedException) && failure is ProviderException known
+                ? new ProviderException(known.Message, known.IsTransient && error is not HandshakeRefusedException, ProviderHttp.Redact(error.Message, []))
                 : failure;
         }
     }

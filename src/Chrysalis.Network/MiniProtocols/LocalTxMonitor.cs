@@ -9,9 +9,11 @@ namespace Chrysalis.Network.MiniProtocols;
 /// Implementation of the Ouroboros LocalTxMonitor mini-protocol for monitoring the local mempool.
 /// Allows querying transactions, sizes, and measures from the Cardano node's mempool.
 /// </summary>
+/// <remarks>Only one request may run at a time. If a call fails or is cancelled after its request is sent and the node still owes its reply, the handler refuses further requests: dispose the client and connect again.</remarks>
 public class LocalTxMonitor : IMiniProtocol
 {
     private readonly ChannelBuffer _channelBuffer;
+    private readonly OwedReply _owed;
     private readonly N2CVersionContext? _versions;
     private readonly ReplyLimit? _replies;
     private bool _acquired;
@@ -30,6 +32,7 @@ public class LocalTxMonitor : IMiniProtocol
     {
         ArgumentNullException.ThrowIfNull(channel);
         _channelBuffer = new ChannelBuffer(channel);
+        _owed = new OwedReply(channel);
         _versions = versions;
         _replies = replies;
     }
@@ -49,9 +52,11 @@ public class LocalTxMonitor : IMiniProtocol
     {
         Acquire acquire = LocalTxMonitorMessages.Acquire();
         // With a snapshot held this is the node's await-acquire: it answers when the mempool changes, so no limit applies.
+        using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _acquired ? null : _replies?.Start(ProtocolType.LocalTxMonitor);
         await _channelBuffer.SendFullMessageAsync(acquire, cancellationToken).ConfigureAwait(false);
-        LocalTxMonitorMessage reply = await _channelBuffer.ReceiveFullMessageAsync<LocalTxMonitorMessage>(cancellationToken).ConfigureAwait(false);
+        _owed.Sent();
+        LocalTxMonitorMessage reply = _owed.Read(await _channelBuffer.ReceiveFullMessageAsync<LocalTxMonitorMessage>(cancellationToken).ConfigureAwait(false));
         _acquired = reply is Acquired;
         return reply;
     }
@@ -77,9 +82,11 @@ public class LocalTxMonitor : IMiniProtocol
     public async Task<LocalTxMonitorMessage> NextTxAsync(CancellationToken cancellationToken)
     {
         NextTx nextTx = LocalTxMonitorMessages.NextTx();
+        using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalTxMonitor);
         await _channelBuffer.SendFullMessageAsync(nextTx, cancellationToken).ConfigureAwait(false);
-        return await _channelBuffer.ReceiveFullMessageAsync<LocalTxMonitorMessage>(cancellationToken).ConfigureAwait(false);
+        _owed.Sent();
+        return _owed.Read(await _channelBuffer.ReceiveFullMessageAsync<LocalTxMonitorMessage>(cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -102,9 +109,11 @@ public class LocalTxMonitor : IMiniProtocol
     public async Task<LocalTxMonitorMessage> HasTxAsync(EraTxId txId, CancellationToken cancellationToken)
     {
         HasTx hasTx = LocalTxMonitorMessages.HasTx(txId);
+        using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalTxMonitor);
         await _channelBuffer.SendFullMessageAsync(hasTx, cancellationToken).ConfigureAwait(false);
-        return await _channelBuffer.ReceiveFullMessageAsync<LocalTxMonitorMessage>(cancellationToken).ConfigureAwait(false);
+        _owed.Sent();
+        return _owed.Read(await _channelBuffer.ReceiveFullMessageAsync<LocalTxMonitorMessage>(cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -115,9 +124,11 @@ public class LocalTxMonitor : IMiniProtocol
     public async Task<LocalTxMonitorMessage> GetSizesAsync(CancellationToken cancellationToken)
     {
         GetSizes getSizes = LocalTxMonitorMessages.DefaultGetSizes;
+        using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalTxMonitor);
         await _channelBuffer.SendFullMessageAsync(getSizes, cancellationToken).ConfigureAwait(false);
-        return await _channelBuffer.ReceiveFullMessageAsync<LocalTxMonitorMessage>(cancellationToken).ConfigureAwait(false);
+        _owed.Sent();
+        return _owed.Read(await _channelBuffer.ReceiveFullMessageAsync<LocalTxMonitorMessage>(cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -129,8 +140,10 @@ public class LocalTxMonitor : IMiniProtocol
     {
         _versions?.EnsureMinimum(32788, nameof(GetMeasuresAsync));
         GetMeasures getMeasures = LocalTxMonitorMessages.DefaultGetMeasures;
+        using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalTxMonitor);
         await _channelBuffer.SendFullMessageAsync(getMeasures, cancellationToken).ConfigureAwait(false);
-        return await _channelBuffer.ReceiveFullMessageAsync<LocalTxMonitorMessage>(cancellationToken).ConfigureAwait(false);
+        _owed.Sent();
+        return _owed.Read(await _channelBuffer.ReceiveFullMessageAsync<LocalTxMonitorMessage>(cancellationToken).ConfigureAwait(false));
     }
 }

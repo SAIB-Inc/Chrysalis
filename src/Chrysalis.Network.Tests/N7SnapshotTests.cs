@@ -100,7 +100,7 @@ public sealed class N7SnapshotTests
         _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetTipAsync(deadline.Token));
         await stale.DisposeAsync();
         Assert.Equal(ended == "acquire", query.IsAcquired);
-        replay.AssertNothingSent();
+        replay.AssertNothingSent("A released or replaced snapshot wrote an outgoing frame.");
     }
 
     [Fact]

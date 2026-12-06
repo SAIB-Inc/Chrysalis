@@ -41,7 +41,7 @@ public sealed class N3MonitorTests
         using ProtocolReplay replay = new(ProtocolType.LocalTxMonitor);
         LocalTxMonitor monitor = new(replay.Channel);
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => monitor.ReleaseAsync(new CancellationToken(canceled: true)));
-        replay.AssertNothingSent();
+        replay.AssertNothingSent("A release with a cancelled token wrote an outgoing frame.");
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class N3MonitorTests
         LocalTxMonitor monitor = new(replay.Channel);
         _ = await Assert.ThrowsAsync<ArgumentException>(() => monitor.HasTxAsync(txId, CancellationToken.None));
         _ = await Assert.ThrowsAsync<ArgumentException>(() => monitor.HasTxAsync(new EraTxId(6, new byte[txId.Length / 2]), CancellationToken.None));
-        replay.AssertNothingSent();
+        replay.AssertNothingSent("A malformed transaction id wrote an outgoing frame.");
     }
 
     [Fact]
