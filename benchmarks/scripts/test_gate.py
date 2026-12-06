@@ -854,7 +854,7 @@ class ReviewGateTests(unittest.TestCase):
                 bundled = gate_bundle.time_rows(selected, config)
                 self.assertEqual({row['id']: row['microFilter'] for row in bundled}, {row[0]: row[4] for row in expected_rows})
                 unfrozen = copy.deepcopy(config)
-                if name == 'x11':
+                if name in ('x11', 'x13'):
                     for entry in payload['entries']:
                         unfrozen['time']['noise']['Standard_F8als_v7'].pop(entry['id'], None)
                 noise_seal = dict(gated=unfrozen, mode='release', noiseRecords=True, sessionPerRow=False, orderingProof=True,
@@ -875,7 +875,7 @@ class ReviewGateTests(unittest.TestCase):
                                    rows=[dict(item, sides=dict(baseline=side(), candidate=side())) for item in selected])
                 with self.assertRaisesRegex(ValueError, 'Missing frozen Azure noise record'):
                     gate_prepare.time_plans(change_seal)
-                if name == 'x11':
+                if name in ('x11', 'x13'):
                     frozen = gate_prepare.time_plans(dict(change_seal, gated=config))
                     self.assertEqual(sorted(row['id'] for plan in frozen for row in plan['rows']), sorted(entry['id'] for entry in payload['entries']))
                     self.assertTrue(all(gate_time.noise_band(row['noise'], 'azure') is not None for plan in frozen for row in plan['rows']))
