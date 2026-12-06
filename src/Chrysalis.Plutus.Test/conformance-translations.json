@@ -1,0 +1,19 @@
+{
+  "source": "https://github.com/IntersectMBO/cardano-ledger",
+  "commit": "95b369053fd32422695a81fb7d5289d6dd35eee2",
+  "pinnedBy": "T6b: the ledger's Conway golden for script-context translation (100 generated transactions, each with the TxInfo the ledger built), at the commit the copied ledger goldens come from",
+  "licence": "Apache-2.0",
+  "tree": { "path": "eras/conway/impl/golden", "id": "f7749585aa8b81b17869d55f154b4fce56aeea44" },
+  "blobs": {
+    "LICENSE": "f433b1a53f5b830a205fd2df78e2b34974656c7b",
+    "NOTICE": "f4b8daf6a77e50caeed70c3094e4ec32cfc6de64"
+  },
+  "sha256": "636ab80c4a1218cd5eea21c7ac1e03bb49b9e9e087ee5ec28f410eeb6f703b8f",
+  "files": 6,
+  "golden": "translations.cbor",
+  "goldenSha256": "38b88a3973872bb6890e24304d641ceb075c4fa364651473defec9a7b062a2de",
+  "cases": 100,
+  "v1": 40,
+  "v2": 34,
+  "v3": 26
+}
