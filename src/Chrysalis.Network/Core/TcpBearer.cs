@@ -42,19 +42,6 @@ public sealed class TcpBearer : IBearer
     }
 
     /// <summary>
-    /// Creates a TCP bearer connected to the specified host and port.
-    /// </summary>
-    /// <param name="host">The host to connect to.</param>
-    /// <param name="port">The port to connect to.</param>
-    /// <returns>A connected TCP bearer.</returns>
-    public static TcpBearer Create(string host, int port)
-    {
-        TcpClient client = new(host, port);
-        NetworkStream stream = client.GetStream();
-        return new TcpBearer(client, stream);
-    }
-
-    /// <summary>
     /// Creates a TCP bearer asynchronously connected to the specified host and port.
     /// </summary>
     /// <param name="host">The host to connect to.</param>

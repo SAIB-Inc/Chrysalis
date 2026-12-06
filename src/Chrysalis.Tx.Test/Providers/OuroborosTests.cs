@@ -264,6 +264,28 @@ public class OuroborosTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARefusedHandshakeIsNotTransientAndKeepsTheNodesReason(bool submit)
+    {
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
+        await using FakeNode node = FakeNode.Start(async (stream, ct) =>
+        {
+            // The refusal in N5DefectTests.AFailedPeerStartEndsTheConnection.
+            await SendReplyAsync(stream, 0, "8202830219801463626164", ct);
+            await DrainToEofAsync(stream, ct);
+        }, acceptHandshake: false);
+        await using Ouroboros provider = new(node.SocketPath);
+        string operation = submit ? "SubmitTransactionAsync" : "GetParametersAsync";
+        ProviderException failure = await Assert.ThrowsAsync<ProviderException>(() => submit
+            ? provider.SubmitTransactionAsync(BlockfrostTests.Transaction, deadline.Token)
+            : provider.GetParametersAsync(deadline.Token));
+        Assert.Equal($"Ouroboros {operation}: HandshakeRefusedException", failure.Message);
+        Assert.False(failure.IsTransient);
+        Assert.Equal("Handshake refused for wire version 32788: bad", failure.Detail);
+    }
+
+    [Theory]
     [InlineData(764824073UL, NetworkType.Mainnet)]
     [InlineData(1UL, NetworkType.Preprod)]
     [InlineData(2UL, NetworkType.Preview)]

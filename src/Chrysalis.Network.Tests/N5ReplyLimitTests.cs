@@ -12,12 +12,12 @@ namespace Chrysalis.Network.Tests;
 public sealed class N5ReplyLimitTests
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(7);
-    private static readonly byte[] QueryAcquired = PreprodFixtureTests.Wire("c1-in-p7-002.cbor");
-    private static readonly byte[] MonitorAcquired = PreprodFixtureTests.Wire("c3-in-p9-002.cbor");
-    private static readonly SubmitTx Transaction = LocalTxSubmissionMessages.SubmitTx(
+    internal static readonly byte[] QueryAcquired = PreprodFixtureTests.Wire("c1-in-p7-002.cbor");
+    internal static readonly byte[] MonitorAcquired = PreprodFixtureTests.Wire("c3-in-p9-002.cbor");
+    internal static readonly SubmitTx Transaction = LocalTxSubmissionMessages.SubmitTx(
         new EraTx(6, new CborEncodedValue(Convert.FromHexString("84a300d901028001800200a0f5f6"))));
 
-    /// <summary>A NodeClient over the bearer, started against the accept of B1NodeClientApiTests.cs:24 (version 32788, magic 2).</summary>
+    /// <summary>A NodeClient over the bearer, started against the accept of B1NodeClientApiTests.NoArgumentStartStillBindsTheMagicOnlyOverload (version 32788, magic 2).</summary>
     internal static async Task<NodeClient> StartedNodeAsync(SendBearer bearer, ManualClock clock, CancellationToken startup)
     {
         NodeClient client = NodeClient.CreateFromBearer(bearer);
@@ -35,6 +35,21 @@ public sealed class N5ReplyLimitTests
             throw;
         }
     }
+
+    internal static Task Request(NodeClient client, string call, CancellationToken token) => call switch
+    {
+        "monitor acquire" => client.LocalTxMonitor.AcquireAsync(token),
+        "monitor next-tx" => client.LocalTxMonitor.NextTxAsync(token),
+        "monitor has-tx" => client.LocalTxMonitor.HasTxAsync(new string('0', 64), token),
+        "monitor sizes" => client.LocalTxMonitor.GetSizesAsync(token),
+        "monitor measures" => client.LocalTxMonitor.GetMeasuresAsync(token),
+        "submit" => client.LocalTxSubmit.SubmitTxAsync(Transaction, token),
+        "query acquire" => client.LocalStateQuery.AcquireAsync(null, token),
+        "query result" => client.LocalStateQuery.QueryAsync(RawQueries.GetCurrentEra, token),
+        "query result with minimum" => client.LocalStateQuery.QueryAsync(RawQueries.GetCurrentEra, new N2CVersion(32784), token),
+        "chain-sync intersect" => client.ChainSync.FindIntersectionAsync([], token),
+        _ => throw new ArgumentOutOfRangeException(nameof(call))
+    };
 
     [Theory]
     [InlineData("monitor acquire")]
@@ -60,20 +75,7 @@ public sealed class N5ReplyLimitTests
             await N5Wire.ReplyAsync(bearer, ProtocolType.LocalStateQuery, QueryAcquired);
             await acquire.WaitAsync(N5Wire.Deadline, CancellationToken.None);
         }
-        Task pending = call switch
-        {
-            "monitor acquire" => client.LocalTxMonitor.AcquireAsync(CancellationToken.None),
-            "monitor next-tx" => client.LocalTxMonitor.NextTxAsync(CancellationToken.None),
-            "monitor has-tx" => client.LocalTxMonitor.HasTxAsync(new string('0', 64), CancellationToken.None),
-            "monitor sizes" => client.LocalTxMonitor.GetSizesAsync(CancellationToken.None),
-            "monitor measures" => client.LocalTxMonitor.GetMeasuresAsync(CancellationToken.None),
-            "submit" => client.LocalTxSubmit.SubmitTxAsync(Transaction, CancellationToken.None),
-            "query acquire" => client.LocalStateQuery.AcquireAsync(null, CancellationToken.None),
-            "query result" => client.LocalStateQuery.QueryAsync(RawQueries.GetCurrentEra, CancellationToken.None),
-            "query result with minimum" => client.LocalStateQuery.QueryAsync(RawQueries.GetCurrentEra, new N2CVersion(32784), CancellationToken.None),
-            "chain-sync intersect" => client.ChainSync.FindIntersectionAsync([], CancellationToken.None),
-            _ => throw new ArgumentOutOfRangeException(nameof(call))
-        };
+        Task pending = RunRequestAsync();
         ProtocolType protocol = call.Split(' ')[0] switch
         {
             "monitor" => ProtocolType.LocalTxMonitor,
@@ -103,6 +105,8 @@ public sealed class N5ReplyLimitTests
         Assert.Same(timeout, client.GetPlexerException());
         Assert.True(client.Completion.IsFaulted);
         Assert.Same(timeout, Assert.IsType<ConnectionClosedException>(client.Completion.Exception!.InnerExceptions[0]).InnerException);
+
+        async Task RunRequestAsync() => await Request(client, call, CancellationToken.None);
     }
 
     [Fact]
@@ -143,10 +147,9 @@ public sealed class N5ReplyLimitTests
 
         timer.Fire();
         Assert.True(client.IsPlexerHealthy());
-        Task next = client.LocalTxMonitor.NextTxAsync(CancellationToken.None);
-        Assert.False(next.IsCompleted);
-        await client.DisposeAsync();
-        _ = await Record.ExceptionAsync(() => next);
+        Task<LocalTxSubmissionMessage> next = client.LocalTxSubmit.SubmitTxAsync(Transaction, CancellationToken.None);
+        await N5Wire.ReplyAsync(bearer, ProtocolType.LocalTxSubmission, Convert.FromHexString("8101"));
+        _ = Assert.IsType<AcceptTx>(await next.WaitAsync(N5Wire.Deadline, CancellationToken.None));
     }
 
     [Fact]

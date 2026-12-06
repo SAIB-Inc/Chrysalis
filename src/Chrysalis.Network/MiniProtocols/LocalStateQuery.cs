@@ -14,6 +14,7 @@ namespace Chrysalis.Network.MiniProtocols;
 public class LocalStateQuery : IAsyncDisposable
 {
     private readonly ChannelBuffer _buffer;
+    private readonly OwedReply _owed;
     private readonly N2CVersionContext? _versions;
     private readonly ReplyLimit? _replies;
     private long _acquisition;
@@ -34,6 +35,7 @@ public class LocalStateQuery : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(channel);
         _buffer = new ChannelBuffer(channel);
+        _owed = new OwedReply(channel);
         _versions = versions;
         _replies = replies;
     }
@@ -55,6 +57,7 @@ public class LocalStateQuery : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(query);
         EnsureBuiltInQueryVersion();
+        using OwedReply.Turn turn = _owed.Take();
         if (!IsAcquired)
         {
             throw new InvalidOperationException("Must acquire state before querying. Call AcquireAsync first.");
@@ -62,7 +65,8 @@ public class LocalStateQuery : IAsyncDisposable
 
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalStateQuery);
         await _buffer.SendFullMessageAsync(QueryRequest.New(query), cancellationToken).ConfigureAwait(false);
-        return await _buffer.ReceiveFullMessageAsync<Result>(cancellationToken).ConfigureAwait(false);
+        _owed.Sent();
+        return _owed.Read(await _buffer.ReceiveFullMessageAsync<Result>(cancellationToken).ConfigureAwait(false));
     }
 
     // Shared with the fresh-state helpers, before they can release or acquire.
@@ -73,6 +77,7 @@ public class LocalStateQuery : IAsyncDisposable
     // guards inside its own async body to preserve its Task exception boundary.
     private async Task<Result> QueryCoreAsync(IQueryReq query, CancellationToken cancellationToken)
     {
+        using OwedReply.Turn turn = _owed.Take();
         if (!IsAcquired)
         {
             throw new InvalidOperationException("Must acquire state before querying. Call AcquireAsync first.");
@@ -80,7 +85,8 @@ public class LocalStateQuery : IAsyncDisposable
 
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalStateQuery);
         await _buffer.SendFullMessageAsync(QueryRequest.New(query), cancellationToken).ConfigureAwait(false);
-        return await _buffer.ReceiveFullMessageAsync<Result>(cancellationToken).ConfigureAwait(false);
+        _owed.Sent();
+        return _owed.Read(await _buffer.ReceiveFullMessageAsync<Result>(cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>Executes a custom raw query only after checking its caller-declared minimum version.</summary>
@@ -114,7 +120,7 @@ public class LocalStateQuery : IAsyncDisposable
     /// <remarks>
     /// Once the request is sent, <see cref="IsAcquired"/> is false until the node answers that the state is acquired:
     /// a failure, a reply that cannot be read or a cancelled wait leaves nothing acquired. A call cancelled before the
-    /// request is sent changes nothing. After a cancelled wait the reply is still owed, so discard the connection.
+    /// request is sent changes nothing. After a cancelled wait the reply is still owed and the handler refuses further requests: dispose the client and connect again.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Thrown if the node fails to acquire state (naming <see cref="AcquireFailurePointTooOld"/> or
@@ -124,13 +130,15 @@ public class LocalStateQuery : IAsyncDisposable
     {
         // The node reads MsgAcquire only when idle and MsgReAcquire only when it holds a state
         // (ouroboros-network 34831d62d6, LocalStateQuery/Codec.hs:152-160,180-188).
+        using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalStateQuery);
         await (IsAcquired
             ? _buffer.SendFullMessageAsync(ReAcquireIdxs.Default(point), cancellationToken)
             : _buffer.SendFullMessageAsync(AcquireTypes.Default(point), cancellationToken)).ConfigureAwait(false);
         // The request is out: the node has let go of any state it held, whatever it answers (Type.hs:183-184).
         IsAcquired = false;
-        LocalStateQueryMessage acquireResponse = await _buffer.ReceiveFullMessageAsync<LocalStateQueryMessage>(cancellationToken).ConfigureAwait(false);
+        _owed.Sent();
+        LocalStateQueryMessage acquireResponse = _owed.Read(await _buffer.ReceiveFullMessageAsync<LocalStateQueryMessage>(cancellationToken).ConfigureAwait(false));
 
         if (acquireResponse is Failure failure)
         {
@@ -166,6 +174,7 @@ public class LocalStateQuery : IAsyncDisposable
     {
         if (IsAcquired)
         {
+            using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalStateQuery);
             await _buffer.SendFullMessageAsync(new Release(5), cancellationToken).ConfigureAwait(false);
             IsAcquired = false;
         }
