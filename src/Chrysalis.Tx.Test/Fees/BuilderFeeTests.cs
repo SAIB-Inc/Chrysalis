@@ -322,7 +322,7 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
         RedeemerMap redeemers = Assert.IsType<RedeemerMap>(witnesses.Redeemers?.Value);
         RedeemerValue entry = Assert.Single(redeemers.Value).Value;
         Assert.Equal(units.Mem + 100_000, entry.ExUnits.Mem);
-        Assert.Equal(LedgerScriptDataHash(tx, 2, pp.CostModelsForScriptLanguage?.PlutusV3), tx.Body.ScriptDataHash()?.ToArray());
+        Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 3), tx.Body.ScriptDataHash()?.ToArray());
     }
 
     // The node sends cost models as indefinite-length lists (the G1 wire reply); cardano-cli's F09 hash is the V3 reference, the ledger rule the V2 one.
@@ -334,14 +334,135 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
         PostMaryTransaction seed = fixture.Tx(fixture.Row("F09"));
         PostMaryTransaction tx = await ScriptSpend(pp, input, collateral, script, (_, _) => Result(units.Mem, units.Steps)).Complete();
         Assert.Equal(Assert.IsType<PostAlonzoTransactionWitnessSet>(seed.Witnesses.Value).Redeemers?.Raw.ToArray(), Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Raw.ToArray());
-        Assert.Equal(seed.Body.ScriptDataHash()?.ToArray(), LedgerScriptDataHash(seed, 2, pp.CostModelsForScriptLanguage?.PlutusV3));
+        Assert.Equal(seed.Body.ScriptDataHash()?.ToArray(), LedgerScriptDataHash(seed, pp.CostModelsForScriptLanguage, 3));
         Assert.Equal(seed.Body.ScriptDataHash()?.ToArray(), tx.Body.ScriptDataHash()?.ToArray());
         Assert.True(pp.CostModelsForScriptLanguage?.PlutusV2?.IsIndefinite);
         PlutusV2Script v2 = PlutusV2Script.Create(2, script.ScriptBytes);
         ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address().Span[0], .. ((Script)v2).Hash()]),
             input.Output.Amount(), DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42))));
         PostMaryTransaction v2Tx = await ScriptSpend(pp, locked, collateral, v2, (_, _) => Result(units.Mem, units.Steps)).Complete();
-        Assert.Equal(LedgerScriptDataHash(v2Tx, 1, pp.CostModelsForScriptLanguage?.PlutusV2), v2Tx.Body.ScriptDataHash()?.ToArray());
+        Assert.Equal(LedgerScriptDataHash(v2Tx, pp.CostModelsForScriptLanguage, 2), v2Tx.Body.ScriptDataHash()?.ToArray());
+    }
+
+    // F07 (V1 with a witness datum), F08 (V2) and F09, F10, F13 (V3) are cardano-cli's own transactions: the rule the rows below use gives each one's hash.
+    [Theory]
+    [InlineData("F07", 1)]
+    [InlineData("F08", 2)]
+    [InlineData("F09", 3)]
+    [InlineData("F10", 3)]
+    [InlineData("F13", 3)]
+    public void TheRuleReproducesCardanoCli(string id, int version)
+    {
+        JsonElement row = fixture.Row(id);
+        PostMaryTransaction seed = fixture.Tx(row);
+        Assert.Equal(seed.Body.ScriptDataHash()?.ToArray(), LedgerScriptDataHash(seed, fixture.Pp(row).CostModelsForScriptLanguage, version));
+    }
+
+    // A V1 spend is hashed as the ledger does, over cardano-cli's own redeemer and datum bytes.
+    [Fact]
+    public async Task AV1SpendCarriesTheLedgersHash()
+    {
+        JsonElement row = fixture.Row("F07");
+        PostMaryTransaction seed = fixture.Tx(row);
+        PostAlonzoTransactionWitnessSet cli = Assert.IsType<PostAlonzoTransactionWitnessSet>(seed.Witnesses.Value);
+        ResolvedInput[] utxos = fixture.Inputs(row);
+        ResolvedInput spend = utxos.Single(u => SameOutref(u.Outref, seed.Body.Inputs().Single()));
+        ResolvedInput collateral = utxos.Single(u => !SameOutref(u.Outref, spend.Outref));
+        ProtocolParams pp = fixture.Pp(row);
+        ExUnits units = Assert.Single(Assert.IsType<RedeemerMap>(cli.Redeemers?.Value).Value).Value.ExUnits;
+        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [spend, collateral])).AddInput(spend, PlutusInt.Create(42), Assert.Single(cli.PlutusDataSet!.Value))
+            .PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).ProvideScript(PlutusV1Script.Create(1, Assert.Single(cli.PlutusV1Scripts!.Value)))
+            .ProvideCollateral([collateral]).UseEvaluator((_, _) => Result(units.Mem, units.Steps)).Complete();
+        PostAlonzoTransactionWitnessSet built = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
+        Assert.Equal(cli.Redeemers?.Raw.ToArray(), built.Redeemers?.Raw.ToArray());
+        Assert.Equal(cli.PlutusDataSet?.Raw.ToArray(), built.PlutusDataSet?.Raw.ToArray());
+        Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 1), tx.Body.ScriptDataHash()?.ToArray());
+        Assert.Equal(seed.Body.ScriptDataHash()?.ToArray(), tx.Body.ScriptDataHash()?.ToArray());
+    }
+
+    // Each language that is run adds its view, a spend or a mint alike.
+    [Theory]
+    [InlineData(new[] { 2, 3 }, true)]
+    [InlineData(new[] { 1, 2 }, false)]
+    [InlineData(new[] { 1, 2, 3 }, false)]
+    public async Task EveryLanguageRunGetsItsView(int[] versions, bool mint)
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F09"));
+        PostMaryTransaction tx = await LanguageSpend(pp, versions, mint).Complete();
+        Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, versions), tx.Body.ScriptDataHash()?.ToArray());
+    }
+
+    // A script that is supplied and not run adds no view, listed after the V3 script that is run (C3) or before it (R3).
+    [Fact]
+    public async Task AProvidedScriptThatIsNotRunAddsNoView()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F09"));
+        PostMaryTransaction tx = await LanguageSpend(pp, [3]).ProvideScript(CliProgram(2)).Complete();
+        Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 3), tx.Body.ScriptDataHash()?.ToArray());
+    }
+
+    [Fact]
+    public async Task AnUnusedScriptProvidedFirstAddsNoView()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F09"));
+        PostMaryTransaction tx = await LanguageSpend(pp, [3], first: CliProgram(2)).Complete();
+        Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 3), tx.Body.ScriptDataHash()?.ToArray());
+    }
+
+    // The same through Finalize: a reference input carries a V2 script that is not run beside the V3 witness script that is.
+    [Fact]
+    public async Task AReferenceScriptThatIsNotRunAddsNoView()
+    {
+        (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
+        ResolvedInput carrier = new(TransactionInput.Create((byte[])[.. Enumerable.Repeat((byte)0x44, 32)], 0),
+            new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.FromAmount(2_000_000)).WithScriptRef(CliProgram(2)).Build());
+        TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(input.Outref, input.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
+            .AddReferenceInput(carrier.Outref).AddOutput(Recipient, Lovelace.FromAmount(2_000_000));
+        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [input, collateral, carrier])).UseEvaluator((_, _) => Result(units.Mem, units.Steps))
+            .Finalize(builder, Recipient, [input], [input, collateral, carrier], [collateral], []) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
+        Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 3), tx.Body.ScriptDataHash()?.ToArray());
+    }
+
+    // The ledger hashes A0, the datums and A0 when a transaction has witness datums and no redeemers.
+    [Fact]
+    public async Task DatumsWithoutRedeemersAreHashed()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        PlutusData datum = PlutusInt.Create(42);
+        TransactionOutput hashed = new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.FromAmount(2_000_000)).WithDatumHash(HashUtil.Blake2b256(CborSerializer.Serialize(datum))).Build();
+        PostMaryTransaction tx = await Transfer(pp, Utxo(1, 30_000_000), 2_000_000).AddOutput(hashed).ProvideDatum(datum).Complete();
+        Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage), tx.Body.ScriptDataHash()?.ToArray());
+    }
+
+    [Fact]
+    public async Task AUsedLanguageNeedsItsCostModel()
+    {
+        (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
+        ProtocolParams withoutV3 = pp with { CostModelsForScriptLanguage = new CostMdls(null, pp.CostModelsForScriptLanguage?.PlutusV2, null) };
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ScriptSpend(withoutV3, input, collateral, script, (_, _) => Result(units.Mem, units.Steps)).Complete());
+        Assert.Contains("Plutus V3", error.Message, StringComparison.Ordinal);
+    }
+
+    // No redeemers, no datums and no Plutus script: the ledger expects no hash, and an empty script list is no error.
+    [Fact]
+    public void NoRedeemersDatumsOrLanguageSetsNoHash()
+    {
+        TransactionBuilder builder = Low(fixture.Pp(fixture.Row("F01")), Utxo(1, 5_000_000), 2_000_000).ComputeAndSetScriptDataHash([]);
+        Assert.Null(builder.Build().Body.ScriptDataHash()?.ToArray());
+    }
+
+    // The ledger's CDDL examples (conway.cddl:588-599): an all-zero V1 model of 166 costs, and a V2 one of 175.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ViewsAreTheCddlsExamples(int version)
+    {
+        long[] costs = new long[version == 1 ? 166 : 175];
+        byte[] zeros = new byte[costs.Length];
+        CostMdls models = version == 1 ? new CostMdls(CborList.Create(costs), null, null) : new CostMdls(null, CborList.Create(costs), null);
+        byte[] expected = version == 1 ? [0xa1, 0x41, 0x00, 0x58, 0xa8, 0x9f, .. zeros, 0xff] : [0xa1, 0x01, 0x98, 0xaf, .. zeros];
+        Assert.Equal(expected, TransactionBuilderExtensions.LanguageViews(models, 1 << (version - 1)));
     }
 
     [Theory]
@@ -1508,16 +1629,77 @@ public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<B
         return (fixture.Pp(row), new ResolvedInput(spend.Outref, output), collateral, PlutusV3Script.Create(3, program), Assert.Single(redeemers.Value).Value.ExUnits);
     }
 
-    // The ledger's script integrity hash: redeemers and datums as the transaction carries them, then one V2 or V3 language view,
-    // {language: its costs as a fixed-length list, whose head is 0x99 for 256 to 65,535 costs} (cardano-ledger 95b369053f, Alonzo/PParams.hs:549-552, 566-574).
-    private static byte[] LedgerScriptDataHash(PostMaryTransaction tx, byte language, CborList<long>? costModel)
+    private static readonly int[] ViewOrder = [2, 3, 1];
+
+    // The ledger's script integrity hash (cardano-ledger 95b369053f, Alonzo/PParams.hs:547-585): the redeemers (A0 when there are none) and datums as the transaction carries them,
+    // then a map with one view for each Plutus version run, shorter keys first, so V2, V3, V1. A V2 or V3 view is {language id: its costs as a fixed-length list}, a list of
+    // 256 to 65,535 costs having the head 99 hh ll; V1's is {h'00': the costs as an indefinite-length list, held in a byte string}, whose head is 59 hh ll.
+    internal static byte[] LedgerScriptDataHash(PostMaryTransaction tx, CostMdls? models, params int[] versions)
     {
         PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
-        long[] costs = [.. costModel ?? throw new InvalidOperationException("No cost model.")];
-        Assert.InRange(costs.Length, 256, ushort.MaxValue);
-        byte[] items = CborSerializer.Serialize(CborList.Create(costs, isIndefinite: true))[1..^1];
+        int[] used = [.. ViewOrder.Intersect(versions)];
+        List<byte> views = [];
+        foreach (int version in used)
+        {
+            long[] costs = [.. (version == 1 ? models?.PlutusV1 : version == 2 ? models?.PlutusV2 : models?.PlutusV3) ?? throw new InvalidOperationException("No cost model.")];
+            Assert.InRange(costs.Length, 256, ushort.MaxValue);
+            byte[] items = CborSerializer.Serialize(CborList.Create(costs, isIndefinite: true))[1..^1];
+            if (version == 1)
+            {
+                Assert.InRange(items.Length + 2, 256, ushort.MaxValue);
+                views.AddRange([0x41, 0, 0x59, (byte)((items.Length + 2) >> 8), (byte)(items.Length + 2), 0x9f, .. items, 0xff]);
+            }
+            else
+            {
+                views.AddRange([(byte)(version - 1), 0x99, (byte)(costs.Length >> 8), (byte)costs.Length, .. items]);
+            }
+        }
         byte[] datums = witnesses.PlutusDataSet is { Count: > 0 } set ? set.Raw.ToArray() : [];
-        return HashUtil.Blake2b256([.. witnesses.Redeemers?.Raw.ToArray() ?? [], .. datums, 0xa1, language, 0x99, (byte)(costs.Length >> 8), (byte)costs.Length, .. items]);
+        return HashUtil.Blake2b256([.. witnesses.Redeemers?.Raw.ToArray() ?? [0xa0], .. datums, (byte)(0xa0 + used.Length), .. views]);
+    }
+
+    // The always-succeeding program cardano-cli wrote for a Plutus version: F07's is V1, F08's V2, F09's V3.
+    private Script CliProgram(int version)
+    {
+        PostAlonzoTransactionWitnessSet cli = Assert.IsType<PostAlonzoTransactionWitnessSet>(fixture.Tx(fixture.Row($"F0{6 + version}")).Witnesses.Value);
+        return version switch
+        {
+            1 => PlutusV1Script.Create(1, Assert.Single(cli.PlutusV1Scripts!.Value)),
+            2 => PlutusV2Script.Create(2, Assert.Single(cli.PlutusV2Scripts!.Value)),
+            _ => PlutusV3Script.Create(3, Assert.Single(cli.PlutusV3Scripts!.Value))
+        };
+    }
+
+    private static PlutusData Datum(int index) => PlutusInt.Create(40 + index);
+
+    // Runs one script of each version: a spend of that script's own output (a datum hash and the datum in the witness set, no inline datum), the last one a mint when `mint`.
+    // `first` is provided before the others. The evaluator answers every redeemer under its own tag and index.
+    private TxBuilder LanguageSpend(ProtocolParams pp, int[] versions, bool mint = false, Script? first = null)
+    {
+        (_, _, ResolvedInput collateral, _, ExUnits units) = ScriptVector();
+        Script[] programs = [.. versions.Select(CliProgram)];
+        ResolvedInput[] spends = [.. programs.Take(mint ? programs.Length - 1 : programs.Length).Select((script, i) => new ResolvedInput(
+            TransactionInput.Create((byte[])[.. Enumerable.Repeat((byte)(0x30 + i), 32)], 0),
+            new OutputBuilder([0x70, .. script.Hash()], Lovelace.FromAmount(30_000_000)).WithDatumHash(HashUtil.Blake2b256(CborSerializer.Serialize(Datum(i)))).Build()))];
+        TxBuilder builder = new TxBuilder(new CliSnapshotProvider(pp, [.. spends, collateral])).PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient)
+            .ProvideCollateral([collateral]).UseEvaluator((tx, _) => Task.FromResult<IReadOnlyList<EvaluationResult>>([.. ScriptContextBuilder.ExtractRedeemers(
+                Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers).Select(redeemer => new EvaluationResult(redeemer.Tag, redeemer.Index, new(units.Mem, units.Steps)))]));
+        if (first is { } unused)
+        {
+            _ = builder.ProvideScript(unused);
+        }
+        for (int i = 0; i < programs.Length; i++)
+        {
+            if (i < spends.Length)
+            {
+                _ = builder.ProvideScript(programs[i]).AddInput(spends[i], PlutusInt.Create(42), Datum(i));
+            }
+            else
+            {
+                _ = builder.AddMint(programs[i].HashHex(), new() { ["00"] = 1 }, programs[i], PlutusInt.Create(0));
+            }
+        }
+        return builder;
     }
 
     private static TxBuilder ScriptSpend(ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, Script script,

@@ -12,6 +12,8 @@ using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Cli;
+using Chrysalis.Tx.Test.Fees;
+using Chrysalis.Wallet.Utils;
 using Xunit;
 
 namespace Chrysalis.Tx.Test;
@@ -53,6 +55,23 @@ public sealed class ChainReplayTests
         foreach (ChainCase chain in cases)
         {
             Assert.True(Passes(chain, costModels, protocolMajor) == chain.Tx.IsValid, chain.Id);
+        }
+    }
+
+    /// <summary>Each transaction's integrity hash is the ledger's: its redeemers and datums, then a view for each language its redeemers run.</summary>
+    [Fact]
+    public void IntegrityHashesAreTheLedgers()
+    {
+        CostMdls costModels = Assert.IsType<CostMdls>(CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1).CostModelsForScriptLanguage);
+        foreach (ChainCase chain in Corpus.Value.Cases)
+        {
+            int[] languages = Languages(chain);
+            TestContext.Current.TestOutputHelper?.WriteLine($"{chain.Id}: {string.Join('+', languages)}");
+            byte[] actual = chain.Tx.Body.ScriptDataHash()?.ToArray() ?? [];
+            Assert.True(actual.AsSpan().SequenceEqual(BuilderFeeTests.LedgerScriptDataHash(chain.Tx, costModels, languages)), chain.Id);
+            byte[] views = TransactionBuilderExtensions.LanguageViews(costModels, languages.Aggregate(0, (bits, version) => bits | (1 << (version - 1))));
+            byte[] datums = chain.Witnesses.PlutusDataSet is { Count: > 0 } set ? set.Raw.ToArray() : [];
+            Assert.True(actual.AsSpan().SequenceEqual(HashUtil.Blake2b256([.. chain.Witnesses.Redeemers?.Raw.ToArray() ?? [], .. datums, .. views])), chain.Id);
         }
     }
 
