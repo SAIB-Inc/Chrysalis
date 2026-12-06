@@ -44,8 +44,8 @@ public sealed class InputBuilder(TransactionInput input, ITransactionOutput utxo
     /// </summary>
     public InputBuilderResult PlutusScript(
         Script script,
-        IPlutusData redeemer,
-        IPlutusData datum,
+        PlutusData redeemer,
+        PlutusData datum,
         params string[] requiredSigners)
     {
         WitnessRequirements reqs = new() { RedeemerData = redeemer };
@@ -61,7 +61,7 @@ public sealed class InputBuilder(TransactionInput input, ITransactionOutput utxo
     /// </summary>
     public InputBuilderResult PlutusScriptInlineDatum(
         Script script,
-        IPlutusData redeemer,
+        PlutusData redeemer,
         params string[] requiredSigners)
     {
         WitnessRequirements reqs = new() { RedeemerData = redeemer };
@@ -76,16 +76,16 @@ public sealed class InputBuilder(TransactionInput input, ITransactionOutput utxo
     /// </summary>
     public InputBuilderResult PlutusScriptRef(
         string scriptHash,
-        IPlutusData redeemer,
-        IPlutusData? datum = null,
+        PlutusData redeemer,
+        PlutusData? datum = null,
         params string[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         WitnessRequirements reqs = new() { RedeemerData = redeemer };
         _ = reqs.ScriptRefHashes.Add(scriptHash);
-        if (datum is not null)
+        if (datum is { } present)
         {
-            reqs.Datums.Add(datum);
+            reqs.Datums.Add(present);
         }
 
         AddSigners(reqs, requiredSigners);

@@ -21,7 +21,7 @@ public static class DataHashUtil
     /// <returns>The Blake2b-256 hash of the script data.</returns>
     public static byte[] CalculateScriptDataHash(
         Redeemers redeemers,
-        CborList<IPlutusData>? datums,
+        CborList<PlutusData>? datums,
         byte[] languageViews
     )
     {

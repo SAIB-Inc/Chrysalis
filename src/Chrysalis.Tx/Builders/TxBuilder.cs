@@ -56,7 +56,7 @@ public class TxBuilder
 
     // ── Scripts & Datums (explicit) ──
     private readonly List<Script> _providedScripts = [];
-    private readonly List<IPlutusData> _providedDatums = [];
+    private readonly List<PlutusData> _providedDatums = [];
 
     // ── Collateral (optional, auto-selected if empty) ──
     private List<ResolvedInput>? _collateralPool;
@@ -428,9 +428,8 @@ public class TxBuilder
     }
 
     /// <summary>Provide an extraneous datum (not tied to specific output).</summary>
-    public TxBuilder ProvideDatum(IPlutusData datum)
+    public TxBuilder ProvideDatum(PlutusData datum)
     {
-        ArgumentNullException.ThrowIfNull(datum);
         _providedDatums.Add(datum);
         return this;
     }
@@ -546,7 +545,7 @@ public class TxBuilder
             _ = builder.AddProposalProcedure(proposal);
         }
 
-        foreach (IPlutusData datum in _providedDatums)
+        foreach (PlutusData datum in _providedDatums)
         {
             _ = builder.AddPlutusData(datum);
         }
@@ -573,7 +572,7 @@ public class TxBuilder
 
         foreach (InputDirective input in _explicitInputs)
         {
-            if (input.Redeemer is not null)
+            if (input.Redeemer is { } redeemer)
             {
                 (Script script, bool isReference) = ResolveScriptForInput(input.Utxo);
                 allScripts.Add(script);
@@ -584,17 +583,17 @@ public class TxBuilder
                     // Script is in a reference input — don't add to witness set
                     string scriptHash = script.HashHex();
                     result = new InputBuilder(input.Utxo.Outref, input.Utxo.Output)
-                        .PlutusScriptRef(scriptHash, input.Redeemer, input.Datum);
+                        .PlutusScriptRef(scriptHash, redeemer, input.Datum);
                 }
-                else if (input.Datum is not null)
+                else if (input.Datum is { } datum)
                 {
                     result = new InputBuilder(input.Utxo.Outref, input.Utxo.Output)
-                        .PlutusScript(script, input.Redeemer, input.Datum);
+                        .PlutusScript(script, redeemer, datum);
                 }
                 else
                 {
                     result = new InputBuilder(input.Utxo.Outref, input.Utxo.Output)
-                        .PlutusScriptInlineDatum(script, input.Redeemer);
+                        .PlutusScriptInlineDatum(script, redeemer);
                 }
 
                 _ = builder.AddInput(result);
@@ -610,12 +609,12 @@ public class TxBuilder
         {
             MultiAssetMint mintValue = BuildMintValue(mint);
 
-            if (mint.Script is { } mintScript)
+            if (mint.Script is { } mintScript && mint.Redeemer is { } redeemer)
             {
                 allScripts.Add(mintScript);
-                _ = builder.AddMint(mintValue, mintScript, mint.Redeemer!);
+                _ = builder.AddMint(mintValue, mintScript, redeemer);
             }
-            else if (mint.ScriptRefHash is not null && mint.Redeemer is not null)
+            else if (mint.ScriptRefHash is not null && mint.Redeemer is { })
             {
                 // Mint via reference script — add mint only, redeemer built from directives in stabilization loop
                 _ = builder.AddMint(mintValue);
@@ -634,10 +633,10 @@ public class TxBuilder
         // ── Add certificates ──
         foreach (CertificateDirective cert in _certificateDirectives)
         {
-            if (cert.Script is { } certScript && cert.Redeemer is not null)
+            if (cert.Script is { } certScript && cert.Redeemer is { } redeemer)
             {
                 allScripts.Add(certScript);
-                _ = builder.AddCertificate(cert.Certificate, certScript, cert.Redeemer);
+                _ = builder.AddCertificate(cert.Certificate, certScript, redeemer);
             }
             else
             {
@@ -648,12 +647,12 @@ public class TxBuilder
         // ── Add withdrawals ──
         foreach (WithdrawalDirective wd in _withdrawalDirectives)
         {
-            if (wd.Script is { } withdrawalScript && wd.Redeemer is not null)
+            if (wd.Script is { } withdrawalScript && wd.Redeemer is { } redeemer)
             {
                 allScripts.Add(withdrawalScript);
-                _ = builder.AddWithdrawal(wd.RewardAddressHex, wd.Amount, withdrawalScript, wd.Redeemer);
+                _ = builder.AddWithdrawal(wd.RewardAddressHex, wd.Amount, withdrawalScript, redeemer);
             }
-            else if (wd.ScriptRefHash is not null && wd.Redeemer is not null)
+            else if (wd.ScriptRefHash is not null && wd.Redeemer is { })
             {
                 // Withdrawal via reference script — add withdrawal only, redeemer built from directives
                 _ = builder.AddWithdrawal(wd.RewardAddressHex, wd.Amount);
@@ -902,9 +901,9 @@ public class TxBuilder
         return result;
     }
 
-    internal static IPlutusData ToPlutusData(ICborType value)
+    internal static PlutusData ToPlutusData(ICborType value)
     {
-        if (value is IPlutusData plutusData)
+        if (value is PlutusData plutusData)
         {
             return plutusData;
         }
@@ -913,7 +912,7 @@ public class TxBuilder
         ReadOnlyMemory<byte> cbor = value.Raw.IsEmpty
             ? SerializeUsingRuntimeType(value)
             : value.Raw;
-        return CborSerializer.Deserialize<IPlutusData>(cbor);
+        return CborSerializer.Deserialize<PlutusData>(cbor);
     }
 
     private static byte[] SerializeUsingRuntimeType(ICborType value)
@@ -1020,7 +1019,7 @@ public class TxBuilder
         // ── Tag 0: Spend redeemers (sorted by tx_hash + index) ──
         foreach (InputDirective directive in _explicitInputs)
         {
-            if (directive.Redeemer is null)
+            if (directive.Redeemer is not { } redeemer)
             {
                 continue;
             }
@@ -1030,7 +1029,7 @@ public class TxBuilder
             {
                 int oldIndex = previous?.BinarySearch(directive.Utxo.Outref, InputComparer) ?? sortedIndex;
                 redeemerMap[RedeemerKey.Create(0, (ulong)sortedIndex)] =
-                    RedeemerValue.Create(directive.Redeemer, KeepUnits(0, oldIndex));
+                    RedeemerValue.Create(redeemer, KeepUnits(0, oldIndex));
             }
         }
 
@@ -1039,10 +1038,10 @@ public class TxBuilder
             builder.Mint is { } minted ? minted.Value.Select(kv => kv.Key) : [], ByteMemoryComparer.Instance);
         foreach (MintDirective mint in _mintDirectives)
         {
-            if (mint.Redeemer is not null && mintIndices.TryGetValue(mint.PolicyHex, out int mintIndex))
+            if (mint.Redeemer is { } redeemer && mintIndices.TryGetValue(mint.PolicyHex, out int mintIndex))
             {
                 redeemerMap[RedeemerKey.Create(1, (ulong)mintIndex)] =
-                    RedeemerValue.Create(mint.Redeemer, KeepUnits(1, mintIndex));
+                    RedeemerValue.Create(redeemer, KeepUnits(1, mintIndex));
             }
         }
 
@@ -1050,10 +1049,10 @@ public class TxBuilder
         for (int i = 0; i < _certificateDirectives.Count; i++)
         {
             CertificateDirective cert = _certificateDirectives[i];
-            if (cert.Redeemer is not null)
+            if (cert.Redeemer is { } redeemer)
             {
                 redeemerMap[RedeemerKey.Create(2, (ulong)i)] =
-                    RedeemerValue.Create(cert.Redeemer, KeepUnits(2, i));
+                    RedeemerValue.Create(redeemer, KeepUnits(2, i));
             }
         }
 
@@ -1064,10 +1063,10 @@ public class TxBuilder
             RewardAccountComparer.Instance);
         foreach (WithdrawalDirective wd in _withdrawalDirectives)
         {
-            if (wd.Redeemer is not null && withdrawalIndices.TryGetValue(wd.RewardAddressHex, out int wdIndex))
+            if (wd.Redeemer is { } redeemer && withdrawalIndices.TryGetValue(wd.RewardAddressHex, out int wdIndex))
             {
                 redeemerMap[RedeemerKey.Create(3, (ulong)wdIndex)] =
-                    RedeemerValue.Create(wd.Redeemer, KeepUnits(3, wdIndex));
+                    RedeemerValue.Create(redeemer, KeepUnits(3, wdIndex));
             }
         }
 
@@ -1137,7 +1136,7 @@ public class TxBuilder
 
         if (directive.DatumCbor is not null)
         {
-            IPlutusData datumValue = CborSerializer.Deserialize<IPlutusData>(directive.DatumCbor);
+            PlutusData datumValue = CborSerializer.Deserialize<PlutusData>(directive.DatumCbor);
             _ = ob.WithInlineDatum(datumValue);
         }
 
@@ -1162,7 +1161,7 @@ public class TxBuilder
 
     // ── Internal Directive Types ──
 
-    private sealed record InputDirective(ResolvedInput Utxo, IPlutusData? Redeemer, IPlutusData? Datum);
+    private sealed record InputDirective(ResolvedInput Utxo, PlutusData? Redeemer, PlutusData? Datum);
 
     private sealed class OutputDirective
     {
@@ -1197,7 +1196,7 @@ public class TxBuilder
         Dictionary<string, long> Assets,
         Script? Script,
         NativeScript? NativeScript,
-        IPlutusData? Redeemer)
+        PlutusData? Redeemer)
     {
         public string? ScriptRefHash { get; init; }
     }
@@ -1205,13 +1204,13 @@ public class TxBuilder
     private sealed record CertificateDirective(
         Certificate Certificate,
         Script? Script = null,
-        IPlutusData? Redeemer = null);
+        PlutusData? Redeemer = null);
 
     private sealed record WithdrawalDirective(
         string RewardAddressHex,
         ulong Amount,
         Script? Script = null,
-        IPlutusData? Redeemer = null)
+        PlutusData? Redeemer = null)
     {
         public string? ScriptRefHash { get; init; }
     }

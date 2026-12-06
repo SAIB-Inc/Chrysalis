@@ -11,8 +11,8 @@ namespace Chrysalis.Codec.Types.Plutus.Address;
 [CborSerializable]
 [CborConstr(0)]
 public partial record Address(
-    [CborOrder(0)] ICredential PaymentCredential,
-    [CborOrder(1)] ICborOption<Inline<ICredential>> StakeCredential
+    [CborOrder(0)] Credential PaymentCredential,
+    [CborOrder(1)] CborOption<Referenced<Credential>> StakeCredential
 ) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }

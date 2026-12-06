@@ -39,7 +39,7 @@ internal static class MetadataConverter
             ResolvedType type = kv.Value;
             if (type.Category is TypeCategory.Option or TypeCategory.List && TryResolveGlobalRegistrationName(SchemaResolver.GetCSharpTypeName(type), ns, emittedLocalTypes, out string globalFqn))
             {
-                registrations[globalFqn] = new RegistrationEntry(globalFqn, type.Category == TypeCategory.List);
+                registrations[globalFqn] = new RegistrationEntry(globalFqn, IsValueType: true);
             }
         }
         if (registrations.Count > 0)
@@ -124,7 +124,7 @@ internal static class MetadataConverter
         return new SerializablePropertyMetadata(
             PropertyName: field.Name,
             PropertyType: propertyType,
-            PropertyTypeFullName: fqn,
+            PropertyTypeFullName: propertyType,
             PropertyTypeNamespace: typeNs,
             IsList: false,
             IsMap: false,
@@ -155,8 +155,7 @@ internal static class MetadataConverter
     private static bool IsUnionType(string typeName) =>
         typeName.StartsWith("I", StringComparison.Ordinal) &&
         typeName.Length > 1 &&
-        char.IsUpper(typeName[1]) &&
-        !typeName.StartsWith("ICborOption<", StringComparison.Ordinal);
+        char.IsUpper(typeName[1]);
 
     private static bool TryResolveGlobalRegistrationName(string csharpType, string ns, HashSet<string> emittedLocalTypes, out string globalFqn)
     {
@@ -201,11 +200,8 @@ internal static class MetadataConverter
 
     private static string ResolveSimpleType(string typeName) => typeName switch
     {
-        "IPlutusBigInt" => "global::Chrysalis.Codec.Types.Cardano.Core.Common.IPlutusBigInt",
-        "IPlutusBool" => "global::Chrysalis.Codec.Types.Cardano.Core.Common.IPlutusBool",
-        "IPlutusData" => "global::Chrysalis.Codec.Types.Cardano.Core.Common.IPlutusData",
         "PlutusBoundedBytes" => "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes",
-        "ICborOption" => "global::Chrysalis.Codec.Types.ICborOption",
+        "CborOption" => "global::Chrysalis.Codec.Types.CborOption",
         "CborList" => "global::Chrysalis.Codec.Types.CborList",
         _ => typeName,
     };

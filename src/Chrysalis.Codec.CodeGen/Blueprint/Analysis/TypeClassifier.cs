@@ -232,7 +232,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
                 ? NamingConventions.ToPascalCase(field.Title)
                 : $"Field{i}";
 
-            bool isNullable = fieldType.StartsWith("ICborOption<", StringComparison.Ordinal);
+            bool isNullable = fieldType.StartsWith("CborOption<", StringComparison.Ordinal);
 
             fields.Add(new ResolvedField
             {

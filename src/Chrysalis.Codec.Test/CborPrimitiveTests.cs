@@ -11,9 +11,9 @@ public class CborPrimitiveTests
         // CBOR encoding of integer 42: 0x18 0x2a
         byte[] bytes = [0x18, 0x2a];
 
-        ICborPrimitive deserialized = CborSerializer.Deserialize<ICborPrimitive>(bytes);
+        CborPrimitive deserialized = CborSerializer.Deserialize<CborPrimitive>(bytes);
 
-        CborInt result = Assert.IsType<CborInt>(deserialized);
+        CborInt result = Assert.IsType<CborInt>(deserialized.Value);
         Assert.Equal(42, result.Value);
 
         byte[] reserialized = CborSerializer.Serialize(result);
@@ -26,9 +26,9 @@ public class CborPrimitiveTests
         // CBOR encoding of "hello": 0x65 + UTF8 bytes
         byte[] bytes = [0x65, 0x68, 0x65, 0x6c, 0x6c, 0x6f];
 
-        ICborPrimitive deserialized = CborSerializer.Deserialize<ICborPrimitive>(bytes);
+        CborPrimitive deserialized = CborSerializer.Deserialize<CborPrimitive>(bytes);
 
-        CborString result = Assert.IsType<CborString>(deserialized);
+        CborString result = Assert.IsType<CborString>(deserialized.Value);
         Assert.Equal("hello", result.Value);
 
         byte[] reserialized = CborSerializer.Serialize(result);
@@ -41,9 +41,9 @@ public class CborPrimitiveTests
         // CBOR encoding of true: 0xf5
         byte[] bytes = [0xf5];
 
-        ICborPrimitive deserialized = CborSerializer.Deserialize<ICborPrimitive>(bytes);
+        CborPrimitive deserialized = CborSerializer.Deserialize<CborPrimitive>(bytes);
 
-        CborBool result = Assert.IsType<CborBool>(deserialized);
+        CborBool result = Assert.IsType<CborBool>(deserialized.Value);
         Assert.True(result.Value);
 
         byte[] reserialized = CborSerializer.Serialize(result);

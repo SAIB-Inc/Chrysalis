@@ -9,7 +9,7 @@ namespace Chrysalis.Codec.Types.Plutus.Address;
 /// <typeparam name="T">The type of the referenced value.</typeparam>
 [CborSerializable]
 [CborUnion]
-public partial interface IReferenced<T> : ICborType;
+public readonly partial union Referenced<T>(Inline<T>, PointerRef<T>) : ICborType;
 
 /// <summary>
 /// An inline referenced value directly containing its data.
@@ -17,7 +17,7 @@ public partial interface IReferenced<T> : ICborType;
 /// <typeparam name="T">The type of the inline value.</typeparam>
 [CborSerializable]
 [CborConstr(0)]
-public readonly partial record struct Inline<T> : IReferenced<T>
+public readonly partial record struct Inline<T> : ICborType
 {
     [CborOrder(0)] public partial T Value { get; }
 }
@@ -28,7 +28,7 @@ public readonly partial record struct Inline<T> : IReferenced<T>
 /// <typeparam name="T">The type of the pointed-to value.</typeparam>
 [CborSerializable]
 [CborConstr(1)]
-public readonly partial record struct PointerRef<T> : IReferenced<T>
+public readonly partial record struct PointerRef<T> : ICborType
 {
     [CborOrder(0)] public partial ulong SlotNumber { get; }
     [CborOrder(1)] public partial ulong TransactionIndex { get; }

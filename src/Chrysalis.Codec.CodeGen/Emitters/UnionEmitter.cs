@@ -274,12 +274,12 @@ public sealed partial class CborSerializerCodeGen
 
         private static string? GetBuiltInReaderMethod(SerializableTypeMetadata metadata) => NormalizeTypeName(metadata.FullyQualifiedName) switch
         {
-            "Chrysalis.Codec.Types.Cardano.Core.Common.IPlutusData" => "PlutusWire.ReadData",
-            "Chrysalis.Codec.Types.Cardano.Core.Common.IPlutusBigInt" => "PlutusWire.ReadInteger",
+            "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData" => "PlutusWire.ReadData",
+            "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBigInt" => "PlutusWire.ReadInteger",
             "Chrysalis.Codec.Types.Cardano.Core.Transaction.ITransactionBody" => "TransactionEraReader.ReadBody",
             "Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.ITransactionWitnessSet" => "global::Chrysalis.Codec.Types.Cardano.Core.Transaction.TransactionEraReader.ReadWitnesses",
             "Chrysalis.Codec.Types.Cardano.Core.Protocol.ProtocolParamUpdate" => "ProtocolUpdateWire.Read",
-            "Chrysalis.Codec.Types.ICborPrimitive" => "PrimitiveWire.Read",
+            "Chrysalis.Codec.Types.CborPrimitive" => "PrimitiveWire.Read",
             _ => null
         };
 

@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Builders;
@@ -23,6 +24,22 @@ public class InputBuilderTests
             null);
 
     [Fact]
+    public void RedeemerDataDistinguishesAbsentValidAndDefault()
+    {
+        WitnessRequirements requirements = new();
+        Assert.Null(requirements.RedeemerData);
+        Assert.False(requirements.HasPlutusScripts);
+        PlutusData redeemer = PlutusInt.Create(42);
+        requirements.RedeemerData = redeemer;
+        Assert.Equal(redeemer, Assert.NotNull(requirements.RedeemerData));
+        Assert.True(requirements.HasPlutusScripts);
+        requirements.RedeemerData = null;
+        Assert.Null(requirements.RedeemerData);
+        Assert.False(requirements.HasPlutusScripts);
+        _ = Assert.Throws<CborValidationException>(() => { requirements.RedeemerData = default(PlutusData); });
+    }
+
+    [Fact]
     public void PaymentKeyInputHasNoWitnessRequirements()
     {
         InputBuilderResult result = new InputBuilder(MakeInput(0, 0), MakeOutput(5_000_000))
@@ -39,15 +56,15 @@ public class InputBuilderTests
     public void PlutusScriptRefInputTracksWitnessRequirements()
     {
         string scriptHash = "AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD";
-        IPlutusData redeemer = PlutusInt.Create(0);
-        IPlutusData datum = PlutusInt.Create(1);
+        PlutusData redeemer = PlutusInt.Create(0);
+        PlutusData datum = PlutusInt.Create(1);
 
         InputBuilderResult result = new InputBuilder(MakeInput(1, 0), MakeOutput(10_000_000))
             .PlutusScriptRef(scriptHash, redeemer, datum, "11223344");
 
         Assert.Single(result.Requirements.ScriptRefHashes);
         Assert.Single(result.Requirements.Datums);
-        Assert.NotNull(result.Requirements.RedeemerData);
+        _ = Assert.NotNull(result.Requirements.RedeemerData);
         Assert.Single(result.Requirements.RequiredSigners);
         Assert.True(result.Requirements.HasPlutusScripts);
     }
@@ -57,13 +74,13 @@ public class InputBuilderTests
     {
         string scriptHash = "AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD";
 
-        IPlutusData redeemer = PlutusInt.Create(0);
+        PlutusData redeemer = PlutusInt.Create(0);
 
         InputBuilderResult result = new InputBuilder(MakeInput(2, 0), MakeOutput(5_000_000))
             .PlutusScriptRef(scriptHash, redeemer);
 
         Assert.Empty(result.Requirements.ScriptHashes);
         Assert.Single(result.Requirements.ScriptRefHashes);
-        Assert.NotNull(result.Requirements.RedeemerData);
+        _ = Assert.NotNull(result.Requirements.RedeemerData);
     }
 }

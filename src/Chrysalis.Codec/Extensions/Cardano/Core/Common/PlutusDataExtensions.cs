@@ -1,5 +1,4 @@
-using Chrysalis.Codec.Types.Cardano.Core.Common;
-using CPlutusData = Chrysalis.Codec.Types.Cardano.Core.Common.IPlutusData;
+using CPlutusData = Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData;
 
 namespace Chrysalis.Codec.Extensions.Cardano.Core.Common;
 
@@ -13,24 +12,5 @@ public static class PlutusDataExtensions
     /// </summary>
     /// <param name="self">The Plutus data instance.</param>
     /// <returns>The raw bytes, or empty if not available.</returns>
-    public static ReadOnlyMemory<byte> Raw(this CPlutusData self)
-    {
-        ArgumentNullException.ThrowIfNull(self);
-        return self.Raw;
-    }
-}
-
-/// <summary>
-/// Factory methods for <see cref="IPlutusBool"/>.
-/// </summary>
-public static class PlutusBool
-{
-    /// <summary>
-    /// Creates a Plutus-compatible boolean value.
-    /// Maps <c>true</c> to <see cref="PlutusTrue"/> (Constr 1) and
-    /// <c>false</c> to <see cref="PlutusFalse"/> (Constr 0).
-    /// </summary>
-    public static IPlutusBool From(bool value) => value
-        ? PlutusTrue.Create()
-        : PlutusFalse.Create();
+    public static ReadOnlyMemory<byte> Raw(this CPlutusData self) => self.Raw;
 }

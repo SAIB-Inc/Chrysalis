@@ -6,7 +6,7 @@ namespace Chrysalis.Codec.Types;
 
 internal static class PrimitiveWire
 {
-    internal static ICborPrimitive Read(ReadOnlyMemory<byte> data, out int consumed)
+    internal static CborPrimitive Read(ReadOnlyMemory<byte> data, out int consumed)
     {
         byte first = data.IsEmpty ? (byte)0xFF : data.Span[0];
         CborReader reader = new(data.Span);
@@ -23,7 +23,7 @@ internal static class PrimitiveWire
             case 1:
                 if (first == 0x3B && data.Length >= 9 && BinaryPrimitives.ReadUInt64BigEndian(data.Span[1..]) > long.MaxValue)
                 {
-                    throw CborError.Decode(data, 0, nameof(ICborPrimitive), "integer representable as Int64");
+                    throw CborError.Decode(data, 0, nameof(CborPrimitive), "integer representable as Int64");
                 }
                 return reader.ReadInt64() >= int.MinValue ? CborInt.Read(data, out consumed) : CborLong.Read(data, out consumed);
             case 2: return CborBytes.Read(data, out consumed);
@@ -37,7 +37,7 @@ internal static class PrimitiveWire
             0xF4 or 0xF5 => CborBool.Read(data, out consumed),
             0xFA => CborFloat.Read(data, out consumed),
             0xFB => CborDouble.Read(data, out consumed),
-            _ => throw CborError.Decode(data, 0, nameof(ICborPrimitive), "registered primitive wire kind")
+            _ => throw CborError.Decode(data, 0, nameof(CborPrimitive), "registered primitive wire kind")
         };
     }
 }

@@ -37,7 +37,7 @@ internal static class NamingConventions
         string? defKey = Analysis.SchemaResolver.ResolveRef(refPath);
         if (defKey == null)
         {
-            return "IPlutusData";
+            return Analysis.SchemaResolver.SdkPlutusData;
         }
 
         return SanitizeIdentifier(ToPascalCase(LastSegment(defKey)));

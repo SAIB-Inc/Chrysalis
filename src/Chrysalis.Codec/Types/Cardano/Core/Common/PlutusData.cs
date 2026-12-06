@@ -5,77 +5,77 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Common;
 
 [CborSerializable]
 [CborUnion]
-public partial interface IPlutusData : ICborType;
+public readonly partial union PlutusData(PlutusConstr, PlutusMap, PlutusList, PlutusUint64, PlutusInt64, PlutusInt, PlutusBigUint, PlutusBigNint, PlutusBoundedBytes, PlutusFalse, PlutusTrue, PlutusVoid) : ICborType;
 
 [CborSerializable]
 [CborConstr]
-public readonly partial record struct PlutusConstr : IPlutusData
+public readonly partial record struct PlutusConstr : ICborType
 {
-    [CborOrder(0)] public partial CborList<IPlutusData> Fields { get; }
+    [CborOrder(0)] public partial CborList<PlutusData> Fields { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct PlutusMap : IPlutusData
+public readonly partial record struct PlutusMap : ICborType
 {
-    public partial List<KeyValuePair<IPlutusData, IPlutusData>> Value { get; }
+    public partial List<KeyValuePair<PlutusData, PlutusData>> Value { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct PlutusList : IPlutusData
+public readonly partial record struct PlutusList : ICborType
 {
-    public partial CborList<IPlutusData> Value { get; }
+    public partial CborList<PlutusData> Value { get; }
 }
 
 [CborSerializable]
 [CborUnion]
-public partial interface IPlutusBigInt : IPlutusData;
+public readonly partial union PlutusBigInt(PlutusUint64, PlutusInt64, PlutusInt, PlutusBigUint, PlutusBigNint) : ICborType;
 
 [CborSerializable]
-public readonly partial record struct PlutusUint64 : IPlutusBigInt
+public readonly partial record struct PlutusUint64 : ICborType
 {
     public partial ulong Value { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct PlutusInt64 : IPlutusBigInt
+public readonly partial record struct PlutusInt64 : ICborType
 {
     public partial long Value { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct PlutusInt : IPlutusBigInt
+public readonly partial record struct PlutusInt : ICborType
 {
     public partial int Value { get; }
 }
 
 [CborSerializable]
 [CborTag(2)]
-public readonly partial record struct PlutusBigUint : IPlutusBigInt
+public readonly partial record struct PlutusBigUint : ICborType
 {
     [CborSize(PlutusWire.BoundedBytesSize)] public partial ReadOnlyMemory<byte> Value { get; }
 }
 
 [CborSerializable]
 [CborTag(3)]
-public readonly partial record struct PlutusBigNint : IPlutusBigInt
+public readonly partial record struct PlutusBigNint : ICborType
 {
     [CborSize(PlutusWire.BoundedBytesSize)] public partial ReadOnlyMemory<byte> Value { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct PlutusBoundedBytes : IPlutusData
+public readonly partial record struct PlutusBoundedBytes : ICborType
 {
     [CborSize(PlutusWire.BoundedBytesSize)] public partial ReadOnlyMemory<byte> Value { get; }
 }
 
 [CborSerializable]
 [CborUnion]
-public partial interface IPlutusBool : IPlutusData;
+public readonly partial union PlutusBool(PlutusFalse, PlutusTrue) : ICborType;
 
 [CborSerializable]
 [CborConstr(0)]
-public readonly partial record struct PlutusFalse : IPlutusBool;
+public readonly partial record struct PlutusFalse : ICborType;
 
 [CborSerializable]
 [CborConstr(1)]
-public readonly partial record struct PlutusTrue : IPlutusBool;
+public readonly partial record struct PlutusTrue : ICborType;

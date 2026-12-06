@@ -12,16 +12,35 @@ using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Xunit;
+using CodecPlutusData = Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData;
+using PlutusData = Chrysalis.Plutus.Types.PlutusData;
 
 namespace Chrysalis.Tx.Test;
 
 public class X7PlutusMapTests
 {
+    [Theory]
+    [InlineData("False", 0)]
+    [InlineData("True", 1)]
+    [InlineData("Void", 0)]
+    public void CodecBoolAndVoidConvertToVm(string kind, int alternative)
+    {
+        PlutusDataConstr vm = Assert.IsType<PlutusDataConstr>(kind switch
+        {
+            "False" => ScriptContextBuilder.CodecPlutusDataToVm(PlutusFalse.Create()),
+            "True" => ScriptContextBuilder.CodecPlutusDataToVm(PlutusTrue.Create()),
+            "Void" => ScriptContextBuilder.CodecPlutusDataToVm(PlutusVoid.Create()),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        });
+        Assert.Equal(new BigInteger(alternative), vm.Tag);
+        Assert.Empty(vm.Fields);
+    }
+
     [Fact]
     public void CodecMapKeepsBothEntriesWhenConvertedToVmData()
     {
         // Data.hs:42–47,277–283: Plutus Data stores a map as a list of pairs.
-        IPlutusData datum = IPlutusData.Read(Convert.FromHexString("A201020103"));
+        CodecPlutusData datum = CodecPlutusData.Read(Convert.FromHexString("A201020103"));
         PlutusDataMap vm = Assert.IsType<PlutusDataMap>(ScriptContextBuilder.CodecPlutusDataToVm(datum));
         Assert.Equal(2, vm.Entries.Length);
         Assert.Equal(BigInteger.One, Assert.IsType<PlutusDataInteger>(vm.Entries[0].Key).Value);
@@ -33,7 +52,7 @@ public class X7PlutusMapTests
     [Fact]
     public void ExtendedConstructorIndexDoesNotGetReadAsAShortFormTag()
     {
-        IPlutusData datum = IPlutusData.Read(Convert.FromHexString("D8668218798101"));
+        CodecPlutusData datum = CodecPlutusData.Read(Convert.FromHexString("D8668218798101"));
         PlutusDataConstr vm = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.CodecPlutusDataToVm(datum));
         Assert.Equal(new BigInteger(121), vm.Tag);
         Assert.Equal(BigInteger.One, Assert.IsType<PlutusDataInteger>(Assert.Single(vm.Fields)).Value);
@@ -46,9 +65,9 @@ public class X7PlutusMapTests
     [InlineData(int.MaxValue, "D866821A7FFFFFFF80")]
     public void X7CreateChoosesCanonicalConstructorTag(int alternative, string hex)
     {
-        PlutusConstr data = PlutusConstr.Create(alternative, CborList.Create<IPlutusData>([]));
+        PlutusConstr data = PlutusConstr.Create(alternative, CborList.Create<CodecPlutusData>([]));
         Assert.Equal(Convert.FromHexString(hex), data.Raw.ToArray());
-        PlutusDataConstr vm = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.CodecPlutusDataToVm(IPlutusData.Read(data.Raw)));
+        PlutusDataConstr vm = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.CodecPlutusDataToVm(CodecPlutusData.Read(data.Raw)));
         Assert.Equal(new BigInteger(alternative), vm.Tag);
     }
 
@@ -59,7 +78,7 @@ public class X7PlutusMapTests
         // this deep overflows the stack on HEAD and must convert without recursion.
         const int depth = 16_383;
         byte[] bytes = DeepBytes(depth);
-        PlutusData converted = OnDefaultStack(() => ScriptContextBuilder.CodecPlutusDataToVm(IPlutusData.Read(bytes)));
+        PlutusData converted = OnDefaultStack(() => ScriptContextBuilder.CodecPlutusDataToVm(CodecPlutusData.Read(bytes)));
         Assert.True(SameData(Deep(depth, 0), converted), $"Converted deep datum did not match expected shape at depth {depth}.");
         Assert.False(SameData(Deep(depth, 1), converted), $"Deep comparison must reach leaf at depth {depth}.");
     }
@@ -103,7 +122,7 @@ public class X7PlutusMapTests
     {
         byte[] bytes = Convert.FromHexString(hex);
         PlutusData expected = CborReader.DecodePlutusData(bytes);
-        PlutusData converted = ScriptContextBuilder.CodecPlutusDataToVm(IPlutusData.Read(bytes));
+        PlutusData converted = ScriptContextBuilder.CodecPlutusDataToVm(CodecPlutusData.Read(bytes));
         Assert.True(SameData(expected, converted), $"Converted datum differed from VM reader for {hex}.");
     }
 

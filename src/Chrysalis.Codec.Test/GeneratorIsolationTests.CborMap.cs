@@ -93,7 +93,7 @@ public partial class GeneratorIsolationTests
         object resolvedList = ReadBox(unionType, Convert.FromHexString("820304")).Model;
         Assert.Equal(listCase, resolvedList.GetType());
 
-        // (g) Coexistence with non-generic CborMap : ICborPrimitive
+        // (g) Coexistence with non-generic CborMap : CborPrimitive
         Type primHolder = assembly.GetType("CborMapProbe.PrimitiveMapHolder", throwOnError: true)!;
         Assert.Equal(typeof(CborMap), primHolder.GetProperty("Value")!.PropertyType);
     }

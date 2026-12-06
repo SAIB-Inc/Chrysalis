@@ -7,34 +7,25 @@ internal static class PlutusWire
 {
     /// <summary>The ledger's bounded_bytes limit: at most 64 bytes in each definite byte string or chunk.</summary>
     internal const int BoundedBytesSize = 64;
-    internal static IPlutusData ReadData(ReadOnlyMemory<byte> data, out int consumed) => Major(data) switch
+    internal static PlutusData ReadData(ReadOnlyMemory<byte> data, out int consumed) => Major(data) switch
     {
-        0 or 1 => ReadInteger(data, out consumed),
+        0 => PlutusUint64.Read(data, out consumed),
+        1 => TryReadWideNegative(data, out PlutusBigNint wide, out consumed) ? wide : PlutusInt64.Read(data, out consumed),
         2 => PlutusBoundedBytes.Read(data, out consumed),
         4 => PlutusList.Read(data, out consumed),
         5 => PlutusMap.Read(data, out consumed),
         6 => ReadTagged(data, out consumed),
-        _ => throw CborError.Decode(data, 0, nameof(IPlutusData), "Plutus data")
+        _ => throw CborError.Decode(data, 0, nameof(PlutusData), "Plutus data")
     };
 
-    internal static IPlutusBigInt ReadInteger(ReadOnlyMemory<byte> data, out int consumed)
+    internal static PlutusBigInt ReadInteger(ReadOnlyMemory<byte> data, out int consumed)
     {
         switch (Major(data))
         {
             case 0:
                 return PlutusUint64.Read(data, out consumed);
             case 1:
-                if (data.Length >= 9 && data.Span[0] == 0x3B && data.Span[1] >= 0x80)
-                {
-                    // The CBOR negative argument can occupy all 64 bits. The existing
-                    // bignum value exposes its magnitude while Raw retains the original wire.
-                    byte[] magnitude = new byte[9];
-                    magnitude[0] = 0x48;
-                    data.Span.Slice(1, 8).CopyTo(magnitude.AsSpan(1));
-                    consumed = 9;
-                    return new PlutusBigNint { _raw = data[..consumed], _field0 = magnitude };
-                }
-                return PlutusInt64.Read(data, out consumed);
+                return TryReadWideNegative(data, out PlutusBigNint wide, out consumed) ? wide : PlutusInt64.Read(data, out consumed);
             case 6:
                 CborReader reader = new(data.Span);
                 if (reader.TryReadSemanticTag(out ulong tag))
@@ -49,10 +40,28 @@ internal static class PlutusWire
                 break;
             default: break;
         }
-        throw CborError.Decode(data, 0, nameof(IPlutusBigInt), "Plutus integer");
+        throw CborError.Decode(data, 0, nameof(PlutusBigInt), "Plutus integer");
     }
 
-    private static IPlutusData ReadTagged(ReadOnlyMemory<byte> data, out int consumed)
+    private static bool TryReadWideNegative(ReadOnlyMemory<byte> data, out PlutusBigNint value, out int consumed)
+    {
+        if (data.Length >= 9 && data.Span[0] == 0x3B && data.Span[1] >= 0x80)
+        {
+            // The CBOR negative argument can occupy all 64 bits. The existing
+            // bignum value exposes its magnitude while Raw retains the original wire.
+            byte[] magnitude = new byte[9];
+            magnitude[0] = 0x48;
+            data.Span.Slice(1, 8).CopyTo(magnitude.AsSpan(1));
+            consumed = 9;
+            value = new PlutusBigNint { _raw = data[..consumed], _field0 = magnitude };
+            return true;
+        }
+        value = default;
+        consumed = 0;
+        return false;
+    }
+
+    private static PlutusData ReadTagged(ReadOnlyMemory<byte> data, out int consumed)
     {
         CborReader reader = new(data.Span);
         _ = reader.TryReadSemanticTag(out ulong tag);
@@ -61,7 +70,7 @@ internal static class PlutusWire
             2 => PlutusBigUint.Read(data, out consumed),
             3 => PlutusBigNint.Read(data, out consumed),
             102 or (>= 121 and <= 127) or (>= 1280 and <= 1400) => ReadConstructor(data, ref reader, tag, out consumed),
-            _ => throw CborError.Decode(data, 0, nameof(IPlutusData), "Plutus semantic tag", tag)
+            _ => throw CborError.Decode(data, 0, nameof(PlutusData), "Plutus semantic tag", tag)
         };
     }
 

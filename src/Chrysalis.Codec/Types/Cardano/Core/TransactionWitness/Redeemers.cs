@@ -27,7 +27,7 @@ public readonly partial record struct RedeemerEntry : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial ulong Index { get; }
-    [CborOrder(2)] public partial IPlutusData Data { get; }
+    [CborOrder(2)] public partial PlutusData Data { get; }
     [CborOrder(3)] public partial ExUnits ExUnits { get; }
 }
 
@@ -43,6 +43,6 @@ public readonly partial record struct RedeemerKey : ICborType
 [CborList]
 public readonly partial record struct RedeemerValue : ICborType
 {
-    [CborOrder(0)] public partial IPlutusData Data { get; }
+    [CborOrder(0)] public partial PlutusData Data { get; }
     [CborOrder(1)] public partial ExUnits ExUnits { get; }
 }

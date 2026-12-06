@@ -392,7 +392,7 @@ public class FreshReencodeTests
         byte[] wire = Hex(Verified(Path.Combine(root!, file), digest));
         BlockWithEra block = BlockWithEra.Read(wire);
         AlonzoCompatibleBlock alonzo = Assert.IsType<AlonzoCompatibleBlock>(block.Block);
-        PlutusConstr original = Assert.IsType<PlutusConstr>(alonzo.TransactionWitnessSets.ElementAt(witnessIndex).PlutusDataSet!.Value.First());
+        PlutusConstr original = Assert.IsType<PlutusConstr>(alonzo.TransactionWitnessSets.ElementAt(witnessIndex).PlutusDataSet!.Value.First().Value);
         Assert.StartsWith("D8668200", Convert.ToHexString(original.Raw.Span), StringComparison.Ordinal);
         Assert.Equal(original.Raw.ToArray(), CborSerializer.Serialize(original));
         Assert.Equal(wire, CborSerializer.Serialize(block));

@@ -43,22 +43,22 @@ public class X7Tests
             }
         }
 
-        IPlutusData result;
+        PlutusData result;
         int consumed;
         AppDomain.CurrentDomain.FirstChanceException += CountThrow;
         try
         {
-            result = IPlutusData.Read(raw, out consumed);
+            result = PlutusData.Read(raw, out consumed);
             if (result is PlutusList list)
             {
-                foreach (IPlutusData item in list.Value)
+                foreach (PlutusData item in list.Value)
                 {
                     _ = item;
                 }
             }
             if (result is PlutusConstr constr)
             {
-                foreach (IPlutusData item in constr.Fields)
+                foreach (PlutusData item in constr.Fields)
                 {
                     _ = item;
                 }
@@ -68,7 +68,7 @@ public class X7Tests
         {
             AppDomain.CurrentDomain.FirstChanceException -= CountThrow;
         }
-        Assert.NotNull(result);
+        Assert.NotNull(result.Value);
         Assert.Equal(raw.Length, consumed);
         Assert.Equal(0, throws);
     }
@@ -77,7 +77,7 @@ public class X7Tests
     public void X7OversizedExtendedConstructorHasTypedIndexError()
     {
         byte[] data = Convert.FromHexString("D866821A8000000080");
-        CborDecodeException error = Assert.Throws<CborDecodeException>(() => IPlutusData.Read(data));
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => PlutusData.Read(data));
         Assert.Equal(3, error.Offset);
         Assert.Equal("constructor index out of range for Int32", error.Expected);
     }
@@ -282,9 +282,9 @@ public class X7Tests
     [Fact]
     public void X7ByronMainBlockIsNotRejectedByTheOpaqueProofShape() => _ = Assert.IsType<ByronMainBlock>(IBlock.Read(BlockFixture("byron1.block").Block.Raw));
     [Fact]
-    public void X7TaggedOrLargeGenericPrimitive() { Assert.Equal(2_147_483_648L, Assert.IsType<CborLong>(ICborPrimitive.Read(Convert.FromHexString("1A80000000"))).Value); _ = Assert.Throws<CborDecodeException>(() => ICborPrimitive.Read(Convert.FromHexString("C18101"))); }
+    public void X7TaggedOrLargeGenericPrimitive() { Assert.Equal(2_147_483_648L, Assert.IsType<CborLong>(CborPrimitive.Read(Convert.FromHexString("1A80000000")).Value).Value); _ = Assert.Throws<CborDecodeException>(() => CborPrimitive.Read(Convert.FromHexString("C18101"))); }
     [Fact]
-    public void X7PlutusRejectsAnUnrelatedSemanticTag() => _ = Assert.Throws<CborDecodeException>(() => IPlutusData.Read(Convert.FromHexString("D9010280")));
+    public void X7PlutusRejectsAnUnrelatedSemanticTag() => _ = Assert.Throws<CborDecodeException>(() => PlutusData.Read(Convert.FromHexString("D9010280")));
 
     [Fact]
     public void X7MalformedTupleScanStaysTypedForDirectCallers()
