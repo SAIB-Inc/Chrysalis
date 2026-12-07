@@ -170,7 +170,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
     /// <returns>The output as the node encodes it, or null when it is not unspent.</returns>
     public Task<ResolvedInput?> GetUtxoByOutRefAsync(string txHash, ulong index, CancellationToken cancellationToken = default)
     {
-        byte[] hash = ProviderValues.TransactionHash(txHash);
+        TxId hash = new(ProviderValues.TransactionHash(txHash));
         // The node cannot read a larger index (cardano-ledger BaseTypes.hs:925, Word16) and would drop the connection.
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, ushort.MaxValue);
         cancellationToken.ThrowIfCancellationRequested();
@@ -181,7 +181,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
             return MapOutputs(answer, operation) switch
             {
                 [] => null,
-                [ResolvedInput one] when one.Outref.Index == index && one.Outref.TransactionId.Span.SequenceEqual(hash) => one,
+                [ResolvedInput one] when one.Outref.Index == index && one.Outref.TransactionId == hash => one,
                 _ => throw ProviderHttp.Unusable(Provider, operation, "wrong output reference"),
             };
         }, cancellationToken);

@@ -8,5 +8,5 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
 public readonly partial record struct Anchor : ICborType
 {
     [CborOrder(0), CborLedgerText] public partial string Url { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> ContentHash { get; }
+    [CborOrder(1)] public partial Hash32 ContentHash { get; }
 }

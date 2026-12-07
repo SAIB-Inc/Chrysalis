@@ -10,11 +10,11 @@ public readonly partial union MultiAsset(MultiAssetOutput, MultiAssetMint) : ICb
 [CborSerializable]
 public readonly partial record struct MultiAssetOutput : ICborType
 {
-    public partial CborMap<ReadOnlyMemory<byte>, TokenBundleOutput> Value { get; }
+    public partial CborMap<PolicyId, TokenBundleOutput> Value { get; }
 }
 
 [CborSerializable]
 public readonly partial record struct MultiAssetMint : ICborType
 {
-    public partial CborMap<ReadOnlyMemory<byte>, TokenBundleMint> Value { get; }
+    public partial CborMap<PolicyId, TokenBundleMint> Value { get; }
 }

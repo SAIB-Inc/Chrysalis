@@ -1,4 +1,5 @@
 // Contains code adapted from cardano-multiplatform-lib (MIT), Copyright (c) 2022 dcSpark; changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -18,7 +19,7 @@ public class RedeemerBuilderTests
     {
         byte[] hash = new byte[32];
         hash[0] = hashByte;
-        return TransactionInput.Create(hash, index);
+        return TransactionInput.Create(new TxId(hash), index);
     }
 
     private static AlonzoTransactionOutput MakeOutput() =>

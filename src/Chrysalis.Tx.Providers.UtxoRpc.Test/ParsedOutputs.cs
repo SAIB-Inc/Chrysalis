@@ -27,12 +27,12 @@ internal static class ParsedOutputs
             Assert.Equal(group.Assets.Count, tokens.Count);
             foreach (Spec.Asset asset in group.Assets)
             {
-                Assert.Equal(Unsigned(asset.Quantity), actual.Amount().QuantityOf(group.PolicyId.Memory, asset.Name.Memory));
+                Assert.Equal(Unsigned(asset.Quantity), actual.Amount().QuantityOf(new PolicyId(group.PolicyId.Span), asset.Name.Memory));
             }
         }
 
         DatumOption? option = actual.DatumOption();
-        ReadOnlyMemory<byte>? hash = actual.DatumHash();
+        DatumHash? hash = actual.DatumHash();
         ReadOnlyMemory<byte>? inline = option is InlineDatumOption byData ? byData.Data.Value : (ReadOnlyMemory<byte>?)null;
         Spec.Datum? datum = expected.Datum;
         if (datum is not null && (!datum.OriginalCbor.IsEmpty || datum.Payload is not null))
@@ -44,7 +44,7 @@ internal static class ParsedOutputs
         }
         else if (datum is not null && !datum.Hash.IsEmpty)
         {
-            Assert.True(datum.Hash.Span.SequenceEqual(Assert.IsType<ReadOnlyMemory<byte>>(hash).Span));
+            Assert.True(datum.Hash.Span.SequenceEqual(Assert.IsType<DatumHash>(hash).AsSpan()));
             Assert.Null(inline);
         }
         else
@@ -89,7 +89,7 @@ internal static class ParsedOutputs
         switch (expected.NativeScriptCase)
         {
             case Spec.NativeScript.NativeScriptOneofCase.ScriptPubkeyHash:
-                Assert.True(expected.ScriptPubkeyHash.Span.SequenceEqual(Assert.IsType<ScriptPubKey>(actual.Value).KeyHash.Span)); break;
+                Assert.True(expected.ScriptPubkeyHash.Span.SequenceEqual(Assert.IsType<ScriptPubKey>(actual.Value).KeyHash.AsSpan())); break;
             case Spec.NativeScript.NativeScriptOneofCase.InvalidBefore:
                 Assert.Equal(expected.InvalidBefore, Assert.IsType<InvalidBefore>(actual.Value).Slot); break;
             case Spec.NativeScript.NativeScriptOneofCase.InvalidHereafter:

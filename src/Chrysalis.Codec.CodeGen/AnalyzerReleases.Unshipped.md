@@ -11,3 +11,4 @@ CHCB004 | Chrysalis.Codec | Warning | Plutus data bytes written in one piece
 CHCB005 | Chrysalis.Codec | Error | Invalid official union declaration
 CHCB006 | Chrysalis.Codec | Error | Invalid official union case list
 CHCB007 | Chrysalis.Codec | Error | Invalid official union case type
+CHCB008 | Chrysalis.Codec | Error | Invalid hash type declaration

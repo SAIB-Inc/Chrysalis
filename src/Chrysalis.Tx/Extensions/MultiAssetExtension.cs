@@ -17,8 +17,8 @@ public static class MultiAssetExtension
     /// <returns>An enumerable of policy ID hex strings.</returns>
     public static IEnumerable<string> PolicyId(this MultiAsset self) => self switch
     {
-        MultiAssetOutput multiAssetOutput => multiAssetOutput.Value.Select(kv => Convert.ToHexString(kv.Key.Span)),
-        MultiAssetMint multiAssetMint => multiAssetMint.Value.Select(kv => Convert.ToHexString(kv.Key.Span)),
+        MultiAssetOutput multiAssetOutput => multiAssetOutput.Value.Select(kv => Convert.ToHexString(kv.Key.AsSpan())),
+        MultiAssetMint multiAssetMint => multiAssetMint.Value.Select(kv => Convert.ToHexString(kv.Key.AsSpan())),
         null => throw CborUnionWire.Uninitialized(nameof(MultiAsset))
     };
 
@@ -50,16 +50,15 @@ public static class MultiAssetExtension
     public static Dictionary<string, long>? SignedTokenBundleByPolicyId(this MultiAssetMint self, string policyId) =>
         DecodePolicyId(policyId) is { } policy ? FindTokenBundle(self.Value, policy, TokenBundleMintExtensions.Value) : null;
 
-    private static byte[]? DecodePolicyId(string policyId)
+    private static PolicyId? DecodePolicyId(string policyId)
     {
         ArgumentNullException.ThrowIfNull(policyId);
-        try { return Convert.FromHexString(policyId); }
-        catch (FormatException) { return null; }
+        return Codec.Types.PolicyId.TryParse(policyId, out PolicyId policy) ? policy : null;
     }
 
     private static Dictionary<string, TQuantity>? FindTokenBundle<TBundle, TQuantity>(
-        CborMap<ReadOnlyMemory<byte>, TBundle> bundles,
-        ReadOnlyMemory<byte> policyId,
+        CborMap<PolicyId, TBundle> bundles,
+        PolicyId policyId,
         Func<TBundle, Dictionary<string, TQuantity>> converter) =>
         bundles.TryGetValue(policyId, out TBundle? bundle) ? converter(bundle) : null;
 }

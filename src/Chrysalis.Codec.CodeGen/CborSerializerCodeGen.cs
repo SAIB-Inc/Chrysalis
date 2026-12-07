@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Chrysalis.Codec.CodeGen;
 
@@ -26,17 +27,35 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         IncrementalValueProvider<EquatableArray<SerializableTypeMetadata>> joined = candidates
             .Select(static (candidate, _) => candidate.Type).Collect().Select(static (types, _) => JoinCases(types));
 
-        IncrementalValuesProvider<Emitter.GeneratedType> sources = joined
-            .SelectMany(static (types, _) => CreateEmissionInputs(types))
+        // [CborHash(n)] types: one template each (HashEmitter), registered with the codec cache beside the serializable types.
+        IncrementalValuesProvider<HashCandidate> hashes = context.SyntaxProvider.ForAttributeWithMetadataName(Parser.CborHash,
+            static (node, _) => node is TypeDeclarationSyntax, static (syntax, _) => ParseHash(syntax));
+        IncrementalValueProvider<EquatableArray<HashModel>> hashModels = hashes.Where(static hash => hash.IsValid)
+            .Select(static (hash, _) => hash.Model).Collect().Select(static (models, _) => new EquatableArray<HashModel>(models));
+
+        IncrementalValuesProvider<Emitter.GeneratedType> sources = joined.Combine(hashModels)
+            .SelectMany(static (input, _) => CreateEmissionInputs(input.Left, input.Right))
             .Select(static (input, _) => Emitter.Generate(input.Metadata, input.ShapeDependencies.Count == 0 ? null
                 : input.ShapeDependencies.ToImmutableDictionary(model => NormalizeTypeName(model.FullyQualifiedName), StringComparer.Ordinal)))
             .WithTrackingName("CborSources");
         context.RegisterSourceOutput(sources, static (output, source) => source.AddSources(output));
 
+        context.RegisterSourceOutput(hashes, static (output, hash) =>
+        {
+            if (hash.IsValid)
+            {
+                output.AddSource($"{hash.Model.FullName}.Hash.g.cs", HashEmitter.Emit(hash.Model));
+            }
+            else
+            {
+                output.ReportDiagnostic(Diagnostic.Create(InvalidHashDeclaration, Location.Create(hash.Path, hash.Span, hash.LineSpan), hash.Model.Name));
+            }
+        });
+
         IncrementalValueProvider<EquatableArray<ClosedGenericCandidate>> closedGenerics = FindClosedGenericRegistrations(context)
             .Collect().Select(static (items, _) => new EquatableArray<ClosedGenericCandidate>(items));
-        IncrementalValueProvider<EquatableArray<RegistrationEntry>> registrations = closedGenerics.Combine(joined)
-            .Select(static (input, _) => BuildRegistrations(input.Right, input.Left)).WithTrackingName("CborRegistration");
+        IncrementalValueProvider<EquatableArray<RegistrationEntry>> registrations = closedGenerics.Combine(joined).Combine(hashModels)
+            .Select(static (input, _) => BuildRegistrations(input.Left.Right, input.Left.Left, input.Right)).WithTrackingName("CborRegistration");
         context.RegisterSourceOutput(registrations, static (output, entries) =>
             Emitter.EmitRegistrationSource(output, "ChrysalisCborTypeRegistration.g.cs", "ChrysalisCborTypeRegistration", entries));
 
@@ -156,6 +175,26 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))));
     }
 
+    private static HashCandidate ParseHash(GeneratorAttributeSyntaxContext context)
+    {
+        TypeDeclarationSyntax declaration = (TypeDeclarationSyntax)context.TargetNode;
+        INamedTypeSymbol symbol = (INamedTypeSymbol)context.TargetSymbol;
+        ImmutableArray<TypedConstant> arguments = context.Attributes[0].ConstructorArguments;
+        int size = arguments.Length == 1 && arguments[0].Value is int declared ? declared : 0;
+        string? ns = symbol.ContainingNamespace.IsGlobalNamespace ? null : symbol.ContainingNamespace.ToDisplayString();
+        HashModel model = new(ns, symbol.Name, size);
+        bool valid = symbol is { TypeKind: TypeKind.Struct, IsReadOnly: true, IsRecord: false, IsRefLikeType: false, IsGenericType: false, ContainingType: null, DeclaredAccessibility: Accessibility.Public }
+            && symbol.DeclaringSyntaxReferences.All(reference => ((TypeDeclarationSyntax)reference.GetSyntax()).Modifiers.Any(SyntaxKind.PartialKeyword))
+            && size is >= 1 and <= 64;
+        if (valid)
+        {
+            return new(model, true, "", default, default);
+        }
+
+        Location location = declaration.Identifier.GetLocation();
+        return new(model, false, location.GetLineSpan().Path, location.SourceSpan, location.GetLineSpan().Span);
+    }
+
     private static IncrementalValuesProvider<ClosedGenericCandidate> FindClosedGenericRegistrations(IncrementalGeneratorInitializationContext context) =>
         context.SyntaxProvider.CreateSyntaxProvider(static (node, _) => node is GenericNameSyntax, ParseClosedGeneric)
             .Where(static c => c is not null).Select(static (c, _) => c!);
@@ -207,7 +246,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         return true;
     }
 
-    private static EquatableArray<RegistrationEntry> BuildRegistrations(EquatableArray<SerializableTypeMetadata> models, EquatableArray<ClosedGenericCandidate> closedGenerics)
+    private static EquatableArray<RegistrationEntry> BuildRegistrations(EquatableArray<SerializableTypeMetadata> models, EquatableArray<ClosedGenericCandidate> closedGenerics, EquatableArray<HashModel> hashes)
     {
         HashSet<string> validLocalGenerics = [with(StringComparer.Ordinal)];
         Dictionary<string, RegistrationEntry> entries = [with(StringComparer.Ordinal)];
@@ -221,6 +260,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         {
             if (c.LocalDefinitionKey is null || validLocalGenerics.Contains(c.LocalDefinitionKey)) { entries[c.Entry.FullyQualifiedName] = c.Entry; }
         }
+        foreach (HashModel hash in hashes) { entries[hash.GlobalName] = new RegistrationEntry(hash.GlobalName, true); }
         return entries.Count == 0 ? default : new(entries.Values.OrderBy(static e => e.FullyQualifiedName, StringComparer.Ordinal));
     }
 
@@ -496,10 +536,14 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         }
     }
 
-    private static ImmutableArray<EmissionInput> CreateEmissionInputs(EquatableArray<SerializableTypeMetadata> models)
+    // A [CborHash] type has no members and no wire shape of its own; in a union's shape probe it stands as a byte string.
+    internal const string HashKeyword = "hash";
+
+    private static ImmutableArray<EmissionInput> CreateEmissionInputs(EquatableArray<SerializableTypeMetadata> models, EquatableArray<HashModel> hashes)
     {
-        ImmutableDictionary<string, SerializableTypeMetadata> registry = models.ToImmutableDictionary(
-            model => NormalizeTypeName(model.FullyQualifiedName), StringComparer.Ordinal);
+        ImmutableDictionary<string, SerializableTypeMetadata> registry = models.Concat(hashes.Select(static hash => new SerializableTypeMetadata(
+                hash.Name, hash.Name, hash.Namespace, null, hash.FullName, HashKeyword, null, null, false, false, hash.Size, SerializationType.Container, null, false)))
+            .ToImmutableDictionary(model => NormalizeTypeName(model.FullyQualifiedName), StringComparer.Ordinal);
         return [.. models.Select(model => new EmissionInput(model,
             model.UnionError is null && model.SerializationType == SerializationType.Union && model.UnionReader == UnionReaderKind.Generated
                 ? UnionEmitter.GetShapeDependencies(model, registry) : default))];
@@ -509,5 +553,6 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
     private sealed record ParsedType(SerializableTypeMetadata Metadata, string SymbolName, string Path, int Start,
         EquatableArray<string> Containers, EquatableArray<string> Ancestors);
     private sealed record ClosedGenericCandidate(RegistrationEntry Entry, string? LocalDefinitionKey);
+    private sealed record HashCandidate(HashModel Model, bool IsValid, string Path, TextSpan Span, LinePositionSpan LineSpan);
     private sealed record EmissionInput(SerializableTypeMetadata Metadata, EquatableArray<SerializableTypeMetadata> ShapeDependencies);
 }

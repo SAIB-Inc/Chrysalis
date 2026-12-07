@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -41,10 +42,10 @@ public static class OutputExtensions
     /// </summary>
     /// <param name="self">The transaction output instance.</param>
     /// <returns>The datum hash bytes, or null when the output carries no datum hash (no datum, or an inline datum).</returns>
-    public static ReadOnlyMemory<byte>? DatumHash(this TransactionOutput self) => self switch
+    public static DatumHash? DatumHash(this TransactionOutput self) => self switch
     {
         AlonzoTransactionOutput alonzoTxOutput => alonzoTxOutput.DatumHash,
-        PostAlonzoTransactionOutput postAlonzoTxOutput => postAlonzoTxOutput.Datum is DatumHashOption datumHashOption ? (ReadOnlyMemory<byte>?)datumHashOption.DatumHash : null,
+        PostAlonzoTransactionOutput postAlonzoTxOutput => postAlonzoTxOutput.Datum is DatumHashOption datumHashOption ? datumHashOption.DatumHash : null,
         ByronTxOut => null,
         null => throw CborUnionWire.Uninitialized(nameof(TransactionOutput))
     };

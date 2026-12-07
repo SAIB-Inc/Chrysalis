@@ -21,7 +21,7 @@ public sealed class UtxoTests
     [Fact]
     public void ReferenceScriptParityRejectsAProviderDrop()
     {
-        TransactionInput reference = TransactionInput.Create(new byte[32], 0);
+        TransactionInput reference = TransactionInput.Create(new TxId(new byte[32]), 0);
         Address address = Address.Create(TestData.AddressBytes());
         Lovelace amount = Lovelace.Create(10);
         CborEncodedValue script = new(CborSerializer.Serialize<Script>(PlutusV1Script.Create(1, new byte[] { 0 })));
@@ -265,13 +265,13 @@ public sealed class UtxoTests
     {
         AnyUtxoData item = TestData.Output(index);
         item.TxoRef.Hash = ByteString.CopyFrom(Convert.FromHexString("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"));
-        TransactionInput expected = TransactionInput.Create(item.TxoRef.Hash.Memory, index);
+        TransactionInput expected = TransactionInput.Create(new TxId(item.TxoRef.Hash.Span), index);
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         fake.UtxosHandler = (_, _) => Task.FromResult(new ReadUtxosResponse { Items = { item } });
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
         ResolvedInput result = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(Convert.ToHexStringLower(item.TxoRef.Hash.Span), index, TestContext.Current.CancellationToken));
         Assert.True(expected.Raw.Span.SequenceEqual(result.Outref.Raw.Span));
-        Assert.True(expected.TransactionId.Span.SequenceEqual(result.Outref.TransactionId.Span));
+        Assert.True(expected.TransactionId == result.Outref.TransactionId);
         Assert.Equal(expected.Index, result.Outref.Index);
     }
 

@@ -350,7 +350,7 @@ public sealed class TypedDispatchTests
         Cip68<PlutusInt> cip68Round = CborSerializer.Deserialize<Cip68<PlutusInt>>(CborSerializer.Serialize(cip68));
         Assert.Equal(99, Assert.IsType<PlutusInt>(cip68Round.Extra!).Value);
 
-        CborList<TransactionInput> txInputs = CborList.Create([TransactionInput.Create(new byte[32], 3)]);
+        CborList<TransactionInput> txInputs = CborList.Create([TransactionInput.Create(new TxId(new byte[32]), 3)]);
         byte[] txInputBytes = CborSerializer.Serialize(txInputs);
         CborList<TransactionInput>? optList = CborSerializer.Deserialize<CborList<TransactionInput>?>(txInputBytes);
         Assert.True(optList.HasValue && optList.Value.Count == 1);
@@ -461,7 +461,7 @@ public sealed class TypedDispatchTests
 
                 public static void Verify()
                 {
-                    byte[] txListBytes = CborSerializer.Serialize(CborList.Create([TransactionInput.Create(new byte[32], 5)]));
+                    byte[] txListBytes = CborSerializer.Serialize(CborList.Create([TransactionInput.Create(new TxId(new byte[32]), 5)]));
                     CborList<TransactionInput>? optList = CborSerializer.Deserialize<CborList<TransactionInput>?>(txListBytes);
                     if (optList is null || optList.Value.Count != 1) { throw new InvalidOperationException("Nullable CborList<TransactionInput> failed."); }
                     object? boxed = GenericSerializationUtil.Read(txListBytes, typeof(CborList<TransactionInput>));
@@ -660,7 +660,7 @@ public sealed class TypedDispatchTests
         object? boxed = null;
         OfficialUnionFirstFamilyTests.AssertOneCaseBox(() => sink += CborSerializer.Deserialize<DRep>(drepWire).Raw.Length, () => boxed = Abstain.Read(drepWire));
 
-        byte[] txInputWire = CborSerializer.Serialize(TransactionInput.Create(new byte[32], 1));
+        byte[] txInputWire = CborSerializer.Serialize(TransactionInput.Create(new TxId(new byte[32]), 1));
         Assert.Equal(0, MeasureZero(() => _ = CborSerializer.Deserialize<TransactionInput>(txInputWire), () => sink += CborSerializer.Deserialize<TransactionInput>(txInputWire).Raw.Length));
 
         byte[] ulongWire = [0x18, 0x2A];

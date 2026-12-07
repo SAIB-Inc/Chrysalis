@@ -54,14 +54,14 @@ public sealed class OutputBuilder
     /// <summary>Attaches a datum hash.</summary>
     public OutputBuilder WithDatumHash(byte[] datumHash)
     {
-        _datum = DatumHashOption.Create(0, datumHash);
+        _datum = DatumHashOption.Create(0, new DatumHash(datumHash));
         return this;
     }
 
     /// <summary>Attaches a datum hash from hex.</summary>
     public OutputBuilder WithDatumHash(string datumHashHex)
     {
-        _datum = DatumHashOption.Create(0, Convert.FromHexString(datumHashHex));
+        _datum = DatumHashOption.Create(0, DatumHash.Parse(datumHashHex));
         return this;
     }
 

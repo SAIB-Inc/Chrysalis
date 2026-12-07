@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 
 namespace Chrysalis.Codec.Extensions.Cardano.Core.Byron;
@@ -26,14 +27,14 @@ public static class ByronBlockExtensions
     /// </summary>
     /// <param name="self">The Byron main block instance.</param>
     /// <returns>The previous block hash bytes.</returns>
-    public static ReadOnlyMemory<byte> PrevBlock(this ByronMainBlock self) => self.Header.PrevBlock;
+    public static BlockHash PrevBlock(this ByronMainBlock self) => self.Header.PrevBlock;
 
     /// <summary>
     /// Gets the previous block hash from a Byron epoch boundary block.
     /// </summary>
     /// <param name="self">The Byron epoch boundary block instance.</param>
     /// <returns>The previous block hash bytes.</returns>
-    public static ReadOnlyMemory<byte> PrevBlock(this ByronEbBlock self) => self.Header.PrevBlock;
+    public static BlockHash PrevBlock(this ByronEbBlock self) => self.Header.PrevBlock;
 
     /// <summary>
     /// Gets the epoch number from a Byron main block.

@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using CNativeScript = Chrysalis.Codec.Types.Cardano.Core.Scripts.NativeScript;
 
@@ -30,7 +31,7 @@ public static class NativeScriptExtensions
     /// </summary>
     /// <param name="self">The native script instance.</param>
     /// <returns>The address key hash bytes.</returns>
-    public static ReadOnlyMemory<byte> AddressKeyHash(this CNativeScript self) => self switch
+    public static KeyHash AddressKeyHash(this CNativeScript self) => self switch
     {
         ScriptPubKey scriptPubKey => scriptPubKey.KeyHash,
         _ => throw new NotSupportedException()

@@ -18,6 +18,10 @@ namespace Chrysalis.Codec.Test;
 
 public class Tier2aCborMapTests
 {
+    private static readonly string AaPolicy = new('A', 56);
+    private static readonly string Wire28 = string.Concat(Enumerable.Repeat("1122", 14));
+    private static readonly string Wire32 = string.Concat(Enumerable.Repeat("1122", 16));
+
     static Tier2aCborMapTests()
     {
         CborCodecCache.RegisterStructReader(CollidingKey.Read);
@@ -89,7 +93,7 @@ public class Tier2aCborMapTests
     [Fact]
     public void NestedIndefiniteMultiAssetOutputAndFreshSnapshotIsolation()
     {
-        byte[] wire = Convert.FromHexString("BF41AABF416105FFFF");
+        byte[] wire = Convert.FromHexString($"BF581C{AaPolicy}BF416105FFFF");
         byte[] padded = [0xEE, .. wire, 0x7F];
         MultiAssetOutput decoded = MultiAssetOutput.Read(padded.AsMemory(1), out int consumed);
         Assert.Equal(wire.Length, consumed);
@@ -97,7 +101,7 @@ public class Tier2aCborMapTests
         Assert.True(decoded.Value.IsIndefinite);
 
         List<(byte[] Policy, byte[] Asset, ulong Qty)> direct = [];
-        foreach ((ReadOnlyMemory<byte> p, TokenBundleOutput bundle) in decoded.Value)
+        foreach ((PolicyId p, TokenBundleOutput bundle) in decoded.Value)
         {
             Assert.True(bundle.Value.IsIndefinite);
             foreach ((ReadOnlyMemory<byte> a, ulong q) in bundle.Value)
@@ -136,8 +140,8 @@ public class Tier2aCborMapTests
     [Fact]
     public void WarmEligibleOperationsAllocateZeroBytes()
     {
-        MultiAssetOutput ma = MultiAssetOutput.Read(Convert.FromHexString("A141AAA1416105"));
-        ReadOnlyMemory<byte> policy = new byte[] { 0xAA };
+        MultiAssetOutput ma = MultiAssetOutput.Read(Convert.FromHexString($"A1581C{AaPolicy}A1416105"));
+        PolicyId policy = PolicyId.Parse(AaPolicy);
         ReadOnlyMemory<byte> asset = "a"u8.ToArray();
         ulong sum = 0;
         void WalkMa()
@@ -158,7 +162,7 @@ public class Tier2aCborMapTests
         Assert.Equal(5UL, foundQty);
         Assert.Equal(0, probeAlloc);
 
-        OutputValue val = LovelaceWithMultiAsset.Read(Convert.FromHexString("821A001E8480A141AAA1416105"));
+        OutputValue val = LovelaceWithMultiAsset.Read(Convert.FromHexString($"821A001E8480A1581C{AaPolicy}A1416105"));
         ulong? qty = null;
         void ReadQty() => qty = val.QuantityOf(policy, asset);
         long qtyAlloc = AllocationAssert.Measure(() => { for (int i = 0; i < 64; i++) { ReadQty(); } }, ReadQty);
@@ -262,7 +266,7 @@ public class Tier2aCborMapTests
         Assert.Equal(9UL, map.ToDictionary()[keyDef].ExUnits.Mem);
 
         // Real InputExtensions.Redeemer must return A (Tag 0, Mem 9) in position 0 with A's exact wire key bytes.
-        TransactionInput input0 = TransactionInput.Create(new byte[32], 0);
+        TransactionInput input0 = TransactionInput.Create(new TxId(new byte[32]), 0);
         ConwayBlock block = ConwayBlock.Read(Convert.FromHexString(
             $"858081A30081{Convert.ToHexString(input0.Raw.Span)}0180020081A105{dupHex}A080"));
         RedeemerEntry resolved = Assert.IsType<RedeemerEntry>(input0.Redeemer(block));
@@ -348,17 +352,17 @@ public class Tier2aCborMapTests
         Assert.True(largeDupSum > 400);
 
         // Nested duplicate policy + duplicate asset in ValueExtensions (no double counting!)
-        byte[] maDupWire = Convert.FromHexString("821A001E8480A241AAA141610141AAA2416102416105");
+        byte[] maDupWire = Convert.FromHexString($"821A001E8480A2581C{AaPolicy}A1416101581C{AaPolicy}A2416102416105");
         OutputValue maVal = LovelaceWithMultiAsset.Read(maDupWire);
-        ReadOnlyMemory<byte> pol = new byte[] { 0xAA };
+        PolicyId pol = PolicyId.Parse(AaPolicy);
         ReadOnlyMemory<byte> ast = "a"u8.ToArray();
         Assert.Equal(5UL, maVal.QuantityOf(pol, ast));
-        Assert.Equal(5UL, maVal.ToAssetDictionary()["aa61"]);
+        Assert.Equal(5UL, maVal.ToAssetDictionary()[new string('a', 56) + "61"]);
         (string PolicyId, string AssetName, ulong Quantity) only = Assert.Single(maVal.ToAssetList());
-        Assert.Equal(("aa", "61", 5UL), only);
+        Assert.Equal((new string('a', 56), "61", 5UL), only);
         OutputValue merged = maVal.Merge(Lovelace.Create(1));
         Assert.Equal(5UL, merged.QuantityOf(pol, ast));
-        OutputValue subtracted = maVal.Subtract(LovelaceWithMultiAsset.Read(Convert.FromHexString("8200A141AAA1416102")));
+        OutputValue subtracted = maVal.Subtract(LovelaceWithMultiAsset.Read(Convert.FromHexString($"8200A1581C{AaPolicy}A1416102")));
         Assert.Equal(3UL, subtracted.QuantityOf(pol, ast));
 
         string policy = new('a', 56);
@@ -375,10 +379,15 @@ public class Tier2aCborMapTests
         Assert.Equal(9UL, withAssets.QuantityOf(policy + name64));
 
         Assert.True(ValueExtensions.FromPolicyMap(7, []) is Lovelace { Amount: 7 });
-        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> singlePolicy = new() { [new byte[28]] = new() { [new byte[] { 1 }] = 2 } };
+        Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> singlePolicy = new() { [new PolicyId(new byte[28])] = new() { [new byte[] { 1 }] = 2 } };
         Assert.True(ValueExtensions.FromPolicyMap(7, singlePolicy) is LovelaceWithMultiAsset);
-        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> duplicatePolicies = new(singlePolicy) { [new byte[28]] = new() { [new byte[] { 2 }] = 3 } };
-        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> duplicateNames = new() { [new byte[28]] = new() { [new byte[] { 1 }] = 2, [new byte[] { 1 }] = 3 } };
+        // A typed key is equal by content, so a second entry for one policy needs a comparer that keeps both.
+        Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> duplicatePolicies = new(EqualityComparer<PolicyId>.Create(static (_, _) => false, static _ => 0))
+        {
+            [new PolicyId(new byte[28])] = new() { [new byte[] { 1 }] = 2 },
+            [new PolicyId(new byte[28])] = new() { [new byte[] { 2 }] = 3 }
+        };
+        Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> duplicateNames = new() { [new PolicyId(new byte[28])] = new() { [new byte[] { 1 }] = 2, [new byte[] { 1 }] = 3 } };
         Assert.Multiple(
             () => Assert.Throws<ArgumentException>(() => ValueExtensions.FromPolicyMap(7, duplicatePolicies)),
             () => Assert.Throws<ArgumentException>(() => ValueExtensions.FromPolicyMap(7, duplicateNames)));
@@ -490,18 +499,18 @@ public class Tier2aCborMapTests
 
         // Matched vs unmatched malformed value: A2 41AA 01 41BB A0
         byte[] mixedVal = Convert.FromHexString("A241AA0141BBA0");
-        MultiAssetOutput ma = MultiAssetOutput.Read(mixedVal);
-        Assert.True(ma.Value.TryGetValue(new byte[] { 0xBB }, out TokenBundleOutput okBundle));
+        CborMap<ReadOnlyMemory<byte>, TokenBundleOutput> ma = CborMap<ReadOnlyMemory<byte>, TokenBundleOutput>.Read(mixedVal);
+        Assert.True(ma.TryGetValue(new byte[] { 0xBB }, out TokenBundleOutput okBundle));
         Assert.Equal(0, okBundle.Value.Count);
-        CborDecodeException matchedErr = Assert.Throws<CborDecodeException>(() => _ = ma.Value.TryGetValue(new byte[] { 0xAA }, out _));
+        CborDecodeException matchedErr = Assert.Throws<CborDecodeException>(() => _ = ma.TryGetValue(new byte[] { 0xAA }, out _));
         Assert.Equal(3, matchedErr.Offset);
         Assert.Equal("CborMap.entry.Chrysalis.Codec.Types.Cardano.Core.Common.TokenBundleOutput.Value", matchedErr.TypePath);
-        CborDecodeException iterErr = Assert.Throws<CborDecodeException>(() => { foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput> _ in ma.Value) { } });
+        CborDecodeException iterErr = Assert.Throws<CborDecodeException>(() => { foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput> _ in ma) { } });
         Assert.Equal(3, iterErr.Offset);
 
         // Nested MultiAssetOutput -> TokenBundleOutput malformed value (A1 41AA A1 4161 6178)
-        MultiAssetOutput nested = MultiAssetOutput.Read(Convert.FromHexString("A141AAA141616178"));
-        TokenBundleOutput inner = nested.Value[new byte[] { 0xAA }];
+        CborMap<ReadOnlyMemory<byte>, TokenBundleOutput> nested = CborMap<ReadOnlyMemory<byte>, TokenBundleOutput>.Read(Convert.FromHexString("A141AAA141616178"));
+        TokenBundleOutput inner = nested[new byte[] { 0xAA }];
         CborDecodeException nestedErr = Assert.Throws<CborDecodeException>(() => _ = inner.Value["a"u8.ToArray()]);
         Assert.Equal(4, nestedErr.Offset);
         Assert.Equal("CborMap.entry.System.UInt64", nestedErr.TypePath);
@@ -700,19 +709,19 @@ public class Tier2aCborMapTests
             new RewardAccount(new byte[] { 0xE0, 2 }));
 
         AssertComparerParity(CborMap<Credential, int>.KeyComparer,
-            Credential.Read(Convert.FromHexString("8200421122")),
-            Credential.Read(Convert.FromHexString("9F00421122FF")),
-            Credential.Read(Convert.FromHexString("8201421122")));
+            Credential.Read(Convert.FromHexString($"8200581C{Wire28}")),
+            Credential.Read(Convert.FromHexString($"9F00581C{Wire28}FF")),
+            Credential.Read(Convert.FromHexString($"8201581C{Wire28}")));
 
         AssertComparerParity(CborMap<Voter, int>.KeyComparer,
-            Voter.Read(Convert.FromHexString("8202421122")),
-            Voter.Read(Convert.FromHexString("9F02421122FF")),
-            Voter.Read(Convert.FromHexString("8203421122")));
+            Voter.Read(Convert.FromHexString($"8202581C{Wire28}")),
+            Voter.Read(Convert.FromHexString($"9F02581C{Wire28}FF")),
+            Voter.Read(Convert.FromHexString($"8203581C{Wire28}")));
 
         AssertComparerParity(CborMap<GovActionId, int>.KeyComparer,
-            GovActionId.Read(Convert.FromHexString("8242112200")),
-            GovActionId.Read(Convert.FromHexString("9F42112200FF")),
-            GovActionId.Read(Convert.FromHexString("8242112201")));
+            GovActionId.Read(Convert.FromHexString($"825820{Wire32}00")),
+            GovActionId.Read(Convert.FromHexString($"9F5820{Wire32}00FF")),
+            GovActionId.Read(Convert.FromHexString($"825820{Wire32}01")));
 
         AssertComparerParity(CborMap<RedeemerKey, int>.KeyComparer,
             RedeemerKey.Read(Convert.FromHexString("820001")),

@@ -16,7 +16,7 @@ public sealed class ResolvedInputSet(string provider, string operation)
     public void Add(string request, ResolvedInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        (string, ulong) key = (Convert.ToHexString(input.Outref.TransactionId.Span), input.Outref.Index);
+        (string, ulong) key = (Convert.ToHexString(input.Outref.TransactionId.AsSpan()), input.Outref.Index);
         if (_inputs.TryAdd(key, (request, input)))
         {
             _ordered.Add(input);

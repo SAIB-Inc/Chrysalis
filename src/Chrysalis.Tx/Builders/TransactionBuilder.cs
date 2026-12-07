@@ -172,7 +172,7 @@ public class TransactionBuilder
     public TransactionBuilder AddInput(string txHashHex, ulong index)
     {
         ArgumentException.ThrowIfNullOrEmpty(txHashHex, nameof(txHashHex));
-        _inputs.Add(TransactionInput.Create(Convert.FromHexString(txHashHex), index));
+        _inputs.Add(TransactionInput.Create(TxId.Parse(txHashHex), index));
         return this;
     }
 
@@ -404,7 +404,7 @@ public class TransactionBuilder
     /// <summary>Adds a collateral input from hex hash and index.</summary>
     public TransactionBuilder AddCollateral(string txHashHex, ulong index)
     {
-        (_collateral ??= []).Add(TransactionInput.Create(Convert.FromHexString(txHashHex), index));
+        (_collateral ??= []).Add(TransactionInput.Create(TxId.Parse(txHashHex), index));
         return this;
     }
 
@@ -456,7 +456,7 @@ public class TransactionBuilder
     /// <summary>Adds a reference input from hex hash and index.</summary>
     public TransactionBuilder AddReferenceInput(string txHashHex, ulong index)
     {
-        (_referenceInputs ??= []).Add(TransactionInput.Create(Convert.FromHexString(txHashHex), index));
+        (_referenceInputs ??= []).Add(TransactionInput.Create(TxId.Parse(txHashHex), index));
         return this;
     }
 
@@ -527,24 +527,37 @@ public class TransactionBuilder
     /// <summary>Sets the auxiliary data hash.</summary>
     public TransactionBuilder SetAuxiliaryDataHash(byte[] hash)
     {
-        _auxDataHash = hash;
+        _auxDataHash = hash is null ? null : CheckedHash(hash);
         return this;
     }
 
     /// <summary>Sets the auxiliary data hash from a hex string.</summary>
-    public TransactionBuilder SetAuxiliaryDataHash(string hashHex) =>
-        SetAuxiliaryDataHash(Convert.FromHexString(hashHex));
+    public TransactionBuilder SetAuxiliaryDataHash(string hashHex)
+    {
+        _auxDataHash = Hash32.Parse(hashHex).ToArray();
+        return this;
+    }
 
     /// <summary>Sets the script data hash.</summary>
     public TransactionBuilder SetScriptDataHash(byte[] hash)
     {
-        _scriptDataHash = hash;
+        _scriptDataHash = hash is null ? null : CheckedHash(hash);
         return this;
     }
 
     /// <summary>Sets the script data hash from a hex string.</summary>
-    public TransactionBuilder SetScriptDataHash(string hashHex) =>
-        SetScriptDataHash(Convert.FromHexString(hashHex));
+    public TransactionBuilder SetScriptDataHash(string hashHex)
+    {
+        _scriptDataHash = Hash32.Parse(hashHex).ToArray();
+        return this;
+    }
+
+    // The two hash fields stay bytes: a 32-byte value in a field would make every builder 50 bytes larger. The length is checked here, at the call, and the value is typed again in BuildBody.
+    private static byte[] CheckedHash(byte[] hash)
+    {
+        _ = new Hash32(hash);
+        return hash;
+    }
 
     /// <summary>Sets the network ID.</summary>
     public TransactionBuilder SetNetworkId(int networkId)
@@ -689,12 +702,12 @@ public class TransactionBuilder
             timeToLive: TimeToLive,
             certificates: WrapIfNotNull(_certificates),
             withdrawals: CurrentWithdrawals,
-            auxiliaryDataHash: _auxDataHash is not null ? (ReadOnlyMemory<byte>?)new ReadOnlyMemory<byte>(_auxDataHash) : null,
+            auxiliaryDataHash: _auxDataHash is { } auxHash ? new Hash32(auxHash) : null,
             validityIntervalStart: _validityStart,
             mint: Mint,
-            scriptDataHash: _scriptDataHash is not null ? (ReadOnlyMemory<byte>?)new ReadOnlyMemory<byte>(_scriptDataHash) : null,
+            scriptDataHash: _scriptDataHash is { } dataHash ? new Hash32(dataHash) : null,
             collateral: WrapIfNotNull(_collateral),
-            requiredSigners: WrapIfNotNull(_requiredSigners),
+            requiredSigners: WrapIfNotNull(_requiredSigners?.ConvertAll(static signer => new KeyHash(signer.Span))),
             networkId: _compactState.HasNetworkId ? _compactState.NetworkId : null,
             collateralReturn: CollateralReturn,
             totalCollateral: TotalCollateral,
@@ -860,14 +873,14 @@ public class TransactionBuilder
 
     private static MultiAssetMint MergeMints(MultiAssetMint existingMint, MultiAssetMint newMint)
     {
-        Dictionary<ReadOnlyMemory<byte>, TokenBundleMint> result = [with(ReadOnlyMemoryComparer.Instance)];
+        Dictionary<PolicyId, TokenBundleMint> result = [];
 
-        foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleMint> entry in existingMint.Value)
+        foreach (KeyValuePair<PolicyId, TokenBundleMint> entry in existingMint.Value)
         {
             result[entry.Key] = entry.Value;
         }
 
-        foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleMint> entry in newMint.Value)
+        foreach (KeyValuePair<PolicyId, TokenBundleMint> entry in newMint.Value)
         {
             if (result.TryGetValue(entry.Key, out TokenBundleMint existing))
             {
@@ -890,6 +903,6 @@ public class TransactionBuilder
             }
         }
 
-        return MultiAssetMint.Create(CborMap<ReadOnlyMemory<byte>, TokenBundleMint>.Create(result));
+        return MultiAssetMint.Create(CborMap<PolicyId, TokenBundleMint>.Create(result));
     }
 }

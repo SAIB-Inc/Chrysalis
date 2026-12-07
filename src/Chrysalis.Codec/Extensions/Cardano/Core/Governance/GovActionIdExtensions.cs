@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 
 namespace Chrysalis.Codec.Extensions.Cardano.Core.Governance;
@@ -12,7 +13,7 @@ public static class GovActionIdExtensions
     /// </summary>
     /// <param name="self">The governance action ID instance.</param>
     /// <returns>The transaction ID bytes.</returns>
-    public static ReadOnlyMemory<byte> TransactionId(this GovActionId self) => self.TransactionId;
+    public static TxId TransactionId(this GovActionId self) => self.TransactionId;
 
     /// <summary>
     /// Gets the governance action index within the transaction.

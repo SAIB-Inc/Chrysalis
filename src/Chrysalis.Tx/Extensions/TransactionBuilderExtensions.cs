@@ -152,7 +152,7 @@ public static class TransactionBuilderExtensions
 
     internal static ResolvedInput Resolve(TransactionInput input, IReadOnlyCollection<ResolvedInput> resolutions) => resolutions.FirstOrDefault(
         u => TxBuilder.InputComparer.Compare(u.Outref, input) == 0)
-        ?? throw new InvalidOperationException($"Unresolved input {Convert.ToHexStringLower(input.TransactionId.Span)}#{input.Index}.");
+        ?? throw new InvalidOperationException($"Unresolved input {input.TransactionId}#{input.Index}.");
 
     internal static bool TryDropChange(TransactionBuilder builder, ulong? fixedFee = null)
     {
@@ -406,7 +406,7 @@ public static class TransactionBuilderExtensions
     /// <summary>Replaces change with the net surplus and returns its coin and any shortfall.</summary>
     internal static (ulong Budget, OutputValue? Deficit) BuildChangeOutput(
         TransactionBuilder builder, List<ResolvedInput> resolvedInputs, string changeAddress,
-        HashSet<ReadOnlyMemory<byte>>? registeredPools = null)
+        HashSet<PoolId>? registeredPools = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(resolvedInputs);
@@ -431,7 +431,7 @@ public static class TransactionBuilderExtensions
     }
 
     // Consumed minus produced, before the fee.
-    private static NetValue Net(TransactionBuilder builder, List<ResolvedInput> inputs, HashSet<ReadOnlyMemory<byte>>? registeredPools)
+    private static NetValue Net(TransactionBuilder builder, List<ResolvedInput> inputs, HashSet<PoolId>? registeredPools)
     {
         NetValue net = new();
         foreach (ResolvedInput input in inputs)
@@ -444,7 +444,7 @@ public static class TransactionBuilderExtensions
         }
         if (builder.Mint is { } mint)
         {
-            foreach ((ReadOnlyMemory<byte> policy, TokenBundleMint bundle) in mint.Value)
+            foreach ((PolicyId policy, TokenBundleMint bundle) in mint.Value)
             {
                 foreach ((ReadOnlyMemory<byte> name, long quantity) in bundle.Value)
                 {
@@ -471,15 +471,15 @@ public static class TransactionBuilderExtensions
         return net;
     }
 
-    private static Int128 CertificateCoins(TransactionBuilder builder, HashSet<ReadOnlyMemory<byte>>? registeredPools)
+    private static Int128 CertificateCoins(TransactionBuilder builder, HashSet<PoolId>? registeredPools)
     {
         Int128 coin = 0;
-        HashSet<ReadOnlyMemory<byte>>? pools = null;
+        HashSet<PoolId>? pools = null;
         foreach (Certificate certificate in builder.CertificatesList ?? [])
         {
             if (certificate is PoolRegistration pool)
             {
-                pools ??= new HashSet<ReadOnlyMemory<byte>>(registeredPools ?? [], ReadOnlyMemoryComparer.Instance);
+                pools ??= [.. registeredPools ?? []];
                 if (!pools.Add(pool.Operator))
                 {
                     continue;
@@ -496,7 +496,7 @@ public static class TransactionBuilderExtensions
 
     internal sealed class NetValue
     {
-        private readonly Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, Int128>> _policies = [with(ReadOnlyMemoryComparer.Instance)];
+        private readonly Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, Int128>> _policies = [];
         public Int128 Coin { get; set; }
 
         public void Add(OutputValue value, int sign)
@@ -504,7 +504,7 @@ public static class TransactionBuilderExtensions
             Coin += (Int128)value.Lovelace() * sign;
             if (value is LovelaceWithMultiAsset assets)
             {
-                foreach ((ReadOnlyMemory<byte> policy, TokenBundleOutput bundle) in assets.MultiAsset.Value)
+                foreach ((PolicyId policy, TokenBundleOutput bundle) in assets.MultiAsset.Value)
                 {
                     foreach ((ReadOnlyMemory<byte> name, ulong quantity) in bundle.Value)
                     {
@@ -514,7 +514,7 @@ public static class TransactionBuilderExtensions
             }
         }
 
-        public void Add(ReadOnlyMemory<byte> policy, ReadOnlyMemory<byte> name, Int128 quantity)
+        public void Add(PolicyId policy, ReadOnlyMemory<byte> name, Int128 quantity)
         {
             if (!_policies.TryGetValue(policy, out Dictionary<ReadOnlyMemory<byte>, Int128>? bundle))
             {
@@ -524,10 +524,10 @@ public static class TransactionBuilderExtensions
             bundle[name] = bundle.GetValueOrDefault(name) + quantity;
         }
 
-        public Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> Tokens(int sign)
+        public Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> Tokens(int sign)
         {
-            Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> policies = [with(ReadOnlyMemoryComparer.Instance)];
-            foreach ((ReadOnlyMemory<byte> policy, Dictionary<ReadOnlyMemory<byte>, Int128> bundle) in _policies)
+            Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> policies = [];
+            foreach ((PolicyId policy, Dictionary<ReadOnlyMemory<byte>, Int128> bundle) in _policies)
             {
                 Dictionary<ReadOnlyMemory<byte>, ulong>? tokens = null;
                 foreach ((ReadOnlyMemory<byte> name, Int128 quantity) in bundle)
@@ -549,7 +549,7 @@ public static class TransactionBuilderExtensions
         public OutputValue? Side(int sign)
         {
             ulong coin = Int128.Sign(Coin) == sign ? checked((ulong)(Coin * sign)) : 0;
-            Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> tokens = Tokens(sign);
+            Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> tokens = Tokens(sign);
             return coin == 0 && tokens.Count == 0 ? null : ValueExtensions.FromPolicyMap(coin, tokens);
         }
     }

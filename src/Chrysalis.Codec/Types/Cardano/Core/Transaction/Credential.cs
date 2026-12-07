@@ -8,5 +8,5 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
 public readonly partial record struct Credential : ICborType
 {
     [CborOrder(0)] public partial int Type { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> Hash { get; }
+    [CborOrder(1)] public partial Hash28 Hash { get; }
 }

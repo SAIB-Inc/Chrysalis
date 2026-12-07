@@ -67,6 +67,36 @@ public class ByronTests
         Assert.Contains("ByronMainBlock", exception.TypePath, StringComparison.Ordinal);
     }
 
+    // X18-UNION-SHAPE: the union's shape probe reads an id position of a Byron block as a byte string, as it did before the typed ids,
+    // so a block whose previous-block item is an integer fails the union match instead of matching the Byron case.
+    [Fact]
+    public void BlockUnionRefusesAByronBlockWhoseIdIsNotAByteString()
+    {
+        CborReader reader = new(LoadTestBlock("byron1.block"));
+        reader.ReadBeginArray();
+        _ = reader.ReadSize();
+        _ = reader.ReadUInt64();
+        byte[] body = reader.ReadDataItem().ToArray();
+        CborReader header = new(body);
+        header.ReadBeginArray();
+        _ = header.ReadSize();
+        header.ReadBeginArray();
+        _ = header.ReadSize();
+        header.SkipDataItem();
+        int idStart = body.Length - header.Buffer.Length;
+        header.SkipDataItem();
+        int idEnd = body.Length - header.Buffer.Length;
+        byte[] malformed = [.. body.AsSpan(0, idStart), 0x00, .. body.AsSpan(idEnd)];
+
+        _ = Assert.IsType<ByronMainBlock>(Block.Read(body).Value);
+        CborDecodeException refusal = Assert.Throws<CborDecodeException>(() => Block.Read(malformed));
+        Assert.Multiple(
+            () => Assert.Equal("Chrysalis.Codec.Types.Cardano.Core.Block.Chrysalis.Codec.Types.Cardano.Core.Byron.ByronEbbHead.PrevBlock", refusal.TypePath),
+            () => Assert.Equal("byte string", refusal.Expected),
+            () => Assert.Equal("unsigned integer", refusal.Actual),
+            () => Assert.Equal(7, refusal.Offset));
+    }
+
     [Theory]
     [InlineData("82F6F6")]
     [InlineData("84F6F6F6F6")]
@@ -150,7 +180,7 @@ public class ByronTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         ByronMainBlock byron = Assert.IsType<ByronMainBlock>(blockWithEra.Block.Value);
 
-        Assert.False(byron.Header.PrevBlock.IsEmpty);
+        Assert.NotEqual(default, byron.Header.PrevBlock);
         Assert.False(byron.Header.ConsensusData.PublicKey.IsEmpty);
     }
 

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Chrysalis.Codec.Extensions.Cardano.Core.Byron;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
@@ -35,9 +36,9 @@ namespace Chrysalis.Tx.Test;
 public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClassFixture<BuilderFeeFixture>
 {
     private static readonly byte[] PayAddress = [0x60, .. new byte[28]];
-    private static readonly ResolvedInput Funds = new(TransactionInput.Create(new byte[32], 7),
+    private static readonly ResolvedInput Funds = new(TransactionInput.Create(new TxId(new byte[32]), 7),
         PostAlonzoTransactionOutput.Create(new Address(PayAddress), Lovelace.Create(5_000_000)));
-    private static readonly ResolvedInput Reference = new(TransactionInput.Create(Enumerable.Repeat((byte)1, 32).ToArray(), 2), Funds.Output);
+    private static readonly ResolvedInput Reference = new(TransactionInput.Create(new TxId(Enumerable.Repeat((byte)1, 32).ToArray()), 2), Funds.Output);
     private static readonly CodecPlutusData Datum = PlutusInt.Create(42);
     private static readonly byte[] DatumHash = HashUtil.Blake2b256(CborSerializer.Serialize(Datum));
     private const ulong Fee = 200_000;
@@ -77,10 +78,10 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     [InlineData(2)]
     public void ASpendGetsItsDatumRedeemerAndContext(int language)
     {
-        string purpose = $"Constr 1 [Constr 0 [Constr 0 [B #{Hex(Funds.Outref.TransactionId)}], I 7]]";
+        string purpose = $"Constr 1 [Constr 0 [Constr 0 [B #{Funds.Outref.TransactionId}], I 7]]";
         Script probe = Probe(language, "datum red ctx", EqualsData("datum", Data("I 42")), EqualsData("red", Data("I 9")),
             EqualsData(Field("ctx", 1), Data(purpose)));
-        DatumOption option = language == 1 ? DatumHashOption.Create(0, DatumHash) : DatumOptionExtensions.InlineDatumFrom(Datum);
+        DatumOption option = language == 1 ? DatumHashOption.Create(0, new DatumHash(DatumHash)) : DatumOptionExtensions.InlineDatumFrom(Datum);
         (TransactionBuilder builder, ResolvedInput input) = Spend(probe, option, language == 1 ? Datum : null);
         _ = Assert.Single(Evaluate(builder, [input]));
         (builder, input) = Spend(Probe(language, "datum red"), option, language == 1 ? Datum : null);
@@ -98,11 +99,11 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     public void ASpendWithoutItsDatumIsRefused(int language, string how)
     {
         (TransactionBuilder builder, ResolvedInput input) = Spend(Probe(language, "datum red ctx"),
-            how == "none" ? null : DatumHashOption.Create(0, DatumHash), how == "mismatched" ? PlutusInt.Create(41) : null);
+            how == "none" ? null : DatumHashOption.Create(0, new DatumHash(DatumHash)), how == "mismatched" ? PlutusInt.Create(41) : null);
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Evaluate(builder, [input]));
         Assert.Null(error.InnerException);
         Assert.Contains($"Plutus V{language}", error.Message, StringComparison.Ordinal);
-        Assert.Contains($"{Hex(input.Outref.TransactionId)}#{input.Outref.Index}", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"{input.Outref.TransactionId}#{input.Outref.Index}", error.Message, StringComparison.Ordinal);
         Assert.Contains(how == "none" ? "no datum" : Hex(DatumHash), error.Message, StringComparison.Ordinal);
     }
 
@@ -216,7 +217,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     public void TheProposingContextOfAParameterChangeIsTheLedgers()
     {
         ProposalProcedure first = Proposal(InfoAction.Create(6));
-        ProposalProcedure last = Proposal(ParameterChangeAction.Create(0, SparseUpdate(), null, Convert.FromHexString(Hash1)), scriptAccount: true);
+        ProposalProcedure last = Proposal(ParameterChangeAction.Create(0, SparseUpdate(), null, ScriptHash.Parse(Hash1)), scriptAccount: true);
         TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).AddProposalProcedure(first).AddProposalProcedure(last)
             .SetRedeemers(RedeemerWire((5, 1, Datum)));
         PlutusDataConstr view = View(builder);
@@ -235,7 +236,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     public void AProposeRedeemerWithoutAScriptIsRefused(string what)
     {
         GovAction action = what == "info action" ? InfoAction.Create(6) : ParameterChangeAction.Create(0, SparseUpdate(), null,
-            what == "missing script" ? Convert.FromHexString(HashA) : (ReadOnlyMemory<byte>?)null);
+            what == "missing script" ? ScriptHash.Parse(HashA) : null);
         TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).AddProposalProcedure(Proposal(action))
             .SetRedeemers(RedeemerWire((5, 0, Datum)));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Evaluate(builder, []));
@@ -264,7 +265,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     public void TheVotesMapHasTheLedgersOrder()
     {
         (TransactionBuilder builder, Script a, Script b, List<Voter> voters) = Voting(swap: false);
-        builder.Votes!.Value[voters[0]].Value.Add(GovActionId.Create(new byte[32], 0), VotingProcedure.Create(0, null));
+        builder.Votes!.Value[voters[0]].Value.Add(GovActionId.Create(new TxId(new byte[32]), 0), VotingProcedure.Create(0, null));
         string tx = new('0', 64);
         string yes = $"(Constr 0 [B #{tx}, I 1], Constr 1 [])";
         Assert.Equal($"Map [(Constr 0 [Constr 1 [B #{a.HashHex()}]], Map [(Constr 0 [B #{tx}, I 0], Constr 0 []), {yes}]), "
@@ -284,11 +285,11 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     [InlineData("info")]
     public void AProposalHasTheLedgersShape(string action)
     {
-        GovActionId previous = GovActionId.Create(new byte[32], 4);
-        string prev = $"Constr 0 [Constr 0 [B #{Hex(previous.TransactionId)}, I 4]]";
+        GovActionId previous = GovActionId.Create(new TxId(new byte[32]), 4);
+        string prev = $"Constr 0 [Constr 0 [B #{previous.TransactionId}, I 4]]";
         const string none = "Constr 1 []", policy = $"Constr 0 [B #{HashA}]", key = $"Constr 0 [B #{Hash0}]", script = $"Constr 1 [B #{Hash1}]";
-        byte[] hash = Convert.FromHexString(HashA);
-        Credential keyMember = Credential.Create(0, Convert.FromHexString(Hash0)), scriptMember = Credential.Create(1, Convert.FromHexString(Hash1));
+        ScriptHash hash = ScriptHash.Parse(HashA);
+        Credential keyMember = Credential.Create(0, Hash28.Parse(Hash0)), scriptMember = Credential.Create(1, Hash28.Parse(Hash1));
         Dictionary<RewardAccount, ulong> withdrawals = new()
         {
             [new(Convert.FromHexString("e1" + Hash1))] = 50,
@@ -339,7 +340,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     [Fact]
     public void ARegistrationDepositIsShownAtTheCurrentProtocolVersion()
     {
-        Credential credential = Credential.Create(0, new byte[28]);
+        Credential credential = Credential.Create(0, new Hash28(new byte[28]));
         Script policy = Probe(3, "ctx", EqualsData(Field(Field("ctx", 0), 5),
             Data($"List [Constr 0 [Constr 0 [B #{Hash0}], Constr 0 [I 300]], Constr 1 [Constr 0 [B #{Hash0}], Constr 0 [I 400]]]")));
         TransactionBuilder builder = Mint(policy).AddCertificate(RegCert.Create(7, credential, 300))
@@ -370,7 +371,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     [InlineData(10)]
     public void TheNewOverloadsFollowTheProtocolVersion(int version)
     {
-        Credential credential = Credential.Create(0, new byte[28]);
+        Credential credential = Credential.Create(0, new Hash28(new byte[28]));
         List<Certificate> certificates = [RegCert.Create(7, credential, 300), UnRegCert.Create(8, credential, 400)];
         TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).AddCertificate(certificates[0]).AddCertificate(certificates[1])
             .SetRedeemers(RedeemerWire((2, 0, Datum), (2, 1, Datum)));
@@ -509,7 +510,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         NotSupportedException error = Assert.Throws<NotSupportedException>(() => Evaluate(builder, inputs));
         Assert.Contains("Plutus V1", error.Message, StringComparison.Ordinal);
         Assert.Contains("inline datum", error.Message, StringComparison.Ordinal);
-        Assert.Contains(where switch { "input" => $"input {Hex(Funds.Outref.TransactionId)}#7", "reference input" => "reference input", _ => "output" }, error.Message, StringComparison.Ordinal);
+        Assert.Contains(where switch { "input" => $"input {Funds.Outref.TransactionId}#7", "reference input" => "reference input", _ => "output" }, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -525,7 +526,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     public void ACertificateWithNoV1FormIsRefused(int language)
     {
         TransactionBuilder builder = Mint(Probe(language, "red ctx"))
-            .AddCertificate(VoteDelegCert.Create(9, Credential.Create(0, new byte[28]), Abstain.Create(2)));
+            .AddCertificate(VoteDelegCert.Create(9, Credential.Create(0, new Hash28(new byte[28])), Abstain.Create(2)));
         NotSupportedException error = Assert.Throws<NotSupportedException>(() => Evaluate(builder, [Funds]));
         Assert.Contains($"Plutus V{language}", error.Message, StringComparison.Ordinal);
         Assert.Contains(nameof(VoteDelegCert), error.Message, StringComparison.Ordinal);
@@ -600,12 +601,12 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     [InlineData(3)]
     public void ANativeReferenceScriptIsNotReadAsPlutus(int language)
     {
-        NativeScript native = ScriptPubKey.Create(0, new byte[28]);
+        NativeScript native = ScriptPubKey.Create(0, new KeyHash(new byte[28]));
         string address = $"Constr 0 [Constr 0 [B #{new string('0', 56)}], Constr 1 []]";
         string amount = "Map [(B #, Map [(B #, I 5000000)])]";
         string expected = language == 1
-            ? $"List [Constr 0 [Constr 0 [Constr 0 [B #{Hex(Funds.Outref.TransactionId)}], I 7], Constr 0 [{address}, {amount}, Constr 1 []]]]"
-            : $"List [Constr 0 [Constr 0 [{(language == 2 ? $"Constr 0 [B #{Hex(Reference.Outref.TransactionId)}]" : $"B #{Hex(Reference.Outref.TransactionId)}")}, I 2], Constr 0 [{address}, {amount}, Constr 0 [], Constr 0 [B #{native.HashHex()}]]]]";
+            ? $"List [Constr 0 [Constr 0 [Constr 0 [B #{Funds.Outref.TransactionId}], I 7], Constr 0 [{address}, {amount}, Constr 1 []]]]"
+            : $"List [Constr 0 [Constr 0 [{(language == 2 ? $"Constr 0 [B #{Reference.Outref.TransactionId}]" : $"B #{Reference.Outref.TransactionId}")}, I 2], Constr 0 [{address}, {amount}, Constr 0 [], Constr 0 [B #{native.HashHex()}]]]]";
         Script probe = Probe(language, language == 3 ? "ctx" : "red ctx", EqualsData(Field(Field("ctx", 0), language == 1 ? 0 : 1), Data(expected)));
         TransactionBuilder builder = Mint(probe).AddReferenceInput(Reference.Outref);
         _ = Assert.Single(Evaluate(builder, [NativeReference(Funds, native), NativeReference(Reference, native)]));
@@ -724,7 +725,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         PlutusData view = LegacyView(2, out string id);
         Assert.Equal($"""
             Constr 0 [List [Constr 0 [{FirstOutref}, Constr 0 [{LegacyAddress}, {FiveAda}, Constr 0 [], Constr 1 []]], Constr 0 [{SecondOutref}, Constr 0 [{LegacyAddress}, {FiveAda}, Constr 0 [], Constr 1 []]]],
-            List [Constr 0 [Constr 0 [Constr 0 [B #{Hex(Reference.Outref.TransactionId)}], I 2], Constr 0 [{LegacyAddress}, {FiveAda}, Constr 2 [I 42], Constr 1 []]]],
+            List [Constr 0 [Constr 0 [Constr 0 [B #{Reference.Outref.TransactionId}], I 2], Constr 0 [{LegacyAddress}, {FiveAda}, Constr 2 [I 42], Constr 1 []]]],
             List [Constr 0 [{LegacyAddress}, {TokenValue}, Constr 1 [B #{DatumOne}], Constr 1 []]],
             {AdaFee}, {MintValue}, {Certificates}, Map [({KeyStake}, I 17), ({ScriptStake}, I 13)],
             {Validity}, {Signers}, Map [(Constr 1 [{FirstOutref}], I 10), (Constr 0 [B #{PolicyHex}], I 11), (Constr 3 [Constr 2 [{KeyStake}, B #{Pool}]], I 12), (Constr 2 [{ScriptStake}], I 13)],
@@ -808,7 +809,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     [InlineData(3)]
     public void AnIndefiniteNativeReferenceHasItsScriptHash(int language)
     {
-        NativeScript native = ScriptPubKey.Create(0, new byte[28]);
+        NativeScript native = ScriptPubKey.Create(0, new KeyHash(new byte[28]));
         string references = Field(Field("ctx", 0), 1);
         string input = $"[ (force (builtin headList)) [ (builtin unListData) {references} ] ]";
         Script policy = Probe(language, language == 2 ? "red ctx" : "ctx",
@@ -854,22 +855,22 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
 
     private static PlutusData LegacyView(int language, out string id, int? argumentTag = null)
     {
-        byte[] pool = Convert.FromHexString(Pool);
+        PoolId pool = PoolId.Parse(Pool);
         RewardAccount keyReward = new((byte[])[0xe0, .. Convert.FromHexString(new string('8', 56))]);
         RewardAccount scriptReward = new((byte[])[0xf0, .. Convert.FromHexString(new string('7', 56))]);
-        Credential key = Credential.Create(0, keyReward.Value[1..]);
-        Credential script = Credential.Create(1, scriptReward.Value[1..]);
-        ResolvedInput later = new(TransactionInput.Create(Convert.FromHexString(new string('c', 64)), 1), Funds.Output);
+        Credential key = Credential.Create(0, new Hash28(keyReward.Value.Span[1..]));
+        Credential script = Credential.Create(1, new Hash28(scriptReward.Value.Span[1..]));
+        ResolvedInput later = new(TransactionInput.Create(TxId.Parse(new string('c', 64)), 1), Funds.Output);
         ResolvedInput reference = new(Reference.Outref, PostAlonzoTransactionOutput.Create(new Address(PayAddress), Funds.Output.Amount(), DatumOptionExtensions.InlineDatumFrom(Datum)));
         TransactionBuilder builder = new TransactionBuilder().AddInput(later.Outref).AddInput(Funds.Outref).SetFee(Fee).SetValidityIntervalStart(2)
             .AddOutput(PostAlonzoTransactionOutput.Create(new Address(PayAddress), LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(PolicyHex)),
-                DatumHashOption.Create(0, Convert.FromHexString(DatumOne))))
+                DatumHashOption.Create(0, new DatumHash(Convert.FromHexString(DatumOne)))))
             .AddMint(PolicyHex, "00", 1).AddWithdrawal(Hex(scriptReward.Value), 13).AddWithdrawal(Hex(keyReward.Value), 17)
             .AddCertificate(StakeRegistration.Create(0, key)).AddCertificate(RegCert.Create(7, script, 300))
             .AddCertificate(StakeDeregistration.Create(1, key)).AddCertificate(UnRegCert.Create(8, script, 400))
             .AddCertificate(StakeDelegation.Create(2, key, pool))
-            .AddCertificate(PoolRegistration.Create(3, pool, Convert.FromHexString(new string('6', 64)), 0, 0, new CborRationalNumber(0, 1),
-                keyReward, CborList.Create<ReadOnlyMemory<byte>>([]), CborList.Create<Relay>([]), null))
+            .AddCertificate(PoolRegistration.Create(3, pool, Hash32.Parse(new string('6', 64)), 0, 0, new CborRationalNumber(0, 1),
+                keyReward, CborList.Create<KeyHash>([]), CborList.Create<Relay>([]), null))
             .AddCertificate(PoolRetirement.Create(4, pool, 11)).AddRequiredSigner(new string('4', 56)).AddRequiredSigner(new string('3', 56))
             .AddPlutusData(PlutusInt.Create(1)).AddPlutusData(PlutusInt.Create(2));
         if (language == 2)
@@ -881,7 +882,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
         id = Hex(Convert.FromHexString(((TransactionBody)body).Hash()));
         List<(TransactionInput, TransactionOutput)> inputs = [(Funds.Outref, Funds.Output), (later.Outref, later.Output)];
-        List<(ReadOnlyMemory<byte>, TokenBundleMint)> mint = [.. body.Mint!.Value.Value.Select(pair => (pair.Key, pair.Value))];
+        List<(PolicyId, TokenBundleMint)> mint = [.. body.Mint!.Value.Value.Select(pair => (pair.Key, pair.Value))];
         List<Certificate> certificates = [.. body.Certificates!.Value];
         List<(RewardAccount, ulong)> withdrawals = [(scriptReward, 13), (keyReward, 17)];
         List<RedeemerInfo> redeemers = ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers);
@@ -908,13 +909,13 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         ResolvedInput input = inputs.Single(input => Outref(input.Outref) == spend);
         string? hash = withDatum.Value.GetProperty("datumhash").GetString();
         string? raw = withDatum.Value.TryGetProperty("inlineDatumRaw", out JsonElement inline) ? inline.GetString() : null;
-        DatumOption datum = hash is not null ? DatumHashOption.Create(0, Convert.FromHexString(hash)) : InlineDatumOption.Create(1, new CborEncodedValue(Convert.FromHexString(raw!)));
+        DatumOption datum = hash is not null ? DatumHashOption.Create(0, new DatumHash(Convert.FromHexString(hash))) : InlineDatumOption.Create(1, new CborEncodedValue(Convert.FromHexString(raw!)));
         PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(input.Output.Address()), input.Output.Amount(), datum,
             scriptRef: Assert.IsType<PostAlonzoTransactionOutput>(input.Output.Value).ScriptRef);
         inputs[inputs.IndexOf(input)] = new(input.Outref, output);
         if (hash is not null)
         {
-            Assert.Equal(hash, Hex(Assert.IsType<DatumHashOption>(output.Datum?.Value).DatumHash));
+            Assert.Equal(hash, Assert.IsType<DatumHashOption>(output.Datum?.Value).DatumHash.ToString());
             Assert.Null(((TransactionOutput)output).InlineDatumRaw());
             PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
             Assert.Equal(hash, Hex(HashUtil.Blake2b256(CborSerializer.Serialize(Assert.Single(witnesses.PlutusDataSet!.Value)))));
@@ -939,7 +940,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         + "List [I 7, I 15], List [I 8, I 17], List [I 9, I 19], List [I 10, I 21]]), (I 27, I 15), (I 28, I 16), (I 29, I 17), "
         + "(I 30, I 18), (I 31, I 19), (I 32, I 20), (I 33, List [I 2, I 3])]";
 
-    private static readonly Anchor GovAnchor = Anchor.Create("https://example.invalid", new byte[32]);
+    private static readonly Anchor GovAnchor = Anchor.Create("https://example.invalid", new Hash32(new byte[32]));
 
     private static ProposalProcedure Proposal(GovAction action, bool scriptAccount = false) => ProposalProcedure.Create(7,
         new RewardAccount(Convert.FromHexString((scriptAccount ? "f0" : "e0") + Hash0)), action, GovAnchor);
@@ -960,8 +961,8 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         minFeeRefScriptCostPerByte: new(4, 6));
 
     private static VotingProcedures Votes(params (int Tag, string Hash)[] voters) => new(voters.ToDictionary(
-        v => Voter.Create(v.Tag, Convert.FromHexString(v.Hash)), _ => new GovActionIdVotingProcedure(new()
-        { [GovActionId.Create(new byte[32], 1)] = VotingProcedure.Create(1, null) })));
+        v => Voter.Create(v.Tag, Hash28.Parse(v.Hash)), _ => new GovActionIdVotingProcedure(new()
+        { [GovActionId.Create(new TxId(new byte[32]), 1)] = VotingProcedure.Create(1, null) })));
 
     private static (TransactionBuilder Builder, Script A, Script B, List<Voter> Voters) Voting(bool swap)
     {
@@ -987,8 +988,8 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
             EqualsData(Field("action", parameters ? 2 : 1), $"[ [ (builtin constrData) (con integer 0) ] [ [ (force (builtin mkCons)) {Field("ctx", 1)} ] [ (builtin mkNilData) (con unit ()) ] ] ]")];
         if (parameters) { checks.Add(EqualsData(Field("action", 1), Data(SparseParameters))); }
         Script probe = Probe(3, "ctx", [("purpose", Field("ctx", 2)), ("proposal", Field("purpose", 1)), ("action", Field("proposal", 2))], [.. checks]);
-        GovAction governed = parameters ? ParameterChangeAction.Create(0, SparseUpdate(), null, probe.Hash())
-            : TreasuryWithdrawalsAction.Create(2, [], probe.Hash());
+        GovAction governed = parameters ? ParameterChangeAction.Create(0, SparseUpdate(), null, new ScriptHash(probe.Hash()))
+            : TreasuryWithdrawalsAction.Create(2, [], new ScriptHash(probe.Hash()));
         List<ProposalProcedure> proposals = [Proposal(InfoAction.Create(6)), Proposal(governed)];
         TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).AddPlutusScript(probe).AddProposalProcedure(proposals[0]).AddProposalProcedure(proposals[1])
             .SetRedeemers(RedeemerWire((5, 1, PlutusBoundedBytes.Create(mismatch ? Convert.FromHexString(Hash1) : probe.Hash()))));
@@ -1006,7 +1007,7 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     }
 
     private static TransactionBuilder Certifying(Script script, bool deposit) => new TransactionBuilder().SetFee(Fee).AddPlutusScript(script)
-        .AddCertificate(UnRegCert.Create(8, Credential.Create(1, script.Hash()), 400))
+        .AddCertificate(UnRegCert.Create(8, Credential.Create(1, new Hash28(script.Hash())), 400))
         .SetRedeemers(RedeemerWire((2, 0, deposit ? PlutusConstr.Create(0, CborList.Create<CodecPlutusData>([PlutusInt.Create(400)])) : PlutusConstr.Create(1, CborList.Create<CodecPlutusData>([])))));
 
     private static PlutusDataConstr View(TransactionBuilder builder, params ResolvedInput[] inputs) => Assert.IsType<PlutusDataConstr>(
@@ -1040,13 +1041,13 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
         {
             "voting procedures" => builder.SetVotingProcedures(new(new Dictionary<Voter, GovActionIdVotingProcedure>
             {
-                [Voter.Create(3, new byte[28])] = new(new Dictionary<GovActionId, VotingProcedure>
+                [Voter.Create(3, new Hash28(new byte[28]))] = new(new Dictionary<GovActionId, VotingProcedure>
                 {
-                    [GovActionId.Create(new byte[32], 0)] = VotingProcedure.Create(1, null)
+                    [GovActionId.Create(new TxId(new byte[32]), 0)] = VotingProcedure.Create(1, null)
                 })
             })),
             "proposal procedures" => builder.AddProposalProcedure(ProposalProcedure.Create(0, new RewardAccount((byte[])[0xe0, .. new byte[28]]),
-                TreasuryWithdrawalsAction.Create(2, [], null), Anchor.Create("https://example.invalid", new byte[32]))),
+                TreasuryWithdrawalsAction.Create(2, [], null), Anchor.Create("https://example.invalid", new Hash32(new byte[32])))),
             "donation" => builder.SetDonation(1),
             "treasury value" => builder.SetTreasuryValue(5),
             "zero treasury value" => builder.SetTreasuryValue(0),
@@ -1131,7 +1132,35 @@ public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClass
     private static string Fields(string data) => $"[ (force (force (builtin sndPair))) [ (builtin unConstrData) {data} ] ]";
     private static string Field(string data, int index) => $"[ (force (builtin headList)) {Drop(Fields(data), index)} ]";
     private static string Drop(string fields, int index) => index == 0 ? fields : $"[ (force (builtin tailList)) {Drop(fields, index - 1)} ]";
-    private static string Outref(TransactionInput input) => $"{Hex(input.TransactionId)}#{input.Index}";
+
+    private delegate PlutusDataByteString CopyBytesCall(ReadOnlySpan<byte> value);
+
+    private delegate PlutusDataByteString BytesCall(ReadOnlyMemory<byte> value);
+
+    /// <summary>A typed id put into a script context costs one array of its bytes over a wrapped slice, and nothing else (X18-COPY-ALLOC).</summary>
+    [Fact]
+    public void ACopiedIdCostsExactlyOneArray()
+    {
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+        CopyBytesCall copy = typeof(ScriptContextBuilder).GetMethod("CopyBytes", flags)!.CreateDelegate<CopyBytesCall>();
+        BytesCall wrap = typeof(ScriptContextBuilder).GetMethod("Bytes", flags)!.CreateDelegate<BytesCall>();
+        TxId transaction = TxId.Parse(new string('a', 64));
+        PolicyId policy = PolicyId.Parse(new string('b', 56));
+        ReadOnlyMemory<byte> slice = new byte[32];
+        long wrapped = AllocatedPerCall(() => wrap(slice));
+        Assert.Equal(56, AllocatedPerCall(() => copy(transaction.AsSpan())) - wrapped);
+        Assert.Equal(56, AllocatedPerCall(() => copy(policy.AsSpan())) - wrapped);
+    }
+
+    private static long AllocatedPerCall(Action call)
+    {
+        for (int i = 0; i < 256; i++) { call(); }
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++) { call(); }
+        return (GC.GetAllocatedBytesForCurrentThread() - before) / 1000;
+    }
+
+    private static string Outref(TransactionInput input) => $"{input.TransactionId}#{input.Index}";
     private static string Hex(ReadOnlyMemory<byte> bytes) => Convert.ToHexStringLower(bytes.Span);
 
     private static string Show(PlutusData data) => data switch

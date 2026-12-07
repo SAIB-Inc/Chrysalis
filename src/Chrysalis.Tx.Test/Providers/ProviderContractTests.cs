@@ -1,4 +1,5 @@
 using System.Net;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.LocalTxMonitor;
 using Chrysalis.Tx.Providers;
@@ -149,9 +150,9 @@ public class ProviderContractTests
         7 => b.GetScript(BlockfrostTests.Hash, cancellationToken),
         8 => k.GetUtxosAsync([BlockfrostTests.Address], cancellationToken),
         9 => k.GetUtxoByOutRefAsync(BlockfrostTests.Hash, 0, cancellationToken),
-        10 => k.GetUtxoByOutRefAsync(TransactionInput.Create(new byte[32], 0), cancellationToken),
+        10 => k.GetUtxoByOutRefAsync(TransactionInput.Create(new TxId(new byte[32]), 0), cancellationToken),
         11 => k.GetUtxosByOutRefsAsync([(BlockfrostTests.Hash, 0)], cancellationToken),
-        12 => k.GetUtxosByOutRefsAsync([TransactionInput.Create(new byte[32], 0)], cancellationToken),
+        12 => k.GetUtxosByOutRefsAsync([TransactionInput.Create(new TxId(new byte[32]), 0)], cancellationToken),
         13 => k.GetUtxosByPaymentKeyAsync(BlockfrostTests.Hash, cancellationToken),
         14 => k.GetUtxosByPaymentKeysAsync([BlockfrostTests.Hash], cancellationToken),
         15 => k.GetParametersAsync(cancellationToken),

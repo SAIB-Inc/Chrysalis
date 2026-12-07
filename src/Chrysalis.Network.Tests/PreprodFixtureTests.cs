@@ -420,7 +420,7 @@ public class PreprodFixtureTests
             case "c1-in-p7-009.cbor":
                 UtxoByAddressResponse utxos = Decode<UtxoByAddressResponse>(payload);
                 KeyValuePair<TransactionInput, TransactionOutput> utxo = Assert.Single(utxos.Utxos);
-                Assert.Equal("61ca9620c4203111cf895efd1814ef7618777e19ff88f8cca4cfcadb66d46a1f", Convert.ToHexStringLower(utxo.Key.TransactionId.Span));
+                Assert.Equal("61ca9620c4203111cf895efd1814ef7618777e19ff88f8cca4cfcadb66d46a1f", utxo.Key.TransactionId.ToString());
                 Assert.Equal(0UL, utxo.Key.Index);
                 Assert.Equal(10000000000UL, utxo.Value.Amount().Lovelace());
                 break;

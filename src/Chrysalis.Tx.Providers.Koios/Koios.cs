@@ -152,12 +152,12 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         {
             string? datumHash = datumHashElement.GetString();
             if (datumHash is not { Length: 64 }) { throw ProviderHttp.Unusable(Provider, operation, "invalid datum hash"); }
-            datum = DatumHashOption.Create(0, HexStringCache.FromHexString(datumHash));
+            datum = DatumHashOption.Create(0, DatumHash.Parse(datumHash));
         }
         CborEncodedValue? scriptRef = row.TryGetProperty("reference_script", out JsonElement referenceScript)
             && referenceScript.ValueKind != JsonValueKind.Null
             ? new CborEncodedValue(CborSerializer.Serialize(Script(referenceScript, operation))) : null;
-        TransactionInput outref = TransactionInput.Create(HexStringCache.FromHexString(txHash), index);
+        TransactionInput outref = TransactionInput.Create(TxId.Parse(txHash), index);
         TransactionOutput output = PostAlonzoTransactionOutput.Create(
             new Address(ChrysalisWallet.Address.FromBech32(address).ToBytes()), value, datum, scriptRef);
         return new(outref, output);

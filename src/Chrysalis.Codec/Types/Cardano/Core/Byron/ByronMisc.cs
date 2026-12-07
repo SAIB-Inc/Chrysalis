@@ -33,6 +33,6 @@ public readonly partial record struct ByronSoftwareVersion : ICborType
 public readonly partial record struct ByronTxProof : ICborType
 {
     [CborOrder(0)] public partial ulong Index { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> MerkleRoot { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte> WitnessHash { get; }
+    [CborOrder(1)] public partial Hash32 MerkleRoot { get; }
+    [CborOrder(2)] public partial Hash32 WitnessHash { get; }
 }

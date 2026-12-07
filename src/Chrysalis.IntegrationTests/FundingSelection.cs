@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Models.Cbor;
 using Xunit;
@@ -44,7 +45,7 @@ internal static class FundingSelection
         {
             throw new InvalidOperationException("A public transaction input must use a 32-byte hex transaction id followed by # and an unsigned index.");
         }
-        return TransactionInput.Create(Convert.FromHexString(parts[0]), index);
+        return TransactionInput.Create(TxId.Parse(parts[0]), index);
     }
 
     internal static void AssertExactlySelected(IEnumerable<TransactionInput> actual, IEnumerable<TransactionInput> selected)
@@ -55,5 +56,5 @@ internal static class FundingSelection
         Assert.Equal(selected.Select(Format).Order(StringComparer.Ordinal), actual.Select(Format).Order(StringComparer.Ordinal));
     }
 
-    private static string Format(TransactionInput input) => Convert.ToHexStringLower(input.TransactionId.Span) + "#" + input.Index.ToString(CultureInfo.InvariantCulture);
+    private static string Format(TransactionInput input) => input.TransactionId.ToString() + "#" + input.Index.ToString(CultureInfo.InvariantCulture);
 }

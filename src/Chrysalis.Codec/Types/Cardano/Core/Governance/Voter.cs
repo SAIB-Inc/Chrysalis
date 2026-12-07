@@ -8,5 +8,5 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Governance;
 public readonly partial record struct Voter : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> Hash { get; }
+    [CborOrder(1)] public partial Hash28 Hash { get; }
 }

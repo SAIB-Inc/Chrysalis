@@ -74,7 +74,7 @@ public readonly partial record struct BabbageProtocolParamUpdate : ICborType
 }
 
 [CborSerializable]
-public partial record ProposedProtocolParameterUpdates(Dictionary<ReadOnlyMemory<byte>, ProtocolParamUpdate> Value) : ICborType
+public partial record ProposedProtocolParameterUpdates(Dictionary<Hash28, ProtocolParamUpdate> Value) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
     public int ConstrIndex { get; set; }

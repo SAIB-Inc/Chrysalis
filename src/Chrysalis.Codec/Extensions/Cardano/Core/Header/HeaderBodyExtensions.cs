@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
 
 namespace Chrysalis.Codec.Extensions.Cardano.Core.Header;
@@ -37,7 +38,7 @@ public static class HeaderBodyExtensions
     /// </summary>
     /// <param name="self">The block header body instance.</param>
     /// <returns>The previous block hash bytes.</returns>
-    public static ReadOnlyMemory<byte>? PrevHash(this BlockHeaderBody self) => self switch
+    public static BlockHash? PrevHash(this BlockHeaderBody self) => self switch
     {
         AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.PrevHash,
         BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.PrevHash,
@@ -97,7 +98,7 @@ public static class HeaderBodyExtensions
     /// </summary>
     /// <param name="self">The block header body instance.</param>
     /// <returns>The block body hash bytes.</returns>
-    public static ReadOnlyMemory<byte> BlockBodyHash(this BlockHeaderBody self) => self switch
+    public static Hash32 BlockBodyHash(this BlockHeaderBody self) => self switch
     {
         AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.BodyHash,
         BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.BodyHash,

@@ -1,7 +1,6 @@
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
-using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models.Cbor;
@@ -174,7 +173,7 @@ public static class CoinSelectionUtil
         }
 
         ulong lovelaceChange = selectedLovelace - requestedLovelace;
-        Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> assetsChange = CalculateAssetsChange(selectedUtxos, requestedAmount);
+        Dictionary<PolicyId, TokenBundleOutput> assetsChange = CalculateAssetsChange(selectedUtxos, requestedAmount);
 
         return new CoinSelectionResult
         {
@@ -309,7 +308,7 @@ public static class CoinSelectionUtil
         // Phase 3: Build result
         List<ResolvedInput> selectedUtxos = [.. selectedIndices.Select(i => availableUtxos[i])];
         ulong lovelaceChange = selectedLovelace - requestedLovelace;
-        Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> assetsChange = CalculateAssetsChange(selectedUtxos, requestedAmount);
+        Dictionary<PolicyId, TokenBundleOutput> assetsChange = CalculateAssetsChange(selectedUtxos, requestedAmount);
 
         return new CoinSelectionResult
         {
@@ -378,7 +377,7 @@ public static class CoinSelectionUtil
         }
     }
 
-    private static Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> CalculateAssetsChange(
+    private static Dictionary<PolicyId, TokenBundleOutput> CalculateAssetsChange(
     List<ResolvedInput> selectedUtxos,
     List<OutputValue> requestedAmounts)
     {
@@ -392,8 +391,8 @@ public static class CoinSelectionUtil
             net.Add(value, -1);
         }
 
-        Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> assetsChange = [with(ReadOnlyMemoryComparer.Instance)];
-        foreach ((ReadOnlyMemory<byte> policyId, Dictionary<ReadOnlyMemory<byte>, ulong> tokens) in net.Tokens(1))
+        Dictionary<PolicyId, TokenBundleOutput> assetsChange = [];
+        foreach ((PolicyId policyId, Dictionary<ReadOnlyMemory<byte>, ulong> tokens) in net.Tokens(1))
         {
             assetsChange[policyId] = TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create(tokens));
         }
@@ -422,5 +421,5 @@ public record CoinSelectionResult
     /// <summary>
     /// Gets or sets the multi-asset change amounts.
     /// </summary>
-    public Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> AssetsChange { get; init; } = [];
+    public Dictionary<PolicyId, TokenBundleOutput> AssetsChange { get; init; } = [];
 }

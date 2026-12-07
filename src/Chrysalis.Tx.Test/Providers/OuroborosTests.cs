@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.LocalStateQuery;
@@ -226,7 +227,7 @@ public class OuroborosTests
             }
         }, "8101", "820406", "820481" + answer);
         Assert.Equal(
-            CborSerializer.Serialize(QueryRequest.New(RawQueries.GetUtxoByTxIns([TransactionInput.Create(Convert.FromHexString(TxHash), 0)], Era.Conway))),
+            CborSerializer.Serialize(QueryRequest.New(RawQueries.GetUtxoByTxIns([TransactionInput.Create(TxId.Parse(TxHash), 0)], Era.Conway))),
             sent[2].Payload);
         if (expected == "null")
         {

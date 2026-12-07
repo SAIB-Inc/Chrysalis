@@ -623,7 +623,7 @@ public sealed class FeeEngineTests
         Assert.Throws<InvalidDataException>(() => FeeEngine.ReferenceScriptFee(1, pp with { MinFeeRefScriptCostPerByte = new(1, 0) }));
         TransactionInput missing = Assert.Single(Tx(row).Body.Inputs());
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => FeeEngine.ReferenceScriptSize([missing], [], []));
-        Assert.Contains($"{Convert.ToHexStringLower(missing.TransactionId.Span)}#{missing.Index}", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"{missing.TransactionId}#{missing.Index}", error.Message, StringComparison.Ordinal);
     }
 
     private static JsonElement Row(string id, int index = 0) => Vectors.Cases.Single(item => Text(item, "id") == id).GetProperty("rows")[index];
@@ -645,7 +645,7 @@ public sealed class FeeEngineTests
         int index = tx.Body.Outputs().Count() - 1;
         Dictionary<string, ulong> coins = Vectors.Lovelace(Text(row, "utxo"));
         ulong Sum(IEnumerable<TransactionInput> inputs) => inputs.Aggregate(0UL,
-            (sum, input) => checked(sum + coins[$"{Convert.ToHexStringLower(input.TransactionId.Span)}#{input.Index}"]));
+            (sum, input) => checked(sum + coins[$"{input.TransactionId}#{input.Index}"]));
         ulong budget = checked(Sum(tx.Body.Inputs()) - tx.Body.Outputs().Take(index).Aggregate(0UL, (sum, output) => checked(sum + output.Amount().Lovelace())));
         ulong? collateral = tx.Body.Collateral() is { } inputs ? Sum(inputs) : null;
         return FeeSolver.Prepare(tx, Pp(row), new FeeInputs(index, budget, CollateralBalance: collateral,

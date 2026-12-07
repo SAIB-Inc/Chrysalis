@@ -710,7 +710,7 @@ public class CborTests(ITestOutputHelper output)
         if (joined is not null)
         {
             // A minimal Conway block shell for the public resolver: only the input and witness are accessed.
-            TransactionInput input = TransactionInput.Create(new byte[32], 0);
+            TransactionInput input = TransactionInput.Create(new TxId(new byte[32]), 0);
             ConwayBlock block = ConwayBlock.Read(Convert.FromHexString($"858081A30081{Convert.ToHexString(input.Raw.Span)}0180020081A105{hex}A080"));
             RedeemerEntry entry = Assert.IsType<RedeemerEntry>(input.Redeemer(block));
             Assert.Equal(joined, Convert.ToHexString(entry.Raw.Span));
@@ -768,6 +768,7 @@ public class CborTests(ITestOutputHelper output)
         CborEncodedValue encoded => X32Semantic(encoded.Value),
         ReadOnlyMemory<byte> bytes => Convert.ToHexString(bytes.Span),
         byte[] bytes => Convert.ToHexString(bytes),
+        { } id when id.GetType().IsDefined(typeof(CborHashAttribute), false) => id.ToString()!.ToUpperInvariant(),
         IDictionary map => map.Keys.Cast<object>().SelectMany(key => new[] { X32Semantic(key), X32Semantic(map[key]) }).ToArray(),
         IList list => list.Cast<object>().Select(X32Semantic).ToArray(),
         _ => value
@@ -1071,15 +1072,15 @@ public class CborTests(ITestOutputHelper output)
         ReadOnlyMemory<byte> txId = txIdBytes;
         ulong index = 42;
 
-        TransactionInput input = TransactionInput.Create(txId, index);
+        TransactionInput input = TransactionInput.Create(new TxId(txId.Span), index);
 
-        Assert.True(input.TransactionId.Span.SequenceEqual(txId.Span));
+        Assert.True(input.TransactionId.AsSpan().SequenceEqual(txId.Span));
         Assert.Equal(index, input.Index);
 
         // Verify serialization round-trip
         byte[] serialized = CborSerializer.Serialize(input);
         TransactionInput deserialized = CborSerializer.Deserialize<TransactionInput>(serialized);
-        Assert.True(deserialized.TransactionId.Span.SequenceEqual(txId.Span));
+        Assert.True(deserialized.TransactionId.AsSpan().SequenceEqual(txId.Span));
         Assert.Equal(index, deserialized.Index);
     }
 

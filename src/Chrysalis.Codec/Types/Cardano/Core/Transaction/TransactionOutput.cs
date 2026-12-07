@@ -33,7 +33,7 @@ public readonly partial record struct AlonzoTransactionOutput : ICborType
 {
     [CborOrder(0)] public partial Address Address { get; }
     [CborOrder(1)] public partial OutputValue Amount { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte>? DatumHash { get; }
+    [CborOrder(2)] public partial DatumHash? DatumHash { get; }
 }
 
 [CborSerializable]

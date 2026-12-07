@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 
@@ -24,6 +26,12 @@ internal static class ModelGraph
         type.IsValueType
         && type.GetCustomAttributesData().Any(static attr =>
             attr.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute");
+
+    // A hashed id: a value type of the codec marked [CborHash], matched by name so the harness compiles on trees without it.
+    internal static bool IsHashId(Type type) =>
+        type.IsValueType
+        && type.GetCustomAttributesData().Any(static attr =>
+            attr.AttributeType.FullName == "Chrysalis.Codec.Serialization.Attributes.CborHashAttribute");
 
     private static PropertyInfo[] Properties(Type type) => [.. type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
         .Where(property => property.GetIndexParameters().Length == 0 && property.GetMethod is not null
@@ -127,6 +135,14 @@ internal static class ModelGraph
         return sum;
     }
 
+    // The same sum ReadMemory gives for the same bytes: the length plus the byte sum, over the value's own storage.
+    private static long ReadId<T>(T value) where T : struct
+    {
+        long sum = Unsafe.SizeOf<T>();
+        foreach (byte item in MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in value))) { sum += item; }
+        return sum;
+    }
+
     private static long ReadOpaque(CborAny value) => RawCbor.ReadEveryToken(value.Raw);
     private static CborAny FreshOpaque(CborAny value) => new(RawCbor.EncodeEveryToken(value.Raw));
     private static long ReadEmbedded(CborEncodedValue value) => RawCbor.ReadEveryToken(value.Value);
@@ -151,6 +167,7 @@ internal static class ModelGraph
             else if (nullable is not null) { body = Expression.Call(Method(nameof(ReadNullable)).MakeGenericMethod(nullable), item); }
             else if (IsOfficialUnion(type)) { body = Expression.Call(Method(nameof(ReadUnion)), Expression.Property(item, "Value")); }
             else if (type == typeof(ReadOnlyMemory<byte>)) { body = Expression.Call(Method(nameof(ReadMemory)), item); }
+            else if (IsHashId(type)) { body = Expression.Call(Method(nameof(ReadId)).MakeGenericMethod(type), item); }
             else if (type == typeof(CborAny)) { body = Expression.Call(Method(nameof(ReadOpaque)), item); }
             else if (type == typeof(CborEncodedValue)) { body = Expression.Call(Method(nameof(ReadEmbedded)), item); }
             else if (type == typeof(string)) { body = Expression.Convert(Expression.Property(item, nameof(string.Length)), typeof(long)); }

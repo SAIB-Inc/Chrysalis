@@ -29,7 +29,7 @@ public sealed class RedeemerPointerTests
     private static readonly string KeyAccount = "E0" + Convert.ToHexString([.. Enumerable.Repeat((byte)0x0F, 28)]);
 
     private static readonly ResolvedInput Funds = new(
-        TransactionInput.Create(Convert.FromHexString(BlockfrostTests.Hash), 0),
+        TransactionInput.Create(TxId.Parse(BlockfrostTests.Hash), 0),
         PostAlonzoTransactionOutput.Create(new Address(WalletAddress.FromBech32(BlockfrostTests.Address).ToBytes()), Lovelace.Create(1_000_000_000)));
 
     /// <summary>A certificate is kept alongside a mint redeemer, at its body index.</summary>
@@ -134,7 +134,7 @@ public sealed class RedeemerPointerTests
         }
     };
 
-    private static StakeDelegation Delegation(byte[] script) => StakeDelegation.Create(2, Credential.Create(1, script), PoolHash);
+    private static StakeDelegation Delegation(byte[] script) => StakeDelegation.Create(2, Credential.Create(1, new Hash28(script)), new PoolId(PoolHash));
 
     private static async Task<PostMaryTransaction> Build(TransactionTemplateBuilder<int> template) =>
         Assert.IsType<PostMaryTransaction>((await template.Build(eval: false)(0)).Value);

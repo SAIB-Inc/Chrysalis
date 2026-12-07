@@ -21,12 +21,12 @@ public readonly partial record struct ConwayTransactionBody : ICborType
     [CborProperty(3)] public partial ulong? TimeToLive { get; }
     [CborProperty(4)] public partial CborList<Certificate>? Certificates { get; }
     [CborProperty(5)] public partial Withdrawals? Withdrawals { get; }
-    [CborProperty(7)] public partial ReadOnlyMemory<byte>? AuxiliaryDataHash { get; }
+    [CborProperty(7)] public partial Hash32? AuxiliaryDataHash { get; }
     [CborProperty(8)] public partial ulong? ValidityIntervalStart { get; }
     [CborProperty(9)] public partial MultiAssetMint? Mint { get; }
-    [CborProperty(11)] public partial ReadOnlyMemory<byte>? ScriptDataHash { get; }
+    [CborProperty(11)] public partial Hash32? ScriptDataHash { get; }
     [CborProperty(13)] public partial CborList<TransactionInput>? Collateral { get; }
-    [CborProperty(14)] public partial CborList<ReadOnlyMemory<byte>>? RequiredSigners { get; }
+    [CborProperty(14)] public partial CborList<KeyHash>? RequiredSigners { get; }
     [CborProperty(15)] public partial int? NetworkId { get; }
     [CborProperty(16)] public partial TransactionOutput? CollateralReturn { get; }
     [CborProperty(17)] public partial ulong? TotalCollateral { get; }
@@ -48,12 +48,12 @@ public readonly partial record struct BabbageTransactionBody : ICborType
     [CborProperty(4)] public partial CborList<Certificate>? Certificates { get; }
     [CborProperty(5)] public partial Withdrawals? Withdrawals { get; }
     [CborProperty(6)] public partial Update? Update { get; }
-    [CborProperty(7)] public partial ReadOnlyMemory<byte>? AuxiliaryDataHash { get; }
+    [CborProperty(7)] public partial Hash32? AuxiliaryDataHash { get; }
     [CborProperty(8)] public partial ulong? ValidityIntervalStart { get; }
     [CborProperty(9)] public partial MultiAssetMint? Mint { get; }
-    [CborProperty(11)] public partial ReadOnlyMemory<byte>? ScriptDataHash { get; }
+    [CborProperty(11)] public partial Hash32? ScriptDataHash { get; }
     [CborProperty(13)] public partial CborList<TransactionInput>? Collateral { get; }
-    [CborProperty(14)] public partial CborList<ReadOnlyMemory<byte>>? RequiredSigners { get; }
+    [CborProperty(14)] public partial CborList<KeyHash>? RequiredSigners { get; }
     [CborProperty(15)] public partial int? NetworkId { get; }
     [CborProperty(16)] public partial TransactionOutput? CollateralReturn { get; }
     [CborProperty(17)] public partial ulong? TotalCollateral { get; }
@@ -71,11 +71,11 @@ public readonly partial record struct AlonzoTransactionBody : ICborType
     [CborProperty(4)] public partial CborList<Certificate>? Certificates { get; }
     [CborProperty(5)] public partial Withdrawals? Withdrawals { get; }
     [CborProperty(6)] public partial Update? Update { get; }
-    [CborProperty(7)] public partial ReadOnlyMemory<byte>? AuxiliaryDataHash { get; }
+    [CborProperty(7)] public partial Hash32? AuxiliaryDataHash { get; }
     [CborProperty(8)] public partial ulong? ValidityIntervalStart { get; }
     [CborProperty(9)] public partial MultiAssetMint? Mint { get; }
-    [CborProperty(11)] public partial ReadOnlyMemory<byte>? ScriptDataHash { get; }
+    [CborProperty(11)] public partial Hash32? ScriptDataHash { get; }
     [CborProperty(13)] public partial CborList<TransactionInput>? Collateral { get; }
-    [CborProperty(14)] public partial CborList<ReadOnlyMemory<byte>>? RequiredSigners { get; }
+    [CborProperty(14)] public partial CborList<KeyHash>? RequiredSigners { get; }
     [CborProperty(15)] public partial int? NetworkId { get; }
 }

@@ -11,6 +11,7 @@ public sealed partial class CborSerializerCodeGen
     private static class Parser
     {
         public const string CborSerializable = "Chrysalis.Codec.Serialization.Attributes.CborSerializableAttribute";
+        public const string CborHash = "Chrysalis.Codec.Serialization.Attributes.CborHashAttribute";
         public const string CborUnionFullName = "Chrysalis.Codec.Serialization.Attributes.CborUnionAttribute";
         public const string CborMapFullName = "Chrysalis.Codec.Serialization.Attributes.CborMapAttribute";
         public const string CborListFullName = "Chrysalis.Codec.Serialization.Attributes.CborListAttribute";

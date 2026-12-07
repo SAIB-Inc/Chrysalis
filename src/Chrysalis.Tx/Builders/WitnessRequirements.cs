@@ -83,24 +83,24 @@ public sealed class WitnessRequirements
         {
             if (certificate is PoolRegistration registration)
             {
-                AddCredential(false, registration.Operator.Span);
-                foreach (ReadOnlyMemory<byte> owner in registration.PoolOwners)
+                AddCredential(false, registration.Operator.AsSpan());
+                foreach (KeyHash owner in registration.PoolOwners)
                 {
-                    AddCredential(false, owner.Span);
+                    AddCredential(false, owner.AsSpan());
                 }
             }
             else if (certificate is PoolRetirement retirement)
             {
-                AddCredential(false, retirement.PoolKeyHash.Span);
+                AddCredential(false, retirement.PoolKeyHash.AsSpan());
             }
             else if (CertificateCredential.WitnessCredential(certificate) is { } credential)
             {
-                AddCredential(credential.Type == 1, credential.Hash.Span);
+                AddCredential(credential.Type == 1, credential.Hash.AsSpan());
             }
         }
         foreach (Voter voter in builder.Votes?.Value.Keys.AsEnumerable() ?? [])
         {
-            AddCredential(voter.Tag is 1 or 3, voter.Hash.Span);
+            AddCredential(voter.Tag is 1 or 3, voter.Hash.AsSpan());
         }
         foreach (ReadOnlyMemory<byte> key in builder.RequiredSigners ?? [])
         {
@@ -108,17 +108,17 @@ public sealed class WitnessRequirements
         }
         if (builder.Mint is { } mint)
         {
-            foreach ((ReadOnlyMemory<byte> policy, _) in mint.Value)
+            foreach ((PolicyId policy, _) in mint.Value)
             {
-                AddCredential(true, policy.Span);
+                AddCredential(true, policy.AsSpan());
             }
         }
         foreach (ProposalProcedure proposal in builder.ProposalProcedures ?? CborList.Create<ProposalProcedure>([]))
         {
-            ReadOnlyMemory<byte>? policy = proposal.GovAction.PolicyHash();
+            ScriptHash? policy = proposal.GovAction.PolicyHash();
             if (policy is { } hash)
             {
-                AddCredential(true, hash.Span);
+                AddCredential(true, hash.AsSpan());
             }
         }
         foreach (NativeScript script in nativeScripts)
@@ -171,7 +171,7 @@ public sealed class WitnessRequirements
         {
             if (script is ScriptPubKey key)
             {
-                AddCredential(false, key.KeyHash.Span);
+                AddCredential(false, key.KeyHash.AsSpan());
                 return;
             }
             foreach (NativeScript child in script.Scripts())

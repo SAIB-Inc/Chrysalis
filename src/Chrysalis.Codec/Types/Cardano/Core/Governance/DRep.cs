@@ -13,7 +13,7 @@ public readonly partial union DRep(DRepAddrKeyHash, DRepScriptHash, Abstain, DRe
 public readonly partial record struct DRepAddrKeyHash : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> KeyHash { get; }
+    [CborOrder(1)] public partial KeyHash KeyHash { get; }
 }
 
 [CborSerializable]
@@ -22,7 +22,7 @@ public readonly partial record struct DRepAddrKeyHash : ICborType
 public readonly partial record struct DRepScriptHash : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> ScriptHash { get; }
+    [CborOrder(1)] public partial ScriptHash ScriptHash { get; }
 }
 
 [CborSerializable]

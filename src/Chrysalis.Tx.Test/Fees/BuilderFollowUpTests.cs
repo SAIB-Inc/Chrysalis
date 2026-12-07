@@ -1,5 +1,6 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -42,8 +43,8 @@ public sealed class BuilderFollowUpTests
 
         PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0)).Value);
         TransactionInput input = Assert.Single(tx.Body.Inputs());
-        Assert.Equal((Convert.ToHexStringLower(small.Outref.TransactionId.Span), small.Outref.Index),
-            (Convert.ToHexStringLower(input.TransactionId.Span), input.Index));
+        Assert.Equal((small.Outref.TransactionId.ToString(), small.Outref.Index),
+            (input.TransactionId.ToString(), input.Index));
     }
 
     [Theory]
@@ -63,7 +64,7 @@ public sealed class BuilderFollowUpTests
             _ = builder.ExcludeUtxo(hooked.Outref);
         }
         TransactionTemplate<int> template = builder.Build();
-        string hookedId = Convert.ToHexStringLower(hooked.Outref.TransactionId.Span);
+        string hookedId = hooked.Outref.TransactionId.ToString();
         if (!excluded)
         {
             InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
@@ -72,8 +73,8 @@ public sealed class BuilderFollowUpTests
         }
 
         PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0)).Value);
-        (string Id, ulong Index)[] expected = [(hookedId, hooked.Outref.Index), (Convert.ToHexStringLower(other.Outref.TransactionId.Span), other.Outref.Index)];
-        Assert.Equal(expected.Order(), tx.Body.Inputs().Select(input => (Convert.ToHexStringLower(input.TransactionId.Span), input.Index)).Order());
+        (string Id, ulong Index)[] expected = [(hookedId, hooked.Outref.Index), (other.Outref.TransactionId.ToString(), other.Outref.Index)];
+        Assert.Equal(expected.Order(), tx.Body.Inputs().Select(input => (input.TransactionId.ToString(), input.Index)).Order());
         Assert.Equal(50_000_000UL, tx.Body.Outputs().Aggregate(tx.Body.Fee(), (sum, output) => sum + output.Amount().Lovelace()));
         Assert.Equal(1, provider.UtxoQueries);
         Assert.Equal(0, provider.OutrefQueries);
@@ -93,7 +94,7 @@ public sealed class BuilderFollowUpTests
             .PayLovelace(BlockfrostTests.Address, 2_000_000)
             .ProvideCollateral([SlotNetworkConfigTests.Collateral])
             .UseEvaluator((_, _) => Task.FromResult<IReadOnlyList<EvaluationResult>>([new(2, 0, units)]))
-            .AddDeregisterStake(Credential.Create(1, script.Hash()), statedDeposit, script, PlutusInt.Create(42))
+            .AddDeregisterStake(Credential.Create(1, new Hash28(script.Hash())), statedDeposit, script, PlutusInt.Create(42))
             .Complete();
 
         Certificate certificate = Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Certificates!.Value);

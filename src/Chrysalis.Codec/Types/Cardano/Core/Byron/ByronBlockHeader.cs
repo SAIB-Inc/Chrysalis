@@ -8,7 +8,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Byron;
 public readonly partial record struct ByronBlockHead : ICborType
 {
     [CborOrder(0)] public partial ulong ProtocolMagic { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> PrevBlock { get; }
+    [CborOrder(1)] public partial BlockHash PrevBlock { get; }
     [CborOrder(2)] public partial ByronBlockProof BodyProof { get; }
     [CborOrder(3)] public partial ByronBlockCons ConsensusData { get; }
     [CborOrder(4)] public partial ByronBlockExtraData ExtraData { get; }
@@ -19,8 +19,8 @@ public readonly partial record struct ByronBlockHead : ICborType
 public readonly partial record struct ByronEbbHead : ICborType
 {
     [CborOrder(0)] public partial ulong ProtocolMagic { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> PrevBlock { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte> BodyProof { get; }
+    [CborOrder(1)] public partial BlockHash PrevBlock { get; }
+    [CborOrder(2)] public partial Hash32 BodyProof { get; }
     [CborOrder(3)] public partial ByronEbbCons ConsensusData { get; }
     [CborOrder(4)] public partial CborEncodedValue ExtraData { get; }
 }
@@ -59,6 +59,6 @@ public readonly partial record struct ByronBlockProof : ICborType
 {
     [CborOrder(0)] public partial ByronTxProof TxProof { get; }
     [CborOrder(1)] public partial CborEncodedValue SscProof { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte> DlgProof { get; }
-    [CborOrder(3)] public partial ReadOnlyMemory<byte> UpdProof { get; }
+    [CborOrder(2)] public partial Hash32 DlgProof { get; }
+    [CborOrder(3)] public partial Hash32 UpdProof { get; }
 }

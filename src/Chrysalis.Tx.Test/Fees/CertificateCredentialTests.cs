@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -18,9 +19,9 @@ public sealed class CertificateCredentialTests
     [Fact]
     public void AllCertificateVariantsHaveADeliberateWitnessRule()
     {
-        Credential author = Credential.Create(1, new byte[28]);
-        Credential hot = Credential.Create(0, Enumerable.Repeat((byte)1, 28).ToArray());
-        byte[] pool = [.. Enumerable.Repeat((byte)2, 28)];
+        Credential author = Credential.Create(1, new Hash28(new byte[28]));
+        Credential hot = Credential.Create(0, new Hash28(Enumerable.Repeat((byte)1, 28).ToArray()));
+        PoolId pool = new([.. Enumerable.Repeat((byte)2, 28)]);
         Abstain drep = Abstain.Create(2);
         (Certificate Certificate, string Rule)[] cases =
         [
@@ -75,8 +76,8 @@ public sealed class CertificateCredentialTests
                 (nameof(StakeVoteDelegCert), cases[10].Certificate.StakeCredential() is { } credential ? Convert.ToHexString(credential.Raw.Span) : null)),
             () => Assert.Equal((nameof(StakeRegistration), null),
                 (nameof(StakeRegistration), cases[0].Certificate.PoolKeyHash())),
-            () => Assert.Equal((nameof(StakeDelegation), Convert.ToHexString(pool)),
-                (nameof(StakeDelegation), Convert.ToHexString(cases[2].Certificate.PoolKeyHash()!.Value.Span)))
+            () => Assert.Equal((nameof(StakeDelegation), Convert.ToHexString(pool.AsSpan())),
+                (nameof(StakeDelegation), Convert.ToHexString(cases[2].Certificate.PoolKeyHash()!.Value.AsSpan())))
         ]);
     }
 
