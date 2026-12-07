@@ -596,7 +596,9 @@ public sealed class TransactionTemplateBuilder<T>
     private void BuildRedeemers(BuildContext buildContext, T param, Dictionary<string, string> parties, List<ResolvedInput> spending)
     {
         buildContext.TxBuilder.IntegrateWithdrawals();
-        Dictionary<string, int> inputIdToIndex = GetInputIdToOrderedIndex(buildContext.InputsById, [.. buildContext.TxBuilder.Inputs.Order(TxBuilder.InputComparer)]);
+        List<TransactionInput> sortedInputs = [.. buildContext.TxBuilder.Inputs.Order(TxBuilder.InputComparer)];
+        Dictionary<(TxId TransactionId, ulong Index), int> inputsNow = CreateInputLookup(sortedInputs);
+        Dictionary<string, int> inputIdToIndex = GetInputIdToOrderedIndex(buildContext.InputsById, sortedInputs);
 
         InputOutputMapping mapping = new();
         mapping.SetResolvedInputs(spending);
@@ -623,18 +625,20 @@ public sealed class TransactionTemplateBuilder<T>
             InputOptions<T> inputOptions = new();
             config(inputOptions, param);
 
+            // An input the template placed, by Id or by UTxO reference, and a hook removed has no spend purpose: name it, whether its redeemer is a builder or a map. An Id the template never placed keeps the missing-key error.
+            if ((inputOptions.Redeemer is not null || inputOptions.RedeemerBuilder is not null)
+                && (inputOptions.UtxoRef ?? inputOptions.Utxo?.Outref) is { } placed && !inputsNow.ContainsKey((placed.TransactionId, placed.Index)))
+            {
+                string input = inputOptions.Id is null ? $"{placed.TransactionId}#{placed.Index}" : $"\"{inputOptions.Id}\"";
+                throw new InvalidOperationException($"A pre-build hook removed the spending input {input}, which has a spend redeemer {(inputOptions.RedeemerBuilder is null ? "map" : "builder")}.");
+            }
+
             CopyRedeemers(inputOptions.Redeemer, buildContext.Redeemers);
 
             if (inputOptions.RedeemerBuilder != null)
             {
                 if (inputOptions.Id is not null)
                 {
-                    // An input the template placed and a hook removed has no spend purpose: name it. An Id the template never placed keeps the missing-key error.
-                    if (buildContext.InputsById.ContainsKey(inputOptions.Id) && !inputIdToIndex.ContainsKey(inputOptions.Id))
-                    {
-                        throw new InvalidOperationException($"A pre-build hook removed the spending input \"{inputOptions.Id}\", which has a spend redeemer builder.");
-                    }
-
                     ulong inputIndex = (ulong)inputIdToIndex[inputOptions.Id];
                     Redeemer<ICborType> redeemerObj = inputOptions.RedeemerBuilder(mapping, param, buildContext.TxBuilder);
 
@@ -656,12 +660,18 @@ public sealed class TransactionTemplateBuilder<T>
             WithdrawalOptions<T> withdrawalOptions = new() { From = "", Amount = 0 };
             config(withdrawalOptions, param);
 
+            string? accountHex = withdrawalOptions.From.Length != 0 && parties.TryGetValue(withdrawalOptions.From, out string? account)
+                ? Convert.ToHexString(WalletAddress.FromBech32(account).ToBytes()) : null;
+
+            // An account the template withdrew from and a hook removed has no withdrawal purpose: a redeemer map for it is stale. Name its party.
+            if (withdrawalOptions.Redeemer is not null && accountHex is not null && !withdrawalIndices.ContainsKey(accountHex))
+            {
+                throw new InvalidOperationException($"A pre-build hook removed the withdrawal account of party \"{withdrawalOptions.From}\", which has a withdrawal redeemer map.");
+            }
+
             CopyRedeemers(withdrawalOptions.Redeemer, buildContext.Redeemers);
 
-            if (withdrawalOptions.RedeemerBuilder != null
-                && withdrawalOptions.From.Length != 0
-                && parties.TryGetValue(withdrawalOptions.From, out string? account)
-                && withdrawalIndices.TryGetValue(Convert.ToHexString(WalletAddress.FromBech32(account).ToBytes()), out int index))
+            if (withdrawalOptions.RedeemerBuilder != null && accountHex is not null && withdrawalIndices.TryGetValue(accountHex, out int index))
             {
                 Redeemer<ICborType> redeemerObj = withdrawalOptions.RedeemerBuilder(mapping, param, buildContext.TxBuilder);
 
@@ -680,6 +690,12 @@ public sealed class TransactionTemplateBuilder<T>
             MintOptions<T> mintOptions = new() { Policy = "", Assets = [] };
             config(mintOptions, param);
 
+            // A policy the template minted and a hook removed has no mint purpose: a redeemer map for it is stale. Name the policy.
+            if (mintOptions.Redeemer is not null && mintOptions.Assets.Count > 0 && !mintIndices.ContainsKey(mintOptions.Policy))
+            {
+                throw new InvalidOperationException($"A pre-build hook removed the minted policy \"{mintOptions.Policy}\", which has a mint redeemer map.");
+            }
+
             CopyRedeemers(mintOptions.Redeemer, buildContext.Redeemers);
 
             if (mintOptions.RedeemerBuilder != null && mintIndices.TryGetValue(mintOptions.Policy, out int mintIndex))
@@ -693,10 +709,10 @@ public sealed class TransactionTemplateBuilder<T>
             }
         }
 
-        // A certificate redeemer joins the map when the map has entries, generated or set by a hook; else it stays in
-        // RedeemerSet, where a pre-build hook may add more. A map a hook set is copied last: its entry wins on a shared key.
+        // A certificate redeemer joins the map when there is one, generated or set by a hook (even an empty one); else it stays in
+        // RedeemerSet, which a pre-build hook may have added to. A map a hook set is copied last: its entry wins on a shared key.
         RedeemerMap? hooked = buildContext.TxBuilder.Redeemers is RedeemerMap map ? map : null;
-        if (buildContext.Redeemers.Count > 0 || hooked is { Value.Count: > 0 })
+        if (buildContext.Redeemers.Count > 0 || hooked is not null)
         {
             foreach ((int certIndex, PlutusData redeemer) in buildContext.CertificateRedeemers)
             {
