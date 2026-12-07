@@ -79,12 +79,22 @@ public static class CborError
         {
             return decoded;
         }
-        int origin = error is CborException cbor && !sliced ? ReaderOrigin(data, remainingLength, cbor) : itemStart;
+        int origin = error is CborException cbor && !sliced ? ReaderOrigin(data, remainingLength, itemStart, cbor) : itemStart;
         return Wrap(error, data[origin..], typePath, expected, origin);
     }
 
-    private static int ReaderOrigin(ReadOnlyMemory<byte> data, int remainingLength, CborException error) =>
-        Math.Clamp(data.Length - remainingLength - Math.Max(0, error.Offset), 0, data.Length);
+    private static int ReaderOrigin(ReadOnlyMemory<byte> data, int remainingLength, int itemStart, CborException error)
+    {
+        // SAIB.Cbor 3.2.0 reports the item's start, not the cursor, for this one error.
+        int at = Reason(error).SequenceEqual("Invalid UTF-8 in definite-length text string") ? itemStart : data.Length - remainingLength;
+        return Math.Clamp(at - Math.Max(0, error.Offset), 0, data.Length);
+    }
+
+    private static ReadOnlySpan<char> Reason(CborException error)
+    {
+        ReadOnlySpan<char> reason = error.Message.AsSpan();
+        return reason[(reason.IndexOf(']') + 1)..].TrimStart();
+    }
 
     // Generated positional readers attach context in a false filter during union trials.
     // Retain only the innermost field and absolute position: discarded misses get no
@@ -136,7 +146,7 @@ public static class CborError
         _trial.Expected = expected;
         if (error is CborException cbor)
         {
-            int origin = sliced ? itemStart : ReaderOrigin(data, remainingLength, cbor);
+            int origin = sliced ? itemStart : ReaderOrigin(data, remainingLength, itemStart, cbor);
             _trial.Offset = origin + Math.Max(0, cbor.Offset);
             _trial.Actual = Observed(data[origin..], cbor);
         }
@@ -186,14 +196,13 @@ public static class CborError
     // an unsuccessful payload read, by contrast, has no observed byte even if some payload remains.
     private static string Observed(ReadOnlyMemory<byte> data, CborException error)
     {
-        ReadOnlySpan<char> reason = error.Message.AsSpan();
-        reason = reason[(reason.IndexOf(']') + 1)..].TrimStart();
+        ReadOnlySpan<char> reason = Reason(error);
         if (reason.SequenceEqual("Unexpected end of buffer"))
         {
             return "end of input";
         }
-        // SAIB's numeric text conversions consume the entire string before parsing it.
-        if (reason.StartsWith("Cannot parse ", StringComparison.Ordinal))
+        // SAIB's numeric text conversions consume the entire string before parsing it; an invalid text chunk is reported after its header.
+        if (reason.StartsWith("Cannot parse ", StringComparison.Ordinal) || reason.SequenceEqual("Invalid UTF-8 in indefinite-length text string chunk"))
         {
             return "text string";
         }
@@ -201,7 +210,8 @@ public static class CborError
         if (offset > 0 && (reason.StartsWith("Expected major type ", StringComparison.Ordinal)
             || reason.StartsWith("Expected primitive ", StringComparison.Ordinal)
             || reason.StartsWith("Invalid major type ", StringComparison.Ordinal)
-            || reason.StartsWith("Invalid primitive ", StringComparison.Ordinal)))
+            || reason.StartsWith("Invalid primitive ", StringComparison.Ordinal)
+            || reason.SequenceEqual("Invalid indefinite-length string chunk")))
         {
             offset--;
         }
