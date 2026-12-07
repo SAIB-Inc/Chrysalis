@@ -207,6 +207,7 @@ txin=$("$cli" latest genesis initial-txin --verification-key-file "$d/data/utxo-
   --tx-in "$txin" \
   --tx-out "$addr+1000000000" \
   --tx-out "$addr+5000000" \
+  --tx-out "$addr+2000000000000" \
   --change-address "$source" \
   --testnet-magic "$magic" --socket-path "$d/node.socket" \
   --out-file "$d/setup.raw" >/dev/null
