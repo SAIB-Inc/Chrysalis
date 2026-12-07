@@ -16,6 +16,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine($"/// <param name=\"data\">The <see cref=\"{xmlSafeId}\"/> instance to serialize.</param>");
             _ = sb.AppendLine($"public static new void Write(IBufferWriter<byte> output, {metadata.FullyQualifiedName} data)");
             _ = sb.AppendLine("{");
+            _ = EmitSelfContainingWriteGuard(sb, metadata);
             _ = sb.AppendLine($"var writer = new CborWriter(output);");
             ICborSerializerEmitter emitter = GetEmitter(metadata);
             _ = emitter.EmitWriter(sb, metadata);
