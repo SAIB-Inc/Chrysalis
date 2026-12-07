@@ -959,6 +959,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine($"/// <summary>Serializes a <c>{selfDoc}</c> instance into CBOR-encoded bytes.</summary>");
             _ = sb.AppendLine($"public static void Write(global::System.Buffers.IBufferWriter<byte> output, {metadata.Indentifier} data)");
             _ = sb.AppendLine("{");
+            _ = EmitSelfContainingWriteGuard(sb, metadata);
             _ = GetEmitter(metadata).EmitWriter(sb, metadata);
             _ = sb.AppendLine("}");
             if (metadata.CanImplementCodecRegistrar)

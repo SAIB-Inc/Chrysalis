@@ -27,6 +27,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"/// </summary>");
                 _ = sb.AppendLine($"public static {newMod}{metadata.FullyQualifiedName} Read(ReadOnlyMemory<byte> data, out int bytesConsumed)");
                 _ = sb.AppendLine("{");
+                _ = EmitSelfContainingReadGuard(sb, metadata);
                 if (NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusConstr")
                 {
                     _ = sb.AppendLine("try { return PlutusWire.ReadConstructor(data, out bytesConsumed); }");
