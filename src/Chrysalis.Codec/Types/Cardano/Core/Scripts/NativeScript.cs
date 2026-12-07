@@ -40,7 +40,7 @@ public readonly partial record struct ScriptAny : ICborType
 public readonly partial record struct ScriptNOfK : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial int N { get; }
+    [CborOrder(1)] public partial long N { get; }
     [CborOrder(2)] public partial CborList<NativeScript> Scripts { get; }
 }
 

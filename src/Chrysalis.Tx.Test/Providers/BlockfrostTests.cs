@@ -446,12 +446,25 @@ public class BlockfrostTests
     }
 
     [Theory]
-    [InlineData("""{"type":"atLeast","required":-1,"scripts":[]}""", typeof(FormatException))]
-    [InlineData("""{"type":"atLeast","required":2147483648,"scripts":[]}""", typeof(OverflowException))]
-    public void NativeScriptRejectsInvalidThreshold(string json, Type exceptionType)
+    [InlineData("-9223372036854775808", "83033B7FFFFFFFFFFFFFFF80")]
+    [InlineData("-1", "83032080")]
+    [InlineData("0", "83030080")]
+    [InlineData("2147483648", "83031A8000000080")]
+    [InlineData("9223372036854775807", "83031B7FFFFFFFFFFFFFFF80")]
+    public void NativeScriptMapsEveryThreshold(string required, string wire)
+    {
+        using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse($$"""{"type":"atLeast","required":{{required}},"scripts":[]}""");
+        Assert.Equal(Convert.FromHexString(wire), CborSerializer.Serialize(ProviderValues.NativeScript(document.RootElement)));
+    }
+
+    [Theory]
+    [InlineData("""{"type":"atLeast","required":9223372036854775808,"scripts":[]}""")]
+    [InlineData("""{"type":"atLeast","required":-9223372036854775809,"scripts":[]}""")]
+    [InlineData("""{"type":"atLeast","required":1.5,"scripts":[]}""")]
+    public void NativeScriptRejectsInvalidThreshold(string json)
     {
         using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
-        Assert.Throws(exceptionType, () => ProviderValues.NativeScript(document.RootElement));
+        Assert.Throws<FormatException>(() => ProviderValues.NativeScript(document.RootElement));
     }
 
     private static StubHttpHandler ScriptHandler(string language, string body) => new(request =>

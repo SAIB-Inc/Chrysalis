@@ -59,13 +59,12 @@ public static class ProviderValues
     /// <exception cref="FormatException">A key hash or numeric field has an invalid format.</exception>
     /// <exception cref="InvalidOperationException">A JSON value has the wrong kind or an unknown script type.</exception>
     /// <exception cref="KeyNotFoundException">A required JSON property is missing.</exception>
-    /// <exception cref="OverflowException">An <c>atLeast</c> threshold exceeds <see cref="int.MaxValue"/>.</exception>
     public static NativeScript NativeScript(JsonElement json) => json.GetProperty("type").GetString() switch
     {
         "sig" => ScriptPubKey.Create(0, ScriptKeyHash(json.GetProperty("keyHash").GetString())),
         "all" => ScriptAll.Create(1, Children(json)),
         "any" => ScriptAny.Create(2, Children(json)),
-        "atLeast" => ScriptNOfK.Create(3, checked((int)json.GetProperty("required").GetUInt32()), Children(json)),
+        "atLeast" => ScriptNOfK.Create(3, json.GetProperty("required").GetInt64(), Children(json)),
         "after" => InvalidBefore.Create(4, json.GetProperty("slot").GetUInt64()),
         "before" => InvalidHereafter.Create(5, json.GetProperty("slot").GetUInt64()),
         _ => throw new InvalidOperationException("Unknown native script type.")

@@ -55,7 +55,7 @@ public static class NativeScriptExtensions
     /// </summary>
     /// <param name="self">The native script instance.</param>
     /// <returns>The required count N.</returns>
-    public static int N(this CNativeScript self) => self switch
+    public static long N(this CNativeScript self) => self switch
     {
         ScriptNOfK scriptNOfK => scriptNOfK.N,
         _ => throw new NotSupportedException()
