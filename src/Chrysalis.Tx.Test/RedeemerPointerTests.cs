@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Extensions.Cardano.Core.TransactionWitness;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
@@ -22,10 +23,12 @@ public sealed class RedeemerPointerTests
     private static readonly string N = Convert.ToHexString([.. Enumerable.Repeat((byte)0x01, 28)]);
     private static readonly string A = new('A', 56);
     private static readonly string B = new('B', 56);
+    private static readonly string C = new('C', 56);
     private static readonly byte[] ScriptHash = [.. Enumerable.Repeat((byte)0x0C, 28)];
     private static readonly byte[] OtherScriptHash = [.. Enumerable.Repeat((byte)0x0D, 28)];
     private static readonly byte[] PoolHash = [.. Enumerable.Repeat((byte)0x0E, 28)];
     private static readonly string ScriptAccount = "F0" + Convert.ToHexString(ScriptHash);
+    private static readonly string EarlierScriptAccount = "F0" + Convert.ToHexString([.. Enumerable.Repeat((byte)0x0B, 28)]);
     private static readonly string KeyAccount = "E0" + Convert.ToHexString([.. Enumerable.Repeat((byte)0x0F, 28)]);
 
     private static readonly ResolvedInput Funds = new(
@@ -114,9 +117,103 @@ public sealed class RedeemerPointerTests
         Assert.Equal(expected, Pointers(await Build(template)));
     }
 
-    private static CliSnapshotProvider Provider() => new(CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1), [Funds]);
+    /// <summary>A policy a hook adds moves the mint redeemer to its place in the final mint (ledger: the policy's index in the sorted policy set, Conway/TxBody.hs:713-728; policy ids ascend, Mary/Value.hs:142-146).</summary>
+    [Theory]
+    [InlineData(false, 0UL)] // C sorts after B: B stays at index 0
+    [InlineData(true, 1UL)] // A sorts before B: B moves to index 1
+    public async Task MintRedeemerFollowsAPolicyAHookAdds(bool earlier, ulong index)
+    {
+        TransactionTemplateBuilder<int> template = Template().AddMint(Mint(B, 2))
+            .SetPreBuildHook((builder, _, _) => builder.AddMint(earlier ? A : C, "01", 1));
 
-    private static TransactionTemplateBuilder<int> Template() => TransactionTemplateBuilder.Create<int>(Provider())
+        Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, index)] = Data(2) };
+        Assert.Equal(expected, Pointers(await Build(template)));
+    }
+
+    /// <summary>A script account a hook withdraws from moves the withdrawal redeemer (ledger: reward accounts ascend by network, then credential, script credentials first, Address.hs:183-190, Credential.hs:98-101).</summary>
+    [Theory]
+    [InlineData(false, 0UL)] // the key account E0 0F sorts after the script account F0 0C: it stays at 0
+    [InlineData(true, 1UL)] // the script account F0 0B sorts before F0 0C: it moves to 1
+    public async Task WithdrawalRedeemerFollowsAnAccountAHookAdds(bool earlier, ulong index)
+    {
+        TransactionTemplateBuilder<int> template = Template()
+            .AddStaticParty("script", Bech32(ScriptAccount))
+            .AddWithdrawal((options, _) =>
+            {
+                options.From = "script";
+                options.SetRedeemerBuilder(_ => PlutusInt.Create(5));
+            })
+            .SetPreBuildHook((builder, _, _) => builder.AddWithdrawal(earlier ? EarlierScriptAccount : KeyAccount, 0));
+
+        Dictionary<(int Tag, ulong Index), string> expected = new() { [(3, index)] = Data(5) };
+        Assert.Equal(expected, Pointers(await Build(template)));
+    }
+
+    /// <summary>A redeemer map a hook sets keeps its entries, and wins on a shared key; the template adds its own redeemers and the hook sees none at first (the redeemers are built after the hooks).</summary>
+    [Theory]
+    [InlineData(true)] // the hook's map holds (1,1), the key of the template's redeemer: the hook's data stays
+    [InlineData(false)] // the hook's map lacks (1,1): the template's redeemer, data 2 at the index of B after A, is added
+    public async Task HookRedeemerMapKeepsItsEntriesAndGetsTheTemplates(bool shared)
+    {
+        bool? sawNone = null;
+        TransactionTemplateBuilder<int> template = Template().AddMint(Mint(B, 2))
+            .SetPreBuildHook((builder, _, _) =>
+            {
+                sawNone = builder.Redeemers is null;
+                _ = builder.AddMint(A, "01", 1).SetRedeemers(shared ? HookMap((0, 9), (1, 8)) : HookMap((0, 9)));
+            });
+
+        Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, 0)] = Data(9), [(1, 1)] = Data(shared ? 8 : 2) };
+        Assert.Equal(expected, Pointers(await Build(template)));
+        Assert.True(shared || sawNone is true); // the row with no shared key also asserts that the hook saw no redeemers
+    }
+
+    /// <summary>A redeemer builder reads the indices of the body the hooks leave: an input a hook adds, or a reference input a hook adds (ledger: scripts read the sorted inputs and reference inputs, Conway/TxInfo.hs:468-469, :510-511).</summary>
+    [Theory]
+    [InlineData(false)] // the hook spends Funds (00…), before the anchor (20…): the anchor is input 1
+    [InlineData(true)] // the hook references 10…, before the oracle (40…): the oracle is reference input 1
+    public async Task RedeemerDataReadsTheIndicesOfTheBodyTheHooksLeave(bool reference)
+    {
+        ResolvedInput anchor = Utxo(0x20, 20_000_000), oracle = Utxo(0x40, 5_000_000), earlier = Utxo(0x10, 5_000_000);
+        int inputs = 0;
+        ResolvedInput[] wallet = reference ? [earlier] : [];
+        TransactionTemplateBuilder<int> template = Template(wallet).AddMint((options, _) =>
+        {
+            options.Policy = A;
+            options.Assets["01"] = 1;
+            options.SetRedeemerBuilder((mapping, _, builder) =>
+            {
+                inputs = builder.Inputs.Count;
+                return PlutusInt.Create((int)(reference ? mapping.GetReferenceInput("oracle") : mapping.GetInput("anchor").InputIndex));
+            });
+        });
+        template = reference
+            ? template.AddReferenceInput((options, _) => { options.Utxo = oracle; options.Id = "oracle"; })
+                .SetPreBuildHook((builder, _, _) => builder.AddReferenceInput(earlier.Outref))
+            : template.AddInput((options, _) => { options.Utxo = anchor; options.Id = "anchor"; })
+                .SetPreBuildHook((builder, _, _) => builder.AddInput(Funds.Outref));
+
+        Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, 0)] = Data(1) };
+        Assert.Equal(expected, Pointers(await Build(template)));
+        Assert.Equal(reference ? 1 : 2, inputs);
+    }
+
+    /// <summary>An input Id with a spend redeemer builder and no UTxO is never placed: the build still fails with the missing key.</summary>
+    [Fact]
+    public async Task SpendRedeemerForAnIdTheTemplateNeverPlacedStillThrowsKeyNotFound()
+    {
+        TransactionTemplateBuilder<int> template = Template().AddInput((options, ignored) =>
+        {
+            options.Id = "ghost";
+            _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(1));
+        });
+
+        _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => template.Build(eval: false)(0));
+    }
+
+    private static CliSnapshotProvider Provider(params ResolvedInput[] more) => new(CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1), [Funds, .. more]);
+
+    private static TransactionTemplateBuilder<int> Template(params ResolvedInput[] more) => TransactionTemplateBuilder.Create<int>(Provider(more))
         .SetChangeAddress(BlockfrostTests.Address)
         .AddOutput((options, _, _) =>
         {
@@ -135,6 +232,12 @@ public sealed class RedeemerPointerTests
     };
 
     private static StakeDelegation Delegation(byte[] script) => StakeDelegation.Create(2, Credential.Create(1, new Hash28(script)), new PoolId(PoolHash));
+
+    private static ResolvedInput Utxo(byte id, ulong lovelace) => new(TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), 0),
+        PostAlonzoTransactionOutput.Create(new Address(Funds.Output.Address()), Lovelace.Create(lovelace)));
+
+    private static RedeemerMap HookMap(params (ulong Index, int Number)[] entries) => RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(
+        entries.ToDictionary(entry => RedeemerKey.Create(1, entry.Index), entry => RedeemerValue.Create(PlutusInt.Create(entry.Number), RedeemerBuilder.DefaultExUnits()))));
 
     private static async Task<PostMaryTransaction> Build(TransactionTemplateBuilder<int> template) =>
         Assert.IsType<PostMaryTransaction>((await template.Build(eval: false)(0)).Value);
