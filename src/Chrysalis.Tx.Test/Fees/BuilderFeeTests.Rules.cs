@@ -1,0 +1,428 @@
+using Chrysalis.Codec.Extensions.Cardano.Core.Common;
+using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core.Certificates;
+using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Cardano.Core.Governance;
+using Chrysalis.Codec.Types.Cardano.Core.Header;
+using Chrysalis.Codec.Types.Cardano.Core.Protocol;
+using Chrysalis.Codec.Types.Cardano.Core.Scripts;
+using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using Chrysalis.Plutus.VM.Models;
+using Chrysalis.Tx.Builders;
+using Chrysalis.Tx.Extensions;
+using Chrysalis.Tx.Fees;
+using Chrysalis.Tx.Models;
+using Chrysalis.Tx.Models.Cbor;
+using Xunit;
+using Script = Chrysalis.Codec.Types.Cardano.Core.Scripts.Script;
+
+namespace Chrysalis.Tx.Test.Fees;
+
+// T8: the ledger's rules that need no chain state (cardano-ledger 95b369053f, cited at each rule below), the native reference scripts, and the evaluator's protocol version.
+// The expectation of every row is the ledger's, written here; no row asks the code under test what the rule says.
+public sealed partial class BuilderFeeTests
+{
+    // The ledger's encoding of Policies(30) with a coin of 20,000,000 (Mary/Value.hs:354-362, cardano-ledger 95b369053f): [coin, {policy: {name: quantity}}] with definite lengths and shortest integers.
+    // 1 (array head) + 5 (the coin) + 2 (head of a map of 30) + 30 policies of 34 (2 + 28 for the policy, 1 for its map head, 2 for the name, 1 for the quantity).
+    private const ulong CanonicalValue = 1 + 5 + 2 + (30 * 34);
+    private const ulong ValueCoin = 20_000_000;
+
+    // ── Helpers ──
+
+    private ProtocolParams Parameters(ulong? major) => Versioned(fixture.Pp(fixture.Row("F09")), major);
+
+    private static ProtocolParams Versioned(ProtocolParams pp, ulong? major) => pp with
+    {
+        ProtocolVersion = major is { } version ? ProtocolVersion.Create(version, 0) : null
+    };
+
+    private static string OutrefText(TransactionInput input) => $"{input.TransactionId}#{input.Index}";
+
+    private static async Task Refused(Func<Task> build, params string[] parts)
+    {
+        InvalidOperationException error = await Assert.ThrowsAnyAsync<InvalidOperationException>(build);
+        Assert.Equal("TransactionRuleException", error.GetType().Name);
+        foreach (string part in parts)
+        {
+            Assert.Contains(part, error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // Answers every redeemer it is given with that redeemer's own tag and index (`Result` answers (0, 0) only).
+    private static Task<IReadOnlyList<EvaluationResult>> Answers(PostMaryTransaction tx, ExUnits units) => Task.FromResult<IReadOnlyList<EvaluationResult>>(
+        [.. ScriptContextBuilder.ExtractRedeemers(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers)
+            .Select(redeemer => new EvaluationResult(redeemer.Tag, redeemer.Index, new(units.Mem, units.Steps)))]);
+
+    // A builder whose one input is also a reference input, and the out ref that both lists hold. `LanguageSpend` puts its first spend at Utxo(0x30, …).
+    private (TxBuilder Builder, TransactionInput Shared) Overlap(ProtocolParams pp, string shape)
+    {
+        (_, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
+        ResolvedInput funds = Utxo(1, 30_000_000), first = Utxo(0x30, 5_000_000);
+        // The V3 script sits on a reference input and the spent script UTxO is referenced too (`ScriptSpend` also provides the script, but a reference input is looked at first).
+        ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.FromAmount(2_000_000)).WithScriptRef(script).Build());
+        return shape switch
+        {
+            "key" => (Transfer(pp, funds, 2_000_000).AddReferenceInput(funds), funds.Outref),
+            "v2" => (LanguageSpend(pp, [2]).AddReferenceInput(first), first.Outref),
+            "v3" => (LanguageSpend(pp, [3]).AddReferenceInput(first), first.Outref),
+            "unused-v3" => (LanguageSpend(pp, [2], first: CliProgram(3)).AddReferenceInput(first), first.Outref),
+            "v3-ref" => (ScriptSpend(pp, input, collateral, script, (_, _) => Result(units.Mem, units.Steps)).AddReferenceInput(carrier).AddReferenceInput(input), input.Outref),
+            "v3-mint" => (Transfer(pp, funds, 2_000_000).AddReferenceInput(funds).ProvideCollateral([collateral])
+                .AddMint(CliProgram(3).HashHex(), new() { ["00"] = 1 }, CliProgram(3), PlutusInt.Create(0)).UseEvaluator((tx, _) => Answers(tx, units)), funds.Outref),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape))
+        };
+    }
+
+    // A native-script mint of one token whose name is the given hex, paid out as change.
+    private (TxBuilder Builder, string Policy) NativeMint(string nameHex)
+    {
+        NativeScript script = ScriptPubKey.Create(0, new KeyHash(Key(0x22)));
+        string policy = script.HashHex();
+        return (Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).AddMint(policy, new() { [nameHex] = 1 }, script), policy);
+    }
+
+    // The input holds Policies(30); the payment is Policies(30) with a coin of 20,000,000 unless another value is given.
+    private static TxBuilder ValueTransfer(ProtocolParams pp, OutputValue? paid = null)
+    {
+        ResolvedInput holder = new(Utxo(1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, Policies(30).WithLovelace(40_000_000)));
+        return new TxBuilder(new CliSnapshotProvider(pp, [holder])).AddInput(holder).SetChangeAddress(Recipient)
+            .PayAssets(Recipient, paid ?? Policies(30).WithLovelace(ValueCoin));
+    }
+
+    // The signed transaction as the ledger measures it: [body, witnesses, auxiliary data], that is the whole less the one is_valid byte.
+    private async Task<(PostMaryTransaction Tx, ulong Size)> Measured()
+    {
+        PostMaryTransaction tx = await Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).Complete();
+        return (tx, (ulong)CborSerializer.Serialize(Sign(tx)).Length - 1);
+    }
+
+    private static ProposalProcedure Proposal(GovAction action) => ProposalProcedure.Create(0, new RewardAccount((byte[])[0xe0, .. new byte[28]]),
+        action, Anchor.Create("https://example.invalid", new Hash32(new byte[32])));
+
+    // A spend of F09's V3 script UTxO with no evaluator (the built-in one runs) and no collateral.
+    private TxBuilder V3Spend(ProtocolParams pp, params ResolvedInput[] wallet)
+    {
+        (_, ResolvedInput input, _, PlutusV3Script script, _) = ScriptVector();
+        return new TxBuilder(new CliSnapshotProvider(pp, [input, .. wallet])).AddInput(input, PlutusInt.Create(42)).PayLovelace(Recipient, 2_000_000)
+            .SetChangeAddress(Recipient).ProvideScript(script);
+    }
+
+    // A UTxO at a native script's address, and a reference input carrying the script. The script needs two keys.
+    private static (NativeScript Script, ResolvedInput Spend, ResolvedInput Carrier) NativeScriptInput(byte id)
+    {
+        NativeScript script = ScriptAll.Create(1, CborList.Create<NativeScript>(
+            [ScriptPubKey.Create(0, new KeyHash(Key(0x11))), ScriptPubKey.Create(0, new KeyHash(Key(0x22)))]));
+        ResolvedInput spend = new(Utxo(id, 0).Outref, new OutputBuilder([0x70, .. script.Hash()], Lovelace.FromAmount(30_000_000)).Build());
+        return (script, spend, NativeReference(Utxo(2, 5_000_000), script));
+    }
+
+    // ── Controls: green on the base, and they stay green ──
+
+    [Theory]
+    [InlineData(10UL)]
+    [InlineData(11UL)]
+    public async Task ADisjointReferenceInputBuilds(ulong major)
+    {
+        (_, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
+        ResolvedInput other = Utxo(0x50, 5_000_000);
+        PostMaryTransaction tx = await ScriptSpend(Parameters(major), input, collateral, script, (_, _) => Result(units.Mem, units.Steps)).AddReferenceInput(other).Complete();
+        Assert.Contains(tx.Body.Inputs(), spent => SameOutref(spent, input.Outref));
+        Assert.True(SameOutref(other.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ReferenceInputs!.Value)));
+    }
+
+    // Without a Plutus V3 script that runs, an overlap is allowed from protocol version 11 (and when the parameters name none, which counts as 11); Babbage/Rules/Utxo.hs:214-229 and Conway/TxInfo.hs:502-512, cardano-ledger 95b369053f.
+    [Theory]
+    [InlineData(11UL, "key")]
+    [InlineData(11UL, "v2")]
+    [InlineData(11UL, "unused-v3")]
+    [InlineData(null, "v2")]
+    public async Task AnOverlapWithoutPlutusV3Builds(ulong? major, string shape)
+    {
+        (TxBuilder builder, TransactionInput overlap) = Overlap(Parameters(major), shape);
+        PostMaryTransaction tx = await builder.Complete();
+        Assert.Contains(tx.Body.Inputs(), spent => SameOutref(spent, overlap));
+        Assert.True(SameOutref(overlap, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ReferenceInputs!.Value)));
+    }
+
+    // The same filter through Finalize (the template's path): a V2 spend that is also a reference input, and a reference input with a V3 script nothing runs.
+    [Fact]
+    public async Task FinalizeIgnoresAV3ReferenceScriptThatIsNotRun()
+    {
+        (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
+        PlutusV2Script v2 = PlutusV2Script.Create(2, script.ScriptBytes);
+        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address().Span[0], .. ((Script)v2).Hash()]),
+            input.Output.Amount(), DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42))));
+        ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.FromAmount(2_000_000)).WithScriptRef(script).Build());
+        TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(v2, PlutusInt.Create(42)))
+            .AddReferenceInput(locked.Outref).AddReferenceInput(carrier.Outref).AddOutput(Recipient, Lovelace.FromAmount(2_000_000));
+        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [locked, collateral, carrier])).UseEvaluator((_, _) => Result(units.Mem, units.Steps))
+            .Finalize(builder, Recipient, [locked], [locked, collateral, carrier], [collateral], []) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
+        Assert.True(SameOutref(locked.Outref, Assert.Single(tx.Body.Inputs())));
+        Assert.True(SameOutref(locked.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ReferenceInputs!.Value, reference => SameOutref(reference, locked.Outref))));
+    }
+
+    // Collateral is checked only when the transaction has redeemers (Babbage/Rules/Utxo.hs:209-211, :231-253; cardano-ledger 95b369053f), so a transaction whose only script is a native reference script needs no collateral, and the builder asks for none.
+    [Fact]
+    public async Task ANativeReferenceScriptAloneNeedsNoCollateral()
+    {
+        ProtocolParams pp = Parameters(11);
+        (_, ResolvedInput spend, ResolvedInput carrier) = NativeScriptInput(0x40);
+        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [spend, carrier])).AddInput(spend).AddReferenceInput(carrier)
+            .PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).Complete();
+        AssertNoCollateralNoScriptData(tx);
+        ulong referenceSize = FeeEngine.ReferenceScriptSize([spend.Outref], [carrier.Outref], [spend, carrier]);
+        Assert.Equal(FeeEngine.MinFee(Sign(tx, 2), pp, referenceScriptSize: referenceSize), tx.Body.Fee());
+    }
+
+    [Fact]
+    public async Task ANativeReferenceScriptWithCollateralSuppliedStillBuilds()
+    {
+        ProtocolParams pp = Parameters(11);
+        (_, ResolvedInput spend, ResolvedInput carrier) = NativeScriptInput(0x40);
+        ResolvedInput collateral = Utxo(3, 10_000_000);
+        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [spend, carrier, collateral])).AddInput(spend).AddReferenceInput(carrier)
+            .PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).ProvideCollateral([collateral]).Complete();
+        AssertNoCollateralNoScriptData(tx);
+    }
+
+    [Fact]
+    public void TheLowLevelBuilderKeepsSuppliedCollateral()
+    {
+        ProtocolParams pp = Parameters(11);
+        (_, ResolvedInput spend, ResolvedInput carrier) = NativeScriptInput(0x40);
+        ResolvedInput collateral = Utxo(3, 10_000_000);
+        TransactionBuilder b = Low(pp, spend, 2_000_000).AddReferenceInput(carrier.Outref).AddCollateral(collateral.Outref);
+        _ = b.CalculateFee([], resolvedInputs: [spend, carrier, collateral]);
+        PostMaryTransaction tx = b.Build();
+        Assert.True(SameOutref(collateral.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
+        Assert.DoesNotContain(TransactionValidator.Validate(b), issue => issue.Contains("collateral", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // A Plutus script beside the native one still needs collateral. The native input sorts after F09's (Utxo(0x40, …) after 33…#0), so the V3 redeemer stays (0, 0), the pointer `Result` answers.
+    [Fact]
+    public async Task ANativeReferenceBesideAPlutusScriptKeepsCollateral()
+    {
+        (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, _, ExUnits units) = ScriptVector();
+        (_, ResolvedInput native, ResolvedInput carrier) = NativeScriptInput(0x40);
+        int calls = 0;
+        PostMaryTransaction tx = await V3Spend(pp, collateral, native, carrier).ProvideCollateral([collateral]).AddInput(native).AddReferenceInput(carrier)
+            .UseEvaluator((_, _) => { calls++; return Result(units.Mem, units.Steps); }).Complete();
+        Assert.True(SameOutref(collateral.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
+        _ = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value);
+        Assert.Equal(2, calls);
+        Assert.Equal(2, tx.Body.Inputs().Count(spent => SameOutref(spent, input.Outref) || SameOutref(spent, native.Outref)));
+        TxBuilder bare = V3Spend(pp, native, carrier).AddInput(native).AddReferenceInput(carrier).UseEvaluator((_, _) => Result(units.Mem, units.Steps));
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(bare.Complete);
+        Assert.Equal("Insufficient collateral funds.", error.Message);
+    }
+
+    private static void AssertNoCollateralNoScriptData(PostMaryTransaction tx)
+    {
+        ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(tx.Body.Value);
+        Assert.Null(body.Collateral);
+        Assert.Null(body.CollateralReturn);
+        Assert.Null(body.TotalCollateral);
+        Assert.Null(tx.Body.ScriptDataHash());
+        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
+        Assert.Null(witnesses.Redeemers);
+        Assert.Null(witnesses.NativeScripts);
+    }
+
+    // C4: the limits are the ledger's (cardano-ledger 95b369053f: Mary/Value.hs:130-139, Alonzo/Rules/Utxo.hs:420-444, Shelley/Rules/Utxo.hs:567-584, Conway/PParams.hs:936-955, BaseTypes.hs:212): 32 bytes, at most the value and transaction sizes, nOpt from version 11, a minor that fits in 32 bits.
+    [Fact]
+    public async Task AnAssetNameOf32BytesBuilds()
+    {
+        (TxBuilder builder, _) = NativeMint(new string('a', 64));
+        PostMaryTransaction tx = await builder.Complete();
+        Assert.Equal(32, Assert.Single(Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Mint!.Value.Value).Value.Value).Key.Length);
+    }
+
+    [Fact]
+    public async Task AValueAtTheLimitBuilds()
+    {
+        OutputValue value = Policies(30).WithLovelace(ValueCoin);
+        Assert.Equal((int)CanonicalValue, CborSerializer.Serialize(value).Length);
+        PostMaryTransaction tx = await ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue }).Complete();
+        Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs().First().Amount().ToAssetList().Order());
+    }
+
+    // The ledger measures its own encoding of a value, not the bytes the transaction carries: the same value read from indefinite-length maps is as large as the canonical one.
+    [Fact]
+    public async Task AValueReadFromIndefiniteMapsIsMeasuredAsTheLedgerWritesIt()
+    {
+        List<byte> bytes = [0x82, 0x1a, 0x01, 0x31, 0x2d, 0x00, 0xb8, 30];
+        for (int policy = 1; policy <= 30; policy++)
+        {
+            bytes.AddRange([0x58, 0x1c, .. Key((byte)policy), 0xbf, 0x41, 0x00, 0x01, 0xff]);
+        }
+        Assert.True((ulong)bytes.Count > CanonicalValue);
+        OutputValue value = CborSerializer.Deserialize<OutputValue>(bytes.ToArray());
+        Assert.Equal(Policies(30).WithLovelace(ValueCoin).ToAssetList().Order(), value.ToAssetList().Order());
+        PostMaryTransaction tx = await ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue }, value).Complete();
+        Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs().First().Amount().ToAssetList().Order());
+    }
+
+    [Fact]
+    public async Task ATransactionAtTheSizeLimitBuilds()
+    {
+        (PostMaryTransaction tx, ulong size) = await Measured();
+        PostMaryTransaction limited = await Transfer(Parameters(11) with { MaxTransactionSize = size }, Utxo(1, 30_000_000), 2_000_000).Complete();
+        Assert.Equal(Hex(tx), Hex(limited));
+    }
+
+    [Fact]
+    public async Task NOptZeroBuildsBeforeVersion11()
+    {
+        PostMaryTransaction tx = await Transfer(Parameters(10), Utxo(1, 30_000_000), 2_000_000)
+            .AddProposal(Proposal(ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(nOpt: 0), null, null))).Complete();
+        Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ProposalProcedures!.Value);
+    }
+
+    [Fact]
+    public async Task AMinorOf32BitsBuilds()
+    {
+        PostMaryTransaction tx = await Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
+            .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, uint.MaxValue), null))).Complete();
+        Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ProposalProcedures!.Value);
+    }
+
+    // The built-in evaluator runs at the parameters' version. F09's V3 spend is valid at version 10.
+    [Fact]
+    public async Task TheBuiltInEvaluatorRunsAtVersion10()
+    {
+        (_, _, ResolvedInput collateral, _, _) = ScriptVector();
+        PostMaryTransaction tx = await V3Spend(Parameters(10), collateral).ProvideCollateral([collateral]).Complete();
+        RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value).Value;
+        Assert.True(redeemer.ExUnits.Mem > 0 && redeemer.ExUnits.Steps > 0);
+    }
+
+    // ── Red first: each row fails on the base because the builder writes what the ledger refuses ──
+
+    // The ledger refuses an overlap of inputs and reference inputs at protocol version 9 and 10 (Babbage/Rules/Utxo.hs:214-229), and at 11 and later only when a Plutus V3 script runs
+    // (Conway/TxInfo.hs:502-512; cardano-ledger 95b369053f). Parameters that name no version count as 11.
+    [Theory]
+    [InlineData(10UL, "key")]
+    [InlineData(10UL, "v2")]
+    [InlineData(10UL, "v3")]
+    [InlineData(11UL, "v3")]
+    [InlineData(11UL, "v3-ref")]
+    [InlineData(11UL, "v3-mint")]
+    [InlineData(null, "v3")]
+    public async Task AnInputThatIsAlsoReferencedIsRefused(ulong? major, string shape)
+    {
+        (TxBuilder builder, TransactionInput overlap) = Overlap(Parameters(major), shape);
+        await Refused(builder.Complete, OutrefText(overlap), major is 10 ? "protocol version 10" : "Plutus V3");
+    }
+
+    [Fact]
+    public async Task ATemplateRefusesAnInputThatIsAlsoReferenced()
+    {
+        ResolvedInput input = Utxo(1, 30_000_000);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(Parameters(10), [input])).SetChangeAddress(Recipient)
+            .AddInput((options, _) => options.Utxo = input).AddReferenceInput((options, _) => options.Utxo = input)
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); }).Build();
+        await Refused(() => template(0), OutrefText(input.Outref), "protocol version 10");
+    }
+
+    [Theory]
+    [InlineData("mint")]
+    [InlineData("output")]
+    public async Task AnAssetNameOver32BytesIsRefused(string place)
+    {
+        string name = new('a', 66);
+        TxBuilder builder;
+        string policy;
+        if (place == "mint")
+        {
+            (builder, policy) = NativeMint(name);
+        }
+        else
+        {
+            policy = Convert.ToHexStringLower(Key(7));
+            OutputValue token = ((OutputValue)Lovelace.Create(5_000_000)).WithToken(policy, name, 1);
+            ResolvedInput holder = new(Utxo(1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, token.WithLovelace(30_000_000)));
+            builder = new TxBuilder(new CliSnapshotProvider(Parameters(11), [holder])).AddInput(holder).SetChangeAddress(Recipient).PayAssets(Recipient, token);
+        }
+        await Refused(builder.Complete, $"Asset name {name} of policy {policy} is 33 bytes; the ledger allows 32.");
+    }
+
+    [Fact]
+    public Task AnOutputValueOverTheLimitIsRefused() => Refused(ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue - 1 }).Complete,
+        $"Output 0 carries a value of {CanonicalValue} bytes; the protocol allows {CanonicalValue - 1}.");
+
+    [Fact]
+    public async Task ATransactionOverTheSizeLimitIsRefused()
+    {
+        (_, ulong size) = await Measured();
+        await Refused(Transfer(Parameters(11) with { MaxTransactionSize = size - 1 }, Utxo(1, 30_000_000), 2_000_000).Complete,
+            $"The transaction is {size} bytes with its signatures; the protocol allows {size - 1}.");
+    }
+
+    [Theory]
+    [InlineData(11UL, "conway")]
+    [InlineData(null, "conway")]
+    [InlineData(11UL, "babbage")]
+    public async Task NOptZeroIsRefused(ulong? major, string update)
+    {
+        ProtocolParamUpdate zero = update == "conway" ? ConwayProtocolParamUpdate.Create(nOpt: 0) : BabbageProtocolParamUpdate.Create(nOpt: 0);
+        TxBuilder builder = Transfer(Parameters(major), Utxo(1, 30_000_000), 2_000_000).AddProposal(Proposal(ParameterChangeAction.Create(0, zero, null, null)));
+        await Refused(builder.Complete, "Proposal 0 sets the stake pool target to 0; protocol version 11 refuses that.");
+    }
+
+    // Point 33 (known only by reading): the baseline for the check that does not exist yet.
+    [Fact]
+    public async Task AMinorOver32BitsIsRefused()
+    {
+        TxBuilder builder = Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
+            .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, 1UL << 32), null)));
+        await Refused(builder.Complete, "Proposal 0 names protocol version 11.4294967296; the minor version must fit in 32 bits.");
+    }
+
+    // Version 13 is above what the evaluator supports: the build stops with its error (before, the builders evaluated at 11 whatever the parameters said).
+    [Theory]
+    [InlineData("complete")]
+    [InlineData("evaluate")]
+    public async Task AnUnsupportedProtocolVersionStopsEvaluation(string path)
+    {
+        (_, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, _) = ScriptVector();
+        if (path == "complete")
+        {
+            InvalidOperationException error = await Assert.ThrowsAnyAsync<InvalidOperationException>(V3Spend(Parameters(13), collateral).ProvideCollateral([collateral]).Complete);
+            _ = Assert.IsType<NotSupportedException>(error.InnerException);
+        }
+        else
+        {
+            TransactionBuilder builder = Low(Parameters(13), input, 2_000_000).AddMint(((Script)script).HashHex(), "00", 1, script, PlutusInt.Create(0));
+            _ = Assert.IsType<NotSupportedException>(Assert.Throws<InvalidOperationException>(() => builder.Evaluate([input], null)).InnerException);
+        }
+    }
+
+    // With the code: one typed error names the rule, whichever way the transaction broke it.
+    [Theory]
+    [InlineData(TransactionRule.InputAlsoReferenced)]
+    [InlineData(TransactionRule.AssetNameTooLong)]
+    [InlineData(TransactionRule.OutputValueTooLarge)]
+    [InlineData(TransactionRule.TransactionTooLarge)]
+    [InlineData(TransactionRule.StakePoolTargetZero)]
+    [InlineData(TransactionRule.ProtocolVersionMinorTooLarge)]
+    public async Task TheErrorNamesItsRule(TransactionRule rule)
+    {
+        (_, ulong size) = await Measured();
+        TxBuilder builder = rule switch
+        {
+            TransactionRule.InputAlsoReferenced => Overlap(Parameters(10), "key").Builder,
+            TransactionRule.AssetNameTooLong => NativeMint(new string('a', 66)).Builder,
+            TransactionRule.OutputValueTooLarge => ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue - 1 }),
+            TransactionRule.TransactionTooLarge => Transfer(Parameters(11) with { MaxTransactionSize = size - 1 }, Utxo(1, 30_000_000), 2_000_000),
+            TransactionRule.StakePoolTargetZero => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
+                .AddProposal(Proposal(ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(nOpt: 0), null, null))),
+            TransactionRule.ProtocolVersionMinorTooLarge => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
+                .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, 1UL << 32), null))),
+            TransactionRule.None or _ => throw new ArgumentOutOfRangeException(nameof(rule))
+        };
+        Assert.Equal(rule, (await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete)).Rule);
+    }
+}

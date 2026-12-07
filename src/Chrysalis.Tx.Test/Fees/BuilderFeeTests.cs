@@ -33,7 +33,7 @@ using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 namespace Chrysalis.Tx.Test.Fees;
 
 /// <summary>Prices actual signed builder bytes, independently of the builder's draft.</summary>
-public sealed class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<BuilderFeeFixture>
+public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<BuilderFeeFixture>
 {
     [Fact]
     public async Task TransferUsesTheSignedQuoteExactlyOnce()

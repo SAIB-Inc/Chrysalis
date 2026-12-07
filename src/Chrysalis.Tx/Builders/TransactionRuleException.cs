@@ -1,0 +1,50 @@
+namespace Chrysalis.Tx.Builders;
+
+/// <summary>A ledger rule that a builder checks without chain state, beyond the protocol parameters.</summary>
+public enum TransactionRule
+{
+    /// <summary>No rule: what <see cref="TransactionRuleException.Rule"/> holds for an exception that a builder did not make. A builder never throws it.</summary>
+    None = 0,
+
+    /// <summary>An input is also a reference input: always at protocol version 9 and 10, from 11 only when a Plutus V3 script runs.</summary>
+    InputAlsoReferenced,
+
+    /// <summary>An asset name in the mint or in an output is over 32 bytes.</summary>
+    AssetNameTooLong,
+
+    /// <summary>An output's value, in the ledger's encoding, is larger than the protocol's maximum value size.</summary>
+    OutputValueTooLarge,
+
+    /// <summary>The signed transaction is larger than the protocol's maximum transaction size.</summary>
+    TransactionTooLarge,
+
+    /// <summary>A parameter-change proposal sets the stake pool target to 0, which the ledger refuses from protocol version 11.</summary>
+    StakePoolTargetZero,
+
+    /// <summary>A hard-fork proposal's minor protocol version does not fit in 32 bits.</summary>
+    ProtocolVersionMinorTooLarge
+}
+
+/// <summary>
+/// A transaction that the ledger would refuse for a reason the protocol parameters alone decide, found while it is built.
+/// It is an <see cref="InvalidOperationException"/>, so a caller that catches that around the builders still catches it.
+/// </summary>
+public sealed class TransactionRuleException : InvalidOperationException
+{
+    /// <summary>Creates an exception without a message; <see cref="Rule"/> is <see cref="TransactionRule.None"/>.</summary>
+    public TransactionRuleException() { }
+
+    /// <summary>Creates an exception with a message; <see cref="Rule"/> is <see cref="TransactionRule.None"/>.</summary>
+    /// <param name="message">What is refused, and why.</param>
+    public TransactionRuleException(string message) : base(message) { }
+
+    /// <summary>Creates an exception with a message and a cause; <see cref="Rule"/> is <see cref="TransactionRule.None"/>.</summary>
+    /// <param name="message">What is refused, and why.</param>
+    /// <param name="innerException">The cause.</param>
+    public TransactionRuleException(string message, Exception innerException) : base(message, innerException) { }
+
+    internal TransactionRuleException(TransactionRule rule, string message) : base(message) => Rule = rule;
+
+    /// <summary>The rule the transaction breaks.</summary>
+    public TransactionRule Rule { get; }
+}
