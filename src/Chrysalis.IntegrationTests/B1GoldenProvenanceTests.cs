@@ -3,6 +3,7 @@ using System.Text.Json;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Network.Cbor.ChainSync;
@@ -127,7 +128,7 @@ public sealed class B1GoldenProvenanceTests
         Dictionary<TransactionInput, TransactionOutput> resolved = [];
         for (int index = 0; index < outputs.Length; index++)
         {
-            resolved.Add(TransactionInput.Create(Convert.FromHexString(txid), checked((ulong)index)), outputs[index]);
+            resolved.Add(TransactionInput.Create(TxId.Parse(txid), checked((ulong)index)), outputs[index]);
         }
         ProtocolOracles.AssertUtxos(after.RootElement, new UtxoByAddressResponse(resolved));
         Assert.All(after.RootElement.EnumerateObject(), output => Assert.Equal(address, output.Value.GetProperty("address").GetString()));

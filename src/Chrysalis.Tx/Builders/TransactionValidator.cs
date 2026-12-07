@@ -33,7 +33,7 @@ public static class TransactionValidator
         HashSet<string> seen = [];
         foreach (TransactionInput input in builder.Inputs)
         {
-            string key = Convert.ToHexString(input.TransactionId.Span) + "#" + input.Index;
+            string key = Convert.ToHexString(input.TransactionId.AsSpan()) + "#" + input.Index;
             if (!seen.Add(key))
             {
                 issues.Add($"Duplicate input: {key}");

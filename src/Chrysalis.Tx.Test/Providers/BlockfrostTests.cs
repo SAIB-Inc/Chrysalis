@@ -409,7 +409,7 @@ public class BlockfrostTests
     {
         byte[] key = new byte[28];
         string signature = $$"""{"type":"sig","keyHash":"{{Convert.ToHexStringLower(key)}}"}""";
-        ScriptPubKey leaf = ScriptPubKey.Create(0, key);
+        ScriptPubKey leaf = ScriptPubKey.Create(0, new KeyHash(key));
         CborList<NativeScript> scripts = CborList.Create<NativeScript>([leaf]);
         (string Json, NativeScript Script) example = kind switch
         {

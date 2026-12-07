@@ -1,4 +1,5 @@
 using System.Globalization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -93,6 +94,6 @@ public sealed class SlotNetworkConfigTests
     private static TxBuilder Builder(ICardanoDataProvider provider) =>
         new TxBuilder(provider).AddUnspentOutputs([Funds]).ProvideCollateral([Collateral]).SetChangeAddress(BlockfrostTests.Address);
 
-    private static ResolvedInput Utxo(ulong index, ulong lovelace) => new(TransactionInput.Create((byte[])[.. Enumerable.Repeat((byte)0x31, 32)], index),
+    private static ResolvedInput Utxo(ulong index, ulong lovelace) => new(TransactionInput.Create(new TxId((byte[])[.. Enumerable.Repeat((byte)0x31, 32)]), index),
         PostAlonzoTransactionOutput.Create(new Address(WalletAddress.FromBech32(BlockfrostTests.Address).ToBytes()), Lovelace.Create(lovelace)));
 }

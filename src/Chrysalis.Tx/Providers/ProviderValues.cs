@@ -24,14 +24,15 @@ public static class ProviderValues
         string provider, string operation)
     {
         ArgumentNullException.ThrowIfNull(assets);
-        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [with(ReadOnlyMemoryComparer.Instance)];
+        Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];
         foreach ((ReadOnlyMemory<byte> policy, ReadOnlyMemory<byte> name, ulong quantity) in assets)
         {
             if (policy.Length != 28 || name.Length > 32) { throw ProviderHttp.Unusable(provider, operation, "invalid asset identifier"); }
-            if (!byPolicy.TryGetValue(policy, out Dictionary<ReadOnlyMemory<byte>, ulong>? bundle))
+            PolicyId policyId = new(policy.Span);
+            if (!byPolicy.TryGetValue(policyId, out Dictionary<ReadOnlyMemory<byte>, ulong>? bundle))
             {
                 bundle = [with(ReadOnlyMemoryComparer.Instance)];
-                byPolicy.Add(policy, bundle);
+                byPolicy.Add(policyId, bundle);
             }
             if (!bundle.TryAdd(name, quantity)) { throw ProviderHttp.Unusable(provider, operation, "repeated asset"); }
         }
@@ -61,7 +62,7 @@ public static class ProviderValues
     /// <exception cref="OverflowException">An <c>atLeast</c> threshold exceeds <see cref="int.MaxValue"/>.</exception>
     public static NativeScript NativeScript(JsonElement json) => json.GetProperty("type").GetString() switch
     {
-        "sig" => ScriptPubKey.Create(0, KeyHash(json.GetProperty("keyHash").GetString())),
+        "sig" => ScriptPubKey.Create(0, ScriptKeyHash(json.GetProperty("keyHash").GetString())),
         "all" => ScriptAll.Create(1, Children(json)),
         "any" => ScriptAny.Create(2, Children(json)),
         "atLeast" => ScriptNOfK.Create(3, checked((int)json.GetProperty("required").GetUInt32()), Children(json)),
@@ -73,8 +74,8 @@ public static class ProviderValues
     private static CborList<NativeScript> Children(JsonElement json) =>
         CborList.Create(json.GetProperty("scripts").EnumerateArray().Select(NativeScript));
 
-    private static byte[] KeyHash(string? hash) => hash is { Length: 56 }
-        ? Convert.FromHexString(hash) : throw new FormatException("Invalid native script key hash length.");
+    private static KeyHash ScriptKeyHash(string? hash) => hash is { Length: 56 }
+        ? KeyHash.Parse(hash) : throw new FormatException("Invalid native script key hash length.");
 
     /// <summary>Verifies that a decoded script matches the expected hash.</summary>
     public static Script RequireScriptHash(Script script, string expectedHash, string provider, string operation)

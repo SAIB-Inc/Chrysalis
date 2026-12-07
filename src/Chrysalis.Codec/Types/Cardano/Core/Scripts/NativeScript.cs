@@ -13,7 +13,7 @@ public readonly partial union NativeScript(ScriptPubKey, ScriptAll, ScriptAny, S
 public readonly partial record struct ScriptPubKey : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> KeyHash { get; }
+    [CborOrder(1)] public partial KeyHash KeyHash { get; }
 }
 
 [CborSerializable]

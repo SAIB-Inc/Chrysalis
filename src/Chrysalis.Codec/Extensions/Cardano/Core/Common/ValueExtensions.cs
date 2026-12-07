@@ -42,7 +42,7 @@ public static class ValueExtensions
     /// <param name="policyId">The policy ID bytes.</param>
     /// <param name="assetName">The asset name bytes.</param>
     /// <returns>The quantity, or null if the asset is not present.</returns>
-    public static ulong? QuantityOf(this OutputValue self, ReadOnlyMemory<byte> policyId, ReadOnlyMemory<byte> assetName) =>
+    public static ulong? QuantityOf(this OutputValue self, PolicyId policyId, ReadOnlyMemory<byte> assetName) =>
         self is LovelaceWithMultiAsset multiAsset
             && multiAsset.MultiAsset.Value.TryGetValue(policyId, out TokenBundleOutput bundle)
             && bundle.Value.TryGetValue(assetName, out ulong quantity)
@@ -66,7 +66,7 @@ public static class ValueExtensions
 
         byte[] id = new byte[subject.Length / 2];
         return Convert.FromHexString(subject, id, out _, out _) == OperationStatus.Done
-            ? self.QuantityOf(id.AsMemory(0, 28), id.AsMemory(28))
+            ? self.QuantityOf(new PolicyId(id.AsSpan(0, 28)), id.AsMemory(28))
             : null;
     }
 
@@ -81,9 +81,9 @@ public static class ValueExtensions
     {
         ArgumentNullException.ThrowIfNull(policyIdHex);
         ArgumentNullException.ThrowIfNull(assetNameHex);
-        return self.QuantityOf(
-            (ReadOnlyMemory<byte>)Convert.FromHexString(policyIdHex),
-            (ReadOnlyMemory<byte>)Convert.FromHexString(assetNameHex));
+        byte[] policy = Convert.FromHexString(policyIdHex);
+        byte[] name = Convert.FromHexString(assetNameHex);
+        return policy.Length == PolicyId.Size ? self.QuantityOf(new PolicyId(policy), name) : null;
     }
 
     /// <summary>
@@ -112,10 +112,10 @@ public static class ValueExtensions
         ArgumentNullException.ThrowIfNull(assetName);
 
         ulong lovelace = self.Lovelace();
-        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [with(ReadOnlyMemoryComparer.Instance)];
+        Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];
         CollectTokens(self, byPolicy);
 
-        ReadOnlyMemory<byte> policyKey = policyId;
+        PolicyId policyKey = new(policyId);
         ReadOnlyMemory<byte> nameKey = assetName;
 
         if (!byPolicy.TryGetValue(policyKey, out Dictionary<ReadOnlyMemory<byte>, ulong>? bundle))
@@ -144,9 +144,9 @@ public static class ValueExtensions
 
         if (self is LovelaceWithMultiAsset multiAsset)
         {
-            foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput> policyEntry in multiAsset.MultiAsset.Value)
+            foreach (KeyValuePair<PolicyId, TokenBundleOutput> policyEntry in multiAsset.MultiAsset.Value)
             {
-                string policyHex = Convert.ToHexStringLower(policyEntry.Key.Span);
+                string policyHex = policyEntry.Key.ToString();
                 foreach (KeyValuePair<ReadOnlyMemory<byte>, ulong> token in policyEntry.Value.Value)
                 {
                     string key = string.Concat(policyHex, Convert.ToHexStringLower(token.Key.Span));
@@ -169,10 +169,10 @@ public static class ValueExtensions
             yield break;
         }
 
-        foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput> policyEntry in
-            (IEnumerable<KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput>>)multiAsset.MultiAsset.Value)
+        foreach (KeyValuePair<PolicyId, TokenBundleOutput> policyEntry in
+            (IEnumerable<KeyValuePair<PolicyId, TokenBundleOutput>>)multiAsset.MultiAsset.Value)
         {
-            string policyHex = Convert.ToHexStringLower(policyEntry.Key.Span);
+            string policyHex = policyEntry.Key.ToString();
             foreach (KeyValuePair<ReadOnlyMemory<byte>, ulong> token in
                 (IEnumerable<KeyValuePair<ReadOnlyMemory<byte>, ulong>>)policyEntry.Value.Value)
             {
@@ -204,7 +204,7 @@ public static class ValueExtensions
     public static OutputValue Merge(this OutputValue self, OutputValue other)
     {
         ulong lovelace = self.Lovelace() + other.Lovelace();
-        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [with(ReadOnlyMemoryComparer.Instance)];
+        Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];
 
         CollectTokens(self, byPolicy);
         MergeTokens(other, byPolicy);
@@ -225,12 +225,12 @@ public static class ValueExtensions
         ulong otherLovelace = other.Lovelace();
         ulong lovelace = selfLovelace > otherLovelace ? selfLovelace - otherLovelace : 0;
 
-        Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [with(ReadOnlyMemoryComparer.Instance)];
+        Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];
         CollectTokens(self, byPolicy);
 
         if (other is LovelaceWithMultiAsset otherMulti)
         {
-            foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput> policyEntry in otherMulti.MultiAsset.Value)
+            foreach (KeyValuePair<PolicyId, TokenBundleOutput> policyEntry in otherMulti.MultiAsset.Value)
             {
                 if (byPolicy.TryGetValue(policyEntry.Key, out Dictionary<ReadOnlyMemory<byte>, ulong>? bundle))
                 {
@@ -266,7 +266,7 @@ public static class ValueExtensions
     /// Returns lovelace alone if the policy map is empty.
     /// </summary>
     /// <exception cref="ArgumentException">A policy ID or asset name appears twice by byte content.</exception>
-    public static OutputValue FromPolicyMap(ulong lovelace, Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
+    public static OutputValue FromPolicyMap(ulong lovelace, Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
     {
         ArgumentNullException.ThrowIfNull(byPolicy);
         return byPolicy.Count == 0
@@ -274,11 +274,11 @@ public static class ValueExtensions
             : LovelaceWithMultiAsset.Create(lovelace, BuildMultiAsset(byPolicy));
     }
 
-    private static void CollectTokens(OutputValue value, Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
+    private static void CollectTokens(OutputValue value, Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
     {
         if (value is LovelaceWithMultiAsset existing)
         {
-            foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput> policyEntry in existing.MultiAsset.Value)
+            foreach (KeyValuePair<PolicyId, TokenBundleOutput> policyEntry in existing.MultiAsset.Value)
             {
                 Dictionary<ReadOnlyMemory<byte>, ulong> tokens = [with(ReadOnlyMemoryComparer.Instance)];
                 foreach (KeyValuePair<ReadOnlyMemory<byte>, ulong> token in policyEntry.Value.Value)
@@ -290,11 +290,11 @@ public static class ValueExtensions
         }
     }
 
-    private static void MergeTokens(OutputValue value, Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
+    private static void MergeTokens(OutputValue value, Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
     {
         if (value is LovelaceWithMultiAsset other)
         {
-            foreach (KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput> policyEntry in other.MultiAsset.Value)
+            foreach (KeyValuePair<PolicyId, TokenBundleOutput> policyEntry in other.MultiAsset.Value)
             {
                 if (!byPolicy.TryGetValue(policyEntry.Key, out Dictionary<ReadOnlyMemory<byte>, ulong>? bundle))
                 {
@@ -312,10 +312,10 @@ public static class ValueExtensions
         }
     }
 
-    private static MultiAssetOutput BuildMultiAsset(Dictionary<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
+    private static MultiAssetOutput BuildMultiAsset(Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
     {
-        Dictionary<ReadOnlyMemory<byte>, TokenBundleOutput> multiAsset = [with(ReadOnlyMemoryComparer.Instance)];
-        foreach (KeyValuePair<ReadOnlyMemory<byte>, Dictionary<ReadOnlyMemory<byte>, ulong>> entry in byPolicy)
+        Dictionary<PolicyId, TokenBundleOutput> multiAsset = [];
+        foreach (KeyValuePair<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> entry in byPolicy)
         {
             CborMap<ReadOnlyMemory<byte>, ulong> bundle = CborMap<ReadOnlyMemory<byte>, ulong>.Create(entry.Value);
             if (bundle.Count != entry.Value.Count || !multiAsset.TryAdd(entry.Key, TokenBundleOutput.Create(bundle)))
@@ -323,6 +323,6 @@ public static class ValueExtensions
                 throw new ArgumentException("A policy ID or asset name appears twice.", nameof(byPolicy));
             }
         }
-        return MultiAssetOutput.Create(CborMap<ReadOnlyMemory<byte>, TokenBundleOutput>.Create(multiAsset));
+        return MultiAssetOutput.Create(CborMap<PolicyId, TokenBundleOutput>.Create(multiAsset));
     }
 }

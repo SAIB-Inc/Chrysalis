@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Builders;
@@ -14,7 +15,7 @@ public class InputBuilderTests
     {
         byte[] hash = new byte[32];
         hash[0] = hashByte;
-        return TransactionInput.Create(hash, index);
+        return TransactionInput.Create(new TxId(hash), index);
     }
 
     private static AlonzoTransactionOutput MakeOutput(ulong lovelace) =>

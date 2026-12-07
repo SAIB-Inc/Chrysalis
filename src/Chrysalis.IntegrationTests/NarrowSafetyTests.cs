@@ -112,7 +112,7 @@ public sealed class NarrowSafetyTests
         using JsonDocument expected = ProtocolOracles.GoldenUtxo();
         UtxoByAddressResponse original = CborSerializer.Deserialize<UtxoByAddressResponse>(OfflineIntegrationTests.Resource("wire/c1-in-p7-009.cbor").AsMemory(2));
         KeyValuePair<TransactionInput, TransactionOutput> pair = Assert.Single(original.Utxos);
-        DatumOption? datum = field == "datum" ? DatumHashOption.Create(0, new byte[32]) : null;
+        DatumOption? datum = field == "datum" ? DatumHashOption.Create(0, new DatumHash(new byte[32])) : null;
         CborEncodedValue? script = field == "script" ? new CborEncodedValue(Convert.FromHexString("82024101")) : null;
         PostAlonzoTransactionOutput changed = PostAlonzoTransactionOutput.Create(new Address(pair.Value.Address().ToArray()), pair.Value.Amount(), datum, script);
         UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, TransactionOutput> { [pair.Key] = changed });
@@ -128,7 +128,7 @@ public sealed class NarrowSafetyTests
         ResolvedInput collateral = Input(2, 6_000_000);
         FundingPlan plan = FundingSelection.CreatePlan([collateral, spend], collateral.Outref, WalletUtxos(collateral, spend));
         Assert.Same(spend, plan.Selected);
-        string reference = Convert.ToHexStringLower(collateral.Outref.TransactionId.Span) + "#0";
+        string reference = collateral.Outref.TransactionId.ToString() + "#0";
         TransactionInput parsed = FundingSelection.ParseInputReference(reference);
         FundingSelection.AssertExactlySelected([parsed], [collateral.Outref]);
     }
@@ -183,7 +183,7 @@ public sealed class NarrowSafetyTests
         {
             case "hash":
                 fields["datumhash"] = new string('0', 64);
-                datum = DatumHashOption.Create(0, new byte[32]);
+                datum = DatumHashOption.Create(0, new DatumHash(new byte[32]));
                 break;
             case "inline":
                 _ = fields.Remove("datumhash");
@@ -264,14 +264,14 @@ public sealed class NarrowSafetyTests
     private static JsonElement WalletUtxos(params ResolvedInput[] inputs) => JsonSerializer.SerializeToElement(
         inputs.ToDictionary(input => Reference(input.Outref), input => new { value = new { lovelace = input.Output.Amount().Lovelace() } }, StringComparer.Ordinal));
 
-    private static string Reference(TransactionInput input) => Convert.ToHexStringLower(input.TransactionId.Span) + "#" + input.Index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static string Reference(TransactionInput input) => input.TransactionId.ToString() + "#" + input.Index.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static ResolvedInput Input(byte id, ulong amount)
     {
         using JsonDocument expected = ProtocolOracles.GoldenUtxo();
         JsonProperty output = Assert.Single(expected.RootElement.GetProperty("utxos").EnumerateObject());
         byte[] address = Convert.FromHexString(output.Value.GetProperty("addressHex").GetString()!);
-        return new ResolvedInput(TransactionInput.Create(Enumerable.Repeat(id, 32).ToArray(), 0),
+        return new ResolvedInput(TransactionInput.Create(new TxId(Enumerable.Repeat(id, 32).ToArray()), 0),
             PostAlonzoTransactionOutput.Create(new Address(address), Lovelace.Create(amount)));
     }
 }

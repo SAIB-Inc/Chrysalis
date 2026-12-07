@@ -105,7 +105,7 @@ public class KoiosTests
         byte[] scriptBytes = WalletAddress.FromBech32(ScriptAddress).ToBytes();
 
         // Row 0: plain ADA from string
-        Assert.Equal(new string('1', 64), Convert.ToHexStringLower(results[0].Outref.TransactionId.Span));
+        Assert.Equal(new string('1', 64), results[0].Outref.TransactionId.ToString());
         Assert.Equal(0UL, results[0].Outref.Index);
         Assert.Equal(mainBytes, results[0].Output.Address().ToArray());
         Assert.Equal(2_000_000UL, results[0].Output.Amount().Lovelace());
@@ -127,7 +127,7 @@ public class KoiosTests
 
         // Row 2: datum hash only
         DatumHashOption hashDatum = Assert.IsType<DatumHashOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[2].Output.Value).Datum?.Value);
-        Assert.Equal(new string('a', 64), Convert.ToHexStringLower(hashDatum.DatumHash.Span));
+        Assert.Equal(new string('a', 64), hashDatum.DatumHash.ToString());
 
         // Row 3: inline datum preferred over datum_hash
         InlineDatumOption inlineDatum = Assert.IsType<InlineDatumOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[3].Output.Value).Datum?.Value);
@@ -235,7 +235,7 @@ public class KoiosTests
         Assert.Null(await koios.GetUtxoByOutRefAsync(lowerHash, 1, timeout.Token));
 
         ResolvedInput upperMatch = Assert.IsType<ResolvedInput>(await koios.GetUtxoByOutRefAsync(upperAlpha, 1, timeout.Token));
-        Assert.Equal(lowerAlpha, Convert.ToHexStringLower(upperMatch.Outref.TransactionId.Span));
+        Assert.Equal(lowerAlpha, upperMatch.Outref.TransactionId.ToString());
     }
 
     [Theory]

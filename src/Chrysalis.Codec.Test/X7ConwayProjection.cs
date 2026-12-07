@@ -4,6 +4,7 @@ using System.Text.Json;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -33,7 +34,7 @@ internal static class X7ConwayProjection
         int Count(string key) => cli.GetProperty(key) is { ValueKind: JsonValueKind.Array } row ? row.GetArrayLength() : 0;
         ulong? Number(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : value.GetUInt64();
         void InputRefs(string key, IEnumerable<TransactionInput> actual) => Assert.Equal(cli.GetProperty(key).EnumerateArray().Select(item => item.GetString()),
-            actual.Select(input => $"{Hex(input.TransactionId)}#{input.Index}"));
+            actual.Select(input => $"{input.TransactionId}#{input.Index}"));
         Assert.Equal(ulong.Parse(cli.GetProperty("fee").GetString()!.Split(' ')[0], CultureInfo.InvariantCulture), body.Fee);
         InputRefs("inputs", body.Inputs);
         InputRefs("collateral inputs", body.Collateral!.Value);
@@ -70,7 +71,7 @@ internal static class X7ConwayProjection
         {
             foreach (JsonProperty policy in mint.EnumerateObject())
             {
-                TokenBundleMint bundle = assets.Value[Convert.FromHexString(policy.Name.Split(' ')[1])];
+                TokenBundleMint bundle = assets.Value[PolicyId.Parse(policy.Name.Split(' ')[1])];
                 foreach (JsonProperty asset in policy.Value.EnumerateObject())
                 {
                     Assert.Equal(asset.Value.GetInt64(), bundle.Value[Convert.FromHexString(asset.Name.Split(' ')[1])]);
@@ -121,6 +122,9 @@ internal static class X7ConwayProjection
             case ulong number: Assert.Equal(expected.ReadUInt64(), number); break;
             case int number: Assert.Equal(expected.ReadInt32(), number); break;
             case ReadOnlyMemory<byte> bytes: Assert.Equal(expected.ReadByteStringToArray(), bytes.ToArray()); break;
+            case { } id when id.GetType().IsDefined(typeof(CborHashAttribute), false):
+                Assert.Equal(expected.ReadByteStringToArray(), (byte[])id.GetType().GetMethod("ToArray")!.Invoke(id, null)!);
+                break;
             case null: Assert.Equal(0xF6, raw[start]); break;
             default: throw new InvalidOperationException($"Unhandled Conway field model {model.GetType()}");
         }

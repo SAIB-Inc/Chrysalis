@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 
 namespace Chrysalis.Codec.Extensions.Cardano.Core.Governance;
@@ -19,5 +20,5 @@ public static class VoterExtensions
     /// </summary>
     /// <param name="self">The voter instance.</param>
     /// <returns>The hash bytes.</returns>
-    public static ReadOnlyMemory<byte> Hash(this Voter self) => self.Hash;
+    public static Hash28 Hash(this Voter self) => self.Hash;
 }

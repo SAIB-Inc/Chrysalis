@@ -34,7 +34,7 @@ public readonly partial record struct StakeDelegation : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial Credential StakeCredential { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte> PoolKeyHash { get; }
+    [CborOrder(2)] public partial PoolId PoolKeyHash { get; }
 }
 
 [CborSerializable]
@@ -43,13 +43,13 @@ public readonly partial record struct StakeDelegation : ICborType
 public readonly partial record struct PoolRegistration : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> Operator { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte> VrfKeyHash { get; }
+    [CborOrder(1)] public partial PoolId Operator { get; }
+    [CborOrder(2)] public partial Hash32 VrfKeyHash { get; }
     [CborOrder(3)] public partial ulong Pledge { get; }
     [CborOrder(4)] public partial ulong Cost { get; }
     [CborOrder(5)] public partial CborRationalNumber Margin { get; }
     [CborOrder(6)] public partial RewardAccount RewardAccount { get; }
-    [CborOrder(7)] public partial CborList<ReadOnlyMemory<byte>> PoolOwners { get; }
+    [CborOrder(7)] public partial CborList<KeyHash> PoolOwners { get; }
     [CborOrder(8)] public partial CborList<Relay> Relays { get; }
     [CborOrder(9), CborNullable] public partial PoolMetadata? PoolMetadata { get; }
 }
@@ -60,7 +60,7 @@ public readonly partial record struct PoolRegistration : ICborType
 public readonly partial record struct PoolRetirement : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> PoolKeyHash { get; }
+    [CborOrder(1)] public partial PoolId PoolKeyHash { get; }
     [CborOrder(2)] public partial ulong Epoch { get; }
 }
 
@@ -70,9 +70,9 @@ public readonly partial record struct PoolRetirement : ICborType
 public readonly partial record struct GenesisKeyDelegation : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> GenesisHash { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte> GenesisDelegateHash { get; }
-    [CborOrder(3)] public partial ReadOnlyMemory<byte> VrfKeyHash { get; }
+    [CborOrder(1)] public partial Hash28 GenesisHash { get; }
+    [CborOrder(2)] public partial Hash28 GenesisDelegateHash { get; }
+    [CborOrder(3)] public partial Hash32 VrfKeyHash { get; }
 }
 
 [CborSerializable]
@@ -121,7 +121,7 @@ public readonly partial record struct StakeVoteDelegCert : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial Credential StakeCredential { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte> PoolKeyHash { get; }
+    [CborOrder(2)] public partial PoolId PoolKeyHash { get; }
     [CborOrder(3)] public partial DRep DRep { get; }
 }
 
@@ -132,7 +132,7 @@ public readonly partial record struct StakeRegDelegCert : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial Credential StakeCredential { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte> PoolKeyHash { get; }
+    [CborOrder(2)] public partial PoolId PoolKeyHash { get; }
     [CborOrder(3)] public partial ulong Coin { get; }
 }
 
@@ -154,7 +154,7 @@ public readonly partial record struct StakeVoteRegDelegCert : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial Credential StakeCredential { get; }
-    [CborOrder(2)] public partial ReadOnlyMemory<byte> PoolKeyHash { get; }
+    [CborOrder(2)] public partial PoolId PoolKeyHash { get; }
     [CborOrder(3)] public partial DRep DRep { get; }
     [CborOrder(4)] public partial ulong Coin { get; }
 }

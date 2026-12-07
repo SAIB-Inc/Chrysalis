@@ -19,7 +19,7 @@ public readonly partial record struct ParameterChangeAction : ICborType
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1), CborNullable] public partial GovActionId? ActionId { get; }
     [CborOrder(2)] public partial ProtocolParamUpdate ProtocolParamUpdate { get; }
-    [CborOrder(3), CborNullable] public partial ReadOnlyMemory<byte>? PolicyHash { get; }
+    [CborOrder(3), CborNullable] public partial ScriptHash? PolicyHash { get; }
 }
 
 [CborSerializable]
@@ -39,7 +39,7 @@ public readonly partial record struct TreasuryWithdrawalsAction : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial Dictionary<RewardAccount, ulong> Withdrawals { get; }
-    [CborOrder(2), CborNullable] public partial ReadOnlyMemory<byte>? PolicyHash { get; }
+    [CborOrder(2), CborNullable] public partial ScriptHash? PolicyHash { get; }
 }
 
 [CborSerializable]

@@ -685,8 +685,9 @@ public sealed partial class CborSerializerCodeGen
         /// Maps a record type to the CBOR data-item shape it serializes as, ignoring any semantic
         /// tag (which <c>GetCurrentDataItemType</c> skips). Constr types encode as a (possibly
         /// tagged) array.
+        /// A <c>[CborHash]</c> type (<see cref="HashKeyword"/>) is a byte string.
         /// </summary>
-        private static string ClassifyTypeShape(SerializableTypeMetadata meta) => meta.SerializationType switch
+        private static string ClassifyTypeShape(SerializableTypeMetadata meta) => meta.Keyword == HashKeyword ? "bytes" : meta.SerializationType switch
         {
             SerializationType.List => "array",
             SerializationType.Constr => "array",

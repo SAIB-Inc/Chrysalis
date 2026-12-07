@@ -21,7 +21,7 @@ internal static class CliUtxo
         return [.. document.RootElement.EnumerateObject().Select(entry =>
         {
             string[] outref = entry.Name.Split('#');
-            TransactionInput input = TransactionInput.Create(Convert.FromHexString(outref[0]), ulong.Parse(outref[1], CultureInfo.InvariantCulture));
+            TransactionInput input = TransactionInput.Create(TxId.Parse(outref[0]), ulong.Parse(outref[1], CultureInfo.InvariantCulture));
             Address address = new(Bech32Util.Decode(CliVectors.Text(entry.Value, "address")).data);
             CborEncodedValue? script = entry.Value.GetProperty("referenceScript") is { ValueKind: JsonValueKind.Object } reference
                 ? ReadScript(reference.GetProperty("script")) : null;

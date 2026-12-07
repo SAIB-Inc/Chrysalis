@@ -31,7 +31,7 @@ internal sealed class CliSnapshotProvider(ProtocolParams parameters, List<Resolv
     public Task<ResolvedInput?> GetUtxoByOutRefAsync(string txHash, ulong index, CancellationToken cancellationToken = default)
     {
         OutrefQueries++;
-        return Task.FromResult(inputs.FirstOrDefault(input => string.Equals(Convert.ToHexStringLower(input.Outref.TransactionId.Span), txHash, StringComparison.OrdinalIgnoreCase) && input.Outref.Index == index));
+        return Task.FromResult(inputs.FirstOrDefault(input => string.Equals(input.Outref.TransactionId.ToString(), txHash, StringComparison.OrdinalIgnoreCase) && input.Outref.Index == index));
     }
     public Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default) => throw new NotSupportedException("Submission is deliberately through the production mini-protocol, not this CLI snapshot adapter.");
     public Task<Metadata?> GetTransactionMetadataAsync(string txHash, CancellationToken cancellationToken = default) => Task.FromResult<Metadata?>(null);

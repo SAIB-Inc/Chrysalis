@@ -454,7 +454,7 @@ public class OfficialUnionFirstFamilyTests
         _ = Assert.Throws<CborDecodeException>(() => GovAction.Read(new byte[] { 0x82, 6, 0 }));
 
         AssertWriteRefused(w => Certificate.Write(w, new Certificate(default(StakeRegistration))));
-        Credential credential = Credential.Create(0, new byte[28]);
+        Credential credential = Credential.Create(0, new Hash28(new byte[28]));
         AssertWriteRefused(w => Certificate.Write(w, StakeRegistration.Create(1, credential)));
         byte[] positive = CborSerializer.Serialize<TransactionMetadatum>(MetadatumIntLong.Create(5));
         Assert.True(TransactionMetadatum.Read(positive) is MetadatumIntUlong { Value: 5 });
@@ -524,7 +524,7 @@ public class OfficialUnionFirstFamilyTests
         _ = Assert.Throws<CborDecodeException>(() => DatumOption.Read((byte[])[0x83, .. DatumHashWire.AsSpan(1), 0]));
         _ = Assert.Throws<CborDecodeException>(() => Redeemers.Read(Convert.FromHexString("60")));
         AssertWriteRefused(w => DatumOption.Write(w, new DatumOption(default(InlineDatumOption))));
-        AssertWriteRefused(w => DatumOption.Write(w, DatumHashOption.Create(1, new byte[32])));
+        AssertWriteRefused(w => DatumOption.Write(w, DatumHashOption.Create(1, new DatumHash(new byte[32]))));
     }
 
     [Fact]
@@ -746,7 +746,7 @@ public class OfficialUnionFirstFamilyTests
 
         static int SwitchNonce(Nonce n) => n switch
         {
-            NonceWithHash h => h.Tag + h.Hash.Length,
+            NonceWithHash h => h.Tag + h.Hash.AsSpan().Length,
             NonceWithoutHash w => w.Tag,
             null => -1
         };
@@ -803,8 +803,8 @@ public class OfficialUnionFirstFamilyTests
 
         // Exhaustive switch statements on default(Union) and all 4 DRep variants + extensions = 0 B.
         byte[] drepHash = new byte[28];
-        DRep drepKey = DRepAddrKeyHash.Create(0, drepHash);
-        DRep drepScript = DRepScriptHash.Create(1, drepHash);
+        DRep drepKey = DRepAddrKeyHash.Create(0, new KeyHash(drepHash));
+        DRep drepScript = DRepScriptHash.Create(1, new ScriptHash(drepHash));
         DRep drepNoConf = DRepNoConfidence.Create(3);
         Assert.Equal(-1, SwitchNonce(default));
         Assert.Equal(-1, SwitchTarget(default));
@@ -818,7 +818,7 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(0, Bytes(() => sink = SwitchPpu(default)));
         Assert.Equal(0, Bytes(() => sink = SwitchDRep(drepKey) + SwitchDRep(drepScript) + SwitchDRep(drepNoConf)));
         Assert.Equal(0, Bytes(() => sink = drepKey.Tag() + drepScript.Tag() + drepVal.Tag() + drepNoConf.Tag()));
-        Assert.Equal(0, Bytes(() => sink = (drepKey.KeyHash()?.Length ?? 0) + (drepScript.KeyHash()?.Length ?? 0) + (drepVal.KeyHash()?.Length ?? 0) + (drepNoConf.KeyHash()?.Length ?? 0) + (default(DRep).KeyHash()?.Length ?? 0)));
+        Assert.Equal(0, Bytes(() => sink = (drepKey.KeyHash()?.AsSpan().Length ?? 0) + (drepScript.KeyHash()?.AsSpan().Length ?? 0) + (drepVal.KeyHash()?.AsSpan().Length ?? 0) + (drepNoConf.KeyHash()?.AsSpan().Length ?? 0) + (default(DRep).KeyHash()?.AsSpan().Length ?? 0)));
 
         // CborList<Relay> foreach allocates one case box per element (the pool holds one relay).
         AssertOneCaseBox(
@@ -1088,8 +1088,8 @@ public class OfficialUnionFirstFamilyTests
 
         byte[] hash = new byte[28];
         hash[0] = 0xAA;
-        DRep addr = DRepAddrKeyHash.Create(0, hash);
-        DRep script = DRepScriptHash.Create(1, hash);
+        DRep addr = DRepAddrKeyHash.Create(0, new KeyHash(hash));
+        DRep script = DRepScriptHash.Create(1, new ScriptHash(hash));
         DRep abstain = Abstain.Create(2);
         DRep noConf = DRepNoConfidence.Create(3);
         DRep empty = default;
@@ -1106,11 +1106,11 @@ public class OfficialUnionFirstFamilyTests
         Assert.Null(noConf.KeyHash());
         Assert.Null(empty.KeyHash());
 
-        Credential cred = Credential.Create(0, hash);
+        Credential cred = Credential.Create(0, new Hash28(hash));
         Certificate voteCert = VoteDelegCert.Create(9, cred, abstain);
-        Certificate svCert = StakeVoteDelegCert.Create(10, cred, hash, addr);
+        Certificate svCert = StakeVoteDelegCert.Create(10, cred, new PoolId(hash), addr);
         Certificate vrCert = VoteRegDelegCert.Create(12, cred, script, 500);
-        Certificate svrCert = StakeVoteRegDelegCert.Create(13, cred, hash, noConf, 500);
+        Certificate svrCert = StakeVoteRegDelegCert.Create(13, cred, new PoolId(hash), noConf, 500);
         Certificate nonVoteCert = StakeRegistration.Create(0, cred);
 
         Assert.True(voteCert.DRep() is Abstain);

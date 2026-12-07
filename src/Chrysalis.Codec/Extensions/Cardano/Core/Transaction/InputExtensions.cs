@@ -1,4 +1,5 @@
 using CBlock = Chrysalis.Codec.Types.Cardano.Core.Block;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Redeemer = Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.RedeemerEntry;
@@ -17,7 +18,7 @@ public static class InputExtensions
     /// </summary>
     /// <param name="self">The transaction input instance.</param>
     /// <returns>The transaction ID bytes.</returns>
-    public static ReadOnlyMemory<byte> TransactionId(this TransactionInput self) => self.TransactionId;
+    public static TxId TransactionId(this TransactionInput self) => self.TransactionId;
 
     /// <summary>
     /// Gets the output index within the referenced transaction.
@@ -39,7 +40,7 @@ public static class InputExtensions
     {
         int txBodyIndex = block.TransactionBodies()
             .Select((tb, index) => new { tb, index })
-            .Where(x => x.tb.Inputs().Any(i => i.TransactionId().Span.SequenceEqual(self.TransactionId().Span) && i.Index() == self.Index()))
+            .Where(x => x.tb.Inputs().Any(i => i.TransactionId() == self.TransactionId() && i.Index() == self.Index()))
             .Select(x => x.index)
             .FirstOrDefault();
 
@@ -47,10 +48,10 @@ public static class InputExtensions
             .Select((tb, index) => new { tb, index })
             .Where(e => e.index == txBodyIndex)
             .Select(e => e.tb.Inputs()
-                .OrderBy(e => string.Concat(Convert.ToHexString(e.TransactionId().Span), e.Index())))
+                .OrderBy(e => string.Concat(Convert.ToHexString(e.TransactionId().AsSpan()), e.Index())))
                 .Select(g => g
                     .Select((input, inputIndex) => new { input, inputIndex })
-                    .Where(e => e.input.TransactionId().Span.SequenceEqual(self.TransactionId().Span))
+                    .Where(e => e.input.TransactionId() == self.TransactionId())
                     .Select(e => (ulong)e.inputIndex)
                     .FirstOrDefault())
             .FirstOrDefault();

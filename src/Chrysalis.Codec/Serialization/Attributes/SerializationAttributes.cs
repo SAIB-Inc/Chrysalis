@@ -205,6 +205,19 @@ public sealed class CborPropertyAttribute : Attribute
 }
 
 /// <summary>
+/// Marks a <c>public readonly partial struct</c> as a fixed-size hash or id: a value that owns exactly
+/// <paramref name="size"/> bytes. The generator adds the storage, content equality, bytewise order, hex
+/// <c>Parse</c> and <c>ToString</c>, and the byte-string reader and writer of the codec.
+/// </summary>
+/// <param name="size">The number of bytes, from 1 to 64.</param>
+[AttributeUsage(AttributeTargets.Struct, Inherited = false, AllowMultiple = false)]
+public sealed class CborHashAttribute(int size) : Attribute
+{
+    /// <summary>The number of bytes the value owns.</summary>
+    public int Size { get; } = size;
+}
+
+/// <summary>
 /// Sets the chunk size of a byte string: one longer than this is written as an indefinite byte
 /// string of chunks of this size, and one that fits as a single string. It applies to a byte string
 /// property and to the byte strings in a list or map property. In a <see cref="CborConstrAttribute"/>

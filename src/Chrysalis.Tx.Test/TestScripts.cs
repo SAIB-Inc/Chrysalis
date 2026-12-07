@@ -39,8 +39,8 @@ internal static class TestScripts
     }
 
     internal static MultiAssetOutput OneToken(string policy) => MultiAssetOutput.Create(
-        CborMap<ReadOnlyMemory<byte>, TokenBundleOutput>.Create([new(
-            Convert.FromHexString(policy),
+        CborMap<PolicyId, TokenBundleOutput>.Create([new(
+            PolicyId.Parse(policy),
             TokenBundleOutput.Create(CborMap<ReadOnlyMemory<byte>, ulong>.Create([new(Convert.FromHexString("00"), 1UL)])))]));
 
     // The ledger's validity range from fromMs (closed) to untilMs (open), in POSIX milliseconds.

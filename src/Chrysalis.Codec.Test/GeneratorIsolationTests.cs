@@ -15,6 +15,12 @@ public partial class GeneratorIsolationTests
     internal static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.Latest);
     internal static readonly MetadataReference[] References = CreateReferences();
 
+    [Fact]
+    public Task HashSnapshot() => VerifySource("""
+        [CborHash(32)] public readonly partial struct Sample32;
+        [CborHash(28)] public readonly partial struct Sample28;
+        """);
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

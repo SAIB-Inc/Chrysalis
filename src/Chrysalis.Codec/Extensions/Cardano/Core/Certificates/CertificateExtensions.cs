@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -78,9 +79,9 @@ public static class CertificateExtensions
     /// </summary>
     /// <param name="self">The certificate instance.</param>
     /// <returns>The pool key hash bytes, or null.</returns>
-    public static ReadOnlyMemory<byte>? PoolKeyHash(this CCertificate self) => self switch
+    public static PoolId? PoolKeyHash(this CCertificate self) => self switch
     {
-        StakeDelegation stakeDelegation => (ReadOnlyMemory<byte>?)stakeDelegation.PoolKeyHash,
+        StakeDelegation stakeDelegation => (PoolId?)stakeDelegation.PoolKeyHash,
         PoolRetirement poolRetirement => poolRetirement.PoolKeyHash,
         StakeVoteDelegCert stakeVoteDelegCert => stakeVoteDelegCert.PoolKeyHash,
         StakeRegDelegCert stakeRegDelegCert => stakeRegDelegCert.PoolKeyHash,

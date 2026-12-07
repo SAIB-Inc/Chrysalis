@@ -172,7 +172,7 @@ internal static class ProtocolOracles
         AssertNonEmptyReferenceUtxos(expected);
         Assert.NotEmpty(actual.Utxos);
         Dictionary<string, TransactionOutput> outputs = actual.Utxos.ToDictionary(
-            pair => Convert.ToHexStringLower(pair.Key.TransactionId.Span) + "#" + pair.Key.Index.ToString(CultureInfo.InvariantCulture), pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+            pair => pair.Key.TransactionId.ToString() + "#" + pair.Key.Index.ToString(CultureInfo.InvariantCulture), pair => pair.Value, StringComparer.OrdinalIgnoreCase);
         Assert.Equal(expected.EnumerateObject().Count(), outputs.Count);
         foreach (JsonProperty input in expected.EnumerateObject())
         {
@@ -204,8 +204,8 @@ internal static class ProtocolOracles
         // UTxO JSON cannot carry a supplemental transaction datum; hash and inline
         // forms are represented by datumhash and inlineDatum/inlineDatumRaw instead.
         Assert.Equal(JsonValueKind.Null, expected.GetProperty("datum").ValueKind);
-        ReadOnlyMemory<byte>? datumHash = actual.DatumHash();
-        if (expected.TryGetProperty("datumhash", out JsonElement hashJson)) { AssertOptionalHex(hashJson, datumHash); }
+        DatumHash? datumHash = actual.DatumHash();
+        if (expected.TryGetProperty("datumhash", out JsonElement hashJson)) { AssertOptionalHex(hashJson, datumHash is { } hash ? hash.ToArray() : (ReadOnlyMemory<byte>?)null); }
         else
         {
             Assert.True(expected.TryGetProperty("inlineDatumhash", out JsonElement inlineHash) && inlineHash.ValueKind == JsonValueKind.String);

@@ -164,17 +164,17 @@ public sealed class ParityTests
                 Assert.Equal(tokens.Value.Count, output.Amount().MultiAsset()[policy].Value.Count);
                 foreach ((ReadOnlyMemory<byte> name, ulong quantity) in tokens.Value)
                 {
-                    Assert.Equal(quantity, output.Amount().QuantityOf(Convert.FromHexString(policy), name));
+                    Assert.Equal(quantity, output.Amount().QuantityOf(PolicyId.Parse(policy), name));
                 }
             }
             ReadOnlyMemory<byte>? expectedInline = item.Output.InlineDatumRaw();
             ReadOnlyMemory<byte>? actualInline = output.InlineDatumRaw();
             Assert.Equal(expectedInline.HasValue, actualInline.HasValue);
             if (expectedInline is { } datum) { Assert.True(datum.Span.SequenceEqual(actualInline!.Value.Span), $"Inline datum differs at {key}."); }
-            ReadOnlyMemory<byte>? expectedHash = item.Output.DatumHash();
-            ReadOnlyMemory<byte>? actualHash = output.DatumHash();
+            DatumHash? expectedHash = item.Output.DatumHash();
+            DatumHash? actualHash = output.DatumHash();
             Assert.Equal(expectedHash.HasValue, actualHash.HasValue);
-            if (expectedHash is { } hash) { Assert.True(hash.Span.SequenceEqual(actualHash!.Value.Span), $"Datum hash differs at {key}."); }
+            if (expectedHash is { } hash) { Assert.True(hash == actualHash!.Value, $"Datum hash differs at {key}."); }
             ReadOnlyMemory<byte>? expectedScript = item.Output.ScriptRef();
             ReadOnlyMemory<byte>? actualScript = output.ScriptRef();
             // Only Blockfrost's omission is exempt: its address endpoint can lose a script that
@@ -187,5 +187,5 @@ public sealed class ParityTests
         }
     }
 
-    private static string Key(ResolvedInput item) => $"{Convert.ToHexStringLower(item.Outref.TransactionId.Span)}#{item.Outref.Index}";
+    private static string Key(ResolvedInput item) => $"{item.Outref.TransactionId}#{item.Outref.Index}";
 }

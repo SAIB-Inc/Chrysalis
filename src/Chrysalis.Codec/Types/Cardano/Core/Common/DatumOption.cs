@@ -13,7 +13,7 @@ public readonly partial union DatumOption(DatumHashOption, InlineDatumOption) : 
 public readonly partial record struct DatumHashOption : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> DatumHash { get; }
+    [CborOrder(1)] public partial DatumHash DatumHash { get; }
 }
 
 [CborSerializable]

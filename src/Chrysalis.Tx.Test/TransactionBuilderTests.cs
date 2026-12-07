@@ -1,4 +1,6 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
+using Chrysalis.Codec.Extensions.Cardano.Core.Common;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -18,7 +20,7 @@ public class TransactionBuilderTests
     {
         byte[] hash = new byte[32];
         hash[0] = hashByte;
-        return TransactionInput.Create(hash, index);
+        return TransactionInput.Create(new TxId(hash), index);
     }
 
     private static AlonzoTransactionOutput MakeOutput(ulong lovelace) =>
@@ -35,7 +37,7 @@ public class TransactionBuilderTests
     }
 
     private static StakeRegistration MakeCertificate() =>
-        StakeRegistration.Create(0, Credential.Create(0, new byte[28]));
+        StakeRegistration.Create(0, Credential.Create(0, new Hash28(new byte[28])));
 
     // ── Auto-integrate RedeemerSet ──
 
@@ -103,7 +105,7 @@ public class TransactionBuilderTests
     {
         TransactionBuilder builder = new();
         PlutusV3Script script = MakeScript();
-        string policyHex = "AABBCCDD";
+        string policyHex = "AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD";
 
         builder.AddMint(policyHex, "00", 1, script, PlutusInt.Create(0));
 
@@ -117,8 +119,8 @@ public class TransactionBuilderTests
         TransactionBuilder builder = new();
         PlutusV3Script script = MakeScript();
         MultiAssetMint mint = MintBuilder.Create()
-            .AddToken("AABBCCDD", "00", 1)
-            .AddToken("AABBCCDD", "01", 5)
+            .AddToken("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD", "00", 1)
+            .AddToken("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD", "01", 5)
             .Build();
 
         builder.AddMint(mint, script, PlutusInt.Create(0));
@@ -225,7 +227,7 @@ public class TransactionBuilderTests
     public void GetDeposit_RegCert_ReturnsCoinValue()
     {
         // Conway RegCert (tag 7) carries deposit in the certificate itself
-        Certificate cert = RegCert.Create(7, Credential.Create(0, FakeCredentialHash), 2_000_000);
+        Certificate cert = RegCert.Create(7, Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
         Assert.Equal(2_000_000UL, cert.GetDeposit(2_000_000, 500_000_000));
     }
 
@@ -233,7 +235,7 @@ public class TransactionBuilderTests
     public void GetDeposit_StakeRegistration_ReturnsKeyDeposit()
     {
         // Legacy StakeRegistration uses protocol parameter keyDeposit
-        Certificate cert = StakeRegistration.Create(0, Credential.Create(0, FakeCredentialHash));
+        Certificate cert = StakeRegistration.Create(0, Credential.Create(0, new Hash28(FakeCredentialHash)));
         Assert.Equal(2_000_000UL, cert.GetDeposit(2_000_000, 500_000_000));
     }
 
@@ -241,7 +243,7 @@ public class TransactionBuilderTests
     public void GetDeposit_StakeDelegation_ReturnsZero()
     {
         // Non-registration certs return 0 deposit
-        Certificate cert = StakeDelegation.Create(2, Credential.Create(0, FakeCredentialHash), new byte[28]);
+        Certificate cert = StakeDelegation.Create(2, Credential.Create(0, new Hash28(FakeCredentialHash)), new PoolId(new byte[28]));
         Assert.Equal(0UL, cert.GetDeposit(2_000_000, 500_000_000));
     }
 
@@ -249,7 +251,7 @@ public class TransactionBuilderTests
     public void GetRefund_UnRegCert_ReturnsCoinValue()
     {
         // Conway UnRegCert (tag 8) carries refund in the certificate
-        Certificate cert = UnRegCert.Create(8, Credential.Create(0, FakeCredentialHash), 2_000_000);
+        Certificate cert = UnRegCert.Create(8, Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
         Assert.Equal(2_000_000UL, cert.GetRefund(2_000_000, 500_000_000));
     }
 
@@ -257,7 +259,7 @@ public class TransactionBuilderTests
     public void GetRefund_StakeDeregistration_ReturnsKeyDeposit()
     {
         // Legacy StakeDeregistration refunds keyDeposit from protocol params
-        Certificate cert = StakeDeregistration.Create(1, Credential.Create(0, FakeCredentialHash));
+        Certificate cert = StakeDeregistration.Create(1, Credential.Create(0, new Hash28(FakeCredentialHash)));
         Assert.Equal(2_000_000UL, cert.GetRefund(2_000_000, 500_000_000));
     }
 
@@ -265,7 +267,7 @@ public class TransactionBuilderTests
     public void GetRefund_PoolRetirement_ReturnsZero()
     {
         // The pool deposit is returned at the retirement epoch, not in the transaction.
-        Certificate cert = PoolRetirement.Create(4, FakeCredentialHash, 10);
+        Certificate cert = PoolRetirement.Create(4, new PoolId(FakeCredentialHash), 10);
         Assert.Equal(0UL, cert.GetRefund(2_000_000, 500_000_000));
     }
 
@@ -273,7 +275,7 @@ public class TransactionBuilderTests
     public void GetRefund_RegCert_ReturnsZero()
     {
         // Registration certs do not produce refunds
-        Certificate cert = RegCert.Create(7, Credential.Create(0, FakeCredentialHash), 2_000_000);
+        Certificate cert = RegCert.Create(7, Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
         Assert.Equal(0UL, cert.GetRefund(2_000_000, 500_000_000));
     }
 
@@ -281,7 +283,54 @@ public class TransactionBuilderTests
     public void GetDeposit_UnRegCert_ReturnsZero()
     {
         // Deregistration certs do not require deposits
-        Certificate cert = UnRegCert.Create(8, Credential.Create(0, FakeCredentialHash), 2_000_000);
+        Certificate cert = UnRegCert.Create(8, Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
         Assert.Equal(0UL, cert.GetDeposit(2_000_000, 500_000_000));
     }
+
+    // ── A hash of another length is refused where it is given (X18): bytes throw ArgumentException, hex throws FormatException ──
+
+    [Theory]
+    [InlineData(27)]
+    public void AMintPolicyOfAnotherLengthThrowsAtTheCall(int length)
+    {
+        _ = Assert.Throws<ArgumentException>(() => MintBuilder.Create().AddToken(new byte[length], [0], 1));
+        _ = Assert.Throws<FormatException>(() => MintBuilder.Create().AddToken(new string('A', length * 2), "00", 1));
+        _ = Assert.Throws<ArgumentException>(() => ((OutputValue)Lovelace.Create(2_000_000)).WithToken(new byte[length], [0], 1));
+        _ = Assert.Throws<ArgumentException>(() => ((OutputValue)Lovelace.Create(2_000_000)).WithToken(new string('A', length * 2), "00", 1));
+    }
+
+    [Theory]
+    [InlineData(31)]
+    public void ADatumAuxiliaryOrScriptDataHashOfAnotherLengthThrowsAtTheCall(int length)
+    {
+        byte[] bytes = new byte[length];
+        string hex = new('A', length * 2);
+        _ = Assert.Throws<ArgumentException>(() => new OutputBuilder(FakeAddress, Lovelace.FromAmount(2_000_000)).WithDatumHash(bytes));
+        _ = Assert.Throws<FormatException>(() => new OutputBuilder(FakeAddress, Lovelace.FromAmount(2_000_000)).WithDatumHash(hex));
+        _ = Assert.Throws<ArgumentException>(() => new TransactionBuilder().SetAuxiliaryDataHash(bytes));
+        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().SetAuxiliaryDataHash(hex));
+        _ = Assert.Throws<ArgumentException>(() => new TransactionBuilder().SetScriptDataHash(bytes));
+        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().SetScriptDataHash(hex));
+    }
+
+    [Fact]
+    public void ARequiredSignerOfAnotherLengthThrowsAtBuildNotAtTheCall()
+    {
+        _ = SimpleBuilder().AddRequiredSigner(new byte[28]).Build();
+        TransactionBuilder builder = SimpleBuilder().AddRequiredSigner(new byte[27]);
+        _ = Assert.Throws<ArgumentException>(() => builder.Build());
+    }
+
+    [Theory]
+    [InlineData(31)]
+    public void ATransactionIdOfAnotherLengthThrowsAtTheCall(int length)
+    {
+        string hex = new('A', length * 2);
+        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().AddInput(hex, 0));
+        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().AddCollateral(hex, 0));
+        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().AddReferenceInput(hex, 0));
+    }
+
+    private static TransactionBuilder SimpleBuilder() =>
+        new TransactionBuilder().AddInput(MakeInput(0, 0)).AddOutput(MakeOutput(4_000_000)).SetFee(200_000);
 }

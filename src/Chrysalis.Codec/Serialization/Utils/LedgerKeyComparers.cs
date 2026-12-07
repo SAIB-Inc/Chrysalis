@@ -14,16 +14,16 @@ internal static class LedgerKeyComparers
         static key => Hash(key.Value));
 
     internal static readonly EqualityComparer<Credential> Credential = EqualityComparer<Credential>.Create(
-        static (a, b) => a.Type == b.Type && a.Hash.Span.SequenceEqual(b.Hash.Span),
-        static key => HashCode.Combine(key.Type, Hash(key.Hash)));
+        static (a, b) => a.Type == b.Type && a.Hash == b.Hash,
+        static key => HashCode.Combine(key.Type, key.Hash));
 
     internal static readonly EqualityComparer<Voter> Voter = EqualityComparer<Voter>.Create(
-        static (a, b) => a.Tag == b.Tag && a.Hash.Span.SequenceEqual(b.Hash.Span),
-        static key => HashCode.Combine(key.Tag, Hash(key.Hash)));
+        static (a, b) => a.Tag == b.Tag && a.Hash == b.Hash,
+        static key => HashCode.Combine(key.Tag, key.Hash));
 
     internal static readonly EqualityComparer<GovActionId> GovActionId = EqualityComparer<GovActionId>.Create(
-        static (a, b) => a.GovActionIndex == b.GovActionIndex && a.TransactionId.Span.SequenceEqual(b.TransactionId.Span),
-        static key => HashCode.Combine(key.GovActionIndex, Hash(key.TransactionId)));
+        static (a, b) => a.GovActionIndex == b.GovActionIndex && a.TransactionId == b.TransactionId,
+        static key => HashCode.Combine(key.GovActionIndex, key.TransactionId));
 
     internal static readonly EqualityComparer<RedeemerKey> RedeemerKey = EqualityComparer<RedeemerKey>.Create(
         static (a, b) => a.Tag == b.Tag && a.Index == b.Index, static key => HashCode.Combine(key.Tag, key.Index));

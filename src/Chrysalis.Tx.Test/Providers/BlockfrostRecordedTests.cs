@@ -6,6 +6,7 @@ using Chrysalis.Codec.Extensions.Cardano.Core;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -37,7 +38,7 @@ public class BlockfrostRecordedTests
             string hash = item.GetProperty("tx_hash").GetString()!;
             ulong index = item.GetProperty("output_index").GetUInt64();
             ResolvedInput resolved = Assert.Single(actual, row => row.Outref.Index == index
-                && Convert.ToHexStringLower(row.Outref.TransactionId.Span) == hash);
+                && row.Outref.TransactionId.ToString() == hash);
             TransactionOutput output = resolved.Output;
             Assert.True(WalletAddress.FromBech32(item.GetProperty("address").GetString()!).ToBytes().AsSpan().SequenceEqual(output.Address().Span));
             JsonElement amounts = item.GetProperty("amount");
@@ -46,12 +47,12 @@ public class BlockfrostRecordedTests
                 string unit = amount.GetProperty("unit").GetString()!;
                 ulong quantity = ulong.Parse(amount.GetProperty("quantity").GetString()!, CultureInfo.InvariantCulture);
                 Assert.Equal(quantity, unit == "lovelace" ? output.Amount().Lovelace()
-                    : output.Amount().QuantityOf(Convert.FromHexString(unit[..56]), Convert.FromHexString(unit[56..])));
+                    : output.Amount().QuantityOf(PolicyId.Parse(unit[..56]), Convert.FromHexString(unit[56..])));
             }
             Assert.Equal(amounts.GetArrayLength() - 1, output.Amount().MultiAsset().Values.Sum(bundle => bundle.Value.Count));
             string? inline = item.GetProperty("inline_datum").GetString();
             Assert.Equal(inline, Hex(output.InlineDatumRaw()));
-            Assert.Equal(inline is null ? item.GetProperty("data_hash").GetString() : null, Hex(output.DatumHash()));
+            Assert.Equal(inline is null ? item.GetProperty("data_hash").GetString() : null, output.DatumHash()?.ToString());
             ReadOnlyMemory<byte>? script = output.ScriptRef();
             Assert.Equal(item.GetProperty("reference_script_hash").GetString(),
                 script is { } bytes ? CborSerializer.Deserialize<Script>(bytes).HashHex() : null);
@@ -106,7 +107,7 @@ public class BlockfrostRecordedTests
         // Decoded independently from the witness set in block-139040159.cbor, tx 4.
         string[] keys = ["6e23d3de62a0f2820f0c6e9c462e366e9a1448c3d6970a1619f5460b",
             "63083bdf144e0976e5ac4dd23cd82f5d0493d7a46365c6c8f1f98999", "16c1554c34114687cfe699e548e1799c4a1dc17c76b869a632361863"];
-        Assert.Equal(keys, threshold.Scripts.Select(item => Convert.ToHexStringLower(Assert.IsType<ScriptPubKey>(item.Value).KeyHash.Span)));
+        Assert.Equal(keys, threshold.Scripts.Select(item => Assert.IsType<ScriptPubKey>(item.Value).KeyHash.ToString()));
         Assert.Equal(hash, ((Script)script).HashHex());
     }
 

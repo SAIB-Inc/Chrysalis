@@ -6,6 +6,7 @@ using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
@@ -27,6 +28,7 @@ public class FreshReencodeTests
     private const string EncodedTxId = "58200000000000000000000000000000000000000000000000000000000000000000";
     private const string LocalManifest = "x8-local.tsv";
     private const string PallasManifest = "pallas-x8.tsv";
+    private const string RefusedPoolIdFixture = "conway8.block";
     private static readonly string[] PreprodFixtureFolders = ["blocks", "transactions"];
     private const string LocalInventory = "1bc2eacd26a41e2adb6843c5589b9e7478d00cc24d1fb327b3e845add1db4fe2";
     private const string PallasInventory = "d30f7cf1d9ddceca33f4731396d34e9f6108880faf301d9c76697c6b057b6250";
@@ -92,7 +94,18 @@ public class FreshReencodeTests
     {
         string? root = Environment.GetEnvironmentVariable("CHRYSALIS_X8_PALLAS");
         Assert.False(string.IsNullOrWhiteSpace(root), "Run TestData/FetchX8Pallas.py and set CHRYSALIS_X8_PALLAS.");
-        Reencode($"pallas/{file}", Hex(Verified(Path.Combine(root!, file), digest)), codec);
+        byte[] wire = Hex(Verified(Path.Combine(root!, file), digest));
+        if (file == RefusedPoolIdFixture)
+        {
+            // X18-CORPUS-POOLID: this Pallas test block carries a stake delegation whose pool key hash is 56 bytes (the same 28 bytes twice).
+            // The ledger fixes a pool key hash at 28 bytes; the typed id refuses it when the member is read, where the base returned the bytes unchecked.
+            CborValidationException refusal = Assert.Throws<CborValidationException>(() => Reencode($"pallas/{file}", wire, codec));
+            Assert.Contains("StakeDelegation.PoolKeyHash", refusal.Message, StringComparison.Ordinal);
+            Assert.Contains("expected 28-byte PoolId; actual 56", refusal.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        Reencode($"pallas/{file}", wire, codec);
     }
 
     [Fact]
@@ -244,10 +257,9 @@ public class FreshReencodeTests
     public void ConwayAccepts32ByteTransactionId()
     {
         byte[] bytes = [0x82, 0x58, 32, .. new byte[32], 0x00];
-        ReadOnlyMemory<byte> id = CborSerializer.Deserialize<TransactionInput>(bytes).TransactionId;
-        Assert.Equal(32, id.Length);
-        Assert.True(bytes.AsSpan().Overlaps(id.Span, out int offset));
-        Assert.Equal(3, offset);
+        TxId id = CborSerializer.Deserialize<TransactionInput>(bytes).TransactionId;
+        Assert.Equal(32, id.AsSpan().Length);
+        Assert.True(id.AsSpan().SequenceEqual(bytes.AsSpan(3, 32)));
         _ = Reencode("Conway 32-byte transaction id", bytes, Read<TransactionInput>);
     }
 
@@ -265,7 +277,7 @@ public class FreshReencodeTests
             () => AssertWrongTransactionId(() => TransactionInput.Read(input)),
             () => AssertWrongTransactionId(() => CborSerializer.Deserialize<TransactionInput>(input)),
             () => AssertWrongTransactionId(() => Assert.Equal(input, inputs.First().Raw.ToArray())),
-            () => AssertWrongTransactionId(() => TransactionInput.Create(id, 0)));
+            () => _ = Assert.Throws<ArgumentException>(() => _ = new TxId(id)));
     }
 
     [Theory]
@@ -285,7 +297,7 @@ public class FreshReencodeTests
         byte[] prefix = [0x82, 0x5F, 0x50, .. new byte[16], 0x50, .. new byte[16]];
         byte[] valid = [.. prefix, 0xFF, 0x00];
         byte[] invalid = [.. prefix, 0x41, 0x00, 0xFF, 0x00];
-        Assert.Equal(32, TransactionInput.Read(valid).TransactionId.Length);
+        Assert.Equal(32, TransactionInput.Read(valid).TransactionId.AsSpan().Length);
         AssertWrongTransactionId(() => TransactionInput.Read(invalid));
     }
 
@@ -419,13 +431,13 @@ public class FreshReencodeTests
     {
         string h28 = new('0', 56), h32 = new('0', 64);
         RewardAccount account = new((byte[])[0xE0, .. new byte[28]]);
-        Credential credential = Credential.Create(0, new byte[28]);
-        Anchor anchor = Anchor.Create("https://example.invalid", new byte[32]);
+        Credential credential = Credential.Create(0, new Hash28(new byte[28]));
+        Anchor anchor = Anchor.Create("https://example.invalid", new Hash32(new byte[32]));
         ShelleyTransaction shelley = ShelleyTransaction.Read(Verified(LocalPath("X8Sources/ledger/shelley.cbor"), "43d296c8a155d61b97782dd07168e62b00e4e0bdc30fd150edd066d4153f6392"));
         AllegraTransaction allegra = AllegraTransaction.Read(Verified(LocalPath("X8Sources/ledger/allegra.cbor"), "f99dddb6fff761878a9b275e696f60c30ad830abd38c91a842dfdfd1e3167980"));
         (string Expected, ICborType Value)[] rows =
         [
-            ("8A03581C" + h28 + "5820" + h32 + "0000D81E820001581DE0" + h28 + "8080F6", PoolRegistration.Create(3, new byte[28], new byte[32], 0, 0, new CborRationalNumber(0, 1), account, CborList.Create<ReadOnlyMemory<byte>>([]), CborList.Create<Relay>([]), null)),
+            ("8A03581C" + h28 + "5820" + h32 + "0000D81E820001581DE0" + h28 + "8080F6", PoolRegistration.Create(3, new PoolId(new byte[28]), new Hash32(new byte[32]), 0, 0, new CborRationalNumber(0, 1), account, CborList.Create<KeyHash>([]), CborList.Create<Relay>([]), null)),
             ("830F8200581C" + h28 + "F6", ResignCommitteeColdCert.Create(15, credential, null)),
             ("8400F6F6F6", SingleHostAddr.Create(0, null, null, null)),
             ("8301F663646E73", SingleHostName.Create(1, "dns", null)),
@@ -624,6 +636,7 @@ public class FreshReencodeTests
         ICborType cbor => new { cbor = cbor.GetType().FullName, fields = Factory(cbor.GetType()).GetParameters().ToDictionary(parameter => parameter.Name!, parameter => Value(Field(cbor, parameter)), StringComparer.Ordinal) },
         ReadOnlyMemory<byte> memory => Convert.ToHexString(memory.Span),
         byte[] bytes => Convert.ToHexString(bytes),
+        not null when value.GetType().IsDefined(typeof(CborHashAttribute), inherit: false) => value.ToString(),
         IDictionary map => map.Keys.Cast<object>().Select(key => new { key = Value(key), value = Value(map[key]) })
             .OrderBy(entry => JsonSerializer.Serialize(entry.key, ProjectionOptions), StringComparer.Ordinal).ToArray(),
         IList list => list.Cast<object?>().Select(Value).ToArray(),

@@ -97,7 +97,7 @@ public static class FeeEngine
         {
             if (!resolved.TryGetValue(input, out ResolvedInput? item))
             {
-                throw new InvalidOperationException($"Unresolved input {Convert.ToHexStringLower(input.TransactionId.Span)}#{input.Index}.");
+                throw new InvalidOperationException($"Unresolved input {input.TransactionId}#{input.Index}.");
             }
             if (item.Output.ScriptRef() is { } script)
             {
@@ -203,12 +203,12 @@ public static class FeeEngine
     {
         internal static readonly OutrefComparer Instance = new();
 
-        public bool Equals(TransactionInput x, TransactionInput y) => x.Index == y.Index && x.TransactionId.Span.SequenceEqual(y.TransactionId.Span);
+        public bool Equals(TransactionInput x, TransactionInput y) => x.Index == y.Index && x.TransactionId == y.TransactionId;
 
         public int GetHashCode(TransactionInput input)
         {
             HashCode hash = new();
-            hash.AddBytes(input.TransactionId.Span);
+            hash.AddBytes(input.TransactionId.AsSpan());
             hash.Add(input.Index);
             return hash.ToHashCode();
         }

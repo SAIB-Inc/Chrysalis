@@ -46,7 +46,7 @@ public class X40DeepBlockTests(ITestOutputHelper output)
         Children: static node => node is ScriptAll ? node.Scripts() : [],
         Wrap: static child => ScriptAll.Create(1, CborList.Create([child])),
         FreshLeaf: static leaf => leaf is ScriptPubKey key
-            ? ScriptPubKey.Create(0, key.KeyHash.ToArray())
+            ? ScriptPubKey.Create(0, key.KeyHash)
             : throw new InvalidOperationException($"Unexpected native script leaf head {leaf.Raw.Span[0]:x2}."));
 
     [Theory]
@@ -119,7 +119,7 @@ public class X40DeepBlockTests(ITestOutputHelper output)
     }
 
     private static Func<NativeScript, bool> Key(string hash) =>
-        leaf => leaf is ScriptPubKey { Tag: 0 } key && Convert.ToHexString(key.KeyHash.Span) == hash;
+        leaf => leaf is ScriptPubKey { Tag: 0 } key && Convert.ToHexString(key.KeyHash.AsSpan()) == hash;
 
     private static void Phases<T>(Shape<T> shape, byte[] bytes, bool block, Action<string> mark) where T : ICborType
     {

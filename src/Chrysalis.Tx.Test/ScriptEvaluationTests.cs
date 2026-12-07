@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -15,7 +16,7 @@ namespace Chrysalis.Tx.Test;
 public sealed class ScriptEvaluationTests
 {
     private static readonly byte[] AddressBytes = [0x60, .. new byte[28]];
-    private static readonly ResolvedInput Funds = new(TransactionInput.Create(new byte[32], 0),
+    private static readonly ResolvedInput Funds = new(TransactionInput.Create(new TxId(new byte[32]), 0),
         PostAlonzoTransactionOutput.Create(new Address(AddressBytes), Lovelace.Create(5_000_000)));
 
     [Fact]

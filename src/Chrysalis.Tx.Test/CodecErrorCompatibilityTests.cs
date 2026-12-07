@@ -19,13 +19,16 @@ public class CodecErrorCompatibilityTests
     [Fact]
     public void InvalidMultiAssetIsNotAMissingPolicy()
     {
-        MultiAssetOutput assets = MultiAssetOutput.Read(Convert.FromHexString("A141AA01"));
-        MultiAssetMint mint = MultiAssetMint.Read(Convert.FromHexString("A141AA01"));
+        string present = new('A', 56);
+        string absent = new('B', 56);
+        MultiAssetOutput assets = MultiAssetOutput.Read(Convert.FromHexString($"A1581C{present}01"));
+        MultiAssetMint mint = MultiAssetMint.Read(Convert.FromHexString($"A1581C{present}01"));
         Assert.Null(mint.SignedTokenBundleByPolicyId("not hex"));
-        Assert.Null(mint.SignedTokenBundleByPolicyId("BB"));
-        _ = Assert.ThrowsAny<CborDecodeException>(() => mint.SignedTokenBundleByPolicyId("AA"));
+        Assert.Null(mint.SignedTokenBundleByPolicyId(absent));
+        Assert.Null(mint.SignedTokenBundleByPolicyId("AA"));
+        _ = Assert.ThrowsAny<CborDecodeException>(() => mint.SignedTokenBundleByPolicyId(present));
         Assert.Null(MultiAssetExtension.TokenBundleByPolicyId(assets, "not hex"));
-        _ = Assert.ThrowsAny<CborDecodeException>(() => MultiAssetExtension.TokenBundleByPolicyId(assets, "AA"));
+        _ = Assert.ThrowsAny<CborDecodeException>(() => MultiAssetExtension.TokenBundleByPolicyId(assets, present));
     }
 
     /// <summary>Hashing a datum set still rejects a non-Plutus first item.</summary>

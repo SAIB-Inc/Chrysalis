@@ -1,4 +1,5 @@
 using System.Net;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -28,7 +29,7 @@ public class ProviderCallerTests
         ObservedProvider provider = new(kupmios);
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider)
             .SetChangeAddress(BlockfrostTests.Address)
-            .AddInput((options, _) => options.UtxoRef = TransactionInput.Create(new byte[32], 0))
+            .AddInput((options, _) => options.UtxoRef = TransactionInput.Create(new TxId(new byte[32]), 0))
             .Build(eval: false);
         if (forbidden)
         {

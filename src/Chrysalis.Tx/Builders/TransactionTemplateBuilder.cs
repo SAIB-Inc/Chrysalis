@@ -2,7 +2,6 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
-using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -331,7 +330,7 @@ public sealed class TransactionTemplateBuilder<T>
         (List<ResolvedInput> utxos, List<ResolvedInput> allUtxos) = run.Utxos ??= await GetAllUtxos(parties, context).ConfigureAwait(false);
 
         TransactionInputEqualityComparer outrefs = new();
-        Dictionary<(ReadOnlyMemory<byte>, ulong), ResolvedInput> utxoLookup = [with(outrefs)];
+        Dictionary<(TxId, ulong), ResolvedInput> utxoLookup = [with(outrefs)];
         foreach (ResolvedInput utxo in allUtxos)
         {
             utxoLookup[(utxo.Outref.TransactionId, utxo.Outref.Index)] = utxo;
@@ -339,7 +338,7 @@ public sealed class TransactionTemplateBuilder<T>
         List<ResolvedInput> specifiedInputsUtxos = GetSpecifiedInputsUtxos(context.SpecifiedInputs, utxoLookup);
         context.ResolvedInputs.AddRange(specifiedInputsUtxos);
 
-        HashSet<(ReadOnlyMemory<byte>, ulong)> excludedOutRefs = context.SpecifiedInputs.Concat(_excludedUtxos).Concat(context.ReferenceInputs)
+        HashSet<(TxId, ulong)> excludedOutRefs = context.SpecifiedInputs.Concat(_excludedUtxos).Concat(context.ReferenceInputs)
             .Select(input => (input.TransactionId, input.Index)).ToHashSet(outrefs);
         List<ResolvedInput> pool = [.. utxos.DistinctBy(utxo => (utxo.Outref.TransactionId, utxo.Outref.Index), outrefs)
             .Where(utxo => !run.Reserved.Contains(utxo) && !excludedOutRefs.Contains((utxo.Outref.TransactionId, utxo.Outref.Index)))];
@@ -352,7 +351,7 @@ public sealed class TransactionTemplateBuilder<T>
         // Create a prioritized list of inputs for collateral selection
         List<ResolvedInput> prioritizedInputsForCollateral = [.. selected];
 
-        HashSet<(ReadOnlyMemory<byte>, ulong)> selectedInputIds = selected
+        HashSet<(TxId, ulong)> selectedInputIds = selected
             .Select(i => (i.Outref.TransactionId, i.Outref.Index)).ToHashSet(outrefs);
         if (context.IsSmartContractTx)
         {
@@ -373,7 +372,7 @@ public sealed class TransactionTemplateBuilder<T>
         }
 
         List<TransactionInput> sortedInputs = [.. context.TxBuilder.Inputs
-            .OrderBy(e => HexStringCache.ToHexString(e.TransactionId))
+            .OrderBy(e => e.TransactionId)
             .ThenBy(e => e.Index)];
         _ = context.TxBuilder.SetInputs(sortedInputs);
 
@@ -381,7 +380,7 @@ public sealed class TransactionTemplateBuilder<T>
         if (context.TxBuilder.ReferenceInputs != null)
         {
             sortedRefInputs = [.. context.TxBuilder.ReferenceInputs
-                .OrderBy(e => HexStringCache.ToHexString(e.TransactionId))
+                .OrderBy(e => e.TransactionId)
                 .ThenBy(e => e.Index)];
 
             _ = context.TxBuilder.SetReferenceInputs(sortedRefInputs);
@@ -406,11 +405,11 @@ public sealed class TransactionTemplateBuilder<T>
             Dictionary<string, Dictionary<string, ulong>> outputMappings = [];
 
             // Create lookup dictionary instead of nested loops
-            Dictionary<(ReadOnlyMemory<byte> TransactionId, ulong Index), int> sortedInputsLookup = CreateInputLookup(sortedInputs);
+            Dictionary<(TxId TransactionId, ulong Index), int> sortedInputsLookup = CreateInputLookup(sortedInputs);
 
             foreach ((string inputId, TransactionInput input) in context.InputsById)
             {
-                (ReadOnlyMemory<byte> TransactionId, ulong Index) inputKey = (input.TransactionId, input.Index);
+                (TxId TransactionId, ulong Index) inputKey = (input.TransactionId, input.Index);
                 if (sortedInputsLookup.TryGetValue(inputKey, out int index))
                 {
                     inputIdToIndex[inputId] = (ulong)index;
@@ -496,13 +495,13 @@ public sealed class TransactionTemplateBuilder<T>
         }
         // Hooks can also change the spending set. Price exactly the inputs the body will carry.
         List<ResolvedInput> spending = [with(context.TxBuilder.Inputs.Count)];
-        HashSet<(ReadOnlyMemory<byte>, ulong)> spendingOutrefs = [with(outrefs)];
+        HashSet<(TxId, ulong)> spendingOutrefs = [with(outrefs)];
         foreach (TransactionInput input in context.TxBuilder.Inputs)
         {
-            (ReadOnlyMemory<byte>, ulong) key = (input.TransactionId, input.Index);
+            (TxId, ulong) key = (input.TransactionId, input.Index);
             if (!spendingOutrefs.Add(key))
             {
-                throw new InvalidOperationException($"Duplicate spending input {Convert.ToHexStringLower(input.TransactionId.Span)}#{input.Index}.");
+                throw new InvalidOperationException($"Duplicate spending input {input.TransactionId}#{input.Index}.");
             }
             spending.Add(utxoLookup.TryGetValue(key, out ResolvedInput? resolved)
                 ? resolved : TransactionBuilderExtensions.Resolve(input, allUtxos));
@@ -511,7 +510,7 @@ public sealed class TransactionTemplateBuilder<T>
         // Keep the template's picks in each retry, but let hooks add their own inputs again.
         List<ResolvedInput> retryPool = [.. pool.Except(reserved).Where(utxo =>
         {
-            (ReadOnlyMemory<byte>, ulong) key = (utxo.Outref.TransactionId, utxo.Outref.Index);
+            (TxId, ulong) key = (utxo.Outref.TransactionId, utxo.Outref.Index);
             return !spendingOutrefs.Contains(key) || selectedInputIds.Contains(key);
         })];
         List<ResolvedInput> spare = [.. retryPool.Except(selected)];
@@ -547,9 +546,9 @@ public sealed class TransactionTemplateBuilder<T>
         return MergeParties(_staticParties, additionalParties);
     }
 
-    private static Dictionary<(ReadOnlyMemory<byte> TransactionId, ulong Index), int> CreateInputLookup(List<TransactionInput> sortedInputs)
+    private static Dictionary<(TxId TransactionId, ulong Index), int> CreateInputLookup(List<TransactionInput> sortedInputs)
     {
-        Dictionary<(ReadOnlyMemory<byte>, ulong), int> inputLookup = [with(new TransactionInputEqualityComparer())];
+        Dictionary<(TxId, ulong), int> inputLookup = [with(new TransactionInputEqualityComparer())];
 
         for (int i = 0; i < sortedInputs.Count; i++)
         {
@@ -560,11 +559,11 @@ public sealed class TransactionTemplateBuilder<T>
         return inputLookup;
     }
 
-    private sealed class TransactionInputEqualityComparer : IEqualityComparer<(ReadOnlyMemory<byte> TransactionId, ulong Index)>
+    private sealed class TransactionInputEqualityComparer : IEqualityComparer<(TxId TransactionId, ulong Index)>
     {
-        public bool Equals((ReadOnlyMemory<byte> TransactionId, ulong Index) x, (ReadOnlyMemory<byte> TransactionId, ulong Index) y) => x.Index == y.Index && ReadOnlyMemoryComparer.Instance.Equals(x.TransactionId, y.TransactionId);
+        public bool Equals((TxId TransactionId, ulong Index) x, (TxId TransactionId, ulong Index) y) => x.Index == y.Index && x.TransactionId == y.TransactionId;
 
-        public int GetHashCode((ReadOnlyMemory<byte> TransactionId, ulong Index) obj) => HashCode.Combine(ReadOnlyMemoryComparer.Instance.GetHashCode(obj.TransactionId), obj.Index);
+        public int GetHashCode((TxId TransactionId, ulong Index) obj) => HashCode.Combine(obj.TransactionId, obj.Index);
     }
 
     private async Task<(List<ResolvedInput> changeUtxos, List<ResolvedInput> allUtxos)> GetAllUtxos(
@@ -593,7 +592,7 @@ public sealed class TransactionTemplateBuilder<T>
         // Fetch unresolved outrefs (UtxoRef without From or Utxo)
         foreach (TransactionInput outRef in context.UnresolvedOutRefs)
         {
-            string txHash = Convert.ToHexStringLower(outRef.TransactionId.Span);
+            string txHash = outRef.TransactionId.ToString();
             ResolvedInput resolved = await _provider!.GetUtxoByOutRefAsync(txHash, outRef.Index).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"UTxO not found: {txHash}#{outRef.Index}. The UTxO may have been spent or the provider may not have indexed it yet.");
             allUtxos.Add(resolved);
@@ -659,7 +658,7 @@ public sealed class TransactionTemplateBuilder<T>
         // ledger's order (script accounts first), as TxBuilder and the script context count it.
         Dictionary<string, int> withdrawalIndices = TxBuilder.RedeemerIndices(
             buildContext.TxBuilder.CurrentWithdrawals is { } withdrawals ? withdrawals.Value.Select(kv => kv.Key.Value) : [],
-            RewardAccountComparer.Instance);
+            RewardAccountComparer.Instance, static account => Convert.ToHexString(account.Span));
         foreach (WithdrawalConfig<T> config in _withdrawalConfigs)
         {
             WithdrawalOptions<T> withdrawalOptions = new() { From = "", Amount = 0 };
@@ -683,7 +682,7 @@ public sealed class TransactionTemplateBuilder<T>
 
         // A mint redeemer points at its policy's place in the mint, in byte order.
         Dictionary<string, int> mintIndices = TxBuilder.RedeemerIndices(
-            buildContext.TxBuilder.Mint is { } minted ? minted.Value.Select(kv => kv.Key) : [], ByteMemoryComparer.Instance);
+            buildContext.TxBuilder.Mint is { } minted ? minted.Value.Select(kv => kv.Key) : [], Comparer<PolicyId>.Default, static policy => policy.ToString());
         foreach (MintConfig<T> config in _mintConfigs)
         {
             MintOptions<T> mintOptions = new() { Policy = "", Assets = [] };
@@ -857,8 +856,8 @@ public sealed class TransactionTemplateBuilder<T>
 
             foreach ((string assetName, long amount) in mintOptions.Assets)
             {
-                _ = context.TxBuilder.AddMint(MultiAssetMint.Create(CborMap<ReadOnlyMemory<byte>, TokenBundleMint>.Create([new(
-                    HexStringCache.FromHexString(mintOptions.Policy),
+                _ = context.TxBuilder.AddMint(MultiAssetMint.Create(CborMap<PolicyId, TokenBundleMint>.Create([new(
+                    PolicyId.Parse(mintOptions.Policy),
                     TokenBundleMint.Create(CborMap<ReadOnlyMemory<byte>, long>.Create([new(HexStringCache.FromHexString(assetName), amount)])))])));
             }
         }
@@ -925,13 +924,13 @@ public sealed class TransactionTemplateBuilder<T>
     }
 
     private static List<ResolvedInput> GetSpecifiedInputsUtxos(List<TransactionInput> specifiedInputs,
-        Dictionary<(ReadOnlyMemory<byte>, ulong), ResolvedInput> utxoLookup)
+        Dictionary<(TxId, ulong), ResolvedInput> utxoLookup)
     {
         List<ResolvedInput> specifiedInputsUtxos = [with(specifiedInputs.Count)];
 
         foreach (TransactionInput input in specifiedInputs)
         {
-            (ReadOnlyMemory<byte> TransactionId, ulong Index) key = (input.TransactionId, input.Index);
+            (TxId TransactionId, ulong Index) key = (input.TransactionId, input.Index);
             if (utxoLookup.TryGetValue(key, out ResolvedInput? utxo))
             {
                 specifiedInputsUtxos.Add(utxo);
@@ -948,11 +947,11 @@ public sealed class TransactionTemplateBuilder<T>
         Dictionary<string, int> inputIdToOrderedIndex = [with(inputsById.Count)];
 
         // Create lookup dictionary using memory comparer for transaction IDs
-        Dictionary<(ReadOnlyMemory<byte> TransactionId, ulong Index), int> inputLookup = CreateInputLookup(sortedInputs);
+        Dictionary<(TxId TransactionId, ulong Index), int> inputLookup = CreateInputLookup(sortedInputs);
 
         foreach ((string inputId, TransactionInput input) in inputsById)
         {
-            (ReadOnlyMemory<byte> TransactionId, ulong Index) key = (input.TransactionId, input.Index);
+            (TxId TransactionId, ulong Index) key = (input.TransactionId, input.Index);
             if (inputLookup.TryGetValue(key, out int index))
             {
                 inputIdToOrderedIndex[inputId] = index;
@@ -969,7 +968,7 @@ public sealed class TransactionTemplateBuilder<T>
         Dictionary<string, ulong> refInputIdToOrderedIndex = [];
 
         // Create lookup dictionary to avoid nested loops
-        Dictionary<(ReadOnlyMemory<byte>, ulong), int> refInputLookup = [with(new TransactionInputEqualityComparer())];
+        Dictionary<(TxId, ulong), int> refInputLookup = [with(new TransactionInputEqualityComparer())];
 
         for (int i = 0; i < sortedRefInputs.Count; i++)
         {
@@ -979,7 +978,7 @@ public sealed class TransactionTemplateBuilder<T>
 
         foreach ((string refInputId, TransactionInput refInput) in refInputsById)
         {
-            (ReadOnlyMemory<byte> TransactionId, ulong Index) key = (refInput.TransactionId, refInput.Index);
+            (TxId TransactionId, ulong Index) key = (refInput.TransactionId, refInput.Index);
             if (refInputLookup.TryGetValue(key, out int index))
             {
                 refInputIdToOrderedIndex[refInputId] = (ulong)index;

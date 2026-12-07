@@ -36,4 +36,9 @@ public sealed partial class CborSerializerCodeGen
         "CHCB007", "Invalid official union case type",
         "Case type '{1}' of official union '{0}' must be a concrete non-union type implementing ICborType with provable wire shape and either annotated with [CborSerializable]/[PlutusData] or declaring public static Read and Write methods",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor InvalidHashDeclaration = new(
+        "CHCB008", "Invalid hash type declaration",
+        "Hash type '{0}' must be a public top-level readonly partial struct that is not generic, with a [CborHash] size from 1 to 64",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

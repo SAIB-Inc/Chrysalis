@@ -143,7 +143,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
         if (matches.Count == 0) { return null; }
         if (matches.Count != 1) { throw ProviderHttp.Unusable(Provider, operation, "multiple output matches"); }
         ResolvedInput input = ProviderHttp.Map(matches[0], match => MapMatch(match, operation), Provider, operation);
-        if (input.Outref.Index != index || !string.Equals(Convert.ToHexString(input.Outref.TransactionId.Span), txHash, StringComparison.OrdinalIgnoreCase))
+        if (input.Outref.Index != index || !string.Equals(Convert.ToHexString(input.Outref.TransactionId.AsSpan()), txHash, StringComparison.OrdinalIgnoreCase))
         {
             throw ProviderHttp.Unusable(Provider, operation, "wrong output reference");
         }
@@ -156,7 +156,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
     /// <param name="outRef">The transaction input reference.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The resolved input, or null if not found.</returns>
-    public Task<ResolvedInput?> GetUtxoByOutRefAsync(TransactionInput outRef, CancellationToken cancellationToken = default) => GetUtxoByOutRefAsync(Convert.ToHexString(outRef.TransactionId.Span), outRef.Index, cancellationToken);
+    public Task<ResolvedInput?> GetUtxoByOutRefAsync(TransactionInput outRef, CancellationToken cancellationToken = default) => GetUtxoByOutRefAsync(Convert.ToHexString(outRef.TransactionId.AsSpan()), outRef.Index, cancellationToken);
 
     /// <summary>
     /// Retrieves UTxOs by multiple output references.
@@ -185,7 +185,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
     public Task<List<ResolvedInput>> GetUtxosByOutRefsAsync(List<TransactionInput> outRefs, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(outRefs);
-        return GetUtxosByOutRefsAsync([.. outRefs.Select(item => (Convert.ToHexString(item.TransactionId.Span), item.Index))], cancellationToken);
+        return GetUtxosByOutRefsAsync([.. outRefs.Select(item => (Convert.ToHexString(item.TransactionId.AsSpan()), item.Index))], cancellationToken);
     }
 
     /// <summary>
@@ -387,7 +387,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
             byte[] name = parts.Length == 2 ? HexStringCache.FromHexString(parts[1]) : [];
             return ((ReadOnlyMemory<byte>)policy, (ReadOnlyMemory<byte>)name, pair.Value);
         });
-        TransactionInput outref = TransactionInput.Create(HexStringCache.FromHexString(match.TransactionId), (ulong)match.OutputIndex);
+        TransactionInput outref = TransactionInput.Create(TxId.Parse(match.TransactionId), (ulong)match.OutputIndex);
         OutputValue value = ProviderValues.Create(match.Value.Coins, assets, Provider, operation);
         DatumOption? datum = CreateDatumOption(match, operation);
         CborEncodedValue? script = CreateScriptReference(match, operation);
@@ -406,7 +406,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
             if (string.IsNullOrEmpty(match.Datum)) { throw ProviderHttp.Unusable(Provider, operation, "missing inline datum"); }
             return InlineDatumOption.Create(1, new CborEncodedValue(HexStringCache.FromHexString(match.Datum)));
         }
-        return string.IsNullOrEmpty(match.DatumHash) ? null : DatumHashOption.Create(0, HexStringCache.FromHexString(match.DatumHash));
+        return string.IsNullOrEmpty(match.DatumHash) ? null : DatumHashOption.Create(0, DatumHash.Parse(match.DatumHash));
     }
 
     private static CborEncodedValue? CreateScriptReference(KupoMatch match, string operation)

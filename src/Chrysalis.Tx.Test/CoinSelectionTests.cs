@@ -1,5 +1,6 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Models.Cbor;
@@ -16,7 +17,7 @@ public class CoinSelectionTests
 
     internal static ResolvedInput MakeUtxo(byte id, ulong lovelace) =>
         new(
-            TransactionInput.Create(new byte[] { id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, 0),
+            TransactionInput.Create(new TxId([id, .. new byte[31]]), 0),
             AlonzoTransactionOutput.Create(
                 Address.Create(new byte[57]),
                 Lovelace.Create(lovelace),
@@ -185,8 +186,8 @@ public class CoinSelectionTests
 
         Assert.Equal(2, result.Inputs.Count);
         Assert.All(utxos, input => Assert.Contains(input, result.Inputs));
-        KeyValuePair<ReadOnlyMemory<byte>, TokenBundleOutput> policy = Assert.Single(result.AssetsChange);
-        Assert.Equal(PolicyP, Convert.ToHexStringLower(policy.Key.Span));
+        KeyValuePair<PolicyId, TokenBundleOutput> policy = Assert.Single(result.AssetsChange);
+        Assert.Equal(PolicyP, policy.Key.ToString());
         KeyValuePair<ReadOnlyMemory<byte>, ulong> token = Assert.Single(policy.Value.Value);
         Assert.Equal(("01", ulong.MaxValue), (Convert.ToHexStringLower(token.Key.Span), token.Value));
         Assert.Equal(0UL, result.LovelaceChange);
@@ -216,8 +217,8 @@ public class CoinSelectionTests
         CoinSelectionResult result = CoinSelectionUtil.Select([utxo], [request], CoinSelectionStrategy.LargestFirst);
 
         Assert.Equal(2, result.AssetsChange.Count);
-        KeyValuePair<ReadOnlyMemory<byte>, ulong> p = Assert.Single(result.AssetsChange[Convert.FromHexString(PolicyP)].Value);
-        KeyValuePair<ReadOnlyMemory<byte>, ulong> q = Assert.Single(result.AssetsChange[Convert.FromHexString(PolicyQ)].Value);
+        KeyValuePair<ReadOnlyMemory<byte>, ulong> p = Assert.Single(result.AssetsChange[PolicyId.Parse(PolicyP)].Value);
+        KeyValuePair<ReadOnlyMemory<byte>, ulong> q = Assert.Single(result.AssetsChange[PolicyId.Parse(PolicyQ)].Value);
         Assert.Equal(("01", 3UL), (Convert.ToHexString(p.Key.Span), p.Value));
         Assert.Equal(("02", 7UL), (Convert.ToHexString(q.Key.Span), q.Value));
         Assert.Equal(8_000_000UL, result.LovelaceChange);
@@ -234,7 +235,7 @@ public class CoinSelectionTests
         Assert.Equal(2, result.Inputs.Count);
         Assert.All(utxos, input => Assert.Contains(input, result.Inputs));
         Assert.Single(result.AssetsChange);
-        KeyValuePair<ReadOnlyMemory<byte>, ulong> token = Assert.Single(result.AssetsChange[Convert.FromHexString(PolicyP)].Value);
+        KeyValuePair<ReadOnlyMemory<byte>, ulong> token = Assert.Single(result.AssetsChange[PolicyId.Parse(PolicyP)].Value);
         Assert.Equal(("01", 3UL), (Convert.ToHexString(token.Key.Span), token.Value));
     }
 }

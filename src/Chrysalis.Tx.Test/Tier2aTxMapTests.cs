@@ -23,11 +23,12 @@ public class Tier2aTxMapTests
 {
     private static readonly string RewardA = "E0" + new string('A', 56);
     private static readonly string RewardB = "E0" + new string('B', 56);
+    private static readonly string PolicyA = new('A', 56);
     private static readonly byte[] AddrBytes = [0x60, .. Enumerable.Repeat((byte)0x11, 28)];
     private static readonly byte[] TxHash = [.. Enumerable.Repeat((byte)0x22, 32)];
 
     private static TransactionBuilder BaseBuilder() => new TransactionBuilder()
-        .AddInput(TransactionInput.Create(TxHash, 0))
+        .AddInput(TransactionInput.Create(new TxId(TxHash), 0))
         .AddOutput(AlonzoTransactionOutput.Create(Address.Create(AddrBytes), Lovelace.Create(2_000_000), null))
         .SetFee(200_000);
 
@@ -93,7 +94,7 @@ public class Tier2aTxMapTests
         PostAlonzoTransactionWitnessSet witnesses = PostAlonzoTransactionWitnessSet.Read(
             Convert.FromHexString("A105A2820000820182186418648200008202820A14"));
         ResolvedInput utxo = new(
-            TransactionInput.Create(TxHash, 0),
+            TransactionInput.Create(new TxId(TxHash), 0),
             AlonzoTransactionOutput.Create(Address.Create(AddrBytes), Lovelace.Create(5_000_000), null));
         PlutusDataConstr txInfo = Assert.IsType<PlutusDataConstr>(
             ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [utxo], null));
@@ -116,12 +117,12 @@ public class Tier2aTxMapTests
         OutputValue dupMultiVal = LovelaceWithMultiAsset.Read(
             Convert.FromHexString($"821A004C4B40A2581C{policyHex}A1416101581C{policyHex}A2416102416105"));
         ResolvedInput colUtxo = new(
-            TransactionInput.Create(TxHash, 1),
+            TransactionInput.Create(new TxId(TxHash), 1),
             AlonzoTransactionOutput.Create(Address.Create(AddrBytes), dupMultiVal, null));
         TransactionBuilder colBuilder = TransactionBuilder.Create(pp);
         Assert.True(TransactionBuilderExtensions.TrySelectCollateral(colBuilder, 100_000, [colUtxo]));
         TransactionOutput colRet = Assert.IsType<TransactionOutput>(colBuilder.CollateralReturn);
-        Assert.Equal(5UL, colRet.Amount().QuantityOf(Convert.FromHexString(policyHex), "a"u8.ToArray()));
+        Assert.Equal(5UL, colRet.Amount().QuantityOf(PolicyId.Parse(policyHex), "a"u8.ToArray()));
 
         // 5. TransactionBuilderExtensions.UpdateRedeemersWithEvalResults on duplicate redeemer keeps 1 entry and does not throw.
         TransactionBuilder evalBuilder = new TransactionBuilder().SetRedeemers(dupRedeemers);
@@ -133,16 +134,16 @@ public class Tier2aTxMapTests
 
         // 6. CoinSelectionUtil on duplicate multi-asset output counts last-wins once.
         OutputValue reqVal = LovelaceWithMultiAsset.Create(2_000_000, MultiAssetOutput.Create(
-            CborMap<ReadOnlyMemory<byte>, TokenBundleOutput>.Create(
-                [new(Convert.FromHexString(policyHex), TokenBundleOutput.Create(
+            CborMap<PolicyId, TokenBundleOutput>.Create(
+                [new(PolicyId.Parse(policyHex), TokenBundleOutput.Create(
                     CborMap<ReadOnlyMemory<byte>, ulong>.Create([new("a"u8.ToArray(), 2UL)])))])));
         CoinSelectionResult selected = CoinSelectionUtil.Select([colUtxo], [reqVal]);
-        Assert.Equal(3UL, selected.AssetsChange[Convert.FromHexString(policyHex)].Value["a"u8.ToArray()]);
+        Assert.Equal(3UL, selected.AssetsChange[PolicyId.Parse(policyHex)].Value["a"u8.ToArray()]);
 
         // 7. MultiAssetExtension.TokenBundleByPolicyId on duplicate asset names does not throw and keeps last-wins.
         MultiAssetOutput dupOut = MultiAssetOutput.Read(Convert.FromHexString($"A1581C{policyHex}A2416102416109"));
         MultiAsset dupMint = MultiAssetMint.Read(Convert.FromHexString($"A1581C{policyHex}A2416102416108"));
-        TokenBundleOutput bundle = dupOut.Value[Convert.FromHexString(policyHex)];
+        TokenBundleOutput bundle = dupOut.Value[PolicyId.Parse(policyHex)];
         Assert.Equal(new KeyValuePair<string, ulong>("61", 9UL), Assert.Single(bundle.ToDict()));
         Assert.Equal(9UL, MultiAssetExtension.TokenBundleByPolicyId(dupOut, policyHex)!["61"]);
         Assert.Equal(8UL, dupMint.TokenBundleByPolicyId(policyHex)!["61"]);
@@ -152,21 +153,21 @@ public class Tier2aTxMapTests
     [Fact]
     public void UnsignedPolicyLookupRejectsABurn()
     {
-        MultiAsset mint = MultiAssetMint.Read(Convert.FromHexString("A141AAA1416124"));
-        _ = Assert.Throws<OverflowException>(() => mint.TokenBundleByPolicyId("AA"));
+        MultiAsset mint = MultiAssetMint.Read(Convert.FromHexString($"A1581C{PolicyA}A1416124"));
+        _ = Assert.Throws<OverflowException>(() => mint.TokenBundleByPolicyId(PolicyA));
     }
 
     [Fact]
     public void PolicyLookupUsesLastQuantitiesAndKeepsTheOutputRange()
     {
         // The last policy replaces the first; within it, the last asset quantity wins.
-        MultiAssetMint mint = MultiAssetMint.Read(Convert.FromHexString("A241AAA141610141AAA2416102416124"));
-        Assert.Equal(-5L, Assert.Single(mint.SignedTokenBundleByPolicyId("AA")!).Value);
-        _ = Assert.Throws<OverflowException>(() => MultiAssetExtension.TokenBundleByPolicyId(mint, "AA"));
-        MultiAssetMint positive = MultiAssetMint.Read(Convert.FromHexString("A141AAA2416124416102"));
-        Assert.Equal(2L, positive.SignedTokenBundleByPolicyId("AA")!["61"]);
-        Assert.Equal(2UL, MultiAssetExtension.TokenBundleByPolicyId(positive, "AA")!["61"]);
-        MultiAsset output = MultiAssetOutput.Read(Convert.FromHexString("A141AAA141611BFFFFFFFFFFFFFFFF"));
-        Assert.Equal(ulong.MaxValue, output.TokenBundleByPolicyId("AA")!["61"]);
+        MultiAssetMint mint = MultiAssetMint.Read(Convert.FromHexString($"A2581C{PolicyA}A1416101581C{PolicyA}A2416102416124"));
+        Assert.Equal(-5L, Assert.Single(mint.SignedTokenBundleByPolicyId(PolicyA)!).Value);
+        _ = Assert.Throws<OverflowException>(() => MultiAssetExtension.TokenBundleByPolicyId(mint, PolicyA));
+        MultiAssetMint positive = MultiAssetMint.Read(Convert.FromHexString($"A1581C{PolicyA}A2416124416102"));
+        Assert.Equal(2L, positive.SignedTokenBundleByPolicyId(PolicyA)!["61"]);
+        Assert.Equal(2UL, MultiAssetExtension.TokenBundleByPolicyId(positive, PolicyA)!["61"]);
+        MultiAsset output = MultiAssetOutput.Read(Convert.FromHexString($"A1581C{PolicyA}A141611BFFFFFFFFFFFFFFFF"));
+        Assert.Equal(ulong.MaxValue, output.TokenBundleByPolicyId(PolicyA)!["61"]);
     }
 }

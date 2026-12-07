@@ -371,7 +371,7 @@ public sealed class DevnetIntegrationTests
                 found.Add(one);
             }
             List<ResolvedInput> all = await provider.GetUtxosAsync([transfer.Address], ct);
-            List<ResolvedInput> filtered = [.. all.Where(u => u.Outref.TransactionId.Span.SequenceEqual(txIdBytes)).OrderBy(u => u.Outref.Index)];
+            List<ResolvedInput> filtered = [.. all.Where(u => u.Outref.TransactionId.AsSpan().SequenceEqual(txIdBytes)).OrderBy(u => u.Outref.Index)];
             return (cliUtxos, found, filtered);
         }, deadline.Token);
 
@@ -408,7 +408,7 @@ public sealed class DevnetIntegrationTests
         Assert.Equal(SlotUtil.GetSlotFromUTCTime(slots, second).ToString(CultureInfo.InvariantCulture), cliSlot);
 
         TransactionInput collateralInput = FundingSelection.ParseInputReference(Env.Required(Env.CollateralTxIn));
-        ResolvedInput collateral = await provider.GetUtxoByOutRefAsync(Convert.ToHexStringLower(collateralInput.TransactionId.Span), collateralInput.Index, deadline.Token)
+        ResolvedInput collateral = await provider.GetUtxoByOutRefAsync(collateralInput.TransactionId.ToString(), collateralInput.Index, deadline.Token)
             ?? throw new InvalidOperationException("The collateral output was not found.");
         string policy = ((Script)TestScripts.ValidityRange).HashHex();
         long Ms(ulong slot) => new DateTimeOffset(SlotUtil.GetUTCTimeFromSlot(slots, (long)slot)).ToUnixTimeMilliseconds();
@@ -498,7 +498,7 @@ public sealed class DevnetIntegrationTests
         CborEncodedValue plutusV3 = new(CborSerializer.Serialize(PlutusV3Script.Create(3, Convert.FromHexString("450101002499"))));
         CborEncodedValue native = new(CborSerializer.Serialize(MultiSigScript.Create(0, CborSerializer.Deserialize<NativeScript>(Convert.FromHexString("820180")))));
         _ = builder
-            .AddOutput(PostAlonzoTransactionOutput.Create(to, value, DatumHashOption.Create(0, datumHash), null))
+            .AddOutput(PostAlonzoTransactionOutput.Create(to, value, DatumHashOption.Create(0, new DatumHash(datumHash)), null))
             .AddOutput(PostAlonzoTransactionOutput.Create(to, value, InlineDatumOption.Create(1, inlineDatum), null))
             .AddOutput(PostAlonzoTransactionOutput.Create(to, value, null, plutusV3))
             .AddOutput(PostAlonzoTransactionOutput.Create(to, value, null, native));

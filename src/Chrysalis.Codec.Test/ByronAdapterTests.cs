@@ -109,8 +109,8 @@ public class ByronAdapterTests
         Assert.NotEmpty(inputs);
         foreach (TransactionInput input in inputs)
         {
-            Assert.False(input.TransactionId.IsEmpty);
-            Assert.Equal(32, input.TransactionId.Length);
+            Assert.NotEqual(default, input.TransactionId);
+            Assert.Equal(32, input.TransactionId.AsSpan().Length);
         }
     }
 
@@ -230,7 +230,7 @@ public class ByronAdapterTests
         ByronTxIn firstInput = byron.Body.TxPayload.First().Transaction.Inputs.First();
         TransactionInput input = firstInput.ToTransactionInput();
 
-        Assert.Equal(32, input.TransactionId.Length);
+        Assert.Equal(32, input.TransactionId.AsSpan().Length);
     }
 
     [Theory]

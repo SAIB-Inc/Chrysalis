@@ -115,7 +115,7 @@ public sealed class OfficialUnionTxTests
 
     private static readonly byte[] AddressBytes = [0x60, .. new byte[28]];
     private static readonly ResolvedInput Funds = new(
-        TransactionInput.Create(new byte[32], 0),
+        TransactionInput.Create(new TxId(new byte[32]), 0),
         PostAlonzoTransactionOutput.Create(new Address(AddressBytes), Lovelace.Create(5_000_000)));
 
     [Fact]
@@ -156,9 +156,9 @@ public sealed class OfficialUnionTxTests
     [Fact]
     public async Task TxBuilderAddVoteDelegationAndScriptContextDRepToPlutusDataCoverAllCases()
     {
-        byte[] keyHash = [.. Enumerable.Repeat((byte)0x11, 28)];
-        byte[] scriptHash = [.. Enumerable.Repeat((byte)0x22, 28)];
-        Credential delegator = Credential.Create(0, keyHash);
+        KeyHash keyHash = new([.. Enumerable.Repeat((byte)0x11, 28)]);
+        ScriptHash scriptHash = new([.. Enumerable.Repeat((byte)0x22, 28)]);
+        Credential delegator = Credential.Create(0, new Hash28(keyHash.AsSpan()));
 
         (DRep Union, string ExpectedLabel, long[] ExpectedTags)[] cases =
         [
@@ -219,7 +219,7 @@ public sealed class OfficialUnionTxTests
         _ = Assert.Throws<CborValidationException>(() => new TxBuilder(new CliSnapshotProvider(pp, [Funds])).AddVoteDelegation(delegator, wrong));
 
         Address address = new(AddressBytes);
-        DatumHashOption wrongDatumCase = DatumHashOption.Create(1, new byte[32]);
+        DatumHashOption wrongDatumCase = DatumHashOption.Create(1, new DatumHash(new byte[32]));
         DatumOption wrongDatum = wrongDatumCase;
         Assert.Equal(wrongDatumCase.Raw.ToArray(), CborSerializer.Serialize(wrongDatum));
         _ = Assert.Throws<CborValidationException>(() => PostAlonzoTransactionOutput.Create(address, Lovelace.Create(1), wrongDatum));
@@ -383,10 +383,10 @@ public sealed class OfficialUnionTxTests
             null => -1
         };
 
-        internal static ReadOnlyMemory<byte>? HashSwitch(DRep drep) => drep switch
+        internal static byte[]? HashSwitch(DRep drep) => drep switch
         {
-            DRepAddrKeyHash k => (ReadOnlyMemory<byte>?)k.KeyHash,
-            DRepScriptHash s => (ReadOnlyMemory<byte>?)s.ScriptHash,
+            DRepAddrKeyHash k => k.KeyHash.ToArray(),
+            DRepScriptHash s => s.ScriptHash.ToArray(),
             Abstain or DRepNoConfidence or null => null
         };
     }

@@ -123,7 +123,7 @@ public static class TransactionBodyExtensions
     /// </summary>
     /// <param name="self">The transaction body instance.</param>
     /// <returns>The auxiliary data hash bytes, or null.</returns>
-    public static ReadOnlyMemory<byte>? AuxiliaryDataHash(this TransactionBody self) => self switch
+    public static Hash32? AuxiliaryDataHash(this TransactionBody self) => self switch
     {
         AlonzoTransactionBody alonzoTxBody => alonzoTxBody.AuxiliaryDataHash,
         BabbageTransactionBody babbageTxBody => babbageTxBody.AuxiliaryDataHash,
@@ -156,7 +156,7 @@ public static class TransactionBodyExtensions
     /// </summary>
     /// <param name="self">The transaction body instance.</param>
     /// <returns>The script data hash bytes, or null.</returns>
-    public static ReadOnlyMemory<byte>? ScriptDataHash(this TransactionBody self) => self switch
+    public static Hash32? ScriptDataHash(this TransactionBody self) => self switch
     {
         AlonzoTransactionBody alonzoTxBody => alonzoTxBody.ScriptDataHash,
         BabbageTransactionBody babbageTxBody => babbageTxBody.ScriptDataHash,
@@ -184,7 +184,7 @@ public static class TransactionBodyExtensions
     /// </summary>
     /// <param name="self">The transaction body instance.</param>
     /// <returns>The required signer key hashes, or null.</returns>
-    public static IEnumerable<ReadOnlyMemory<byte>>? RequiredSigners(this TransactionBody self) => self switch
+    public static IEnumerable<KeyHash>? RequiredSigners(this TransactionBody self) => self switch
     {
         AlonzoTransactionBody alonzoTxBody => alonzoTxBody.RequiredSigners,
         BabbageTransactionBody babbageTxBody => babbageTxBody.RequiredSigners,

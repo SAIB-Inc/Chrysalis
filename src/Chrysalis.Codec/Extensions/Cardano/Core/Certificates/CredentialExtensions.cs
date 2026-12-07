@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 namespace Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
@@ -19,5 +20,5 @@ public static class CredentialExtensions
     /// </summary>
     /// <param name="self">The credential instance.</param>
     /// <returns>The hash bytes.</returns>
-    public static ReadOnlyMemory<byte> Hash(this Credential self) => self.Hash;
+    public static Hash28 Hash(this Credential self) => self.Hash;
 }

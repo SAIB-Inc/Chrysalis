@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 
 namespace Chrysalis.Codec.Extensions.Cardano.Core.Governance;
@@ -45,7 +46,7 @@ public static class GovActionExtensions
     /// </summary>
     /// <param name="self">The governance action instance.</param>
     /// <returns>The policy hash bytes, or null.</returns>
-    public static ReadOnlyMemory<byte>? PolicyHash(this GovAction self) => self switch
+    public static ScriptHash? PolicyHash(this GovAction self) => self switch
     {
         ParameterChangeAction parameterChangeAction => parameterChangeAction.PolicyHash,
         TreasuryWithdrawalsAction treasuryWithdrawalsAction => treasuryWithdrawalsAction.PolicyHash,

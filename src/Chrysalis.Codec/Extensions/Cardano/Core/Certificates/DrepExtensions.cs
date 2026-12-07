@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 
 namespace Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
@@ -27,10 +28,10 @@ public static class DRepExtensions
     /// </summary>
     /// <param name="self">The DRep instance.</param>
     /// <returns>The key or script hash bytes, or null for abstain/no-confidence.</returns>
-    public static ReadOnlyMemory<byte>? KeyHash(this DRep self) => self switch
+    public static Hash28? KeyHash(this DRep self) => self switch
     {
-        DRepAddrKeyHash dRepAddrKeyHash => (ReadOnlyMemory<byte>?)dRepAddrKeyHash.KeyHash,
-        DRepScriptHash dRepScriptHash => (ReadOnlyMemory<byte>?)dRepScriptHash.ScriptHash,
+        DRepAddrKeyHash dRepAddrKeyHash => new Hash28(dRepAddrKeyHash.KeyHash.AsSpan()),
+        DRepScriptHash dRepScriptHash => new Hash28(dRepScriptHash.ScriptHash.AsSpan()),
         Abstain or DRepNoConfidence or null => null
     };
 }

@@ -107,9 +107,9 @@ public sealed class TranslationGoldenTests
         List<ResolvedInput> utxos = [.. c.Utxos.Select(p => CborSerializer.Deserialize<ResolvedInput>((byte[])[0x82, .. p.Key.Span, .. p.Value.Span]))];
         if (c.Version == 3) { return ScriptContextBuilder.BuildTxInfoV3(body, witnesses, utxos, Slots, c.Major); }
         return ScriptContextBuilder.BuildLegacyTxInfo(c.Version, body, witnesses, utxos, Slots,
-            [.. body.Inputs.OrderBy(i => i.TransactionId, ByteMemoryComparer.Instance).ThenBy(i => i.Index).Select(i => (i,
-                utxos.Single(u => u.Outref.Index == i.Index && u.Outref.TransactionId.Span.SequenceEqual(i.TransactionId.Span)).Output))],
-            body.Mint is { } m ? [.. m.Value.OrderBy(p => p.Key, ByteMemoryComparer.Instance).Select(p => (p.Key, p.Value))] : null,
+            [.. body.Inputs.OrderBy(i => i.TransactionId).ThenBy(i => i.Index).Select(i => (i,
+                utxos.Single(u => u.Outref.Index == i.Index && u.Outref.TransactionId == i.TransactionId).Output))],
+            body.Mint is { } m ? [.. m.Value.OrderBy(p => p.Key).Select(p => (p.Key, p.Value))] : null,
             body.Certificates is { } certs ? [.. certs] : [],
             body.Withdrawals is { } w ? [.. w.Value.OrderBy(p => p.Key.Value, RewardAccountComparer.Instance).Select(p => (p.Key, p.Value))] : [],
             ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers));

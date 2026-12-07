@@ -7,6 +7,6 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Governance;
 [CborList]
 public readonly partial record struct GovActionId : ICborType
 {
-    [CborOrder(0)] public partial ReadOnlyMemory<byte> TransactionId { get; }
+    [CborOrder(0)] public partial TxId TransactionId { get; }
     [CborOrder(1)] public partial ulong GovActionIndex { get; }
 }

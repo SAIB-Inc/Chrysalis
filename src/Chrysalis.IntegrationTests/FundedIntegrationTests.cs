@@ -5,6 +5,7 @@ using System.Text.Json;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -150,7 +151,7 @@ public sealed class FundedIntegrationTests
         await File.AppendAllTextAsync(Path.Combine(directory, "spend-log.md"), spendLine, cancellationToken);
         using NodeClient node = await NodeConnections.OpenAsync(cancellationToken);
         FundingSelection.AssertExactlySelected(Assert.IsType<PostMaryTransaction>(built.Signed.Value).Body.Inputs(), [built.Selected.Outref]);
-        _ = Assert.IsType<AcceptTx>(await node.LocalTxSubmit.SubmitTxAsync(new SubmitTx(0, new EraTx((int)Era.Conway, new Codec.Types.CborEncodedValue(built.SignedBytes))), cancellationToken));
+        _ = Assert.IsType<AcceptTx>(await node.LocalTxSubmit.SubmitTxAsync(new SubmitTx(0, new EraTx((int)Era.Conway, new CborEncodedValue(built.SignedBytes))), cancellationToken));
         string outref = built.TxId + "#" + built.Index.ToString(CultureInfo.InvariantCulture);
         await WaitForOutputAsync(outref, transfer, cancellationToken);
         await reservation.RecordAsync(new { txid = built.TxId, transfer_lovelace = transfer, fee_lovelace = built.Fee, minimum_fee_lovelace = minimum, status = "confirmed" }, cancellationToken);
@@ -165,7 +166,7 @@ public sealed class FundedIntegrationTests
             JsonElement value = property.Value.GetProperty("value");
             if (value.EnumerateObject().Count() != 1 || !value.TryGetProperty("lovelace", out JsonElement amount)) { continue; }
             string[] reference = property.Name.Split('#');
-            TransactionInput input = TransactionInput.Create(Convert.FromHexString(reference[0]), ulong.Parse(reference[1], CultureInfo.InvariantCulture));
+            TransactionInput input = TransactionInput.Create(TxId.Parse(reference[0]), ulong.Parse(reference[1], CultureInfo.InvariantCulture));
             PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(WalletAddress.FromBech32(property.Value.GetProperty("address").GetString()!).ToBytes()), Lovelace.Create(amount.GetUInt64()));
             inputs.Add(new ResolvedInput(input, output));
         }

@@ -64,6 +64,9 @@ public static class ScriptContextBuilder
 
     private static VmBytes Bytes(ReadOnlyMemory<byte> value) => new(value);
 
+    // A typed id owns its bytes, so a Plutus byte string over it needs its own array: one copy per id.
+    private static VmBytes CopyBytes(ReadOnlySpan<byte> value) => new(value.ToArray());
+
     private static VmBytes EmptyBytes() => new(ReadOnlyMemory<byte>.Empty);
 
     private static VmConstr OptionSome(VmPlutusData value) => Constr(0, value);
@@ -194,8 +197,8 @@ public static class ScriptContextBuilder
         }
 
         List<(VmPlutusData Key, VmPlutusData Value)> entries = [.. ada.Entries];
-        foreach ((ReadOnlyMemory<byte> policyId, TokenBundleOutput bundle) in
-            multiAsset.MultiAsset.Value.OrderBy(kv => kv.Key, ByteMemoryComparer.Instance))
+        foreach ((PolicyId policyId, TokenBundleOutput bundle) in
+            multiAsset.MultiAsset.Value.OrderBy(kv => kv.Key))
         {
             List<(VmPlutusData Key, VmPlutusData Value)> assetEntries = [];
             foreach ((ReadOnlyMemory<byte> assetName, ulong amount) in
@@ -203,7 +206,7 @@ public static class ScriptContextBuilder
             {
                 assetEntries.Add((Bytes(assetName), Int(amount)));
             }
-            entries.Add((Bytes(policyId), Map(assetEntries)));
+            entries.Add((CopyBytes(policyId.AsSpan()), Map(assetEntries)));
         }
 
         return Map(entries);
@@ -221,8 +224,8 @@ public static class ScriptContextBuilder
 
         List<(VmPlutusData Key, VmPlutusData Value)> entries = [];
 
-        foreach ((ReadOnlyMemory<byte> policyId, TokenBundleMint bundle) in
-            m.Value.OrderBy(kv => kv.Key, ByteMemoryComparer.Instance))
+        foreach ((PolicyId policyId, TokenBundleMint bundle) in
+            m.Value.OrderBy(kv => kv.Key))
         {
             List<(VmPlutusData Key, VmPlutusData Value)> assetEntries = [];
             foreach ((ReadOnlyMemory<byte> assetName, long amount) in
@@ -230,7 +233,7 @@ public static class ScriptContextBuilder
             {
                 assetEntries.Add((Bytes(assetName), Int(amount)));
             }
-            entries.Add((Bytes(policyId), Map(assetEntries)));
+            entries.Add((CopyBytes(policyId.AsSpan()), Map(assetEntries)));
         }
 
         return Map(entries);
@@ -253,8 +256,8 @@ public static class ScriptContextBuilder
         AlonzoTransactionOutput alonzo => Constr(0,
             AddressToPlutusData(alonzo.Address.Value),
             ValueToPlutusData(alonzo.Amount),
-            alonzo.DatumHash is not null
-                ? Constr(1, Bytes(alonzo.DatumHash.Value))  // OutputDatumHash
+            alonzo.DatumHash is { } datumHash
+                ? Constr(1, CopyBytes(datumHash.AsSpan()))  // OutputDatumHash
                 : EmptyConstr(0),  // NoOutputDatum
             OptionNone()  // No script ref in Alonzo
         ),
@@ -268,7 +271,7 @@ public static class ScriptContextBuilder
     private static VmConstr DatumOptionToPlutusData(DatumOption? datum) => datum is { } option
         ? option switch
         {
-            DatumHashOption dh => Constr(1, Bytes(dh.DatumHash)),
+            DatumHashOption dh => Constr(1, CopyBytes(dh.DatumHash.AsSpan())),
             InlineDatumOption inline => Constr(2, Plutus.Cbor.CborReader.DecodePlutusData(inline.Data.GetValue())),
             null => throw CborUnionWire.Uninitialized(nameof(DatumOption))
         }
@@ -322,7 +325,7 @@ public static class ScriptContextBuilder
     /// TransactionInput to VM PlutusData.
     /// TxOutRef = Constr 0 [tx_id, index]
     /// </summary>
-    private static VmConstr TxOutRefToPlutusData(TransactionInput input) => Constr(0, Bytes(input.TransactionId), Int(input.Index));
+    private static VmConstr TxOutRefToPlutusData(TransactionInput input) => Constr(0, CopyBytes(input.TransactionId.AsSpan()), Int(input.Index));
 
     /// <summary>
     /// TxInInfo = Constr 0 [out_ref, resolved_output]
@@ -334,18 +337,18 @@ public static class ScriptContextBuilder
     private static List<(TransactionInput Input, TransactionOutput Output)> SortAndResolveInputs(
         IEnumerable<TransactionInput> inputs,
         IReadOnlyList<ResolvedInput> utxos) => [.. inputs
-            .OrderBy(i => i.TransactionId, ByteMemoryComparer.Instance)
+            .OrderBy(i => i.TransactionId)
             .ThenBy(i => i.Index)
             .Select(input =>
             {
                 ResolvedInput? resolved = utxos.FirstOrDefault(u =>
-                    u.Outref.TransactionId.Span.SequenceEqual(input.TransactionId.Span)
+                    u.Outref.TransactionId == input.TransactionId
                     && u.Outref.Index == input.Index);
 
                 return resolved is not null
                     ? (input, resolved.Output)
                     : throw new InvalidOperationException(
-                        $"Input not found in UTxO set: {Convert.ToHexString(input.TransactionId.Span)}#{input.Index}");
+                        $"Input not found in UTxO set: {Convert.ToHexString(input.TransactionId.AsSpan())}#{input.Index}");
             })];
 
     // ────────────────────── Credential Conversion ──────────────────────
@@ -353,8 +356,8 @@ public static class ScriptContextBuilder
     private static VmConstr CredentialToPlutusData(Credential credential) =>
         // 0 = AddrKeyhash, 1 = ScriptHash
         credential.Type == 0
-            ? Constr(0, Bytes(credential.Hash))
-            : Constr(1, Bytes(credential.Hash));
+            ? Constr(0, CopyBytes(credential.Hash.AsSpan()))
+            : Constr(1, CopyBytes(credential.Hash.AsSpan()));
 
     // ────────────────────── Codec PlutusData → VM PlutusData ──────────────────────
 
@@ -541,18 +544,18 @@ public static class ScriptContextBuilder
         // Deleg = Constr 2 [credential, delegatee]
         StakeDelegation deleg => Constr(2,
             CredentialToPlutusData(deleg.StakeCredential),
-            Constr(0, Bytes(deleg.PoolKeyHash))),
+            Constr(0, CopyBytes(deleg.PoolKeyHash.AsSpan()))),
         VoteDelegCert voteDeleg => Constr(2,
             CredentialToPlutusData(voteDeleg.StakeCredential),
             Constr(1, DRepToPlutusData(voteDeleg.DRep))),
         StakeVoteDelegCert svDeleg => Constr(2,
             CredentialToPlutusData(svDeleg.StakeCredential),
-            Constr(2, Bytes(svDeleg.PoolKeyHash), DRepToPlutusData(svDeleg.DRep))),
+            Constr(2, CopyBytes(svDeleg.PoolKeyHash.AsSpan()), DRepToPlutusData(svDeleg.DRep))),
 
         // RegDeleg = Constr 3 [credential, delegatee, deposit]
         StakeRegDelegCert srd => Constr(3,
             CredentialToPlutusData(srd.StakeCredential),
-            Constr(0, Bytes(srd.PoolKeyHash)),
+            Constr(0, CopyBytes(srd.PoolKeyHash.AsSpan())),
             Int(srd.Coin)),
         VoteRegDelegCert vrd => Constr(3,
             CredentialToPlutusData(vrd.StakeCredential),
@@ -560,7 +563,7 @@ public static class ScriptContextBuilder
             Int(vrd.Coin)),
         StakeVoteRegDelegCert svrd => Constr(3,
             CredentialToPlutusData(svrd.StakeCredential),
-            Constr(2, Bytes(svrd.PoolKeyHash), DRepToPlutusData(svrd.DRep)),
+            Constr(2, CopyBytes(svrd.PoolKeyHash.AsSpan()), DRepToPlutusData(svrd.DRep)),
             Int(svrd.Coin)),
 
         // RegDRep = Constr 4 [credential, deposit]
@@ -579,12 +582,12 @@ public static class ScriptContextBuilder
 
         // PoolRegistration = Constr 7 [operator, vrf_keyhash]
         PoolRegistration poolReg => Constr(7,
-            Bytes(poolReg.Operator),
-            Bytes(poolReg.VrfKeyHash)),
+            CopyBytes(poolReg.Operator.AsSpan()),
+            CopyBytes(poolReg.VrfKeyHash.AsSpan())),
 
         // PoolRetirement = Constr 8 [pool_keyhash, epoch]
         PoolRetirement poolRet => Constr(8,
-            Bytes(poolRet.PoolKeyHash),
+            CopyBytes(poolRet.PoolKeyHash.AsSpan()),
             Int(poolRet.Epoch)),
 
         // AuthCommitteeHot = Constr 9 [cold_credential, hot_credential]
@@ -603,8 +606,8 @@ public static class ScriptContextBuilder
 
     private static VmConstr DRepToPlutusData(DRep drep) => drep switch
     {
-        DRepAddrKeyHash key => Constr(0, Constr(0, Bytes(key.KeyHash))),
-        DRepScriptHash script => Constr(0, Constr(1, Bytes(script.ScriptHash))),
+        DRepAddrKeyHash key => Constr(0, Constr(0, CopyBytes(key.KeyHash.AsSpan()))),
+        DRepScriptHash script => Constr(0, Constr(1, CopyBytes(script.ScriptHash.AsSpan()))),
         Abstain => EmptyConstr(1),
         DRepNoConfidence => EmptyConstr(2),
         null => throw CborUnionWire.Uninitialized(nameof(DRep))
@@ -633,11 +636,11 @@ public static class ScriptContextBuilder
         // So: 0=CC hot key, 1=CC hot script, 2=DRep key, 3=DRep script, 4=SPO key
         voter.Tag switch
         {
-            0 => Constr(0, Constr(0, Bytes(voter.Hash))), // CC key
-            1 => Constr(0, Constr(1, Bytes(voter.Hash))), // CC script
-            2 => Constr(1, Constr(0, Bytes(voter.Hash))), // DRep key
-            3 => Constr(1, Constr(1, Bytes(voter.Hash))), // DRep script
-            4 => Constr(2, Bytes(voter.Hash)),             // SPO key
+            0 => Constr(0, Constr(0, CopyBytes(voter.Hash.AsSpan()))), // CC key
+            1 => Constr(0, Constr(1, CopyBytes(voter.Hash.AsSpan()))), // CC script
+            2 => Constr(1, Constr(0, CopyBytes(voter.Hash.AsSpan()))), // DRep key
+            3 => Constr(1, Constr(1, CopyBytes(voter.Hash.AsSpan()))), // DRep script
+            4 => Constr(2, CopyBytes(voter.Hash.AsSpan())),             // SPO key
             _ => throw new InvalidOperationException($"Unknown voter tag: {voter.Tag}")
         };
 
@@ -645,7 +648,7 @@ public static class ScriptContextBuilder
         // Vote: 0=No, 1=Yes, 2=Abstain
         EmptyConstr(procedure.Vote);
 
-    private static VmConstr GovActionIdToPlutusData(GovActionId actionId) => Constr(0, Bytes(actionId.TransactionId), Int(actionId.GovActionIndex));
+    private static VmConstr GovActionIdToPlutusData(GovActionId actionId) => Constr(0, CopyBytes(actionId.TransactionId.AsSpan()), Int(actionId.GovActionIndex));
 
     // ────────────────────── Withdrawals ──────────────────────
 
@@ -659,8 +662,8 @@ public static class ScriptContextBuilder
         return Map(entries);
     }
 
-    private static List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? SortMint(MultiAssetMint? mint) =>
-        mint is { } m ? [.. m.Value.OrderBy(kv => kv.Key, ByteMemoryComparer.Instance).Select(kv => (kv.Key, kv.Value))] : null;
+    private static List<(PolicyId PolicyId, TokenBundleMint Bundle)>? SortMint(MultiAssetMint? mint) =>
+        mint is { } m ? [.. m.Value.OrderBy(kv => kv.Key).Select(kv => (kv.Key, kv.Value))] : null;
 
     private static List<(RewardAccount Account, ulong Coin)> SortWithdrawals(IEnumerable<KeyValuePair<RewardAccount, ulong>>? entries) =>
         entries?.OrderBy(pair =>
@@ -693,7 +696,7 @@ public static class ScriptContextBuilder
     private static VmConstr BuildScriptPurpose(
         RedeemerInfo redeemer,
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
-        List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
+        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates,
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters,
@@ -702,7 +705,7 @@ public static class ScriptContextBuilder
         redeemer.Tag switch
         {
             0 => Constr(1, TxOutRefToPlutusData(Pointed(redeemer, sortedInputs).Input)),
-            1 => Constr(0, Bytes(Pointed(redeemer, sortedMint).PolicyId)),
+            1 => Constr(0, CopyBytes(Pointed(redeemer, sortedMint).PolicyId.AsSpan())),
             2 => Constr(3, Int(redeemer.Index), CertificateToPlutusData(Pointed(redeemer, certificates), protocolVersion)),
             3 => Constr(2, CredentialFromRewardAccount(Pointed(redeemer, sortedWithdrawals).Account)),
             4 => Constr(4, VoterToPlutusData(Pointed(redeemer, sortedVoters))),
@@ -722,7 +725,7 @@ public static class ScriptContextBuilder
             : datum is InlineDatumOption inline ? Plutus.Cbor.CborReader.DecodePlutusData(inline.Data.GetValue()) : null;
     }
 
-    private static VmPlutusData? ResolveDatum(ReadOnlyMemory<byte> datumHash, DataLookupTable lookupTable)
+    private static VmPlutusData? ResolveDatum(DatumHash datumHash, DataLookupTable lookupTable)
     {
         byte[]? datumCbor = lookupTable.GetDatum(datumHash.ToArray());
         if (datumCbor is null)
@@ -744,7 +747,7 @@ public static class ScriptContextBuilder
         ParameterChangeAction pca => Constr(0,
             pca.ActionId is not null ? OptionSome(GovActionIdToPlutusData(pca.ActionId.Value)) : OptionNone(),
             ChangedParameters(pca.ProtocolParamUpdate),
-            pca.PolicyHash is not null ? OptionSome(Bytes(pca.PolicyHash.Value)) : OptionNone()),
+            pca.PolicyHash is { } policyHash ? OptionSome(CopyBytes(policyHash.AsSpan())) : OptionNone()),
 
         HardForkInitiationAction hf => Constr(1,
             hf.ActionId is not null ? OptionSome(GovActionIdToPlutusData(hf.ActionId.Value)) : OptionNone(),
@@ -752,23 +755,23 @@ public static class ScriptContextBuilder
 
         TreasuryWithdrawalsAction tw => Constr(2,
             WithdrawalsToPlutusData(SortWithdrawals(tw.Withdrawals)),
-            tw.PolicyHash is not null ? OptionSome(Bytes(tw.PolicyHash.Value)) : OptionNone()),
+            tw.PolicyHash is { } policyHash ? OptionSome(CopyBytes(policyHash.AsSpan())) : OptionNone()),
 
         NoConfidence nc => Constr(3,
             nc.ActionId is not null ? OptionSome(GovActionIdToPlutusData(nc.ActionId.Value)) : OptionNone()),
 
         UpdateCommittee uc => Constr(4,
             uc.ActionId is not null ? OptionSome(GovActionIdToPlutusData(uc.ActionId.Value)) : OptionNone(),
-            List(uc.MembersToRemove.OrderByDescending(c => c.Type).ThenBy(c => c.Hash, ByteMemoryComparer.Instance)
+            List(uc.MembersToRemove.OrderByDescending(c => c.Type).ThenBy(c => c.Hash)
                 .Select(c => (VmPlutusData)CredentialToPlutusData(c))),
-            Map(uc.MembersToAdd.Value.OrderByDescending(pair => pair.Key.Type).ThenBy(pair => pair.Key.Hash, ByteMemoryComparer.Instance)
+            Map(uc.MembersToAdd.Value.OrderByDescending(pair => pair.Key.Type).ThenBy(pair => pair.Key.Hash)
                 .Select(pair => ((VmPlutusData)CredentialToPlutusData(pair.Key), (VmPlutusData)Int(pair.Value)))),
             Constr(0, Ratio(uc.Threshold))),
 
         NewConstitution nca => Constr(5,
             nca.ActionId is not null ? OptionSome(GovActionIdToPlutusData(nca.ActionId.Value)) : OptionNone(),
-            Constr(0, nca.Constitution.GuardrailsScriptHash is not null
-                ? OptionSome(Bytes(nca.Constitution.GuardrailsScriptHash.Value))
+            Constr(0, nca.Constitution.GuardrailsScriptHash is { } guardrails
+                ? OptionSome(CopyBytes(guardrails.AsSpan()))
                 : OptionNone())),
 
         InfoAction => EmptyConstr(6),
@@ -861,7 +864,7 @@ public static class ScriptContextBuilder
     private static VmMap RedeemersToPlutusData(
         List<RedeemerInfo> redeemers,
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
-        List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
+        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates,
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters,
@@ -928,14 +931,14 @@ public static class ScriptContextBuilder
         foreach ((Voter voter, GovActionIdVotingProcedure actions) in
             votingProcedures.Value
                 .OrderBy(kv => VoterSortIndex(kv.Key))
-                .ThenBy(kv => kv.Key.Hash, ByteMemoryComparer.Instance))
+                .ThenBy(kv => kv.Key.Hash))
         {
             List<(VmPlutusData Key, VmPlutusData Value)> actionEntries = [];
 
             // Sort actions by (tx_id, action_index) — port of Aiken sort_gov_action_id
             foreach ((GovActionId actionId, VotingProcedure procedure) in
                 actions.Value
-                    .OrderBy(kv => kv.Key.TransactionId, ByteMemoryComparer.Instance)
+                    .OrderBy(kv => kv.Key.TransactionId)
                     .ThenBy(kv => kv.Key.GovActionIndex))
             {
                 actionEntries.Add((GovActionIdToPlutusData(actionId), VoteToPlutusData(procedure)));
@@ -947,7 +950,7 @@ public static class ScriptContextBuilder
     }
 
     private static List<Voter> SortVoters(VotingProcedures? votes) => votes?.Value?.Keys
-        .OrderBy(VoterSortIndex).ThenBy(v => v.Hash, ByteMemoryComparer.Instance).ToList() ?? [];
+        .OrderBy(VoterSortIndex).ThenBy(v => v.Hash).ToList() ?? [];
 
     /// <summary>
     /// Voter sort index matching Aiken's sort_voters:
@@ -965,12 +968,12 @@ public static class ScriptContextBuilder
     };
 
     private static VmList Signatories(ConwayTransactionBody body) => List(body.RequiredSigners?
-        .OrderBy(s => s, ByteMemoryComparer.Instance)
-        .Select(s => (VmPlutusData)Bytes(s)) ?? []);
+        .OrderBy(s => s)
+        .Select(s => (VmPlutusData)CopyBytes(s.AsSpan())) ?? []);
 
     // ────────────────────── Plutus V1 and V2 ──────────────────────
 
-    private static VmConstr LegacyTxOutRef(TransactionInput input) => Constr(0, Constr(0, Bytes(input.TransactionId)), Int(input.Index));
+    private static VmConstr LegacyTxOutRef(TransactionInput input) => Constr(0, Constr(0, CopyBytes(input.TransactionId.AsSpan())), Int(input.Index));
 
     private static VmConstr StakingHash(VmPlutusData credential) => Constr(0, credential);
 
@@ -982,7 +985,7 @@ public static class ScriptContextBuilder
         }
 
         return Constr(0, AddressToPlutusData(output.Address()), ValueToPlutusData(output.Amount()),
-            output.DatumHash() is { } hash ? OptionSome(Bytes(hash)) : OptionNone());
+            output.DatumHash() is { } hash ? OptionSome(CopyBytes(hash.AsSpan())) : OptionNone());
     }
 
     private static VmConstr LegacyCertificate(int language, Certificate certificate) => certificate switch
@@ -991,9 +994,9 @@ public static class ScriptContextBuilder
         RegCert reg => Constr(0, StakingHash(CredentialToPlutusData(reg.StakeCredential))),
         StakeDeregistration dereg => Constr(1, StakingHash(CredentialToPlutusData(dereg.StakeCredential))),
         UnRegCert dereg => Constr(1, StakingHash(CredentialToPlutusData(dereg.StakeCredential))),
-        StakeDelegation deleg => Constr(2, StakingHash(CredentialToPlutusData(deleg.StakeCredential)), Bytes(deleg.PoolKeyHash)),
-        PoolRegistration pool => Constr(3, Bytes(pool.Operator), Bytes(pool.VrfKeyHash)),
-        PoolRetirement pool => Constr(4, Bytes(pool.PoolKeyHash), Int(pool.Epoch)),
+        StakeDelegation deleg => Constr(2, StakingHash(CredentialToPlutusData(deleg.StakeCredential)), CopyBytes(deleg.PoolKeyHash.AsSpan())),
+        PoolRegistration pool => Constr(3, CopyBytes(pool.Operator.AsSpan()), CopyBytes(pool.VrfKeyHash.AsSpan())),
+        PoolRetirement pool => Constr(4, CopyBytes(pool.PoolKeyHash.AsSpan()), Int(pool.Epoch)),
         null => throw CborUnionWire.Uninitialized(nameof(Certificate)),
         _ => throw new NotSupportedException($"Plutus V{language} cannot translate certificate {certificate.Value?.GetType().Name}.")
     };
@@ -1006,11 +1009,11 @@ public static class ScriptContextBuilder
 
     private static VmConstr LegacyPurpose(int language, int tag, ulong index,
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
-        List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
+        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates, List<(RewardAccount Account, ulong Coin)> sortedWithdrawals) => tag switch
         {
             0 when index < (ulong)sortedInputs.Count => Constr(1, LegacyTxOutRef(sortedInputs[(int)index].Input)),
-            1 when sortedMint is not null && index < (ulong)sortedMint.Count => Constr(0, Bytes(sortedMint[(int)index].PolicyId)),
+            1 when sortedMint is not null && index < (ulong)sortedMint.Count => Constr(0, CopyBytes(sortedMint[(int)index].PolicyId.AsSpan())),
             2 when index < (ulong)certificates.Count => Constr(3, LegacyCertificate(language, certificates[(int)index])),
             3 when index < (ulong)sortedWithdrawals.Count => Constr(2, StakingHash(CredentialFromRewardAccount(sortedWithdrawals[(int)index].Account))),
             _ => throw new InvalidOperationException($"Plutus V{language} redeemer tag {tag}, index {index} points at nothing.")
@@ -1019,7 +1022,7 @@ public static class ScriptContextBuilder
     internal static VmPlutusData BuildLegacyTxInfo(int language, ConwayTransactionBody body, PostAlonzoTransactionWitnessSet witnessSet,
         IReadOnlyList<ResolvedInput> utxos, SlotNetworkConfig? slotConfig,
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
-        List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
+        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates, List<(RewardAccount Account, ulong Coin)> sortedWithdrawals, List<RedeemerInfo> redeemers)
     {
         string? governance = body.VotingProcedures?.Value.Count > 0 ? "voting procedures"
@@ -1033,7 +1036,7 @@ public static class ScriptContextBuilder
 
         bool v1 = language == 1;
         VmPlutusData Input((TransactionInput Input, TransactionOutput Output) pair, string source) => Constr(0,
-            LegacyTxOutRef(pair.Input), v1 ? OutputV1(pair.Output, $"{source} {Convert.ToHexStringLower(pair.Input.TransactionId.Span)}#{pair.Input.Index}")
+            LegacyTxOutRef(pair.Input), v1 ? OutputV1(pair.Output, $"{source} {pair.Input.TransactionId}#{pair.Input.Index}")
                 : OutputToPlutusData(pair.Output));
         List<VmPlutusData> fields = [List(sortedInputs.Select(pair => Input(pair, "input")))];
         VmList references = body.ReferenceInputs is { } inputs
@@ -1064,7 +1067,7 @@ public static class ScriptContextBuilder
 
     internal static List<VmPlutusData> LegacyArguments(int language, VmPlutusData txInfo, RedeemerInfo redeemer, VmPlutusData? datum,
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
-        List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
+        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates, List<(RewardAccount Account, ulong Coin)> sortedWithdrawals)
     {
         VmConstr purpose = LegacyPurpose(language, redeemer.Tag, redeemer.Index, sortedInputs, sortedMint, certificates, sortedWithdrawals);
@@ -1072,8 +1075,8 @@ public static class ScriptContextBuilder
         {
             (TransactionInput input, TransactionOutput output) = sortedInputs[(int)redeemer.Index];
             string reason = output.DatumHash() is { } hash
-                ? $"datum hash {Convert.ToHexStringLower(hash.Span)} has no datum in the witness set" : "output has no datum";
-            throw new InvalidOperationException($"Plutus V{language} spend {Convert.ToHexStringLower(input.TransactionId.Span)}#{input.Index}: {reason}.");
+                ? $"datum hash {hash} has no datum in the witness set" : "output has no datum";
+            throw new InvalidOperationException($"Plutus V{language} spend {input.TransactionId}#{input.Index}: {reason}.");
         }
 
         VmPlutusData data = CodecPlutusDataToVm(CborSerializer.Deserialize<CodecPlutusData>(redeemer.DataCbor));
@@ -1133,7 +1136,7 @@ public static class ScriptContextBuilder
                 : [];
 
         // Sorted mint
-        List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint = SortMint(body.Mint);
+        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint = SortMint(body.Mint);
 
         // Certificates
         List<Certificate> certificates = body.Certificates?.ToList() ?? [];
@@ -1201,7 +1204,7 @@ public static class ScriptContextBuilder
         VmPlutusData txInfo,
         RedeemerInfo redeemer,
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
-        List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
+        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates,
         List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters,
@@ -1223,7 +1226,7 @@ public static class ScriptContextBuilder
     public static VmPlutusData BuildScriptContextV3(
         VmPlutusData txInfo, RedeemerInfo redeemer,
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
-        List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
+        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates, List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters, List<ProposalProcedure> proposals, DataLookupTable lookupTable,
         int protocolVersion)
@@ -1271,7 +1274,7 @@ public static class ScriptContextBuilder
     private static (byte[] ScriptBytes, int Version, VmPlutusData? Datum) FindScript(
         RedeemerInfo redeemer,
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
-        List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint,
+        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates, List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters, List<ProposalProcedure> proposals, DataLookupTable lookupTable)
     {
@@ -1337,9 +1340,9 @@ public static class ScriptContextBuilder
 
             case 5: // Propose
                 {
-                    ReadOnlyMemory<byte> policy = Pointed(redeemer, proposals).GovAction.PolicyHash()
+                    ScriptHash policy = Pointed(redeemer, proposals).GovAction.PolicyHash()
                         ?? throw new InvalidOperationException("Proposal does not have a policy script");
-                    (byte[] bytes, int version) = lookupTable.GetScript(policy.ToArray()) ?? throw new InvalidOperationException($"Proposal script not found: {Convert.ToHexString(policy.Span)}");
+                    (byte[] bytes, int version) = lookupTable.GetScript(policy.ToArray()) ?? throw new InvalidOperationException($"Proposal script not found: {Convert.ToHexString(policy.AsSpan())}");
                     return (bytes, version, null);
                 }
 
@@ -1428,7 +1431,7 @@ public static class ScriptContextBuilder
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs =
             SortAndResolveInputs(body.Inputs, utxos);
 
-        List<(ReadOnlyMemory<byte> PolicyId, TokenBundleMint Bundle)>? sortedMint = SortMint(body.Mint);
+        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint = SortMint(body.Mint);
 
         List<Certificate> certificates = body.Certificates?.ToList() ?? [];
 

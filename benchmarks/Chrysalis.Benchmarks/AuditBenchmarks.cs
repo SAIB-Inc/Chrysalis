@@ -45,6 +45,7 @@ public class CoreBench
 {
     internal readonly byte[] intBytes = [0x18, 0x2A], headerBytes = new byte[8];
     internal readonly byte[] payload = [.. Enumerable.Range(0, 1024).Select(i => (byte)i)];
+    internal byte[] id0 = [], id1 = [], id2 = [];
     internal byte[] mem = null!, memIndef = null!, inputBytes = null!, outputBytes = null!, msg = null!, key = null!, pub = null!, sig = null!, address = null!;
     internal string addrText = null!;
     internal TransactionInput input; internal MuxSegment small = null!, large = null!;
@@ -60,7 +61,8 @@ public class CoreBench
     {
         ArrayBufferWriter<byte> w = new(); CborWriter cw = new(w); cw.WriteByteString(payload); mem = w.WrittenSpan.ToArray();
         memIndef = new byte[1032]; memIndef[0] = 0x5F; memIndef[1] = memIndef[516] = 0x59; memIndef[2] = memIndef[517] = 2; payload.AsSpan(0, 512).CopyTo(memIndef.AsSpan(4)); payload.AsSpan(512).CopyTo(memIndef.AsSpan(519)); memIndef[^1] = 0xFF;
-        input = TransactionInput.Create(payload.AsMemory(0, 32), 0); inputBytes = CborSerializer.Serialize(input);
+        id0 = payload[0..32]; id1 = payload[32..64]; id2 = payload[64..96];
+        input = TransactionInput.Create(new(id0), 0); inputBytes = CborSerializer.Serialize(input);
         address = new byte[57]; address[0] = 0; payload.AsSpan(0, 56).CopyTo(address.AsSpan(1)); addrText = Bech32Util.Encode(address, "addr_test");
         outputBytes = CborSerializer.Serialize(AlonzoTransactionOutput.Create(Address.Create(address), Lovelace.Create(5000000), null));
         readUnion = typeof(CoreBench).GetMethod(nameof(ReadThroughFacade), BindingFlags.NonPublic | BindingFlags.Static)!
@@ -92,9 +94,9 @@ public class CoreBench
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public TransactionInput GeneratedInputRead() => CborSerializer.Deserialize<TransactionInput>(inputBytes);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public ulong GeneratedInputAccess() { TransactionInput v = CborSerializer.Deserialize<TransactionInput>(inputBytes); return v.Index + (ulong)v.TransactionId.Length; }
+    [Benchmark] public ulong GeneratedInputAccess() { TransactionInput v = CborSerializer.Deserialize<TransactionInput>(inputBytes); return v.TransactionId is { } id && id.Equals(id) ? v.Index + 32 : v.Index; }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public TransactionInput GeneratedInputCreate() => TransactionInput.Create(payload.AsMemory(0, 32), 0);
+    [Benchmark] public TransactionInput GeneratedInputCreate() => TransactionInput.Create(new(id0), 0);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public TransactionInput InputCreateNoFinalCopy() { ArrayBufferWriter<byte> w = new(); CborWriter cw = new(w); cw.WriteBeginArray(2); cw.WriteByteString(payload.AsSpan(0, 32)); cw.WriteUInt64(0); return TransactionInput.Read(w.WrittenMemory); }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
@@ -174,7 +176,7 @@ public class BlockBench
         ulong total = 0;
         foreach (T body in bodies)
         {
-            foreach (TransactionInput input in inputs(body)) { total += input.Index + (ulong)input.TransactionId.Length; }
+            foreach (TransactionInput input in inputs(body)) { total += input.TransactionId is { } id && id.Equals(id) ? input.Index + 32 : input.Index; }
         }
         return total;
     }
@@ -195,7 +197,7 @@ public class BlockBench
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public byte[] ReencodeRawTransaction() => CborSerializer.Serialize(envelope);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public ulong DecodeTransactionInputs() { PostMaryTransaction t = CborSerializer.Deserialize<PostMaryTransaction>(envelopes[0]); ulong n = 0; foreach (TransactionInput i in t.Body.Inputs()) { n += i.Index + (ulong)i.TransactionId.Length; } return n; }
+    [Benchmark] public ulong DecodeTransactionInputs() { PostMaryTransaction t = CborSerializer.Deserialize<PostMaryTransaction>(envelopes[0]); ulong n = 0; foreach (TransactionInput i in t.Body.Inputs()) { n += i.TransactionId is { } id && id.Equals(id) ? i.Index + 32 : i.Index; } return n; }
 }
 
 /// <summary>Measures TxBench operations using fixed public fixtures.</summary>
@@ -231,7 +233,7 @@ public class TxBench
         AlonzoTransactionOutput change = AlonzoTransactionOutput.Create(address, Lovelace.Create(4_800_000), null);
         transferDraft = NewBuilder(false).AddOutput(change).Build();
         scriptDraft = NewBuilder(true).AddOutput(change).Build();
-        TransactionInput scriptInput = TransactionInput.Create(core.payload.AsMemory(64, 32), 0);
+        TransactionInput scriptInput = TransactionInput.Create(new(core.id2), 0);
         PostAlonzoTransactionOutput scriptOutput = PostAlonzoTransactionOutput.Create(address, Lovelace.Create(2_000_000), scriptRef: new CborEncodedValue(script.Raw));
         referenceDraft = NewBuilder(true, useReference: true).AddReferenceInput(scriptInput).AddOutput(change).Build();
         ulong referenceSize = FeeEngine.ReferenceScriptSize([], [scriptInput], [new ResolvedInput(scriptInput, scriptOutput)]);
@@ -263,7 +265,7 @@ public class TxBench
     private TransactionBuilder NewBuilder(bool scripted, bool useReference = false)
     {
         TransactionBuilder b = TransactionBuilder.Create(pp); Address addr = Address.Create(core.address);
-        TransactionInput input = TransactionInput.Create(core.payload.AsMemory(0, 32), 0);
+        TransactionInput input = TransactionInput.Create(new(core.id0), 0);
         if (scripted)
         {
             InputBuilder spend = new(input, AlonzoTransactionOutput.Create(addr, Lovelace.Create(10000000), null));
@@ -276,7 +278,7 @@ public class TxBench
         }
 
         _ = b.AddOutput(AlonzoTransactionOutput.Create(addr, Lovelace.Create(5000000), null)).SetFee(200000);
-        if (scripted) { _ = b.SetRedeemers(redeemers); _ = b.AddCollateral(TransactionInput.Create(core.payload.AsMemory(32, 32), 1)); }
+        if (scripted) { _ = b.SetRedeemers(redeemers); _ = b.AddCollateral(TransactionInput.Create(new(core.id1), 1)); }
         return b;
     }
     internal byte[] BuildSign(bool scripted, bool fee)

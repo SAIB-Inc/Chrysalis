@@ -4,7 +4,6 @@ using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
-using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -50,7 +49,7 @@ public class TxBuilder
 
     // ── Certificates ──
     private readonly List<CertificateDirective> _certificateDirectives = [];
-    private HashSet<ReadOnlyMemory<byte>>? _registeredPools;
+    private HashSet<PoolId>? _registeredPools;
 
     // ── Withdrawals ──
     private readonly List<WithdrawalDirective> _withdrawalDirectives = [];
@@ -226,7 +225,7 @@ public class TxBuilder
     /// <summary>Delegate stake credential to a pool.</summary>
     public TxBuilder AddDelegation(Credential delegator, string poolIdHex)
     {
-        Certificate cert = StakeDelegation.Create(2, delegator, Convert.FromHexString(poolIdHex));
+        Certificate cert = StakeDelegation.Create(2, delegator, PoolId.Parse(poolIdHex));
         _certificateDirectives.Add(new CertificateDirective(cert));
         return this;
     }
@@ -235,7 +234,7 @@ public class TxBuilder
     public TxBuilder AddDelegation(Credential delegator, string poolIdHex, Script script, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(redeemer);
-        Certificate cert = StakeDelegation.Create(2, delegator, Convert.FromHexString(poolIdHex));
+        Certificate cert = StakeDelegation.Create(2, delegator, PoolId.Parse(poolIdHex));
         _certificateDirectives.Add(new CertificateDirective(cert, script, ToPlutusData(redeemer)));
         return this;
     }
@@ -287,7 +286,7 @@ public class TxBuilder
     /// <summary>Update a pool that is already registered, without paying a deposit.</summary>
     public TxBuilder AddUpdatePool(PoolRegistration poolParams)
     {
-        _registeredPools ??= [with(ReadOnlyMemoryComparer.Instance)];
+        _registeredPools ??= [];
         _ = _registeredPools.Add(poolParams.Operator);
         return AddRegisterPool(poolParams);
     }
@@ -295,7 +294,7 @@ public class TxBuilder
     /// <summary>Retire a pool at a given epoch.</summary>
     public TxBuilder AddRetirePool(string poolIdHex, ulong epoch)
     {
-        _certificateDirectives.Add(new CertificateDirective(PoolRetirement.Create(4, Convert.FromHexString(poolIdHex), epoch)));
+        _certificateDirectives.Add(new CertificateDirective(PoolRetirement.Create(4, PoolId.Parse(poolIdHex), epoch)));
         return this;
     }
 
@@ -882,7 +881,7 @@ public class TxBuilder
 
     internal static IComparer<TransactionInput> InputComparer { get; } = Comparer<TransactionInput>.Create(static (a, b) =>
     {
-        int order = a.TransactionId.Span.SequenceCompareTo(b.TransactionId.Span);
+        int order = a.TransactionId.CompareTo(b.TransactionId);
         return order == 0 ? a.Index.CompareTo(b.Index) : order;
     });
 
@@ -968,7 +967,7 @@ public class TxBuilder
         }
 
         throw new InvalidOperationException(
-            $"Cannot resolve script for input {Convert.ToHexString(utxo.Outref.TransactionId.Span)}#{utxo.Outref.Index}. " +
+            $"Cannot resolve script for input {Convert.ToHexString(utxo.Outref.TransactionId.AsSpan())}#{utxo.Outref.Index}. " +
             "Provide the script via ProvideScript() or AddReferenceInput().");
     }
 
@@ -1005,12 +1004,12 @@ public class TxBuilder
     /// Each distinct key's place among the keys in the given order, by the key's hex in any case:
     /// the index a redeemer for that key points at (the ledger's indexOf on a body map or set).
     /// </summary>
-    internal static Dictionary<string, int> RedeemerIndices(IEnumerable<ReadOnlyMemory<byte>> keys, IComparer<ReadOnlyMemory<byte>> order)
+    internal static Dictionary<string, int> RedeemerIndices<TKey>(IEnumerable<TKey> keys, IComparer<TKey> order, Func<TKey, string> hex)
     {
         Dictionary<string, int> indices = [with(StringComparer.OrdinalIgnoreCase)];
-        foreach (ReadOnlyMemory<byte> key in keys.Order(order))
+        foreach (TKey key in keys.Order(order))
         {
-            _ = indices.TryAdd(Convert.ToHexString(key.Span), indices.Count);
+            _ = indices.TryAdd(hex(key), indices.Count);
         }
 
         return indices;
@@ -1046,7 +1045,7 @@ public class TxBuilder
 
         // ── Tag 1: Mint redeemers (the policy's place in the mint, in byte order) ──
         Dictionary<string, int> mintIndices = RedeemerIndices(
-            builder.Mint is { } minted ? minted.Value.Select(kv => kv.Key) : [], ByteMemoryComparer.Instance);
+            builder.Mint is { } minted ? minted.Value.Select(kv => kv.Key) : [], Comparer<PolicyId>.Default, static policy => policy.ToString());
         foreach (MintDirective mint in _mintDirectives)
         {
             if (mint.Redeemer is { } redeemer && mintIndices.TryGetValue(mint.PolicyHex, out int mintIndex))
@@ -1071,7 +1070,7 @@ public class TxBuilder
         // The body gets its withdrawals only when first built, so count the directives' accounts.
         Dictionary<string, int> withdrawalIndices = RedeemerIndices(
             _withdrawalDirectives.Select(w => (ReadOnlyMemory<byte>)Convert.FromHexString(w.RewardAddressHex)),
-            RewardAccountComparer.Instance);
+            RewardAccountComparer.Instance, static account => Convert.ToHexString(account.Span));
         foreach (WithdrawalDirective wd in _withdrawalDirectives)
         {
             if (wd.Redeemer is { } redeemer && withdrawalIndices.TryGetValue(wd.RewardAddressHex, out int wdIndex))

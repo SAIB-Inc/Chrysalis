@@ -219,7 +219,7 @@ public sealed class RecordedTests
     {
         ParsedOutputs.Equal(expected.Cardano, actual.Output);
         Assert.True(expected.NativeBytes.Span.SequenceEqual(CborSerializer.Serialize(actual.Output)));
-        Assert.True(expected.TxoRef.Hash.Span.SequenceEqual(actual.Outref.TransactionId.Span));
+        Assert.True(expected.TxoRef.Hash.Span.SequenceEqual(actual.Outref.TransactionId.AsSpan()));
         Assert.Equal(expected.TxoRef.Index, actual.Outref.Index);
     }
 

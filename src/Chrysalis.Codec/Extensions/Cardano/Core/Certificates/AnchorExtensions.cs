@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 namespace Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
@@ -19,5 +20,5 @@ public static class AnchorExtensions
     /// </summary>
     /// <param name="self">The anchor instance.</param>
     /// <returns>The data hash bytes.</returns>
-    public static ReadOnlyMemory<byte> DataHash(this Anchor self) => self.ContentHash;
+    public static Hash32 DataHash(this Anchor self) => self.ContentHash;
 }

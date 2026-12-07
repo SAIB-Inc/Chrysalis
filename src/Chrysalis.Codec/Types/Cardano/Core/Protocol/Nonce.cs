@@ -13,7 +13,7 @@ public readonly partial union Nonce(NonceWithHash, NonceWithoutHash) : ICborType
 public readonly partial record struct NonceWithHash : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> Hash { get; }
+    [CborOrder(1)] public partial Hash32 Hash { get; }
 }
 
 [CborSerializable]

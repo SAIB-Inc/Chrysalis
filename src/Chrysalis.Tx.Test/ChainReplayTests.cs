@@ -94,7 +94,7 @@ public sealed class ChainReplayTests
         return (manifest.RootElement.Clone(), [.. cases]);
     }
 
-    private static (string, ulong) Outref(TransactionInput input) => (Convert.ToHexStringLower(input.TransactionId.Span), input.Index);
+    private static (string, ulong) Outref(TransactionInput input) => (input.TransactionId.ToString(), input.Index);
 
     /// <summary>The Plutus languages of the scripts the redeemers run.</summary>
     private static int[] Languages(ChainCase chain)

@@ -17,6 +17,10 @@ namespace Chrysalis.Codec.Test;
 
 public class X7Tests
 {
+    private static readonly string Id28 = new('A', 56);
+    private static readonly string Id32 = new('A', 64);
+    private static readonly string Id32B = new('B', 64);
+
     [Theory]
     [InlineData("01")]
     [InlineData("1BFFFFFFFFFFFFFFFF")]
@@ -213,11 +217,11 @@ public class X7Tests
     [Fact]
     public void X7RewardAccountEquality() => Assert.Equal(2UL, Assert.Single(Withdrawals.Read(Convert.FromHexString("A241AA0141AA02")).Value).Value);
     [Fact]
-    public void X7CredentialEquality() => Assert.Equal(2L, Assert.Single(StakeCredentials.Read(Convert.FromHexString("A2820041AA01820041AA02")).Value).Value);
+    public void X7CredentialEquality() => Assert.Equal(2L, Assert.Single(StakeCredentials.Read(Convert.FromHexString($"A28200581C{Id28}018200581C{Id28}02")).Value).Value);
     [Fact]
-    public void X7VoterEquality() => _ = Assert.Single(Assert.Single(VotingProcedures.Read(Convert.FromHexString("A2820041AAA0820041AAA18241BB008201F6")).Value).Value.Value);
+    public void X7VoterEquality() => _ = Assert.Single(Assert.Single(VotingProcedures.Read(Convert.FromHexString($"A28200581C{Id28}A08200581C{Id28}A1825820{Id32B}008201F6")).Value).Value.Value);
     [Fact]
-    public void X7GovActionIdEquality() => Assert.Equal(2, Assert.Single(GovActionIdVotingProcedure.Read(Convert.FromHexString("A28241AA008201F68241AA008202F6")).Value).Value.Vote);
+    public void X7GovActionIdEquality() => Assert.Equal(2, Assert.Single(GovActionIdVotingProcedure.Read(Convert.FromHexString($"A2825820{Id32}008201F6825820{Id32}008202F6")).Value).Value.Vote);
 
     [Theory]
     [InlineData("84A200800080A0F5F6", 4)]

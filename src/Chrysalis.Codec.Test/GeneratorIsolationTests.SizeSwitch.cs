@@ -44,7 +44,7 @@ public partial class GeneratorIsolationTests
         string declarations = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "HeaderBody.cs.txt"))
             .Replace("namespace Chrysalis.Codec.Types.Cardano.Core.Header;", "namespace HeaderBodyProbe;", StringComparison.Ordinal);
         Assert.Contains("namespace HeaderBodyProbe;", declarations, StringComparison.Ordinal);
-        GeneratorDriver driver = GenerateWithoutErrors("HeaderBodyProbe", "global using System;\nusing Chrysalis.Codec.Types.Cardano.Core.Header;\n" + declarations);
+        GeneratorDriver driver = GenerateWithoutErrors("HeaderBodyProbe", "global using System;\nusing Chrysalis.Codec.Types;\nusing Chrysalis.Codec.Types.Cardano.Core.Header;\n" + declarations);
         Assert.Empty(driver.GetRunResult().Diagnostics);
         string reader = GeneratedText(driver, "HeaderBodyProbe.BlockHeaderBody");
         Assert.Contains("CborUnionWire.ReadArrayLength(data.Span, 15)", reader, StringComparison.Ordinal);

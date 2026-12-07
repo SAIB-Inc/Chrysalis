@@ -30,7 +30,7 @@ public sealed class RedeemerBuilder
         ArgumentNullException.ThrowIfNull(result);
         if (result.Requirements.RedeemerData is { } redeemer)
         {
-            string key = Convert.ToHexString(result.Input.TransactionId.Span)
+            string key = Convert.ToHexString(result.Input.TransactionId.AsSpan())
                 + result.Input.Index.ToString("D10", System.Globalization.CultureInfo.InvariantCulture);
             _spend[key] = new UntaggedRedeemer(redeemer);
         }

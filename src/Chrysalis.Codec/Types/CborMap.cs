@@ -316,4 +316,11 @@ internal static class CborMapExtensions
         foreach ((ReadOnlyMemory<byte> key, TValue value) in map) { result[Convert.ToHexString(key.Span)] = value; }
         return result;
     }
+
+    internal static Dictionary<string, TValue> ToHexKeyDictionary<TValue>(this CborMap<PolicyId, TValue> map)
+    {
+        Dictionary<string, TValue> result = [with(Math.Clamp(map.Count, 0, 256))];
+        foreach ((PolicyId key, TValue value) in map) { result[Convert.ToHexString(key.AsSpan())] = value; }
+        return result;
+    }
 }

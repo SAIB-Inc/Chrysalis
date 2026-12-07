@@ -44,7 +44,7 @@ public sealed class LiveReadTests
             {
                 ResolvedInput expected = outputs[i];
                 ResolvedInput? actual = await provider.GetUtxoByOutRefAsync(
-                    Convert.ToHexStringLower(expected.Outref.TransactionId.Span), expected.Outref.Index);
+                    expected.Outref.TransactionId.ToString(), expected.Outref.Index);
                 if (actual is null) { disappeared = true; break; }
                 Assert.Equal(CborSerializer.Serialize(expected.Output), CborSerializer.Serialize(actual.Output));
             }
