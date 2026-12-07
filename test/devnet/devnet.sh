@@ -154,6 +154,11 @@ start=$(date -u -d '+5 seconds' +%Y-%m-%dT%H:%M:%SZ)
   --genesis-keys 1 --pools 1 --stake-delegators 1 --utxo-keys 1 \
   --total-supply 2000000000000000 --delegated-supply 1000000000000000 \
   --start-time "$start" --out-dir "$d/data" >/dev/null
+# BEGIN constitution script (DEVNET-RC-2)
+# The genesis constitution names the public guardrail script of the RC tests (the hash of DevnetScripts.Guard(0)), so the node checks every proposal's policy against it.
+[ "$(grep -c '"constitution": {' "$d/data/conway-genesis.json")" -eq 1 ] || { printf '%s\n' 'Devnet: the Conway genesis does not have exactly one constitution' >&3; exit 2; }
+sed -i 's/"constitution": {/&"script": "e5950a5e73588f9de9fc3d26082acbce47fdbfe0f1924ddcacd1313e",/' "$d/data/conway-genesis.json"
+# END constitution script (DEVNET-RC-2)
 sed -n 's/.*"cborHex": *"58[28]0\([0-9a-fA-F]\{64\}\).*/\1/p' "$d/data/utxo-keys/utxo1/utxo.skey" >>"$d/keys"
 sed -n 's/.*"cborHex": *"\([0-9a-fA-F]\{68,\}\)".*/\1/p' "$d/data/utxo-keys/utxo1/utxo.vkey" >>"$d/vkeys"
 sed -n 's/.*"cborHex": *"58[24]0\([0-9a-fA-F]\{64\}\).*/\1/p' "$d/data/utxo-keys/utxo1/utxo.vkey" >>"$d/vkeys"

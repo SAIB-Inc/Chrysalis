@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
@@ -10,6 +11,7 @@ using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Network.Cbor.LocalTxSubmit;
 using Chrysalis.Network.MiniProtocols.Extensions;
 using Chrysalis.Network.Multiplexer;
@@ -20,6 +22,8 @@ using Chrysalis.Tx.Test;
 using Chrysalis.Wallet.Models.Keys;
 using Xunit;
 using Env = Chrysalis.IntegrationTests.IntegrationEnvironment;
+using EvaluationResult = Chrysalis.Plutus.VM.Models.EvaluationResult;
+using ExUnitsResult = Chrysalis.Plutus.VM.Models.ExUnitsResult;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.IntegrationTests;
@@ -29,7 +33,11 @@ internal enum FactWord
 {
     Equal,
     BuilderLower,
-    BuilderHigher
+    BuilderHigher,
+    // The words of the VERD rows (T8 plan, section 12): the shape ids, the verdicts and the cli command that built the body.
+    E3A, E3B, E3C, E3D, E10A, E10B, E10C, E10D,
+    Accepted, RefusedAtBuild, RefusedAtSubmission,
+    CliBuild, CliBuildRaw
 }
 
 /// <summary>
@@ -78,6 +86,8 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
     internal const ulong TidyLow = 5_000_000;
     internal const ulong TidyHigh = 2_000_000_000;
     private static readonly string[] CliEnvironment = ["PATH", "HOME", "TMP", "TEMP", "SystemRoot", "LD_LIBRARY_PATH"];
+    private static readonly string[] Purposes = ["spend", "mint", "publish", "withdraw", "vote", "propose"];
+    private static readonly bool[] Dimensions = [true, false];
     private string? _folder;
     private int _waits;
     private int _accepted;
@@ -185,6 +195,84 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
     // Submits a transaction the node must refuse; returns the constructor tags of its first failure.
     internal async Task<int[]> RefuseAsync(int step, PostMaryTransaction transaction, CancellationToken cancellationToken) =>
         RecordRefusal(step, await SubmitAsync(transaction, cancellationToken) ?? throw Fail(step));
+
+    // The bytes the node is sent for a transaction: signed by the wallet's key. They stay in memory (plan 5.1 rule 3).
+    internal byte[] SignedBytes(PostMaryTransaction unsigned) => CborSerializer.Serialize(TransactionExtension.Sign(unsigned, key));
+
+    // Names the step now under way in the facts, so that a failure inside the key callback, which reaches the report as a type name only, still shows where it happened.
+    internal void Stage(int step)
+    {
+        Facts.Set("stage", step);
+        Facts.Write();
+    }
+
+    // Submits a transaction the node must refuse by the Plutus failure of a script (A21: the tags 1, 0, 0, 0, then 1 and 1);
+    // returns the failure's blob, which the node sends as base64 text, decoded for this process only.
+    internal async Task<byte[]> RefuseByPlutusAsync(int step, PostMaryTransaction transaction, CancellationToken cancellationToken)
+    {
+        RejectTx refused = await SubmitAsync(transaction, cancellationToken) ?? throw Fail(step);
+        _ = RecordRefusal(step, refused);
+        Match failure = PlutusFailure().Match(refused.Describe());
+        Facts.Set("plutus_failure_" + step.ToString(CultureInfo.InvariantCulture), failure.Success);
+        Facts.Write();
+        Require(step, failure.Success);
+        return Convert.FromBase64String(Encoding.ASCII.GetString(Convert.FromHexString(failure.Groups["blob"].Value)));
+    }
+
+    // Whether Ogmios's evaluateTransaction gives the units the transaction carries, redeemer by redeemer (D10 step 1); the inputs must be on chain (A15).
+    internal async Task<bool> OgmiosAgreesAsync(PostMaryTransaction transaction, CancellationToken cancellationToken)
+    {
+        using HttpClient http = new();
+        using StringContent content = new(JsonSerializer.Serialize(new { jsonrpc = "2.0", method = "evaluateTransaction", @params = new { transaction = new { cbor = Convert.ToHexStringLower(SignedBytes(transaction)) } }, id = 1 }), Encoding.UTF8, "application/json");
+        using HttpResponseMessage response = await http.PostAsync(new Uri(Env.Required(Env.OgmiosUrl)), content, cancellationToken);
+        using JsonDocument answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        if (!answer.RootElement.TryGetProperty("result", out JsonElement result))
+        {
+            Facts.Set("ogmios_error_code", answer.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+            Facts.Write();
+            return false;
+        }
+        JsonElement[] evaluated = [.. result.EnumerateArray()];
+        List<RedeemerInfo> carried = ScriptContextBuilder.ExtractRedeemers(Assert.IsType<PostAlonzoTransactionWitnessSet>(transaction.Witnesses.Value).Redeemers);
+        if (evaluated.Length != 0 && carried.Count != 0)
+        {
+            // Units are numbers, so a difference can be read from the facts: the first redeemer's, as Ogmios gives them and as the transaction carries them.
+            Facts.Set("ogmios_memory", evaluated[0].GetProperty("budget").GetProperty("memory").GetUInt64());
+            Facts.Set("ogmios_steps", evaluated[0].GetProperty("budget").GetProperty("cpu").GetUInt64());
+            Facts.Set("carried_memory", carried[0].ExUnitsMem);
+            Facts.Set("carried_steps", carried[0].ExUnitsSteps);
+            Facts.Write();
+        }
+        return evaluated.Length == carried.Count && carried.All(redeemer => evaluated.Any(item => item.GetProperty("validator").GetProperty("purpose").GetString() == Purposes[redeemer.Tag]
+            && item.GetProperty("validator").GetProperty("index").GetUInt64() == redeemer.Index
+            && item.GetProperty("budget").GetProperty("memory").GetUInt64() == redeemer.ExUnitsMem && item.GetProperty("budget").GetProperty("cpu").GetUInt64() == redeemer.ExUnitsSteps));
+    }
+
+    // One unit less in one dimension (D10 step 2): a memory unit or a step.
+    internal static ExUnits Less(ExUnits units, bool memory) => ExUnits.Create(memory ? units.Mem - 1 : units.Mem, memory ? units.Steps : units.Steps - 1);
+
+    // An evaluator for TxBuilder.UseEvaluator that gives the units Chrysalis measures at the node's cost models and protocol version, one unit less (D10 step 2).
+    internal Func<PostMaryTransaction, IReadOnlyList<ResolvedInput>, Task<IReadOnlyList<EvaluationResult>>> LessEvaluator(bool memory) => (transaction, inputs) =>
+        Task.FromResult<IReadOnlyList<EvaluationResult>>([.. ScriptContextBuilder.EvaluateTx(Assert.IsType<ConwayTransactionBody>(transaction.Body.Value), Assert.IsType<PostAlonzoTransactionWitnessSet>(transaction.Witnesses.Value),
+            inputs, null, parameters.CostModelsForScriptLanguage, (int)parameters.ProtocolVersion!.Value.Major)
+            .Select(result => new EvaluationResult(result.RedeemerTag, result.Index, new ExUnitsResult(memory ? result.ExUnits.Mem - 1 : result.ExUnits.Mem, memory ? result.ExUnits.Steps : result.ExUnits.Steps - 1)))]);
+
+    // D10 for a script transaction the node must accept (plan 5.5): its units equal Ogmios's; each copy one unit less (memory, then steps) is refused by the Plutus failure
+    // of this script, the blob naming its language and bytes; then the transaction is accepted. Returns its id.
+    internal async Task<string> AcceptScriptAsync(int step, PostMaryTransaction transaction, Func<bool, Task<PostMaryTransaction>> less, int language, ReadOnlyMemory<byte> script, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(less);
+        Stage(step);
+        bool agrees = await OgmiosAgreesAsync(transaction, cancellationToken);
+        Facts.Set("ogmios_equal_" + step.ToString(CultureInfo.InvariantCulture), agrees);
+        Require(step, agrees);
+        foreach (bool memory in Dimensions)
+        {
+            Blob blob = DevnetContextAccess.ReadBlob(await RefuseByPlutusAsync(step, await less(memory), cancellationToken));
+            Require(step, blob.Language == (ulong)(language - 1) && blob.Script.AsSpan().SequenceEqual(script.Span));
+        }
+        return await AcceptAsync(step, transaction, fromFunds: false, cancellationToken);
+    }
 
     // Waits until the node's ledger holds the output, asking the node itself every half second.
     internal async Task WaitForAsync(int step, TransactionInput outref, CancellationToken cancellationToken)
@@ -296,7 +384,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
 
     private async Task<RejectTx?> SubmitAsync(PostMaryTransaction unsigned, CancellationToken cancellationToken)
     {
-        byte[] bytes = CborSerializer.Serialize(TransactionExtension.Sign(unsigned, key));
+        byte[] bytes = SignedBytes(unsigned);
         return await node.LocalTxSubmit.SubmitTxAsync(new SubmitTx(0, new EraTx((int)Era.Conway, new CborEncodedValue(bytes))), cancellationToken) switch
         {
             AcceptTx => null,
@@ -319,4 +407,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
 
     [GeneratedRegex(@"\G\[(\d{1,2})(?!\d)(?<next>, (?=\[))?")]
     private static partial Regex TagHead();
+
+    [GeneratedRegex(@"^Rejected in era \d+: \[(?:_ )?\[1, \[0, \[0, \[0, (?:true|false), \[1, \[(?:_ )?\[1, ""(?:[^""\\]|\\.)*"", h'(?<blob>[0-9a-f]+)'\]")]
+    private static partial Regex PlutusFailure();
 }
