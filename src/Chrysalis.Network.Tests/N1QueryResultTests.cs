@@ -13,7 +13,7 @@ namespace Chrysalis.Network.Tests;
 
 // D17 provenance (Apache-2.0): ouroboros-consensus release-ouroboros-consensus-5.4.0.0 (808e4005),
 // ouroboros-consensus-cardano/golden/cardano/QueryVersion3/CardanoNodeToClientVersion19/
-// Result_EraMismatchByron, Result_EraMismatchShelley, the Babbage and Conway GetLedgerTip and GetCurrentPParams queries, and
+// Result_EraMismatchByron, Result_EraMismatchShelley, the Babbage, Conway and Dijkstra GetLedgerTip and GetCurrentPParams queries, and
 // Result_Babbage_LedgerTip and Result_Babbage_EmptyPParams;
 // MsgResult framing from ouroboros-network Codec.hs:112-115.
 public sealed class N1QueryResultTests
@@ -74,8 +74,10 @@ public sealed class N1QueryResultTests
     [Theory]
     [InlineData("tip", 5, "820082058100", "974dfab2a8018adfe9b5eef72f38af9f29148c81cc1cd85f66616eb1bb7085cf")]
     [InlineData("tip", 6, "820082068100", "fd80b9f6d2f00c3a3ee2e9dd125f00b7e9b8a9a1450659a7f2f236d424615ed9")]
+    [InlineData("tip", 7, "820082078100", "f06ffdc2c48d2c71b4f6407724c0d7b15297c39099a96881067e5ae4dc63688b")]
     [InlineData("parameters", 5, "820082058103", "db3d61b6341764599c44dd2b3fa5a5eeb715a2725355595052eec428d0c7053b")]
     [InlineData("parameters", 6, "820082068103", "78697eb8345aaeff303bc5ba1af930be40f9f62925b566b87cfea11ab2545409")]
+    [InlineData("parameters", 7, "820082078103", "f2c791b7c9ea7a5ef9f6dbb7156dbc2f5e39709e9bd7ba54ade712337b2a3165")]
     public void BlockQueryNamesTheGivenEra(string query, int era, string hex, string sha256)
     {
         byte[] golden = Convert.FromHexString(hex);
@@ -115,11 +117,15 @@ public sealed class N1QueryResultTests
 
     [Theory]
     [InlineData("tip", false)]
+    [InlineData("tip", true)]
+    [InlineData("parameters", true)]
     [InlineData("address", true)]
+    [InlineData("input", true)]
     public async Task HelperRefusesAnEraItCannotQuery(string helper, bool unknown)
     {
-        // Conway + 1 stays unknown until C5 adds the era and checks its answers; then this row turns red and C5 moves it.
-        ulong era = unknown ? (ulong)Era.Conway + 1 : (ulong)Era.Byron;
+        // Era 7 is Dijkstra. Era names it, but the helpers read every answer with Conway's types, so all four era-specific helpers refuse it,
+        // with this message, until C8 opens each one with its own decoder; the bound in LocalStateQueryExtension is Era.Conway.
+        ulong era = unknown ? (ulong)Era.Dijkstra : (ulong)Era.Byron;
         using ProtocolReplay replay = Conversation(helper, (int)era);
         replay.CompleteIncoming();
         await using LocalStateQuery query = new(replay.Channel);

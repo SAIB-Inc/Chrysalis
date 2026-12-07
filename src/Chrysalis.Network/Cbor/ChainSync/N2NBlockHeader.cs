@@ -22,9 +22,9 @@ namespace Chrysalis.Network.Cbor.ChainSync;
 [CborList]
 public readonly partial record struct N2NBlockHeader : ICborType
 {
-    internal const ulong MaxSupportedEraTag = 6;
+    internal const ulong MaxSupportedEraTag = 7;
 
-    /// <summary>The era identifier (0 = Byron, 1 = Shelley, … 6 = Conway).</summary>
+    /// <summary>The era identifier (0 = Byron, 1 = Shelley, … 6 = Conway, 7 = Dijkstra).</summary>
     [CborOrder(0)] public partial int EraTag { get; }
 
     /// <summary>
@@ -40,6 +40,7 @@ public readonly partial record struct N2NBlockHeader : ICborType
     [CborUnionHint(nameof(EraTag), 4, typeof(ShelleyN2NHeader))]
     [CborUnionHint(nameof(EraTag), 5, typeof(ShelleyN2NHeader))]
     [CborUnionHint(nameof(EraTag), 6, typeof(ShelleyN2NHeader))]
+    [CborUnionHint(nameof(EraTag), 7, typeof(ShelleyN2NHeader))]
     public partial INetworkBlockHeader Header { get; }
 
     /// <summary>Reads a header with caller-supplied context for an unknown-era error.</summary>

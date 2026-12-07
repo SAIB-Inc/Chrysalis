@@ -25,6 +25,8 @@ public enum QueryEra
     Babbage = 5,
     /// <summary>The Conway era.</summary>
     Conway = 6,
+    /// <summary>The Dijkstra era.</summary>
+    Dijkstra = 7,
 }
 
 /// <summary>

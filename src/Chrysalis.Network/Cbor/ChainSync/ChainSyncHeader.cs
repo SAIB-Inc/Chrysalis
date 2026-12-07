@@ -39,6 +39,7 @@ public record ChainSyncHeader(
         4 => "Alonzo",
         5 => "Babbage",
         6 => "Conway",
+        7 => "Dijkstra",
         _ => $"Era({Variant})"
     };
 
