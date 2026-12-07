@@ -222,11 +222,11 @@ public static class TransactionBuilderExtensions
         ConwayTransactionBody body = builder.BuildBody();
         PostAlonzoTransactionWitnessSet witnessSet = builder.BuildWitnessSet();
 
-        // Source the cost model from the provider's protocol params; falls back to the
-        // evaluator's baked-in latest PlutusV3 model when Pparams (or its cost models) are absent.
+        // Source the cost model from the provider's protocol params. Scripts run at the parameters' protocol version (11 when there are none):
+        // the evaluator falls back to its baked-in latest PlutusV3 model only for a V3 script at version 11, so parameters that name another version must carry the cost models.
         IReadOnlyList<Plutus.VM.Models.EvaluationResult> evalResult =
             ScriptContextBuilder.EvaluateTx(
-                body, witnessSet, utxos, slotConfig, builder.Pparams?.CostModelsForScriptLanguage);
+                body, witnessSet, utxos, slotConfig, builder.Pparams?.CostModelsForScriptLanguage, EvaluatorVersion(builder.Pparams));
 
         _ = UpdateRedeemersWithEvalResults(builder, evalResult);
 
@@ -234,6 +234,10 @@ public static class TransactionBuilderExtensions
     }
 
     // ──────────── Shared Helpers ────────────
+
+    /// <summary>The protocol version scripts run at: the parameters' major version, or the evaluator's default when they name none. A version above int.MaxValue is passed as int.MaxValue, which the evaluator refuses as unsupported.</summary>
+    internal static int EvaluatorVersion(ProtocolParams? pp) =>
+        pp?.ProtocolVersion is { } version ? (int)Math.Min(version.Major, int.MaxValue) : Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion;
 
     /// <summary>
     /// Computes and sets the script data hash on the builder from its redeemers and datums and the languages of <paramref name="scripts"/>,

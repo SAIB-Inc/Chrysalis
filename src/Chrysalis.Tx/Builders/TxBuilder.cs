@@ -700,6 +700,7 @@ public class TxBuilder
             && !_referenceInputs.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)));
         List<Script> scripts = [.. allScripts.Concat(refScripts).Where(script => script.Version() > 0)];
         ReindexRedeemers(builder, null);
+        ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. spending, .. _referenceInputs])));
         _ = builder.SetFee(300_000);
         if (builder.Redeemers is { })
         {
@@ -738,6 +739,7 @@ public class TxBuilder
                 }
             }
         }
+        ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. resolvedInputs, .. allUtxos, .. collateralPool])));
         return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, scripts, spare, inPlace: false, evaluate).ConfigureAwait(false);
     }
 
@@ -792,12 +794,12 @@ public class TxBuilder
 
             if (!evaluate || builder.Redeemers is not { } present)
             {
-                return result;
+                return Sized(result, fee.LedgerSize);
             }
             seen.Add(UnitVector(present));
             if (!await EvaluateScripts(builder, result, DistinctInputs(spending.Concat(allUtxos))).ConfigureAwait(false))
             {
-                return result;
+                return Sized(result, fee.LedgerSize);
             }
             (int, ulong, ulong, ulong)[] next = UnitVector(builder.Redeemers!.Value);
             if (seen.Count == 4 || seen.Any(previous => previous.AsSpan().SequenceEqual(next)))
@@ -815,6 +817,12 @@ public class TxBuilder
                 HashSet<string> needed = WitnessRequirements.FromBuilder(builder, [.. spending, .. allUtxos, .. collateralPool]).ScriptHashes;
                 _ = builder.ComputeAndSetScriptDataHash([.. scripts.Where(script => needed.Contains(script.HashHex()))]);
             }
+        }
+
+        PostMaryTransaction Sized(PostMaryTransaction transaction, ulong ledgerSize)
+        {
+            ThrowFirst(TransactionValidator.Sizes(builder, ledgerSize));
+            return transaction;
         }
 
         bool AddSpending(OutputValue request, bool orLargest)
@@ -878,6 +886,25 @@ public class TxBuilder
 
     private static (int Tag, ulong Index, ulong Mem, ulong Steps)[] UnitVector(Redeemers redeemers) =>
         [.. TransactionBuilderExtensions.RedeemerUnits(redeemers).Order()];
+
+    private static void ThrowFirst(IEnumerable<TransactionRuleException> findings)
+    {
+        if (findings.FirstOrDefault() is { } finding)
+        {
+            throw finding;
+        }
+    }
+
+    // Whether a Plutus V3 script is needed and supplied, by the filter of SetIntegrityHash: the V3 context refuses an input that is also a reference input.
+    private static bool RunsPlutusV3(TransactionBuilder builder, List<Script> scripts, List<ResolvedInput> resolutions)
+    {
+        if (builder.Redeemers is not { })
+        {
+            return false;
+        }
+        HashSet<string> needed = WitnessRequirements.FromBuilder(builder, resolutions).ScriptHashes;
+        return scripts.Any(script => script.Version() == 3 && needed.Contains(script.HashHex()));
+    }
 
     internal static IComparer<TransactionInput> InputComparer { get; } = Comparer<TransactionInput>.Create(static (a, b) =>
     {
@@ -988,7 +1015,7 @@ public class TxBuilder
                 throw new InvalidCastException("Expected a Conway transaction body and post-Alonzo witnesses.");
             }
             evaluated = ScriptContextBuilder.EvaluateTx(body, witnesses, resolvedInputs,
-                await SlotsFor(body).ConfigureAwait(false), builder.Pparams?.CostModelsForScriptLanguage);
+                await SlotsFor(body).ConfigureAwait(false), builder.Pparams?.CostModelsForScriptLanguage, TransactionBuilderExtensions.EvaluatorVersion(builder.Pparams));
         }
         return TransactionBuilderExtensions.UpdateRedeemersWithEvalResults(builder, evaluated);
     }
