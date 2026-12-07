@@ -4,6 +4,11 @@ using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Models.Cbor;
 using Xunit;
+using VmBytes = Chrysalis.Plutus.Types.PlutusDataByteString;
+using VmConstr = Chrysalis.Plutus.Types.PlutusDataConstr;
+using VmData = Chrysalis.Plutus.Types.PlutusData;
+using VmInt = Chrysalis.Plutus.Types.PlutusDataInteger;
+using VmList = Chrysalis.Plutus.Types.PlutusDataList;
 
 namespace Chrysalis.IntegrationTests;
 
@@ -11,6 +16,7 @@ namespace Chrysalis.IntegrationTests;
 public sealed class DevnetChainSafetyRcTests
 {
     private static readonly byte[] Wallet = [0x60, .. Enumerable.Repeat((byte)7, 28)];
+    private static readonly byte[] Tail = [1, 2];
 
     /// <summary>The funds are the largest ADA-only output of at least 1,000,000 ADA, never the collateral; with none, the selection stops.</summary>
     [Fact]
@@ -58,12 +64,34 @@ public sealed class DevnetChainSafetyRcTests
                 || (property.Value.ValueKind == JsonValueKind.String && Enum.GetNames<FactWord>().Contains(property.Value.GetString()!))
                 || (property.Value.ValueKind == JsonValueKind.Array && property.Value.EnumerateArray().All(item => item.ValueKind == JsonValueKind.Number)));
         }
+        // Every word of the closed list, the VERD rows' shape ids, verdicts and cli commands included, is one plain word: a facts file never holds free text.
+        foreach (FactWord word in Enum.GetValues<FactWord>())
+        {
+            RcFacts one = new("words");
+            one.Set("word", word);
+            using JsonDocument single = JsonDocument.Parse(one.Render());
+            JsonElement value = single.RootElement.GetProperty("word");
+            Assert.True(value.ValueKind == JsonValueKind.String && char.IsAsciiLetterUpper(value.GetString()![0]) && value.GetString()!.All(char.IsAsciiLetterOrDigit));
+        }
         _ = Assert.Throws<ArgumentException>(() => facts.Set("Tx Id", 1));
         // The node's reason in diagnostic text, with the failure list of stated or open length and a value that is itself a list.
         int[] expected = [1, 0, 6];
         Assert.Equal(expected, DevnetChain.TagPath("Rejected in era 6: [[1, [0, [6, 1000, 2000]]]]"));
         Assert.Equal(expected, DevnetChain.TagPath("Rejected in era 6: [_ [1, [0, [6, [1000, {h'00': 1}], 2000]]], [1, [0, [5, 1]]]]"));
         Assert.Empty(DevnetChain.TagPath("Era mismatch: the transaction is for Conway (6), but the node's ledger is in Babbage (5)."));
+    }
+
+    /// <summary>Two contexts that differ in the fee are reported by the path to it and the two node kinds, never a value (plan 5.5 step 3, 5.1 rule 5); equal ones are not reported.</summary>
+    [Fact]
+    [Trait("Category", "Integration")]
+    public void AChangedFeeIsReportedAsAPath()
+    {
+        static VmData Context(long fee) => new VmConstr(0, [new VmList([]), new VmConstr(0, [new VmInt(fee), new VmBytes(Tail)])]);
+        Assert.Null(DevnetContextAccess.Difference(Context(170_000), Context(170_000)));
+        (int[] Path, string Kinds)? difference = DevnetContextAccess.Difference(Context(170_000), Context(170_044));
+        int[] expected = [1, 0];
+        Assert.Equal(expected, difference!.Value.Path);
+        Assert.Equal("I vs I", difference.Value.Kinds);
     }
 
     private static ResolvedInput Utxo(byte id, ulong lovelace) => new(TransactionInput.Create(new TxId((byte[])[.. Enumerable.Repeat(id, 32)]), 0), Output(lovelace));

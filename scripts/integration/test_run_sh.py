@@ -191,6 +191,40 @@ class RunnerOptInTests(unittest.TestCase):
         )
         self.assertEqual(1, lines.count('export CHRYSALIS_IT_COLLATERAL_TXIN="$setup#1"'))
 
+    def constitution_block(self):
+        """devnet.sh's text between its two marker comments for the constitution script, which sits right after the genesis call."""
+        text = DEVNET.read_text()
+        begin, end = "# BEGIN constitution script (DEVNET-RC-2)\n", "# END constitution script (DEVNET-RC-2)\n"
+        self.assertEqual((1, 1), (text.count(begin), text.count(end)))
+        head, rest = text.split(begin)
+        self.assertTrue(head.rstrip().endswith('--out-dir "$d/data" >/dev/null'))
+        return rest.split(end)[0]
+
+    def run_constitution_block(self, genesis):
+        """Runs that block on sample genesis text, as devnet.sh would after its genesis call (the stub cli of genesis_spec_seen stops it earlier): (exit status, stderr, the text afterwards)."""
+        with tempfile.TemporaryDirectory(prefix="chrysalis-devnet-constitution-") as directory:
+            file = Path(directory) / "data" / "conway-genesis.json"
+            file.parent.mkdir()
+            file.write_text(genesis)
+            script = "exec 3>&2\nset -euo pipefail\n" + self.constitution_block()
+            result = subprocess.run(["bash", "-c", script], env={"PATH": os.environ["PATH"], "d": directory}, text=True, capture_output=True)
+            return result.returncode, result.stderr, file.read_text()
+
+    def test_devnet_gives_the_constitution_its_script(self):
+        sample = '{\n  "constitution": {\n    "anchor": {"url": "", "dataHash": "00"}\n  },\n  "other": 1\n}\n'
+        status, stderr, seen = self.run_constitution_block(sample)
+        self.assertEqual(0, status, stderr)
+        genesis = json.loads(seen)
+        self.assertRegex(genesis["constitution"].pop("script"), "^[0-9a-f]{56}$")
+        self.assertEqual(json.loads(sample), genesis)
+
+    def test_devnet_refuses_a_genesis_without_one_constitution(self):
+        for sample in ('{"other": 1}\n', '{\n  "constitution": {\n  },\n  "again": {\n    "constitution": {\n    }\n  }\n}\n'):
+            with self.subTest(sample=sample[:8]):
+                status, stderr, seen = self.run_constitution_block(sample)
+                self.assertEqual((2, sample), (status, seen))
+                self.assertIn("does not have exactly one constitution", stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
