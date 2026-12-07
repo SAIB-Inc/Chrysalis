@@ -100,7 +100,7 @@ internal static class ParsedOutputs
                 NativeListEqual(expected.ScriptAny.Items, [.. Assert.IsType<ScriptAny>(actual.Value).Scripts]); break;
             case Spec.NativeScript.NativeScriptOneofCase.ScriptNOfK:
                 ScriptNOfK k = Assert.IsType<ScriptNOfK>(actual.Value);
-                Assert.Equal((int)expected.ScriptNOfK.K, k.N);
+                Assert.Equal(expected.ScriptNOfK.K, k.N);
                 NativeListEqual(expected.ScriptNOfK.Scripts, [.. k.Scripts]); break;
             case Spec.NativeScript.NativeScriptOneofCase.None:
             default: Assert.Fail("Unsupported native script."); break;
