@@ -83,6 +83,35 @@ public sealed class RedeemerPointerTests
         Assert.Equal(expected, Pointers(await Build(template)));
     }
 
+    /// <summary>A redeemer map a hook sets in a certificate-only template, empty or not, still gets the template's certificate redeemer beside the hook's entries (ledger: a script certificate needs its Cert redeemer, Alonzo/Rules/Utxow.hs:251-275).</summary>
+    [Theory]
+    [InlineData(false)] // the hook's map holds (1,0): both entries are kept
+    [InlineData(true)] // the hook's map is empty: the certificate redeemer is still added
+    public async Task HookRedeemerMapJoinsACertificateRedeemerInACertificateOnlyTemplate(bool empty)
+    {
+        TransactionTemplateBuilder<int> template = Template()
+            .AddCertificate((options, _) =>
+            {
+                options.Certificate = Delegation(ScriptHash);
+                options.RedeemerData = PlutusInt.Create(3);
+            })
+            .SetPreBuildHook((builder, _, _) => builder.SetRedeemers(empty ? HookMap() : HookMap((0, 9))));
+
+        Dictionary<(int Tag, ulong Index), string> expected = empty ? new() { [(2, 0)] = Data(3) } : new() { [(1, 0)] = Data(9), [(2, 0)] = Data(3) };
+        Assert.Equal(expected, Pointers(await Build(template)));
+    }
+
+    /// <summary>A redeemer list a hook sets stands as it is: the template adds none of its own redeemers to it (the hook's value is final).</summary>
+    [Fact]
+    public async Task HookRedeemerListStandsWholeBesideATemplateRedeemer()
+    {
+        TransactionTemplateBuilder<int> template = Template().AddMint(Mint(B, 2))
+            .SetPreBuildHook((builder, _, _) => builder.SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(1, 0, PlutusInt.Create(9), RedeemerBuilder.DefaultExUnits())])));
+
+        RedeemerEntry entry = Assert.Single(Assert.IsType<RedeemerList>((await Build(template)).Witnesses.Redeemers()?.Value).Value);
+        Assert.Equal((1, 0UL, Data(9)), (entry.Tag, entry.Index, Convert.ToHexString(CborSerializer.Serialize(entry.Data))));
+    }
+
     /// <summary>TxBuilder indexes withdrawal redeemers in ledger order (script accounts first) on every draft and final tx.</summary>
     [Fact]
     public async Task TxBuilderWithdrawalRedeemerPointsAtTheScriptAccountFirst()
@@ -211,6 +240,81 @@ public sealed class RedeemerPointerTests
         _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => template.Build(eval: false)(0));
     }
 
+    /// <summary>A static redeemer map on an input a hook removed fails the build by the input's Id; on an input the hooks leave, its entry is kept (ledger: a redeemer without a Spend purpose is ExtraRedeemers, Alonzo/Rules/Utxow.hs:251-275).</summary>
+    [Theory]
+    [InlineData(true)] // the hook drops "locked": its map would be a redeemer for a Spend purpose the body lacks
+    [InlineData(false)] // the hooks leave it: the key 01… sorts first, so "locked" is input 1 and the entry (0,1) stands as written
+    public async Task StaticSpendRedeemerMapOfAnInputAHookRemovedFailsByName(bool removed) =>
+        await StaticMapRow(LockedInput(removed, true, options => options.Redeemer = TaggedMap(0, (1, 9))), removed,
+            "A pre-build hook removed the spending input \"locked\", which has a spend redeemer map.", (0, 1));
+
+    /// <summary>A spend redeemer builder on an input a hook removed fails the build by the input's Id, in REDEEM-HOOKS D4 (b)'s wording.</summary>
+    [Fact]
+    public async Task SpendRedeemerBuilderOfAnInputAHookRemovedFailsByName() =>
+        await StaticMapRow(LockedInput(true, true, options => options.SetRedeemerBuilder(_ => PlutusInt.Create(9))), true,
+            "A pre-build hook removed the spending input \"locked\", which has a spend redeemer builder.", (0, 1));
+
+    /// <summary>A spend redeemer on an input with no Id, which a hook removed, fails the build by the UTxO reference the input was placed with, for a static map and for a builder; an input the hooks leave keeps its map entry.</summary>
+    [Theory]
+    [InlineData(true, false)] // the hook drops the input: the build names its reference
+    [InlineData(false, false)] // the hooks leave it: the entry (0,1) stands
+    [InlineData(true, true)] // a redeemer builder on a removed input names the reference too
+    public async Task SpendRedeemerOfAnInputWithNoIdAHookRemovedFailsByTheReference(bool removed, bool builder)
+    {
+        void SetRedeemer(InputOptions<int> options)
+        {
+            if (builder) { _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(9)); } else { options.Redeemer = TaggedMap(0, (1, 9)); }
+        }
+
+        await StaticMapRow(LockedInput(removed, false, SetRedeemer), removed,
+            $"A pre-build hook removed the spending input {string.Concat(Enumerable.Repeat("20", 32))}#0, which has a spend redeemer {(builder ? "builder" : "map")}.", (0, 1));
+    }
+
+    /// <summary>A static redeemer map on a mint config whose policy a hook removed fails the build by the policy; with the policy still minted, its entry is kept.</summary>
+    [Theory]
+    [InlineData(true)] // the hook replaces the mint with policy C: A is gone
+    [InlineData(false)] // the mint stays: A is policy 0 and the entry (1,0) stands as written
+    public async Task StaticMintRedeemerMapOfAPolicyAHookRemovedFailsByName(bool removed)
+    {
+        TransactionTemplateBuilder<int> template = Template()
+            .AddMint((options, _) =>
+            {
+                options.Policy = A;
+                options.Assets["01"] = 1;
+                options.Redeemer = TaggedMap(1, (0, 9));
+            })
+            .SetPreBuildHook((builder, _, _) =>
+            {
+                if (removed) { _ = builder.SetMint(MintBuilder.Create().AddToken(C, "01", 1).Build()); }
+            });
+
+        await StaticMapRow(template, removed, $"A pre-build hook removed the minted policy \"{A}\", which has a mint redeemer map.", (1, 0));
+    }
+
+    /// <summary>A static redeemer map on a withdrawal config whose account a hook removed fails the build by the config's party; with the account still withdrawn from, its entry is kept.</summary>
+    [Theory]
+    [InlineData(true)] // the hook replaces the withdrawals with the key account: the script account is gone
+    [InlineData(false)] // the withdrawals stay: the script account is withdrawal 0 and the entry (3,0) stands as written
+    public async Task StaticWithdrawalRedeemerMapOfAnAccountAHookRemovedFailsByName(bool removed)
+    {
+        TransactionTemplateBuilder<int> template = Template()
+            .AddStaticParty("script", Bech32(ScriptAccount))
+            .AddWithdrawal((options, _) =>
+            {
+                options.From = "script";
+                options.Redeemer = TaggedMap(3, (0, 9));
+            })
+            .SetPreBuildHook((builder, _, _) =>
+            {
+                if (removed)
+                {
+                    _ = builder.SetWithdrawals(Withdrawals.Create(CborMap<RewardAccount, ulong>.Create([new(new RewardAccount(Convert.FromHexString(KeyAccount)), 0)])));
+                }
+            });
+
+        await StaticMapRow(template, removed, "A pre-build hook removed the withdrawal account of party \"script\", which has a withdrawal redeemer map.", (3, 0));
+    }
+
     private static CliSnapshotProvider Provider(params ResolvedInput[] more) => new(CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1), [Funds, .. more]);
 
     private static TransactionTemplateBuilder<int> Template(params ResolvedInput[] more) => TransactionTemplateBuilder.Create<int>(Provider(more))
@@ -236,8 +340,42 @@ public sealed class RedeemerPointerTests
     private static ResolvedInput Utxo(byte id, ulong lovelace) => new(TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), 0),
         PostAlonzoTransactionOutput.Create(new Address(Funds.Output.Address()), Lovelace.Create(lovelace)));
 
-    private static RedeemerMap HookMap(params (ulong Index, int Number)[] entries) => RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(
-        entries.ToDictionary(entry => RedeemerKey.Create(1, entry.Index), entry => RedeemerValue.Create(PlutusInt.Create(entry.Number), RedeemerBuilder.DefaultExUnits()))));
+    private static RedeemerMap HookMap(params (ulong Index, int Number)[] entries) => TaggedMap(1, entries);
+
+    private static RedeemerMap TaggedMap(int tag, params (ulong Index, int Number)[] entries) => RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(
+        entries.ToDictionary(entry => RedeemerKey.Create(tag, entry.Index), entry => RedeemerValue.Create(PlutusInt.Create(entry.Number), RedeemerBuilder.DefaultExUnits()))));
+
+    /// <summary>A row of the static-map theories: with the item removed the build fails with the message, else the map's entry (data 9) is kept at its own key.</summary>
+    private static async Task StaticMapRow(TransactionTemplateBuilder<int> template, bool removed, string message, (int Tag, ulong Index) kept)
+    {
+        if (removed)
+        {
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template.Build(eval: false)(0));
+            Assert.Equal(message, error.Message);
+            return;
+        }
+
+        Dictionary<(int Tag, ulong Index), string> expected = new() { [kept] = Data(9) };
+        Assert.Equal(expected, Pointers(await Build(template)));
+    }
+
+    /// <summary>A template of the input "locked" (20…, with the given redeemer; named by its Id or not) and a key input (01…); a hook drops "locked" when removed.</summary>
+    private static TransactionTemplateBuilder<int> LockedInput(bool removed, bool named, Action<InputOptions<int>> redeemer)
+    {
+        ResolvedInput locked = Utxo(0x20, 20_000_000), key = Utxo(0x01, 5_000_000);
+        return Template()
+            .AddInput((options, _) =>
+            {
+                options.Utxo = locked;
+                options.Id = named ? "locked" : null;
+                redeemer(options);
+            })
+            .AddInput((options, _) => options.Utxo = key)
+            .SetPreBuildHook((builder, _, _) =>
+            {
+                if (removed) { _ = builder.SetInputs([key.Outref]); }
+            });
+    }
 
     private static async Task<PostMaryTransaction> Build(TransactionTemplateBuilder<int> template) =>
         Assert.IsType<PostMaryTransaction>((await template.Build(eval: false)(0)).Value);
