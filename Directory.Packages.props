@@ -5,8 +5,8 @@
 
   <ItemGroup>
     <!-- Serialization -->
-    <PackageVersion Include="SAIB.Cbor" Version="3.1.0" />
-    <PackageVersion Include="SAIB.Blake2Fast" Version="4.0.0" />
+    <PackageVersion Include="SAIB.Cbor" Version="3.2.0" />
+    <PackageVersion Include="SAIB.Blake2Fast" Version="4.0.1" />
 
     <!-- Encoding -->
     <PackageVersion Include="SimpleBase" Version="5.6.4" />
