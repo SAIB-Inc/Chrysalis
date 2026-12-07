@@ -30,7 +30,7 @@ internal static class TransactionEraReader
                 _ = ValidateFields(modern._field0, era, witnesses: false, modern.Raw);
                 _ = ValidateFields(modern._field1, era, witnesses: true, modern.Raw);
                 return modern with { SelectedEra = era };
-            case Era.Byron:
+            case Era.Byron or Era.Dijkstra:
             default:
                 throw CborError.Decode(data, 0, nameof(Transaction), "supported transaction era", era);
         }
@@ -44,6 +44,7 @@ internal static class TransactionEraReader
         Era.Conway => ConwayTransactionBody.Read(data, out consumed),
         Era.Babbage => BabbageTransactionBody.Read(data, out consumed),
         Era.Byron or Era.Shelley or Era.Allegra or Era.Mary or Era.Alonzo => AlonzoTransactionBody.Read(data, out consumed),
+        Era.Dijkstra => throw CborError.Decode(data, 0, nameof(TransactionBody), "supported transaction era", era),
         _ => throw CborError.Decode(data, 0, nameof(TransactionBody), "supported transaction era", era)
     };
 
@@ -127,7 +128,7 @@ internal static class TransactionEraReader
             int at = origin + data.Length - reader.Buffer.Length;
             int key = reader.ReadInt32();
             bool allowed = witnesses
-                ? key >= 0 && key <= (era switch { Era.Byron or Era.Shelley or Era.Allegra or Era.Mary => 2, Era.Alonzo => 5, Era.Babbage => 6, Era.Conway => 7, _ => -1 })
+                ? key >= 0 && key <= (era switch { Era.Byron or Era.Shelley or Era.Allegra or Era.Mary => 2, Era.Alonzo => 5, Era.Babbage => 6, Era.Conway => 7, Era.Dijkstra => -1, _ => -1 })
                 : IsBodyKey(key, era);
             if (!allowed)
             {

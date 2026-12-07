@@ -78,20 +78,17 @@ public sealed class B1GoldenProvenanceTests
             Assert.True(reader.TryReadSemanticTag(out ulong tag));
             Assert.Equal(24UL, tag);
             Assert.Equal(header, reader.ReadByteString().ToArray());
+            N2NMessageRollForward forward = Assert.IsType<N2NMessageRollForward>(CborSerializer.Deserialize<MessageNextResponse>(wire));
+            ChainSyncHeader peerHeader = ChainSyncHeader.Decode(forward.Payload.Raw);
+            Assert.Equal(headerEra, peerHeader.Variant);
+            Assert.Equal(peerHeader.HeaderCbor.ToArray(), header);
             if (headerEra == 6)
             {
-                N2NMessageRollForward forward = Assert.IsType<N2NMessageRollForward>(CborSerializer.Deserialize<MessageNextResponse>(wire));
-                ChainSyncHeader peerHeader = ChainSyncHeader.Decode(forward.Payload.Raw);
-                Assert.Equal(headerEra, peerHeader.Variant);
-                Assert.Equal(peerHeader.HeaderCbor.ToArray(), header);
                 Assert.Equal(era, CborSerializer.Deserialize<BlockWithEra>(block).EraNumber);
             }
             else
             {
-                // C5 replaces these typed refusals with real Dijkstra header/block decodes.
-                UnknownEraException headerRefusal = Assert.Throws<UnknownEraException>(() => CborSerializer.Deserialize<MessageNextResponse>(wire));
-                Assert.Equal(7UL, headerRefusal.WireTag);
-                Assert.Equal(EraEnvelope.Header, headerRefusal.Envelope);
+                // The Dijkstra header (wire tag 7) decodes like Conway's; the Dijkstra block (wire tag 8) stays a typed refusal until C6 adds its type.
                 UnknownEraException blockRefusal = Assert.Throws<UnknownEraException>(() => CborSerializer.Deserialize<BlockWithEra>(block));
                 Assert.Equal(8UL, blockRefusal.WireTag);
                 Assert.Equal(EraEnvelope.Block, blockRefusal.Envelope);

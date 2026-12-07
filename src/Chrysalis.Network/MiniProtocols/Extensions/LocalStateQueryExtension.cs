@@ -75,7 +75,7 @@ public static class LocalStateQueryExtension
     /// <param name="localStateQuery">The LocalStateQuery protocol instance.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task yielding the ledger tip: its point, with <see cref="Tip.BlockNumber"/> null, because this query reports no block number.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era this version does not know, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era these helpers cannot query, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
     /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
     public static Task<Tip> GetTipAsync(this LocalStateQuery localStateQuery, CancellationToken cancellationToken = default)
     {
@@ -144,7 +144,7 @@ public static class LocalStateQueryExtension
     /// <param name="localStateQuery">The LocalStateQuery protocol instance.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task yielding the current protocol parameters.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era this version does not know, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era these helpers cannot query, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
     /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
     public static Task<CurrentProtocolParamsResponse> GetCurrentProtocolParamsAsync(this LocalStateQuery localStateQuery, CancellationToken cancellationToken = default)
     {
@@ -162,7 +162,7 @@ public static class LocalStateQueryExtension
     /// <param name="addresses">List of addresses to query.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task yielding the UTxO response.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era this version does not know, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era these helpers cannot query, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
     /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
     public static Task<UtxoByAddressResponse> GetUtxosByAddressAsync(
         this LocalStateQuery localStateQuery,
@@ -183,7 +183,7 @@ public static class LocalStateQueryExtension
     /// <param name="txIns">List of transaction inputs to query.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task yielding the UTxO response.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era this version does not know, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era these helpers cannot query, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
     /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
     public static Task<UtxoByAddressResponse> GetUtxosByTxInAsync(
         this LocalStateQuery localStateQuery,
@@ -215,12 +215,14 @@ public static class LocalStateQueryExtension
         }
     }
 
-    // Byron reads a query as a one-byte tag (ouroboros-consensus 5.4.0.0, Byron/Ledger/Ledger.hs:556-565), and an era
-    // this version does not know is refused rather than queried with a known era's types.
+    // Byron reads a query as a one-byte tag (ouroboros-consensus 5.4.0.0, Byron/Ledger/Ledger.hs:556-565), and an era after
+    // Conway is refused rather than queried with Conway's types.
     private static Era LedgerEra(Result result)
     {
         ulong index = DecodeResult<CurrentEraQueryResponse>(result, eraSpecific: false).CurrentEra;
-        return index > (ulong)Era.Byron && index <= (ulong)Enum.GetValues<Era>().Max()
+        // The helpers read every answer with Conway's types, and a Dijkstra answer is admitted helper by helper, each with its own
+        // decoder (C8): the bound is written out, and a new member of Era does not move it.
+        return index is > (ulong)Era.Byron and <= (ulong)Era.Conway
             ? (Era)index
             : throw new InvalidOperationException($"The node's ledger is in era {index}, which these helpers cannot query.");
     }

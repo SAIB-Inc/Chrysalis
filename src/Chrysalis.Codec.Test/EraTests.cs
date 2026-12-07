@@ -11,7 +11,9 @@ using System.Text.Json;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.ChainSync;
+using Chrysalis.Network.Cbor.LocalStateQuery;
 using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Codec.Test;
@@ -53,7 +55,7 @@ public class EraTests
     }
 
     [Theory]
-    [InlineData(7UL)]
+    [InlineData(8UL)]
     [InlineData(255UL)]
     [InlineData(ulong.MaxValue)]
     public void UnknownHeaderTagFailsBeforePayloadMaterialization(ulong tag)
@@ -95,7 +97,7 @@ public class EraTests
     }
 
     [Theory]
-    [InlineData(7UL)]
+    [InlineData(8UL)]
     [InlineData(255UL)]
     [InlineData(ulong.MaxValue)]
     public void UnknownHeaderRawModeNeverReturnsADecodedHeader(ulong tag)
@@ -107,7 +109,7 @@ public class EraTests
         Assert.Equal(point, value.Point);
         Assert.False((object)value is INetworkBlockHeader);
         Assert.Equal(raw, CborSerializer.Serialize(value));
-        _ = Assert.Throws<ArgumentException>(() => N2NBlockHeader.ReadUnknownEra(EnvelopeBytes(6, HeaderBody())));
+        _ = Assert.Throws<ArgumentException>(() => N2NBlockHeader.ReadUnknownEra(EnvelopeBytes(7, HeaderBody())));
         byte[] preserved = [.. raw];
         raw.AsSpan().Clear();
         Assert.Equal(preserved, value.Raw.ToArray());
@@ -206,7 +208,7 @@ public class EraTests
             {
                 foreach (bool rawMode in new[] { false, true })
                 {
-                    yield return [header, rawMode, shape.Replace("TT", header ? "07" : "08", StringComparison.Ordinal)];
+                    yield return [header, rawMode, shape.Replace("TT", "08", StringComparison.Ordinal)];
                 }
             }
         }
@@ -224,9 +226,9 @@ public class EraTests
 
     [Theory]
     [InlineData(false, "9F08F6FF")]
-    [InlineData(true, "9F07F6FF")]
+    [InlineData(true, "9F08F6FF")]
     [InlineData(false, "8208F6")]
-    [InlineData(true, "8207F6")]
+    [InlineData(true, "8208F6")]
     public void ValidUnknownEnvelopesRetainTheCompleteEnvelopeWithoutTrailingInput(bool header, string hex)
     {
         byte[] bytes = Convert.FromHexString(hex);
@@ -337,6 +339,81 @@ public class EraTests
         writer.WriteUInt64(tag);
         return [.. prefix.WrittenSpan, .. body.Span];
     }
+
+    // --- Dijkstra (C5): both sides of the fork, from the captured window (DJ, cardano-node 11.2.1; its manifest pins every file) ---
+
+    // Heights 64737 and 64738 are Conway (header tag 6), 64739 and 64740 the first Dijkstra blocks (header tag 7, block tag 8).
+    // Tags, slots and hashes are manifest.json's and README.md's values, not read back from the code under test.
+    [Theory]
+    [InlineData(64737UL, 6, "Conway", 1295939UL, "71f17fd978ffc88d6e8fccbe3dcfd95d0a9171a3e9563a0b3c396331fda1b2b3", "f4ca78c71edc32ce825c75628dd98ce773f0ad7ce51a66d2f4e18bc696e8fc9f", "c3a8293e881f8412dee0a4fbe7616858ec25ef737708a66193ee9536d65415d0")]
+    [InlineData(64738UL, 6, "Conway", 1295959UL, "f14caba43c84e11a6c79b1063ea4d00bcc02fb766e3212c06ab466e84fd20541", "3a8157fc6d69aace4bc287f91c56b470cea01144a8b94b2ea6cf599078786253", "8e3d91de3e56a26ddd164b693338ec94763027eb331d022dc27e8a47c408311a")]
+    [InlineData(64739UL, 7, "Dijkstra", 1296023UL, "060b416fd53c32e94b6e45a2b03dd01dcdc914702cefe8993d4a205f471a476a", "ca39c9e8bef9a2923c9f684ddb6134915a974561b669d239bd9790bad073627b", "f141b922250ffbf1946f03d6944fd021732901b0e42333ef76d98ff18f7d8504")]
+    [InlineData(64740UL, 7, "Dijkstra", 1296115UL, "d2bee64317cd514bfbaa2e9b0322d6ce73c62c4a80c17f952c06b667f67e63d2", "b8964a59eec7a0d4934e4c9e26d1d7fb8bf5e974d963e3bc35c542bc98fcf451", "a370d1e6b2b4caa3e77410d7ede386fcd4f21283ee782638600696260c451f3f")]
+    public void HeaderDecodesOnBothSidesOfTheFork(ulong height, int tag, string era, ulong slot, string hash, string wireSha256, string headerSha256)
+    {
+        byte[] wire = DijkstraGolden($"{height}.chain-sync.cbor", wireSha256);
+        byte[] headerBytes = DijkstraGolden($"{height}.header.cbor", headerSha256);
+        N2NMessageRollForward forward = Assert.IsType<N2NMessageRollForward>(CborSerializer.Deserialize<MessageNextResponse>(wire));
+        Assert.Equal(tag, forward.Payload.EraTag);
+        _ = Assert.IsType<ShelleyN2NHeader>(forward.Payload.Header);
+        byte[] payload = forward.Payload.Raw.ToArray();
+        Assert.Equal(wire[2..(2 + payload.Length)], payload);
+        Assert.Equal(payload, CborSerializer.Serialize(forward.Payload));
+        _ = Assert.Throws<ArgumentException>(() => N2NBlockHeader.ReadUnknownEra(payload));
+        ChainSyncHeader decoded = ChainSyncHeader.Decode(payload);
+        Assert.Equal(tag, decoded.Variant);
+        Assert.Equal(era, decoded.Era);
+        Assert.Equal(headerBytes, decoded.HeaderCbor.ToArray());
+        ChainPoint point = decoded.ExtractPoint();
+        Assert.Equal(slot, point.Slot);
+        Assert.Equal(height, point.BlockNumber);
+        Assert.Equal(hash, Convert.ToHexStringLower(point.Hash));
+    }
+
+    // Era is the hard-fork index, and QueryEra is its public twin for query callers: both run from Byron 0 to Dijkstra 7.
+    [Theory]
+    [InlineData(typeof(Era))]
+    [InlineData(typeof(QueryEra))]
+    public void EraEnumerationsEndAtDijkstra(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        string[] names = ["Byron", "Shelley", "Allegra", "Mary", "Alonzo", "Babbage", "Conway", "Dijkstra"];
+        Assert.Equal(names, Enum.GetNames(type));
+        Assert.Equal(Enumerable.Range(0, names.Length), Enum.GetValuesAsUnderlyingType(type).Cast<int>());
+    }
+
+    // The name comes from the tag alone: no header is decoded on the way.
+    [Fact]
+    public void HeaderTagSevenIsNamedDijkstra()
+    {
+        Assert.Equal("Conway", new ChainSyncHeader(6, null, default).Era);
+        Assert.Equal("Dijkstra", new ChainSyncHeader(7, null, default).Era);
+    }
+
+    // The Dijkstra block (wire tag 8) has a new shape that C6 adds: until then it is a typed refusal that keeps its bytes.
+    [Theory]
+    [InlineData("block-2.cbor", "6ba8d94f7fcd9339acfeab16e08fbffc0f9a2249b8a87885f3c74115482b303f")]
+    [InlineData("block-3.cbor", "d74e9a18a1eb01d7503b3efb6b8a7cbad42d081fd7df85d68505ebf815cb9826")]
+    public void DijkstraBlockIsATypedRefusalWithItsBytes(string file, string sha256)
+    {
+        byte[] bytes = DijkstraGolden(file, sha256);
+        UnknownEraException exception = Assert.Throws<UnknownEraException>(() => CborSerializer.Deserialize<BlockWithEra>(bytes));
+        AssertUnknown(exception.Value, 8, EraEnvelope.Block, bytes);
+        AssertUnknown(BlockWithEra.ReadUnknownEra(bytes), 8, EraEnvelope.Block, bytes);
+    }
+
+    // The accepted Conway transaction of the capture reads as Conway; era 7 has no transaction form yet and is refused as any unsupported era.
+    [Fact]
+    public void TransactionReadRefusesDijkstra()
+    {
+        byte[] bytes = DijkstraGolden("conway.transaction.cbor", "15e35eb8559b872f6f00bafc470679ca9f2a2a9b879d6d580565589bbd902d9f");
+        _ = Transaction.Read(bytes, Era.Conway);
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => Transaction.Read(bytes, Era.Dijkstra));
+        Assert.Equal("supported transaction era", error.Expected);
+    }
+
+    private static byte[] DijkstraGolden(string name, string sha256) => FreshReencodeTests.Verified(
+        Path.Combine(FreshReencodeTests.RepositoryRoot(), "src", "Chrysalis.IntegrationTests", "Golden", "Dijkstra", name), sha256);
 
     // --- Deserialization ---
 
