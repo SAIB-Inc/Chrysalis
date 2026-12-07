@@ -33,7 +33,7 @@ using static Chrysalis.Tx.Test.Cli.CliVectors;
 
 namespace Chrysalis.Tx.Test;
 
-public sealed class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClassFixture<BuilderFeeFixture>
+public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) : IClassFixture<BuilderFeeFixture>
 {
     private static readonly byte[] PayAddress = [0x60, .. new byte[28]];
     private static readonly ResolvedInput Funds = new(TransactionInput.Create(new TxId(new byte[32]), 7),

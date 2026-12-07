@@ -214,6 +214,7 @@ public static class TransactionBuilderExtensions
     /// Evaluates Plutus scripts in the transaction and updates execution unit budgets.
     /// </summary>
     /// <exception cref="SlotConversionException">A validity bound is outside <paramref name="slotConfig"/>, or there is a bound and no <paramref name="slotConfig"/>.</exception>
+    /// <exception cref="InvalidOperationException">A script fails or needs more than the maximum execution units of the protocol parameters (the inner exception is a <see cref="Plutus.Cek.BudgetExceededException"/>), the transaction has a redeemer and the parameters name no maximum, or a V3 script has bytes after its program (<see cref="TransactionRuleException"/>).</exception>
     public static TransactionBuilder Evaluate(this TransactionBuilder builder, List<ResolvedInput> utxos, SlotNetworkConfig? slotConfig)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -226,7 +227,8 @@ public static class TransactionBuilderExtensions
         // the evaluator falls back to its baked-in latest PlutusV3 model only for a V3 script at version 11, so parameters that name another version must carry the cost models.
         IReadOnlyList<Plutus.VM.Models.EvaluationResult> evalResult =
             ScriptContextBuilder.EvaluateTx(
-                body, witnessSet, utxos, slotConfig, builder.Pparams?.CostModelsForScriptLanguage, EvaluatorVersion(builder.Pparams));
+                body, witnessSet, utxos, slotConfig, builder.Pparams?.CostModelsForScriptLanguage, EvaluatorVersion(builder.Pparams),
+                budget: builder.Redeemers is { } ? EvaluatorBudget(builder.Pparams) : null);
 
         _ = UpdateRedeemersWithEvalResults(builder, evalResult);
 
@@ -238,6 +240,15 @@ public static class TransactionBuilderExtensions
     /// <summary>The protocol version scripts run at: the parameters' major version, or the evaluator's default when they name none. A version above int.MaxValue is passed as int.MaxValue, which the evaluator refuses as unsupported.</summary>
     internal static int EvaluatorVersion(ProtocolParams? pp) =>
         pp?.ProtocolVersion is { } version ? (int)Math.Min(version.Major, int.MaxValue) : Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion;
+
+    /// <summary>The budget each script runs with: the parameters' maximum execution units, which the ledger's estimator gives every script (cardano-ledger 95b369053f, Alonzo/Plutus/Evaluate.hs:352, :380-389). Mapped by name, never capped; a part above the signed 64-bit range the ledger reads (Plutus/ExUnits.hs:209-225) is refused.</summary>
+    internal static Plutus.Types.ExBudget EvaluatorBudget(ProtocolParams? pp) => pp?.MaxTxExUnits switch
+    {
+        null => throw new InvalidOperationException("The protocol parameters name no maximum execution units; a script is not run without them."),
+        { } maximum when maximum.Mem > long.MaxValue || maximum.Steps > long.MaxValue =>
+            throw new InvalidOperationException("The protocol parameters' maximum execution units are above the ledger's limit of 9223372036854775807."),
+        { } maximum => new Plutus.Types.ExBudget(Cpu: (long)maximum.Steps, Mem: (long)maximum.Mem)
+    };
 
     /// <summary>
     /// Computes and sets the script data hash on the builder from its redeemers and datums and the languages of <paramref name="scripts"/>,
