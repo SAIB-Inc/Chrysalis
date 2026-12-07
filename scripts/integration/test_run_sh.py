@@ -180,6 +180,17 @@ class RunnerOptInTests(unittest.TestCase):
         self.assertEqual((2, None), (status, seen))
         self.assertIn("devnet.sh: unknown variant", stderr)
 
+    def test_devnet_funds_the_rc_output(self):
+        # The stub cli stops devnet.sh at the genesis call, so the funding block never runs here: this reads its text.
+        lines = [line.strip() for line in DEVNET.read_text().splitlines()]
+        start = lines.index('"$cli" latest transaction build \\')
+        end = next(index for index in range(start, len(lines)) if lines[index].startswith("--out-file"))
+        self.assertEqual(
+            ['--tx-out "$addr+1000000000" \\', '--tx-out "$addr+5000000" \\', '--tx-out "$addr+2000000000000" \\'],
+            [line for line in lines[start:end] if line.startswith("--tx-out")],
+        )
+        self.assertEqual(1, lines.count('export CHRYSALIS_IT_COLLATERAL_TXIN="$setup#1"'))
+
 
 if __name__ == "__main__":
     unittest.main()
