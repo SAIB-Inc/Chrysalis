@@ -17,18 +17,18 @@ internal static class TransactionEraReader
         {
             case Era.Shelley:
                 ShelleyTransaction shelley = ShelleyTransaction.Read(data, out consumed);
-                ValidateFields(shelley._field0, era, witnesses: false, shelley.Raw);
-                ValidateFields(shelley._field1, era, witnesses: true, shelley.Raw);
+                _ = ValidateFields(shelley._field0, era, witnesses: false, shelley.Raw);
+                _ = ValidateFields(shelley._field1, era, witnesses: true, shelley.Raw);
                 return shelley with { SelectedEra = era };
             case Era.Allegra or Era.Mary:
                 AllegraTransaction allegra = AllegraTransaction.Read(data, out consumed);
-                ValidateFields(allegra._field0, era, witnesses: false, allegra.Raw);
-                ValidateFields(allegra._field1, era, witnesses: true, allegra.Raw);
+                _ = ValidateFields(allegra._field0, era, witnesses: false, allegra.Raw);
+                _ = ValidateFields(allegra._field1, era, witnesses: true, allegra.Raw);
                 return allegra with { SelectedEra = era };
             case Era.Alonzo or Era.Babbage or Era.Conway:
                 PostMaryTransaction modern = PostMaryTransaction.Read(data, out consumed);
-                ValidateFields(modern._field0, era, witnesses: false, modern.Raw);
-                ValidateFields(modern._field1, era, witnesses: true, modern.Raw);
+                _ = ValidateFields(modern._field0, era, witnesses: false, modern.Raw);
+                _ = ValidateFields(modern._field1, era, witnesses: true, modern.Raw);
                 return modern with { SelectedEra = era };
             case Era.Byron:
             default:
@@ -53,20 +53,8 @@ internal static class TransactionEraReader
     internal static TransactionWitnessSet ReadWitnesses(ReadOnlyMemory<byte> data, Era? era, out int consumed) =>
         era is <= Era.Alonzo ? AlonzoTransactionWitnessSet.Read(data, out consumed) : ReadWitnesses(data, out consumed);
 
-    internal static CborList<PostAlonzoTransactionWitnessSet> ReadConwayWitnessSets(ReadOnlyMemory<byte> data)
-    {
-        CborList<PostAlonzoTransactionWitnessSet> list = CborList<PostAlonzoTransactionWitnessSet>.Read(data);
-        CborReader reader = new(list.Raw.Span);
-        reader.ReadBeginArray();
-        _ = reader.ReadSize();
-        for (int i = 0; i < list.Count; i++)
-        {
-            int start = list.Raw.Length - reader.Buffer.Length;
-            int length = reader.ReadDataItem().Length;
-            ValidateFields(list.Raw.Slice(start, length), Era.Conway, witnesses: true, list.Raw);
-        }
-        return list;
-    }
+    internal static CborList<PostAlonzoTransactionWitnessSet> ReadConwayWitnessSets(ReadOnlyMemory<byte> data) =>
+        CborList<PostAlonzoTransactionWitnessSet>.ReadCore(data, out _, static (item, list) => ValidateFields(item, Era.Conway, witnesses: true, list));
 
     private static Era InferBodyEra(ReadOnlyMemory<byte> data)
     {
@@ -114,21 +102,21 @@ internal static class TransactionEraReader
         }
     }
 
-    private static void ValidateFields(ReadOnlyMemory<byte> data, Era era, bool witnesses, ReadOnlyMemory<byte> transaction)
+    private static int ValidateFields(ReadOnlyMemory<byte> data, Era era, bool witnesses, ReadOnlyMemory<byte> transaction)
     {
         int origin = transaction.Length - data.Length;
         if (transaction.Span.Overlaps(data.Span, out int fieldOffset))
         {
             origin = fieldOffset;
         }
-        try { ValidateFieldMap(data, era, witnesses, transaction, origin); }
+        try { return ValidateFieldMap(data, era, witnesses, transaction, origin); }
         catch (CborException error)
         {
             throw CborError.Wrap(error, data, witnesses ? "Transaction.Witnesses" : "Transaction.Body", "map with integer field keys", origin);
         }
     }
 
-    private static void ValidateFieldMap(ReadOnlyMemory<byte> data, Era era, bool witnesses, ReadOnlyMemory<byte> transaction, int origin)
+    private static int ValidateFieldMap(ReadOnlyMemory<byte> data, Era era, bool witnesses, ReadOnlyMemory<byte> transaction, int origin)
     {
         CborReader reader = new(data.Span);
         reader.ReadBeginMap();
@@ -158,6 +146,11 @@ internal static class TransactionEraReader
             reader.SkipDataItem();
             remaining -= remaining > 0 ? 1 : 0;
         }
+        if (remaining < 0 && !reader.Buffer.IsEmpty)
+        {
+            _ = reader.ReadDataItem();
+        }
+        return data.Length - reader.Buffer.Length;
     }
 
     private static bool IsNonemptyWitnessCollection(CborReader reader, int key)

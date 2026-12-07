@@ -7,6 +7,9 @@ using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Codec.Types;
 
+/// <summary>Checks one list item for a caller and returns its length; <paramref name="rest"/> starts at the item and runs to the end of <paramref name="list"/>.</summary>
+internal delegate int CborListItemWalker(ReadOnlyMemory<byte> rest, ReadOnlyMemory<byte> list);
+
 /// <summary>A CBOR array, optionally indefinite and optionally wrapped in set tag 258.</summary>
 [CborSerializable]
 public readonly partial record struct CborList<T> : ICborList<T>, IEnumerable<T>
@@ -45,11 +48,14 @@ public readonly partial record struct CborList<T> : ICborList<T>, IEnumerable<T>
 
     IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable<T>)this).GetEnumerator();
 
-    internal static CborList<T> ReadCore(ReadOnlyMemory<byte> data, out int bytesConsumed)
+    internal static CborList<T> ReadCore(ReadOnlyMemory<byte> data, out int bytesConsumed) =>
+        ReadCore(data, out bytesConsumed, null);
+
+    internal static CborList<T> ReadCore(ReadOnlyMemory<byte> data, out int bytesConsumed, CborListItemWalker? walk)
     {
         try
         {
-            return ReadArray(data, out bytesConsumed);
+            return ReadArray(data, out bytesConsumed, walk);
         }
         catch (CborException error)
         {
@@ -57,7 +63,7 @@ public readonly partial record struct CborList<T> : ICborList<T>, IEnumerable<T>
         }
     }
 
-    private static CborList<T> ReadArray(ReadOnlyMemory<byte> data, out int bytesConsumed)
+    private static CborList<T> ReadArray(ReadOnlyMemory<byte> data, out int bytesConsumed, CborListItemWalker? walk)
     {
         CborReader reader = new(data.Span);
         bool tagged = !data.IsEmpty && (data.Span[0] >> 5) == 6;
@@ -79,7 +85,7 @@ public readonly partial record struct CborList<T> : ICborList<T>, IEnumerable<T>
             count = 0;
             while (!reader.Buffer.IsEmpty && reader.Buffer[0] != 0xFF)
             {
-                reader.SkipDataItem();
+                Advance(data, ref reader, walk);
                 count++;
             }
             if (reader.Buffer.IsEmpty)
@@ -87,15 +93,34 @@ public readonly partial record struct CborList<T> : ICborList<T>, IEnumerable<T>
                 throw CborError.Decode(data, data.Length, "CborList", "end of indefinite array");
             }
         }
-        else
+        else if (walk is null)
         {
             // Validate the complete array so a break is not accepted as a definite array item.
             reader = new(data.Span);
             reader.SkipDataItem();
         }
+        else
+        {
+            for (int i = 0; i < count; i++)
+            {
+                Advance(data, ref reader, walk);
+            }
+        }
 
         bytesConsumed = data.Length - reader.Buffer.Length + (indefinite ? 1 : 0);
         return new(data[..bytesConsumed], null, count, indefinite, tagged);
+    }
+
+    // Skips one item, or hands it to the walker, which checks it and returns its length.
+    private static void Advance(ReadOnlyMemory<byte> data, ref CborReader reader, CborListItemWalker? walk)
+    {
+        if (walk is null)
+        {
+            reader.SkipDataItem();
+            return;
+        }
+        int at = data.Length - reader.Buffer.Length;
+        reader = new(data.Span[(at + walk(data[at..], data))..]);
     }
 
     internal static void WriteCore(IBufferWriter<byte> output, CborList<T> value)
