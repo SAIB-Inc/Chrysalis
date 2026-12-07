@@ -835,14 +835,14 @@ class ReviewGateTests(unittest.TestCase):
             ('x11', 'time/micro-unions', 'First', (2652, 3533, 3878, 0.9115, 218)),
             ('x13', 'time/micro-unions-second', 'Second', (2168, 2977, 3322, 0.7622, 216)),
             ('x14', 'time/micro-unions-third', 'Third', (2424, 3271, 3616, 0.8785, 248)),
-            ('x15', 'time/micro-unions-fourth', 'Fourth', (2168, 2977, 3322, 0.7622, 216)),
-            ('x16', 'time/micro-unions-fifth', 'Fifth', (2168, 2977, 3322, 0.7622, 216)),
+            ('x15', 'time/micro-unions-fourth', 'Fourth', (2424, 3271, 3616, 0.8785, 248)),
+            ('x16', 'time/micro-unions-fifth', 'Fifth', (2424, 3271, 3616, 0.8785, 248)),
         ):
             with self.subTest(plan=name):
                 payload = json.loads((gate.GATE / f'plans/noise-records-{name}.json').read_text())
                 expected_rows = [
                     (f'{prefix}-{suffix}', 'time', pairs, 8, f'UnionBench.{suffix.title()}{family}Family')
-                    for suffix, pairs in (('read', 32 if name == 'x14' else 16), ('switch', 16), ('construct', 32), ('nested', 16 if name == 'x11' else 32))
+                    for suffix, pairs in (('read', 16 if name in ('x11', 'x13') else 32), ('switch', 16), ('construct', 32), ('nested', 16 if name == 'x11' else 32))
                 ]
                 if name == 'x11':
                     expected_rows.append(('time/micro-field-read', 'time', 16, 20, 'FieldReadBench.ReadEveryField'))

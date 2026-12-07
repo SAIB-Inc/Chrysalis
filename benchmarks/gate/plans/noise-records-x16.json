@@ -1,7 +1,7 @@
 {
   "noiseRecords": true,
   "entries": [
-    {"id": "time/micro-unions-fifth-read", "kind": "time", "aPairs": 16, "chargeSeconds": 8},
+    {"id": "time/micro-unions-fifth-read", "kind": "time", "aPairs": 32, "chargeSeconds": 8},
     {"id": "time/micro-unions-fifth-switch", "kind": "time", "aPairs": 16, "chargeSeconds": 8},
     {"id": "time/micro-unions-fifth-construct", "kind": "time", "aPairs": 32, "chargeSeconds": 8},
     {"id": "time/micro-unions-fifth-nested", "kind": "time", "aPairs": 32, "chargeSeconds": 8}
