@@ -811,9 +811,10 @@ public class TxBuilder
 
         void SetIntegrityHash()
         {
-            if (builder.Redeemers is { } && scripts.Count > 0)
+            if (TransactionBuilderExtensions.HasScriptData(builder, scripts))
             {
-                _ = builder.ComputeAndSetScriptDataHash(scripts);
+                HashSet<string> needed = WitnessRequirements.FromBuilder(builder, [.. spending, .. allUtxos, .. collateralPool]).ScriptHashes;
+                _ = builder.ComputeAndSetScriptDataHash([.. scripts.Where(script => needed.Contains(script.HashHex()))]);
             }
         }
 

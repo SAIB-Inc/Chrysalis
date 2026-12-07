@@ -43,7 +43,7 @@ public static class TransactionBuilderExtensions
         builder.IntegrateWithdrawals();
         builder.IntegrateRedeemerSet();
         _ = builder.ComputeAndSetAuxDataHash();
-        if (builder.Redeemers is { } && scripts.Count > 0)
+        if (HasScriptData(builder, scripts))
         {
             _ = builder.ComputeAndSetScriptDataHash(scripts);
         }
@@ -236,32 +236,64 @@ public static class TransactionBuilderExtensions
     // ──────────── Shared Helpers ────────────
 
     /// <summary>
-    /// Computes and sets the script data hash on the builder from the current redeemers and script language.
+    /// Computes and sets the script data hash on the builder from its redeemers and datums and the languages of <paramref name="scripts"/>,
+    /// which are the Plutus scripts the transaction runs. With no redeemers, no witness datums and no Plutus script the ledger expects no hash, and none is set.
     /// </summary>
     public static TransactionBuilder ComputeAndSetScriptDataHash(this TransactionBuilder builder, List<Script> scripts)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(scripts);
-        int langVersion = scripts[0].Version() - 1;
-        CostMdls costMdls = builder.Pparams!.CostModelsForScriptLanguage!;
-        CborList<long>? usedLanguage = langVersion switch
+        int languages = 0;
+        foreach (Script script in scripts)
         {
-            0 => costMdls.PlutusV1,
-            1 => costMdls.PlutusV2,
-            2 => costMdls.PlutusV3,
-            _ => costMdls.PlutusV3
-        };
-        // The ledger hashes a V2 or V3 view as a fixed-length list; a decoded list (a node sends indefinite ones) would be written back as it came.
-        CborList<long>? fixedLength = langVersion is 1 or 2 && usedLanguage is { } costs ? CborList.Create(costs) : null;
-        CostMdls costModel = new(
-            langVersion == 0 ? usedLanguage : null,
-            langVersion == 1 ? fixedLength : null,
-            langVersion == 2 ? fixedLength : null);
-        byte[] costModelBytes = CborSerializer.Serialize(costModel);
+            int version = script.Version();
+            if (version > 0)
+            {
+                languages |= 1 << (version - 1);
+            }
+        }
         PostAlonzoTransactionWitnessSet ws = builder.BuildWitnessSet();
-        byte[] scriptDataHash = DataHashUtil.CalculateScriptDataHash(builder.Redeemers.GetValueOrDefault(), ws.PlutusDataSet, costModelBytes);
-        return builder.SetScriptDataHash(scriptDataHash);
+        if (languages == 0 && builder.Redeemers is not { } && ws.PlutusDataSet is not { Count: > 0 })
+        {
+            return builder;
+        }
+        byte[] views = LanguageViews(builder.Pparams?.CostModelsForScriptLanguage, languages);
+        return builder.SetScriptDataHash(DataHashUtil.CalculateScriptDataHash(builder.Redeemers ?? RedeemerMap.Create([]), ws.PlutusDataSet, views));
     }
+
+    // The callers' fast path: a hash follows redeemers beside scripts, or witness datums without redeemers; a plain transfer has neither.
+    internal static bool HasScriptData(TransactionBuilder builder, List<Script> scripts) =>
+        builder.Redeemers is { } ? scripts.Count > 0 : builder.PlutusDataSet is { Count: > 0 };
+
+    /// <summary>
+    /// The map of language views the script data hash covers (cardano-ledger 95b369053f, Alonzo/PParams.hs:547-585); bit n-1 of <paramref name="languages"/> stands for Plutus Vn.
+    /// A V2 or V3 view is {language id: its costs as a fixed-length list}, V1's is {h'00': its costs as an indefinite-length list, held in a byte string}.
+    /// The map is definite and its keys run shorter first, so V1 comes last.
+    /// </summary>
+    internal static byte[] LanguageViews(CostMdls? models, int languages)
+    {
+        // The ledger hashes a V2 or V3 view as a fixed-length list; a decoded list (a node sends indefinite ones) would be written back as it came.
+        byte[] latest = CborSerializer.Serialize(new CostMdls(
+            null,
+            (languages & 2) != 0 ? CborList.Create(Costs(models?.PlutusV2, 2)) : null,
+            (languages & 4) != 0 ? CborList.Create(Costs(models?.PlutusV3, 3)) : null));
+        if ((languages & 1) == 0)
+        {
+            return latest;
+        }
+        if (latest[0] is not (0xa0 or 0xa1 or 0xa2))
+        {
+            throw new InvalidOperationException("Unexpected map of language views.");
+        }
+        System.Buffers.ArrayBufferWriter<byte> entry = new();
+        SAIB.Cbor.Serialization.CborWriter writer = new(entry);
+        writer.WriteByteString([0]);
+        writer.WriteByteString(CborSerializer.Serialize(CborList.Create(Costs(models?.PlutusV1, 1), isIndefinite: true)));
+        return [(byte)(latest[0] + 1), .. latest.AsSpan(1), .. entry.WrittenSpan];
+    }
+
+    private static CborList<long> Costs(CborList<long>? costs, int version) =>
+        costs ?? throw new InvalidOperationException($"The protocol parameters have no Plutus V{version} cost model.");
 
     /// <summary>
     /// Computes the script execution fee from the builder's current redeemers and protocol parameters.
