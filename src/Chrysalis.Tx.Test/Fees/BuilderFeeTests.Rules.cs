@@ -10,6 +10,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using Chrysalis.Plutus.Cek;
 using Chrysalis.Plutus.VM.Models;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
@@ -400,6 +401,42 @@ public sealed partial class BuilderFeeTests
         }
     }
 
+    // TCTX: the built-in evaluator runs every script with the protocol's maximum as its budget (cardano-ledger 95b369053f, Alonzo/Plutus/Evaluate.hs:336-394).
+    // F09's spend with one part of the maximum cut to 1 stops the build with the evaluator's error inside. With no maximum, the build is refused, as no script runs without a limit.
+    [Theory]
+    [InlineData("memory")]
+    [InlineData("steps")]
+    public async Task AScriptOverTheMaximumStopsTheBuild(string part)
+    {
+        (_, _, ResolvedInput collateral, _, _) = ScriptVector();
+        ExUnits maximum = Parameters(11).MaxTxExUnits!.Value;
+        ProtocolParams pp = Parameters(11) with { MaxTxExUnits = part == "memory" ? ExUnits.Create(1, maximum.Steps) : ExUnits.Create(maximum.Mem, 1) };
+        InvalidOperationException error = await Assert.ThrowsAnyAsync<InvalidOperationException>(V3Spend(pp, collateral).ProvideCollateral([collateral]).Complete);
+        _ = Assert.IsType<BudgetExceededException>(error.InnerException);
+    }
+
+    [Fact]
+    public async Task ABuildWithoutAMaximumIsRefused()
+    {
+        (_, _, ResolvedInput collateral, _, _) = ScriptVector();
+        InvalidOperationException error = await Assert.ThrowsAnyAsync<InvalidOperationException>(
+            V3Spend(Parameters(11) with { MaxTxExUnits = null }, collateral).ProvideCollateral([collateral]).Complete);
+        Assert.Null(error.InnerException);
+        Assert.Contains("maximum execution units", error.Message, StringComparison.Ordinal);
+    }
+
+    // The maximum is mapped by name, not by position: F09's script needs exactly the units cardano-cli wrote (500 memory, 64,100 steps), and a maximum of exactly those runs it (ExBudgetMode.hs:155).
+    // With the two parts swapped the budget would be 500 steps and the build would stop.
+    [Fact]
+    public async Task AMaximumOfExactlyTheScriptsUnitsBuilds()
+    {
+        (_, _, ResolvedInput collateral, _, ExUnits units) = ScriptVector();
+        Assert.Equal((500UL, 64_100UL), (units.Mem, units.Steps));
+        PostMaryTransaction tx = await V3Spend(Parameters(11) with { MaxTxExUnits = units }, collateral).ProvideCollateral([collateral]).Complete();
+        RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value).Value;
+        Assert.Equal((units.Mem, units.Steps), (redeemer.ExUnits.Mem, redeemer.ExUnits.Steps));
+    }
+
     // With the code: one typed error names the rule, whichever way the transaction broke it.
     [Theory]
     [InlineData(TransactionRule.InputAlsoReferenced)]
@@ -421,7 +458,7 @@ public sealed partial class BuilderFeeTests
                 .AddProposal(Proposal(ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(nOpt: 0), null, null))),
             TransactionRule.ProtocolVersionMinorTooLarge => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
                 .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, 1UL << 32), null))),
-            TransactionRule.None or _ => throw new ArgumentOutOfRangeException(nameof(rule))
+            TransactionRule.None or TransactionRule.ScriptTrailingBytes or _ => throw new ArgumentOutOfRangeException(nameof(rule))
         };
         Assert.Equal(rule, (await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete)).Rule);
     }

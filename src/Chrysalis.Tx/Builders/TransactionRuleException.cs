@@ -22,7 +22,10 @@ public enum TransactionRule
     StakePoolTargetZero,
 
     /// <summary>A hard-fork proposal's minor protocol version does not fit in 32 bits.</summary>
-    ProtocolVersionMinorTooLarge
+    ProtocolVersionMinorTooLarge,
+
+    /// <summary>A Plutus V3 or later script has bytes after its program, which the ledger refuses; a V1 or V2 script keeps them.</summary>
+    ScriptTrailingBytes
 }
 
 /// <summary>

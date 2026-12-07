@@ -9,11 +9,12 @@ using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
+using Chrysalis.Tx.Test.Fees;
 using Xunit;
 
 namespace Chrysalis.Tx.Test;
 
-public sealed class ScriptEvaluationTests
+public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFixture<BuilderFeeFixture>
 {
     private static readonly byte[] AddressBytes = [0x60, .. new byte[28]];
     private static readonly ResolvedInput Funds = new(TransactionInput.Create(new TxId(new byte[32]), 0),
@@ -22,14 +23,14 @@ public sealed class ScriptEvaluationTests
     [Fact]
     public void EvaluateRejectsANonUnitV3MintResult()
     {
-        TransactionBuilder builder = Mint(3, "(con integer 1)");
+        TransactionBuilder builder = WithMaximum(Mint(3, "(con integer 1)"));
         Assert.IsType<InvalidReturnValueException>(Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], SlotNetworkConfig.Preview)).InnerException);
     }
 
     [Fact]
     public void EvaluateSetsNonZeroUnitsForAV3UnitMintResult()
     {
-        TransactionBuilder builder = Mint(3, "(con unit ())").Evaluate([Funds], null);
+        TransactionBuilder builder = WithMaximum(Mint(3, "(con unit ())")).Evaluate([Funds], null);
         RedeemerMap map = Assert.IsType<RedeemerMap>(builder.BuildWitnessSet().Redeemers?.Value);
         RedeemerValue redeemer = Assert.Single(map.Value).Value;
         Assert.True(redeemer.ExUnits.Mem > 0 && redeemer.ExUnits.Steps > 0);
@@ -40,7 +41,7 @@ public sealed class ScriptEvaluationTests
     [InlineData(2)]
     public void EvaluateOfAV1OrV2ScriptNeedsItsCostModel(int language)
     {
-        TransactionBuilder builder = Mint(language, "(lam ctx (con unit ()))");
+        TransactionBuilder builder = WithMaximum(Mint(language, "(lam ctx (con unit ()))"));
         Assert.IsType<ArgumentNullException>(Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], SlotNetworkConfig.Preview)).InnerException);
     }
 
@@ -55,7 +56,7 @@ public sealed class ScriptEvaluationTests
     [Fact]
     public void TxInfoTimesAValidityStartBeforeShelleyAsTheLedgerDoes()
     {
-        TransactionBuilder builder = Mint(3, "(con unit ())").SetValidityIntervalStart(0).SetTtl(86_500);
+        TransactionBuilder builder = WithMaximum(Mint(3, "(con unit ())")).SetValidityIntervalStart(0).SetTtl(86_500);
         PlutusDataConstr info = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.BuildTxInfoV3(builder.BuildBody(), builder.BuildWitnessSet(), [Funds], SlotNetworkConfig.Preprod));
         PlutusDataConstr range = Assert.IsType<PlutusDataConstr>(info.Fields[7]);
         Assert.Equal(1_654_041_600_000, Bound(range, 0));
@@ -66,6 +67,13 @@ public sealed class ScriptEvaluationTests
     // The time of a finite bound: side 0 is the lower bound, side 1 the upper; each is Constr 0 [Constr 1 [time], closed].
     private static long Bound(PlutusDataConstr range, int side) =>
         (long)Assert.IsType<PlutusDataInteger>(Assert.Single(Assert.IsType<PlutusDataConstr>(Assert.IsType<PlutusDataConstr>(range.Fields[side]).Fields[0]).Fields)).Value;
+
+    // The builders run no script without a maximum in the parameters: these carry one, and no cost models, so each row keeps its own reason.
+    private TransactionBuilder WithMaximum(TransactionBuilder builder)
+    {
+        builder.Pparams = fixture.Pp(fixture.Row("F09")) with { CostModelsForScriptLanguage = null };
+        return builder;
+    }
 
     private static TransactionBuilder Mint(int language, string result)
     {

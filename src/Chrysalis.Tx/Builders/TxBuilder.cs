@@ -1015,7 +1015,8 @@ public class TxBuilder
                 throw new InvalidCastException("Expected a Conway transaction body and post-Alonzo witnesses.");
             }
             evaluated = ScriptContextBuilder.EvaluateTx(body, witnesses, resolvedInputs,
-                await SlotsFor(body).ConfigureAwait(false), builder.Pparams?.CostModelsForScriptLanguage, TransactionBuilderExtensions.EvaluatorVersion(builder.Pparams));
+                await SlotsFor(body).ConfigureAwait(false), builder.Pparams?.CostModelsForScriptLanguage, TransactionBuilderExtensions.EvaluatorVersion(builder.Pparams),
+                budget: TransactionBuilderExtensions.EvaluatorBudget(builder.Pparams));
         }
         return TransactionBuilderExtensions.UpdateRedeemersWithEvalResults(builder, evaluated);
     }

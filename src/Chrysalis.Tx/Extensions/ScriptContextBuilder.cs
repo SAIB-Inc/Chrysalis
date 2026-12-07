@@ -1390,16 +1390,19 @@ public static class ScriptContextBuilder
     /// Port of Aiken eval_phase_two.
     /// Scripts run at <paramref name="protocolVersion"/>, by default <see cref="Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion"/>.
     /// Evaluating a script at a newer unsupported protocol version fails with a wrapped <see cref="NotSupportedException"/>.
+    /// Each script is run on its own with <paramref name="budget"/> and fails with a wrapped <see cref="Plutus.Cek.BudgetExceededException"/> when it needs more; without a budget the scripts are measured with no limit.
     /// </summary>
     /// <exception cref="SlotConversionException">A validity bound is outside <paramref name="slotConfig"/>, or there is a bound and no <paramref name="slotConfig"/>.</exception>
     /// <exception cref="NotSupportedException">The transaction contains an address or field that cannot be translated for the script's language.</exception>
+    /// <exception cref="TransactionRuleException">A Plutus V3 or later script has bytes after its program (<see cref="TransactionRule.ScriptTrailingBytes"/>); the ledger refuses it.</exception>
     public static IReadOnlyList<Plutus.VM.Models.EvaluationResult> EvaluateTx(
         ConwayTransactionBody body,
         PostAlonzoTransactionWitnessSet witnessSet,
         IReadOnlyList<ResolvedInput> utxos,
         SlotNetworkConfig? slotConfig,
         CostMdls? costModels = null,
-        int protocolVersion = Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion)
+        int protocolVersion = Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion,
+        Plutus.Types.ExBudget? budget = null)
     {
         ArgumentNullException.ThrowIfNull(utxos);
 
@@ -1459,7 +1462,7 @@ public static class ScriptContextBuilder
 
             // Unwrap CBOR bytestring envelope to get raw flat-encoded bytes
             // Cardano scripts are double-CBOR-wrapped: outer bytestring → inner bytestring → flat bytes
-            byte[] flatBytes = UnwrapCborByteString(scriptBytes);
+            byte[] flatBytes = UnwrapCborByteString(scriptBytes, version);
 
             // Evaluate
             try
@@ -1471,7 +1474,7 @@ public static class ScriptContextBuilder
                     _ => FlatCosts(costModels?.PlutusV3),
                 };
                 Plutus.VM.Models.EvaluationResult result =
-                    Plutus.VM.EvalTx.Evaluator.EvaluateScript(flatBytes, arguments, version, protocolVersion, langCosts);
+                    Plutus.VM.EvalTx.Evaluator.EvaluateScript(flatBytes, arguments, version, protocolVersion, langCosts, budget: budget);
 
                 results.Add(new Plutus.VM.Models.EvaluationResult(
                     redeemer.Tag,
@@ -1494,11 +1497,18 @@ public static class ScriptContextBuilder
     /// <summary>
     /// Unwraps a CBOR bytestring envelope. Cardano Plutus scripts in the witness set
     /// are stored as CBOR bytestrings wrapping the flat-encoded program bytes.
+    /// The ledger refuses bytes after the program from Plutus V3 on and keeps them for V1 and V2 (plutus 1.71.0.0, SerialisedScript.hs:261-264).
     /// </summary>
-    private static byte[] UnwrapCborByteString(byte[] data)
+    private static byte[] UnwrapCborByteString(byte[] data, int version)
     {
         CborReader reader = new(data);
-        return reader.ReadByteStringToArray();
+        byte[] program = reader.ReadByteStringToArray();
+        if (version > 2 && reader.DataAvailable)
+        {
+            throw new TransactionRuleException(TransactionRule.ScriptTrailingBytes,
+                $"A Plutus V{version} script has {reader.Buffer.Length} bytes after its program; the ledger refuses it.");
+        }
+        return program;
     }
 }
 
