@@ -18,12 +18,13 @@ using Chrysalis.Tx.Test;
 using Chrysalis.Wallet.Models.Keys;
 using Xunit;
 using Env = Chrysalis.IntegrationTests.IntegrationEnvironment;
+using EvaluationResult = Chrysalis.Plutus.VM.Models.EvaluationResult;
 
 namespace Chrysalis.IntegrationTests;
 
 /// <summary>
-/// VERD of the release-candidate gate (T8 plan section 12, DEVNET-RC plan 5.6): the node's verdict on the overlap and native reference-script shapes, each built by cardano-cli.
-/// The case reads the node's protocol version, builds the shapes of that version from one confirmed set-up, signs the cli's body in process, submits it and keeps the verdict,
+/// VERD of the release-candidate gate (T8 plan section 12, DEVNET-RC plan 5.6): the node's verdict on the overlap and native reference-script shapes, each built by cardano-cli (trail3: TxBuilder's body when both cli commands refuse it, DEVNET-RC-4).
+/// The case reads the node's protocol version, builds the shapes of that version from one confirmed set-up, signs the body in process (the cli's, or TxBuilder's for trail3 when both cli commands refuse it), submits it and keeps the verdict,
 /// the command that built the body and, for a refusal, its constructor-tag path as facts (words, numbers and tag paths only); then TxBuilder, given the same real outputs, must give the node's verdict before submission. Every credential is the wallet's key hash or the hash of a public script.
 /// </summary>
 public sealed class VerdictCaptureRcTests
@@ -32,6 +33,10 @@ public sealed class VerdictCaptureRcTests
     private const ulong RawFee = 600_000;
     private static readonly Script V2 = PlutusV2Script.Create(2, TestScripts.Wrap("(program 1.0.0 (lam d (lam r (lam c " + Unit + "))))"));
     private static readonly Script V3 = PlutusV3Script.Create(3, TestScripts.Wrap("(program 1.0.0 (lam c " + Unit + "))"));
+    // RC-GATE 37a (TCTX plan section 8): the V2 program and one byte after it, as a V2 script and, byte for byte, as a V3 script; the ledger keeps the byte for V2 and refuses it from V3 on (plutus SerialisedScript.hs:261-264).
+    private static readonly byte[] Tail = [.. V2.Bytes().Span, 0x00];
+    private static readonly Script V2Tail = PlutusV2Script.Create(2, Tail);
+    private static readonly Script V3Tail = PlutusV3Script.Create(3, Tail);
     private static readonly NativeScript Native = ScriptAll.Create(1, CborList.Create<NativeScript>([]));
     private static readonly MultiSigScript NativeReference = MultiSigScript.Create(0, Native);
 
@@ -46,7 +51,9 @@ public sealed class VerdictCaptureRcTests
         new("e10a", FactWord.E10A, [Lock.Native], Overlap: false, Elsewhere: false, Collateral: false, Accepted10: true, Accepted11: null),
         new("e10b", FactWord.E10B, [Lock.Native], Overlap: false, Elsewhere: false, Collateral: true, Accepted10: true, Accepted11: null),
         new("e10c", FactWord.E10C, [Lock.Native, Lock.V3], Overlap: false, Elsewhere: false, Collateral: true, Accepted10: true, Accepted11: null),
-        new("e10d", FactWord.E10D, [Lock.Native, Lock.V3], Overlap: false, Elsewhere: false, Collateral: false, Accepted10: false, Accepted11: null)
+        new("e10d", FactWord.E10D, [Lock.Native, Lock.V3], Overlap: false, Elsewhere: false, Collateral: false, Accepted10: false, Accepted11: null),
+        new("trail3", FactWord.Trail3, [Lock.V3Tail], Overlap: false, Elsewhere: false, Collateral: true, Accepted10: false, Accepted11: null),
+        new("trail2", FactWord.Trail2, [Lock.V2Tail], Overlap: false, Elsewhere: false, Collateral: true, Accepted10: true, Accepted11: null)
     ];
 
     // Why the ledger refuses a shape, from cardano-ledger f649f97510, as the first constructor tags of the node's refusal: the ledger's UTXOW failure (ConwayLedger.hs, tag 1) holding its UTXO failure
@@ -55,16 +62,18 @@ public sealed class VerdictCaptureRcTests
     // The E3-c reason at version 11 is pinned to the UTXOS failure's CollectErrors level only: DevnetChain.TagPath stops there, so the level below it (the V3 context's refusal of an input that is also a reference input)
     // is not read, and a raw body that failed for another collect error (a missing redeemer, script or cost model) would match too. What else holds the row: the same flags pass cli build at version 10 and fail it
     // at 11, and E3-d, which differs only in its reference input, is accepted at 11.
+    // Trail3 (RC-GATE 37a): the UTXOW failure (tag 1) MalformedScriptWitnesses (cardano-ledger f649f97510, the devnet node's, ConwayUtxow.hs:243, tag 16; 95b369053f has it at :254): a V3 script with a byte after its program; read as a prefix like the others.
     private static readonly Dictionary<(FactWord Shape, int Version), int[]> Reasons = new()
     {
         [(FactWord.E3A, 10)] = [1, 0, 22],
         [(FactWord.E3B, 10)] = [1, 0, 22],
         [(FactWord.E3C, 10)] = [1, 0, 22],
         [(FactWord.E3C, 11)] = [1, 0, 0, 1],
-        [(FactWord.E10D, 10)] = [1, 0, 12]
+        [(FactWord.E10D, 10)] = [1, 0, 12],
+        [(FactWord.Trail3, 10)] = [1, 16]
     };
 
-    private enum Lock { Key, V2, V3, Native }
+    private enum Lock { Key, V2, V3, Native, V2Tail, V3Tail }
 
     private sealed record Shape(string Key, FactWord Id, Lock[] Spends, bool Overlap, bool Elsewhere, bool Collateral, bool Accepted10, bool? Accepted11)
     {
@@ -73,7 +82,7 @@ public sealed class VerdictCaptureRcTests
 
     private sealed record Observed(Shape Shape, int Version, FactWord Verdict, int[]? Path);
 
-    /// <summary>Builds each shape of the node's protocol version with cardano-cli, submits it and keeps the node's verdict, which must be the ledger's (T8 section 12); TxBuilder must give the same verdict.</summary>
+    /// <summary>Builds each shape of the node's protocol version with cardano-cli (trail3: TxBuilder's body when both cli commands refuse it), submits it and keeps the node's verdict, which must be the ledger's (T8 section 12); TxBuilder must give the same verdict.</summary>
     [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.WalletFile, Env.WalletAddress, Env.FundedOptIn, Env.CollateralTxIn])]
     [Trait("Category", "Integration")]
     public async Task TheNodesVerdictsAreTheLedgers()
@@ -123,10 +132,12 @@ public sealed class VerdictCaptureRcTests
         chain.Facts.Set("setup_outputs", outputs.Count);
 
         // The public script files and the parameters stay in the session's temp folder, which is deleted with it.
-        string parameterFile = chain.TempFile("parameters.json"), v2File = chain.TempFile("v2.script"), v3File = chain.TempFile("v3.script");
+        string parameterFile = chain.TempFile("parameters.json"), v2File = chain.TempFile("v2.script"), v3File = chain.TempFile("v3.script"), v2TailFile = chain.TempFile("v2tail.script"), v3TailFile = chain.TempFile("v3tail.script");
         await File.WriteAllTextAsync(parameterFile, chain.ParametersJson.GetRawText(), cancellationToken);
         await File.WriteAllTextAsync(v2File, Envelope("PlutusScriptV2", V2), cancellationToken);
         await File.WriteAllTextAsync(v3File, Envelope("PlutusScriptV3", V3), cancellationToken);
+        await File.WriteAllTextAsync(v2TailFile, Envelope("PlutusScriptV2", V2Tail), cancellationToken);
+        await File.WriteAllTextAsync(v3TailFile, Envelope("PlutusScriptV3", V3Tail), cancellationToken);
         string[] network = ["--socket-path", Env.Required(Env.Socket), "--testnet-magic", Env.NetworkMagic.ToString(CultureInfo.InvariantCulture)];
         // build-raw wants the units each Plutus script may use, as (steps, memory): a hundredth of the node's maximum per transaction, far above the cost of an always-succeeding script and paid for by RawFee.
         ExUnits maximum = chain.Parameters.MaxTxExUnits!.Value;
@@ -148,9 +159,9 @@ public sealed class VerdictCaptureRcTests
                 for (int index = 0; index < spends.Length; index++)
                 {
                     flags.AddRange(["--tx-in", Text(spends[index])]);
-                    if (shape.Spends[index] is Lock.V2 or Lock.V3)
+                    if (shape.Spends[index] is Lock.V2 or Lock.V3 or Lock.V2Tail or Lock.V3Tail)
                     {
-                        flags.AddRange(["--tx-in-script-file", shape.Spends[index] == Lock.V2 ? v2File : v3File, "--tx-in-inline-datum-present", "--tx-in-redeemer-value", "42"]);
+                        flags.AddRange(["--tx-in-script-file", shape.Spends[index] == Lock.V2 ? v2File : shape.Spends[index] == Lock.V3 ? v3File : shape.Spends[index] == Lock.V2Tail ? v2TailFile : v3TailFile, "--tx-in-inline-datum-present", "--tx-in-redeemer-value", "42"]);
                         flags.AddRange(raw ? ["--tx-in-execution-units", units] : []);
                     }
                     flags.AddRange(shape.Spends[index] == Lock.Native ? ["--simple-script-tx-in-reference", Text(held["r"])] : []);
@@ -187,6 +198,14 @@ public sealed class VerdictCaptureRcTests
                 body = await CliAsync("build_raw", ["latest", "transaction", "build-raw", "--protocol-params-file", parameterFile, .. Inputs(true),
                     "--tx-out", chain.Address + "+" + change.ToString(CultureInfo.InvariantCulture), "--fee", RawFee.ToString(CultureInfo.InvariantCulture)]);
             }
+            if (body is null && shape.Spends.Contains(Lock.V3Tail))
+            {
+                // Neither cli command writes a body for a V3 script with a byte after its program (the cli refuses the script before the node does), so this body is TxBuilder's under fixed units, which skips the built-in
+                // evaluator where the trailing-bytes rule runs: the node still gives the verdict, and Reasons guards against another failure coming first.
+                command = FactWord.TxBuilder;
+                body = await new TxBuilder(new CliSnapshotProvider(chain.Parameters, [.. spends, held["c"]])).AddInput(spends[0], PlutusInt.Create(42)).ProvideScript(V3Tail).ProvideCollateral([held["c"]]).SetChangeAddress(chain.Address)
+                    .UseEvaluator((_, _) => Task.FromResult<IReadOnlyList<EvaluationResult>>([new(0, 0, new(maximum.Mem / 100, maximum.Steps / 100))])).Complete().WaitAsync(cancellationToken);
+            }
             FactWord verdict = FactWord.RefusedAtBuild;
             int[]? path = null;
             if (body is { } built)
@@ -205,7 +224,7 @@ public sealed class VerdictCaptureRcTests
         }
 
         // The builder, given the shape's real outputs and the same intent, must give the node's verdict before anything is submitted (T8 section 12): it builds where the node accepted, and where the node refused it
-        // throws the rule's exception (an input that is also a reference input) or "Insufficient collateral funds." (a Plutus script and no collateral).
+        // throws the rule's exception (an input that is also a reference input, or a V3 script with a byte after its program) or "Insufficient collateral funds." (a Plutus script and no collateral).
         for (int row = 0; row < observed.Count; row++)
         {
             chain.Stage(40 + row);
@@ -224,6 +243,8 @@ public sealed class VerdictCaptureRcTests
                 {
                     Lock.V2 => builder.AddInput(spends[index], PlutusInt.Create(42)).ProvideScript(V2),
                     Lock.V3 => builder.AddInput(spends[index], PlutusInt.Create(42)).ProvideScript(V3),
+                    Lock.V2Tail => builder.AddInput(spends[index], PlutusInt.Create(42)).ProvideScript(V2Tail),
+                    Lock.V3Tail => builder.AddInput(spends[index], PlutusInt.Create(42)).ProvideScript(V3Tail),
                     Lock.Key or Lock.Native => builder.AddInput(spends[index]),
                     _ => throw new ArgumentOutOfRangeException(nameof(observed))
                 };
@@ -238,7 +259,7 @@ public sealed class VerdictCaptureRcTests
             }
             catch (TransactionRuleException refused)
             {
-                agrees = !accepted && shape.Overlap && refused.Rule == TransactionRule.InputAlsoReferenced;
+                agrees = !accepted && ((shape.Overlap && refused.Rule == TransactionRule.InputAlsoReferenced) || (shape.Spends.Contains(Lock.V3Tail) && refused.Rule == TransactionRule.ScriptTrailingBytes));
             }
             catch (InvalidOperationException refused)
             {
@@ -263,6 +284,8 @@ public sealed class VerdictCaptureRcTests
     {
         Lock.V2 => DevnetScripts.WithDatum(DevnetScripts.AddressOf(V2), lovelace, PlutusInt.Create(42), inline: true),
         Lock.V3 => DevnetScripts.WithDatum(DevnetScripts.AddressOf(V3), lovelace, PlutusInt.Create(42), inline: true),
+        Lock.V2Tail => DevnetScripts.WithDatum(DevnetScripts.AddressOf(V2Tail), lovelace, PlutusInt.Create(42), inline: true),
+        Lock.V3Tail => DevnetScripts.WithDatum(DevnetScripts.AddressOf(V3Tail), lovelace, PlutusInt.Create(42), inline: true),
         Lock.Native => PostAlonzoTransactionOutput.Create(DevnetScripts.AddressOf(NativeReference), Lovelace.Create(lovelace)),
         Lock.Key => PostAlonzoTransactionOutput.Create(wallet, Lovelace.Create(lovelace)),
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
