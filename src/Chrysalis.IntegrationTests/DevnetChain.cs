@@ -34,10 +34,11 @@ internal enum FactWord
     Equal,
     BuilderLower,
     BuilderHigher,
-    // The words of the VERD rows (T8 plan, section 12): the shape ids, the verdicts and the cli command that built the body.
+    // The words of the VERD rows (T8 plan, section 12): the shape ids, the verdicts and the command that built the body (a cli command, or TxBuilder for trail3 when both cli commands refuse it).
     E3A, E3B, E3C, E3D, E10A, E10B, E10C, E10D,
+    Trail3, Trail2,
     Accepted, RefusedAtBuild, RefusedAtSubmission,
-    CliBuild, CliBuildRaw
+    CliBuild, CliBuildRaw, TxBuilder
 }
 
 /// <summary>
