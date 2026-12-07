@@ -1335,15 +1335,20 @@ def test_c3rc_q1_frozen_azure_noise_records_valid():
     config = prepare.azure_config(json.loads((gate.GATE / 'gated.json').read_text()))
     frozen = config['time']['noise']['Standard_F8als_v7']
     expected_ids = set(config['time']['required'])
-    x11 = {entry['id']: entry['aPairs'] for entry in json.loads((gate.GATE / 'plans/noise-records-x11.json').read_text())['entries']}
-    x13 = {entry['id']: entry['aPairs'] for entry in json.loads((gate.GATE / 'plans/noise-records-x13.json').read_text())['entries']}
-    assert set(frozen) == expected_ids | set(x11) | set(x13) and (len(expected_ids), len(x11), len(x13), len(frozen)) == (8, 5, 4, 17)
+    x11, x13, x14, x15, x16 = ({entry['id']: entry['aPairs'] for entry in json.loads((gate.GATE / f'plans/noise-records-{name}.json').read_text())['entries']}
+                               for name in ('x11', 'x13', 'x14', 'x15', 'x16'))
+    # CAL-X14-CONSTRUCT (DECISIONS 7 Dec 23:32): the third construct row has no record; its other three rows come from the x14 r2 rows file.
+    third_construct = 'time/micro-unions-third-construct'
+    assert third_construct in x14 and third_construct not in frozen
+    x14 = {rid: pairs for rid, pairs in x14.items() if rid != third_construct}
+    assert set(frozen) == expected_ids | set(x11) | set(x13) | set(x14) | set(x15) | set(x16)
+    assert (len(expected_ids), len(x11), len(x13), len(x14), len(x15), len(x16), len(frozen)) == (8, 5, 4, 3, 4, 4, 28)
     for rid, rec in frozen.items():
         assert timing.noise_band(rec, 'azure') == rec['band'] and 0 <= rec['band'] < .05
         assert rec['design'] == 'long' and rec['machine'] == 'Standard_F8als_v7'
-        assert rec['counts'] == [180, 60] and rec['pairs'] == {**x11, **x13}.get(rid, 16)
+        assert rec['counts'] == [180, 60] and rec['pairs'] == {**x11, **x13, **x14, **x15, **x16}.get(rid, 16)
         assert len(rec['sourceSeal']) == 64 and len(rec['corpusId']) == 64
-    for cohort in (x11, x13):
+    for cohort in (x11, x13, x14, x15, x16):
         seals = {frozen[rid]['sourceSeal'] for rid in cohort}
         assert len(seals) == 1 and all(len(seal) == 64 and set(seal) <= set('0123456789abcdef') for seal in seals)
         assert len({frozen[rid]['corpusId'] for rid in cohort}) == 1

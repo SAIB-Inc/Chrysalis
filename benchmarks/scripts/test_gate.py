@@ -857,9 +857,8 @@ class ReviewGateTests(unittest.TestCase):
                 bundled = gate_bundle.time_rows(selected, config)
                 self.assertEqual({row['id']: row['microFilter'] for row in bundled}, {row[0]: row[4] for row in expected_rows})
                 unfrozen = copy.deepcopy(config)
-                if name in ('x11', 'x13'):
-                    for entry in payload['entries']:
-                        unfrozen['time']['noise']['Standard_F8als_v7'].pop(entry['id'], None)
+                for entry in payload['entries']:
+                    unfrozen['time']['noise']['Standard_F8als_v7'].pop(entry['id'], None)
                 noise_seal = dict(gated=unfrozen, mode='release', noiseRecords=True, sessionPerRow=False, orderingProof=True,
                                   rows=[dict(item, sides=dict(baseline=side(), candidate=side())) for item in selected])
                 plans = gate_prepare.time_plans(noise_seal)
@@ -878,11 +877,17 @@ class ReviewGateTests(unittest.TestCase):
                                    rows=[dict(item, sides=dict(baseline=side(), candidate=side())) for item in selected])
                 with self.assertRaisesRegex(ValueError, 'Missing frozen Azure noise record'):
                     gate_prepare.time_plans(change_seal)
-                if name in ('x11', 'x13'):
-                    frozen = gate_prepare.time_plans(dict(change_seal, gated=config))
-                    self.assertEqual(sorted(row['id'] for plan in frozen for row in plan['rows']), sorted(entry['id'] for entry in payload['entries']))
-                    self.assertTrue(all(gate_time.noise_band(row['noise'], 'azure') is not None for plan in frozen for row in plan['rows']))
-                    self.assertEqual(gate_prepare.time_plans(dict(noise_seal, gated=config)), [])
+                # CAL-X14-CONSTRUCT: the third construct stays unfrozen, so a change seal that gates it fails closed; the SB-5 leg leaves it out (SB568-SB5-CONSTRUCT).
+                held = [entry['id'] for entry in payload['entries'] if entry['id'] not in config['time']['noise']['Standard_F8als_v7']]
+                self.assertEqual(held, ['time/micro-unions-third-construct'] if name == 'x14' else [])
+                if held:
+                    with self.assertRaisesRegex(ValueError, 'Missing frozen Azure noise record'):
+                        gate_prepare.time_plans(dict(change_seal, gated=config))
+                    change_seal['rows'] = [row for row in change_seal['rows'] if row['id'] not in held]
+                frozen = gate_prepare.time_plans(dict(change_seal, gated=config))
+                self.assertEqual(sorted(row['id'] for plan in frozen for row in plan['rows']), sorted(entry['id'] for entry in payload['entries'] if entry['id'] not in held))
+                self.assertTrue(all(gate_time.noise_band(row['noise'], 'azure') is not None for plan in frozen for row in plan['rows']))
+                self.assertEqual([[row['id'] for row in plan['rows']] for plan in gate_prepare.time_plans(dict(noise_seal, gated=config))], [held] if held else [])
 
     def test_x11_benchmark_sources_stay_net10_pin_safe(self):
         import re
