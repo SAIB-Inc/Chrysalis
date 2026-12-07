@@ -1270,14 +1270,17 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value);
     }
 
-    [Fact]
-    public async Task TemplateRejectsHookEditsThatStaleAGeneratedSpendRedeemer()
+    /// <summary>A hook's input moves the spend redeemer of a template input with it: index and data follow the ledger's order of the final inputs (transaction id, then index; TxIn.hs:65-71; redeemer index = indexOf, Conway/TxBody.hs:713-728).</summary>
+    [Theory]
+    [InlineData(0x01, 1)] // the hooked input 01… sorts before 20…: the script is input 1
+    [InlineData(0x40, 0)] // the hooked input 40… sorts after 20…: the script stays input 0
+    public async Task TemplateBuildsASpendRedeemerAgainstTheInputsAHookLeaves(int hooked, int index)
     {
         (ProtocolParams pp, ResolvedInput seed, _, PlutusV3Script script, _) = ScriptVector();
         ResolvedInput spent = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(seed.Output.Address()),
             Lovelace.Create(20_000_000), Assert.IsType<PostAlonzoTransactionOutput>(seed.Output.Value).Datum));
-        ResolvedInput earlier = Utxo(0x01, 3_000_000), collateral = Utxo(0x30, 10_000_000);
-        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [earlier, collateral]))
+        ResolvedInput added = Utxo((byte)hooked, 3_000_000), collateral = Utxo(0x30, 10_000_000);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [added, collateral]))
             .SetChangeAddress(Recipient)
             .AddInput((options, ignored) =>
             {
@@ -1286,23 +1289,40 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
                 _ = options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("script").InputIndex));
             })
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
-            .SetPreBuildHook((builder, _, _) => builder.AddInput(earlier.Outref).AddPlutusScript(script))
+            .SetPreBuildHook((builder, _, _) => builder.AddInput(added.Outref).AddPlutusScript(script))
             .Build(eval: false);
 
-        PostMaryTransaction? returned = null;
-        Exception? error = await Record.ExceptionAsync(async () => { returned = Modern(await template(0)); });
-        if (returned is { } tx)
-        {
-            TransactionInput[] inputs = [.. tx.Body.Inputs().Order(TxBuilder.InputComparer)];
-            Assert.Equal(2, inputs.Length);
-            Assert.True(SameOutref(earlier.Outref, inputs[0]));
-            Assert.True(SameOutref(spent.Outref, inputs[1]));
-            KeyValuePair<RedeemerKey, RedeemerValue> entry = Assert.Single(
-                Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value);
-            Assert.Fail($"Expected rejection: the script moved to index 1; returned redeemer index {entry.Key.Index}, datum CBOR {Hex(entry.Value.Data)}.");
-        }
-        Assert.Equal("A pre-build hook changed the spending inputs after a spend redeemer was generated.",
-            Assert.IsType<InvalidOperationException>(error).Message);
+        PostMaryTransaction tx = Modern(await template(0));
+        Assert.Equal(2, tx.Body.Inputs().Count());
+        KeyValuePair<RedeemerKey, RedeemerValue> entry = Assert.Single(
+            Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value);
+        Assert.Equal((0, (ulong)index), (entry.Key.Tag, entry.Key.Index));
+        Assert.Equal(Hex(PlutusInt.Create(index)), Hex(entry.Value.Data));
+    }
+
+    /// <summary>A hook that drops the input of a spend redeemer builder fails the build, and the error names that input.</summary>
+    [Fact]
+    public async Task TemplateNamesTheSpendInputAHookRemoved()
+    {
+        (ProtocolParams pp, ResolvedInput seed, _, _, _) = ScriptVector();
+        ResolvedInput spent = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(seed.Output.Address()),
+            Lovelace.Create(20_000_000), Assert.IsType<PostAlonzoTransactionOutput>(seed.Output.Value).Datum));
+        ResolvedInput key = Utxo(0x01, 5_000_000);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, []))
+            .SetChangeAddress(Recipient)
+            .AddInput((options, ignored) =>
+            {
+                options.Utxo = spent;
+                options.Id = "locked";
+                _ = options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("locked").InputIndex));
+            })
+            .AddInput((options, _) => options.Utxo = key)
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .SetPreBuildHook((builder, _, _) => builder.SetInputs([key.Outref]))
+            .Build(eval: false);
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
+        Assert.Contains("locked", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]

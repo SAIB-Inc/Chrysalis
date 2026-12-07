@@ -80,6 +80,7 @@ public sealed class TransactionTemplateBuilder<T>
 
     /// <summary>
     /// Adds a pre-build hook for custom transaction modifications.
+    /// The template's generated redeemers are built after every hook, against the inputs, reference inputs, mint and withdrawals the hooks leave.
     /// </summary>
     /// <param name="preBuildHook">The hook to execute before building.</param>
     /// <returns>This builder for chaining.</returns>
@@ -336,7 +337,6 @@ public sealed class TransactionTemplateBuilder<T>
             utxoLookup[(utxo.Outref.TransactionId, utxo.Outref.Index)] = utxo;
         }
         List<ResolvedInput> specifiedInputsUtxos = GetSpecifiedInputsUtxos(context.SpecifiedInputs, utxoLookup);
-        context.ResolvedInputs.AddRange(specifiedInputsUtxos);
 
         HashSet<(TxId, ulong)> excludedOutRefs = context.SpecifiedInputs.Concat(_excludedUtxos).Concat(context.ReferenceInputs)
             .Select(input => (input.TransactionId, input.Index)).ToHashSet(outrefs);
@@ -366,7 +366,6 @@ public sealed class TransactionTemplateBuilder<T>
         // Add coin-selected inputs (change output built by Finalize)
         foreach (ResolvedInput consumedInput in selected)
         {
-            context.ResolvedInputs.Add(consumedInput);
             utxoLookup[(consumedInput.Outref.TransactionId, consumedInput.Outref.Index)] = consumedInput;
             _ = context.TxBuilder.AddInput(consumedInput.Outref);
         }
@@ -399,46 +398,8 @@ public sealed class TransactionTemplateBuilder<T>
             }
         }
 
-        if (context.IsSmartContractTx)
-        {
-            Dictionary<string, ulong> inputIdToIndex = [];
-            Dictionary<string, Dictionary<string, ulong>> outputMappings = [];
-
-            // Create lookup dictionary instead of nested loops
-            Dictionary<(TxId TransactionId, ulong Index), int> sortedInputsLookup = CreateInputLookup(sortedInputs);
-
-            foreach ((string inputId, TransactionInput input) in context.InputsById)
-            {
-                (TxId TransactionId, ulong Index) inputKey = (input.TransactionId, input.Index);
-                if (sortedInputsLookup.TryGetValue(inputKey, out int index))
-                {
-                    inputIdToIndex[inputId] = (ulong)index;
-                }
-            }
-
-            foreach ((string inputId, Dictionary<string, int> associations) in context.AssociationsByInputId)
-            {
-                if (!outputMappings.TryGetValue(inputId, out Dictionary<string, ulong>? value))
-                {
-                    value = [];
-                    outputMappings[inputId] = value;
-                }
-
-                foreach ((string outputId, int outputIndex) in associations)
-                {
-                    value[outputId] = (ulong)outputIndex;
-                }
-            }
-
-            BuildRedeemers(context, param, parties, inputIdToIndex, refInputIdToOrderedIndex, outputMappings);
-
-            if (context.Redeemers.Count > 0)
-            {
-                RedeemerMap redeemerMap = RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(context.Redeemers));
-
-                _ = context.TxBuilder.SetRedeemers(redeemerMap);
-            }
-        }
+        // Template certificates join the body before the hooks; the redeemers follow the hooks.
+        AddCertificates(param, context);
 
         if (_metadataConfig is not null)
         {
@@ -478,12 +439,6 @@ public sealed class TransactionTemplateBuilder<T>
             hook(context.TxBuilder, mapping, param);
         }
 
-        if (context.HasGeneratedSpendRedeemer && !sortedInputs.Select(input => (input.TransactionId, input.Index))
-            .SequenceEqual(context.TxBuilder.Inputs.Order(TxBuilder.InputComparer).Select(input => (input.TransactionId, input.Index)), outrefs))
-        {
-            throw new InvalidOperationException("A pre-build hook changed the spending inputs after a spend redeemer was generated.");
-        }
-
         // Pre-build hooks can add references directly to the builder.
         List<ResolvedInput> reserved = [.. pool.Where(utxo => (context.TxBuilder.ReferenceInputs ?? [])
             .Any(reference => TxBuilder.InputComparer.Compare(reference, utxo.Outref) == 0))];
@@ -505,6 +460,16 @@ public sealed class TransactionTemplateBuilder<T>
             }
             spending.Add(utxoLookup.TryGetValue(key, out ResolvedInput? resolved)
                 ? resolved : TransactionBuilderExtensions.Resolve(input, allUtxos));
+        }
+
+        // The generated redeemers are built from the body the hooks left. A list a hook set stands as it is.
+        if (context.IsSmartContractTx)
+        {
+            BuildRedeemers(context, param, parties, spending);
+            if (context.Redeemers.Count > 0 && context.TxBuilder.Redeemers is not RedeemerList)
+            {
+                _ = context.TxBuilder.SetRedeemers(RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(context.Redeemers)));
+            }
         }
 
         // Keep the template's picks in each retry, but let hooks add their own inputs again.
@@ -604,31 +569,52 @@ public sealed class TransactionTemplateBuilder<T>
         return (changeUtxos, allUtxos);
     }
 
-    private void BuildRedeemers(
-        BuildContext buildContext,
-        T param,
-        Dictionary<string, string> parties,
-        Dictionary<string, ulong> inputIdToIndex,
-        Dictionary<string, ulong> refInputIdToIndex,
-        Dictionary<string, Dictionary<string, ulong>> outputMappings)
+    // Template certificates join the body before the hooks, so a hook's own certificates follow them. Each redeemer goes to
+    // RedeemerSet, as a hook's does, and is kept to be copied into the map, if there is one, once the hooks have run.
+    private void AddCertificates(T param, BuildContext context)
     {
-        InputOutputMapping mapping = new();
-        mapping.SetResolvedInputs(buildContext.ResolvedInputs);
-        foreach ((string inputId, ulong inputIndex) in inputIdToIndex)
+        foreach (CertificateConfig<T> config in _certificateConfigs)
         {
-            mapping.AddInput(inputId, inputIndex);
+            CertificateOptions<T> certOptions = new();
+            config(certOptions, param);
+
+            if (certOptions.Certificate is { } certificate)
+            {
+                _ = context.TxBuilder.AddCertificate(certificate);
+                int certIndex = context.TxBuilder.CertificatesList!.Count - 1;
+
+                if (certOptions.RedeemerData is { } redeemer)
+                {
+                    _ = context.TxBuilder.RedeemerSet.AddCert(certIndex, redeemer);
+                    context.CertificateRedeemers.Add((certIndex, redeemer));
+                }
+            }
+        }
+    }
+
+    // Builds the redeemers from the body the hooks left: every index below is read from it, and the callbacks see its inputs.
+    private void BuildRedeemers(BuildContext buildContext, T param, Dictionary<string, string> parties, List<ResolvedInput> spending)
+    {
+        buildContext.TxBuilder.IntegrateWithdrawals();
+        Dictionary<string, int> inputIdToIndex = GetInputIdToOrderedIndex(buildContext.InputsById, [.. buildContext.TxBuilder.Inputs.Order(TxBuilder.InputComparer)]);
+
+        InputOutputMapping mapping = new();
+        mapping.SetResolvedInputs(spending);
+        foreach ((string inputId, int inputIndex) in inputIdToIndex)
+        {
+            mapping.AddInput(inputId, (ulong)inputIndex);
         }
 
-        foreach ((string refInputId, ulong refInputIndex) in refInputIdToIndex)
+        foreach ((string refInputId, ulong refInputIndex) in GetRefInputIdToOrderedIndex(buildContext.ReferenceInputsById, [.. (buildContext.TxBuilder.ReferenceInputs ?? []).Order(TxBuilder.InputComparer)]))
         {
             mapping.AddReferenceInput(refInputId, refInputIndex);
         }
 
-        foreach ((string inputId, Dictionary<string, ulong> outputsDict) in outputMappings)
+        foreach ((string inputId, Dictionary<string, int> outputsDict) in buildContext.AssociationsByInputId)
         {
-            foreach ((string outputId, ulong outputIndex) in outputsDict)
+            foreach ((string outputId, int outputIndex) in outputsDict)
             {
-                mapping.AddOutput(inputId, outputId, outputIndex);
+                mapping.AddOutput(inputId, outputId, (ulong)outputIndex);
             }
         }
 
@@ -643,7 +629,13 @@ public sealed class TransactionTemplateBuilder<T>
             {
                 if (inputOptions.Id is not null)
                 {
-                    ulong inputIndex = inputIdToIndex[inputOptions.Id];
+                    // An input the template placed and a hook removed has no spend purpose: name it. An Id the template never placed keeps the missing-key error.
+                    if (buildContext.InputsById.ContainsKey(inputOptions.Id) && !inputIdToIndex.ContainsKey(inputOptions.Id))
+                    {
+                        throw new InvalidOperationException($"A pre-build hook removed the spending input \"{inputOptions.Id}\", which has a spend redeemer builder.");
+                    }
+
+                    ulong inputIndex = (ulong)inputIdToIndex[inputOptions.Id];
                     Redeemer<ICborType> redeemerObj = inputOptions.RedeemerBuilder(mapping, param, buildContext.TxBuilder);
 
                     if (redeemerObj != null)
@@ -701,33 +693,19 @@ public sealed class TransactionTemplateBuilder<T>
             }
         }
 
-        // A certificate redeemer points at the certificate's place in the body's list. It joins the
-        // template's map when there is one; else it stays in RedeemerSet, where a pre-build hook may add more.
-        bool certificatesInMap = buildContext.Redeemers.Count > 0;
-        foreach (CertificateConfig<T> config in _certificateConfigs)
+        // A certificate redeemer joins the map when the map has entries, generated or set by a hook; else it stays in
+        // RedeemerSet, where a pre-build hook may add more. A map a hook set is copied last: its entry wins on a shared key.
+        RedeemerMap? hooked = buildContext.TxBuilder.Redeemers is RedeemerMap map ? map : null;
+        if (buildContext.Redeemers.Count > 0 || hooked is { Value.Count: > 0 })
         {
-            CertificateOptions<T> certOptions = new();
-            config(certOptions, param);
-
-            if (certOptions.Certificate is { } certificate)
+            foreach ((int certIndex, PlutusData redeemer) in buildContext.CertificateRedeemers)
             {
-                _ = buildContext.TxBuilder.AddCertificate(certificate);
-                int certIndex = buildContext.TxBuilder.CertificatesList!.Count - 1;
-
-                if (certOptions.RedeemerData is { } redeemer)
-                {
-                    if (certificatesInMap)
-                    {
-                        buildContext.Redeemers[RedeemerKey.Create((int)RedeemerTag.Cert, (ulong)certIndex)] =
-                            RedeemerValue.Create(redeemer, RedeemerBuilder.DefaultExUnits());
-                    }
-                    else
-                    {
-                        _ = buildContext.TxBuilder.RedeemerSet.AddCert(certIndex, redeemer);
-                    }
-                }
+                buildContext.Redeemers[RedeemerKey.Create((int)RedeemerTag.Cert, (ulong)certIndex)] =
+                    RedeemerValue.Create(redeemer, RedeemerBuilder.DefaultExUnits());
             }
         }
+
+        CopyRedeemers(hooked, buildContext.Redeemers);
     }
 
     private static void ProcessRedeemer(BuildContext buildContext, object redeemerObj, ulong index)
@@ -754,7 +732,6 @@ public sealed class TransactionTemplateBuilder<T>
                 RedeemerValue value = RedeemerValue.Create(redeemerData, redeemerExUnits);
 
                 buildContext.Redeemers[key] = value;
-                buildContext.HasGeneratedSpendRedeemer |= redeemerTag == RedeemerTag.Spend;
             }
             catch (Exception error) when (error is InvalidOperationException or (CborDecodeException and not CborValidationException))
             {
@@ -1029,16 +1006,15 @@ public sealed class TransactionTemplateBuilder<T>
     {
         public TransactionBuilder TxBuilder { get; set; } = null!;
         public bool IsSmartContractTx { get; set; }
-        public bool HasGeneratedSpendRedeemer { get; set; }
         public List<TransactionInput> ReferenceInputs { get; set; } = [];
         public Dictionary<string, TransactionInput> InputsById { get; } = [];
         public Dictionary<string, TransactionInput> ReferenceInputsById { get; } = [];
         public Dictionary<string, Dictionary<string, int>> AssociationsByInputId { get; } = [];
         public List<string> InputAddresses { get; } = [];
-        public List<ResolvedInput> ResolvedInputs { get; } = [];
         public List<TransactionInput> SpecifiedInputs { get; set; } = [];
         public List<ResolvedInput> PreResolvedUtxos { get; } = [];
         public List<TransactionInput> UnresolvedOutRefs { get; } = [];
         public Dictionary<RedeemerKey, RedeemerValue> Redeemers { get; } = [with(Builders.TxBuilder.RedeemerKeyComparer)];
+        public List<(int Index, PlutusData Data)> CertificateRedeemers { get; } = [];
     }
 }
