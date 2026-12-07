@@ -1,0 +1,9 @@
+{
+  "areas": ["CBOR decode"],
+  "entries": [
+    {"id": "time/micro-unions-third-read", "kind": "time", "pairs": 32, "chargeSeconds": 8},
+    {"id": "time/micro-unions-third-switch", "kind": "time", "chargeSeconds": 8},
+    {"id": "time/micro-unions-third-nested", "kind": "time", "pairs": 32, "chargeSeconds": 8},
+    {"id": "time/micro-field-read", "kind": "time", "chargeSeconds": 20}
+  ]
+}

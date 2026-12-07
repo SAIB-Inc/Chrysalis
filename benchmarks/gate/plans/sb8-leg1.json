@@ -1,0 +1,15 @@
+{
+  "areas": ["CBOR decode", "CBOR encode and re-serialisation", "Network receive", "Transaction building and fees"],
+  "entries": [
+    {"id": "time/micro-unions-fifth-read", "kind": "time", "pairs": 32, "chargeSeconds": 8},
+    {"id": "time/micro-unions-fifth-switch", "kind": "time", "chargeSeconds": 8},
+    {"id": "time/micro-unions-fifth-construct", "kind": "time", "pairs": 32, "chargeSeconds": 8},
+    {"id": "time/micro-unions-fifth-nested", "kind": "time", "pairs": 32, "chargeSeconds": 8},
+    {"id": "time/micro-field-read", "kind": "time", "chargeSeconds": 20},
+    {"id": "time/micro-encoding"},
+    {"id": "time/micro-n2c"},
+    {"id": "time/micro-transactions"},
+    {"id": "time/preprod-offline"},
+    {"id": "time/preprod-tcp"}
+  ]
+}

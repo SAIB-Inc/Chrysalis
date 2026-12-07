@@ -2274,7 +2274,18 @@ def test_w_controls_timing_plan_seals_a16_with_frozen_noise():
 
 MICROS = [f'time/micro-{name}' for name in ('hashing', 'signing', 'transactions', 'plutus', 'encoding', 'n2c')]
 UNIONS = [f'time/micro-{name}' for name in ('unions-read', 'unions-switch', 'unions-construct', 'unions-nested', 'field-read')]
-SECOND = [rid.replace('unions-', 'unions-second-') for rid in UNIONS]
+SECOND, THIRD, FOURTH, FIFTH = ([rid.replace('unions-', f'unions-{family}-') for rid in UNIONS] for family in ('second', 'third', 'fourth', 'fifth'))
+# SB-568 plan section 3 and SB568-READ32 (hand arithmetic, proved here), per session: (raw, cutoff, guard) seconds and each row's (aPairs, bPairs).
+LEG_FIGURES = {
+    'sb4-leg1': [((2908, 3828, 4173), [(0, 16), (0, 16), (0, 32), (0, 32), (0, 16)])],
+    # SB568-READ32: the third, fourth and fifth read rows run at their 32 calibration pairs: SB-6 splits into two sessions, SB-8's second grows.
+    # SB568-SB5-CONSTRUCT: SB-5 drops the third construct and keeps one session.
+    'sb5-leg1': [((2576, 3446, 3791), [(0, 32), (0, 16), (0, 32), (0, 16)])],
+    'sb6-leg1': [((1656, 2388, 2733), [(0, 16), (0, 32)]), ((1836, 2595, 2940), [(0, 32), (0, 32), (0, 16)])],
+    'sb8-leg1': [((2934, 3858, 4203), [(0, 40), (0, 34)]),
+                 ((2746, 3641, 3986), [(0, 16), (0, 16), (0, 32), (0, 32)]),
+                 ((2660, 3542, 3887), [(0, 16), (0, 16), (0, 32), (0, 16)])],
+}
 
 
 @pytest.mark.parametrize('name, mode, sessions', [
@@ -2288,6 +2299,11 @@ SECOND = [rid.replace('unions-', 'unions-second-') for rid in UNIONS]
                                  (['time/micro-n2c', 'time/micro-hashing'], 184, 0.7375)]),
     ('sb3-leg1', 'change', [(UNIONS, 218, 0.9115)]),
     ('sb4-leg1', 'change', [(SECOND, 250, 0.9527)]),
+    ('sb5-leg1', 'change', [([THIRD[0], THIRD[1], THIRD[3], THIRD[4]], 216, 0.9032)]),
+    ('sb6-leg1', 'change', [([FOURTH[4], FOURTH[0]], 116, 0.6797), ([FOURTH[2], FOURTH[3], FOURTH[1]], 182, 0.7045)]),
+    ('sb8-leg1', 'change', [(['time/preprod-offline', 'time/preprod-tcp'], 168, 0.961),
+                            (['time/micro-encoding', 'time/micro-n2c', FIFTH[2], FIFTH[0]], 216, 0.928),
+                            ([FIFTH[4], 'time/micro-transactions', FIFTH[3], FIFTH[1]], 184, 0.9115)]),
 ])
 def test_batch_live_plan_files_seal_their_sessions(name, mode, sessions):
     import fnmatch
@@ -2302,11 +2318,20 @@ def test_batch_live_plan_files_seal_their_sessions(name, mode, sessions):
     # A plan's entries are the rows it selects whatever its areas name (gate.py:727); sb3-leg1 times its 5 listed rows by Main's
     # ruling 4 (build/DECISIONS.md:1713-1716), and the other plans' areas name exactly HEAD's (B1 leg 2's) rows.
     assert not config['_noiseRecords'] and [r['id'] for r in selected] == [e['id'] for e in entries['entries']]
-    if name in ('sb3-leg1', 'sb4-leg1'):
+    if name in ('sb3-leg1', 'sb4-leg1', 'sb5-leg1', 'sb6-leg1'):
         cal = lambda n: json.loads((gate.GATE / f'plans/noise-records-{n}.json').read_text())['entries']
         assert areas == ['CBOR decode']
+        # Every leg times each row at its calibration pairs, x14 to x16 read at 32 (SB568-READ32, as NESTED-B32-L1 for nested);
+        # sb5-leg1 drops the third construct, which has no frozen record (SB568-SB5-CONSTRUCT).
+        leg_cal = [e for e in cal({'sb3-leg1': 'x11', 'sb4-leg1': 'x13', 'sb5-leg1': 'x14', 'sb6-leg1': 'x15'}[name])
+                   if (name, e['id']) != ('sb5-leg1', 'time/micro-unions-third-construct')]
         assert [(r['id'], r['pairs'], r['chargeSeconds']) for r in selected] == [
-            (e['id'], e['aPairs'], e['chargeSeconds']) for e in (cal('x11') if name == 'sb3-leg1' else cal('x13') + cal('x11')[-1:])]
+            (e['id'], e['aPairs'], e['chargeSeconds']) for e in leg_cal + ([] if name == 'sb3-leg1' else cal('x11')[-1:])]
+    elif name == 'sb8-leg1':
+        assert areas == ['CBOR decode', 'CBOR encode and re-serialisation', 'Network receive', 'Transaction building and fees']
+        assert [(r['id'], r['pairs']) for r in selected] == [(FIFTH[0], 32), (FIFTH[1], 16), (FIFTH[2], 32), (FIFTH[3], 32), (FIFTH[4], 16),
+                                                              ('time/micro-encoding', 16), ('time/micro-n2c', 16), ('time/micro-transactions', 16),
+                                                              ('time/preprod-offline', 40), ('time/preprod-tcp', 34)]
     else:
         assert [r['id'] for r in selected] == (config['time']['required'] if name == 'b1-leg1' else named)
         assert named == [e['id'] for e in json.loads((gate.GATE / 'plans/head-vs-1714.json').read_text())['entries']]
@@ -2316,11 +2341,18 @@ def test_batch_live_plan_files_seal_their_sessions(name, mode, sessions):
     assert [([r['id'] for r in plan['rows']], (guest.results_limits(plan, strict=True)[1] - guest.MAX_RESULTS)
              // guest.PER_PROCESS_EXPANDED, plan['limitUsd']) for plan in plans] == sessions
     assert all(r['noise'] is not None and timing.noise_band(r['noise'], 'azure') is not None for plan in plans for r in plan['rows'])
-    if name == 'sb4-leg1':
-        plan, = plans
-        assert [plan[k] for k in ('rawSeconds', 'measurementCutoffSeconds', 'destroyGuardSeconds')] == [2908, 3828, 4173]
-        assert [(r['aPairs'], r['bPairs']) for r in plan['rows']] == [(0, 16), (0, 16), (0, 32), (0, 32), (0, 16)]
-        assert not plan['repeatAllowed'] and plan['limitWithRepeatUsd'] == plan['limitUsd']
+    if name in LEG_FIGURES:
+        assert [((plan['rawSeconds'], plan['measurementCutoffSeconds'], plan['destroyGuardSeconds']), [(r['aPairs'], r['bPairs']) for r in plan['rows']])
+                for plan in plans] == LEG_FIGURES[name]
+        assert not any(plan['repeatAllowed'] or plan['limitWithRepeatUsd'] != plan['limitUsd'] for plan in plans)
+    if name == 'sb5-leg1':
+        # CAL-X14-CONSTRUCT and SB568-SB5-CONSTRUCT: the third construct has no frozen record, so sb5-leg1 leaves it out (it prepares above)
+        # and a change seal that gates it fails closed.
+        construct = dict(id='time/micro-unions-third-construct', kind='time', pairs=32, chargeSeconds=8)
+        assert construct['id'] not in [r['id'] for plan in plans for r in plan['rows']]
+        gated = gate.select_rows(SimpleNamespace(mode=mode, plan=None, only=None), config, audit, plan_entries=dict(entries, entries=entries['entries'] + [construct]))
+        with pytest.raises(ValueError, match='Missing frozen Azure noise record for change-evaluated row'):
+            prepare.time_plans(dict(seal, rows=[dict(item, sides=dict(baseline=side(), candidate=side())) for item in gated]))
 
 
 ENC_SIDES = dict(baseline=side('10.0.9', 'pin'), candidate=side('11.0.0', 'head'))
