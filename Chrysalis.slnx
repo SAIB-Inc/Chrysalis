@@ -25,5 +25,8 @@
     <Project Path="src/Chrysalis/Chrysalis.csproj" />
     <Project Path="src/Chrysalis.Codec.Blueprint.Test/Chrysalis.Codec.Blueprint.Test.csproj" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/ChainSyncBench/ChainSyncBench.csproj" />
+  </Folder>
 
 </Solution>

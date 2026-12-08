@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
-using Chrysalis.Codec.Extensions;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Network.Cbor.BlockFetch;
 using Chrysalis.Network.Cbor.ChainSync;
@@ -124,7 +124,7 @@ using (client)
                             try
                             {
                                 BlockWithEra block = rollForward.Payload.Deserialize<BlockWithEra>();
-                                lastEra = block.Block?.GetType().Name ?? "?";
+                                lastEra = block.Block.Value?.GetType().Name ?? "?";
                             }
                             catch (Exception ex)
                             {
@@ -333,16 +333,13 @@ static (Point Point, string Era, ulong Slot, ulong BlockNum) ExtractPoint(N2NMes
     return (point, header.Era, chainPoint.Slot, chainPoint.BlockNumber);
 }
 
-static string FormatBytes(double bytes)
+static string FormatBytes(double bytes) => bytes switch
 {
-    return bytes switch
-    {
-        >= 1_073_741_824 => $"{bytes / 1_073_741_824:F2} GB",
-        >= 1_048_576 => $"{bytes / 1_048_576:F2} MB",
-        >= 1024 => $"{bytes / 1024:F1} KB",
-        _ => $"{bytes:F0} B"
-    };
-}
+    >= 1_073_741_824 => $"{bytes / 1_073_741_824:F2} GB",
+    >= 1_048_576 => $"{bytes / 1_048_576:F2} MB",
+    >= 1024 => $"{bytes / 1024:F1} KB",
+    _ => $"{bytes:F0} B"
+};
 
 static Dictionary<string, string> ParseArgs(string[] args)
 {
@@ -370,12 +367,6 @@ static Dictionary<string, string> ParseArgs(string[] args)
     return map;
 }
 
-static string GetArg(Dictionary<string, string> map, string key, string fallback)
-{
-    return map.TryGetValue(key, out string? value) ? value : fallback;
-}
+static string GetArg(Dictionary<string, string> map, string key, string fallback) => map.TryGetValue(key, out string? value) ? value : fallback;
 
-static string? GetArgOrNull(Dictionary<string, string> map, string key)
-{
-    return map.TryGetValue(key, out string? value) ? value : null;
-}
+static string? GetArgOrNull(Dictionary<string, string> map, string key) => map.TryGetValue(key, out string? value) ? value : null;
