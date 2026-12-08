@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using Chrysalis.Codec.Serialization;
@@ -40,12 +42,31 @@ public partial record X47Bud() : X47Branch;
 [CborSerializable, CborConstr(1)]
 public partial record X47Fork([CborOrder(0)] X47Branch Left, [CborOrder(1)] X47Branch Right) : X47Branch;
 
+// A union told apart by shape: two list cases of two items each, so its reader is the one that probes each case's shape.
+// A level is `82 00` and the end `82 00 60`; the generator reads the two cases as overlapping (CHCB002), so no row reads a valid value of this union and the malformed rows end in `00`.
+[CborSerializable, CborUnion]
+public partial interface IX47Shape : ICborType;
+
+[CborSerializable, CborList]
+public partial record X47ShapeEnd([CborOrder(0)] long Value, [CborOrder(1)] string Name) : CborRecord, IX47Shape;
+
+[CborSerializable, CborList]
+public partial record X47ShapeLink([CborOrder(0)] long Value, [CborOrder(1)] IX47Shape Next) : CborRecord, IX47Shape;
+
 public enum X47Shape
 {
     Chain,
     Tree,
     Self,
     Branch,
+}
+
+// The shapes whose reader reports a malformed innermost item: the chain, the self record and the union told apart by shape.
+public enum X47Malformed
+{
+    Chain,
+    Self,
+    ShapeUnion,
 }
 
 // Each deep row is its own fact, so one filter selects one row: a row that overflows the stack ends the test host.
@@ -115,10 +136,18 @@ public class X47NestingTests
     [InlineData(X47Shape.Self)]
     public void C2_ShapeAtDepth256ReadsAndWritesOnASmallStack(X47Shape shape) =>
         X47Shapes.AssertRoundTrip(shape, 256, X47Shapes.Small);
+
+    // The error for a malformed innermost item, at depth 8, with the values it has always had.
+    [Theory]
+    [InlineData(X47Malformed.Chain)]
+    [InlineData(X47Malformed.Self)]
+    [InlineData(X47Malformed.ShapeUnion)]
+    public void CE_AMalformedInnermostItemAtDepthEightIsReportedWithTheseValues(X47Malformed shape) =>
+        X47Shapes.AssertFailure(X47Shapes.Failure(shape, 8, X47Shapes.Small), shape, 8);
 }
 
 // The helper that generated code calls when the stack runs low, and the error a malformed innermost item gives at depth.
-public class X47FreshStackTests
+public class X47FreshStackTests(ITestOutputHelper output)
 {
     private static readonly byte[] Three = [1, 2, 3];
 
@@ -194,52 +223,30 @@ public class X47FreshStackTests
     [Fact]
     public void H4_WriteWritesTheBytesOfTheWorkIntoTheCallersBuffer()
     {
-        ArrayBufferWriter<byte> output = new();
+        ArrayBufferWriter<byte> buffer = new();
         CborFreshStackWire.Write((target, value) =>
         {
             Span<byte> span = target.GetSpan(2);
             span[0] = (byte)value;
             span[1] = 9;
             target.Advance(2);
-        }, output, 7);
+        }, buffer, 7);
 
         byte[] expected = [7, 9];
-        Assert.Equal(expected, output.WrittenSpan.ToArray());
+        Assert.Equal(expected, buffer.WrittenSpan.ToArray());
     }
 
-    // A thread asks to hop once it has used more than 48 KB since its first guarded call, however much stack it has left.
+    // A thread asks to hop only when its stack has run low: not at any distance below its first guarded call that it can afford, and not again at the top.
     [Fact]
-    public void H5_AThreadHopsAfterTheBudgetSinceItsFirstGuardedCall() => X47Shapes.OnStack(X47Shapes.Small, () =>
+    public void H5_AThreadHopsOnlyWhenItsStackRunsLow() => X47Shapes.OnStack(X47Shapes.Small, () =>
     {
         Assert.False(CborFreshStackWire.ShouldHop());
         Assert.False(Below(30, CborFreshStackWire.ShouldHop));
-        Assert.True(Below(70, CborFreshStackWire.ShouldHop));
-        Assert.True(Below(70, CborFreshStackWire.ShouldHop));
+        Assert.False(Below(70, CborFreshStackWire.ShouldHop));
+        Assert.False(Below(100, CborFreshStackWire.ShouldHop));
+        Assert.False(Below(600, CborFreshStackWire.ShouldHop));
+        Assert.False(CborFreshStackWire.ShouldHop());
     });
-
-    // A thread that is reused starts its next read from another place: the first thread is the control, a fresh thread whose first call stands deep.
-    // On the second, a first call that stands deeper than the last one only adds a hop;
-    // a first call that stands higher starts afresh; neither takes away a hop the budget asks for.
-    [Fact]
-    public void H6_AStaleFirstCallOnAReusedThreadOnlyAddsHops()
-    {
-        X47Shapes.OnStack(X47Shapes.Small, () => Assert.False(Below(100, CborFreshStackWire.ShouldHop)));
-
-        X47Shapes.OnStack(X47Shapes.Small, () =>
-        {
-            Assert.False(CborFreshStackWire.ShouldHop());
-            Assert.True(Below(100, CborFreshStackWire.ShouldHop));
-            Assert.True(Below(70, CborFreshStackWire.ShouldHop));
-        });
-
-        X47Shapes.OnStack(X47Shapes.Small, () =>
-        {
-            Assert.False(Below(100, CborFreshStackWire.ShouldHop));
-            Assert.False(CborFreshStackWire.ShouldHop());
-            Assert.False(Below(30, CborFreshStackWire.ShouldHop));
-            Assert.True(Below(70, CborFreshStackWire.ShouldHop));
-        });
-    }
 
     // Asks from about the given number of kilobytes below the caller.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -251,23 +258,177 @@ public class X47FreshStackTests
         }
 
         Span<byte> pad = stackalloc byte[1024];
-        pad.Fill((byte)kilobytes);
+        pad.Fill(1);
         bool answer = Below(kilobytes - 1, ask);
         return answer || pad[512] == 0;
     }
 
-    // The innermost item is an integer where a chain item belongs: the error names the same expectation at depth 8 and at 5,460,
-    // and its offset is the position of that item, three bytes a level.
+    // The innermost item is an integer where a chain item belongs: at the most a maximum-size transaction can carry (5,460 levels)
+    // the error names the same expectation as at depth 8, its offset is the position of that item, three bytes a level,
+    // its path names every level once, and it holds at most three exceptions, not one for each level.
     [Fact]
     public void E1_AMalformedInnermostItemFailsTheSameWayAtDepthEightAndAtTheMaximum()
     {
-        CborDecodeException shallow = X47Shapes.ChainFailure(8);
-        CborDecodeException deep = X47Shapes.ChainFailure(5_460);
-        Assert.Equal(shallow.GetType(), deep.GetType());
-        Assert.Equal(shallow.Expected, deep.Expected);
-        Assert.Equal(shallow.Actual, deep.Actual);
-        Assert.Equal(3 * 8, shallow.Offset);
-        Assert.Equal(3 * 5_460, deep.Offset);
+        CborDecodeException deep = X47Shapes.Failure(X47Malformed.Chain, 5_460, X47Shapes.Small);
+        X47Shapes.AssertBuiltOnce(deep);
+        X47Shapes.AssertFailure(deep, X47Malformed.Chain, 5_460);
+        Assert.Equal(185_738, deep.Message.Length);
+    }
+
+    // A record that holds its own type reports an error in that field once, whatever the depth; the same values as at depth 8.
+    [Fact]
+    public void E2_AMalformedSelfRecordIsReportedOnceWithTheValuesOfDepthEight()
+    {
+        CborDecodeException deep = X47Shapes.Failure(X47Malformed.Self, 8_191, X47Shapes.Small);
+        X47Shapes.AssertBuiltOnce(deep);
+        X47Shapes.AssertFailure(deep, X47Malformed.Self, 8_191);
+    }
+
+    // A union told apart by shape adds a level in two places, the field and the union: 8,190 levels, still one error.
+    [Fact]
+    public void E3_AMalformedShapeUnionIsReportedOnceAtTheMaximumDepth()
+    {
+        CborDecodeException deep = X47Shapes.Failure(X47Malformed.ShapeUnion, 8_190, X47Shapes.Small);
+        X47Shapes.AssertBuiltOnce(deep);
+        X47Shapes.AssertFailure(deep, X47Malformed.ShapeUnion, 8_190);
+    }
+
+    // On a 256 KB thread a stack-low check leaves about 128 KB; reporting a malformed chain 300 levels deep has to fit in it.
+    [Fact]
+    public void E4_AMalformedChainIsReportedOnASmallThread()
+    {
+        CborDecodeException deep = X47Shapes.Failure(X47Malformed.Chain, 300, X47Shapes.Tiny);
+        X47Shapes.AssertBuiltOnce(deep);
+        X47Shapes.AssertFailure(deep, X47Malformed.Chain, 300);
+    }
+
+    // A guard, not the proof of the hop rule (M2 is): a valid 12 KB tree that is bushy from its 20th level down is read in well under 20 ms.
+    // The fastest of 20 warm reads goes to the test output; a time bound that separated the two states would be flaky on a loaded machine.
+    [Fact]
+    public void M1_ABushyTreeIsReadInUnder20Milliseconds()
+    {
+        byte[] bytes = X47Shapes.BushyTree();
+        Assert.Equal(12_405, bytes.Length);
+        double fastest = double.MaxValue;
+        X47Shapes.OnStack(X47Shapes.Small, () =>
+        {
+            _ = X47Tree.Read(bytes, out int warm);
+            Assert.Equal(12_405, warm);
+            for (int run = 0; run < 20; run++)
+            {
+                long start = Stopwatch.GetTimestamp();
+                _ = X47Tree.Read(bytes, out int consumed);
+                fastest = Math.Min(fastest, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                Assert.Equal(12_405, consumed);
+            }
+        });
+
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"M1 fastest of 20 reads: {fastest:F3} ms"));
+        Assert.True(fastest < 20, string.Create(CultureInfo.InvariantCulture, $"the fastest of 20 reads took {fastest:F3} ms"));
+    }
+
+    // The proof that the bushy tree is read without a hop: the same tree with the last leaf of its complete tree malformed, read on a 1.5 MB thread.
+    // An exception that crosses a hop is thrown again on the calling thread, and its stack trace gains a "--- End of stack trace from previous location ---"
+    // line for each crossing. None of the exceptions of this read has one, because every node was read on the thread of its parent.
+    [Fact]
+    public void M2_AReadOfTheBushyTreeStaysOnItsThread()
+    {
+        byte[] bytes = X47Shapes.BushyTree();
+        bytes[12_342] = 0x01;
+        Exception? error = null;
+        X47Shapes.OnStack(X47Shapes.Small, () => error = Assert.ThrowsAny<CborDecodeException>(() => X47Tree.Read(bytes, out _)));
+        Assert.NotNull(error);
+        Assert.Equal(0, X47Shapes.InnerChain(error).Sum(static each => (each.StackTrace ?? string.Empty).Split("--- End of stack trace from previous location ---").Length - 1));
+    }
+}
+
+// What a generated reader's filter does with an error that already holds a typed error: it adds its own level and lets the error go on.
+public class X47ErrorContextTests
+{
+    private static readonly byte[] Data = new byte[16];
+
+    // A reader above a wrapper adds its field's path, and the position of that field, to the wrapper itself.
+    [Fact]
+    public void U1_AWrapperTakesTheLevelOfTheReaderAboveItInPlace()
+    {
+        CborDecodeException cause = new(0, "B", "x", "y");
+        CborDecodeException wrapper = new(5, "A.B", "x", "y", cause);
+
+        Assert.False(CborError.ShouldWrapReader(wrapper, Data, 2, 7, true, "D.f", typeof(int)));
+
+        AssertAt(wrapper, "D.f.A.B", 12);
+        Assert.Equal("CBOR D.f.A.B at byte 12: expected x; actual y.", wrapper.Message);
+        Assert.Same(cause, wrapper.InnerException);
+        AssertAt(cause, "B", 0);
+    }
+
+    // An error that is not yet a wrapper is left to the handler, which wraps it, and nothing about it changes.
+    [Fact]
+    public void U2_AnErrorThatIsNotAWrapperIsLeftToTheHandlerUnchanged()
+    {
+        AssertLeft(new CborDecodeException(3, "A", "x", "y"), "A", 3);
+        AssertLeft(new CborDecodeException(3, "A", "x", "y", new FormatException("raw")), "A", 3);
+        AssertLeft(CborError.DecodeTag("A", "x", 7), "A", 0);
+        AssertLeft(new CborDecodeException("custom"), "unknown", -1);
+    }
+
+    // A level that is a prefix of the path at the start, or the path itself at any position, adds nothing; a new level adds its path and its position.
+    [Fact]
+    public void U3_AWrapperTakesALevelOnlyWhenTheLevelIsNew()
+    {
+        CborDecodeException wrapper = new(5, "A.B", "x", "y", new CborDecodeException(0, "B", "x", "y"));
+
+        Pass(wrapper, "A", 0);
+        AssertAt(wrapper, "A.B", 5);
+        Pass(wrapper, "A.B", 4);
+        AssertAt(wrapper, "A.B", 5);
+        Pass(wrapper, "A", 4);
+        AssertAt(wrapper, "A.A.B", 9);
+        Pass(wrapper, "C", 0);
+        AssertAt(wrapper, "C.A.A.B", 9);
+        Pass(wrapper, "C.A", 0);
+        AssertAt(wrapper, "C.A.A.B", 9);
+    }
+
+    // A validation error keeps its type, and an offset of -1 (a write has none) stays -1.
+    [Fact]
+    public void U4_AValidationWrapperKeepsItsTypeAndItsMissingOffset()
+    {
+        CborDecodeException cause = new(0, "B", "x", "y");
+        CborValidationException wrapper = new(-1, "A.B", "x", "y", cause);
+
+        Assert.False(CborError.ShouldWrapReader(wrapper, Data, 2, 7, true, "D.f", typeof(int)));
+
+        AssertAt(wrapper, "D.f.A.B", -1);
+        Assert.Same(cause, wrapper.InnerException);
+    }
+
+    // The filter of a union told apart by shape wraps SAIB's error, lets a wrapper take its level in place, and leaves any other exception alone.
+    [Fact]
+    public void U5_TheUnionFilterWrapsOnlyWhatIsNotYetAWrapper()
+    {
+        CborDecodeException wrapper = new(5, "A.B", "x", "y", new CborDecodeException(0, "B", "x", "y"));
+
+        Assert.True(CborError.ShouldWrap(new SAIB.Cbor.CborException("raw"), "U"));
+        Assert.False(CborError.ShouldWrap(wrapper, "U"));
+        AssertAt(wrapper, "U.A.B", 5);
+        Assert.False(CborError.ShouldWrap(new InvalidOperationException(), "U"));
+    }
+
+    private static void Pass(CborDecodeException error, string path, int itemStart) =>
+        Assert.False(CborError.ShouldWrapReader(error, Data, 2, itemStart, true, path, typeof(int)));
+
+    private static void AssertLeft(Exception error, string path, int offset)
+    {
+        CborDecodeException typed = Assert.IsAssignableFrom<CborDecodeException>(error);
+        Assert.True(CborError.ShouldWrapReader(typed, Data, 2, 5, true, "D.f", typeof(int)));
+        AssertAt(typed, path, offset);
+    }
+
+    private static void AssertAt(CborDecodeException error, string path, int offset)
+    {
+        Assert.Equal(path, error.TypePath);
+        Assert.Equal(offset, error.Offset);
     }
 }
 
@@ -277,6 +438,8 @@ internal static class X47Shapes
     // 1.5 MB is what a new secondary thread gets on macOS and Windows; zero asks for the runtime default (8 MB on Linux).
     internal const int Small = 1_572_864;
     internal const int Default = 0;
+    // A 256 KB thread: a stack-low check leaves about half of it.
+    internal const int Tiny = 262_144;
 
     // Mainnet maxTxSize is 16,384 bytes: a chain level is 3 bytes and its leaf 3, a tree level 6 and its leaf 3,
     // a self-record level 2 and its end 2.
@@ -404,15 +567,90 @@ internal static class X47Shapes
         }
     }
 
-    // A chain of the given depth whose innermost item is an integer, read on a 1.5 MB thread; the decode error it gives.
-    internal static CborDecodeException ChainFailure(int depth)
+    // A value of the shape, `depth` levels deep, whose innermost item is of the wrong kind, read on a thread of the given stack size; the decode error it gives.
+    internal static CborDecodeException Failure(X47Malformed shape, int depth, int stackBytes)
     {
-        byte[] bytes = Repeated([0xD8, 0x79, 0x81], depth, [0x00]);
+        byte[] bytes = shape switch
+        {
+            X47Malformed.Chain => Repeated([0xD8, 0x79, 0x81], depth, [0x00]),
+            X47Malformed.Self => Repeated([0x82, 0x00], depth, [0x60]),
+            X47Malformed.ShapeUnion => Repeated([0x82, 0x00], depth, [0x00]),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+        };
         CborDecodeException? failure = null;
-        OnStack(Small, () => failure = Assert.ThrowsAny<CborDecodeException>(() => IX47Chain.Read(bytes, out _)));
+        OnStack(stackBytes, () => failure = Assert.ThrowsAny<CborDecodeException>(() => ReadAny(shape, bytes)));
         Assert.NotNull(failure);
         return failure;
     }
+
+    // The values such an error has always had, as literals: the chain names its union once at the bottom and each level's field above it, three bytes a level;
+    // the self record keeps the error of its innermost field whatever the depth; the shape union adds a field and a union level, two bytes a level.
+    internal static void AssertFailure(CborDecodeException failure, X47Malformed shape, int depth)
+    {
+        (int offset, string expected, string actual, string path) = shape switch
+        {
+            X47Malformed.Chain => (3 * depth, "semantic tag", "unsigned integer", Levels("Chrysalis.Codec.Test.X47Link.Next.", depth) + "Chrysalis.Codec.Test.IX47Chain"),
+            X47Malformed.Self => (3, "array", "text string", "Chrysalis.Codec.Test.X47Self.Next"),
+            X47Malformed.ShapeUnion => (2 * depth, "registered union shape", "unsigned integer",
+                Levels("Chrysalis.Codec.Test.IX47Shape.Chrysalis.Codec.Test.X47ShapeLink.Next.", depth) + "Chrysalis.Codec.Test.IX47Shape"),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+        };
+        _ = Assert.IsType<CborDecodeException>(failure);
+        Assert.Equal(offset, failure.Offset);
+        Assert.Equal(expected, failure.Expected);
+        Assert.Equal(actual, failure.Actual);
+        Assert.Equal(path, failure.TypePath);
+        Assert.Equal($"CBOR {path} at byte {offset}: expected {expected}; actual {actual}.", failure.Message);
+    }
+
+    // The error and each exception it holds as an inner exception, outermost first.
+    internal static List<Exception> InnerChain(Exception error)
+    {
+        List<Exception> chain = [];
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            chain.Add(current);
+        }
+
+        return chain;
+    }
+
+    // The error is one object: at most three exceptions on its inner chain, and the paths they hold add up to about one path.
+    internal static void AssertBuiltOnce(CborDecodeException failure)
+    {
+        List<Exception> chain = InnerChain(failure);
+        Assert.True(chain.Count <= 3, $"{chain.Count} exceptions on the inner chain");
+        Assert.True(chain.OfType<CborDecodeException>().Sum(static typed => (long)typed.TypePath.Length) <= failure.TypePath.Length + 200L);
+    }
+
+    // A spine of 20 levels (a node whose first item is the deeper tree and whose second is a leaf) over a complete tree of height 11.
+    internal static byte[] BushyTree()
+    {
+        byte[] leaf = [0xD8, 0x79, 0x80];
+        byte[] node = [0xD8, 0x7A, 0x82];
+        byte[] tree = leaf;
+        for (int height = 0; height < 11; height++)
+        {
+            tree = [.. node, .. tree, .. tree];
+        }
+
+        for (int level = 0; level < 20; level++)
+        {
+            tree = [.. node, .. tree, .. leaf];
+        }
+
+        return tree;
+    }
+
+    private static object ReadAny(X47Malformed shape, byte[] bytes) => shape switch
+    {
+        X47Malformed.Chain => IX47Chain.Read(bytes, out _),
+        X47Malformed.Self => X47Self.Read(bytes, out _),
+        X47Malformed.ShapeUnion => IX47Shape.Read(bytes, out _),
+        _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+    };
+
+    private static string Levels(string level, int depth) => string.Concat(Enumerable.Repeat(level, depth));
 
     private static byte[] Repeated(ReadOnlySpan<byte> level, int depth, ReadOnlySpan<byte> end)
     {

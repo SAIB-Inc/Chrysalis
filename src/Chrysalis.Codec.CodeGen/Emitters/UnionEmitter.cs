@@ -138,7 +138,7 @@ public sealed partial class CborSerializerCodeGen
             }
             _ = sb.AppendLine($"    _ => throw CborError.Decode(data, data.Length - failure.Remaining, failure.Path, failure.Expected)");
             _ = sb.AppendLine("};");
-            _ = sb.AppendLine("} catch (Exception error) when (error is CborDecodeException or global::SAIB.Cbor.CborException) {");
+            _ = sb.AppendLine($"}} catch (Exception error) when (CborError.ShouldWrap(error, \"{metadata.FullyQualifiedName}\")) {{");
             _ = sb.AppendLine($"throw CborError.Wrap(error, data, \"{metadata.FullyQualifiedName}\", \"registered union shape\");");
             _ = sb.AppendLine("}");
 

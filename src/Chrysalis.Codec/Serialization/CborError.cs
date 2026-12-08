@@ -50,8 +50,7 @@ public static class CborError
         }
         if (error is CborDecodeException decoded)
         {
-            if (offset == 0 && (decoded.TypePath == typePath || (decoded.TypePath.Length > typePath.Length && decoded.TypePath[typePath.Length] == '.'
-                && decoded.TypePath.StartsWith(typePath, StringComparison.Ordinal))))
+            if (offset == 0 && decoded.Covers(typePath, prefix: true))
             {
                 return decoded;
             }
@@ -75,7 +74,7 @@ public static class CborError
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static Exception Reader(Exception error, ReadOnlyMemory<byte> data, int remainingLength, int itemStart, bool sliced, string typePath, string expected)
     {
-        if (error is CborDecodeException decoded && decoded.TypePath == typePath)
+        if (error is CborDecodeException decoded && decoded.Covers(typePath, prefix: false))
         {
             return decoded;
         }
@@ -121,7 +120,7 @@ public static class CborError
     /// <summary>Restores the enclosing trial, including on successful or interrupted reads.</summary>
     public static void EndReadTrial(CborReadTrial previous) => _trial = previous;
 
-    /// <summary>Wraps outside a trial; inside a trial records the context and lets the original throw continue.</summary>
+    /// <summary>Outside a trial, lets an error that holds a typed error take this level in place and wraps any other; inside a trial records the context and lets the original throw continue.</summary>
     public static bool ShouldWrapReader(Exception error, ReadOnlyMemory<byte> data, int remainingLength, int itemStart, bool sliced, string typePath, Type expected)
     {
         if (!IsDecodeFailure(error))
@@ -130,7 +129,7 @@ public static class CborError
         }
         if (!_trial.Active)
         {
-            return true;
+            return !Passes(error, typePath, itemStart);
         }
         if (ReferenceEquals(_trial.Error, error))
         {
@@ -159,6 +158,14 @@ public static class CborError
         }
         return false;
     }
+
+    /// <summary>Says whether the filter of a generated union reader should wrap an error: SAIB's errors, and a typed error that is not yet a wrapper. A typed error that already holds a typed error takes this level in place and is not wrapped.</summary>
+    public static bool ShouldWrap(Exception error, string typePath) =>
+        error is CborException || (error is CborDecodeException && !Passes(error, typePath, 0));
+
+    // True when the error goes on as it is: an unsupported-era error, or a wrapper that has taken this reader's level in place.
+    private static bool Passes(Exception error, string typePath, int offset) =>
+        error is UnknownEraException || (error is CborDecodeException typed && typed.Enter(typePath, offset));
 
     /// <summary>Constructs the final typed error if all union candidates failed.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
