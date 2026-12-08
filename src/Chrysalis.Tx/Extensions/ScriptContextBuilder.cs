@@ -2,10 +2,7 @@
 using System.Collections.Immutable;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Chrysalis.Codec.Extensions;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Governance;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
@@ -190,7 +187,7 @@ public static class ScriptContextBuilder
     /// </summary>
     private static VmMap ValueToPlutusData(OutputValue value)
     {
-        VmMap ada = Ada(value.Lovelace());
+        VmMap ada = Ada(value.Lovelace);
         if (value is not LovelaceWithMultiAsset multiAsset || multiAsset.MultiAsset.Value.IsEmpty)
         {
             return ada;
@@ -980,13 +977,13 @@ public static class ScriptContextBuilder
 
     private static VmConstr OutputV1(TransactionOutput output, string where)
     {
-        if (output.InlineDatumRaw() is not null)
+        if (output.InlineDatumRaw is not null)
         {
             throw new NotSupportedException($"Plutus V1 cannot translate an inline datum on {where}.");
         }
 
-        return Constr(0, AddressToPlutusData(output.Address()), ValueToPlutusData(output.Amount()),
-            output.DatumHash() is { } hash ? OptionSome(CopyBytes(hash.AsSpan())) : OptionNone());
+        return Constr(0, AddressToPlutusData(output.Address), ValueToPlutusData(output.Amount),
+            output.DatumHash is { } hash ? OptionSome(CopyBytes(hash.AsSpan())) : OptionNone());
     }
 
     private static VmConstr LegacyCertificate(int language, Certificate certificate) => certificate switch
@@ -1075,7 +1072,7 @@ public static class ScriptContextBuilder
         if (redeemer.Tag == 0 && datum is null)
         {
             (TransactionInput input, TransactionOutput output) = sortedInputs[(int)redeemer.Index];
-            string reason = output.DatumHash() is { } hash
+            string reason = output.DatumHash is { } hash
                 ? $"datum hash {hash} has no datum in the witness set" : "output has no datum";
             throw new InvalidOperationException($"Plutus V{language} spend {input.TransactionId}#{input.Index}: {reason}.");
         }
@@ -1341,7 +1338,7 @@ public static class ScriptContextBuilder
 
             case 5: // Propose
                 {
-                    ScriptHash policy = Pointed(redeemer, proposals).GovAction.PolicyHash()
+                    ScriptHash policy = Pointed(redeemer, proposals).GovAction.PolicyHash
                         ?? throw new InvalidOperationException("Proposal does not have a policy script");
                     (byte[] bytes, int version) = lookupTable.GetScript(policy) ?? throw new InvalidOperationException($"Proposal script not found: {Convert.ToHexString(policy.AsSpan())}");
                     return (bytes, version, null);

@@ -213,7 +213,7 @@ Dictionary<string, ulong> assets = value.ToAssetDictionary();
 
 ```csharp
 MyDatum? datum = output.InlineDatum<MyDatum>();
-ReadOnlyMemory<byte>? rawCbor = output.InlineDatumRaw();
+ReadOnlyMemory<byte>? rawCbor = output.InlineDatumRaw;
 ```
 
 </details>

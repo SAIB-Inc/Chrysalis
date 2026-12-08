@@ -1,8 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types;
@@ -87,7 +85,7 @@ public static class ProviderValues
 
     /// <summary>Extracts transaction metadata from CBOR transaction bytes without decoding the body.</summary>
     public static Metadata? TransactionMetadata(ReadOnlyMemory<byte> transaction) =>
-        AuxiliaryData(transaction) is { } data ? CborSerializer.Deserialize<AuxiliaryData>(data).Metadata() : null;
+        AuxiliaryData(transaction) is { } data ? CborSerializer.Deserialize<AuxiliaryData>(data).Metadata : null;
 
     private static ReadOnlyMemory<byte>? AuxiliaryData(ReadOnlyMemory<byte> tx)
     {
@@ -136,7 +134,7 @@ public static class ProviderValues
     /// <returns>The same output.</returns>
     public static TransactionOutput CheckedOutput(TransactionOutput output)
     {
-        _ = (output.Address(), output.Amount(), output.DatumHash(), output.ScriptRef());
+        _ = (output.Address, output.Amount, output.DatumHash, output.ScriptRef);
         return output;
     }
 }

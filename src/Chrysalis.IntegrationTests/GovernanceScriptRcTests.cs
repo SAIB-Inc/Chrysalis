@@ -1,7 +1,5 @@
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -95,7 +93,7 @@ public sealed class GovernanceScriptRcTests(GovernanceSetUp setUp) : IClassFixtu
         Func<TransactionBuilder, TransactionBuilder> add, CancellationToken cancellationToken)
     {
         PostMaryTransaction Build(ExUnits units) => add(TransactionBuilder.Create(chain.Parameters).AddInput(fuel.Outref).AddCollateral(fuel.Outref).SetFee(Fee).AddPlutusScript(script)
-            .AddOutput(chain.Address, Lovelace.FromAmount(fuel.Output.Amount().Lovelace() - Fee - deposit)).SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(tag, 0, redeemer, units)])))
+            .AddOutput(chain.Address, Lovelace.FromAmount(fuel.Output.Amount.Lovelace - Fee - deposit)).SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(tag, 0, redeemer, units)])))
             .ComputeAndSetScriptDataHash([script]).Build();
         chain.Stage(step);
         PostMaryTransaction draft = Build(ExUnits.Create(0, 0));

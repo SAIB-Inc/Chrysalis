@@ -1,6 +1,5 @@
 using System.Numerics;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
@@ -155,28 +154,28 @@ public sealed class ParityTests
         {
             string key = Key(item);
             Assert.True(found.TryGetValue(key, out TransactionOutput output), $"Missing output {key}.");
-            Assert.True(item.Output.Address().Span.SequenceEqual(output.Address().Span), $"Address differs at {key}.");
-            Assert.Equal(item.Output.Amount().Lovelace(), output.Amount().Lovelace());
-            Dictionary<string, TokenBundleOutput> assets = item.Output.Amount().MultiAsset();
-            Assert.Equal(assets.Count, output.Amount().MultiAsset().Count);
+            Assert.True(item.Output.Address.Span.SequenceEqual(output.Address.Span), $"Address differs at {key}.");
+            Assert.Equal(item.Output.Amount.Lovelace, output.Amount.Lovelace);
+            Dictionary<string, TokenBundleOutput> assets = item.Output.Amount.MultiAsset();
+            Assert.Equal(assets.Count, output.Amount.MultiAsset().Count);
             foreach ((string policy, TokenBundleOutput tokens) in assets)
             {
-                Assert.Equal(tokens.Value.Count, output.Amount().MultiAsset()[policy].Value.Count);
+                Assert.Equal(tokens.Value.Count, output.Amount.MultiAsset()[policy].Value.Count);
                 foreach ((ReadOnlyMemory<byte> name, ulong quantity) in tokens.Value)
                 {
-                    Assert.Equal(quantity, output.Amount().QuantityOf(PolicyId.Parse(policy), name));
+                    Assert.Equal(quantity, output.Amount.QuantityOf(PolicyId.Parse(policy), name));
                 }
             }
-            ReadOnlyMemory<byte>? expectedInline = item.Output.InlineDatumRaw();
-            ReadOnlyMemory<byte>? actualInline = output.InlineDatumRaw();
+            ReadOnlyMemory<byte>? expectedInline = item.Output.InlineDatumRaw;
+            ReadOnlyMemory<byte>? actualInline = output.InlineDatumRaw;
             Assert.Equal(expectedInline.HasValue, actualInline.HasValue);
             if (expectedInline is { } datum) { Assert.True(datum.Span.SequenceEqual(actualInline!.Value.Span), $"Inline datum differs at {key}."); }
-            DatumHash? expectedHash = item.Output.DatumHash();
-            DatumHash? actualHash = output.DatumHash();
+            DatumHash? expectedHash = item.Output.DatumHash;
+            DatumHash? actualHash = output.DatumHash;
             Assert.Equal(expectedHash.HasValue, actualHash.HasValue);
             if (expectedHash is { } hash) { Assert.True(hash == actualHash!.Value, $"Datum hash differs at {key}."); }
-            ReadOnlyMemory<byte>? expectedScript = item.Output.ScriptRef();
-            ReadOnlyMemory<byte>? actualScript = output.ScriptRef();
+            ReadOnlyMemory<byte>? expectedScript = item.Output.ScriptRef;
+            ReadOnlyMemory<byte>? actualScript = output.ScriptRef;
             // Only Blockfrost's omission is exempt: its address endpoint can lose a script that
             // /txs/{hash}/utxos reports (capture README). UTxO RPC must retain every script Blockfrost reports.
             if (expectedScript is not null) { _ = Assert.NotNull(actualScript); }

@@ -1,11 +1,8 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
-using Chrysalis.Codec.Extensions.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Extensions;
@@ -115,7 +112,7 @@ public sealed class WitnessRequirements
         }
         foreach (ProposalProcedure proposal in builder.ProposalProcedures ?? CborList.Create<ProposalProcedure>([]))
         {
-            ScriptHash? policy = proposal.GovAction.PolicyHash();
+            ScriptHash? policy = proposal.GovAction.PolicyHash;
             if (policy is { } hash)
             {
                 AddCredential(true, hash.AsSpan());
@@ -133,7 +130,7 @@ public sealed class WitnessRequirements
         void AddCredential(bool script, ReadOnlySpan<byte> hash) => _ = script ? result.ScriptHashes.Add(new ScriptHash(hash)) : result.VKeyHashes.Add(new KeyHash(hash));
         void AddPayment(ResolvedInput resolved)
         {
-            ReadOnlyMemory<byte> address = resolved.Output.Address();
+            ReadOnlyMemory<byte> address = resolved.Output.Address;
             int type = address.Span[0] >> 4;
             if (type == 8)
             {
@@ -174,7 +171,7 @@ public sealed class WitnessRequirements
                 AddCredential(false, key.KeyHash.AsSpan());
                 return;
             }
-            foreach (NativeScript child in script.Scripts())
+            foreach (NativeScript child in script.Scripts)
             {
                 AddNativeKeys(child);
             }

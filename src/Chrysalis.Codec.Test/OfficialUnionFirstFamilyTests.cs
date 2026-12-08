@@ -3,11 +3,6 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Governance;
-using Chrysalis.Codec.Extensions.Cardano.Core.TransactionWitness;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
@@ -827,8 +822,8 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(0, Bytes(() => sink = SwitchDRep(default)));
         Assert.Equal(0, Bytes(() => sink = SwitchPpu(default)));
         Assert.Equal(0, Bytes(() => sink = SwitchDRep(drepKey) + SwitchDRep(drepScript) + SwitchDRep(drepNoConf)));
-        Assert.Equal(0, Bytes(() => sink = drepKey.Tag() + drepScript.Tag() + drepVal.Tag() + drepNoConf.Tag()));
-        Assert.Equal(0, Bytes(() => sink = (drepKey.KeyHash()?.AsSpan().Length ?? 0) + (drepScript.KeyHash()?.AsSpan().Length ?? 0) + (drepVal.KeyHash()?.AsSpan().Length ?? 0) + (drepNoConf.KeyHash()?.AsSpan().Length ?? 0) + (default(DRep).KeyHash()?.AsSpan().Length ?? 0)));
+        Assert.Equal(0, Bytes(() => sink = drepKey.Tag + drepScript.Tag + drepVal.Tag + drepNoConf.Tag));
+        Assert.Equal(0, Bytes(() => sink = (drepKey.KeyHash?.AsSpan().Length ?? 0) + (drepScript.KeyHash?.AsSpan().Length ?? 0) + (drepVal.KeyHash?.AsSpan().Length ?? 0) + (drepNoConf.KeyHash?.AsSpan().Length ?? 0) + (default(DRep).KeyHash?.AsSpan().Length ?? 0)));
 
         // CborList<Relay> foreach allocates one case box per element (the pool holds one relay).
         AssertOneCaseBox(
@@ -915,7 +910,7 @@ public class OfficialUnionFirstFamilyTests
         {
             foreach (Certificate cert in certs)
             {
-                if (cert.DRep() is { } drep)
+                if (cert.DRep is { } drep)
                 {
                     drepCount++;
                     DRep rebuilt = drep switch
@@ -1085,16 +1080,16 @@ public class OfficialUnionFirstFamilyTests
     [Fact]
     public void ExtensionsHandleAllCasesAndDefaultContract()
     {
-        Assert.True(default(PlutusData).Raw().IsEmpty);
+        Assert.True(default(PlutusData).Raw.IsEmpty);
         PlutusData datum = PlutusUint64.Create(1);
-        Assert.Equal(new byte[] { 1 }, datum.Raw().ToArray());
-        _ = Assert.Throws<CborValidationException>(() => default(OutputValue).Lovelace());
+        Assert.Equal(new byte[] { 1 }, datum.Raw.ToArray());
+        _ = Assert.Throws<CborValidationException>(() => default(OutputValue).Lovelace);
         _ = Assert.Throws<CborValidationException>(() => default(OutputValue).WithLovelace(1));
         _ = Assert.Throws<CborValidationException>(() => default(OutputValue).ToAssetDictionary());
-        _ = Assert.Throws<CborValidationException>(() => default(DatumOption).Option());
+        _ = Assert.Throws<CborValidationException>(() => default(DatumOption).Option);
         Assert.Empty(default(OutputValue).MultiAsset());
         Assert.Empty(default(Redeemers).ToList());
-        Assert.True(default(DatumOption).Data().IsEmpty);
+        Assert.True(default(DatumOption).Data.IsEmpty);
 
         byte[] hash = new byte[28];
         hash[0] = 0xAA;
@@ -1104,17 +1099,17 @@ public class OfficialUnionFirstFamilyTests
         DRep noConf = DRepNoConfidence.Create(3);
         DRep empty = default;
 
-        Assert.Equal(0, addr.Tag());
-        Assert.Equal(1, script.Tag());
-        Assert.Equal(2, abstain.Tag());
-        Assert.Equal(3, noConf.Tag());
-        _ = Assert.Throws<CborValidationException>(() => empty.Tag());
+        Assert.Equal(0, addr.Tag);
+        Assert.Equal(1, script.Tag);
+        Assert.Equal(2, abstain.Tag);
+        Assert.Equal(3, noConf.Tag);
+        _ = Assert.Throws<CborValidationException>(() => empty.Tag);
 
-        Assert.Equal(hash, addr.KeyHash()!.Value.ToArray());
-        Assert.Equal(hash, script.KeyHash()!.Value.ToArray());
-        Assert.Null(abstain.KeyHash());
-        Assert.Null(noConf.KeyHash());
-        Assert.Null(empty.KeyHash());
+        Assert.Equal(hash, addr.KeyHash!.Value.ToArray());
+        Assert.Equal(hash, script.KeyHash!.Value.ToArray());
+        Assert.Null(abstain.KeyHash);
+        Assert.Null(noConf.KeyHash);
+        Assert.Null(empty.KeyHash);
 
         Credential cred = Credential.Create(0, new Hash28(hash));
         Certificate voteCert = VoteDelegCert.Create(9, cred, abstain);
@@ -1123,11 +1118,11 @@ public class OfficialUnionFirstFamilyTests
         Certificate svrCert = StakeVoteRegDelegCert.Create(13, cred, new PoolId(hash), noConf, 500);
         Certificate nonVoteCert = StakeRegistration.Create(0, cred);
 
-        Assert.True(voteCert.DRep() is Abstain);
-        Assert.True(svCert.DRep() is DRepAddrKeyHash);
-        Assert.True(vrCert.DRep() is DRepScriptHash);
-        Assert.True(svrCert.DRep() is DRepNoConfidence);
-        Assert.Null(nonVoteCert.DRep());
+        Assert.True(voteCert.DRep is Abstain);
+        Assert.True(svCert.DRep is DRepAddrKeyHash);
+        Assert.True(vrCert.DRep is DRepScriptHash);
+        Assert.True(svrCert.DRep is DRepNoConfidence);
+        Assert.Null(nonVoteCert.DRep);
 
         const string children = "820400820501";
         (string Name, string Wire)[] composites =
@@ -1141,13 +1136,13 @@ public class OfficialUnionFirstFamilyTests
         ];
         Assert.Multiple(
         [
-            () => Assert.Equal((nameof(InfoAction), 6), (nameof(InfoAction), GovAction.Read(new byte[] { 0x81, 6 }).Type())),
+            () => Assert.Equal((nameof(InfoAction), 6), (nameof(InfoAction), GovAction.Read(new byte[] { 0x81, 6 }).Type)),
             .. composites.Select<(string Name, string Wire), Action>(row => () => Assert.Equal((row.Name, children),
-                (row.Name, string.Concat(NativeScript.Read(Convert.FromHexString(row.Wire)).Scripts().Select(c => Convert.ToHexString(c.Raw.Span)))))),
-            () => _ = Assert.Throws<CborValidationException>(() => default(Certificate).Tag()),
-            () => _ = Assert.Throws<CborValidationException>(() => default(GovAction).Type()),
-            () => _ = Assert.Throws<CborValidationException>(() => default(NativeScript).Tag()),
-            () => _ = Assert.Throws<CborValidationException>(() => default(AuxiliaryData).Metadata())
+                (row.Name, string.Concat(NativeScript.Read(Convert.FromHexString(row.Wire)).Scripts.Select(c => Convert.ToHexString(c.Raw.Span)))))),
+            () => _ = Assert.Throws<CborValidationException>(() => default(Certificate).Tag),
+            () => _ = Assert.Throws<CborValidationException>(() => default(GovAction).Type),
+            () => _ = Assert.Throws<CborValidationException>(() => default(NativeScript).Tag),
+            () => _ = Assert.Throws<CborValidationException>(() => default(AuxiliaryData).Metadata)
         ]);
     }
 

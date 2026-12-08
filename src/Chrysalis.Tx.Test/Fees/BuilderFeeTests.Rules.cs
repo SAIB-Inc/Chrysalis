@@ -1,6 +1,4 @@
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
@@ -155,8 +153,8 @@ public sealed partial class BuilderFeeTests
     {
         (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
         PlutusV2Script v2 = PlutusV2Script.Create(2, script.ScriptBytes);
-        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address().Span[0], .. ((Script)v2).Hash().AsSpan()]),
-            input.Output.Amount(), DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42))));
+        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address.Span[0], .. ((Script)v2).Hash().AsSpan()]),
+            input.Output.Amount, DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42))));
         ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.FromAmount(2_000_000)).WithScriptRef(script).Build());
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(v2, PlutusInt.Create(42)))
             .AddReferenceInput(locked.Outref).AddReferenceInput(carrier.Outref).AddOutput(Recipient, Lovelace.FromAmount(2_000_000));
@@ -248,7 +246,7 @@ public sealed partial class BuilderFeeTests
         OutputValue value = Policies(30).WithLovelace(ValueCoin);
         Assert.Equal((int)CanonicalValue, CborSerializer.Serialize(value).Length);
         PostMaryTransaction tx = await ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue }).Complete();
-        Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs.First().Amount().ToAssetList().Order());
+        Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs.First().Amount.ToAssetList().Order());
     }
 
     // The ledger measures its own encoding of a value, not the bytes the transaction carries: the same value read from indefinite-length maps is as large as the canonical one.
@@ -264,7 +262,7 @@ public sealed partial class BuilderFeeTests
         OutputValue value = CborSerializer.Deserialize<OutputValue>(bytes.ToArray());
         Assert.Equal(Policies(30).WithLovelace(ValueCoin).ToAssetList().Order(), value.ToAssetList().Order());
         PostMaryTransaction tx = await ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue }, value).Complete();
-        Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs.First().Amount().ToAssetList().Order());
+        Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs.First().Amount.ToAssetList().Order());
     }
 
     [Fact]

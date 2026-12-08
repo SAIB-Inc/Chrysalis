@@ -1,28 +1,33 @@
 using System.Buffers;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 
-namespace Chrysalis.Codec.Extensions.Cardano.Core.Common;
+namespace Chrysalis.Codec;
 
 /// <summary>
-/// Extension methods for <see cref="OutputValue"/> to access lovelace and multi-asset amounts.
+/// Extension members for <see cref="OutputValue"/> to access lovelace and multi-asset amounts.
 /// </summary>
 public static class ValueExtensions
 {
     /// <summary>
-    /// Gets the lovelace amount from the value.
+    /// Value accessors across eras.
     /// </summary>
     /// <param name="self">The value instance.</param>
-    /// <returns>The lovelace amount.</returns>
-    public static ulong Lovelace(this OutputValue self) => self switch
+    extension(OutputValue self)
     {
-        Lovelace lovelace => lovelace.Amount,
-        LovelaceWithMultiAsset lovelaceWithMultiAsset => lovelaceWithMultiAsset.Amount,
-        null => throw CborUnionWire.Uninitialized(nameof(OutputValue))
-    };
+        /// <summary>
+        /// Gets the lovelace amount from the value.
+        /// </summary>
+        /// <value>The lovelace amount.</value>
+        public ulong Lovelace => self switch
+        {
+            Lovelace lovelace => lovelace.Amount,
+            LovelaceWithMultiAsset lovelaceWithMultiAsset => lovelaceWithMultiAsset.Amount,
+            null => UnionRefusal.Default<ulong>(nameof(OutputValue))
+        };
+    }
 
     /// <summary>
     /// Gets the multi-asset dictionary from the value.
@@ -88,7 +93,7 @@ public static class ValueExtensions
 
     /// <summary>
     /// Adds a token to the value, returning a new <see cref="LovelaceWithMultiAsset"/>.
-    /// If the value is <see cref="Types.Cardano.Core.Common.Lovelace"/>, promotes it automatically.
+    /// If the value is <see cref="Lovelace"/>, promotes it automatically.
     /// If a token with the same policy and name already exists, the quantities are added.
     /// </summary>
     /// <param name="self">The value to extend.</param>
@@ -111,7 +116,7 @@ public static class ValueExtensions
         ArgumentNullException.ThrowIfNull(policyId);
         ArgumentNullException.ThrowIfNull(assetName);
 
-        ulong lovelace = self.Lovelace();
+        ulong lovelace = self.Lovelace;
         Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];
         CollectTokens(self, byPolicy);
 
@@ -139,7 +144,7 @@ public static class ValueExtensions
     {
         Dictionary<string, ulong> result = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["lovelace"] = self.Lovelace()
+            ["lovelace"] = self.Lovelace
         };
 
         if (self is LovelaceWithMultiAsset multiAsset)
@@ -190,7 +195,7 @@ public static class ValueExtensions
     public static OutputValue WithLovelace(this OutputValue self, ulong lovelace) => self switch
     {
         LovelaceWithMultiAsset multiAsset => LovelaceWithMultiAsset.Create(lovelace, multiAsset.MultiAsset),
-        Types.Cardano.Core.Common.Lovelace => Types.Cardano.Core.Common.Lovelace.Create(lovelace),
+        Lovelace => Lovelace.Create(lovelace),
         null => throw CborUnionWire.Uninitialized(nameof(OutputValue))
     };
 
@@ -203,7 +208,7 @@ public static class ValueExtensions
     /// <returns>A new value containing the combined lovelace and all tokens from both values.</returns>
     public static OutputValue Merge(this OutputValue self, OutputValue other)
     {
-        ulong lovelace = self.Lovelace() + other.Lovelace();
+        ulong lovelace = self.Lovelace + other.Lovelace;
         Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];
 
         CollectTokens(self, byPolicy);
@@ -221,8 +226,8 @@ public static class ValueExtensions
     /// <returns>A new value with the remaining lovelace and tokens.</returns>
     public static OutputValue Subtract(this OutputValue self, OutputValue other)
     {
-        ulong selfLovelace = self.Lovelace();
-        ulong otherLovelace = other.Lovelace();
+        ulong selfLovelace = self.Lovelace;
+        ulong otherLovelace = other.Lovelace;
         ulong lovelace = selfLovelace > otherLovelace ? selfLovelace - otherLovelace : 0;
 
         Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];

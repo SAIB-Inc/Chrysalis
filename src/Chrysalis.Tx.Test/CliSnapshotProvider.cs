@@ -1,4 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -22,7 +22,7 @@ internal sealed class CliSnapshotProvider(ProtocolParams parameters, List<Resolv
         ParameterQueries++;
         return Task.FromResult(parameters);
     }
-    internal static string Bech32(TransactionOutput output) => WalletAddress.FromBytes(output.Address().ToArray()).ToBech32();
+    internal static string Bech32(TransactionOutput output) => WalletAddress.FromBytes(output.Address.ToArray()).ToBech32();
     public Task<List<ResolvedInput>> GetUtxosAsync(List<string> address, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(address);

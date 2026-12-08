@@ -1,8 +1,4 @@
 using Blake2Fast;
-using Chrysalis.Codec.Extensions;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -134,7 +130,7 @@ public class DijkstraShapeTests
     {
         byte[] bytes = Hex("8206" + "8200" + "581C" + Repeat("66", 28));
         NativeScript script = CborSerializer.Deserialize<NativeScript>(bytes);
-        Assert.Equal(6, script.Tag());
+        Assert.Equal(6, script.Tag);
         Assert.Equal(bytes, CborSerializer.Serialize(script));
     }
 
@@ -149,7 +145,7 @@ public class DijkstraShapeTests
         Assert.Equal("d18144820643b3f73d7a64f1ad47dd4209befb47cd5290c81dc2feb38ad4e5d8", FreshReencodeTests.Sha(slice));
         Assert.Equal(Hex("8B03581C"), slice[..4]);
         Certificate certificate = CborSerializer.Deserialize<Certificate>(slice);
-        Assert.Equal(3, certificate.Tag());
+        Assert.Equal(3, certificate.Tag);
         Assert.Equal(500UL, certificate.GetDeposit(2UL, 500UL));
         Assert.Equal(slice, CborSerializer.Serialize(certificate));
     }
@@ -355,10 +351,12 @@ public class DijkstraShapeTests
             (1, "c28625280779716c698cc343cb9f247fe8f466fdfcd17274e61aeae9", true, "D8799F9F00FFA1014131FF")
         ], required);
 
-        // The pool registration with a BLS key: pledge 1, cost 5, a key of 96 bytes and a proof of 48.
+        // The pool registration with a BLS key: pledge 1, cost 5, margin 1/10 (`sppMargin`, LE `:490`), a key of 96 bytes and a proof of 48, in a transaction whose fee is 3 (`Coin 3`, LE `:390-391`).
         PoolRegistrationWithBlsKey pool = Assert.Single(typed.Certificates!.Value.Select(static certificate => certificate.Value).OfType<PoolRegistrationWithBlsKey>());
         Assert.Equal(1UL, pool.Pledge);
         Assert.Equal(5UL, pool.Cost);
+        Assert.Equal((1UL, 10UL), (pool.Margin.Numerator, pool.Margin.Denominator));
+        Assert.Equal(3UL, typed.Fee);
         Assert.Equal(96, pool.BlsKey!.Value.PublicKey.Length);
         Assert.Equal(48, pool.BlsKey!.Value.PossessionProof.Length);
 
@@ -377,7 +375,7 @@ public class DijkstraShapeTests
         Assert.Equal(Hex("D87A9F9F01FFA1024132FF"), CborSerializer.Serialize(redeemer.Value.Data));
 
         // The auxiliary data: key 5, after keys 0 to 4, holds one script (the scan of the raw bytes finds it).
-        Assert.Equal(Hex("4701000022220011"), Assert.Single(transaction.AuxiliaryData!.Value.PlutusV4ScriptSet()!).ToArray());
+        Assert.Equal(Hex("4701000022220011"), Assert.Single(transaction.AuxiliaryData!.Value.PlutusV4ScriptSet!.Value).ToArray());
     }
 
     // W4: the ledger hashes a Dijkstra transaction as Blake2b-256 of the hashes of its body, its witness set and its auxiliary data, then the flag byte
@@ -475,7 +473,7 @@ public class DijkstraShapeTests
         AuxiliaryData data = AuxiliaryData.Read(bytes);
         Assert.True(data is PostAlonzoAuxiliaryDataMap);
         Assert.Equal(bytes, CborSerializer.Serialize(data));
-        Assert.Equal(scripts, data.PlutusV4ScriptSet() is { } set ? string.Join(',', set.Select(static script => Convert.ToHexString(script.Span))) : null);
+        Assert.Equal(scripts, data.PlutusV4ScriptSet is { } set ? string.Join(',', set.Select(static script => Convert.ToHexString(script.Span))) : null);
     }
 
     // A repeated key 5 is refused, as a repeated key of a member is.

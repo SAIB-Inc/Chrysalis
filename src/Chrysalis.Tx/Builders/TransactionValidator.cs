@@ -1,5 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -69,12 +68,12 @@ public static class TransactionValidator
         }
         foreach (TransactionOutput output in builder.Outputs)
         {
-            if (LongName(output.Amount()) is { } held)
+            if (LongName(output.Amount) is { } held)
             {
                 yield return held;
             }
         }
-        if (builder.CollateralReturn is { } returned && LongName(returned.Amount()) is { } kept)
+        if (builder.CollateralReturn is { } returned && LongName(returned.Amount) is { } kept)
         {
             yield return kept;
         }
@@ -106,12 +105,12 @@ public static class TransactionValidator
         {
             for (int i = 0; i < builder.Outputs.Count; i++)
             {
-                if (ValueSize(builder.Outputs[i].Amount()) is var size && size > maxValue)
+                if (ValueSize(builder.Outputs[i].Amount) is var size && size > maxValue)
                 {
                     yield return new(TransactionRule.OutputValueTooLarge, $"Output {i} carries a value of {size} bytes; the protocol allows {maxValue}.");
                 }
             }
-            if (builder.CollateralReturn is { } returned && ValueSize(returned.Amount()) is var returnedSize && returnedSize > maxValue)
+            if (builder.CollateralReturn is { } returned && ValueSize(returned.Amount) is var returnedSize && returnedSize > maxValue)
             {
                 yield return new(TransactionRule.OutputValueTooLarge, $"The collateral return carries a value of {returnedSize} bytes; the protocol allows {maxValue}.");
             }
@@ -190,7 +189,7 @@ public static class TransactionValidator
     // Arithmetic on the widths of the parts, never the bytes the value was read from, which may be longer.
     private static ulong ValueSize(OutputValue value)
     {
-        ulong coin = DraftSize.Width(value.Lovelace());
+        ulong coin = DraftSize.Width(value.Lovelace);
         ulong policies = 0, bundles = 0;
         if (value is LovelaceWithMultiAsset assets)
         {
@@ -232,7 +231,7 @@ public static class TransactionValidator
         for (int i = 0; i < builder.Outputs.Count; i++)
         {
             ulong minLovelace = FeeEngine.MinLovelace(builder.Outputs[i], adaPerByte);
-            ulong actualLovelace = builder.Outputs[i].Amount().Lovelace();
+            ulong actualLovelace = builder.Outputs[i].Amount.Lovelace;
 
             if (actualLovelace < minLovelace)
             {

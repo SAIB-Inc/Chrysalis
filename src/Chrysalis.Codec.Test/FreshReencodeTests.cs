@@ -19,7 +19,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Network.Cbor.BlockFetch;
 using SAIB.Cbor.Serialization;
-using static Chrysalis.Codec.Extensions.Cardano.Core.AuxiliaryDataExtensions;
 
 namespace Chrysalis.Codec.Test;
 
@@ -725,7 +724,7 @@ public class FreshReencodeTests
                     return ctor.Invoke([inner]);
                 }
                 // Create has no argument for key 5 of auxiliary data, so a map that carries it stays as read, as opaque bytes do.
-                if (value is PostAlonzoAuxiliaryDataMap auxiliary && ((AuxiliaryData)auxiliary).PlutusV4ScriptSet() is not null)
+                if (value is PostAlonzoAuxiliaryDataMap auxiliary && ((AuxiliaryData)auxiliary).PlutusV4ScriptSet is not null)
                 {
                     return value;
                 }

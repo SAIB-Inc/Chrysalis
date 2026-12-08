@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
@@ -90,11 +89,11 @@ internal static class X7ConwayProjection
 
     private static void CheckOutput(TransactionOutput output, JsonElement cli)
     {
-        ulong amount = output.Amount() switch { Lovelace ada => ada.Amount, LovelaceWithMultiAsset multi => multi.Amount, _ => throw new InvalidOperationException() };
+        ulong amount = output.Amount switch { Lovelace ada => ada.Amount, LovelaceWithMultiAsset multi => multi.Amount, _ => throw new InvalidOperationException() };
         Assert.Equal(cli.GetProperty("amount").GetProperty("lovelace").GetUInt64(), amount);
         if (cli.TryGetProperty("payment credential key hash", out JsonElement hash) || cli.TryGetProperty("payment credential script hash", out hash))
         {
-            Assert.Equal(hash.GetString(), Hex(output.Address().Slice(1, 28)));
+            Assert.Equal(hash.GetString(), Hex(output.Address.Slice(1, 28)));
         }
     }
 

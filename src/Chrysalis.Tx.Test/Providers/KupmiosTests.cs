@@ -3,8 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -253,7 +252,7 @@ public class KupmiosTests
         using Kupmios provider = Create(stub);
         ResolvedInput output = Assert.Single(await provider.GetUtxosAsync([BlockfrostTests.Address], timeout.Token));
         Assert.Equal(0UL, output.Outref.Index);
-        Assert.Equal(0UL, output.Output.Amount().Lovelace());
+        Assert.Equal(0UL, output.Output.Amount.Lovelace);
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<KupoMatch>(Match("")));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<KupoMatch>(Match(value: "")));
     }
@@ -520,8 +519,8 @@ public class KupmiosTests
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json($"[{match}]"));
         using Kupmios provider = Create(stub);
         ResolvedInput output = Assert.Single(await provider.GetUtxosAsync([BlockfrostTests.Address], timeout.Token));
-        Assert.Equal(9_223_372_036_854_775_808UL, output.Output.Amount().Lovelace());
-        KeyValuePair<ReadOnlyMemory<byte>, ulong> token = Assert.Single(Assert.Single(output.Output.Amount().MultiAsset()).Value.Value);
+        Assert.Equal(9_223_372_036_854_775_808UL, output.Output.Amount.Lovelace);
+        KeyValuePair<ReadOnlyMemory<byte>, ulong> token = Assert.Single(Assert.Single(output.Output.Amount.MultiAsset()).Value.Value);
         Assert.Equal(ulong.MaxValue, token.Value);
     }
 
@@ -542,12 +541,12 @@ public class KupmiosTests
         using Kupmios provider = Create(stub);
         List<ResolvedInput> results = await provider.GetUtxosAsync([BlockfrostTests.Address], timeout.Token);
         Assert.Equal(4, results.Count);
-        PlutusV3Script v3 = Assert.IsType<PlutusV3Script>(CborSerializer.Deserialize<Script>(Assert.NotNull(results[0].Output.ScriptRef())).Value);
+        PlutusV3Script v3 = Assert.IsType<PlutusV3Script>(CborSerializer.Deserialize<Script>(Assert.NotNull(results[0].Output.ScriptRef)).Value);
         Assert.Equal(KoiosTests.PlutusV3Hash, ((Script)v3).HashHex());
-        MultiSigScript native = Assert.IsType<MultiSigScript>(CborSerializer.Deserialize<Script>(Assert.NotNull(results[1].Output.ScriptRef())).Value);
+        MultiSigScript native = Assert.IsType<MultiSigScript>(CborSerializer.Deserialize<Script>(Assert.NotNull(results[1].Output.ScriptRef)).Value);
         Assert.Equal(KoiosTests.NativeHash, ((Script)native).HashHex());
         DatumHashOption hashDatum = Assert.IsType<DatumHashOption>(Assert.IsType<PostAlonzoTransactionOutput>(results[2].Output.Value).Datum?.Value);
         Assert.Equal(datumHash, hashDatum.DatumHash.ToString());
-        Assert.Equal("d87980", Convert.ToHexStringLower(Assert.NotNull(results[3].Output.InlineDatumRaw()).Span));
+        Assert.Equal("d87980", Convert.ToHexStringLower(Assert.NotNull(results[3].Output.InlineDatumRaw).Span));
     }
 }

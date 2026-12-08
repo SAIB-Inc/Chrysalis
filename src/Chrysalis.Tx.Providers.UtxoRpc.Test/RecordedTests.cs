@@ -1,10 +1,10 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using System.Globalization;
 using System.Text.Json;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using System.Text.Json.Nodes;
 using Chrysalis.Codec.Serialization;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -154,7 +154,7 @@ public sealed class RecordedTests
         fake.UtxosHandler = (_, _) => Task.FromResult(recorded);
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
         ResolvedInput value = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(TxId.Parse(hash), index, TestContext.Current.CancellationToken));
-        ReadOnlyMemory<byte> bytes = Assert.IsType<ReadOnlyMemory<byte>>(value.Output.ScriptRef());
+        ReadOnlyMemory<byte> bytes = Assert.IsType<ReadOnlyMemory<byte>>(value.Output.ScriptRef);
         Assert.Equal(expected[2], CborSerializer.Deserialize<Script>(bytes).Hash().ToString());
     }
 

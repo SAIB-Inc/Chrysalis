@@ -3,7 +3,6 @@ using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Blake2Fast;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;

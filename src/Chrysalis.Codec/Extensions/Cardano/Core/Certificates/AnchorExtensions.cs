@@ -1,10 +1,9 @@
-using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
-namespace Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
+namespace Chrysalis.Codec;
 
 /// <summary>
-/// Extension methods for <see cref="Anchor"/> to access URL and data hash.
+/// Extension methods for <see cref="Anchor"/> to access the URL.
 /// </summary>
 public static class AnchorExtensions
 {
@@ -14,11 +13,4 @@ public static class AnchorExtensions
     /// <param name="self">The anchor instance.</param>
     /// <returns>The anchor URL.</returns>
     public static Uri Url(this Anchor self) => new(self.Url);
-
-    /// <summary>
-    /// Gets the anchor data hash bytes.
-    /// </summary>
-    /// <param name="self">The anchor instance.</param>
-    /// <returns>The data hash bytes.</returns>
-    public static Hash32 DataHash(this Anchor self) => self.ContentHash;
 }

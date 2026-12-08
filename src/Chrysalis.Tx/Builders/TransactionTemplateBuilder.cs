@@ -1,6 +1,5 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
@@ -357,7 +356,7 @@ public sealed class TransactionTemplateBuilder<T>
             // Add remaining UTXOs that were not selected
             IOrderedEnumerable<ResolvedInput> remainingUtxos = utxos
                 .Where(u => !selectedInputIds.Contains((u.Outref.TransactionId, u.Outref.Index)))
-                .OrderByDescending(u => u.Output.Amount().Lovelace());
+                .OrderByDescending(u => u.Output.Amount.Lovelace);
 
             prioritizedInputsForCollateral.AddRange(remainingUtxos);
         }
@@ -556,7 +555,7 @@ public sealed class TransactionTemplateBuilder<T>
 
         // Separate change UTxOs for specific processing
         byte[] changeAddr = WalletAddress.FromBech32(parties["change"]).ToBytes();
-        List<ResolvedInput> changeUtxos = [.. allUtxos.Where(utxo => utxo.Output.Address().Span.SequenceEqual(changeAddr))];
+        List<ResolvedInput> changeUtxos = [.. allUtxos.Where(utxo => utxo.Output.Address.Span.SequenceEqual(changeAddr))];
         return (changeUtxos, allUtxos);
     }
 

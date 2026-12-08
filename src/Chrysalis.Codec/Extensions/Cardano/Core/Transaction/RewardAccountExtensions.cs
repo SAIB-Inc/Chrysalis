@@ -1,6 +1,6 @@
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 
-namespace Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+namespace Chrysalis.Codec;
 
 /// <summary>
 /// Extension methods for <see cref="RewardAccount"/> to access the underlying value.

@@ -1,8 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -422,7 +420,7 @@ public class PreprodFixtureTests
                 KeyValuePair<TransactionInput, TransactionOutput> utxo = Assert.Single(utxos.Utxos);
                 Assert.Equal("61ca9620c4203111cf895efd1814ef7618777e19ff88f8cca4cfcadb66d46a1f", utxo.Key.TransactionId.ToString());
                 Assert.Equal(0UL, utxo.Key.Index);
-                Assert.Equal(10000000000UL, utxo.Value.Amount().Lovelace());
+                Assert.Equal(10000000000UL, utxo.Value.Amount.Lovelace);
                 break;
             case "c1-in-p7-011.cbor":
                 Assert.Empty(Decode<UtxoByAddressResponse>(payload).Utxos);

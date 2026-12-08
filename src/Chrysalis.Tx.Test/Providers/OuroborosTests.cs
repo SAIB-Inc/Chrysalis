@@ -5,7 +5,6 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -184,9 +183,9 @@ public class OuroborosTests
         Assert.Equal(
             [Convert.FromHexString(ListOutput), Convert.FromHexString(MapOutput), Convert.FromHexString(PlainOutput)],
             utxos.Select(u => CborSerializer.Serialize(u.Output)));
-        Assert.Equal(Enumerable.Repeat((byte)0x22, 32), utxos[0].Output.DatumHash()!.Value.ToArray());
+        Assert.Equal(Enumerable.Repeat((byte)0x22, 32), utxos[0].Output.DatumHash!.Value.ToArray());
         AlonzoTransactionOutput plain = Assert.IsType<AlonzoTransactionOutput>(utxos[2].Output.Value);
-        Assert.Null(((TransactionOutput)plain).DatumHash());
+        Assert.Null(((TransactionOutput)plain).DatumHash);
     }
 
     [Theory]

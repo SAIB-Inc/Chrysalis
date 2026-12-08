@@ -1,6 +1,5 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -367,7 +366,7 @@ public sealed class RedeemerPointerTests
     private static StakeDelegation Delegation(byte[] script) => StakeDelegation.Create(2, Credential.Create(1, new Hash28(script)), new PoolId(PoolHash));
 
     private static ResolvedInput Utxo(byte id, ulong lovelace) => new(TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), 0),
-        PostAlonzoTransactionOutput.Create(new Address(Funds.Output.Address()), Lovelace.Create(lovelace)));
+        PostAlonzoTransactionOutput.Create(new Address(Funds.Output.Address), Lovelace.Create(lovelace)));
 
     private static RedeemerMap HookMap(params (ulong Index, int Number)[] entries) => TaggedMap(1, entries);
 

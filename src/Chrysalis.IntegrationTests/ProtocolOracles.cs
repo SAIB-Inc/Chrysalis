@@ -3,8 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Reflection;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -180,11 +179,11 @@ internal static class ProtocolOracles
             Assert.NotNull(output.Value);
             byte[] address = input.Value.TryGetProperty("addressHex", out JsonElement addressHex)
                 ? Convert.FromHexString(addressHex.GetString()!) : WalletAddress.FromBech32(input.Value.GetProperty("address").GetString()!).ToBytes();
-            Assert.True(output.Address().ToArray().AsSpan().SequenceEqual(address), "CLI UTxO address differs: " + input.Name);
+            Assert.True(output.Address.ToArray().AsSpan().SequenceEqual(address), "CLI UTxO address differs: " + input.Name);
             AssertDatumAndScript(input.Value, output);
             JsonElement value = input.Value.GetProperty("value");
-            Assert.Equal(value.GetProperty("lovelace").GetUInt64(), output.Amount().Lovelace());
-            Dictionary<string, TokenBundleOutput> assets = output.Amount().MultiAsset();
+            Assert.Equal(value.GetProperty("lovelace").GetUInt64(), output.Amount.Lovelace);
+            Dictionary<string, TokenBundleOutput> assets = output.Amount.MultiAsset();
             Assert.Equal(value.EnumerateObject().Count(property => property.Name != "lovelace"), assets.Count);
             foreach (JsonProperty policy in value.EnumerateObject().Where(property => property.Name != "lovelace"))
             {
@@ -204,7 +203,7 @@ internal static class ProtocolOracles
         // UTxO JSON cannot carry a supplemental transaction datum; hash and inline
         // forms are represented by datumhash and inlineDatum/inlineDatumRaw instead.
         Assert.Equal(JsonValueKind.Null, expected.GetProperty("datum").ValueKind);
-        DatumHash? datumHash = actual.DatumHash();
+        DatumHash? datumHash = actual.DatumHash;
         if (expected.TryGetProperty("datumhash", out JsonElement hashJson)) { AssertOptionalHex(hashJson, datumHash is { } hash ? hash.ToArray() : (ReadOnlyMemory<byte>?)null); }
         else
         {
@@ -212,11 +211,11 @@ internal static class ProtocolOracles
             Assert.Null(datumHash);
         }
         JsonElement inline = expected.GetProperty("inlineDatum");
-        Assert.Equal(inline.ValueKind != JsonValueKind.Null, actual.InlineDatumRaw().HasValue);
+        Assert.Equal(inline.ValueKind != JsonValueKind.Null, actual.InlineDatumRaw.HasValue);
         // Raw CBOR is the complete independent datum, without JSON integer/ordering loss.
-        AssertOptionalHex(expected.GetProperty("inlineDatumRaw"), actual.InlineDatumRaw());
+        AssertOptionalHex(expected.GetProperty("inlineDatumRaw"), actual.InlineDatumRaw);
         JsonElement script = expected.GetProperty("referenceScript");
-        ReadOnlyMemory<byte>? rawScript = actual.ScriptRef();
+        ReadOnlyMemory<byte>? rawScript = actual.ScriptRef;
         if (script.ValueKind == JsonValueKind.Null)
         {
             Assert.Null(rawScript);

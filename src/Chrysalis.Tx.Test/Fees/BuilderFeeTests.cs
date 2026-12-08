@@ -1,8 +1,5 @@
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Byron;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Test;
 using Chrysalis.Codec.Types;
@@ -44,14 +41,14 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         TransactionOutput payment = fixture.Tx(row).Body.Outputs.First();
         ProtocolParams pp = fixture.Pp(row);
         using BuildCount builds = new();
-        PostMaryTransaction result = await Transfer(pp, input, payment.Amount().Lovelace()).Complete();
+        PostMaryTransaction result = await Transfer(pp, input, payment.Amount.Lovelace).Complete();
         Assert.Equal(2, builds.Value);
         ulong quote = FeeEngine.MinFee(Sign(result), pp);
         ulong unsignedQuote = FeeEngine.MinFee(result, pp);
         Assert.True(quote > unsignedQuote);
         Assert.Equal(quote, result.Body.Fee);
         Assert.NotEqual(quote + (quote - unsignedQuote), result.Body.Fee);
-        AssertConservation(result, input.Output.Amount().Lovelace());
+        AssertConservation(result, input.Output.Amount.Lovelace);
     }
 
     [Fact]
@@ -62,7 +59,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
         ulong total = FeeEngine.RequiredCollateral(tx.Body.Fee, pp.CollateralPercentage!.Value);
         Assert.Equal(total, tx.Body.TotalCollateral);
-        Assert.Equal(collateral.Output.Amount().Lovelace() - total, tx.Body.CollateralChange!.Value.Amount().Lovelace());
+        Assert.Equal(collateral.Output.Amount.Lovelace - total, tx.Body.CollateralChange!.Value.Amount.Lovelace);
     }
 
     [Theory]
@@ -93,9 +90,9 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ulong narrow = FeeEngine.MinFee(Sign(shape.Build()), pp);
         ResolvedInput input = Utxo(0x11, payment + bound + narrow);
         PostMaryTransaction tx = await Transfer(pp, input, payment).Complete();
-        Assert.Equal(bound, tx.Body.Outputs.Last().Amount().Lovelace());
+        Assert.Equal(bound, tx.Body.Outputs.Last().Amount.Lovelace);
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
-        AssertConservation(tx, input.Output.Amount().Lovelace());
+        AssertConservation(tx, input.Output.Amount.Lovelace);
     }
 
     [Fact]
@@ -149,12 +146,12 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ProtocolParams pp = fixture.Pp(row);
         TransactionOutput[] outputs = [.. seed.Body.Outputs];
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(seed.Body.Inputs.Single()).AddOutput(outputs[0])
-            .AddOutput(Recipient, outputs[1].Amount(), isChange: true);
+            .AddOutput(Recipient, outputs[1].Amount, isChange: true);
         _ = builder.CalculateFee([]);
         PostMaryTransaction tx = builder.Build();
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
-        Assert.Equal((outputs[1].Amount() is LovelaceWithMultiAsset expected ? expected : throw new InvalidOperationException("Expected multi-asset output.")).MultiAsset.Raw,
-            (tx.Body.Outputs.Last().Amount() is LovelaceWithMultiAsset actual ? actual : throw new InvalidOperationException("Expected multi-asset change.")).MultiAsset.Raw);
+        Assert.Equal((outputs[1].Amount is LovelaceWithMultiAsset expected ? expected : throw new InvalidOperationException("Expected multi-asset output.")).MultiAsset.Raw,
+            (tx.Body.Outputs.Last().Amount is LovelaceWithMultiAsset actual ? actual : throw new InvalidOperationException("Expected multi-asset change.")).MultiAsset.Raw);
     }
 
     [Fact]
@@ -177,7 +174,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     {
         JsonElement row = fixture.Row("F11");
         ProtocolParams pp = fixture.Pp(row);
-        ResolvedInput reference = fixture.Inputs(row).Single(u => u.Output.ScriptRef() is not null);
+        ResolvedInput reference = fixture.Inputs(row).Single(u => u.Output.ScriptRef is not null);
         TransactionBuilder b = Low(pp, reference, 2_000_000);
         _ = b.CalculateFee([], resolvedInputs: [reference]);
         Assert.Equal(FeeEngine.MinFee(Sign(b.Build()), pp, referenceScriptSize: 25_700), b.Fee);
@@ -201,7 +198,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         _ = builder.CalculateFee([], changeAddress: Recipient, resolvedInputs: [spend], referenceInputs: [reference]);
         PostMaryTransaction tx = builder.Build();
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp, referenceScriptSize: 25_700), tx.Body.Fee);
-        AssertConservation(tx, spend.Output.Amount().Lovelace());
+        AssertConservation(tx, spend.Output.Amount.Lovelace);
     }
 
     [Fact]
@@ -269,7 +266,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         _ = b.CalculateFee([], changeAddress: Recipient, resolvedInputs: [input]);
         PostMaryTransaction tx = b.Build();
         Assert.Equal(FeeEngine.MinFee(Sign(tx, 2), pp), b.Fee);
-        AssertConservation(tx, input.Output.Amount().Lovelace() + withdrawal);
+        AssertConservation(tx, input.Output.Amount.Lovelace + withdrawal);
     }
 
     [Fact]
@@ -339,8 +336,8 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(seed.Body.ScriptDataHash?.ToArray(), tx.Body.ScriptDataHash?.ToArray());
         Assert.True(pp.CostModelsForScriptLanguage?.PlutusV2?.IsIndefinite);
         PlutusV2Script v2 = PlutusV2Script.Create(2, script.ScriptBytes);
-        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address().Span[0], .. ((Script)v2).Hash().AsSpan()]),
-            input.Output.Amount(), DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42))));
+        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address.Span[0], .. ((Script)v2).Hash().AsSpan()]),
+            input.Output.Amount, DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42))));
         PostMaryTransaction v2Tx = await ScriptSpend(pp, locked, collateral, v2, (_, _) => Result(units.Mem, units.Steps)).Complete();
         Assert.Equal(LedgerScriptDataHash(v2Tx, pp.CostModelsForScriptLanguage, 2), v2Tx.Body.ScriptDataHash?.ToArray());
     }
@@ -506,7 +503,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.All(outputs, output => _ = Assert.IsType<AlonzoTransactionOutput>(output.Value));
         foreach (TransactionOutput output in outputs)
         {
-            Assert.Equal(Math.Max(amount, FeeEngine.MinLovelace(output, pp.AdaPerUTxOByte!.Value)), output.Amount().Lovelace());
+            Assert.Equal(Math.Max(amount, FeeEngine.MinLovelace(output, pp.AdaPerUTxOByte!.Value)), output.Amount.Lovelace);
         }
     }
 
@@ -571,20 +568,20 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     {
         const ulong payment = 2_000_000;
         ProtocolParams pp = fixture.Pp(fixture.Row("F01")) with { MinFeeA = 0, MinFeeB = 200_000 };
-        MultiAssetOutput assets = Assert.IsType<LovelaceWithMultiAsset>(fixture.Tx(fixture.Row("F03")).Body.Outputs.Last().Amount().Value).MultiAsset;
+        MultiAssetOutput assets = Assert.IsType<LovelaceWithMultiAsset>(fixture.Tx(fixture.Row("F03")).Body.Outputs.Last().Amount.Value).MultiAsset;
         OutputValue Value(ulong coin) => tokens ? LovelaceWithMultiAsset.Create(coin, assets) : Lovelace.FromAmount(coin);
         TransactionOutput shape = TransactionBuilder.Create(pp).AddOutput(Recipient, Value(1_000_000)).Outputs[0];
         ulong min = FeeEngine.MinLovelace(shape, pp.AdaPerUTxOByte!.Value);
         ResolvedInput input = Utxo(1, payment + 200_000 + min - 2);
-        input = new(input.Outref, PostAlonzoTransactionOutput.Create(PayAddress, Value(input.Output.Amount().Lovelace())));
+        input = new(input.Outref, PostAlonzoTransactionOutput.Create(PayAddress, Value(input.Output.Amount.Lovelace)));
         ResolvedInput[] pool = [Utxo(2, 1), Utxo(3, 1)];
         PostMaryTransaction tx = await Transfer(pp, input, payment).AddUnspentOutputs(pool).Complete();
         Assert.Equal(3, tx.Body.Inputs.Count());
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
-        AssertConservation(tx, input.Output.Amount().Lovelace() + 2);
+        AssertConservation(tx, input.Output.Amount.Lovelace + 2);
         if (tokens)
         {
-            Assert.IsType<LovelaceWithMultiAsset>(tx.Body.Outputs.Last().Amount().Value);
+            Assert.IsType<LovelaceWithMultiAsset>(tx.Body.Outputs.Last().Amount.Value);
         }
         PostAlonzoTransactionWitnessSet ws = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
         Assert.Null(ws.VKeyWitnesses);
@@ -603,14 +600,14 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), b.Fee);
         ulong required = FeeEngine.RequiredCollateral(b.Fee, pp.CollateralPercentage!.Value);
         Assert.Equal(required, tx.Body.TotalCollateral);
-        Assert.Equal(collateral.Output.Amount().Lovelace() - required, tx.Body.CollateralChange!.Value.Amount().Lovelace());
+        Assert.Equal(collateral.Output.Amount.Lovelace - required, tx.Body.CollateralChange!.Value.Amount.Lovelace);
     }
 
     [Fact]
     public void TokenBearingChangeCannotBeAbsorbed()
     {
         JsonElement row = fixture.Row("F03");
-        MultiAssetOutput assets = Assert.IsType<LovelaceWithMultiAsset>(fixture.Tx(row).Body.Outputs.Last().Amount().Value).MultiAsset;
+        MultiAssetOutput assets = Assert.IsType<LovelaceWithMultiAsset>(fixture.Tx(row).Body.Outputs.Last().Amount.Value).MultiAsset;
         TransactionBuilder b = Low(fixture.Pp(row), Utxo(1, 5_000_000), 2_000_000);
         _ = b.AddOutput(PostAlonzoTransactionOutput.Create(PayAddress, LovelaceWithMultiAsset.Create(1, assets)));
         b.ChangeOutputIndex = 1;
@@ -652,7 +649,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     private static byte[] Key(byte b) => [.. Enumerable.Repeat(b, 28)];
 
     private static ResolvedInput NativeReference(ResolvedInput input, NativeScript script) => new(input.Outref,
-        PostAlonzoTransactionOutput.Create(PayAddress, input.Output.Amount(), scriptRef: new CborEncodedValue(CborSerializer.Serialize(MultiSigScript.Create(0, script)))));
+        PostAlonzoTransactionOutput.Create(PayAddress, input.Output.Amount, scriptRef: new CborEncodedValue(CborSerializer.Serialize(MultiSigScript.Create(0, script)))));
 
     [Fact]
     public async Task ByronUsesTheInputAddressAttributes()
@@ -689,7 +686,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         PostMaryTransaction tx = b.Build();
         Assert.True(SameOutref(sufficient.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
         TransactionOutput actual = tx.Body.CollateralChange!.Value;
-        Assert.Equal(FeeEngine.MinLovelace(actual, pp.AdaPerUTxOByte!.Value), actual.Amount().Lovelace());
+        Assert.Equal(FeeEngine.MinLovelace(actual, pp.AdaPerUTxOByte!.Value), actual.Amount.Lovelace);
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), b.Fee);
     }
 
@@ -698,16 +695,16 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     {
         (ProtocolParams parameters, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, _) = ScriptVector();
         ProtocolParams pp = parameters with { MinFeeA = 0, MinFeeB = 200_000, ExecutionCosts = ExUnitPrices.Create(new(0, 1), new(0, 1)) };
-        TransactionOutput model = new OutputBuilder(collateral.Output.Address().ToArray(), Lovelace.FromAmount(1_000_000)).Build();
+        TransactionOutput model = new OutputBuilder(collateral.Output.Address.ToArray(), Lovelace.FromAmount(1_000_000)).Build();
         ulong minReturn = FeeEngine.MinLovelace(model, pp.AdaPerUTxOByte!.Value);
         ulong required = FeeEngine.RequiredCollateral(pp.MinFeeB!.Value, pp.CollateralPercentage!.Value);
         const ulong payment = 2_000_000;
-        ResolvedInput spend = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address(input.Output.Address()),
+        ResolvedInput spend = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address(input.Output.Address),
             Lovelace.FromAmount(payment + 200_000), Assert.IsType<PostAlonzoTransactionOutput>(input.Output.Value).Datum));
-        ResolvedInput tight = new(collateral.Outref, PostAlonzoTransactionOutput.Create(new Address(collateral.Output.Address()),
+        ResolvedInput tight = new(collateral.Outref, PostAlonzoTransactionOutput.Create(new Address(collateral.Output.Address),
             Lovelace.FromAmount(required + minReturn)));
         TransactionBuilder draftBuilder = Low(pp, spend, payment).AddCollateral(tight.Outref).SetTotalCollateral(0)
-            .SetCollateralReturn(new OutputBuilder(tight.Output.Address().ToArray(), tight.Output.Amount()).Build())
+            .SetCollateralReturn(new OutputBuilder(tight.Output.Address.ToArray(), tight.Output.Amount).Build())
             .AddOutput(Recipient, Lovelace.FromAmount(200_000), isChange: true);
         FeeDraft draft = TransactionBuilderExtensions.PrepareStructure(draftBuilder, [spend, tight], new FeeInputs(Budget: 200_000), 0);
         Assert.Equal(FeeStatus.SpendingShort | FeeStatus.CollateralShort, FeeSolver.Solve(draft).Status);
@@ -717,9 +714,9 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Contains(tx.Body.Inputs, i => SameOutref(i, additional.Outref));
         Assert.True(SameOutref(tight.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
         TransactionOutput returned = tx.Body.CollateralChange!.Value;
-        Assert.Equal(FeeEngine.MinLovelace(returned, pp.AdaPerUTxOByte!.Value), returned.Amount().Lovelace());
+        Assert.Equal(FeeEngine.MinLovelace(returned, pp.AdaPerUTxOByte!.Value), returned.Amount.Lovelace);
         Assert.Equal(FeeEngine.MinFee(Sign(tx, 2), pp), tx.Body.Fee);
-        AssertConservation(tx, spend.Output.Amount().Lovelace() + additional.Output.Amount().Lovelace());
+        AssertConservation(tx, spend.Output.Amount.Lovelace + additional.Output.Amount.Lovelace);
     }
 
     [Fact]
@@ -773,7 +770,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     {
         (ProtocolParams parameters, ResolvedInput input, _, PlutusV3Script script, _) = ScriptVector();
         ProtocolParams pp = parameters with { MinFeeA = 0, MinFeeB = fee, MaxCollateralInputs = 3, ExecutionCosts = ExUnitPrices.Create(new(0, 1), new(0, 1)) };
-        MultiAssetOutput assets = Assert.IsType<LovelaceWithMultiAsset>(fixture.Tx(fixture.Row("F03")).Body.Outputs.Last().Amount().Value).MultiAsset;
+        MultiAssetOutput assets = Assert.IsType<LovelaceWithMultiAsset>(fixture.Tx(fixture.Row("F03")).Body.Outputs.Last().Amount.Value).MultiAsset;
         List<ResolvedInput> adaOnly = [.. Enumerable.Range(0, adaCount).Select(i => Utxo((byte)(0xc2 + i), 1_000_000))];
         ResolvedInput tokenBearing = new(Utxo(0xc5, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, LovelaceWithMultiAsset.Create(10_000_000, assets)));
         List<ResolvedInput> collateralPool = [.. adaOnly, tokenBearing];
@@ -787,7 +784,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             .Complete();
         Assert.True(SameOutref(tokenBearing.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
         TransactionOutput returned = tx.Body.CollateralChange!.Value;
-        Assert.Equal(assets.Raw, Assert.IsType<LovelaceWithMultiAsset>(returned.Amount().Value).MultiAsset.Raw);
+        Assert.Equal(assets.Raw, Assert.IsType<LovelaceWithMultiAsset>(returned.Amount.Value).MultiAsset.Raw);
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
     }
 
@@ -796,7 +793,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     {
         (ProtocolParams parameters, ResolvedInput input, _, PlutusV3Script script, _) = ScriptVector();
         ProtocolParams pp = parameters with { MinFeeA = 0, MinFeeB = 400_000, ExecutionCosts = ExUnitPrices.Create(new(0, 1), new(0, 1)) };
-        ResolvedInput spend = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address(input.Output.Address()),
+        ResolvedInput spend = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address(input.Output.Address),
             Lovelace.FromAmount(1_500_000), Assert.IsType<PostAlonzoTransactionOutput>(input.Output.Value).Datum));
         ResolvedInput u1 = Utxo(0xd1, 1_300_000), u2 = Utxo(0xd2, 1_300_000);
         PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [spend, u1, u2]))
@@ -843,7 +840,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ProtocolParams pp = parameters with { MinFeeA = 0, MinFeeB = 200_000, ExecutionCosts = ExUnitPrices.Create(new(1, 1), new(0, 1)) };
         const ulong payment = 2_000_000, u1 = 10_000, u2 = 20_000;
         ulong minChange = FeeEngine.MinLovelace(new OutputBuilder(Recipient, Lovelace.FromAmount(1_000_000)).Build(), pp.AdaPerUTxOByte!.Value);
-        ResolvedInput spend = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address(input.Output.Address()),
+        ResolvedInput spend = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address(input.Output.Address),
             Lovelace.FromAmount(payment + 200_000 + u1 + minChange), Assert.IsType<PostAlonzoTransactionOutput>(input.Output.Value).Datum));
         ResolvedInput bigCollateral = Utxo(0xe1, 10_000_000);
         PostMaryTransaction tx = await ScriptSpend(pp, spend, bigCollateral, script, (candidate, _) =>
@@ -913,7 +910,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     {
         (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, _) = ScriptVector();
         ResolvedInput scriptInput = new(TransactionInput.Create(new TxId([0x20, .. new byte[31]]), 0),
-            PostAlonzoTransactionOutput.Create(new Address(input.Output.Address()), Lovelace.FromAmount(1_000_000),
+            PostAlonzoTransactionOutput.Create(new Address(input.Output.Address), Lovelace.FromAmount(1_000_000),
                 Assert.IsType<PostAlonzoTransactionOutput>(input.Output.Value).Datum));
         ResolvedInput earlierKey = Utxo(0x01, 5_000_000);
         const ulong expectedMem = 123_456, expectedSteps = 654_321;
@@ -947,7 +944,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ResolvedInput input = Assert.Single(fixture.Inputs(row));
         TransactionOutput[] outputs = [.. fixture.Tx(row).Body.Outputs];
         PostMaryTransaction built = await new TxBuilder(new CliSnapshotProvider(fixture.Pp(row), [input])).AddInput(input)
-            .PayAssets(CliSnapshotProvider.Bech32(outputs[0]), outputs[0].Amount()).SetChangeAddress(CliSnapshotProvider.Bech32(outputs[^1])).Complete();
+            .PayAssets(CliSnapshotProvider.Bech32(outputs[0]), outputs[0].Amount).SetChangeAddress(CliSnapshotProvider.Bech32(outputs[^1])).Complete();
         Assert.Equal(Convert.ToHexStringLower(fixture.Vectors.Bytes(Text(row, "tx"))), Hex(built));
     }
 
@@ -1036,8 +1033,8 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         if (body.Donation is { } donation) { _ = b.SetDonation(donation); }
         _ = b.CalculateFee([], changeAddress: CliSnapshotProvider.Bech32(outputs[^1]), resolvedInputs: [.. inputs]);
         PostMaryTransaction tx = b.Build();
-        AssertConservation(tx, outputs.Aggregate(((TransactionBody)body).Fee, (coin, output) => coin + output.Amount().Lovelace()));
-        Assert.Equal(outputs[^1].Amount().ToAssetList().Order(), tx.Body.Outputs.Last().Amount().ToAssetList().Order());
+        AssertConservation(tx, outputs.Aggregate(((TransactionBody)body).Fee, (coin, output) => coin + output.Amount.Lovelace));
+        Assert.Equal(outputs[^1].Amount.ToAssetList().Order(), tx.Body.Outputs.Last().Amount.ToAssetList().Order());
     }
 
     [Theory]
@@ -1061,7 +1058,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Contains(tx.Body.Inputs, input => SameOutref(input, holder.Outref));
         AssertConservation(tx, explicitCoin + poolCoin);
         long minted = Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Mint?.Value.Single().Value.Value.Single().Value ?? 0;
-        ulong tokensOut = tx.Body.Outputs.Aggregate(0UL, (n, output) => n + (output.Amount().QuantityOf(policy, name) ?? 0));
+        ulong tokensOut = tx.Body.Outputs.Aggregate(0UL, (n, output) => n + (output.Amount.QuantityOf(policy, name) ?? 0));
         Assert.Equal((ulong)(2 + minted), tokensOut);
         Assert.Equal(burn ? -1L : 0L, minted);
     }
@@ -1087,7 +1084,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         PostMaryTransaction tx = await builder.Complete();
         Assert.True(SameOutref(wallet.Outref, Assert.Single(tx.Body.Inputs)));
         AssertConservation(tx, 20_000_000);
-        Assert.Equal(funds.ToAssetList().Order(), tx.Body.Outputs.SelectMany(output => output.Amount().ToAssetList()).Order());
+        Assert.Equal(funds.ToAssetList().Order(), tx.Body.Outputs.SelectMany(output => output.Amount.ToAssetList()).Order());
     }
 
     [Theory]
@@ -1206,9 +1203,9 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             PostMaryTransaction tx = Modern(await template(0));
             Assert.Contains(tx.Body.Inputs, input => SameOutref(input, b.Outref));
             AssertConservation(tx, coin + 1_000_000);
-            Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs.SelectMany(output => output.Amount().ToAssetList()).Order());
+            Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs.SelectMany(output => output.Amount.ToAssetList()).Order());
             TransactionOutput returned = tx.Body.Outputs.Last();
-            Assert.True(returned.Amount().Lovelace() >= FeeEngine.MinLovelace(returned, pp.AdaPerUTxOByte!.Value));
+            Assert.True(returned.Amount.Lovelace >= FeeEngine.MinLovelace(returned, pp.AdaPerUTxOByte!.Value));
             CliSnapshotProvider control = new(pp, [new(a.Outref, PostAlonzoTransactionOutput.Create(PayAddress, value.WithLovelace(coin + 1_000_000)))]);
             _ = await TransactionTemplateBuilder.Create<int>(control).SetChangeAddress(Recipient)
                 .AddOutput((options, _, _) => { options.To = "change"; options.Amount = paid; }).Build()(0);
@@ -1229,7 +1226,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         const ulong fee = 200_000;
         (ProtocolParams parameters, ResolvedInput seed, _, PlutusV3Script script, _) = ScriptVector();
         ProtocolParams pp = parameters with { MinFeeA = 0, MinFeeB = fee, ExecutionCosts = ExUnitPrices.Create(new(0, 1), new(0, 1)) };
-        ResolvedInput spent = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(seed.Output.Address()),
+        ResolvedInput spent = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(seed.Output.Address),
             Lovelace.Create(1_000_000), Assert.IsType<PostAlonzoTransactionOutput>(seed.Output.Value).Datum));
         OutputValue change = Policies(40).WithLovelace(2_000_000);
         ulong min = FeeEngine.MinLovelace(new OutputBuilder(PayAddress.Value.ToArray(), change).Build(), pp.AdaPerUTxOByte!.Value);
@@ -1278,7 +1275,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     public async Task TemplateBuildsASpendRedeemerAgainstTheInputsAHookLeaves(int hooked, int index)
     {
         (ProtocolParams pp, ResolvedInput seed, _, PlutusV3Script script, _) = ScriptVector();
-        ResolvedInput spent = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(seed.Output.Address()),
+        ResolvedInput spent = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(seed.Output.Address),
             Lovelace.Create(20_000_000), Assert.IsType<PostAlonzoTransactionOutput>(seed.Output.Value).Datum));
         ResolvedInput added = Utxo((byte)hooked, 3_000_000), collateral = Utxo(0x30, 10_000_000);
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [added, collateral]))
@@ -1306,7 +1303,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     public async Task TemplateNamesTheSpendInputAHookRemoved()
     {
         (ProtocolParams pp, ResolvedInput seed, _, _, _) = ScriptVector();
-        ResolvedInput spent = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(seed.Output.Address()),
+        ResolvedInput spent = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(seed.Output.Address),
             Lovelace.Create(20_000_000), Assert.IsType<PostAlonzoTransactionOutput>(seed.Output.Value).Datum));
         ResolvedInput key = Utxo(0x01, 5_000_000);
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, []))
@@ -1411,7 +1408,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         PostMaryTransaction tx = Modern(await template(0));
         Assert.Contains(tx.Body.Inputs, input => SameOutref(input, holder.Outref));
         Assert.Equal(-1L, Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Mint!.Value.Value.Single().Value.Value.Single().Value);
-        Assert.Equal((policy, "00", 1UL), Assert.Single(tx.Body.Outputs.SelectMany(output => output.Amount().ToAssetList())));
+        Assert.Equal((policy, "00", 1UL), Assert.Single(tx.Body.Outputs.SelectMany(output => output.Amount.ToAssetList())));
     }
 
     [Fact]
@@ -1436,11 +1433,11 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             }).Complete();
         Assert.True(SameOutref(large.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
         Assert.Contains(tx.Body.Inputs, spent => SameOutref(spent, large.Outref));
-        Assert.Equal(assets.ToAssetList().Order(), tx.Body.Outputs.SelectMany(output => output.Amount().ToAssetList()).Order());
+        Assert.Equal(assets.ToAssetList().Order(), tx.Body.Outputs.SelectMany(output => output.Amount.ToAssetList()).Order());
         TransactionOutput returned = tx.Body.CollateralChange!.Value;
-        Assert.Equal(assets.Lovelace() - tx.Body.TotalCollateral!.Value, returned.Amount().Lovelace());
-        Assert.Equal(assets.ToAssetList().Order(), returned.Amount().ToAssetList().Order());
-        Assert.True(returned.Amount().Lovelace() >= FeeEngine.MinLovelace(returned, pp.AdaPerUTxOByte!.Value));
+        Assert.Equal(assets.Lovelace - tx.Body.TotalCollateral!.Value, returned.Amount.Lovelace);
+        Assert.Equal(assets.ToAssetList().Order(), returned.Amount.ToAssetList().Order());
+        Assert.True(returned.Amount.Lovelace >= FeeEngine.MinLovelace(returned, pp.AdaPerUTxOByte!.Value));
     }
 
     [Theory]
@@ -1631,7 +1628,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     private static TxBuilder Transfer(ProtocolParams pp, ResolvedInput input, ulong payment) => new TxBuilder(new CliSnapshotProvider(pp, [input]))
         .AddInput(input).SetChangeAddress(Recipient).PayLovelace(Recipient, payment);
     private static void AssertConservation(PostMaryTransaction tx, ulong input) => Assert.Equal(input,
-        tx.Body.Outputs.Aggregate(tx.Body.Fee, (sum, output) => sum + output.Amount().Lovelace()));
+        tx.Body.Outputs.Aggregate(tx.Body.Fee, (sum, output) => sum + output.Amount.Lovelace));
     private static string Hex<T>(T value) where T : ICborType => Convert.ToHexStringLower(CborSerializer.Serialize(value));
     private static (string, string?, ulong, ulong?) Parts(PostMaryTransaction x) => (string.Join('|', x.Body.Outputs.Select(output => Convert.ToHexStringLower(output.Raw.Span))),
         Assert.IsType<ConwayTransactionBody>(x.Body.Value).CollateralReturn is { } r ? Convert.ToHexStringLower(r.Raw.Span) : null, x.Body.Fee, x.Body.TotalCollateral);
@@ -1644,7 +1641,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ResolvedInput spend = utxos.Single(u => SameOutref(u.Outref, seed.Body.Inputs.Single()));
         ResolvedInput collateral = utxos.Single(u => !SameOutref(u.Outref, spend.Outref));
         ReadOnlyMemory<byte> program = Assert.Single(Assert.IsType<PostAlonzoTransactionWitnessSet>(seed.Witnesses.Value).PlutusV3Scripts!.Value);
-        TransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(spend.Output.Address()), spend.Output.Amount(),
+        TransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(spend.Output.Address), spend.Output.Amount,
             DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42)));
         RedeemerMap redeemers = Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(seed.Witnesses.Value).Redeemers?.Value);
         return (fixture.Pp(row), new ResolvedInput(spend.Outref, output), collateral, PlutusV3Script.Create(3, program), Assert.Single(redeemers.Value).Value.ExUnits);
@@ -1747,7 +1744,7 @@ public sealed class BuilderFeeFixture
         TransactionBuilder control = TransactionBuilder.Create(Pp(row)).AddInput(list.Body.Inputs.Single()).SetFee(l);
         foreach (TransactionOutput output in list.Body.Outputs)
         {
-            _ = control.AddOutput(PostAlonzoTransactionOutput.Create(new Address(output.Address()), output.Amount()));
+            _ = control.AddOutput(PostAlonzoTransactionOutput.Create(new Address(output.Address), output.Amount));
         }
         Assert.Equal(l + 176, FeeEngine.MinFee(BuilderFeeTests.Sign(control.Build()), Pp(row)));
     }

@@ -2,7 +2,7 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using SimpleBase;
 
-namespace Chrysalis.Codec.Extensions.Cardano.Core.Byron;
+namespace Chrysalis.Codec;
 
 /// <summary>
 /// Extension methods for <see cref="ByronAddress"/> encoding and decoding.

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -114,7 +113,7 @@ public sealed class NarrowSafetyTests
         KeyValuePair<TransactionInput, TransactionOutput> pair = Assert.Single(original.Utxos);
         DatumOption? datum = field == "datum" ? DatumHashOption.Create(0, new DatumHash(new byte[32])) : null;
         CborEncodedValue? script = field == "script" ? new CborEncodedValue(Convert.FromHexString("82024101")) : null;
-        PostAlonzoTransactionOutput changed = PostAlonzoTransactionOutput.Create(new Address(pair.Value.Address().ToArray()), pair.Value.Amount(), datum, script);
+        PostAlonzoTransactionOutput changed = PostAlonzoTransactionOutput.Create(new Address(pair.Value.Address.ToArray()), pair.Value.Amount, datum, script);
         UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, TransactionOutput> { [pair.Key] = changed });
         _ = Assert.ThrowsAny<XunitException>(() => ProtocolOracles.AssertUtxos(expected.RootElement.GetProperty("utxos"), actual));
     }
@@ -203,7 +202,7 @@ public sealed class NarrowSafetyTests
             default:
                 throw new InvalidOperationException("Unknown literal fixture form.");
         }
-        PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(source.Output.Address().ToArray()), source.Output.Amount(), datum, script);
+        PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(source.Output.Address.ToArray()), source.Output.Amount, datum, script);
         UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, TransactionOutput> { [FundingSelection.ParseInputReference(outref)] = output });
         using (JsonDocument correct = JsonDocument.Parse(expected.ToJsonString()))
         {
@@ -262,7 +261,7 @@ public sealed class NarrowSafetyTests
     }
 
     private static JsonElement WalletUtxos(params ResolvedInput[] inputs) => JsonSerializer.SerializeToElement(
-        inputs.ToDictionary(input => Reference(input.Outref), input => new { value = new { lovelace = input.Output.Amount().Lovelace() } }, StringComparer.Ordinal));
+        inputs.ToDictionary(input => Reference(input.Outref), input => new { value = new { lovelace = input.Output.Amount.Lovelace } }, StringComparer.Ordinal));
 
     private static string Reference(TransactionInput input) => input.TransactionId.ToString() + "#" + input.Index.ToString(System.Globalization.CultureInfo.InvariantCulture);
 

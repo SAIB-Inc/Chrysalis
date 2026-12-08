@@ -1,7 +1,5 @@
 using System.Buffers.Binary;
-using Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Serialization;
@@ -50,7 +48,7 @@ public static class TransactionBuilderExtensions
 
         List<ResolvedInput>? resolutions = resolvedInputs is null && availableInputs is null && referenceInputs is null ? null
             : [.. resolvedInputs ?? [], .. availableInputs ?? [], .. referenceInputs ?? []];
-        ulong? budget = builder.ChangeOutputIndex is { } i ? builder.Outputs[i].Amount().Lovelace() : null;
+        ulong? budget = builder.ChangeOutputIndex is { } i ? builder.Outputs[i].Amount.Lovelace : null;
         if (changeAddress is not null && resolvedInputs is not null)
         {
             List<ResolvedInput> spending = [.. builder.Inputs.Select(input => Resolve(input, resolutions!))];
@@ -129,7 +127,7 @@ public static class TransactionBuilderExtensions
         ulong referenceSize = resolutions is null ? 0 : FeeEngine.ReferenceScriptSize(builder.Inputs, builder.ReferenceInputs ?? [], resolutions);
         ulong? collateral = builder.CollateralInputs is { Count: > 0 } collateralInputs
             ? resolutions is not null ? SumCoins(collateralInputs.Select(input => Resolve(input, resolutions)))
-                : builder.TotalCollateral is { } total ? checked(total + (builder.CollateralReturn is { } returnedOutput ? returnedOutput.Amount().Lovelace() : 0)) : null
+                : builder.TotalCollateral is { } total ? checked(total + (builder.CollateralReturn is { } returnedOutput ? returnedOutput.Amount.Lovelace : 0)) : null
             : null;
         if (builder.ChangeOutputIndex is null && inputs.Budget.HasValue && inputs.FixedFee.HasValue && inputs.Budget != inputs.FixedFee)
         {
@@ -156,7 +154,7 @@ public static class TransactionBuilderExtensions
 
     internal static bool TryDropChange(TransactionBuilder builder, ulong? fixedFee = null)
     {
-        if (fixedFee.HasValue || builder.ChangeOutputIndex is not { } index || builder.Outputs[index].Amount() is not Lovelace)
+        if (fixedFee.HasValue || builder.ChangeOutputIndex is not { } index || builder.Outputs[index].Amount is not Lovelace)
         {
             return false;
         }
@@ -206,9 +204,9 @@ public static class TransactionBuilderExtensions
     }
 
     internal static TransactionOutput ChangeCoin(TransactionOutput output, ulong coin) => WithAmount(output,
-        output.Amount() is LovelaceWithMultiAsset assets ? LovelaceWithMultiAsset.Create(coin, assets.MultiAsset) : Lovelace.FromAmount(coin));
+        output.Amount is LovelaceWithMultiAsset assets ? LovelaceWithMultiAsset.Create(coin, assets.MultiAsset) : Lovelace.FromAmount(coin));
 
-    private static ulong SumCoins(IEnumerable<ResolvedInput> inputs) => inputs.Aggregate(0UL, (sum, input) => checked(sum + input.Output.Amount().Lovelace()));
+    private static ulong SumCoins(IEnumerable<ResolvedInput> inputs) => inputs.Aggregate(0UL, (sum, input) => checked(sum + input.Output.Amount.Lovelace));
 
     /// <summary>
     /// Evaluates Plutus scripts in the transaction and updates execution unit budgets.
@@ -345,7 +343,7 @@ public static class TransactionBuilderExtensions
         }
 
         // Prefer ADA-only UTxOs, falling back to the full pool (including token-bearing UTxOs) when needed.
-        List<ResolvedInput> adaOnlyInputs = [.. availableInputs.Where(u => u.Output.Amount() is Lovelace)];
+        List<ResolvedInput> adaOnlyInputs = [.. availableInputs.Where(u => u.Output.Amount is Lovelace)];
         if (adaOnlyInputs.Count > 0 && TryPickCollateral(builder, fee, adaOnlyInputs, out bool changed))
         {
             return changed;
@@ -365,7 +363,7 @@ public static class TransactionBuilderExtensions
 
         List<ResolvedInput> selected = [];
         foreach (ResolvedInput candidate in collateralCandidates
-            .OrderByDescending(u => u.Output.Amount().Lovelace())
+            .OrderByDescending(u => u.Output.Amount.Lovelace)
             .Take(maxCollateralInputs))
         {
             selected.Add(candidate);
@@ -379,7 +377,7 @@ public static class TransactionBuilderExtensions
             NetValue value = new();
             foreach (ResolvedInput input in selected)
             {
-                value.Add(input.Output.Amount(), 1);
+                value.Add(input.Output.Amount, 1);
             }
 
             OutputValue returnValue = ValueExtensions.FromPolicyMap(returnLovelace, value.Tokens(1));
@@ -433,7 +431,7 @@ public static class TransactionBuilderExtensions
         {
             TransactionOutput output = new OutputBuilder(changeAddress, change).Build();
             _ = builder.AddOutputInternal(output, isChange: true);
-            return (change.Lovelace(), net.Side(-1));
+            return (change.Lovelace, net.Side(-1));
         }
         return (0, net.Side(-1));
     }
@@ -451,11 +449,11 @@ public static class TransactionBuilderExtensions
         NetValue net = new();
         foreach (ResolvedInput input in inputs)
         {
-            net.Add(input.Output.Amount(), 1);
+            net.Add(input.Output.Amount, 1);
         }
         foreach (TransactionOutput output in builder.Outputs)
         {
-            net.Add(output.Amount(), -1);
+            net.Add(output.Amount, -1);
         }
         if (builder.Mint is { } mint)
         {
@@ -516,7 +514,7 @@ public static class TransactionBuilderExtensions
 
         public void Add(OutputValue value, int sign)
         {
-            Coin += (Int128)value.Lovelace() * sign;
+            Coin += (Int128)value.Lovelace * sign;
             if (value is LovelaceWithMultiAsset assets)
             {
                 foreach ((PolicyId policy, TokenBundleOutput bundle) in assets.MultiAsset.Value)

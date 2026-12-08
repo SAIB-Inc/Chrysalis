@@ -1,5 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -26,12 +25,12 @@ public class CoinSelectionTests
     private static ResolvedInput MakeTokenUtxo(byte id, ulong lovelace, params (string Policy, string Name, ulong Quantity)[] tokens)
     {
         ResolvedInput utxo = MakeUtxo(id, lovelace);
-        OutputValue value = utxo.Output.Amount();
+        OutputValue value = utxo.Output.Amount;
         foreach ((string policy, string name, ulong quantity) in tokens)
         {
             value = value.WithToken(policy, name, quantity);
         }
-        return utxo with { Output = AlonzoTransactionOutput.Create(Address.Create(utxo.Output.Address()), value, null) };
+        return utxo with { Output = AlonzoTransactionOutput.Create(Address.Create(utxo.Output.Address), value, null) };
     }
 
     [Fact]
@@ -51,7 +50,7 @@ public class CoinSelectionTests
         ulong totalSelected = 0;
         foreach (ResolvedInput input in result.Inputs)
         {
-            totalSelected += input.Output.Amount().Lovelace();
+            totalSelected += input.Output.Amount.Lovelace;
         }
         Assert.True(totalSelected >= 4_000_000);
     }
@@ -82,7 +81,7 @@ public class CoinSelectionTests
         ulong totalSelected = 0;
         foreach (ResolvedInput input in result.Inputs)
         {
-            totalSelected += input.Output.Amount().Lovelace();
+            totalSelected += input.Output.Amount.Lovelace;
         }
         Assert.True(totalSelected >= 4_000_000);
         Assert.Equal(totalSelected - 4_000_000, result.LovelaceChange);

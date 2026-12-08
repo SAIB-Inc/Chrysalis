@@ -1,7 +1,5 @@
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -38,7 +36,7 @@ public sealed class CliBalanceGoldenTests(BuilderFeeFixture fixture) : IClassFix
             PostAlonzoTransactionOutput.Create(new Address(Wallet), Lovelace.Create(Fact(facts, row + "_input_lovelace"))));
         string address = WalletAddress.FromBytes(Wallet).ToBech32();
         PostMaryTransaction built = await new TxBuilder(new CliSnapshotProvider(pp, [input])).AddInput(input).PayLovelace(address, 2_000_000).SetChangeAddress(address).Complete();
-        ulong fee = built.Body.Fee, change = built.Body.Outputs.Last().Amount().Lovelace(), cliFee = Fact(facts, row + "_cli_fee"), cliChange = Fact(facts, row + "_cli_change");
+        ulong fee = built.Body.Fee, change = built.Body.Outputs.Last().Amount.Lovelace, cliFee = Fact(facts, row + "_cli_fee"), cliChange = Fact(facts, row + "_cli_change");
         // The shape, the recorded builder numbers, and the fee priced for the recorded number of key witnesses.
         Assert.Equal(Fact(facts, row + "_inputs"), (ulong)built.Body.Inputs.Count());
         Assert.Equal(Fact(facts, row + "_outputs"), (ulong)built.Body.Outputs.Count());

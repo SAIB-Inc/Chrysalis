@@ -1,111 +1,137 @@
-using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using CCertificate = Chrysalis.Codec.Types.Cardano.Core.Certificates.Certificate;
 
-namespace Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
+namespace Chrysalis.Codec;
 
 /// <summary>
-/// Extension methods for <see cref="CCertificate"/> to access certificate properties across types.
+/// Extension members for <see cref="CCertificate"/> to access certificate properties across types.
 /// </summary>
 public static class CertificateExtensions
 {
     /// <summary>
-    /// Gets the certificate type tag.
+    /// Certificate accessors across eras.
     /// </summary>
     /// <param name="self">The certificate instance.</param>
-    /// <returns>The type tag value.</returns>
-    public static int Tag(this CCertificate self) => self switch
+    extension(CCertificate self)
     {
-        StakeRegistration stakeRegistration => stakeRegistration.Tag,
-        StakeDeregistration stakeDeregistration => stakeDeregistration.Tag,
-        StakeDelegation stakeDelegation => stakeDelegation.Tag,
-        PoolRegistration poolRegistration => poolRegistration.Tag,
-        PoolRegistrationWithBlsKey poolRegistrationWithBlsKey => poolRegistrationWithBlsKey.Tag,
-        PoolRetirement poolRetirement => poolRetirement.Tag,
-        GenesisKeyDelegation genesisKeyDelegation => genesisKeyDelegation.Tag,
-        MoveInstantaneousRewardsCert moveInstantaneousRewards => moveInstantaneousRewards.Tag,
-        RegCert regCert => regCert.Tag,
-        UnRegCert unRegCert => unRegCert.Tag,
-        VoteDelegCert voteDelegCert => voteDelegCert.Tag,
-        StakeVoteDelegCert stakeVoteDelegCert => stakeVoteDelegCert.Tag,
-        StakeRegDelegCert stakeRegDelegCert => stakeRegDelegCert.Tag,
-        VoteRegDelegCert voteRegDelegCert => voteRegDelegCert.Tag,
-        StakeVoteRegDelegCert stakeVoteRegDelegCert => stakeVoteRegDelegCert.Tag,
-        AuthCommitteeHotCert authCommitteeHotCert => authCommitteeHotCert.Tag,
-        ResignCommitteeColdCert resignCommitteeColdCert => resignCommitteeColdCert.Tag,
-        RegDrepCert regDrepCert => regDrepCert.Tag,
-        UnRegDrepCert unRegDrepCert => unRegDrepCert.Tag,
-        UpdateDrepCert updateDrepCert => updateDrepCert.Tag,
-        null => throw CborUnionWire.Uninitialized(nameof(Certificate))
-    };
+        /// <summary>
+        /// Gets the certificate type tag.
+        /// </summary>
+        /// <value>The type tag value.</value>
+        public int Tag => self switch
+        {
+            StakeRegistration stakeRegistration => stakeRegistration.Tag,
+            StakeDeregistration stakeDeregistration => stakeDeregistration.Tag,
+            StakeDelegation stakeDelegation => stakeDelegation.Tag,
+            PoolRegistration poolRegistration => poolRegistration.Tag,
+            PoolRegistrationWithBlsKey poolRegistrationWithBlsKey => poolRegistrationWithBlsKey.Tag,
+            PoolRetirement poolRetirement => poolRetirement.Tag,
+            GenesisKeyDelegation genesisKeyDelegation => genesisKeyDelegation.Tag,
+            MoveInstantaneousRewardsCert moveInstantaneousRewards => moveInstantaneousRewards.Tag,
+            RegCert regCert => regCert.Tag,
+            UnRegCert unRegCert => unRegCert.Tag,
+            VoteDelegCert voteDelegCert => voteDelegCert.Tag,
+            StakeVoteDelegCert stakeVoteDelegCert => stakeVoteDelegCert.Tag,
+            StakeRegDelegCert stakeRegDelegCert => stakeRegDelegCert.Tag,
+            VoteRegDelegCert voteRegDelegCert => voteRegDelegCert.Tag,
+            StakeVoteRegDelegCert stakeVoteRegDelegCert => stakeVoteRegDelegCert.Tag,
+            AuthCommitteeHotCert authCommitteeHotCert => authCommitteeHotCert.Tag,
+            ResignCommitteeColdCert resignCommitteeColdCert => resignCommitteeColdCert.Tag,
+            RegDrepCert regDrepCert => regDrepCert.Tag,
+            UnRegDrepCert unRegDrepCert => unRegDrepCert.Tag,
+            UpdateDrepCert updateDrepCert => updateDrepCert.Tag,
+            null => UnionRefusal.Default<int>(nameof(Certificate))
+        };
 
-    /// <summary>
-    /// Gets the stake credential from the certificate, if applicable.
-    /// </summary>
-    /// <param name="self">The certificate instance.</param>
-    /// <returns>The stake credential, or null.</returns>
-    public static Credential? StakeCredential(this CCertificate self) => self switch
-    {
-        StakeRegistration stakeRegistration => stakeRegistration.StakeCredential,
-        StakeDeregistration stakeDeregistration => stakeDeregistration.StakeCredential,
-        StakeDelegation stakeDelegation => stakeDelegation.StakeCredential,
-        RegCert regCert => regCert.StakeCredential,
-        UnRegCert unRegCert => unRegCert.StakeCredential,
-        VoteDelegCert voteDelegCert => voteDelegCert.StakeCredential,
-        StakeVoteDelegCert stakeVoteDelegCert => stakeVoteDelegCert.StakeCredential,
-        StakeRegDelegCert stakeRegDelegCert => stakeRegDelegCert.StakeCredential,
-        VoteRegDelegCert voteRegDelegCert => voteRegDelegCert.StakeCredential,
-        StakeVoteRegDelegCert stakeVoteRegDelegCert => stakeVoteRegDelegCert.StakeCredential,
-        _ => null
-    };
+        /// <summary>
+        /// Gets the stake credential from the certificate, if applicable.
+        /// </summary>
+        /// <value>The stake credential, or null.</value>
+        public Credential? StakeCredential => self switch
+        {
+            StakeRegistration stakeRegistration => stakeRegistration.StakeCredential,
+            StakeDeregistration stakeDeregistration => stakeDeregistration.StakeCredential,
+            StakeDelegation stakeDelegation => stakeDelegation.StakeCredential,
+            RegCert regCert => regCert.StakeCredential,
+            UnRegCert unRegCert => unRegCert.StakeCredential,
+            VoteDelegCert voteDelegCert => voteDelegCert.StakeCredential,
+            StakeVoteDelegCert stakeVoteDelegCert => stakeVoteDelegCert.StakeCredential,
+            StakeRegDelegCert stakeRegDelegCert => stakeRegDelegCert.StakeCredential,
+            VoteRegDelegCert voteRegDelegCert => voteRegDelegCert.StakeCredential,
+            StakeVoteRegDelegCert stakeVoteRegDelegCert => stakeVoteRegDelegCert.StakeCredential,
+            _ => null
+        };
 
-    /// <summary>
-    /// Gets the DRep credential from the certificate, if applicable.
-    /// </summary>
-    /// <param name="self">The certificate instance.</param>
-    /// <returns>The DRep credential, or null.</returns>
-    public static Credential? DRepCredential(this CCertificate self) => self switch
-    {
-        RegDrepCert regDrepCert => regDrepCert.DRepCredential,
-        UnRegDrepCert unRegDrepCert => unRegDrepCert.DRepCredential,
-        UpdateDrepCert updateDrepCert => updateDrepCert.DRepCredential,
-        _ => null
-    };
+        /// <summary>
+        /// Gets the DRep credential from the certificate, if applicable.
+        /// </summary>
+        /// <value>The DRep credential, or null.</value>
+        public Credential? DRepCredential => self switch
+        {
+            RegDrepCert regDrepCert => regDrepCert.DRepCredential,
+            UnRegDrepCert unRegDrepCert => unRegDrepCert.DRepCredential,
+            UpdateDrepCert updateDrepCert => updateDrepCert.DRepCredential,
+            _ => null
+        };
 
-    /// <summary>
-    /// Gets the pool key hash from the certificate, if applicable.
-    /// </summary>
-    /// <param name="self">The certificate instance.</param>
-    /// <returns>The pool key hash bytes, or null.</returns>
-    public static PoolId? PoolKeyHash(this CCertificate self) => self switch
-    {
-        StakeDelegation stakeDelegation => (PoolId?)stakeDelegation.PoolKeyHash,
-        PoolRetirement poolRetirement => poolRetirement.PoolKeyHash,
-        StakeVoteDelegCert stakeVoteDelegCert => stakeVoteDelegCert.PoolKeyHash,
-        StakeRegDelegCert stakeRegDelegCert => stakeRegDelegCert.PoolKeyHash,
-        StakeVoteRegDelegCert stakeVoteRegDelegCert => stakeVoteRegDelegCert.PoolKeyHash,
-        _ => null
-    };
+        /// <summary>
+        /// Gets the pool key hash from the certificate, if applicable.
+        /// </summary>
+        /// <value>The pool key hash bytes, or null.</value>
+        public PoolId? PoolKeyHash => self switch
+        {
+            StakeDelegation stakeDelegation => (PoolId?)stakeDelegation.PoolKeyHash,
+            PoolRetirement poolRetirement => poolRetirement.PoolKeyHash,
+            StakeVoteDelegCert stakeVoteDelegCert => stakeVoteDelegCert.PoolKeyHash,
+            StakeRegDelegCert stakeRegDelegCert => stakeRegDelegCert.PoolKeyHash,
+            StakeVoteRegDelegCert stakeVoteRegDelegCert => stakeVoteRegDelegCert.PoolKeyHash,
+            _ => null
+        };
 
-    /// <summary>
-    /// Gets the coin deposit amount from the certificate, if applicable.
-    /// </summary>
-    /// <param name="self">The certificate instance.</param>
-    /// <returns>The coin amount, or null.</returns>
-    public static ulong? Coin(this CCertificate self) => self switch
-    {
-        RegCert regCert => regCert.Coin,
-        UnRegCert unRegCert => unRegCert.Coin,
-        StakeRegDelegCert stakeRegDelegCert => stakeRegDelegCert.Coin,
-        VoteRegDelegCert voteRegDelegCert => voteRegDelegCert.Coin,
-        StakeVoteRegDelegCert stakeVoteRegDelegCert => stakeVoteRegDelegCert.Coin,
-        RegDrepCert regDrepCert => regDrepCert.Coin,
-        UnRegDrepCert unRegDrepCert => unRegDrepCert.Coin,
-        _ => null
-    };
+        /// <summary>
+        /// Gets the coin deposit amount from the certificate, if applicable.
+        /// </summary>
+        /// <value>The coin amount, or null.</value>
+        public ulong? Coin => self switch
+        {
+            RegCert regCert => regCert.Coin,
+            UnRegCert unRegCert => unRegCert.Coin,
+            StakeRegDelegCert stakeRegDelegCert => stakeRegDelegCert.Coin,
+            VoteRegDelegCert voteRegDelegCert => voteRegDelegCert.Coin,
+            StakeVoteRegDelegCert stakeVoteRegDelegCert => stakeVoteRegDelegCert.Coin,
+            RegDrepCert regDrepCert => regDrepCert.Coin,
+            UnRegDrepCert unRegDrepCert => unRegDrepCert.Coin,
+            _ => null
+        };
+
+        /// <summary>
+        /// Gets the DRep from the certificate, if applicable.
+        /// </summary>
+        /// <value>The DRep, or null.</value>
+        public DRep? DRep => self switch
+        {
+            VoteDelegCert voteDelegCert => voteDelegCert.DRep,
+            StakeVoteDelegCert stakeVoteDelegCert => stakeVoteDelegCert.DRep,
+            VoteRegDelegCert voteRegDelegCert => voteRegDelegCert.DRep,
+            StakeVoteRegDelegCert stakeVoteRegDelegCert => stakeVoteRegDelegCert.DRep,
+            _ => null
+        };
+
+        /// <summary>
+        /// Gets the anchor from the certificate, if applicable.
+        /// </summary>
+        /// <value>The anchor, or null.</value>
+        public Anchor? Anchor => self switch
+        {
+            ResignCommitteeColdCert resignCommitteeColdCert => resignCommitteeColdCert.Anchor,
+            RegDrepCert regDrepCert => regDrepCert.Anchor,
+            UpdateDrepCert updateDrepCert => updateDrepCert.Anchor,
+            _ => null
+        };
+    }
 
     /// <summary>
     /// Returns the deposit amount this certificate requires, or 0.
@@ -139,31 +165,4 @@ public static class CertificateExtensions
             _ => 0
         };
     }
-
-    /// <summary>
-    /// Gets the DRep from the certificate, if applicable.
-    /// </summary>
-    /// <param name="self">The certificate instance.</param>
-    /// <returns>The DRep, or null.</returns>
-    public static DRep? DRep(this CCertificate self) => self switch
-    {
-        VoteDelegCert voteDelegCert => voteDelegCert.DRep,
-        StakeVoteDelegCert stakeVoteDelegCert => stakeVoteDelegCert.DRep,
-        VoteRegDelegCert voteRegDelegCert => voteRegDelegCert.DRep,
-        StakeVoteRegDelegCert stakeVoteRegDelegCert => stakeVoteRegDelegCert.DRep,
-        _ => null
-    };
-
-    /// <summary>
-    /// Gets the anchor from the certificate, if applicable.
-    /// </summary>
-    /// <param name="self">The certificate instance.</param>
-    /// <returns>The anchor, or null.</returns>
-    public static Anchor? Anchor(this CCertificate self) => self switch
-    {
-        ResignCommitteeColdCert resignCommitteeColdCert => resignCommitteeColdCert.Anchor,
-        RegDrepCert regDrepCert => regDrepCert.Anchor,
-        UpdateDrepCert updateDrepCert => updateDrepCert.Anchor,
-        _ => null
-    };
 }

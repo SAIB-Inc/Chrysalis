@@ -1,4 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -71,14 +71,14 @@ public sealed class CertificateCredentialTests
             .. cases.Select<(Certificate Certificate, string Rule), Action>((row, index) => () =>
             {
                 string name = row.Certificate.Value!.GetType().Name;
-                Assert.Equal((name, row.Certificate.Value is PoolRegistrationWithBlsKey ? 3 : index), (name, row.Certificate.Tag()));
+                Assert.Equal((name, row.Certificate.Value is PoolRegistrationWithBlsKey ? 3 : index), (name, row.Certificate.Tag));
             }),
             () => Assert.Equal((nameof(StakeVoteDelegCert), Convert.ToHexString(author.Raw.Span)),
-                (nameof(StakeVoteDelegCert), cases[10].Certificate.StakeCredential() is { } credential ? Convert.ToHexString(credential.Raw.Span) : null)),
+                (nameof(StakeVoteDelegCert), cases[10].Certificate.StakeCredential is { } credential ? Convert.ToHexString(credential.Raw.Span) : null)),
             () => Assert.Equal((nameof(StakeRegistration), null),
-                (nameof(StakeRegistration), cases[0].Certificate.PoolKeyHash())),
+                (nameof(StakeRegistration), cases[0].Certificate.PoolKeyHash)),
             () => Assert.Equal((nameof(StakeDelegation), Convert.ToHexString(pool.AsSpan())),
-                (nameof(StakeDelegation), Convert.ToHexString(cases[2].Certificate.PoolKeyHash()!.Value.AsSpan())))
+                (nameof(StakeDelegation), Convert.ToHexString(cases[2].Certificate.PoolKeyHash!.Value.AsSpan())))
         ]);
     }
 

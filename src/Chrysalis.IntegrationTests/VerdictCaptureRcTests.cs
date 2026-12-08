@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -127,7 +126,7 @@ public sealed class VerdictCaptureRcTests
         outputs.AddRange(shapes.SelectMany(shape => shape.Spends.Select((kind, index) => (Name(shape, index), Locked(kind, wallet, ++lovelace)))));
         PostMaryTransaction setup = await chain.BuildAsync(1, builder => outputs.Aggregate(builder, (current, entry) => current.AddOutput(entry.Output)), cancellationToken);
         _ = await chain.AcceptAsync(1, setup, fromFunds: true, cancellationToken);
-        Dictionary<string, ResolvedInput> held = outputs.ToDictionary(entry => entry.Name, entry => DevnetChain.Output(setup, DevnetChain.IndexOfLovelace(setup, entry.Output.Amount().Lovelace())), StringComparer.Ordinal);
+        Dictionary<string, ResolvedInput> held = outputs.ToDictionary(entry => entry.Name, entry => DevnetChain.Output(setup, DevnetChain.IndexOfLovelace(setup, entry.Output.Amount.Lovelace)), StringComparer.Ordinal);
         await chain.WaitForAsync(1, held["r"].Outref, cancellationToken);
         chain.Facts.Set("setup_outputs", outputs.Count);
 
@@ -194,7 +193,7 @@ public sealed class VerdictCaptureRcTests
             if (body is null)
             {
                 command = FactWord.CliBuildRaw;
-                ulong change = spends.Aggregate(0UL, (sum, spend) => sum + spend.Output.Amount().Lovelace()) - RawFee;
+                ulong change = spends.Aggregate(0UL, (sum, spend) => sum + spend.Output.Amount.Lovelace) - RawFee;
                 body = await CliAsync("build_raw", ["latest", "transaction", "build-raw", "--protocol-params-file", parameterFile, .. Inputs(true),
                     "--tx-out", chain.Address + "+" + change.ToString(CultureInfo.InvariantCulture), "--fee", RawFee.ToString(CultureInfo.InvariantCulture)]);
             }

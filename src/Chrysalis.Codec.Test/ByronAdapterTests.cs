@@ -1,7 +1,4 @@
 using System.IO.Hashing;
-using Chrysalis.Codec.Extensions;
-using Chrysalis.Codec.Extensions.Cardano.Core.Byron;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
@@ -135,7 +132,7 @@ public class ByronAdapterTests
         Block block = blockWithEra.Block;
 
         TransactionOutput firstOutput = block.TransactionBodies.First().Outputs.First();
-        ReadOnlyMemory<byte> address = firstOutput.Address();
+        ReadOnlyMemory<byte> address = firstOutput.Address;
 
         Assert.False(address.IsEmpty);
     }
@@ -148,7 +145,7 @@ public class ByronAdapterTests
         Block block = blockWithEra.Block;
 
         TransactionOutput firstOutput = block.TransactionBodies.First().Outputs.First();
-        OutputValue amount = firstOutput.Amount();
+        OutputValue amount = firstOutput.Amount;
 
         Lovelace lovelace = Assert.IsType<Lovelace>(amount.Value);
         Assert.True(lovelace.Amount > 0);
@@ -214,9 +211,9 @@ public class ByronAdapterTests
 
         TransactionOutput firstOutput = block.TransactionBodies.First().Outputs.First();
 
-        Assert.Null(firstOutput.DatumHash());
-        Assert.Null(firstOutput.DatumOption());
-        Assert.Null(firstOutput.ScriptRef());
+        Assert.Null(firstOutput.DatumHash);
+        Assert.Null(firstOutput.DatumOption);
+        Assert.Null(firstOutput.ScriptRef);
     }
 
     [Fact]
@@ -267,10 +264,10 @@ public class ByronAdapterTests
 
             foreach (TransactionOutput output in outputs)
             {
-                ReadOnlyMemory<byte> address = output.Address();
+                ReadOnlyMemory<byte> address = output.Address;
                 Assert.False(address.IsEmpty);
 
-                OutputValue amount = output.Amount();
+                OutputValue amount = output.Amount;
                 Lovelace lovelace = Assert.IsType<Lovelace>(amount.Value);
                 Assert.True(lovelace.Amount > 0);
             }

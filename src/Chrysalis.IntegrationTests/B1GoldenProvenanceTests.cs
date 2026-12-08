@@ -1,8 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -132,7 +130,7 @@ public sealed class B1GoldenProvenanceTests
         }
         ProtocolOracles.AssertUtxos(after.RootElement, new UtxoByAddressResponse(resolved));
         Assert.All(after.RootElement.EnumerateObject(), output => Assert.Equal(address, output.Value.GetProperty("address").GetString()));
-        Assert.Contains(outputs, output => output.Amount().Lovelace() == submission.GetProperty("transfer_lovelace").GetUInt64());
+        Assert.Contains(outputs, output => output.Amount.Lovelace == submission.GetProperty("transfer_lovelace").GetUInt64());
         Assert.Equal(address, submission.GetProperty("address").GetString());
         static ulong Total(JsonElement utxos) => utxos.EnumerateObject().Aggregate(0UL, (sum, output) => checked(sum + output.Value.GetProperty("value").GetProperty("lovelace").GetUInt64()));
         Assert.Equal(transaction.Body.Fee, checked(Total(before.RootElement) - Total(after.RootElement)));

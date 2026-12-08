@@ -1,5 +1,4 @@
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -33,14 +32,14 @@ internal static class FeeSolver
         if (inputs.ChangeIndex is { } index)
         {
             TransactionOutput change = DraftSize.ChangeAt(draft.Body, index);
-            ulong width = DraftSize.CoinWidth(change.Amount());
+            ulong width = DraftSize.CoinWidth(change.Amount);
             fixedLength = checked(fixedLength - width);
             changeBase = checked(DraftSize.EncodedLength(change) - width);
         }
         ulong returnBase = 0;
         if (collateralReturn is { } returnedOutput)
         {
-            ulong width = DraftSize.CoinWidth(returnedOutput.Amount());
+            ulong width = DraftSize.CoinWidth(returnedOutput.Amount);
             fixedLength = checked(fixedLength - width - totalWidth);
             returnBase = checked(DraftSize.EncodedLength(returnedOutput) - width);
         }
