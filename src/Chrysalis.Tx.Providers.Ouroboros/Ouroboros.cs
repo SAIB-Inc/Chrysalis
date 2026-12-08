@@ -204,7 +204,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
             ConwayTransactionBody => Era.Conway,
             BabbageTransactionBody => Era.Babbage,
             AlonzoTransactionBody => Era.Alonzo,
-            ByronTx => throw new ArgumentException("Expected an Alonzo, Babbage or Conway transaction body.", nameof(tx)),
+            ByronTx or DijkstraTransactionBody => throw new ArgumentException("Expected an Alonzo, Babbage or Conway transaction body.", nameof(tx)),
             null => throw CborUnionWire.Uninitialized(nameof(TransactionBody))
         };
         cancellationToken.ThrowIfCancellationRequested();

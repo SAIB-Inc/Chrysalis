@@ -6,7 +6,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 [CborSerializable]
 [CborUnion]
-public readonly partial union Transaction(PostMaryTransaction, AllegraTransaction, ShelleyTransaction) : ICborType
+public readonly partial union Transaction(PostMaryTransaction, AllegraTransaction, ShelleyTransaction, DijkstraTransaction, DijkstraLegacyTransaction) : ICborType
 {
     /// <summary>Decodes a stand-alone transaction from the specified era.</summary>
     public static Transaction Read(ReadOnlyMemory<byte> data, Era era) => Read(data, era, out _);

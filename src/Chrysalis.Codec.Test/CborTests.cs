@@ -290,10 +290,10 @@ public class CborTests(ITestOutputHelper output)
         CborDecodeException error = AssertDecodeError(() => CborSerializer.Deserialize<ConwayBlock>(malformed), 1, "ConwayBlock");
         _ = Assert.IsType<SAIB.Cbor.CborException>(error.InnerException);
         Assert.Equal("array", error.Expected);
-        UnknownEraException unknown = new(new UnknownEra(8, EraEnvelope.Block, new byte[] { 0x98, 2, 8, 0x80 }));
+        UnknownEraException unknown = new(new UnknownEra(9, EraEnvelope.Block, new byte[] { 0x98, 2, 8, 0x80 }));
         _ = Assert.IsAssignableFrom<CborDecodeException>(unknown);
         Assert.Equal(2, unknown.Offset);
-        Assert.Equal("CBOR Block at byte 2: expected supported wire era tag; actual 8.", unknown.Message);
+        Assert.Equal("CBOR Block at byte 2: expected supported wire era tag; actual 9.", unknown.Message);
         byte[] data = Convert.FromHexString("8301616102");
         int sum = 0;
         long allocated = AllocationAssert.Measure(

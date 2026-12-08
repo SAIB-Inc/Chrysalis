@@ -49,6 +49,7 @@ internal static class FeeSolver
         {
             PostAlonzoTransactionWitnessSet witness => witness.Redeemers,
             AlonzoTransactionWitnessSet witness => witness.Redeemers,
+            DijkstraTransactionWitnessSet witness => witness.Redeemers,
             null => throw CborUnionWire.Uninitialized(nameof(TransactionWitnessSet))
         };
         UInt128 constant = checked(FeeEngine.Parameter(pp.MinFeeB, nameof(pp.MinFeeB)) + FeeEngine.ScriptFeeWide(redeemers, pp)

@@ -19,6 +19,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Network.Cbor.BlockFetch;
 using SAIB.Cbor.Serialization;
+using static Chrysalis.Codec.Extensions.Cardano.Core.AuxiliaryDataExtensions;
 
 namespace Chrysalis.Codec.Test;
 
@@ -30,7 +31,7 @@ public class FreshReencodeTests
     private const string PallasManifest = "pallas-x8.tsv";
     private const string RefusedPoolIdFixture = "conway8.block";
     private static readonly string[] PreprodFixtureFolders = ["blocks", "transactions"];
-    private const string LocalInventory = "1bc2eacd26a41e2adb6843c5589b9e7478d00cc24d1fb327b3e845add1db4fe2";
+    private const string LocalInventory = "3f1479b43ba39c8a847e0966dce1e044d806b37150b493b2870b267ed08fc355";
     private const string PallasInventory = "d30f7cf1d9ddceca33f4731396d34e9f6108880faf301d9c76697c6b057b6250";
     private static readonly JsonSerializerOptions ProjectionOptions = new() { MaxDepth = 256 };
 
@@ -41,7 +42,7 @@ public class FreshReencodeTests
         .Where(line => line.StartsWith("# owner\t", StringComparison.Ordinal))
         .Select(line => line[8..]).ToHashSet(StringComparer.Ordinal));
 
-    public static IEnumerable<object[]> LocalRows() => ReplayRows(LocalManifest, LocalInventory, 60, 43);
+    public static IEnumerable<object[]> LocalRows() => ReplayRows(LocalManifest, LocalInventory, 62, 45);
 
     public static IEnumerable<object[]> PallasRows() => ReplayRows(PallasManifest, PallasInventory, 94, 68);
 
@@ -469,6 +470,10 @@ public class FreshReencodeTests
     private static string LocalPath(string file)
     {
         string root = RepositoryRoot();
+        if (file.StartsWith("dj/", StringComparison.Ordinal))
+        {
+            return Path.Combine(root, "src", "Chrysalis.IntegrationTests", "Golden", "Dijkstra", file[3..]);
+        }
         return file.StartsWith("g1/", StringComparison.Ordinal)
             ? Path.Combine(root, "src", "Chrysalis.Network.Tests", "Fixtures", "Preprod", file[3..])
             : Path.Combine(root, "src", "Chrysalis.Codec.Test", "TestData", file);
@@ -719,6 +724,12 @@ public class FreshReencodeTests
                         ?? throw new InvalidOperationException($"Missing union constructor on {type.FullName}({inner.GetType().FullName}).");
                     return ctor.Invoke([inner]);
                 }
+                // Create has no argument for key 5 of auxiliary data, so a map that carries it stays as read, as opaque bytes do.
+                if (value is PostAlonzoAuxiliaryDataMap auxiliary && ((AuxiliaryData)auxiliary).PlutusV4ScriptSet() is not null)
+                {
+                    return value;
+                }
+
                 MethodInfo create = Factory(type);
 
                 object?[] arguments = [.. create.GetParameters().Select(parameter => Rebuild(Field(cbor, parameter)))];

@@ -7,7 +7,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Certificates;
 
 [CborSerializable]
 [CborUnion]
-public readonly partial union Certificate(StakeRegistration, StakeDeregistration, StakeDelegation, PoolRegistration, PoolRetirement, GenesisKeyDelegation, MoveInstantaneousRewardsCert, RegCert, UnRegCert, VoteDelegCert, StakeVoteDelegCert, StakeRegDelegCert, VoteRegDelegCert, StakeVoteRegDelegCert, AuthCommitteeHotCert, ResignCommitteeColdCert, RegDrepCert, UnRegDrepCert, UpdateDrepCert) : ICborType;
+public readonly partial union Certificate(StakeRegistration, StakeDeregistration, StakeDelegation, PoolRegistration, PoolRegistrationWithBlsKey, PoolRetirement, GenesisKeyDelegation, MoveInstantaneousRewardsCert, RegCert, UnRegCert, VoteDelegCert, StakeVoteDelegCert, StakeRegDelegCert, VoteRegDelegCert, StakeVoteRegDelegCert, AuthCommitteeHotCert, ResignCommitteeColdCert, RegDrepCert, UnRegDrepCert, UpdateDrepCert) : ICborType;
 
 [CborSerializable]
 [CborList]
@@ -208,4 +208,32 @@ public readonly partial record struct UpdateDrepCert : ICborType
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial Credential DRepCredential { get; }
     [CborOrder(2), CborNullable] public partial Anchor? Anchor { get; }
+}
+
+/// <summary>Experimental until node 12.0: a pool registration of eleven elements, the BLS key after the VRF key; one without the key keeps the ten-element `PoolRegistration`.</summary>
+[CborSerializable]
+[CborList]
+[CborIndex(3)]
+public readonly partial record struct PoolRegistrationWithBlsKey : ICborType
+{
+    [CborOrder(0)] public partial int Tag { get; }
+    [CborOrder(1)] public partial PoolId Operator { get; }
+    [CborOrder(2)] public partial Hash32 VrfKeyHash { get; }
+    [CborOrder(3), CborNullable] public partial BlsKey? BlsKey { get; }
+    [CborOrder(4)] public partial ulong Pledge { get; }
+    [CborOrder(5)] public partial ulong Cost { get; }
+    [CborOrder(6)] public partial CborRationalNumber Margin { get; }
+    [CborOrder(7)] public partial RewardAccount RewardAccount { get; }
+    [CborOrder(8)] public partial CborList<KeyHash> PoolOwners { get; }
+    [CborOrder(9)] public partial CborList<Relay> Relays { get; }
+    [CborOrder(10), CborNullable] public partial PoolMetadata? PoolMetadata { get; }
+}
+
+/// <summary>Experimental until node 12.0: a BLS public key (96 bytes) and its proof of possession (48 bytes).</summary>
+[CborSerializable]
+[CborList]
+public readonly partial record struct BlsKey : ICborType
+{
+    [CborOrder(0)] public partial ReadOnlyMemory<byte> PublicKey { get; }
+    [CborOrder(1)] public partial ReadOnlyMemory<byte> PossessionProof { get; }
 }

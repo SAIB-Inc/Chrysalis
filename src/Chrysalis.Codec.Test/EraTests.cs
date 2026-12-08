@@ -11,7 +11,6 @@ using System.Text.Json;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core;
-using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Cbor.LocalStateQuery;
 using SAIB.Cbor.Serialization;
@@ -32,7 +31,7 @@ public class EraTests
     }
 
     [Theory]
-    [InlineData(8UL)]
+    [InlineData(9UL)]
     [InlineData(255UL)]
     [InlineData(ulong.MaxValue)]
     public void UnknownBlockTagFailsBeforePayloadMaterialization(ulong tag)
@@ -78,7 +77,7 @@ public class EraTests
     }
 
     [Theory]
-    [InlineData(8UL)]
+    [InlineData(9UL)]
     [InlineData(255UL)]
     [InlineData(ulong.MaxValue)]
     public void UnknownBlockRawModeNeverReturnsADecodedBlock(ulong tag)
@@ -192,9 +191,9 @@ public class EraTests
     public void SupportedEnvelopesRejectWrongCardinalityInBothForms(string shape)
     {
         ArgumentNullException.ThrowIfNull(shape);
-        foreach (bool header in new[] { false, true })
+        foreach ((bool header, string tag) in new[] { (false, "07"), (false, "08"), (true, "06") })
         {
-            byte[] bytes = Convert.FromHexString(shape.Replace("TT", header ? "06" : "07", StringComparison.Ordinal));
+            byte[] bytes = Convert.FromHexString(shape.Replace("TT", tag, StringComparison.Ordinal));
             _ = Assert.Throws<CborDecodeException>(() => ReadEraEnvelope(bytes, header, false));
         }
     }
@@ -208,7 +207,7 @@ public class EraTests
             {
                 foreach (bool rawMode in new[] { false, true })
                 {
-                    yield return [header, rawMode, shape.Replace("TT", "08", StringComparison.Ordinal)];
+                    yield return [header, rawMode, shape.Replace("TT", header ? "08" : "09", StringComparison.Ordinal)];
                 }
             }
         }
@@ -225,9 +224,9 @@ public class EraTests
     }
 
     [Theory]
-    [InlineData(false, "9F08F6FF")]
+    [InlineData(false, "9F09F6FF")]
     [InlineData(true, "9F08F6FF")]
-    [InlineData(false, "8208F6")]
+    [InlineData(false, "8209F6")]
     [InlineData(true, "8208F6")]
     public void ValidUnknownEnvelopesRetainTheCompleteEnvelopeWithoutTrailingInput(bool header, string hex)
     {
@@ -390,29 +389,7 @@ public class EraTests
         Assert.Equal("Dijkstra", new ChainSyncHeader(7, null, default).Era);
     }
 
-    // The Dijkstra block (wire tag 8) has a new shape that C6 adds: until then it is a typed refusal that keeps its bytes.
-    [Theory]
-    [InlineData("block-2.cbor", "6ba8d94f7fcd9339acfeab16e08fbffc0f9a2249b8a87885f3c74115482b303f")]
-    [InlineData("block-3.cbor", "d74e9a18a1eb01d7503b3efb6b8a7cbad42d081fd7df85d68505ebf815cb9826")]
-    public void DijkstraBlockIsATypedRefusalWithItsBytes(string file, string sha256)
-    {
-        byte[] bytes = DijkstraGolden(file, sha256);
-        UnknownEraException exception = Assert.Throws<UnknownEraException>(() => CborSerializer.Deserialize<BlockWithEra>(bytes));
-        AssertUnknown(exception.Value, 8, EraEnvelope.Block, bytes);
-        AssertUnknown(BlockWithEra.ReadUnknownEra(bytes), 8, EraEnvelope.Block, bytes);
-    }
-
-    // The accepted Conway transaction of the capture reads as Conway; era 7 has no transaction form yet and is refused as any unsupported era.
-    [Fact]
-    public void TransactionReadRefusesDijkstra()
-    {
-        byte[] bytes = DijkstraGolden("conway.transaction.cbor", "15e35eb8559b872f6f00bafc470679ca9f2a2a9b879d6d580565589bbd902d9f");
-        _ = Transaction.Read(bytes, Era.Conway);
-        CborDecodeException error = Assert.Throws<CborDecodeException>(() => Transaction.Read(bytes, Era.Dijkstra));
-        Assert.Equal("supported transaction era", error.Expected);
-    }
-
-    private static byte[] DijkstraGolden(string name, string sha256) => FreshReencodeTests.Verified(
+    internal static byte[] DijkstraGolden(string name, string sha256) => FreshReencodeTests.Verified(
         Path.Combine(FreshReencodeTests.RepositoryRoot(), "src", "Chrysalis.IntegrationTests", "Golden", "Dijkstra", name), sha256);
 
     // --- Deserialization ---

@@ -23,6 +23,7 @@ public static class NativeScriptExtensions
         ScriptNOfK scriptNOfK => scriptNOfK.Tag,
         InvalidBefore invalidBefore => invalidBefore.Tag,
         InvalidHereafter invalidHereAfter => invalidHereAfter.Tag,
+        RequireGuard requireGuard => requireGuard.Tag,
         null => throw CborUnionWire.Uninitialized(nameof(NativeScript))
     };
 

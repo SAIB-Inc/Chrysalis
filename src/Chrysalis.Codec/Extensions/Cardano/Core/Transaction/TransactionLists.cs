@@ -32,6 +32,7 @@ public readonly record struct TransactionInputList : IEnumerable<TransactionInpu
         AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Inputs,
         BabbageTransactionBody babbageTxBody => babbageTxBody.Inputs,
         ConwayTransactionBody conwayTxBody => conwayTxBody.Inputs,
+        DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Inputs,
         null => []
     };
 }
@@ -45,23 +46,19 @@ public ref struct TransactionInputListEnumerator
 
     internal TransactionInputListEnumerator(TransactionBody body)
     {
-        if (body is ByronTx byron)
+        _isByron = body is ByronTx;
+        _byron = body is ByronTx byron ? byron.Inputs.GetEnumerator() : default;
+
+        // One arm per case and no discard arm: a new case of the body union does not compile until it is given its arm here.
+        _list = body switch
         {
-            _byron = byron.Inputs.GetEnumerator();
-            _isByron = true;
-        }
-        else if (body is AlonzoTransactionBody alonzo)
-        {
-            _list = alonzo.Inputs.GetEnumerator();
-        }
-        else if (body is BabbageTransactionBody babbage)
-        {
-            _list = babbage.Inputs.GetEnumerator();
-        }
-        else if (body is ConwayTransactionBody conway)
-        {
-            _list = conway.Inputs.GetEnumerator();
-        }
+            AlonzoTransactionBody alonzo => alonzo.Inputs.GetEnumerator(),
+            BabbageTransactionBody babbage => babbage.Inputs.GetEnumerator(),
+            ConwayTransactionBody conway => conway.Inputs.GetEnumerator(),
+            DijkstraTransactionBody dijkstra => dijkstra.Inputs.GetEnumerator(),
+            ByronTx => default,
+            null => default
+        };
     }
 
     /// <summary>Gets the input the last <see cref="MoveNext"/> reached.</summary>
@@ -117,6 +114,7 @@ public readonly record struct TransactionOutputList : IEnumerable<TransactionOut
         AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Outputs,
         BabbageTransactionBody babbageTxBody => babbageTxBody.Outputs,
         ConwayTransactionBody conwayTxBody => conwayTxBody.Outputs,
+        DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Outputs,
         null => []
     };
 }
@@ -130,23 +128,19 @@ public ref struct TransactionOutputListEnumerator
 
     internal TransactionOutputListEnumerator(TransactionBody body)
     {
-        if (body is ByronTx byron)
+        _isByron = body is ByronTx;
+        _byron = body is ByronTx byron ? byron.Outputs.GetEnumerator() : default;
+
+        // One arm per case and no discard arm, as in the inputs' enumerator.
+        _list = body switch
         {
-            _byron = byron.Outputs.GetEnumerator();
-            _isByron = true;
-        }
-        else if (body is AlonzoTransactionBody alonzo)
-        {
-            _list = alonzo.Outputs.GetEnumerator();
-        }
-        else if (body is BabbageTransactionBody babbage)
-        {
-            _list = babbage.Outputs.GetEnumerator();
-        }
-        else if (body is ConwayTransactionBody conway)
-        {
-            _list = conway.Outputs.GetEnumerator();
-        }
+            AlonzoTransactionBody alonzo => alonzo.Outputs.GetEnumerator(),
+            BabbageTransactionBody babbage => babbage.Outputs.GetEnumerator(),
+            ConwayTransactionBody conway => conway.Outputs.GetEnumerator(),
+            DijkstraTransactionBody dijkstra => dijkstra.Outputs.GetEnumerator(),
+            ByronTx => default,
+            null => default
+        };
     }
 
     /// <summary>Gets the output the last <see cref="MoveNext"/> reached.</summary>

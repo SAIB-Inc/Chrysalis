@@ -89,10 +89,12 @@ public sealed class B1GoldenProvenanceTests
             }
             else
             {
-                // The Dijkstra header (wire tag 7) decodes like Conway's; the Dijkstra block (wire tag 8) stays a typed refusal until C6 adds its type.
-                UnknownEraException blockRefusal = Assert.Throws<UnknownEraException>(() => CborSerializer.Deserialize<BlockWithEra>(block));
-                Assert.Equal(8UL, blockRefusal.WireTag);
-                Assert.Equal(EraEnvelope.Block, blockRefusal.Envelope);
+                // The Dijkstra header (wire tag 7) decodes like Conway's, and the Dijkstra block (wire tag 8) is the new case of `Block` (C6).
+                BlockWithEra decoded = CborSerializer.Deserialize<BlockWithEra>(block);
+                Assert.Equal(era, decoded.EraNumber);
+                _ = Assert.IsType<DijkstraBlock>(decoded.Block.Value);
+                Assert.Equal(row.GetProperty("hash").GetString(), decoded.Block.Hash.ToString());
+                Assert.Equal(row.GetProperty("height").GetUInt64(), decoded.Block.Height);
             }
             Assert.Equal(Artifact(row.GetProperty("header")), header);
             ChainPoint point = DijkstraProbes.ReadPoint(header);

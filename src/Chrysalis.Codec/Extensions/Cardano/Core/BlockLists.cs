@@ -46,6 +46,7 @@ public readonly record struct TransactionBodyList : IEnumerable<TransactionBody>
         AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.TransactionBodies.Select(static body => (TransactionBody)body),
         BabbageBlock babbageBlock => babbageBlock.TransactionBodies.Select(static body => (TransactionBody)body),
         ConwayBlock conwayBlock => conwayBlock.TransactionBodies.Select(static body => (TransactionBody)body),
+        DijkstraBlock dijkstraBlock => dijkstraBlock.Body.Transactions.Select(static transaction => (TransactionBody)transaction.Body),
         null => []
     };
 }
@@ -57,30 +58,28 @@ public ref struct TransactionBodyListEnumerator
     private CborListEnumerator<BabbageTransactionBody> _babbage;
     private CborListEnumerator<ConwayTransactionBody> _conway;
     private CborListEnumerator<ByronTxPayload> _byron;
+    private CborListEnumerator<DijkstraBlockTransaction> _dijkstra;
     private readonly int _arm;
 
     internal TransactionBodyListEnumerator(CBlock block)
     {
-        if (block is AlonzoCompatibleBlock alonzo)
+        _alonzo = block is AlonzoCompatibleBlock alonzo ? alonzo.TransactionBodies.GetEnumerator() : default;
+        _babbage = block is BabbageBlock babbage ? babbage.TransactionBodies.GetEnumerator() : default;
+        _conway = block is ConwayBlock conway ? conway.TransactionBodies.GetEnumerator() : default;
+        _dijkstra = block is DijkstraBlock dijkstra ? dijkstra.Body.Transactions.GetEnumerator() : default;
+        _byron = block is ByronMainBlock byron ? byron.Body.TxPayload.GetEnumerator() : default;
+
+        // One arm per case and no discard arm: a new case of the block union does not compile until it is given its arm here.
+        _arm = block switch
         {
-            _alonzo = alonzo.TransactionBodies.GetEnumerator();
-            _arm = 1;
-        }
-        else if (block is BabbageBlock babbage)
-        {
-            _babbage = babbage.TransactionBodies.GetEnumerator();
-            _arm = 2;
-        }
-        else if (block is ConwayBlock conway)
-        {
-            _conway = conway.TransactionBodies.GetEnumerator();
-            _arm = 3;
-        }
-        else if (block is ByronMainBlock byron)
-        {
-            _byron = byron.Body.TxPayload.GetEnumerator();
-            _arm = 4;
-        }
+            AlonzoCompatibleBlock => 1,
+            BabbageBlock => 2,
+            ConwayBlock => 3,
+            ByronMainBlock => 4,
+            DijkstraBlock => 5,
+            ByronEbBlock => 0,
+            null => 0
+        };
     }
 
     /// <summary>Gets the body the last <see cref="MoveNext"/> reached.</summary>
@@ -104,6 +103,9 @@ public ref struct TransactionBodyListEnumerator
                 return true;
             case 4 when _byron.MoveNext():
                 Current = _byron.Current.Transaction;
+                return true;
+            case 5 when _dijkstra.MoveNext():
+                Current = _dijkstra.Current.Body;
                 return true;
             default:
                 return false;
@@ -134,6 +136,7 @@ public readonly record struct TransactionWitnessSetList : IEnumerable<Transactio
         AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.TransactionWitnessSets.Select(static set => (TransactionWitnessSet)set),
         BabbageBlock babbageBlock => babbageBlock.TransactionWitnessSets.Select(static set => (TransactionWitnessSet)set),
         ConwayBlock conwayBlock => conwayBlock.TransactionWitnessSets.Select(static set => (TransactionWitnessSet)set),
+        DijkstraBlock dijkstraBlock => dijkstraBlock.Body.Transactions.Select(static transaction => (TransactionWitnessSet)transaction.Witnesses),
         ByronMainBlock or ByronEbBlock => [],
         null => []
     };
@@ -143,21 +146,22 @@ public readonly record struct TransactionWitnessSetList : IEnumerable<Transactio
 public ref struct TransactionWitnessSetListEnumerator
 {
     private CborListEnumerator<PostAlonzoTransactionWitnessSet> _sets;
+    private CborListEnumerator<DijkstraBlockTransaction> _dijkstra;
+    private readonly bool _isDijkstra;
 
     internal TransactionWitnessSetListEnumerator(CBlock block)
     {
-        if (block is AlonzoCompatibleBlock alonzo)
+        // One arm per case and no discard arm, as in the bodies' enumerator: a new case of the block union does not compile until it is given its arm.
+        _sets = block switch
         {
-            _sets = alonzo.TransactionWitnessSets.GetEnumerator();
-        }
-        else if (block is BabbageBlock babbage)
-        {
-            _sets = babbage.TransactionWitnessSets.GetEnumerator();
-        }
-        else if (block is ConwayBlock conway)
-        {
-            _sets = conway.TransactionWitnessSets.GetEnumerator();
-        }
+            AlonzoCompatibleBlock alonzo => alonzo.TransactionWitnessSets.GetEnumerator(),
+            BabbageBlock babbage => babbage.TransactionWitnessSets.GetEnumerator(),
+            ConwayBlock conway => conway.TransactionWitnessSets.GetEnumerator(),
+            ByronMainBlock or ByronEbBlock or DijkstraBlock => default,
+            null => default
+        };
+        _isDijkstra = block is DijkstraBlock;
+        _dijkstra = block is DijkstraBlock dijkstra ? dijkstra.Body.Transactions.GetEnumerator() : default;
     }
 
     /// <summary>Gets the witness set the last <see cref="MoveNext"/> reached.</summary>
@@ -168,9 +172,9 @@ public ref struct TransactionWitnessSetListEnumerator
     /// <returns><see langword="true"/> while a witness set remains.</returns>
     public bool MoveNext()
     {
-        if (_sets.MoveNext())
+        if (_isDijkstra ? _dijkstra.MoveNext() : _sets.MoveNext())
         {
-            Current = _sets.Current;
+            Current = _isDijkstra ? _dijkstra.Current.Witnesses : _sets.Current;
             return true;
         }
         return false;

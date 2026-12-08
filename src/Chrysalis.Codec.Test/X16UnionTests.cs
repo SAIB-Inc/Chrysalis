@@ -299,9 +299,9 @@ public class X16UnionTests
         [
             (typeof(BlockExtensions), typeof(Block), 9),
             (typeof(HeaderBodyExtensions), typeof(BlockHeaderBody), 13),
-            (typeof(TransactionBodyExtensions), typeof(TransactionBody), 21),
+            (typeof(TransactionBodyExtensions), typeof(TransactionBody), 27),
             (typeof(OutputExtensions), typeof(TransactionOutput), 7),
-            (typeof(TransactionWitnessSetExtensions), typeof(TransactionWitnessSet), 8),
+            (typeof(TransactionWitnessSetExtensions), typeof(TransactionWitnessSet), 9),
         ];
         foreach ((Type extensions, Type union, int count) in accessors)
         {

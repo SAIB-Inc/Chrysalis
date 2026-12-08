@@ -63,8 +63,8 @@ def fixtures():
 
     # The proposed tag (60000) has no semantic conversion in cbor2. Decode its
     # complete contents; the paired array forms differ only in wire framing.
-    yield row('UnknownEraTaggedIndefinite', 'D9EA609F08F6FF', indefinite=True)
-    yield row('UnknownEraTaggedDefinite', 'D9EA608208F6', indefinite=False)
+    yield row('UnknownEraTaggedIndefinite', 'D9EA609F09F6FF', indefinite=True)
+    yield row('UnknownEraTaggedDefinite', 'D9EA608209F6', indefinite=False)
     # Minimal Byron block shell; only the kind of the third header member is read.
     yield row('ByronTaggedArrayProof', '82018383F6F6D9EA6080F6F6', lambda x: isinstance(x[1][0][2].value, list))
     yield row('ByronTaggedBytesProof', '82018383F6F6D9EA6040F6F6', lambda x: isinstance(x[1][0][2].value, list))

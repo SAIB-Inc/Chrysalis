@@ -9,7 +9,7 @@ internal static class CertificateCredential
     // Conway/TxCert.hs: witness author, not necessarily the credential receiving a delegation.
     internal static Credential? WitnessCredential(Certificate certificate) => certificate switch
     {
-        StakeRegistration or PoolRegistration or PoolRetirement => null,
+        StakeRegistration or PoolRegistration or PoolRegistrationWithBlsKey or PoolRetirement => null,
         StakeDeregistration c => c.StakeCredential,
         StakeDelegation c => c.StakeCredential,
         RegCert c => c.StakeCredential,
