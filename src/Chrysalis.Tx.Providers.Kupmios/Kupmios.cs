@@ -127,23 +127,22 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
     }
 
     /// <summary>
-    /// Retrieves a UTxO by its output reference (transaction hash + index).
+    /// Retrieves a UTxO by its output reference (transaction id + index).
     /// </summary>
-    /// <param name="txHash">The transaction hash.</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="index">The output index.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The resolved input, or null if not found.</returns>
-    public async Task<ResolvedInput?> GetUtxoByOutRefAsync(string txHash, ulong index, CancellationToken cancellationToken = default)
+    public async Task<ResolvedInput?> GetUtxoByOutRefAsync(TxId txId, ulong index, CancellationToken cancellationToken = default)
     {
-        _ = ProviderValues.TransactionHash(txHash);
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(GetUtxoByOutRefAsync);
-        string pattern = string.Create(CultureInfo.InvariantCulture, $"{index}@{txHash}");
+        string pattern = string.Create(CultureInfo.InvariantCulture, $"{index}@{txId}");
         List<KupoMatch> matches = await FetchMatchesAsync(pattern, operation, cancellationToken).ConfigureAwait(false);
         if (matches.Count == 0) { return null; }
         if (matches.Count != 1) { throw ProviderHttp.Unusable(Provider, operation, "multiple output matches"); }
         ResolvedInput input = ProviderHttp.Map(matches[0], match => MapMatch(match, operation), Provider, operation);
-        if (input.Outref.Index != index || !string.Equals(Convert.ToHexString(input.Outref.TransactionId.AsSpan()), txHash, StringComparison.OrdinalIgnoreCase))
+        if (input.Outref.Index != index || input.Outref.TransactionId != txId)
         {
             throw ProviderHttp.Unusable(Provider, operation, "wrong output reference");
         }
@@ -156,25 +155,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
     /// <param name="outRef">The transaction input reference.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The resolved input, or null if not found.</returns>
-    public Task<ResolvedInput?> GetUtxoByOutRefAsync(TransactionInput outRef, CancellationToken cancellationToken = default) => GetUtxoByOutRefAsync(Convert.ToHexString(outRef.TransactionId.AsSpan()), outRef.Index, cancellationToken);
-
-    /// <summary>
-    /// Retrieves UTxOs by multiple output references.
-    /// </summary>
-    /// <param name="outRefs">The output references as tuples.</param>
-    /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>A list of resolved inputs.</returns>
-    public async Task<List<ResolvedInput>> GetUtxosByOutRefsAsync(List<(string TxHash, ulong OutputIndex)> outRefs, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(outRefs);
-        foreach ((string hash, _) in outRefs) { _ = ProviderValues.TransactionHash(hash); }
-        cancellationToken.ThrowIfCancellationRequested();
-        (string TxHash, ulong OutputIndex)[] requests = [.. outRefs.DistinctBy(r => (r.TxHash.ToUpperInvariant(), r.OutputIndex))];
-        ResolvedInput?[] results = await ProviderHttp.AwaitBatchAsync(
-            Task.WhenAll(requests.Select(r => GetUtxoByOutRefAsync(r.TxHash, r.OutputIndex, cancellationToken))),
-            cancellationToken).ConfigureAwait(false);
-        return [.. results.OfType<ResolvedInput>()];
-    }
+    public Task<ResolvedInput?> GetUtxoByOutRefAsync(TransactionInput outRef, CancellationToken cancellationToken = default) => GetUtxoByOutRefAsync(outRef.TransactionId, outRef.Index, cancellationToken);
 
     /// <summary>
     /// Retrieves UTxOs by multiple TransactionInput references.
@@ -182,10 +163,15 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
     /// <param name="outRefs">The transaction input references.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A list of resolved inputs.</returns>
-    public Task<List<ResolvedInput>> GetUtxosByOutRefsAsync(List<TransactionInput> outRefs, CancellationToken cancellationToken = default)
+    public async Task<List<ResolvedInput>> GetUtxosByOutRefsAsync(List<TransactionInput> outRefs, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(outRefs);
-        return GetUtxosByOutRefsAsync([.. outRefs.Select(item => (Convert.ToHexString(item.TransactionId.AsSpan()), item.Index))], cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        TransactionInput[] requests = [.. outRefs.DistinctBy(r => (r.TransactionId, r.Index))];
+        ResolvedInput?[] results = await ProviderHttp.AwaitBatchAsync(
+            Task.WhenAll(requests.Select(r => GetUtxoByOutRefAsync(r.TransactionId, r.Index, cancellationToken))),
+            cancellationToken).ConfigureAwait(false);
+        return [.. results.OfType<ResolvedInput>()];
     }
 
     /// <summary>
@@ -309,8 +295,8 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
     /// </summary>
     /// <param name="tx">The signed transaction.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The transaction hash.</returns>
-    public async Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
+    /// <returns>The id of the submitted transaction.</returns>
+    public async Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(SubmitTransactionAsync);
@@ -321,7 +307,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
             @params = new { transaction = new { cbor = Convert.ToHexString(CborSerializer.Serialize(tx)) } },
             id = Guid.NewGuid().ToString()
         });
-        (string hash, ProviderException? rejection) = await _ogmios.SubmitAsync(request, operation, async (response, ct) =>
+        (TxId hash, ProviderException? rejection) = await _ogmios.SubmitAsync(request, operation, async (response, ct) =>
         {
             using JsonDocument body = await _ogmios.ReadJsonAsync<JsonDocument>(response, operation, ct).ConfigureAwait(false);
             return ProviderHttp.Map(body.RootElement, MapSubmission, Provider, operation);
@@ -330,28 +316,27 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
         return hash;
     }
 
-    private (string Hash, ProviderException? Rejection) MapSubmission(JsonElement root)
+    private (TxId Hash, ProviderException? Rejection) MapSubmission(JsonElement root)
     {
         const string operation = nameof(SubmitTransactionAsync);
         if (root.TryGetProperty("error", out JsonElement error))
         {
             long code = error.GetProperty("code").GetInt64();
             string? detail = error.TryGetProperty("message", out JsonElement message) ? message.GetString() : null;
-            return ("", new ProviderException(string.Create(CultureInfo.InvariantCulture, $"{Provider} {operation}: JSON-RPC error {code}"),
+            return (default, new ProviderException(string.Create(CultureInfo.InvariantCulture, $"{Provider} {operation}: JSON-RPC error {code}"),
                 isTransient: false, _ogmios.RedactDetail(detail)));
         }
         string hash = root.GetProperty("result").GetProperty("transaction").GetProperty("id").GetString()
             ?? throw ProviderHttp.Unusable(Provider, operation, "missing transaction id");
-        return (hash, null);
+        return (TxId.Parse(hash), null);
     }
 
     /// <summary>Transaction metadata lookup by hash is not supported by Kupo.</summary>
-    /// <param name="txHash">The transaction hash.</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>Always throws.</returns>
-    public Task<Metadata?> GetTransactionMetadataAsync(string txHash, CancellationToken cancellationToken = default)
+    public Task<Metadata?> GetTransactionMetadataAsync(TxId txId, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(txHash);
         cancellationToken.ThrowIfCancellationRequested();
         throw new NotSupportedException("Kupo does not support metadata lookup by transaction hash.");
     }
@@ -430,7 +415,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
             "plutus:v3" => PlutusV3Script.Create(3, bytes),
             _ => throw ProviderHttp.Unusable(Provider, operation, "unknown script language")
         };
-        return new(CborSerializer.Serialize(ProviderValues.RequireScriptHash(value, match.ScriptHash, Provider, operation)));
+        return new(CborSerializer.Serialize(ProviderValues.RequireScriptHash(value, ScriptHash.Parse(match.ScriptHash), Provider, operation)));
     }
 
     private static Address CreateAddress(string bech32Address) => new(Wallet.Models.Addresses.Address.FromBech32(bech32Address).ToBytes());

@@ -127,10 +127,10 @@ public sealed class ParametersTests
         AssertInvalid(error, pool ? "pool_voting_thresholds" : "drep_voting_thresholds");
     }
 
-    /// <summary>Absent messages, empty models and empty threshold lists stay unknown; scalar zeros survive.</summary>
+    /// <summary>Absent messages, empty models and empty threshold lists stay unknown; an unset size limit reads as null.</summary>
     /// <returns>A task for the absence checks.</returns>
     [Fact]
-    public async Task PreservesMissingMessagesAndScalarZeros()
+    public async Task PreservesMissingMessagesAndReadsUnsetSizeLimitsAsNull()
     {
         ProtocolParams absent = await MapAsync(new Spec.PParams());
         Assert.Null(absent.AdaPerUTxOByte);
@@ -143,7 +143,8 @@ public sealed class ParametersTests
         Assert.Null(absent.PoolVotingThresholds);
         Assert.Null(absent.DRepVotingThresholds);
         Assert.Null(absent.MaximumEpoch);
-        Assert.Equal(0UL, absent.MaxTransactionSize);
+        Assert.Null(absent.MaxTransactionSize);
+        Assert.Null(absent.MaxValueSize);
         ProtocolParams empty = await MapAsync(new Spec.PParams
         {
             CostModels = new Spec.CostModels { PlutusV1 = new Spec.CostModel(), PlutusV2 = new Spec.CostModel(), PlutusV3 = new Spec.CostModel(), PlutusV4 = new Spec.CostModel { Values = { 7 } } },

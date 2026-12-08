@@ -20,24 +20,24 @@ public class MintBuilder
     public static MintBuilder Create() => new();
 
     /// <summary>
-    /// Adds a token to mint or burn using hex-encoded identifiers.
+    /// Adds a token to mint or burn.
     /// </summary>
-    /// <param name="policyHex">The hex-encoded policy ID (56 characters).</param>
+    /// <param name="policy">The policy ID.</param>
     /// <param name="assetNameHex">The hex-encoded asset name.</param>
     /// <param name="amount">The quantity to mint (positive) or burn (negative).</param>
     /// <returns>This builder for chaining.</returns>
-    public MintBuilder AddToken(string policyHex, string assetNameHex, long amount) =>
-        AddTyped(PolicyId.Parse(policyHex), Convert.FromHexString(assetNameHex), amount);
+    public MintBuilder AddToken(PolicyId policy, string assetNameHex, long amount) =>
+        AddTyped(policy, Convert.FromHexString(assetNameHex), amount);
 
     /// <summary>
-    /// Adds a token to mint or burn using raw byte arrays.
+    /// Adds a token to mint or burn using the asset name bytes.
     /// </summary>
-    /// <param name="policyId">The policy ID bytes.</param>
+    /// <param name="policy">The policy ID.</param>
     /// <param name="assetName">The asset name bytes.</param>
     /// <param name="amount">The quantity to mint (positive) or burn (negative).</param>
     /// <returns>This builder for chaining.</returns>
-    public MintBuilder AddToken(byte[] policyId, byte[] assetName, long amount) =>
-        AddTyped(new PolicyId(policyId), assetName, amount);
+    public MintBuilder AddToken(PolicyId policy, byte[] assetName, long amount) =>
+        AddTyped(policy, assetName, amount);
 
     private MintBuilder AddTyped(PolicyId policyKey, byte[] assetName, long amount)
     {

@@ -4,6 +4,7 @@ using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models.Cbor;
@@ -73,16 +74,16 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             await ReserveFeeAsync(ledger, budget, hash, fee);
             output.WriteLine("{0}\t{1}", hash, fee);
             phase = "submission";
-            Assert.Equal(hash, await provider.SubmitTransactionAsync(signed), ignoreCase: true);
+            Assert.Equal(hash, (await provider.SubmitTransactionAsync(signed)).ToString(), ignoreCase: true);
             phase = "confirmation";
             using CancellationTokenSource confirmation = new(TimeSpan.FromMinutes(10));
-            await provider.WaitForConfirmationAsync(hash, confirmation.Token);
+            await provider.WaitForConfirmationAsync(TxId.Parse(hash), confirmation.Token);
             phase = "read-back";
             using CancellationTokenSource readBack = new(TimeSpan.FromMinutes(1));
             while (true)
             {
-                ResolvedInput? payment = await provider.GetUtxoByOutRefAsync(hash, paymentIndex.Value, readBack.Token);
-                LedgerMetadata? metadata = await provider.GetTransactionMetadataAsync(hash, readBack.Token);
+                ResolvedInput? payment = await provider.GetUtxoByOutRefAsync(TxId.Parse(hash), paymentIndex.Value, readBack.Token);
+                LedgerMetadata? metadata = await provider.GetTransactionMetadataAsync(TxId.Parse(hash), readBack.Token);
                 if (payment is not null && metadata is { } observed)
                 {
                     Assert.True(payment.Output.Address().Span.SequenceEqual(self), "The read-back address differs.");

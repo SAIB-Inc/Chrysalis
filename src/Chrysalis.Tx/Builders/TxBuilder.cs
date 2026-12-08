@@ -66,7 +66,7 @@ public class TxBuilder
     private ulong? _validFrom;
     private ulong? _validUntil;
     private int? _networkId;
-    private readonly List<string> _requiredSigners = [];
+    private readonly List<KeyHash> _requiredSigners = [];
     private readonly Dictionary<ulong, TransactionMetadatum> _metadata = [];
     private CoinSelectionStrategy _coinSelectionStrategy = CoinSelectionStrategy.LargestFirst;
 
@@ -195,46 +195,46 @@ public class TxBuilder
     // ── Minting ──
 
     /// <summary>Mint/burn assets with a Plutus script.</summary>
-    public TxBuilder AddMint(string policyHex, Dictionary<string, long> assets, Script script, ICborType redeemer)
+    public TxBuilder AddMint(PolicyId policy, Dictionary<string, long> assets, Script script, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(redeemer);
-        _mintDirectives.Add(new MintDirective(policyHex, assets, script, null, ToPlutusData(redeemer)));
+        _mintDirectives.Add(new MintDirective(policy, assets, script, null, ToPlutusData(redeemer)));
         return this;
     }
 
     /// <summary>Mint/burn assets with a native script.</summary>
-    public TxBuilder AddMint(string policyHex, Dictionary<string, long> assets, NativeScript script)
+    public TxBuilder AddMint(PolicyId policy, Dictionary<string, long> assets, NativeScript script)
     {
         ArgumentNullException.ThrowIfNull(assets);
-        _mintDirectives.Add(new MintDirective(policyHex, assets, null, script, null));
+        _mintDirectives.Add(new MintDirective(policy, assets, null, script, null));
         return this;
     }
 
     /// <summary>Mint/burn assets with a reference script.</summary>
-    public TxBuilder AddMint(string policyHex, Dictionary<string, long> assets, string scriptHash, ICborType redeemer)
+    public TxBuilder AddMint(PolicyId policy, Dictionary<string, long> assets, ScriptHash scriptHash, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(redeemer);
-        _mintDirectives.Add(new MintDirective(policyHex, assets, null, null, ToPlutusData(redeemer)) { ScriptRefHash = scriptHash });
+        _mintDirectives.Add(new MintDirective(policy, assets, null, null, ToPlutusData(redeemer)) { ScriptRefHash = scriptHash });
         return this;
     }
 
     // ── Certificates & Staking ──
 
     /// <summary>Delegate stake credential to a pool.</summary>
-    public TxBuilder AddDelegation(Credential delegator, string poolIdHex)
+    public TxBuilder AddDelegation(Credential delegator, PoolId pool)
     {
-        Certificate cert = StakeDelegation.Create(2, delegator, PoolId.Parse(poolIdHex));
+        Certificate cert = StakeDelegation.Create(2, delegator, pool);
         _certificateDirectives.Add(new CertificateDirective(cert));
         return this;
     }
 
     /// <summary>Delegate stake credential to a pool with script witness.</summary>
-    public TxBuilder AddDelegation(Credential delegator, string poolIdHex, Script script, ICborType redeemer)
+    public TxBuilder AddDelegation(Credential delegator, PoolId pool, Script script, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(redeemer);
-        Certificate cert = StakeDelegation.Create(2, delegator, PoolId.Parse(poolIdHex));
+        Certificate cert = StakeDelegation.Create(2, delegator, pool);
         _certificateDirectives.Add(new CertificateDirective(cert, script, ToPlutusData(redeemer)));
         return this;
     }
@@ -292,9 +292,9 @@ public class TxBuilder
     }
 
     /// <summary>Retire a pool at a given epoch.</summary>
-    public TxBuilder AddRetirePool(string poolIdHex, ulong epoch)
+    public TxBuilder AddRetirePool(PoolId pool, ulong epoch)
     {
-        _certificateDirectives.Add(new CertificateDirective(PoolRetirement.Create(4, PoolId.Parse(poolIdHex), epoch)));
+        _certificateDirectives.Add(new CertificateDirective(PoolRetirement.Create(4, pool, epoch)));
         return this;
     }
 
@@ -316,7 +316,7 @@ public class TxBuilder
     }
 
     /// <summary>Withdraw staking rewards with a reference script.</summary>
-    public TxBuilder AddWithdrawal(string rewardAddressHex, ulong amount, string scriptHash, ICborType redeemer)
+    public TxBuilder AddWithdrawal(string rewardAddressHex, ulong amount, ScriptHash scriptHash, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(redeemer);
         _withdrawalDirectives.Add(new WithdrawalDirective(rewardAddressHex, amount, null, ToPlutusData(redeemer)) { ScriptRefHash = scriptHash });
@@ -406,9 +406,9 @@ public class TxBuilder
     }
 
     /// <summary>Add a required signer.</summary>
-    public TxBuilder AddRequiredSigner(string pkhHex)
+    public TxBuilder AddRequiredSigner(KeyHash signer)
     {
-        _requiredSigners.Add(pkhHex);
+        _requiredSigners.Add(signer);
         return this;
     }
 
@@ -534,7 +534,7 @@ public class TxBuilder
             _ = builder.SetDonation(_donation.Value);
         }
 
-        foreach (string signer in _requiredSigners)
+        foreach (KeyHash signer in _requiredSigners)
         {
             _ = builder.AddRequiredSigner(signer);
         }
@@ -580,9 +580,8 @@ public class TxBuilder
                 if (isReference)
                 {
                     // Script is in a reference input — don't add to witness set
-                    string scriptHash = script.HashHex();
                     result = new InputBuilder(input.Utxo.Outref, input.Utxo.Output)
-                        .PlutusScriptRef(scriptHash, redeemer, input.Datum);
+                        .PlutusScriptRef(script.Hash(), redeemer, input.Datum);
                 }
                 else if (input.Datum is { } datum)
                 {
@@ -666,9 +665,9 @@ public class TxBuilder
         List<Script> refScripts = [];
         foreach (MintDirective mint in _mintDirectives)
         {
-            if (mint.ScriptRefHash is not null)
+            if (mint.ScriptRefHash is { } mintRef)
             {
-                if (ResolveScriptFromReferenceInputs(mint.ScriptRefHash) is { } resolved)
+                if (ResolveScriptFromReferenceInputs(mintRef) is { } resolved)
                 {
                     refScripts.Add(resolved);
                 }
@@ -677,9 +676,9 @@ public class TxBuilder
 
         foreach (WithdrawalDirective wd in _withdrawalDirectives)
         {
-            if (wd.ScriptRefHash is not null)
+            if (wd.ScriptRefHash is { } withdrawalRef)
             {
-                if (ResolveScriptFromReferenceInputs(wd.ScriptRefHash) is { } resolved)
+                if (ResolveScriptFromReferenceInputs(withdrawalRef) is { } resolved)
                 {
                     refScripts.Add(resolved);
                 }
@@ -814,8 +813,8 @@ public class TxBuilder
         {
             if (TransactionBuilderExtensions.HasScriptData(builder, scripts))
             {
-                HashSet<string> needed = WitnessRequirements.FromBuilder(builder, [.. spending, .. allUtxos, .. collateralPool]).ScriptHashes;
-                _ = builder.ComputeAndSetScriptDataHash([.. scripts.Where(script => needed.Contains(script.HashHex()))]);
+                HashSet<ScriptHash> needed = WitnessRequirements.FromBuilder(builder, [.. spending, .. allUtxos, .. collateralPool]).ScriptHashes;
+                _ = builder.ComputeAndSetScriptDataHash([.. scripts.Where(script => needed.Contains(script.Hash()))]);
             }
         }
 
@@ -902,8 +901,8 @@ public class TxBuilder
         {
             return false;
         }
-        HashSet<string> needed = WitnessRequirements.FromBuilder(builder, resolutions).ScriptHashes;
-        return scripts.Any(script => script.Version() == 3 && needed.Contains(script.HashHex()));
+        HashSet<ScriptHash> needed = WitnessRequirements.FromBuilder(builder, resolutions).ScriptHashes;
+        return scripts.Any(script => script.Version() == 3 && needed.Contains(script.Hash()));
     }
 
     internal static IComparer<TransactionInput> InputComparer { get; } = Comparer<TransactionInput>.Create(static (a, b) =>
@@ -962,8 +961,7 @@ public class TxBuilder
 
     private (Script Script, bool IsReference) ResolveScriptForInput(ResolvedInput utxo)
     {
-        byte[] scriptHash = ExtractScriptHash(utxo.Output);
-        string hashHex = Convert.ToHexString(scriptHash);
+        ScriptHash scriptHash = new(ExtractScriptHash(utxo.Output));
 
         // 1. Check reference inputs for matching script (preferred — avoids witness bloat)
         foreach (ResolvedInput refInput in _referenceInputs)
@@ -971,7 +969,7 @@ public class TxBuilder
             if (refInput.Output is PostAlonzoTransactionOutput { ScriptRef: { } scriptRef })
             {
                 Script refScript = scriptRef.Deserialize<Script>();
-                if (refScript.HashHex().Equals(hashHex, StringComparison.OrdinalIgnoreCase))
+                if (refScript.Hash() == scriptHash)
                 {
                     return (refScript, true);
                 }
@@ -987,7 +985,7 @@ public class TxBuilder
         // 3. Check provided scripts
         foreach (Script provided in _providedScripts)
         {
-            if (provided.HashHex().Equals(hashHex, StringComparison.OrdinalIgnoreCase))
+            if (provided.Hash() == scriptHash)
             {
                 return (provided, false);
             }
@@ -1076,7 +1074,7 @@ public class TxBuilder
             builder.Mint is { } minted ? minted.Value.Select(kv => kv.Key) : [], Comparer<PolicyId>.Default, static policy => policy.ToString());
         foreach (MintDirective mint in _mintDirectives)
         {
-            if (mint.Redeemer is { } redeemer && mintIndices.TryGetValue(mint.PolicyHex, out int mintIndex))
+            if (mint.Redeemer is { } redeemer && mintIndices.TryGetValue(mint.Policy.ToString(), out int mintIndex))
             {
                 redeemerMap[RedeemerKey.Create(1, (ulong)mintIndex)] =
                     RedeemerValue.Create(redeemer, KeepUnits(1, mintIndex));
@@ -1129,14 +1127,14 @@ public class TxBuilder
         }
     }
 
-    private Script? ResolveScriptFromReferenceInputs(string scriptHashHex)
+    private Script? ResolveScriptFromReferenceInputs(ScriptHash scriptHash)
     {
         foreach (ResolvedInput refInput in _referenceInputs)
         {
             if (refInput.Output is PostAlonzoTransactionOutput { ScriptRef: { } scriptRef })
             {
                 Script refScript = CborSerializer.Deserialize<Script>(scriptRef.GetValue());
-                if (refScript.HashHex().Equals(scriptHashHex, StringComparison.OrdinalIgnoreCase))
+                if (refScript.Hash() == scriptHash)
                 {
                     return refScript;
                 }
@@ -1192,7 +1190,7 @@ public class TxBuilder
         MintBuilder mb = MintBuilder.Create();
         foreach (KeyValuePair<string, long> asset in mint.Assets)
         {
-            _ = mb.AddToken(mint.PolicyHex, asset.Key, asset.Value);
+            _ = mb.AddToken(mint.Policy, asset.Key, asset.Value);
         }
 
         return mb.Build();
@@ -1231,13 +1229,13 @@ public class TxBuilder
     }
 
     private sealed record MintDirective(
-        string PolicyHex,
+        PolicyId Policy,
         Dictionary<string, long> Assets,
         Script? Script,
         NativeScript? NativeScript,
         PlutusData? Redeemer)
     {
-        public string? ScriptRefHash { get; init; }
+        public ScriptHash? ScriptRefHash { get; init; }
     }
 
     private sealed record CertificateDirective(
@@ -1251,6 +1249,6 @@ public class TxBuilder
         Script? Script = null,
         PlutusData? Redeemer = null)
     {
-        public string? ScriptRefHash { get; init; }
+        public ScriptHash? ScriptRefHash { get; init; }
     }
 }

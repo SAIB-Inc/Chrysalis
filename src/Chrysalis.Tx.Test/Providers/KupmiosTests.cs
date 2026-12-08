@@ -81,14 +81,14 @@ public class KupmiosTests
         if (foundRoute)
         {
             Assert.Empty(await provider.GetUtxosAsync([BlockfrostTests.Address], timeout.Token));
-            Assert.Null(await provider.GetUtxoByOutRefAsync(BlockfrostTests.Hash, 0, timeout.Token));
+            Assert.Null(await provider.GetUtxoByOutRefAsync(BlockfrostTests.HashId, 0, timeout.Token));
         }
         else
         {
             Assert.Equal(HttpStatusCode.NotFound, (await Assert.ThrowsAsync<ProviderStatusException>(() =>
                 provider.GetUtxosAsync([BlockfrostTests.Address], timeout.Token))).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await Assert.ThrowsAsync<ProviderStatusException>(() =>
-                provider.GetUtxoByOutRefAsync(BlockfrostTests.Hash, 0, timeout.Token))).StatusCode);
+                provider.GetUtxoByOutRefAsync(BlockfrostTests.HashId, 0, timeout.Token))).StatusCode);
         }
         Assert.Equal(2, stub.Requests.Count);
     }
@@ -443,7 +443,7 @@ public class KupmiosTests
         // The policy compares its redeemer with the context's range: slots 10 and 20 are 1 and 2 seconds after the start.
         _ = await new TxBuilder(provider).AddUnspentOutputs([SlotNetworkConfigTests.Funds]).ProvideCollateral([SlotNetworkConfigTests.Collateral])
             .SetChangeAddress(BlockfrostTests.Address).SetValidFrom(10).SetValidUntil(20)
-            .AddMint(((Script)TestScripts.ValidityRange).HashHex(), new() { ["00"] = 1 }, TestScripts.ValidityRange, TestScripts.Range(1_767_225_601_000, 1_767_225_602_000))
+            .AddMint(PolicyId.Parse(((Script)TestScripts.ValidityRange).HashHex()), new() { ["00"] = 1 }, TestScripts.ValidityRange, TestScripts.Range(1_767_225_601_000, 1_767_225_602_000))
             .Complete();
         Assert.Equal(["queryLedgerState/protocolParameters", "queryNetwork/startTime", "queryLedgerState/eraSummaries"], methods);
         _ = await new TxBuilder(provider).AddUnspentOutputs([SlotNetworkConfigTests.Funds]).PayLovelace(BlockfrostTests.Address, 2_000_000)

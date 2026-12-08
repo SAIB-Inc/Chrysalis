@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Numerics;
 using System.Text.Json;
 using Chrysalis.Codec.Extensions.Cardano.Core;
@@ -77,9 +76,9 @@ public static class ProviderValues
         ? KeyHash.Parse(hash) : throw new FormatException("Invalid native script key hash length.");
 
     /// <summary>Verifies that a decoded script matches the expected hash.</summary>
-    public static Script RequireScriptHash(Script script, string expectedHash, string provider, string operation)
+    public static Script RequireScriptHash(Script script, ScriptHash expectedHash, string provider, string operation)
     {
-        if (!string.Equals(script.HashHex(), expectedHash, StringComparison.OrdinalIgnoreCase))
+        if (script.Hash() != expectedHash)
         {
             throw ProviderHttp.Unusable(provider, operation, "script hash differs from the requested hash");
         }
@@ -130,19 +129,6 @@ public static class ProviderValues
             throw new InvalidDataException("Unterminated transaction array or trailing bytes.");
         }
         return auxiliary;
-    }
-
-    /// <summary>Reads a transaction hash given as 64 hexadecimal digits.</summary>
-    /// <param name="txHash">The transaction hash.</param>
-    /// <returns>The 32 hash bytes.</returns>
-    /// <exception cref="ArgumentException">The hash is null or not 64 hexadecimal digits.</exception>
-    public static byte[] TransactionHash(string txHash)
-    {
-        ArgumentNullException.ThrowIfNull(txHash);
-        byte[] hash = new byte[32];
-        return txHash.Length == 64 && Convert.FromHexString(txHash, hash, out _, out _) == OperationStatus.Done
-            ? hash
-            : throw new ArgumentException("Expected a 32-byte transaction hash in hex.", nameof(txHash));
     }
 
     /// <summary>Reads each field of a lazily decoded output once, so a malformed field fails here rather than in the caller.</summary>

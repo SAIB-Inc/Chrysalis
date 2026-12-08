@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Tx.Models.Cbor;
@@ -50,25 +51,25 @@ public interface ICardanoDataProvider
     /// </summary>
     /// <param name="tx">The signed transaction to submit.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The transaction hash on successful submission.</returns>
-    Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default);
+    /// <returns>The id of the submitted transaction.</returns>
+    Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Retrieves a specific UTxO by its output reference (transaction hash + index).
+    /// Retrieves a specific UTxO by its output reference (transaction id + index).
     /// </summary>
-    /// <param name="txHash">The transaction hash (hex).</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="index">The output index.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The resolved input if found, or null.</returns>
-    Task<ResolvedInput?> GetUtxoByOutRefAsync(string txHash, ulong index, CancellationToken cancellationToken = default);
+    Task<ResolvedInput?> GetUtxoByOutRefAsync(TxId txId, ulong index, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Retrieves transaction metadata by transaction hash.
+    /// Retrieves transaction metadata by transaction id.
     /// </summary>
-    /// <param name="txHash">The transaction hash.</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The metadata if available, or null.</returns>
-    Task<Metadata?> GetTransactionMetadataAsync(string txHash, CancellationToken cancellationToken = default);
+    Task<Metadata?> GetTransactionMetadataAsync(TxId txId, CancellationToken cancellationToken = default);
 
     /// <summary>Reads parameters and outputs for balancing, without assuming a common chain point.</summary>
     /// <param name="addresses">The addresses to query.</param>

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
@@ -118,7 +119,7 @@ public sealed partial class LegacyScriptContextTests
         Script script = WithTrailingByte(3);
         bool witness = source == "witness";
         TransactionBuilder builder = witness ? Mint(script) : new TransactionBuilder().AddInput(Funds.Outref).SetFee(Fee).AddReferenceInput(Reference.Outref)
-            .AddMint(script.HashHex(), "00", 1).SetRedeemers(RedeemerWire((1, 0, PlutusInt.Create(9))));
+            .AddMint(PolicyId.Parse(script.HashHex()), "00", 1).SetRedeemers(RedeemerWire((1, 0, PlutusInt.Create(9))));
         ResolvedInput[] inputs = witness ? [Funds] : [Funds, IndefiniteReference(script)];
         _ = Assert.Throws<TransactionRuleException>(() => Evaluate(builder, inputs));
     }

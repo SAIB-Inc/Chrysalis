@@ -11,8 +11,8 @@ namespace Chrysalis.Tx.Test.Providers;
 #pragma warning disable JSON002 // Test fixtures include JSON fragments or malformed JSON.
 public class ProviderContractTests
 {
-    // Operations 0 to 7 use HTTP on Blockfrost; 8 to 15 and 17 use it on Kupmios; 16 is local; 18 to 22 use it on Koios.
-    public static IEnumerable<object[]> Operations => Enumerable.Range(0, 23).Select(i => new object[] { i });
+    // Operations 0 to 7 use HTTP on Blockfrost; 8 to 14 and 16 use it on Kupmios; 15 is local; 17 to 21 use it on Koios.
+    public static IEnumerable<object[]> Operations => Enumerable.Range(0, 22).Select(i => new object[] { i });
 
     [Theory]
     [InlineData(0, "\"incomplete")]
@@ -21,6 +21,9 @@ public class ProviderContractTests
     [InlineData(1, "{\"result\":{}}")]
     [InlineData(2, "\"incomplete")]
     [InlineData(2, "{}")]
+    [InlineData(0, "\"zz\"")]
+    [InlineData(1, "{\"result\":{\"transaction\":{\"id\":\"zz\"}}}")]
+    [InlineData(2, "\"zz\"")]
     public async Task UnusableSuccessfulSubmitHasAnUnknownOutcome(int provider, string body)
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
@@ -63,9 +66,8 @@ public class ProviderContractTests
         Assert.Equal(canceled.Token, failure.CancellationToken);
         Assert.Null(failure.InnerException);
         Assert.Empty(stub.Requests);
-        if (operation == 16)
+        if (operation == 15)
         {
-            await Assert.ThrowsAsync<ArgumentNullException>(() => kupmios.GetTransactionMetadataAsync(null!, canceled.Token));
             await Assert.ThrowsAsync<NotSupportedException>(() => Call(timeout.Token));
             Assert.Empty(stub.Requests);
             return;
@@ -102,7 +104,7 @@ public class ProviderContractTests
         Assert.Empty(await kupmios.GetUtxosAsync([], timeout.Token));
         Assert.Empty(await koios.GetUtxosAsync([], timeout.Token));
         Assert.Empty(await kupmios.GetUtxosByPaymentKeysAsync([], timeout.Token));
-        Assert.Empty(await kupmios.GetUtxosByOutRefsAsync(new List<TransactionInput>(), timeout.Token));
+        Assert.Empty(await kupmios.GetUtxosByOutRefsAsync([], timeout.Token));
         Assert.Empty(stub.Requests);
     }
 
@@ -125,14 +127,13 @@ public class ProviderContractTests
         await using Ouroboros ouroboros = new("missing-test-node.sock");
         if (valid)
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ouroboros.GetUtxoByOutRefAsync(hash, 0, canceled.Token));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => kupmios.GetUtxoByOutRefAsync(hash, 0, canceled.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ouroboros.GetUtxoByOutRefAsync(TxId.Parse(hash), 0, canceled.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => kupmios.GetUtxoByOutRefAsync(TxId.Parse(hash), 0, canceled.Token));
             _ = LocalTxMonitorMessages.HasTx(hash);
         }
         else
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => ouroboros.GetUtxoByOutRefAsync(hash, 0, canceled.Token));
-            await Assert.ThrowsAsync<ArgumentException>(() => kupmios.GetUtxoByOutRefAsync(hash, 0, canceled.Token));
+            _ = Assert.Throws<FormatException>(() => TxId.Parse(hash));
             _ = Assert.Throws<ArgumentException>(() => LocalTxMonitorMessages.HasTx(hash));
         }
         Assert.Empty(stub.Requests);
@@ -143,26 +144,25 @@ public class ProviderContractTests
         0 => b.GetUtxosAsync(BlockfrostTests.Address, cancellationToken),
         1 => b.GetUtxosAsync([BlockfrostTests.Address], cancellationToken),
         2 => b.GetParametersAsync(cancellationToken),
-        3 => b.GetUtxoByOutRefAsync(BlockfrostTests.Hash, 0, cancellationToken),
-        4 => b.GetTransactionMetadataAsync(BlockfrostTests.Hash, cancellationToken),
+        3 => b.GetUtxoByOutRefAsync(BlockfrostTests.HashId, 0, cancellationToken),
+        4 => b.GetTransactionMetadataAsync(BlockfrostTests.HashId, cancellationToken),
         5 => b.SubmitTransactionAsync(BlockfrostTests.Transaction, cancellationToken),
         6 => b.EvaluateTransactionAsync(BlockfrostTests.Transaction, cancellationToken),
-        7 => b.GetScript(BlockfrostTests.Hash, cancellationToken),
+        7 => b.GetScript(new ScriptHash(new byte[28]), cancellationToken),
         8 => k.GetUtxosAsync([BlockfrostTests.Address], cancellationToken),
-        9 => k.GetUtxoByOutRefAsync(BlockfrostTests.Hash, 0, cancellationToken),
+        9 => k.GetUtxoByOutRefAsync(BlockfrostTests.HashId, 0, cancellationToken),
         10 => k.GetUtxoByOutRefAsync(TransactionInput.Create(new TxId(new byte[32]), 0), cancellationToken),
-        11 => k.GetUtxosByOutRefsAsync([(BlockfrostTests.Hash, 0)], cancellationToken),
-        12 => k.GetUtxosByOutRefsAsync([TransactionInput.Create(new TxId(new byte[32]), 0)], cancellationToken),
-        13 => k.GetUtxosByPaymentKeyAsync(BlockfrostTests.Hash, cancellationToken),
-        14 => k.GetUtxosByPaymentKeysAsync([BlockfrostTests.Hash], cancellationToken),
-        15 => k.GetParametersAsync(cancellationToken),
-        16 => k.GetTransactionMetadataAsync(BlockfrostTests.Hash, cancellationToken),
-        17 => k.SubmitTransactionAsync(BlockfrostTests.Transaction, cancellationToken),
-        18 => koios.GetUtxosAsync([BlockfrostTests.Address], cancellationToken),
-        19 => koios.GetParametersAsync(cancellationToken),
-        20 => koios.GetUtxoByOutRefAsync(BlockfrostTests.Hash, 0, cancellationToken),
-        21 => koios.GetTransactionMetadataAsync(BlockfrostTests.Hash, cancellationToken),
-        22 => koios.SubmitTransactionAsync(BlockfrostTests.Transaction, cancellationToken),
+        11 => k.GetUtxosByOutRefsAsync([TransactionInput.Create(new TxId(new byte[32]), 0)], cancellationToken),
+        12 => k.GetUtxosByPaymentKeyAsync(BlockfrostTests.Hash, cancellationToken),
+        13 => k.GetUtxosByPaymentKeysAsync([BlockfrostTests.Hash], cancellationToken),
+        14 => k.GetParametersAsync(cancellationToken),
+        15 => k.GetTransactionMetadataAsync(BlockfrostTests.HashId, cancellationToken),
+        16 => k.SubmitTransactionAsync(BlockfrostTests.Transaction, cancellationToken),
+        17 => koios.GetUtxosAsync([BlockfrostTests.Address], cancellationToken),
+        18 => koios.GetParametersAsync(cancellationToken),
+        19 => koios.GetUtxoByOutRefAsync(BlockfrostTests.HashId, 0, cancellationToken),
+        20 => koios.GetTransactionMetadataAsync(BlockfrostTests.HashId, cancellationToken),
+        21 => koios.SubmitTransactionAsync(BlockfrostTests.Transaction, cancellationToken),
         _ => throw new ArgumentOutOfRangeException(nameof(operation))
     };
 }

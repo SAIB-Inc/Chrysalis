@@ -143,7 +143,7 @@ public sealed class OfficialUnionTxTests
             .SetChangeAddress(CliSnapshotProvider.Bech32(Funds.Output))
             .AddMint((options, ignored) =>
             {
-                options.Policy = new string('1', 56);
+                options.Policy = PolicyId.Parse(new string('1', 56));
                 options.Assets["01"] = 1;
                 _ = options.SetRedeemerBuilder(_ => data);
             })

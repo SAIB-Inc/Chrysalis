@@ -69,8 +69,8 @@ public sealed class BlockfrostGoldenTests
                     && item.GetProperty("collateral").ValueKind == JsonValueKind.False
                     && item.TryGetProperty("consumed_by_tx", out JsonElement consumed) && consumed.ValueKind == JsonValueKind.Null)) { continue; }
 
-                expected.Add(Assert.IsType<ResolvedInput>(await dolos.GetUtxoByOutRefAsync(hash, index, timeout.Token)));
-                actual.Add(Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(hash, index, timeout.Token)));
+                expected.Add(Assert.IsType<ResolvedInput>(await dolos.GetUtxoByOutRefAsync(TxId.Parse(hash), index, timeout.Token)));
+                actual.Add(Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(TxId.Parse(hash), index, timeout.Token)));
                 keepsReferenceScript |= hash == BlockfrostRecording.ReferenceTransaction && index == 0;
                 keepsDatumHash |= file == "read-hash-utxos.pb";
             }

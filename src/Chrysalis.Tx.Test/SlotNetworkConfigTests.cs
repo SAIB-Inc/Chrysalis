@@ -52,9 +52,9 @@ public sealed class SlotNetworkConfigTests
         await Assert.ThrowsAsync<OperationCanceledException>(() => ((ICardanoDataProvider)provider).GetSlotNetworkConfigAsync(cancelled.Token));
         _ = await Builder(provider).PayLovelace(BlockfrostTests.Address, 2_000_000).Complete();
         Script policy = PlutusV3Script.Create(3, TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
-        _ = await Builder(provider).AddMint(policy.HashHex(), new() { ["00"] = 1 }, policy, PlutusInt.Create(0)).Complete();
+        _ = await Builder(provider).AddMint(PolicyId.Parse(policy.HashHex()), new() { ["00"] = 1 }, policy, PlutusInt.Create(0)).Complete();
         await Assert.ThrowsAsync<SlotConversionException>(() =>
-            Builder(provider).AddMint(policy.HashHex(), new() { ["00"] = 1 }, policy, PlutusInt.Create(0)).SetValidFrom(1).Complete());
+            Builder(provider).AddMint(PolicyId.Parse(policy.HashHex()), new() { ["00"] = 1 }, policy, PlutusInt.Create(0)).SetValidFrom(1).Complete());
     }
 
     [Fact]

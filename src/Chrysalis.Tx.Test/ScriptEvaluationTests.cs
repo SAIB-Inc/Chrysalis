@@ -90,6 +90,6 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
             .AddInput(Funds.Outref)
             .AddOutput(AddressBytes, LovelaceWithMultiAsset.Create(4_800_000, TestScripts.OneToken(policy)))
             .SetFee(200_000)
-            .AddMint(policy, asset, 1, script, PlutusInt.Create(0));
+            .AddMint(PolicyId.Parse(policy), asset, 1, script, PlutusInt.Create(0));
     }
 }

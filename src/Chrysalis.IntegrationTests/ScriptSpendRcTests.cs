@@ -169,7 +169,7 @@ public sealed partial class ScriptSpendRcTests(SpendSetUp setUp) : IClassFixture
         NativeScript mint = ScriptAll.Create(1, CborList.Create<NativeScript>([]));
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(chain.Parameters, [fuel, locked, reference])).AddInput(fuel).ProvideScript(fail).AddReferenceInput(reference).ProvideCollateral([fuel])
             .SetValidFrom(tip - Math.Min(tip, 100)).SetValidUntil(Math.Min(tip + 3000, (slots.EndSlot ?? throw new InvalidOperationException("The node's era history has no end.")) - 1))
-            .AddRequiredSigner(Convert.ToHexStringLower(chain.KeyHash)).AddMint(mint.HashHex(), new() { ["00"] = 1 }, mint)
+            .AddRequiredSigner(new KeyHash(chain.KeyHash)).AddMint(PolicyId.Parse(mint.HashHex()), new() { ["00"] = 1 }, mint)
             .PayAssets(chain.Address, LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(mint.HashHex()))).SetChangeAddress(chain.Address).UseEvaluator(Stub);
         builder = language == 1 ? builder.AddInput(locked, datum, datum) : builder.AddInput(locked, datum);
         chain.Stage(1);

@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Wallet.Models.Addresses;
 using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Models.Keys;
@@ -134,6 +135,17 @@ public class PublicKeyTests
         PublicKey publicKey2 = CreateTestPublicKey();
 
         Assert.Equal(publicKey1.ToBlake2b224(), publicKey2.ToBlake2b224());
+    }
+
+    [Fact]
+    public void ToKeyHash_IsTheBlake2b224OfTheKeyAndItsTextIsTheKeyHashHex()
+    {
+        PublicKey publicKey = CreateTestPublicKey();
+
+        KeyHash keyHash = publicKey.ToKeyHash();
+
+        Assert.Equal(new KeyHash(publicKey.ToBlake2b224()), keyHash);
+        Assert.Equal(publicKey.ToKeyHashHex(), keyHash.ToString());
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Plutus.VM.EvalTx;
@@ -30,9 +31,9 @@ public static class ScriptExtension
     /// Computes the script hash (blake2b-224 of version-prefixed script bytes).
     /// </summary>
     /// <param name="script">The script to hash.</param>
-    /// <returns>The 28-byte script hash.</returns>
-    public static byte[] Hash(this Script script) =>
-        script is MultiSigScript multiSig ? multiSig.NativeScript.Hash() : HashPrefixed(script.Version(), script.Bytes().Span);
+    /// <returns>The script hash.</returns>
+    public static ScriptHash Hash(this Script script) =>
+        script is MultiSigScript multiSig ? multiSig.NativeScript.Hash() : new ScriptHash(HashPrefixed(script.Version(), script.Bytes().Span));
 
     /// <summary>
     /// Computes the script hash and returns it as a lowercase hex string.
@@ -40,14 +41,14 @@ public static class ScriptExtension
     /// <param name="script">The script to hash.</param>
     /// <returns>The 56-character hex-encoded script hash.</returns>
     public static string HashHex(this Script script) =>
-        Convert.ToHexStringLower(script.Hash());
+        script.Hash().ToString();
 
     /// <summary>
     /// Computes the hash of a native script (blake2b-224 of 0x00 || cbor-serialized script).
     /// </summary>
     /// <param name="script">The native script to hash.</param>
-    /// <returns>The 28-byte script hash.</returns>
-    public static byte[] Hash(this NativeScript script) => HashPrefixed(0, CborSerializer.Serialize(script));
+    /// <returns>The script hash.</returns>
+    public static ScriptHash Hash(this NativeScript script) => new(HashPrefixed(0, CborSerializer.Serialize(script)));
 
     internal static byte[] HashPrefixed(int version, ReadOnlySpan<byte> scriptBytes)
     {
@@ -63,7 +64,7 @@ public static class ScriptExtension
     /// <param name="script">The native script to hash.</param>
     /// <returns>The 56-character hex-encoded script hash.</returns>
     public static string HashHex(this NativeScript script) =>
-        Convert.ToHexStringLower(script.Hash());
+        script.Hash().ToString();
 
     /// <summary>
     /// Gets the raw bytes of a Plutus script.

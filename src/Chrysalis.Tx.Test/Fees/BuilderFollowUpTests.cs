@@ -95,7 +95,7 @@ public sealed class BuilderFollowUpTests
             .PayLovelace(BlockfrostTests.Address, 2_000_000)
             .ProvideCollateral([SlotNetworkConfigTests.Collateral])
             .UseEvaluator((_, _) => Task.FromResult<IReadOnlyList<EvaluationResult>>([new(2, 0, units)]))
-            .AddDeregisterStake(Credential.Create(1, new Hash28(script.Hash())), statedDeposit, script, PlutusInt.Create(42))
+            .AddDeregisterStake(Credential.Create(1, new Hash28(script.Hash().AsSpan())), statedDeposit, script, PlutusInt.Create(42))
             .Complete();
 
         Certificate certificate = Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Certificates!.Value);

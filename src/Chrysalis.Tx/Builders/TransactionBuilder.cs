@@ -29,7 +29,7 @@ public class TransactionBuilder
     private byte[]? _auxDataHash;
     private byte[]? _scriptDataHash;
     private List<TransactionInput>? _collateral;
-    private List<ReadOnlyMemory<byte>>? _requiredSigners;
+    private List<KeyHash>? _requiredSigners;
     private List<TransactionInput>? _referenceInputs;
     private List<ProposalProcedure>? _proposals;
     private ulong? _treasuryValue;
@@ -112,7 +112,7 @@ public class TransactionBuilder
     public IReadOnlyList<TransactionInput>? ReferenceInputs => _referenceInputs;
 
     /// <summary>Gets the current required signers.</summary>
-    public IReadOnlyList<ReadOnlyMemory<byte>>? RequiredSigners => _requiredSigners;
+    public IReadOnlyList<KeyHash>? RequiredSigners => _requiredSigners;
 
     /// <summary>Gets the current redeemers.</summary>
     public Redeemers? Redeemers
@@ -168,11 +168,10 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Adds a transaction input from hex hash and index.</summary>
-    public TransactionBuilder AddInput(string txHashHex, ulong index)
+    /// <summary>Adds a transaction input from its transaction id and index.</summary>
+    public TransactionBuilder AddInput(TxId txId, ulong index)
     {
-        ArgumentException.ThrowIfNullOrEmpty(txHashHex, nameof(txHashHex));
-        _inputs.Add(TransactionInput.Create(TxId.Parse(txHashHex), index));
+        _inputs.Add(TransactionInput.Create(txId, index));
         return this;
     }
 
@@ -181,7 +180,7 @@ public class TransactionBuilder
     {
         ArgumentNullException.ThrowIfNull(utxoRef);
         (string txHash, ulong index) = ParseUtxoRef(utxoRef);
-        return AddInput(txHash, index);
+        return AddInput(TxId.Parse(txHash), index);
     }
 
     /// <summary>
@@ -205,9 +204,9 @@ public class TransactionBuilder
             _ = AddPlutusData(datum);
         }
 
-        foreach (string signer in result.Requirements.RequiredSigners)
+        foreach (KeyHash signer in result.Requirements.RequiredSigners)
         {
-            _ = AddRequiredSigner(Convert.FromHexString(signer));
+            _ = AddRequiredSigner(signer);
         }
 
         return this;
@@ -308,7 +307,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a certificate with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddCertificate(Certificate certificate, Script script, PlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddCertificate(Certificate certificate, Script script, PlutusData redeemer, params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         (_certificates ??= []).Add(certificate);
@@ -333,7 +332,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a withdrawal with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount, Script script, PlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount, Script script, PlutusData redeemer, params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         (_withdrawalEntries ??= [with(CborMap<RewardAccount, ulong>.KeyComparer)])[new RewardAccount(Convert.FromHexString(rewardAddressHex))] = amount;
@@ -359,28 +358,28 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a single token mint/burn.</summary>
-    public TransactionBuilder AddMint(string policyHex, string assetNameHex, long amount) =>
-        AddMint(MintBuilder.Create().AddToken(policyHex, assetNameHex, amount).Build());
+    public TransactionBuilder AddMint(PolicyId policy, string assetNameHex, long amount) =>
+        AddMint(MintBuilder.Create().AddToken(policy, assetNameHex, amount).Build());
 
     /// <summary>Adds a single token mint/burn with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddMint(string policyHex, string assetNameHex, long amount, Script script, PlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddMint(PolicyId policy, string assetNameHex, long amount, Script script, PlutusData redeemer, params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
-        _ = AddMint(policyHex, assetNameHex, amount);
+        _ = AddMint(policy, assetNameHex, amount);
         _ = AddPlutusScript(script);
-        _ = RedeemerSet.AddMint(policyHex, redeemer);
+        _ = RedeemerSet.AddMint(policy, redeemer);
         AddSignersInternal(requiredSigners);
         return this;
     }
 
     /// <summary>Adds a mint operation with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
-    public TransactionBuilder AddMint(MultiAssetMint mint, Script script, PlutusData redeemer, params string[] requiredSigners)
+    public TransactionBuilder AddMint(MultiAssetMint mint, Script script, PlutusData redeemer, params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         _ = AddMint(mint);
-        string policyHex = Convert.ToHexString(script.Hash());
+        PolicyId policy = new(script.Hash().AsSpan());
         _ = AddPlutusScript(script);
-        _ = RedeemerSet.AddMint(policyHex, redeemer);
+        _ = RedeemerSet.AddMint(policy, redeemer);
         AddSignersInternal(requiredSigners);
         return this;
     }
@@ -401,10 +400,10 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Adds a collateral input from hex hash and index.</summary>
-    public TransactionBuilder AddCollateral(string txHashHex, ulong index)
+    /// <summary>Adds a collateral input from its transaction id and index.</summary>
+    public TransactionBuilder AddCollateral(TxId txId, ulong index)
     {
-        (_collateral ??= []).Add(TransactionInput.Create(TxId.Parse(txHashHex), index));
+        (_collateral ??= []).Add(TransactionInput.Create(txId, index));
         return this;
     }
 
@@ -413,7 +412,7 @@ public class TransactionBuilder
     {
         ArgumentNullException.ThrowIfNull(utxoRef);
         (string txHash, ulong index) = ParseUtxoRef(utxoRef);
-        return AddCollateral(txHash, index);
+        return AddCollateral(TxId.Parse(txHash), index);
     }
 
     /// <summary>Clears all collateral inputs.</summary>
@@ -453,10 +452,10 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Adds a reference input from hex hash and index.</summary>
-    public TransactionBuilder AddReferenceInput(string txHashHex, ulong index)
+    /// <summary>Adds a reference input from its transaction id and index.</summary>
+    public TransactionBuilder AddReferenceInput(TxId txId, ulong index)
     {
-        (_referenceInputs ??= []).Add(TransactionInput.Create(TxId.Parse(txHashHex), index));
+        (_referenceInputs ??= []).Add(TransactionInput.Create(txId, index));
         return this;
     }
 
@@ -465,7 +464,7 @@ public class TransactionBuilder
     {
         ArgumentNullException.ThrowIfNull(utxoRef);
         (string txHash, ulong index) = ParseUtxoRef(utxoRef);
-        return AddReferenceInput(txHash, index);
+        return AddReferenceInput(TxId.Parse(txHash), index);
     }
 
     /// <summary>Replaces all reference inputs.</summary>
@@ -478,19 +477,15 @@ public class TransactionBuilder
     // ── Required Signers ──
 
     /// <summary>Adds a required signer key hash (deduplicates).</summary>
-    public TransactionBuilder AddRequiredSigner(ReadOnlyMemory<byte> signer)
+    public TransactionBuilder AddRequiredSigner(KeyHash signer)
     {
         _requiredSigners ??= [];
-        if (!_requiredSigners.Any(s => s.Span.SequenceEqual(signer.Span)))
+        if (!_requiredSigners.Contains(signer))
         {
             _requiredSigners.Add(signer);
         }
         return this;
     }
-
-    /// <summary>Adds a required signer from a hex-encoded key hash (deduplicates).</summary>
-    public TransactionBuilder AddRequiredSigner(string pkhHex) =>
-        AddRequiredSigner(Convert.FromHexString(pkhHex));
 
     // ── Governance ──
 
@@ -524,31 +519,30 @@ public class TransactionBuilder
 
     // ── Hashes / Auxiliary Data ──
 
-    /// <summary>Sets the auxiliary data hash.</summary>
-    public TransactionBuilder SetAuxiliaryDataHash(byte[] hash)
+    /// <summary>Sets the auxiliary data hash; null clears it.</summary>
+    public TransactionBuilder SetAuxiliaryDataHash(Hash32? hash)
+    {
+        _auxDataHash = hash?.ToArray();
+        return this;
+    }
+
+    // The library's own callers hold a fresh 32-byte array and keep the no-copy path; a second public overload on the array would make `null` ambiguous.
+    internal TransactionBuilder SetAuxiliaryDataHashBytes(byte[]? hash)
     {
         _auxDataHash = hash is null ? null : CheckedHash(hash);
         return this;
     }
 
-    /// <summary>Sets the auxiliary data hash from a hex string.</summary>
-    public TransactionBuilder SetAuxiliaryDataHash(string hashHex)
+    /// <summary>Sets the script data hash; null clears it.</summary>
+    public TransactionBuilder SetScriptDataHash(Hash32? hash)
     {
-        _auxDataHash = Hash32.Parse(hashHex).ToArray();
+        _scriptDataHash = hash?.ToArray();
         return this;
     }
 
-    /// <summary>Sets the script data hash.</summary>
-    public TransactionBuilder SetScriptDataHash(byte[] hash)
+    internal TransactionBuilder SetScriptDataHashBytes(byte[]? hash)
     {
         _scriptDataHash = hash is null ? null : CheckedHash(hash);
-        return this;
-    }
-
-    /// <summary>Sets the script data hash from a hex string.</summary>
-    public TransactionBuilder SetScriptDataHash(string hashHex)
-    {
-        _scriptDataHash = Hash32.Parse(hashHex).ToArray();
         return this;
     }
 
@@ -707,7 +701,7 @@ public class TransactionBuilder
             mint: Mint,
             scriptDataHash: _scriptDataHash is { } dataHash ? new Hash32(dataHash) : null,
             collateral: WrapIfNotNull(_collateral),
-            requiredSigners: WrapIfNotNull(_requiredSigners?.ConvertAll(static signer => new KeyHash(signer.Span))),
+            requiredSigners: WrapIfNotNull(_requiredSigners),
             networkId: _compactState.HasNetworkId ? _compactState.NetworkId : null,
             collateralReturn: CollateralReturn,
             totalCollateral: TotalCollateral,
@@ -842,11 +836,11 @@ public class TransactionBuilder
 
     // ── Helpers ──
 
-    private void AddSignersInternal(string[] requiredSigners)
+    private void AddSignersInternal(KeyHash[] requiredSigners)
     {
-        foreach (string signer in requiredSigners)
+        foreach (KeyHash signer in requiredSigners)
         {
-            _ = AddRequiredSigner(Convert.FromHexString(signer));
+            _ = AddRequiredSigner(signer);
         }
     }
 

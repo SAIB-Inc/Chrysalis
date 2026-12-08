@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -35,7 +36,7 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
     public InputBuilderResult NativeScript(NativeScript script)
     {
         WitnessRequirements reqs = new();
-        _ = reqs.ScriptHashes.Add(script.HashHex());
+        _ = reqs.ScriptHashes.Add(script.Hash());
         return new(_input, _utxo, reqs);
     }
 
@@ -46,10 +47,10 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
         Script script,
         PlutusData redeemer,
         PlutusData datum,
-        params string[] requiredSigners)
+        params KeyHash[] requiredSigners)
     {
         WitnessRequirements reqs = new() { RedeemerData = redeemer };
-        _ = reqs.ScriptHashes.Add(script.HashHex());
+        _ = reqs.ScriptHashes.Add(script.Hash());
         reqs.ScriptWitnesses.Add(script);
         reqs.Datums.Add(datum);
         AddSigners(reqs, requiredSigners);
@@ -62,10 +63,10 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
     public InputBuilderResult PlutusScriptInlineDatum(
         Script script,
         PlutusData redeemer,
-        params string[] requiredSigners)
+        params KeyHash[] requiredSigners)
     {
         WitnessRequirements reqs = new() { RedeemerData = redeemer };
-        _ = reqs.ScriptHashes.Add(script.HashHex());
+        _ = reqs.ScriptHashes.Add(script.Hash());
         reqs.ScriptWitnesses.Add(script);
         AddSigners(reqs, requiredSigners);
         return new(_input, _utxo, reqs);
@@ -75,10 +76,10 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
     /// Plutus script input using a reference script (script is in a reference input, not the witness set).
     /// </summary>
     public InputBuilderResult PlutusScriptRef(
-        string scriptHash,
+        ScriptHash scriptHash,
         PlutusData redeemer,
         PlutusData? datum = null,
-        params string[] requiredSigners)
+        params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
         WitnessRequirements reqs = new() { RedeemerData = redeemer };
@@ -92,10 +93,16 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
         return new(_input, _utxo, reqs);
     }
 
-    private static void AddSigners(WitnessRequirements reqs, string[] signers)
+    /// <summary>
+    /// Text form of the <see cref="ScriptHash"/> overload, kept for callers that hold the hash as text; use the typed form.
+    /// </summary>
+    public InputBuilderResult PlutusScriptRef(string scriptHash, PlutusData redeemer, PlutusData? datum = null, params string[] requiredSigners) =>
+        PlutusScriptRef(ScriptHash.Parse(scriptHash), redeemer, datum, [.. requiredSigners.Select(KeyHash.Parse)]);
+
+    private static void AddSigners(WitnessRequirements reqs, KeyHash[] signers)
     {
         ArgumentNullException.ThrowIfNull(signers);
-        foreach (string signer in signers)
+        foreach (KeyHash signer in signers)
         {
             reqs.RequiredSigners.Add(signer);
         }

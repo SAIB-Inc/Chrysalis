@@ -164,24 +164,23 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
     /// <summary>
     /// Retrieves an unspent output by its output reference from the node's ledger at the volatile tip.
     /// </summary>
-    /// <param name="txHash">The transaction hash, 64 hexadecimal digits.</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="index">The output index; the ledger's is 16 bits.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The output as the node encodes it, or null when it is not unspent.</returns>
-    public Task<ResolvedInput?> GetUtxoByOutRefAsync(string txHash, ulong index, CancellationToken cancellationToken = default)
+    public Task<ResolvedInput?> GetUtxoByOutRefAsync(TxId txId, ulong index, CancellationToken cancellationToken = default)
     {
-        TxId hash = new(ProviderValues.TransactionHash(txHash));
         // The node cannot read a larger index (cardano-ledger BaseTypes.hs:925, Word16) and would drop the connection.
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, ushort.MaxValue);
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(GetUtxoByOutRefAsync);
         return RunAsync(operation, async (client, ct) =>
         {
-            UtxoByAddressResponse answer = await client.LocalStateQuery.GetUtxosByTxInAsync([TransactionInput.Create(hash, index)], ct).ConfigureAwait(false);
+            UtxoByAddressResponse answer = await client.LocalStateQuery.GetUtxosByTxInAsync([TransactionInput.Create(txId, index)], ct).ConfigureAwait(false);
             return MapOutputs(answer, operation) switch
             {
                 [] => null,
-                [ResolvedInput one] when one.Outref.Index == index && one.Outref.TransactionId == hash => one,
+                [ResolvedInput one] when one.Outref.Index == index && one.Outref.TransactionId == txId => one,
                 _ => throw ProviderHttp.Unusable(Provider, operation, "wrong output reference"),
             };
         }, cancellationToken);
@@ -192,8 +191,8 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
     /// </summary>
     /// <param name="tx">The signed transaction, with an Alonzo, Babbage or Conway body.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The transaction id in uppercase hex. A rejection's Detail holds the node's reason.</returns>
-    public Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
+    /// <returns>The transaction id. A rejection's Detail holds the node's reason.</returns>
+    public Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
         if (tx is not PostMaryTransaction postMaryTx) { throw new ArgumentException("Expected a post-Mary transaction.", nameof(tx)); }
         // The body decodes on each read (CborSerializerCodeGen.Emitter.cs:228-231), so read it once.
@@ -210,7 +209,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
         cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         byte[] bytes = CborSerializer.Serialize(tx);
-        string id = Convert.ToHexString(body.Hash.AsSpan());
+        TxId id = body.Hash;
         const string operation = nameof(SubmitTransactionAsync);
         return RunAsync(operation, async (client, ct) =>
         {
@@ -237,12 +236,11 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
     }
 
     /// <summary>Transaction metadata retrieval is not supported via Ouroboros.</summary>
-    /// <param name="txHash">The transaction hash.</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>Always throws.</returns>
-    public Task<Metadata?> GetTransactionMetadataAsync(string txHash, CancellationToken cancellationToken = default)
+    public Task<Metadata?> GetTransactionMetadataAsync(TxId txId, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(txHash);
         cancellationToken.ThrowIfCancellationRequested();
         throw new NotSupportedException("Transaction metadata retrieval is not supported via Ouroboros protocol.");
     }

@@ -119,7 +119,7 @@ public sealed partial class BuilderFeeTests
         (_, _, ResolvedInput collateral, _, _) = ScriptVector();
         byte[] bytes = [.. CliProgram(2).Bytes().Span, 0x00];
         Script script = language == 2 ? PlutusV2Script.Create(2, bytes) : PlutusV3Script.Create(3, bytes);
-        ResolvedInput input = new(Utxo(0x30, 0).Outref, new OutputBuilder([0x70, .. script.Hash()], Lovelace.FromAmount(30_000_000)).WithInlineDatum(PlutusInt.Create(42)).Build());
+        ResolvedInput input = new(Utxo(0x30, 0).Outref, new OutputBuilder([0x70, .. script.Hash().AsSpan()], Lovelace.FromAmount(30_000_000)).WithInlineDatum(PlutusInt.Create(42)).Build());
         return new TxBuilder(new CliSnapshotProvider(pp, [input, collateral])).AddInput(input, PlutusInt.Create(42)).PayLovelace(Recipient, 2_000_000)
             .SetChangeAddress(Recipient).ProvideScript(script).ProvideCollateral([collateral]);
     }

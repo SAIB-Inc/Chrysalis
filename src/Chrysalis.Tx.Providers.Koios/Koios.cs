@@ -169,12 +169,13 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         {
             throw ProviderHttp.Unusable(Provider, operation, "invalid script hash");
         }
+        ScriptHash expected = ScriptHash.Parse(hash);
         string? type = reference.GetProperty("type").GetString();
         if (type == "timelock")
         {
             JsonElement value = reference.GetProperty("value");
             if (value.ValueKind != JsonValueKind.Object) { throw ProviderHttp.Unusable(Provider, operation, "missing native script object"); }
-            return ProviderValues.RequireScriptHash(MultiSigScript.Create(0, ProviderValues.NativeScript(value)), hash, Provider, operation);
+            return ProviderValues.RequireScriptHash(MultiSigScript.Create(0, ProviderValues.NativeScript(value)), expected, Provider, operation);
         }
         if (type is not ("plutusV1" or "plutusV2" or "plutusV3"))
         {
@@ -184,14 +185,14 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         if (string.IsNullOrEmpty(bytesHex)) { throw ProviderHttp.Unusable(Provider, operation, "missing script bytes"); }
         byte[] bytes = HexStringCache.FromHexString(bytesHex);
         Script script = CreatePlutus(type, bytes);
-        if (!string.Equals(script.HashHex(), hash, StringComparison.OrdinalIgnoreCase))
+        if (script.Hash() != expected)
         {
             CborReader reader = new(bytes);
             byte[] unwrapped = reader.ReadByteStringToArray();
             if (!reader.Buffer.IsEmpty) { throw ProviderHttp.Unusable(Provider, operation, "trailing script bytes"); }
             script = CreatePlutus(type, unwrapped);
         }
-        return ProviderValues.RequireScriptHash(script, hash, Provider, operation);
+        return ProviderValues.RequireScriptHash(script, expected, Provider, operation);
 
         static Script CreatePlutus(string kind, byte[] scriptBytes) => kind switch
         {
@@ -280,16 +281,15 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
     }
 
     /// <summary>Retrieves a single unspent output by its transaction hash and index.</summary>
-    /// <param name="txHash">The transaction hash in hex.</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="index">The output index.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The unspent output, or null if absent or already spent.</returns>
-    public async Task<ResolvedInput?> GetUtxoByOutRefAsync(string txHash, ulong index, CancellationToken cancellationToken = default)
+    public async Task<ResolvedInput?> GetUtxoByOutRefAsync(TxId txId, ulong index, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(txHash);
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(GetUtxoByOutRefAsync);
-        string utxoRef = string.Create(CultureInfo.InvariantCulture, $"{txHash}#{index}");
+        string utxoRef = string.Create(CultureInfo.InvariantCulture, $"{txId}#{index}");
         JsonObject body = new() { ["_utxo_refs"] = new JsonArray(utxoRef), ["_extended"] = true };
         using JsonDocument document = await PostJsonAsync("utxo_info", body, operation, cancellationToken).ConfigureAwait(false);
         return ProviderHttp.Map(document.RootElement, root =>
@@ -297,7 +297,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
             int rows = root.GetArrayLength();
             if (rows == 0) { return null; }
             JsonElement item = rows == 1 ? root[0] : throw ProviderHttp.Unusable(Provider, operation, "multiple output matches");
-            if (!string.Equals(item.GetProperty("tx_hash").GetString(), txHash, StringComparison.OrdinalIgnoreCase)
+            if (!string.Equals(item.GetProperty("tx_hash").GetString(), txId.ToString(), StringComparison.OrdinalIgnoreCase)
                 || item.GetProperty("tx_index").GetUInt64() != index)
             {
                 throw ProviderHttp.Unusable(Provider, operation, "wrong output reference");
@@ -307,22 +307,21 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
     }
 
     /// <summary>Retrieves transaction metadata by transaction hash from the transaction CBOR.</summary>
-    /// <param name="txHash">The transaction hash in hex.</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The metadata, or null if the transaction is absent or carries no metadata.</returns>
-    public async Task<Metadata?> GetTransactionMetadataAsync(string txHash, CancellationToken cancellationToken = default)
+    public async Task<Metadata?> GetTransactionMetadataAsync(TxId txId, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(txHash);
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(GetTransactionMetadataAsync);
-        JsonObject body = new() { ["_tx_hashes"] = new JsonArray(txHash) };
+        JsonObject body = new() { ["_tx_hashes"] = new JsonArray(txId.ToString()) };
         using JsonDocument document = await PostJsonAsync("tx_cbor", body, operation, cancellationToken).ConfigureAwait(false);
         return ProviderHttp.Map(document.RootElement, root =>
         {
             int rows = root.GetArrayLength();
             if (rows == 0) { return null; }
             JsonElement item = rows == 1 ? root[0] : throw ProviderHttp.Unusable(Provider, operation, "multiple transaction matches");
-            if (!string.Equals(item.GetProperty("tx_hash").GetString(), txHash, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(item.GetProperty("tx_hash").GetString(), txId.ToString(), StringComparison.OrdinalIgnoreCase))
             {
                 throw ProviderHttp.Unusable(Provider, operation, "wrong transaction hash");
             }
@@ -334,8 +333,8 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
     /// <summary>Submits a signed transaction to Koios.</summary>
     /// <param name="tx">The signed transaction.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The transaction hash.</returns>
-    public async Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
+    /// <returns>The id of the submitted transaction.</returns>
+    public async Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(SubmitTransactionAsync);
@@ -343,8 +342,9 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         {
             Content = new ByteArrayContent(CborSerializer.Serialize(tx)) { Headers = { ContentType = new MediaTypeHeaderValue("application/cbor") } }
         };
-        return await _http.SubmitAsync(request, operation,
-            (response, ct) => _http.ReadJsonAsync<string>(response, operation, ct), jsonRpc: false, cancellationToken).ConfigureAwait(false);
+        return await _http.SubmitAsync(request, operation, async (response, ct) =>
+            ProviderHttp.Map(await _http.ReadJsonAsync<string>(response, operation, ct).ConfigureAwait(false), TxId.Parse, Provider, operation),
+            jsonRpc: false, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Disposes the underlying HTTP client and owned handler.</summary>

@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Tx.Models.Cbor;
@@ -6,8 +7,8 @@ namespace Chrysalis.Tx.Models;
 
 /// <summary>A block that an answer is bound to.</summary>
 /// <param name="Slot">The block's slot.</param>
-/// <param name="BlockHash">The block hash in hex.</param>
-public sealed record ChainPoint(ulong Slot, string BlockHash);
+/// <param name="BlockHash">The block hash.</param>
+public sealed record ChainPoint(ulong Slot, BlockHash BlockHash);
 
 /// <summary>Parameters and outputs read for transaction balancing.</summary>
 /// <param name="Parameters">The protocol parameters.</param>

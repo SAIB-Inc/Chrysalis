@@ -23,13 +23,13 @@ namespace Chrysalis.Tx.Builders;
 public sealed class WitnessRequirements
 {
     /// <summary>Verification key hashes that must sign the transaction.</summary>
-    public HashSet<string> VKeyHashes { get; } = [];
+    public HashSet<KeyHash> VKeyHashes { get; } = [];
 
     /// <summary>Script hashes that must be provided in the witness set.</summary>
-    public HashSet<string> ScriptHashes { get; } = [];
+    public HashSet<ScriptHash> ScriptHashes { get; } = [];
 
     /// <summary>Script hashes satisfied by reference inputs (excluded from witness set).</summary>
-    public HashSet<string> ScriptRefHashes { get; } = [];
+    public HashSet<ScriptHash> ScriptRefHashes { get; } = [];
 
     /// <summary>Scripts to include in the witness set.</summary>
     public List<Script> ScriptWitnesses { get; } = [];
@@ -38,7 +38,7 @@ public sealed class WitnessRequirements
     public List<PlutusData> Datums { get; } = [];
 
     /// <summary>Required signer key hashes (for Plutus scripts that check signatories).</summary>
-    public List<string> RequiredSigners { get; } = [];
+    public List<KeyHash> RequiredSigners { get; } = [];
 
     private PlutusData _redeemerData;
 
@@ -102,9 +102,9 @@ public sealed class WitnessRequirements
         {
             AddCredential(voter.Tag is 1 or 3, voter.Hash.AsSpan());
         }
-        foreach (ReadOnlyMemory<byte> key in builder.RequiredSigners ?? [])
+        foreach (KeyHash key in builder.RequiredSigners ?? [])
         {
-            AddCredential(false, key.Span);
+            AddCredential(false, key.AsSpan());
         }
         if (builder.Mint is { } mint)
         {
@@ -123,14 +123,14 @@ public sealed class WitnessRequirements
         }
         foreach (NativeScript script in nativeScripts)
         {
-            if (result.ScriptHashes.Contains(script.HashHex()))
+            if (result.ScriptHashes.Contains(script.Hash()))
             {
                 AddNativeKeys(script);
             }
         }
         return result;
 
-        void AddCredential(bool script, ReadOnlySpan<byte> hash) => _ = (script ? result.ScriptHashes : result.VKeyHashes).Add(Convert.ToHexStringLower(hash));
+        void AddCredential(bool script, ReadOnlySpan<byte> hash) => _ = script ? result.ScriptHashes.Add(new ScriptHash(hash)) : result.VKeyHashes.Add(new KeyHash(hash));
         void AddPayment(ResolvedInput resolved)
         {
             ReadOnlyMemory<byte> address = resolved.Output.Address();
@@ -188,17 +188,17 @@ public sealed class WitnessRequirements
     {
         ArgumentNullException.ThrowIfNull(other);
 
-        foreach (string vk in other.VKeyHashes)
+        foreach (KeyHash vk in other.VKeyHashes)
         {
             _ = VKeyHashes.Add(vk);
         }
 
-        foreach (string sh in other.ScriptHashes)
+        foreach (ScriptHash sh in other.ScriptHashes)
         {
             _ = ScriptHashes.Add(sh);
         }
 
-        foreach (string sr in other.ScriptRefHashes)
+        foreach (ScriptHash sr in other.ScriptRefHashes)
         {
             _ = ScriptRefHashes.Add(sr);
             _ = ScriptHashes.Remove(sr);

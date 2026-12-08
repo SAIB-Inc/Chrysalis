@@ -826,7 +826,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     {
         Script policy = Probe(language, language == 2 ? "red ctx" : "ctx");
         TransactionBuilder builder = new TransactionBuilder().AddInput(Funds.Outref).SetFee(Fee).AddReferenceInput(Reference.Outref)
-            .AddMint(policy.HashHex(), "00", 1).SetRedeemers(RedeemerWire((1, 0, PlutusInt.Create(9))));
+            .AddMint(PolicyId.Parse(policy.HashHex()), "00", 1).SetRedeemers(RedeemerWire((1, 0, PlutusInt.Create(9))));
         CheckResult(Assert.Single(Evaluate(builder, [Funds, IndefiniteReference(policy)])), 0);
     }
 
@@ -866,13 +866,13 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         TransactionBuilder builder = new TransactionBuilder().AddInput(later.Outref).AddInput(Funds.Outref).SetFee(Fee).SetValidityIntervalStart(2)
             .AddOutput(PostAlonzoTransactionOutput.Create(new Address(PayAddress), LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(PolicyHex)),
                 DatumHashOption.Create(0, new DatumHash(Convert.FromHexString(DatumOne)))))
-            .AddMint(PolicyHex, "00", 1).AddWithdrawal(Hex(scriptReward.Value), 13).AddWithdrawal(Hex(keyReward.Value), 17)
+            .AddMint(PolicyId.Parse(PolicyHex), "00", 1).AddWithdrawal(Hex(scriptReward.Value), 13).AddWithdrawal(Hex(keyReward.Value), 17)
             .AddCertificate(StakeRegistration.Create(0, key)).AddCertificate(RegCert.Create(7, script, 300))
             .AddCertificate(StakeDeregistration.Create(1, key)).AddCertificate(UnRegCert.Create(8, script, 400))
             .AddCertificate(StakeDelegation.Create(2, key, pool))
             .AddCertificate(PoolRegistration.Create(3, pool, Hash32.Parse(new string('6', 64)), 0, 0, new CborRationalNumber(0, 1),
                 keyReward, CborList.Create<KeyHash>([]), CborList.Create<Relay>([]), null))
-            .AddCertificate(PoolRetirement.Create(4, pool, 11)).AddRequiredSigner(new string('4', 56)).AddRequiredSigner(new string('3', 56))
+            .AddCertificate(PoolRetirement.Create(4, pool, 11)).AddRequiredSigner(KeyHash.Parse(new string('4', 56))).AddRequiredSigner(KeyHash.Parse(new string('3', 56)))
             .AddPlutusData(PlutusInt.Create(1)).AddPlutusData(PlutusInt.Create(2));
         if (language == 2)
         {
@@ -973,8 +973,8 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         List<Voter> ordered = [.. ledgerOrder.Select(tag => votes.Value.Keys.Single(v => v.Tag == tag))];
         ulong first = (ulong)ordered.FindIndex(v => v.Tag == 1), second = (ulong)ordered.FindIndex(v => v.Tag == 3);
         TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).SetVotingProcedures(votes).AddPlutusScript(a).AddPlutusScript(b)
-            .SetRedeemers(RedeemerWire((4, first, PlutusBoundedBytes.Create((swap ? b : a).Hash())),
-                (4, second, PlutusBoundedBytes.Create((swap ? a : b).Hash()))));
+            .SetRedeemers(RedeemerWire((4, first, PlutusBoundedBytes.Create((swap ? b : a).Hash().ToArray())),
+                (4, second, PlutusBoundedBytes.Create((swap ? a : b).Hash().ToArray()))));
         return (builder, a, b, ordered);
 
         static Script VoterProbe(int voterTag) => Probe(3, "ctx", [("purpose", Field("ctx", 2)), ("voter", Field("purpose", 0)), ("cred", Field("voter", 0))],
@@ -989,11 +989,11 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
             EqualsData(Field("action", parameters ? 2 : 1), $"[ [ (builtin constrData) (con integer 0) ] [ [ (force (builtin mkCons)) {Field("ctx", 1)} ] [ (builtin mkNilData) (con unit ()) ] ] ]")];
         if (parameters) { checks.Add(EqualsData(Field("action", 1), Data(SparseParameters))); }
         Script probe = Probe(3, "ctx", [("purpose", Field("ctx", 2)), ("proposal", Field("purpose", 1)), ("action", Field("proposal", 2))], [.. checks]);
-        GovAction governed = parameters ? ParameterChangeAction.Create(0, SparseUpdate(), null, new ScriptHash(probe.Hash()))
-            : TreasuryWithdrawalsAction.Create(2, [], new ScriptHash(probe.Hash()));
+        GovAction governed = parameters ? ParameterChangeAction.Create(0, SparseUpdate(), null, probe.Hash())
+            : TreasuryWithdrawalsAction.Create(2, [], probe.Hash());
         List<ProposalProcedure> proposals = [Proposal(InfoAction.Create(6)), Proposal(governed)];
         TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).AddPlutusScript(probe).AddProposalProcedure(proposals[0]).AddProposalProcedure(proposals[1])
-            .SetRedeemers(RedeemerWire((5, 1, PlutusBoundedBytes.Create(mismatch ? Convert.FromHexString(Hash1) : probe.Hash()))));
+            .SetRedeemers(RedeemerWire((5, 1, PlutusBoundedBytes.Create(mismatch ? Convert.FromHexString(Hash1) : probe.Hash().ToArray()))));
         return (builder, probe, proposals);
     }
 
@@ -1008,7 +1008,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     }
 
     private static TransactionBuilder Certifying(Script script, bool deposit) => new TransactionBuilder().SetFee(Fee).AddPlutusScript(script)
-        .AddCertificate(UnRegCert.Create(8, Credential.Create(1, new Hash28(script.Hash())), 400))
+        .AddCertificate(UnRegCert.Create(8, Credential.Create(1, new Hash28(script.Hash().AsSpan())), 400))
         .SetRedeemers(RedeemerWire((2, 0, deposit ? PlutusConstr.Create(0, CborList.Create<CodecPlutusData>([PlutusInt.Create(400)])) : PlutusConstr.Create(1, CborList.Create<CodecPlutusData>([])))));
 
     private static PlutusDataConstr View(TransactionBuilder builder, params ResolvedInput[] inputs) => Assert.IsType<PlutusDataConstr>(
@@ -1020,7 +1020,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     private static string HasTag(string data, int expected) => $"[ [ (builtin equalsInteger) {Tag(data)} ] (con integer {expected}) ]";
 
     private static TransactionBuilder Mint(Script policy) => new TransactionBuilder().AddInput(Funds.Outref).SetFee(Fee)
-        .AddMint(policy.HashHex(), "00", 1, policy, PlutusInt.Create(9));
+        .AddMint(PolicyId.Parse(policy.HashHex()), "00", 1, policy, PlutusInt.Create(9));
 
     private static (TransactionBuilder, ResolvedInput) Spend(Script script, DatumOption? option, CodecPlutusData? datum = null)
     {
@@ -1085,7 +1085,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         ulong bIndex = 1 - aIndex;
         CodecPlutusData aRed = PlutusBoundedBytes.Create(Convert.FromHexString(aPolicy));
         CodecPlutusData bRed = PlutusBoundedBytes.Create(Convert.FromHexString(bPolicy));
-        TransactionBuilder builder = Mint(a).AddMint(bPolicy, "00", 1, b, bRed)
+        TransactionBuilder builder = Mint(a).AddMint(PolicyId.Parse(bPolicy), "00", 1, b, bRed)
             .SetRedeemers(RedeemerWire((1, aIndex, swap ? bRed : aRed), (1, bIndex, swap ? aRed : bRed)));
         return (builder, aIndex, bIndex);
 

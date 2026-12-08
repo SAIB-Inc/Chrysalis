@@ -15,6 +15,7 @@ namespace Chrysalis.Tx.Providers.UtxoRpcTests;
 internal static class TestData
 {
     internal static string Hash => new('0', 64);
+    internal static TxId HashId => TxId.Parse(Hash);
     internal static byte[] AddressBytes(byte marker = 1)
     {
         byte[] bytes = new byte[29]; bytes[0] = 0x60; bytes[1] = marker; return bytes;

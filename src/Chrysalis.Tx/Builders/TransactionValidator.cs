@@ -211,13 +211,12 @@ public static class TransactionValidator
 
     private static void CheckDuplicateInputs(TransactionBuilder builder, List<string> issues)
     {
-        HashSet<string> seen = [];
+        HashSet<(TxId, ulong)> seen = [];
         foreach (TransactionInput input in builder.Inputs)
         {
-            string key = Convert.ToHexString(input.TransactionId.AsSpan()) + "#" + input.Index;
-            if (!seen.Add(key))
+            if (!seen.Add((input.TransactionId, input.Index)))
             {
-                issues.Add($"Duplicate input: {key}");
+                issues.Add($"Duplicate input: {Convert.ToHexString(input.TransactionId.AsSpan())}#{input.Index}");
             }
         }
     }

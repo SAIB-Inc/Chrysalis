@@ -118,7 +118,7 @@ public sealed class RedeemerPointerTests
     {
         (PostMaryTransaction tx, List<Dictionary<(int Tag, ulong Index), string>> drafts) = await Complete(builder => builder
             .AddWithdrawal(KeyAccount, 0)
-            .AddWithdrawal(ScriptAccount, 0, Convert.ToHexString(ScriptHash), PlutusInt.Create(5)));
+            .AddWithdrawal(ScriptAccount, 0, new ScriptHash(ScriptHash), PlutusInt.Create(5)));
 
         Dictionary<(int Tag, ulong Index), string> expected = new() { [(3, 0)] = Data(5) };
         Assert.Equal(expected, Pointers(tx));
@@ -153,7 +153,7 @@ public sealed class RedeemerPointerTests
     public async Task MintRedeemerFollowsAPolicyAHookAdds(bool earlier, ulong index)
     {
         TransactionTemplateBuilder<int> template = Template().AddMint(Mint(B, 2))
-            .SetPreBuildHook((builder, _, _) => builder.AddMint(earlier ? A : C, "01", 1));
+            .SetPreBuildHook((builder, _, _) => builder.AddMint(PolicyId.Parse(earlier ? A : C), "01", 1));
 
         Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, index)] = Data(2) };
         Assert.Equal(expected, Pointers(await Build(template)));
@@ -189,7 +189,7 @@ public sealed class RedeemerPointerTests
             .SetPreBuildHook((builder, _, _) =>
             {
                 sawNone = builder.Redeemers is null;
-                _ = builder.AddMint(A, "01", 1).SetRedeemers(shared ? HookMap((0, 9), (1, 8)) : HookMap((0, 9)));
+                _ = builder.AddMint(PolicyId.Parse(A), "01", 1).SetRedeemers(shared ? HookMap((0, 9), (1, 8)) : HookMap((0, 9)));
             });
 
         Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, 0)] = Data(9), [(1, 1)] = Data(shared ? 8 : 2) };
@@ -208,7 +208,7 @@ public sealed class RedeemerPointerTests
         ResolvedInput[] wallet = reference ? [earlier] : [];
         TransactionTemplateBuilder<int> template = Template(wallet).AddMint((options, _) =>
         {
-            options.Policy = A;
+            options.Policy = PolicyId.Parse(A);
             options.Assets["01"] = 1;
             options.SetRedeemerBuilder((mapping, _, builder) =>
             {
@@ -227,25 +227,52 @@ public sealed class RedeemerPointerTests
         Assert.Equal(reference ? 1 : 2, inputs);
     }
 
-    /// <summary>An input Id with a spend redeemer builder and no UTxO is never placed: the build still fails with the missing key.</summary>
-    [Fact]
-    public async Task SpendRedeemerForAnIdTheTemplateNeverPlacedStillThrowsKeyNotFound()
+    /// <summary>An input Id with a spend redeemer builder that the template never placed is not found: the build fails with the missing key, for an Id with no UTxO and for an Id of "" (no Id) with its own UTxO, one config and no hook, not with the shared-Id message.</summary>
+    [Theory]
+    [InlineData("ghost", false)]
+    [InlineData("", true)]
+    public async Task SpendRedeemerForAnIdTheTemplateNeverPlacedStillThrowsKeyNotFound(string id, bool ownUtxo)
     {
         TransactionTemplateBuilder<int> template = Template().AddInput((options, ignored) =>
         {
-            options.Id = "ghost";
+            if (ownUtxo) { options.Utxo = Utxo(0x20, 20_000_000); }
+            options.Id = id;
             _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(1));
         });
 
         _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => template.Build(eval: false)(0));
     }
 
+    /// <summary>Two input configs share one Id, which names the last of the two. A hook removes that input; the other config's spend redeemer builder fails the build by the Id, not with a missing key.</summary>
+    [Fact]
+    public async Task SpendRedeemerBuilderOfAnIdTwoInputsShareFailsByTheIdWhenAHookRemovesTheOneItNames()
+    {
+        ResolvedInput first = Utxo(0x20, 20_000_000), second = Utxo(0x30, 20_000_000);
+        TransactionTemplateBuilder<int> template = Template()
+            .AddInput((options, ignored) =>
+            {
+                options.Utxo = first;
+                options.Id = "shared";
+                _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(9));
+            })
+            .AddInput((options, _) =>
+            {
+                options.Utxo = second;
+                options.Id = "shared";
+            })
+            .SetPreBuildHook((builder, _, _) => builder.SetInputs([first.Outref]));
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template.Build(eval: false)(0));
+        Assert.Equal("The input Id \"shared\" is used by more than one input config, and a pre-build hook removed the input it names; give each input its own Id.", error.Message);
+    }
+
     /// <summary>A static redeemer map on an input a hook removed fails the build by the input's Id; on an input the hooks leave, its entry is kept (ledger: a redeemer without a Spend purpose is ExtraRedeemers, Alonzo/Rules/Utxow.hs:251-275).</summary>
     [Theory]
     [InlineData(true)] // the hook drops "locked": its map would be a redeemer for a Spend purpose the body lacks
     [InlineData(false)] // the hooks leave it: the key 01… sorts first, so "locked" is input 1 and the entry (0,1) stands as written
-    public async Task StaticSpendRedeemerMapOfAnInputAHookRemovedFailsByName(bool removed) =>
-        await StaticMapRow(LockedInput(removed, true, options => options.Redeemer = TaggedMap(0, (1, 9))), removed,
+    [InlineData(true, true)] // the hook drops "locked" and also sets a whole redeemer list: the map still fails the build by name (the checks run before anything reads the hook's redeemers)
+    public async Task StaticSpendRedeemerMapOfAnInputAHookRemovedFailsByName(bool removed, bool list = false) =>
+        await StaticMapRow(LockedInput(removed, true, options => options.Redeemer = TaggedMap(0, (1, 9)), list: list), removed,
             "A pre-build hook removed the spending input \"locked\", which has a spend redeemer map.", (0, 1));
 
     /// <summary>A spend redeemer builder on an input a hook removed fails the build by the input's Id, in REDEEM-HOOKS D4 (b)'s wording.</summary>
@@ -259,14 +286,16 @@ public sealed class RedeemerPointerTests
     [InlineData(true, false)] // the hook drops the input: the build names its reference
     [InlineData(false, false)] // the hooks leave it: the entry (0,1) stands
     [InlineData(true, true)] // a redeemer builder on a removed input names the reference too
-    public async Task SpendRedeemerOfAnInputWithNoIdAHookRemovedFailsByTheReference(bool removed, bool builder)
+    [InlineData(true, false, true)] // an Id of "" is no Id: a map on a removed input names the reference too
+    [InlineData(true, true, true)] // and a builder
+    public async Task SpendRedeemerOfAnInputWithNoIdAHookRemovedFailsByTheReference(bool removed, bool builder, bool emptyId = false)
     {
         void SetRedeemer(InputOptions<int> options)
         {
             if (builder) { _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(9)); } else { options.Redeemer = TaggedMap(0, (1, 9)); }
         }
 
-        await StaticMapRow(LockedInput(removed, false, SetRedeemer), removed,
+        await StaticMapRow(LockedInput(removed, false, SetRedeemer, emptyId: emptyId), removed,
             $"A pre-build hook removed the spending input {string.Concat(Enumerable.Repeat("20", 32))}#0, which has a spend redeemer {(builder ? "builder" : "map")}.", (0, 1));
     }
 
@@ -279,13 +308,13 @@ public sealed class RedeemerPointerTests
         TransactionTemplateBuilder<int> template = Template()
             .AddMint((options, _) =>
             {
-                options.Policy = A;
+                options.Policy = PolicyId.Parse(A);
                 options.Assets["01"] = 1;
                 options.Redeemer = TaggedMap(1, (0, 9));
             })
             .SetPreBuildHook((builder, _, _) =>
             {
-                if (removed) { _ = builder.SetMint(MintBuilder.Create().AddToken(C, "01", 1).Build()); }
+                if (removed) { _ = builder.SetMint(MintBuilder.Create().AddToken(PolicyId.Parse(C), "01", 1).Build()); }
             });
 
         await StaticMapRow(template, removed, $"A pre-build hook removed the minted policy \"{A}\", which has a mint redeemer map.", (1, 0));
@@ -327,7 +356,7 @@ public sealed class RedeemerPointerTests
 
     private static MintConfig<int> Mint(string policy, int? redeemer) => (options, _) =>
     {
-        options.Policy = policy;
+        options.Policy = PolicyId.Parse(policy);
         options.Assets["01"] = 1;
         if (redeemer.HasValue)
         {
@@ -360,20 +389,21 @@ public sealed class RedeemerPointerTests
     }
 
     /// <summary>A template of the input "locked" (20…, with the given redeemer; named by its Id or not) and a key input (01…); a hook drops "locked" when removed.</summary>
-    private static TransactionTemplateBuilder<int> LockedInput(bool removed, bool named, Action<InputOptions<int>> redeemer)
+    private static TransactionTemplateBuilder<int> LockedInput(bool removed, bool named, Action<InputOptions<int>> redeemer, bool emptyId = false, bool list = false)
     {
         ResolvedInput locked = Utxo(0x20, 20_000_000), key = Utxo(0x01, 5_000_000);
         return Template()
             .AddInput((options, _) =>
             {
                 options.Utxo = locked;
-                options.Id = named ? "locked" : null;
+                options.Id = emptyId ? "" : named ? "locked" : null;
                 redeemer(options);
             })
             .AddInput((options, _) => options.Utxo = key)
             .SetPreBuildHook((builder, _, _) =>
             {
                 if (removed) { _ = builder.SetInputs([key.Outref]); }
+                if (list) { _ = builder.SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(1, 0, PlutusInt.Create(9), RedeemerBuilder.DefaultExUnits())])); }
             });
     }
 

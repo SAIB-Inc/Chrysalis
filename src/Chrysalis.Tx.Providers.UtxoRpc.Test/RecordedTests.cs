@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using System.Globalization;
 using System.Text.Json;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -111,7 +112,7 @@ public sealed class RecordedTests
                 Assert.Equal(item.TxoRef, key);
                 return Task.FromResult(recorded);
             };
-            Equal(item, Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(parts[0], index, TestContext.Current.CancellationToken)));
+            Equal(item, Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(TxId.Parse(parts[0]), index, TestContext.Current.CancellationToken)));
         }
     }
 
@@ -131,7 +132,7 @@ public sealed class RecordedTests
             return Task.FromResult(recorded);
         };
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        LedgerMetadata? actual = await provider.GetTransactionMetadataAsync(hash, TestContext.Current.CancellationToken);
+        LedgerMetadata? actual = await provider.GetTransactionMetadataAsync(TxId.Parse(hash), TestContext.Current.CancellationToken);
         ParsedMetadata.Equal(recorded.Tx.Cardano.Auxiliary.Metadata, actual);
     }
 
@@ -152,9 +153,9 @@ public sealed class RecordedTests
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         fake.UtxosHandler = (_, _) => Task.FromResult(recorded);
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        ResolvedInput value = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(hash, index, TestContext.Current.CancellationToken));
+        ResolvedInput value = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(TxId.Parse(hash), index, TestContext.Current.CancellationToken));
         ReadOnlyMemory<byte> bytes = Assert.IsType<ReadOnlyMemory<byte>>(value.Output.ScriptRef());
-        Assert.Equal(expected[2], Convert.ToHexStringLower(CborSerializer.Deserialize<Script>(bytes).Hash()));
+        Assert.Equal(expected[2], CborSerializer.Deserialize<Script>(bytes).Hash().ToString());
     }
 
     /// <summary>Submitting the decoded recording is an exact native-byte passthrough.</summary>
@@ -171,7 +172,7 @@ public sealed class RecordedTests
             return Task.FromResult(new SubmitTxResponse { Ref = recorded.Tx.Cardano.Hash });
         };
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        Assert.Equal(Request("read-tx.pb")["ReadTx ".Length..], await provider.SubmitTransactionAsync(tx, TestContext.Current.CancellationToken));
+        Assert.Equal(Request("read-tx.pb")["ReadTx ".Length..], (await provider.SubmitTransactionAsync(tx, TestContext.Current.CancellationToken)).ToString());
     }
 
     /// <summary>The captured statuses obey the provider's absence and rejection contracts.</summary>
@@ -193,13 +194,13 @@ public sealed class RecordedTests
                 case "ReadTx":
                     Assert.Equal(StatusCode.NotFound, code);
                     fake.TxHandler = (_, _) => throw new RpcException(new Status(code, row[3]));
-                    Assert.Null(await provider.GetTransactionMetadataAsync(new string('0', 64), TestContext.Current.CancellationToken));
+                    Assert.Null(await provider.GetTransactionMetadataAsync(TestData.HashId, TestContext.Current.CancellationToken));
                     break;
                 case "ReadUtxos":
                     Assert.Equal(StatusCode.OK, code);
                     Assert.Equal("OK, no items", row[3]);
                     fake.UtxosHandler = (_, _) => Task.FromResult(new ReadUtxosResponse());
-                    Assert.Null(await provider.GetUtxoByOutRefAsync(new string('0', 64), 0, TestContext.Current.CancellationToken));
+                    Assert.Null(await provider.GetUtxoByOutRefAsync(TestData.HashId, 0, TestContext.Current.CancellationToken));
                     break;
                 case "SubmitTx":
                     Assert.NotEqual(StatusCode.OK, code);

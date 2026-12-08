@@ -52,7 +52,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// </summary>
     public NetworkType NetworkType { get; }
 
-    private readonly ConcurrentDictionary<string, Script> _scriptCache = new();
+    private readonly ConcurrentDictionary<ScriptHash, Script> _scriptCache = new();
 
     /// <summary>
     /// Initializes a new Blockfrost provider with the given API key and network.
@@ -188,7 +188,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         Script? script = utxo.ReferenceScriptHash is { } hash
-            ? await GetScriptCachedAsync(hash, cancellationToken).ConfigureAwait(false) : null;
+            ? await GetScriptCachedAsync(ProviderHttp.Map(hash, ScriptHash.Parse, Provider, operation), cancellationToken).ConfigureAwait(false) : null;
         return ProviderHttp.Map(utxo, item => MapOutput(item, index, script, operation), Provider, operation);
     }
 
@@ -231,7 +231,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
         return new(outref, output);
     }
 
-    private async Task<Script> GetScriptCachedAsync(string scriptHash, CancellationToken cancellationToken)
+    private async Task<Script> GetScriptCachedAsync(ScriptHash scriptHash, CancellationToken cancellationToken)
     {
         if (_scriptCache.TryGetValue(scriptHash, out Script script)) { return script; }
         script = await GetScript(scriptHash, cancellationToken).ConfigureAwait(false);
@@ -245,12 +245,11 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// <param name="scriptHash">The script hash.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The script object.</returns>
-    public async Task<Script> GetScript(string scriptHash, CancellationToken cancellationToken = default)
+    public async Task<Script> GetScript(ScriptHash scriptHash, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(scriptHash);
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(GetScript);
-        string path = $"scripts/{Uri.EscapeDataString(scriptHash)}";
+        string path = $"scripts/{scriptHash}";
         using JsonDocument descriptor = (await _http.GetJsonAsync<JsonDocument>(path, operation, null, cancellationToken).ConfigureAwait(false))!;
         string? language = ProviderHttp.Map(descriptor.RootElement, element => element.GetProperty("type").GetString(), Provider, operation);
         if (language is not ("timelock" or "plutusV1" or "plutusV2" or "plutusV3"))
@@ -324,16 +323,15 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// <summary>
     /// Retrieves a specific UTxO by its output reference.
     /// </summary>
-    /// <param name="txHash">The transaction hash.</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="index">The output index.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The matching output or null.</returns>
-    public async Task<ResolvedInput?> GetUtxoByOutRefAsync(string txHash, ulong index, CancellationToken cancellationToken = default)
+    public async Task<ResolvedInput?> GetUtxoByOutRefAsync(TxId txId, ulong index, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(txHash);
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(GetUtxoByOutRefAsync);
-        BlockfrostUtxo? utxo = await ReadTxOutputAsync(txHash, index, operation, cancellationToken).ConfigureAwait(false);
+        BlockfrostUtxo? utxo = await ReadTxOutputAsync(txId, index, operation, cancellationToken).ConfigureAwait(false);
         if (utxo is null) { return null; }
         if (utxo.ConsumedByTx is { } consumed)
         {
@@ -346,9 +344,9 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
         return await ProcessUtxoAsync(utxo, index, operation, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<BlockfrostUtxo?> ReadTxOutputAsync(string txHash, ulong index, string operation, CancellationToken cancellationToken)
+    private async Task<BlockfrostUtxo?> ReadTxOutputAsync(TxId txId, ulong index, string operation, CancellationToken cancellationToken)
     {
-        using JsonDocument? body = await _http.GetJsonAsync<JsonDocument>($"txs/{Uri.EscapeDataString(txHash)}/utxos",
+        using JsonDocument? body = await _http.GetJsonAsync<JsonDocument>($"txs/{txId}/utxos",
             operation, IsNotFoundBody, cancellationToken).ConfigureAwait(false);
         if (body is null) { return null; }
         return ProviderHttp.Map(body.RootElement, root =>
@@ -360,7 +358,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
                 if (item.GetProperty("output_index").Deserialize<ulong>(JsonSerializerOptions.Web) != index) { continue; }
                 if (match is not null) { throw ProviderHttp.Unusable(Provider, operation, "repeated output"); }
                 match = item.Deserialize<BlockfrostUtxo>(JsonSerializerOptions.Web) ?? throw ProviderHttp.Unusable(Provider, operation, "null output");
-                match.TxHash = txHash;
+                match.TxHash = txId.ToString();
             }
             return match;
         }, Provider, operation);
@@ -386,14 +384,15 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// </summary>
     /// <param name="tx">The signed transaction.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The transaction hash.</returns>
-    public async Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
+    /// <returns>The id of the submitted transaction.</returns>
+    public async Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(SubmitTransactionAsync);
         using HttpRequestMessage request = CreateTransactionRequest("tx/submit", tx);
-        return await _http.SubmitAsync(request, operation,
-            (response, ct) => _http.ReadJsonAsync<string>(response, operation, ct), jsonRpc: false, cancellationToken).ConfigureAwait(false);
+        return await _http.SubmitAsync(request, operation, async (response, ct) =>
+            ProviderHttp.Map(await _http.ReadJsonAsync<string>(response, operation, ct).ConfigureAwait(false), TxId.Parse, Provider, operation),
+            jsonRpc: false, cancellationToken).ConfigureAwait(false);
     }
 
     private static HttpRequestMessage CreateTransactionRequest(string path, Transaction tx) => new(HttpMethod.Post, path)
@@ -490,16 +489,15 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// <summary>
     /// Retrieves transaction metadata by transaction hash.
     /// </summary>
-    /// <param name="txHash">The transaction hash.</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The metadata, or null if not found.</returns>
-    public async Task<Metadata?> GetTransactionMetadataAsync(string txHash, CancellationToken cancellationToken = default)
+    public async Task<Metadata?> GetTransactionMetadataAsync(TxId txId, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(txHash);
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(GetTransactionMetadataAsync);
         List<BlockfrostMetadataResponse>? raw = await _http.GetJsonAsync<List<BlockfrostMetadataResponse>>(
-            $"txs/{Uri.EscapeDataString(txHash)}/metadata/cbor", operation, IsNotFoundBody, cancellationToken).ConfigureAwait(false);
+            $"txs/{txId}/metadata/cbor", operation, IsNotFoundBody, cancellationToken).ConfigureAwait(false);
         return raw is null or { Count: 0 } ? null : ProviderHttp.Map(raw, MapMetadata, Provider, operation);
     }
 
