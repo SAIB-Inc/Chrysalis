@@ -8,7 +8,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core;
 [CborList]
 public readonly partial record struct BlockWithEra : ICborType
 {
-    internal const ulong MaxSupportedEraTag = 7;
+    internal const ulong MaxSupportedEraTag = 8;
 
     [CborOrder(0)] public partial int EraNumber { get; }
     [CborOrder(1)]
@@ -20,6 +20,7 @@ public readonly partial record struct BlockWithEra : ICborType
     [CborUnionHint(nameof(EraNumber), 5, typeof(AlonzoCompatibleBlock))]
     [CborUnionHint(nameof(EraNumber), 6, typeof(BabbageBlock))]
     [CborUnionHint(nameof(EraNumber), 7, typeof(ConwayBlock))]
+    [CborUnionHint(nameof(EraNumber), 8, typeof(DijkstraBlock))]
     public partial Block Block { get; }
 
     /// <summary>Reads a block with caller-supplied context for an unknown-era error.</summary>

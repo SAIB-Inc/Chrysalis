@@ -31,7 +31,7 @@ public static class BlockExtensions
         {
             ByronMainBlock byron => byron.Header.ConsensusData.ToAbsoluteSlot(),
             ByronEbBlock ebb => ebb.Header.ConsensusData.ToAbsoluteSlot(),
-            AlonzoCompatibleBlock or BabbageBlock or ConwayBlock => self.Header.HeaderBody.Slot,
+            AlonzoCompatibleBlock or BabbageBlock or ConwayBlock or DijkstraBlock => self.Header.HeaderBody.Slot,
             null => UnionRefusal.Default<ulong>(nameof(Block))
         };
 
@@ -44,7 +44,7 @@ public static class BlockExtensions
         {
             ByronMainBlock byron => byron.Header.ConsensusData.Difficulty.FirstOrDefault(),
             ByronEbBlock => 0,
-            AlonzoCompatibleBlock or BabbageBlock or ConwayBlock => self.Header.HeaderBody.BlockNumber,
+            AlonzoCompatibleBlock or BabbageBlock or ConwayBlock or DijkstraBlock => self.Header.HeaderBody.BlockNumber,
             null => UnionRefusal.Default<ulong>(nameof(Block))
         };
 
@@ -58,7 +58,7 @@ public static class BlockExtensions
         {
             ByronMainBlock byron => HashByronBlock(1, byron.Header.Raw.Span),
             ByronEbBlock ebb => HashByronBlock(0, ebb.Header.Raw.Span),
-            AlonzoCompatibleBlock or BabbageBlock or ConwayBlock => self.Header.Hash,
+            AlonzoCompatibleBlock or BabbageBlock or ConwayBlock or DijkstraBlock => self.Header.Hash,
             null => UnionRefusal.Default<BlockHash>(nameof(Block))
         };
 
@@ -74,6 +74,7 @@ public static class BlockExtensions
             AlonzoCompatibleBlock => Era.Alonzo,
             BabbageBlock => Era.Babbage,
             ConwayBlock => Era.Conway,
+            DijkstraBlock => Era.Dijkstra,
             null => UnionRefusal.Default<Era>(nameof(Block))
         };
 
@@ -86,6 +87,7 @@ public static class BlockExtensions
             AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.Header,
             BabbageBlock babbageBlock => babbageBlock.Header,
             ConwayBlock conwayBlock => conwayBlock.Header,
+            DijkstraBlock dijkstraBlock => dijkstraBlock.Header,
             ByronMainBlock or ByronEbBlock => throw new NotSupportedException(),
             null => UnionRefusal.Default<BlockHeader>(nameof(Block))
         };
@@ -119,6 +121,7 @@ public static class BlockExtensions
             AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.InvalidTransactions,
             BabbageBlock babbageBlock => babbageBlock.InvalidTransactions,
             ConwayBlock conwayBlock => conwayBlock.InvalidTransactions,
+            DijkstraBlock dijkstraBlock => InvalidFlags(dijkstraBlock),
             ByronMainBlock or ByronEbBlock => null,
             null => UnionRefusal.Default<CborList<int>?>(nameof(Block))
         };
@@ -143,6 +146,7 @@ public static class BlockExtensions
             5 => Era.Alonzo,
             6 => Era.Babbage,
             7 => Era.Conway,
+            8 => Era.Dijkstra,
             _ => throw new NotSupportedException($"Unknown era number: {self.EraNumber}")
         };
     }
@@ -221,7 +225,40 @@ public static class BlockExtensions
         AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.AuxiliaryDataSet.Value.ToDictionary(),
         BabbageBlock babbageBlock => babbageBlock.AuxiliaryDataSet.Value.ToDictionary(),
         ConwayBlock conwayBlock => conwayBlock.AuxiliaryDataSet.Value.ToDictionary(),
+        DijkstraBlock dijkstraBlock => AuxiliaryDataByPosition(dijkstraBlock),
         ByronMainBlock or ByronEbBlock => [],
         null => throw CborUnionWire.Uninitialized(nameof(Block))
     };
+
+    // A Dijkstra block holds the validity flag in each transaction, not as a list of the indices that failed: the list is built from the flags (empty when all are valid).
+    private static CborList<int> InvalidFlags(DijkstraBlock block)
+    {
+        List<int> invalid = [];
+        int index = 0;
+        foreach (DijkstraBlockTransaction transaction in block.Body.Transactions)
+        {
+            if (!transaction.IsValid)
+            {
+                invalid.Add(index);
+            }
+            index++;
+        }
+        return CborList.Create(invalid);
+    }
+
+    // The auxiliary data sits in each transaction: the set is the positions that carry any.
+    private static Dictionary<int, AuxiliaryData> AuxiliaryDataByPosition(DijkstraBlock block)
+    {
+        Dictionary<int, AuxiliaryData> set = [];
+        int index = 0;
+        foreach (DijkstraBlockTransaction transaction in block.Body.Transactions)
+        {
+            if (transaction.AuxiliaryData is { } data)
+            {
+                set[index] = data;
+            }
+            index++;
+        }
+        return set;
+    }
 }

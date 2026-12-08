@@ -23,6 +23,7 @@ public static class CertificateExtensions
         StakeDeregistration stakeDeregistration => stakeDeregistration.Tag,
         StakeDelegation stakeDelegation => stakeDelegation.Tag,
         PoolRegistration poolRegistration => poolRegistration.Tag,
+        PoolRegistrationWithBlsKey poolRegistrationWithBlsKey => poolRegistrationWithBlsKey.Tag,
         PoolRetirement poolRetirement => poolRetirement.Tag,
         GenesisKeyDelegation genesisKeyDelegation => genesisKeyDelegation.Tag,
         MoveInstantaneousRewardsCert moveInstantaneousRewards => moveInstantaneousRewards.Tag,
@@ -114,7 +115,7 @@ public static class CertificateExtensions
     public static ulong GetDeposit(this CCertificate self, ulong keyDeposit, ulong poolDeposit) => self switch
     {
         StakeRegistration => keyDeposit,
-        PoolRegistration => poolDeposit,
+        PoolRegistration or PoolRegistrationWithBlsKey => poolDeposit,
         RegCert r => r.Coin,
         StakeRegDelegCert r => r.Coin,
         VoteRegDelegCert r => r.Coin,

@@ -23,7 +23,7 @@ public static class TransactionExtension
         PostMaryTransaction tx = self switch
         {
             PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            AllegraTransaction or ShelleyTransaction => throw new InvalidOperationException("Transaction type not supported"),
+            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw new InvalidOperationException("Transaction type not supported"),
             null => throw CborUnionWire.Uninitialized(nameof(Transaction))
         };
         byte[] txBodyBytes = CborSerializer.Serialize(tx.Body);
@@ -59,7 +59,7 @@ public static class TransactionExtension
         PostMaryTransaction tx = self switch
         {
             PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            AllegraTransaction or ShelleyTransaction => throw new InvalidOperationException("Transaction type not supported"),
+            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw new InvalidOperationException("Transaction type not supported"),
             null => throw CborUnionWire.Uninitialized(nameof(Transaction))
         };
 
@@ -87,7 +87,7 @@ public static class TransactionExtension
         PostMaryTransaction tx = self switch
         {
             PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            AllegraTransaction or ShelleyTransaction => throw new InvalidOperationException("Transaction type not supported"),
+            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw new InvalidOperationException("Transaction type not supported"),
             null => throw CborUnionWire.Uninitialized(nameof(Transaction))
         };
         List<VKeyWitness> vkeyWitnessSet = tx.Witnesses.VKeyWitnessSet is { } existing ?
@@ -105,6 +105,7 @@ public static class TransactionExtension
             AlonzoTransactionWitnessSet ws => PostAlonzoTransactionWitnessSet.Create(
                 nativeScripts: ws.NativeScripts, bootstrapWitnesses: ws.BootstrapWitnesses,
                 plutusV1Scripts: ws.PlutusV1Scripts, plutusDataSet: ws.PlutusDataSet, redeemers: ws.Redeemers),
+            DijkstraTransactionWitnessSet => throw new InvalidOperationException("Transaction type not supported"),
             null => throw CborUnionWire.Uninitialized(nameof(TransactionWitnessSet))
         };
 

@@ -9,9 +9,10 @@ internal static class TransactionEraReader
 {
     internal static Transaction Read(ReadOnlyMemory<byte> data, Era era, out int consumed)
     {
-        if (era is >= Era.Shelley and <= Era.Conway)
+        int fields = 0;
+        if (era is >= Era.Shelley and <= Era.Dijkstra)
         {
-            ValidateEnvelope(data, era >= Era.Alonzo ? 4 : 3);
+            fields = era == Era.Dijkstra ? ValidateEnvelope(data, 4, 3) : ValidateEnvelope(data, era >= Era.Alonzo ? 4 : 3);
         }
         switch (era)
         {
@@ -30,7 +31,18 @@ internal static class TransactionEraReader
                 _ = ValidateFields(modern._field0, era, witnesses: false, modern.Raw);
                 _ = ValidateFields(modern._field1, era, witnesses: true, modern.Raw);
                 return modern with { SelectedEra = era };
-            case Era.Byron or Era.Dijkstra:
+            case Era.Dijkstra when fields == 3:
+                DijkstraTransaction submitted = DijkstraTransaction.Read(data, out consumed);
+                _ = ValidateFields(submitted._field0, era, witnesses: false, submitted.Raw);
+                _ = ValidateFields(submitted._field1, era, witnesses: true, submitted.Raw);
+                return submitted;
+            case Era.Dijkstra:
+                DijkstraLegacyTransaction legacy = DijkstraLegacyTransaction.Read(data, out consumed);
+                ValidateSubmittedFlag(legacy._field2, legacy.Raw);
+                _ = ValidateFields(legacy._field0, era, witnesses: false, legacy.Raw);
+                _ = ValidateFields(legacy._field1, era, witnesses: true, legacy.Raw);
+                return legacy;
+            case Era.Byron:
             default:
                 throw CborError.Decode(data, 0, nameof(Transaction), "supported transaction era", era);
         }
@@ -44,7 +56,7 @@ internal static class TransactionEraReader
         Era.Conway => ConwayTransactionBody.Read(data, out consumed),
         Era.Babbage => BabbageTransactionBody.Read(data, out consumed),
         Era.Byron or Era.Shelley or Era.Allegra or Era.Mary or Era.Alonzo => AlonzoTransactionBody.Read(data, out consumed),
-        Era.Dijkstra => throw CborError.Decode(data, 0, nameof(TransactionBody), "supported transaction era", era),
+        Era.Dijkstra => DijkstraTransactionBody.Read(data, out consumed),
         _ => throw CborError.Decode(data, 0, nameof(TransactionBody), "supported transaction era", era)
     };
 
@@ -52,7 +64,8 @@ internal static class TransactionEraReader
         PostAlonzoTransactionWitnessSet.Read(data, out consumed);
 
     internal static TransactionWitnessSet ReadWitnesses(ReadOnlyMemory<byte> data, Era? era, out int consumed) =>
-        era is <= Era.Alonzo ? AlonzoTransactionWitnessSet.Read(data, out consumed) : ReadWitnesses(data, out consumed);
+        era is Era.Dijkstra ? DijkstraTransactionWitnessSet.Read(data, out consumed)
+        : era is <= Era.Alonzo ? AlonzoTransactionWitnessSet.Read(data, out consumed) : ReadWitnesses(data, out consumed);
 
     internal static CborList<PostAlonzoTransactionWitnessSet> ReadConwayWitnessSets(ReadOnlyMemory<byte> data) =>
         CborList<PostAlonzoTransactionWitnessSet>.ReadCore(data, out _, static (item, list) => ValidateFields(item, Era.Conway, witnesses: true, list));
@@ -66,13 +79,15 @@ internal static class TransactionEraReader
         int remaining = reader.ReadSize();
         bool hasUpdate = false;
         bool hasBabbageFields = false;
+        bool hasConwayFields = false;
         while (HasPair(reader, remaining))
         {
             int key = reader.ReadInt32();
-            if (key is >= 19 and <= 22)
+            if (key is >= 23 and <= 27)
             {
-                return Era.Conway;
+                return Era.Dijkstra;
             }
+            hasConwayFields |= key is >= 19 and <= 22;
             hasUpdate |= key == 6;
             hasBabbageFields |= key is >= 16 and <= 18;
             reader.SkipDataItem();
@@ -80,10 +95,11 @@ internal static class TransactionEraReader
         }
         // The pre-X7 concrete envelope reader returned Conway for shared-key bodies.
         // Preserve that model for compatibility; only explicit entry pins older eras.
-        return hasUpdate ? (hasBabbageFields ? Era.Babbage : Era.Alonzo) : Era.Conway;
+        return hasUpdate && !hasConwayFields ? (hasBabbageFields ? Era.Babbage : Era.Alonzo) : Era.Conway;
     }
 
-    private static void ValidateEnvelope(ReadOnlyMemory<byte> data, int expected)
+    // Returns the number of fields: `expected`, or `alternative` when one is given and found (the Dijkstra submitted forms have 3 or 4).
+    private static int ValidateEnvelope(ReadOnlyMemory<byte> data, int expected, int alternative = -1)
     {
         CborReader reader = new(data.Span);
         reader.ReadBeginArray();
@@ -97,10 +113,22 @@ internal static class TransactionEraReader
                 size++;
             }
         }
-        if (size != expected)
+        if (size != expected && size != alternative)
         {
-            throw CborError.Decode(data, 0, nameof(Transaction), $"transaction envelope of {expected} fields", size);
+            throw CborError.Decode(data, 0, nameof(Transaction), alternative < 0 ? $"transaction envelope of {expected} fields" : $"transaction envelope of {alternative} or {expected} fields", size);
         }
+        return size;
+    }
+
+    // The ledger's submitted form with a flag (`[body, witnesses, flag, auxiliary data]`) takes `true` only; a node reads the flag as a bool and fails on `false`.
+    private static void ValidateSubmittedFlag(ReadOnlyMemory<byte> flag, ReadOnlyMemory<byte> transaction)
+    {
+        if (flag.Span is [0xF5])
+        {
+            return;
+        }
+        int at = transaction.Span.Overlaps(flag.Span, out int offset) ? offset : transaction.Length - flag.Length;
+        throw CborError.Decode(transaction, at, nameof(Transaction), "validity flag true in a submitted Dijkstra transaction", $"0x{flag.Span[0]:X2}");
     }
 
     private static int ValidateFields(ReadOnlyMemory<byte> data, Era era, bool witnesses, ReadOnlyMemory<byte> transaction)
@@ -128,7 +156,7 @@ internal static class TransactionEraReader
             int at = origin + data.Length - reader.Buffer.Length;
             int key = reader.ReadInt32();
             bool allowed = witnesses
-                ? key >= 0 && key <= (era switch { Era.Byron or Era.Shelley or Era.Allegra or Era.Mary => 2, Era.Alonzo => 5, Era.Babbage => 6, Era.Conway => 7, Era.Dijkstra => -1, _ => -1 })
+                ? key >= 0 && key <= (era switch { Era.Byron or Era.Shelley or Era.Allegra or Era.Mary => 2, Era.Alonzo => 5, Era.Babbage => 6, Era.Conway => 7, Era.Dijkstra => 8, _ => -1 })
                 : IsBodyKey(key, era);
             if (!allowed)
             {
@@ -139,9 +167,10 @@ internal static class TransactionEraReader
             {
                 throw CborError.Decode(transaction, at, witnesses ? "Transaction.Witnesses" : "Transaction.Body", "unique field key", key);
             }
-            if (witnesses && era == Era.Conway && !IsNonemptyWitnessCollection(reader, key))
+            if (witnesses && era >= Era.Conway && !IsNonemptyWitnessCollection(reader, key, era))
             {
-                throw CborError.Decode(transaction, origin + data.Length - reader.Buffer.Length, "Transaction.Witnesses", $"nonempty witness collection for key {key}");
+                throw CborError.Decode(transaction, origin + data.Length - reader.Buffer.Length, "Transaction.Witnesses",
+                    era == Era.Dijkstra && key == 5 ? "nonempty map of redeemers (the list form is not valid in Dijkstra)" : $"nonempty witness collection for key {key}");
             }
             seen |= bit;
             reader.SkipDataItem();
@@ -154,14 +183,14 @@ internal static class TransactionEraReader
         return data.Length - reader.Buffer.Length;
     }
 
-    private static bool IsNonemptyWitnessCollection(CborReader reader, int key)
+    private static bool IsNonemptyWitnessCollection(CborReader reader, int key, Era era)
     {
-        // Sets may carry tag 258. Redeemers (key 5) can be an array or a map.
+        // Sets may carry tag 258. Redeemers (key 5) can be an array or a map; from Dijkstra on, a map only.
         if (key != 5 && !reader.Buffer.IsEmpty && (reader.Buffer[0] >> 5) == 6 &&
             (!reader.TryReadSemanticTag(out ulong tag) || tag != 258)) { return false; }
         if (reader.Buffer.IsEmpty) { return false; }
         int major = reader.Buffer[0] >> 5;
-        if (major == 4) { reader.ReadBeginArray(); }
+        if (major == 4 && (key != 5 || era < Era.Dijkstra)) { reader.ReadBeginArray(); }
         else if (key == 5 && major == 5) { reader.ReadBeginMap(); }
         else { return false; }
         int count = reader.ReadSize();
@@ -177,6 +206,7 @@ internal static class TransactionEraReader
         11 or 13 or 14 or 15 => era >= Era.Alonzo,
         16 or 17 or 18 => era >= Era.Babbage,
         >= 19 and <= 22 => era >= Era.Conway,
+        >= 23 and <= 27 => era >= Era.Dijkstra,
         _ => false
     };
 

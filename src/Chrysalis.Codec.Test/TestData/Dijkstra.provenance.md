@@ -1,0 +1,10 @@
+# Dijkstra ledger fixtures (C6)
+
+Two files are copied unmodified from cardano-ledger (Apache-2.0) at `95b369053fd32422695a81fb7d5289d6dd35eee2` (cardano-ledger-dijkstra 0.5.0.0, the ledger of cardano-node 11.2.1), under `eras/dijkstra/impl/golden/`:
+
+- `X8Sources/ledger/dijkstra.cbor` is `tx.cbor`, the golden `exampleDijkstraTx` (15,378 bytes), SHA-256 `1d5a8b413456d213ca5a4c3c93bcda106317f9fe00bd9b679a53d7b269acb38d`. Its body has 23 keys (0 to 5, 7 to 9, 11, 13 to 23, 25 and 26) and the keys are not in ascending order, so it is a read and re-encode vector with a pinned `map-order` difference, not a byte-equality vector for fresh encoding.
+- `dijkstra-ledger-hashtx.hex` is `hashtx.hex`, the transaction id of that transaction (`hashTx exampleDijkstraTx`, Blake2b-256 of the hashes of the body, the witness set and the auxiliary data, then the flag), SHA-256 `8f4b69bf93ef766bcc7aff533866878cf2ae4a52c6a27f123f7837665db232ae`, content `4047ca9624736fd374c9600249c2f95e2b3db3bed3c9cae0f434ebecb40ee631`.
+
+Hand-written vectors in `DijkstraShapeTests` are token lists of the ledger's `Test.Cardano.Ledger.Dijkstra.Binary.Golden` (`eras/dijkstra/impl/testlib/Test/Cardano/Ledger/Dijkstra/Binary/Golden.hs`) written out as hex: the three-key body `A300D901028001800200` (`goldenIsPhase2ValidFlag`, `goldenBlockTransaction`), the submitted forms with and without the flag, the block transaction with the flag last, and the sub-transaction body (`goldenSubTransactions`). The expected values come from the ledger's example (`.../Dijkstra/Examples.hs`, `exampleDijkstraTx` and `addDijkstraBasedTxFeatures`) and from the stake pool parameters of `Test.Cardano.Ledger.Shelley.Examples` (`exampleStakePoolParams`, pledge 1, cost 5, margin 1/10), never from Chrysalis's own encoder.
+
+DijkstraNet's blocks and transaction (`block-2.cbor`, `block-3.cbor`, `conway.transaction.cbor`) are read in place from `src/Chrysalis.IntegrationTests/Golden/Dijkstra` and pinned by SHA-256 in the tests; that folder's `manifest.json` and `README.md` are the one statement of their provenance.

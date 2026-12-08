@@ -9,7 +9,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core;
 
 [CborSerializable]
 [CborUnion]
-public readonly partial union Block(AlonzoCompatibleBlock, BabbageBlock, ConwayBlock, ByronMainBlock, ByronEbBlock) : ICborType;
+public readonly partial union Block(AlonzoCompatibleBlock, BabbageBlock, ConwayBlock, ByronMainBlock, ByronEbBlock, DijkstraBlock) : ICborType;
 
 [CborSerializable]
 [CborList]

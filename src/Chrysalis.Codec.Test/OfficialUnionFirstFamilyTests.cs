@@ -511,6 +511,16 @@ public class OfficialUnionFirstFamilyTests
         GC.KeepAlive(boxed);
     }
 
+    // The case box of the Conway auxiliary data map has the size it had before key 5 was read: the map has no generated member for key 5, and one more member is one more
+    // 16-byte slice in every box (UnionBench.ConstructSecondFamily). The literal is what the parent of C6 measures for the union read, which the test above ties to the case read.
+    [Fact]
+    public void ConwayAuxiliaryDataMapBoxAllocatesItsBaseBytes()
+    {
+        int sink = 0;
+        Assert.Equal(120L, Bytes(() => sink = AuxiliaryData.Read(AuxiliaryDataWire).Raw.Length));
+        GC.KeepAlive(sink);
+    }
+
     [Fact]
     public void ThirdFamilyRejectsWhatItCannotRead()
     {
@@ -1003,7 +1013,7 @@ public class OfficialUnionFirstFamilyTests
                     .Any(static a => a.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute"))
                 .OrderBy(static t => t.Name, StringComparer.Ordinal)
         ];
-        Assert.Equal(["AuxiliaryData", "Block", "BlockHeaderBody", "CborOption`1", "CborPrimitive", "Certificate", "Credential", "DRep", "DatumOption", "GovAction", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "PlutusBigInt", "PlutusBool", "PlutusData", "ProtocolParamUpdate", "Redeemers", "Referenced`1", "Relay", "Script", "Target", "TokenBundle", "Transaction", "TransactionBody", "TransactionMetadatum", "TransactionOutput", "TransactionWitnessSet"], [.. officialUnions.Select(static t => t.Name)]);
+        Assert.Equal(["AccountBalanceInterval", "AuxiliaryData", "Block", "BlockHeaderBody", "CborOption`1", "CborPrimitive", "Certificate", "Credential", "DRep", "DatumOption", "GovAction", "Guard", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "PlutusBigInt", "PlutusBool", "PlutusData", "ProtocolParamUpdate", "Redeemers", "Referenced`1", "Relay", "Script", "Target", "TokenBundle", "Transaction", "TransactionBody", "TransactionMetadatum", "TransactionOutput", "TransactionWitnessSet"], [.. officialUnions.Select(static t => t.Name)]);
 
         string platformAssemblies = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string
             ?? throw new InvalidOperationException("Missing TRUSTED_PLATFORM_ASSEMBLIES.");

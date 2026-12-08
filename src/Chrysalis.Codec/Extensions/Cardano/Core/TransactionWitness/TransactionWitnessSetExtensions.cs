@@ -24,6 +24,7 @@ public static class TransactionWitnessSetExtensions
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.VKeyWitnesses,
             PostAlonzoTransactionWitnessSet postAlonzoTxWitnessSet => postAlonzoTxWitnessSet.VKeyWitnesses,
+            DijkstraTransactionWitnessSet dijkstraTxWitnessSet => dijkstraTxWitnessSet.VKeyWitnesses,
             null => UnionRefusal.Default<CborList<VKeyWitness>?>(nameof(TransactionWitnessSet))
         };
 
@@ -35,6 +36,7 @@ public static class TransactionWitnessSetExtensions
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.NativeScripts,
             PostAlonzoTransactionWitnessSet postAlonzoTxWitnessSet => postAlonzoTxWitnessSet.NativeScripts,
+            DijkstraTransactionWitnessSet dijkstraTxWitnessSet => dijkstraTxWitnessSet.NativeScripts,
             null => UnionRefusal.Default<CborList<NativeScript>?>(nameof(TransactionWitnessSet))
         };
 
@@ -46,6 +48,7 @@ public static class TransactionWitnessSetExtensions
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.BootstrapWitnesses,
             PostAlonzoTransactionWitnessSet postAlonzoTxWitnessSet => postAlonzoTxWitnessSet.BootstrapWitnesses,
+            DijkstraTransactionWitnessSet dijkstraTxWitnessSet => dijkstraTxWitnessSet.BootstrapWitnesses,
             null => UnionRefusal.Default<CborList<BootstrapWitness>?>(nameof(TransactionWitnessSet))
         };
 
@@ -57,6 +60,7 @@ public static class TransactionWitnessSetExtensions
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.PlutusV1Scripts,
             PostAlonzoTransactionWitnessSet postAlonzoTxWitnessSet => postAlonzoTxWitnessSet.PlutusV1Scripts,
+            DijkstraTransactionWitnessSet dijkstraTxWitnessSet => dijkstraTxWitnessSet.PlutusV1Scripts,
             null => UnionRefusal.Default<CborList<ReadOnlyMemory<byte>>?>(nameof(TransactionWitnessSet))
         };
 
@@ -68,6 +72,7 @@ public static class TransactionWitnessSetExtensions
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.PlutusDataSet,
             PostAlonzoTransactionWitnessSet postAlonzoTxWitnessSet => postAlonzoTxWitnessSet.PlutusDataSet,
+            DijkstraTransactionWitnessSet dijkstraTxWitnessSet => dijkstraTxWitnessSet.PlutusDataSet,
             null => UnionRefusal.Default<CborList<PlutusData>?>(nameof(TransactionWitnessSet))
         };
 
@@ -79,6 +84,7 @@ public static class TransactionWitnessSetExtensions
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.Redeemers,
             PostAlonzoTransactionWitnessSet postAlonzoTxWitnessSet => postAlonzoTxWitnessSet.Redeemers,
+            DijkstraTransactionWitnessSet dijkstraTxWitnessSet => dijkstraTxWitnessSet.Redeemers,
             null => UnionRefusal.Default<Redeemers?>(nameof(TransactionWitnessSet))
         };
 
@@ -89,6 +95,7 @@ public static class TransactionWitnessSetExtensions
         public CborList<ReadOnlyMemory<byte>>? PlutusV2ScriptSet => self switch
         {
             PostAlonzoTransactionWitnessSet postAlonzoTxWitnessSet => postAlonzoTxWitnessSet.PlutusV2Scripts,
+            DijkstraTransactionWitnessSet dijkstraTxWitnessSet => dijkstraTxWitnessSet.PlutusV2Scripts,
             AlonzoTransactionWitnessSet => null,
             null => UnionRefusal.Default<CborList<ReadOnlyMemory<byte>>?>(nameof(TransactionWitnessSet))
         };
@@ -100,7 +107,19 @@ public static class TransactionWitnessSetExtensions
         public CborList<ReadOnlyMemory<byte>>? PlutusV3ScriptSet => self switch
         {
             PostAlonzoTransactionWitnessSet postAlonzoTxWitnessSet => postAlonzoTxWitnessSet.PlutusV3Scripts,
+            DijkstraTransactionWitnessSet dijkstraTxWitnessSet => dijkstraTxWitnessSet.PlutusV3Scripts,
             AlonzoTransactionWitnessSet => null,
+            null => UnionRefusal.Default<CborList<ReadOnlyMemory<byte>>?>(nameof(TransactionWitnessSet))
+        };
+
+        /// <summary>
+        /// Gets the Plutus V4 script set, if present. Experimental until node 12.0.
+        /// </summary>
+        /// <value>The Plutus V4 scripts (key 8 of a Dijkstra witness set), or null (always null for the other eras).</value>
+        public CborList<ReadOnlyMemory<byte>>? PlutusV4ScriptSet => self switch
+        {
+            DijkstraTransactionWitnessSet dijkstraTxWitnessSet => dijkstraTxWitnessSet.PlutusV4Scripts,
+            PostAlonzoTransactionWitnessSet or AlonzoTransactionWitnessSet => null,
             null => UnionRefusal.Default<CborList<ReadOnlyMemory<byte>>?>(nameof(TransactionWitnessSet))
         };
     }

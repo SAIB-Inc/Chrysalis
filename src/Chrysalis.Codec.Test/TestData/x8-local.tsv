@@ -50,6 +50,7 @@ f99dddb6fff761878a9b275e696f60c30ad830abd38c91a842dfdfd1e3167980	X8Sources/ledge
 3bc3af2be9d0e25d3a34cea2dc287d20830f8b86c395a4c9daef7b30619e8d1d	X8Sources/ledger/alonzo.cbor	Alonzo	replay
 df17f7472a16c1c03add8a396633499b34f4bb900da4eb4a42bb76de355801cc	X8Sources/ledger/babbage.cbor	Babbage	replay
 af8e6ddbe10cf726dd56ffb41a92830bca723954c287413a4c1077774d5679b3	X8Sources/ledger/conway.cbor	Conway	replay
+1d5a8b413456d213ca5a4c3c93bcda106317f9fe00bd9b679a53d7b269acb38d	X8Sources/ledger/dijkstra.cbor	Dijkstra	replay
 c38e33f951f8854fa4411f9a53d0e85d0c9fd7b02bc92174f69b6f8d6b411593	X8Sources/ledger/alonzo-block.cbor	block-alonzo	replay
 cb0ca686531b9cc4d1cd815d7295fed5a993313b5ab03cb5df3331440a575a37	X8Sources/ledger/alonzo-node-issue-4228.hex	block-alonzo	CGEN-X8-PLUTUS-CONSTR-TAG
 # Consensus https://github.com/IntersectMBO/ouroboros-consensus 808e400545729b1246ba4393c69326ec4a04a730 Apache-2.0; ouroboros-consensus-cardano/golden/cardano/{CardanoNodeToNodeVersion2,disk}/Block_<era>.
@@ -71,3 +72,5 @@ b736240c07d01d409ac392c7b244b6d127806426cf2083986cd10261369843c1	X8Sources/conse
 328fd94e17d559e0d222ed4e22bc7670c83192a4d1034d2c59c6a79f4614ed4c	X8Sources/consensus/disk-Shelley.cbor	block	replay
 # X10: cardano-cli 11.7.0.0, offline conway transaction build-raw; command and retained mac-capture-4.log in X10Tag258Indef.provenance.md.
 e319ba89f6ce078248e3b8aea3f68d1f15ae3ea6f916f64814618489418f618f	X10Tag258Indef.tx	cli-conway	replay
+# DJ: the DijkstraNet capture of cardano-node 11.2.1 (IN8), src/Chrysalis.IntegrationTests/Golden/Dijkstra, whose manifest.json pins every file; read in place, not copied.
+6ba8d94f7fcd9339acfeab16e08fbffc0f9a2249b8a87885f3c74115482b303f	dj/block-2.cbor	block	replay

@@ -43,7 +43,8 @@ public sealed class CertificateCredentialTests
             (ResignCommitteeColdCert.Create(15, author, null), "author"),
             (RegDrepCert.Create(16, author, 1, null), "author"),
             (UnRegDrepCert.Create(17, author, 1), "author"),
-            (UpdateDrepCert.Create(18, author, null), "author")
+            (UpdateDrepCert.Create(18, author, null), "author"),
+            (PoolRegistrationWithBlsKey.Read(Convert.FromHexString($"8B03{Hash28}{Hash32}F60000D81E82011864581DE0{new string('0', 56)}8080F6")), "none")
         ];
         Assert.Equal(typeof(Certificate).GetConstructors().Where(c => c.GetParameters().Length == 1)
             .Select(c => c.GetParameters()[0].ParameterType.Name).Order(StringComparer.Ordinal),
@@ -70,7 +71,7 @@ public sealed class CertificateCredentialTests
             .. cases.Select<(Certificate Certificate, string Rule), Action>((row, index) => () =>
             {
                 string name = row.Certificate.Value!.GetType().Name;
-                Assert.Equal((name, index), (name, row.Certificate.Tag()));
+                Assert.Equal((name, row.Certificate.Value is PoolRegistrationWithBlsKey ? 3 : index), (name, row.Certificate.Tag()));
             }),
             () => Assert.Equal((nameof(StakeVoteDelegCert), Convert.ToHexString(author.Raw.Span)),
                 (nameof(StakeVoteDelegCert), cases[10].Certificate.StakeCredential() is { } credential ? Convert.ToHexString(credential.Raw.Span) : null)),

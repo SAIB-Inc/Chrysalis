@@ -7,7 +7,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 
 [CborSerializable]
 [CborUnion]
-public readonly partial union TransactionWitnessSet(PostAlonzoTransactionWitnessSet, AlonzoTransactionWitnessSet) : ICborType;
+public readonly partial union TransactionWitnessSet(PostAlonzoTransactionWitnessSet, AlonzoTransactionWitnessSet, DijkstraTransactionWitnessSet) : ICborType;
 
 [CborSerializable]
 [CborMap]
@@ -33,4 +33,20 @@ public readonly partial record struct AlonzoTransactionWitnessSet : ICborType
     [CborProperty(3)] public partial CborList<ReadOnlyMemory<byte>>? PlutusV1Scripts { get; }
     [CborProperty(4)] public partial CborList<PlutusData>? PlutusDataSet { get; }
     [CborProperty(5)] public partial Redeemers? Redeemers { get; }
+}
+
+/// <summary>Experimental until node 12.0: the witness set of a Dijkstra transaction, keys 0 to 8 (8 holds the Plutus V4 scripts).</summary>
+[CborSerializable]
+[CborMap]
+public readonly partial record struct DijkstraTransactionWitnessSet : ICborType
+{
+    [CborProperty(0)] public partial CborList<VKeyWitness>? VKeyWitnesses { get; }
+    [CborProperty(1)] public partial CborList<NativeScript>? NativeScripts { get; }
+    [CborProperty(2)] public partial CborList<BootstrapWitness>? BootstrapWitnesses { get; }
+    [CborProperty(3)] public partial CborList<ReadOnlyMemory<byte>>? PlutusV1Scripts { get; }
+    [CborProperty(4)] public partial CborList<PlutusData>? PlutusDataSet { get; }
+    [CborProperty(5)] public partial Redeemers? Redeemers { get; }
+    [CborProperty(6)] public partial CborList<ReadOnlyMemory<byte>>? PlutusV2Scripts { get; }
+    [CborProperty(7)] public partial CborList<ReadOnlyMemory<byte>>? PlutusV3Scripts { get; }
+    [CborProperty(8)] public partial CborList<ReadOnlyMemory<byte>>? PlutusV4Scripts { get; }
 }

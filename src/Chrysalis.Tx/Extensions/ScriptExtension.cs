@@ -12,7 +12,7 @@ namespace Chrysalis.Tx.Extensions;
 public static class ScriptExtension
 {
     /// <summary>
-    /// Gets the version number of a script (0=MultiSig, 1=PlutusV1, 2=PlutusV2, 3=PlutusV3).
+    /// Gets the version number of a script (0=MultiSig, 1=PlutusV1, 2=PlutusV2, 3=PlutusV3, 4=PlutusV4).
     /// </summary>
     /// <param name="script">The script to check.</param>
     /// <returns>The script version number.</returns>
@@ -22,6 +22,7 @@ public static class ScriptExtension
         PlutusV1Script => 1,
         PlutusV2Script => 2,
         PlutusV3Script => 3,
+        PlutusV4Script => 4,
         null => throw CborUnionWire.Uninitialized(nameof(Script))
     };
 
@@ -74,6 +75,7 @@ public static class ScriptExtension
         PlutusV1Script plutusV1Script => plutusV1Script.ScriptBytes,
         PlutusV2Script plutusV2Script => plutusV2Script.ScriptBytes,
         PlutusV3Script plutusV3Script => plutusV3Script.ScriptBytes,
+        PlutusV4Script plutusV4Script => plutusV4Script.ScriptBytes,
         MultiSigScript => throw new NotSupportedException($"Unsupported script type: {typeof(MultiSigScript)}"),
         null => throw CborUnionWire.Uninitialized(nameof(Script))
     };
@@ -114,6 +116,7 @@ public static class ScriptExtension
             PlutusV1Script v1 => PlutusV1Script.Create(v1.Tag, appliedCbor),
             PlutusV2Script v2 => PlutusV2Script.Create(v2.Tag, appliedCbor),
             PlutusV3Script v3 => PlutusV3Script.Create(v3.Tag, appliedCbor),
+            PlutusV4Script v4 => PlutusV4Script.Create(v4.Tag, appliedCbor),
             MultiSigScript => throw new UnreachableException(),
             null => throw CborUnionWire.Uninitialized(nameof(Script))
         };

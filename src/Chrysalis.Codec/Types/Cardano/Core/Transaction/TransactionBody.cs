@@ -9,7 +9,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 [CborSerializable]
 [CborUnion]
-public readonly partial union TransactionBody(ConwayTransactionBody, BabbageTransactionBody, AlonzoTransactionBody, ByronTx) : ICborType;
+public readonly partial union TransactionBody(ConwayTransactionBody, BabbageTransactionBody, AlonzoTransactionBody, ByronTx, DijkstraTransactionBody) : ICborType;
 
 [CborSerializable]
 [CborMap]

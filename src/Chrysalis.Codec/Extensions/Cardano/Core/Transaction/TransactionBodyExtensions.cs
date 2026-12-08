@@ -49,6 +49,7 @@ public static class TransactionBodyExtensions
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Fee,
             BabbageTransactionBody babbageTxBody => babbageTxBody.Fee,
             ConwayTransactionBody conwayTxBody => conwayTxBody.Fee,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Fee,
             ByronTx => 0,
             null => UnionRefusal.Default<ulong>(nameof(TransactionBody))
         };
@@ -62,6 +63,7 @@ public static class TransactionBodyExtensions
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.ValidityIntervalStart,
             BabbageTransactionBody babbageTxBody => babbageTxBody.ValidityIntervalStart,
             ConwayTransactionBody conwayTxBody => conwayTxBody.ValidityIntervalStart,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.ValidityIntervalStart,
             ByronTx => null,
             null => UnionRefusal.Default<ulong?>(nameof(TransactionBody))
         };
@@ -75,6 +77,7 @@ public static class TransactionBodyExtensions
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.TimeToLive,
             BabbageTransactionBody babbageTxBody => babbageTxBody.TimeToLive,
             ConwayTransactionBody conwayTxBody => conwayTxBody.TimeToLive,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.TimeToLive,
             ByronTx => null,
             null => UnionRefusal.Default<ulong?>(nameof(TransactionBody))
         };
@@ -88,6 +91,7 @@ public static class TransactionBodyExtensions
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Certificates,
             BabbageTransactionBody babbageTxBody => babbageTxBody.Certificates,
             ConwayTransactionBody conwayTxBody => conwayTxBody.Certificates,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Certificates,
             ByronTx => null,
             null => UnionRefusal.Default<CborList<Certificate>?>(nameof(TransactionBody))
         };
@@ -101,6 +105,7 @@ public static class TransactionBodyExtensions
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.AuxiliaryDataHash,
             BabbageTransactionBody babbageTxBody => babbageTxBody.AuxiliaryDataHash,
             ConwayTransactionBody conwayTxBody => conwayTxBody.AuxiliaryDataHash,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.AuxiliaryDataHash,
             ByronTx => null,
             null => UnionRefusal.Default<Hash32?>(nameof(TransactionBody))
         };
@@ -114,6 +119,7 @@ public static class TransactionBodyExtensions
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.ScriptDataHash,
             BabbageTransactionBody babbageTxBody => babbageTxBody.ScriptDataHash,
             ConwayTransactionBody conwayTxBody => conwayTxBody.ScriptDataHash,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.ScriptDataHash,
             ByronTx => null,
             null => UnionRefusal.Default<Hash32?>(nameof(TransactionBody))
         };
@@ -127,6 +133,7 @@ public static class TransactionBodyExtensions
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Collateral,
             BabbageTransactionBody babbageTxBody => babbageTxBody.Collateral,
             ConwayTransactionBody conwayTxBody => conwayTxBody.Collateral,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Collateral,
             ByronTx => null,
             null => UnionRefusal.Default<CborList<TransactionInput>?>(nameof(TransactionBody))
         };
@@ -140,6 +147,7 @@ public static class TransactionBodyExtensions
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.RequiredSigners,
             BabbageTransactionBody babbageTxBody => babbageTxBody.RequiredSigners,
             ConwayTransactionBody conwayTxBody => conwayTxBody.RequiredSigners,
+            DijkstraTransactionBody => null,
             ByronTx => null,
             null => UnionRefusal.Default<CborList<KeyHash>?>(nameof(TransactionBody))
         };
@@ -153,6 +161,7 @@ public static class TransactionBodyExtensions
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.NetworkId,
             BabbageTransactionBody babbageTxBody => babbageTxBody.NetworkId,
             ConwayTransactionBody conwayTxBody => conwayTxBody.NetworkId,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.NetworkId,
             ByronTx => null,
             null => UnionRefusal.Default<int?>(nameof(TransactionBody))
         };
@@ -165,6 +174,7 @@ public static class TransactionBodyExtensions
         {
             BabbageTransactionBody babbageTxBody => babbageTxBody.CollateralReturn,
             ConwayTransactionBody conwayTxBody => conwayTxBody.CollateralReturn,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.CollateralReturn,
             AlonzoTransactionBody or ByronTx => null,
             null => UnionRefusal.Default<TransactionOutput?>(nameof(TransactionBody))
         };
@@ -177,6 +187,7 @@ public static class TransactionBodyExtensions
         {
             BabbageTransactionBody babbageTxBody => babbageTxBody.TotalCollateral,
             ConwayTransactionBody conwayTxBody => conwayTxBody.TotalCollateral,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.TotalCollateral,
             AlonzoTransactionBody or ByronTx => null,
             null => UnionRefusal.Default<ulong?>(nameof(TransactionBody))
         };
@@ -189,6 +200,7 @@ public static class TransactionBodyExtensions
         {
             BabbageTransactionBody babbageTxBody => babbageTxBody.ReferenceInputs,
             ConwayTransactionBody conwayTxBody => conwayTxBody.ReferenceInputs,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.ReferenceInputs,
             AlonzoTransactionBody or ByronTx => null,
             null => UnionRefusal.Default<CborList<TransactionInput>?>(nameof(TransactionBody))
         };
@@ -200,6 +212,7 @@ public static class TransactionBodyExtensions
         public CborList<ProposalProcedure>? ProposalProcedures => self switch
         {
             ConwayTransactionBody conwayTxBody => conwayTxBody.ProposalProcedures,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.ProposalProcedures,
             BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
             null => UnionRefusal.Default<CborList<ProposalProcedure>?>(nameof(TransactionBody))
         };
@@ -211,6 +224,7 @@ public static class TransactionBodyExtensions
         public ulong? TreasuryValue => self switch
         {
             ConwayTransactionBody conwayTxBody => conwayTxBody.TreasuryValue,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.TreasuryValue,
             BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
             null => UnionRefusal.Default<ulong?>(nameof(TransactionBody))
         };
@@ -222,8 +236,75 @@ public static class TransactionBodyExtensions
         public ulong? Donation => self switch
         {
             ConwayTransactionBody conwayTxBody => conwayTxBody.Donation,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Donation,
             BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
             null => UnionRefusal.Default<ulong?>(nameof(TransactionBody))
+        };
+
+        /// <summary>
+        /// Gets the guards (key 14, the required signers' successor) of a Dijkstra body. Experimental until node 12.0.
+        /// </summary>
+        /// <value>The guards, or null (always null for the other eras).</value>
+        public CborList<Guard>? Guards => self switch
+        {
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Guards,
+            ConwayTransactionBody or BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
+            null => UnionRefusal.Default<CborList<Guard>?>(nameof(TransactionBody))
+        };
+
+        /// <summary>
+        /// Gets the sub-transactions (key 23) of a Dijkstra body. Experimental until node 12.0.
+        /// </summary>
+        /// <value>The sub-transactions, or null (always null for the other eras).</value>
+        public CborList<DijkstraSubTransaction>? SubTransactions => self switch
+        {
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.SubTransactions,
+            ConwayTransactionBody or BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
+            null => UnionRefusal.Default<CborList<DijkstraSubTransaction>?>(nameof(TransactionBody))
+        };
+
+        /// <summary>
+        /// Gets the required top-level guards (key 24) of a Dijkstra body. Experimental until node 12.0.
+        /// </summary>
+        /// <value>The guards with their datums, or null (always null for the other eras). Each access builds a new dictionary (it allocates).</value>
+        public Dictionary<Credential, RequiredGuardDatum>? RequiredTopLevelGuards => self switch
+        {
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.RequiredTopLevelGuards,
+            ConwayTransactionBody or BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
+            null => UnionRefusal.Default<Dictionary<Credential, RequiredGuardDatum>?>(nameof(TransactionBody))
+        };
+
+        /// <summary>
+        /// Gets the direct deposits (key 25) of a Dijkstra body. Experimental until node 12.0.
+        /// </summary>
+        /// <value>The deposits by reward account, or null (always null for the other eras).</value>
+        public CborMap<RewardAccount, ulong>? DirectDeposits => self switch
+        {
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.DirectDeposits,
+            ConwayTransactionBody or BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
+            null => UnionRefusal.Default<CborMap<RewardAccount, ulong>?>(nameof(TransactionBody))
+        };
+
+        /// <summary>
+        /// Gets the account balance intervals (key 26) of a Dijkstra body. Experimental until node 12.0.
+        /// </summary>
+        /// <value>The intervals by reward account, or null (always null for the other eras).</value>
+        public CborMap<RewardAccount, AccountBalanceInterval>? AccountBalanceIntervals => self switch
+        {
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.AccountBalanceIntervals,
+            ConwayTransactionBody or BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
+            null => UnionRefusal.Default<CborMap<RewardAccount, AccountBalanceInterval>?>(nameof(TransactionBody))
+        };
+
+        /// <summary>
+        /// Gets the starting account balance intervals (key 27) of a Dijkstra body. Experimental until node 12.0.
+        /// </summary>
+        /// <value>The intervals by reward account, or null (always null for the other eras).</value>
+        public CborMap<RewardAccount, AccountBalanceInterval>? StartingAccountBalanceIntervals => self switch
+        {
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.StartingAccountBalanceIntervals,
+            ConwayTransactionBody or BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
+            null => UnionRefusal.Default<CborMap<RewardAccount, AccountBalanceInterval>?>(nameof(TransactionBody))
         };
 
         /// <summary>
@@ -252,6 +333,7 @@ public static class TransactionBodyExtensions
         AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Withdrawals?.Value.ToDictionary(),
         BabbageTransactionBody babbageTxBody => babbageTxBody.Withdrawals?.Value.ToDictionary(),
         ConwayTransactionBody conwayTxBody => conwayTxBody.Withdrawals?.Value.ToDictionary(),
+        DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Withdrawals?.Value.ToDictionary(),
         ByronTx => null,
         null => throw CborUnionWire.Uninitialized(nameof(TransactionBody))
     };
@@ -268,6 +350,7 @@ public static class TransactionBodyExtensions
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Mint,
             BabbageTransactionBody babbageTxBody => babbageTxBody.Mint,
             ConwayTransactionBody conwayTxBody => conwayTxBody.Mint,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Mint,
             ByronTx => null,
             null => throw CborUnionWire.Uninitialized(nameof(TransactionBody))
         };
@@ -283,6 +366,7 @@ public static class TransactionBodyExtensions
     public static Dictionary<Voter, GovActionIdVotingProcedure>? VotingProcedures(this TransactionBody self) => self switch
     {
         ConwayTransactionBody conwayTxBody => conwayTxBody.VotingProcedures?.Value,
+        DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.VotingProcedures?.Value,
         BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
         null => throw CborUnionWire.Uninitialized(nameof(TransactionBody))
     };

@@ -1,11 +1,12 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
+using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 namespace Chrysalis.Codec.Types.Cardano.Core.Scripts;
 
 [CborSerializable]
 [CborUnion]
-public readonly partial union NativeScript(ScriptPubKey, ScriptAll, ScriptAny, ScriptNOfK, InvalidBefore, InvalidHereafter) : ICborType;
+public readonly partial union NativeScript(ScriptPubKey, ScriptAll, ScriptAny, ScriptNOfK, InvalidBefore, InvalidHereafter, RequireGuard) : ICborType;
 
 [CborSerializable]
 [CborList]
@@ -60,4 +61,14 @@ public readonly partial record struct InvalidHereafter : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial ulong Slot { get; }
+}
+
+/// <summary>Experimental until node 12.0: the native script `[6, credential]`, which holds when the credential is among the transaction's guards.</summary>
+[CborSerializable]
+[CborList]
+[CborIndex(6)]
+public readonly partial record struct RequireGuard : ICborType
+{
+    [CborOrder(0)] public partial int Tag { get; }
+    [CborOrder(1)] public partial Credential Credential { get; }
 }

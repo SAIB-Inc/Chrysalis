@@ -600,6 +600,7 @@ public static class ScriptContextBuilder
             CredentialToPlutusData(resign.ColdCredential)),
 
         GenesisKeyDelegation => throw new InvalidOperationException($"Unsupported certificate type: {nameof(GenesisKeyDelegation)}"),
+        PoolRegistrationWithBlsKey => throw new InvalidOperationException($"Unsupported certificate type: {nameof(PoolRegistrationWithBlsKey)}"),
         MoveInstantaneousRewardsCert => throw new InvalidOperationException($"Unsupported certificate type: {nameof(MoveInstantaneousRewardsCert)}"),
         null => throw CborUnionWire.Uninitialized(nameof(Certificate))
     };
