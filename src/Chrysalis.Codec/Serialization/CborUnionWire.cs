@@ -59,6 +59,27 @@ public static class CborUnionWire
         catch (CborException error) { throw CborError.Validation(Math.Max(0, error.Offset), unionPath, "valid CBOR union item", error.Message, error); }
     }
 
+    /// <summary>Refuses a list whose definite item count lies outside <paramref name="minItems"/> to <paramref name="maxItems"/>, as the dispatch of a union does before it reads a case; an indefinite header passes.</summary>
+    /// <remarks>It reads only the header.</remarks>
+    public static void CheckItemCount(ReadOnlyMemory<byte> raw, string unionPath, int minItems, int maxItems)
+    {
+        int count;
+        try
+        {
+            CborReader reader = new(raw.Span);
+            reader.ReadBeginArray();
+            count = reader.ReadSize();
+        }
+        catch (CborException error)
+        {
+            throw CborError.Wrap(error, raw, unionPath, "array");
+        }
+        if (count >= 0 && (count < minItems || count > maxItems))
+        {
+            throw CborError.Decode(raw, 0, unionPath, $"{minItems} to {maxItems} items", count);
+        }
+    }
+
     /// <summary>Reads <see cref="ICborType.Raw"/> in place from a boxed case of type <typeparamref name="T"/> that declares the getter itself, without copying or boxing the case again.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyMemory<byte> CaseRaw<T>(object value) where T : struct, ICborType => Unsafe.Unbox<T>(value).Raw;

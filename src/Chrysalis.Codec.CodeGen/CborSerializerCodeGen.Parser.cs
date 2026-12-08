@@ -566,7 +566,7 @@ public sealed partial class CborSerializerCodeGen
                 IsLedgerText = isLedgerText
             };
 
-            return WithUnionHints(hintSymbol, propMetadata);
+            return WithUnionHints(hintSymbol, typeSymbol, propMetadata);
         }
 
         private static bool HasTypeParameter(ITypeSymbol? symbol) =>
@@ -627,10 +627,14 @@ public sealed partial class CborSerializerCodeGen
             }
         }
 
-        private static SerializablePropertyMetadata WithUnionHints(ISymbol? symbol, SerializablePropertyMetadata property)
+        private static SerializablePropertyMetadata WithUnionHints(ISymbol? symbol, ITypeSymbol? type, SerializablePropertyMetadata property)
         {
             if (symbol is null) { return property; }
             Dictionary<int, string> hints = [];
+            Dictionary<int, int> lazyCases = [];
+            ImmutableArray<ITypeSymbol> unionCases = type is INamedTypeSymbol union && SymbolEqualityComparer.Default.Equals(union.ContainingAssembly, symbol.ContainingAssembly)
+                && union.GetAttributes().FirstOrDefault(static attr => attr.AttributeClass?.ToDisplayString() == CborUnionFullName) is { } unionAttr
+                    ? LazyCaseTypes(union, unionAttr) : [];
             string? discriminant = null;
             foreach (AttributeData attr in symbol.GetAttributes())
             {
@@ -640,10 +644,11 @@ public sealed partial class CborSerializerCodeGen
                     && attr.ConstructorArguments[2].Value is INamedTypeSymbol concreteType)
                 {
                     hints[value] = concreteType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    lazyCases[value] = unionCases.IndexOf(concreteType, 0, SymbolEqualityComparer.Default) + 1;
                     discriminant ??= name;
                 }
             }
-            return hints.Count == 0 ? property : property with { UnionHints = new(hints), UnionHintDiscriminantProperty = discriminant };
+            return hints.Count == 0 ? property : property with { UnionHints = new(hints), UnionHintDiscriminantProperty = discriminant, UnionHintLazyCases = new(hints.Keys.Select(key => lazyCases[key])) };
         }
 
         private static bool IsListType(ITypeSymbol? typeSymbol, out ITypeSymbol? itemType)

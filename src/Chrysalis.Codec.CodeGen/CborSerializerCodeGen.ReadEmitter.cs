@@ -72,6 +72,10 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]");
                 _ = sb.AppendLine("private static Exception __CborValidationError(int offset)");
                 _ = sb.AppendLine($"    => CborError.Validation(offset, \"{metadata.FullyQualifiedName}\", \"validator {metadata.Validator} succeeds\", \"validation failed\");");
+                if (metadata.IsLazyCase)
+                {
+                    _ = EmitValidateView(sb, metadata);
+                }
                 if (metadata.IsRecordStruct && metadata.Properties.All(property => !property.IsTypeNullable)
                     && metadata.SerializationType is SerializationType.List or SerializationType.Constr)
                 {
@@ -805,11 +809,18 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("{");
             _ = sb.AppendLine($"int _pos = data.Length - reader.Buffer.Length;");
             _ = sb.AppendLine($"int _consumed;");
+            if (Enumerable.Range(0, metadata.UnionHints.Count).Any(index => HintLazyCase(metadata, index) > 0))
+            {
+                _ = sb.AppendLine("{ CborReader _skip = new(data.Span.Slice(_pos)); _skip.SkipDataItem(); _consumed = data.Length - _pos - _skip.Buffer.Length; }");
+            }
             _ = sb.AppendLine($"{propertyName} = {discriminantVar} switch");
             _ = sb.AppendLine("{");
+            int slot = 0;
             foreach (KeyValuePair<int, string> hint in metadata.UnionHints)
             {
-                _ = sb.AppendLine($"    {hint.Key} => ({metadata.PropertyTypeFullName}){hint.Value}.Read(data.Slice(_pos), out _consumed),");
+                int lazyCase = HintLazyCase(metadata, slot++);
+                _ = sb.AppendLine(lazyCase > 0 ? $"    {hint.Key} => new {metadata.NonNullableTypeFullName}((byte){lazyCase}, data.Slice(_pos, _consumed)),"
+                    : $"    {hint.Key} => ({metadata.PropertyTypeFullName}){hint.Value}.Read(data.Slice(_pos), out _consumed),");
             }
             _ = sb.AppendLine($"    _ => ({metadata.PropertyTypeFullName}){metadata.NonNullableTypeFullName}.Read(data.Slice(_pos), out _consumed)");
             _ = sb.AppendLine("};");

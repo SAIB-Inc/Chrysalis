@@ -41,4 +41,9 @@ public sealed partial class CborSerializerCodeGen
         "CHCB008", "Invalid hash type declaration",
         "Hash type '{0}' must be a public top-level readonly partial struct that is not generic, with a [CborHash] size from 1 to 64",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor InvalidLazyUnion = new(
+        "CHCB009", "Invalid lazy union",
+        "Lazy union '{0}' cannot be built: {1}",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

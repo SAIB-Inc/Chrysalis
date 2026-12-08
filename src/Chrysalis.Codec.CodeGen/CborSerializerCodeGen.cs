@@ -124,27 +124,34 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         if (symbol.TypeKind == TypeKind.Struct && cborUnionAttr is not null)
         {
             bool isUnionDeclaration = parts.All(static part => part is UnionDeclarationSyntax);
+            ImmutableArray<ITypeSymbol> lazyCases = LazyCaseTypes(symbol, cborUnionAttr);
+            bool isLazy = !lazyCases.IsEmpty;
             bool implementsICborType = symbol.AllInterfaces.Any(i => i.ToDisplayString() == Parser.ICborTypeFullName);
             bool hasConflict = symbolAttrs.Any(a => a.AttributeClass?.ToDisplayString() is
                 Parser.CborMapFullName or Parser.CborListFullName or Parser.CborConstrFullName or Parser.PlutusData);
             bool allPartial = parts.All(p => p.Modifiers.Any(SyntaxKind.PartialKeyword));
             bool validDecl = symbol.IsReadOnly && !symbol.IsRecord && !symbol.IsRefLikeType
                 && symbol.ContainingType is null && symbol.DeclaredAccessibility == Accessibility.Public
-                && allPartial && isUnionDeclaration && implementsICborType && !hasConflict;
+                && allPartial && (isUnionDeclaration || isLazy) && implementsICborType && !hasConflict;
             if (!validDecl)
             {
                 metadata = metadata with { UnionError = InvalidOfficialUnionDeclaration };
             }
-            else if (!TryParseStructUnionCases(symbol, compilation,
+            else if (!TryParseStructUnionCases(symbol, compilation, isLazy ? lazyCases : symbol.UnionCaseTypes,
                 out DiagnosticDescriptor? caseError, out string? caseErrorDetail, out EquatableArray<StructUnionCaseRef> caseRefs))
             {
                 metadata = metadata with { UnionError = caseError, UnionErrorDetail = caseErrorDetail };
+            }
+            else if (isLazy && LazyRefusal(symbol, lazyCases, caseRefs, compilation) is { } refusal)
+            {
+                metadata = metadata with { UnionError = InvalidLazyUnion, UnionErrorDetail = refusal };
             }
             else
             {
                 metadata = metadata with
                 {
                     StructUnionCases = caseRefs,
+                    IsLazyUnion = isLazy,
                     UnionReader = GetUnionReaderKind(symbol, compilation)
                 };
             }
@@ -267,6 +274,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
     private static bool TryParseStructUnionCases(
         INamedTypeSymbol unionSymbol,
         Compilation compilation,
+        ImmutableArray<ITypeSymbol> cases,
         out DiagnosticDescriptor? error,
         out string? errorDetail,
         out EquatableArray<StructUnionCaseRef> caseRefs)
@@ -274,8 +282,6 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         error = null;
         errorDetail = null;
         caseRefs = default;
-
-        ImmutableArray<ITypeSymbol> cases = unionSymbol.UnionCaseTypes;
 
         if (cases.IsDefaultOrEmpty) { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseList, "at least one case type is required"); }
         if (cases.Length > 255) { return Fail(out error, out errorDetail, InvalidOfficialUnionCaseList, "at most 255 case types are supported"); }
@@ -486,7 +492,10 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             .ToLookup(entry => entry.parent, entry => entry.type, StringComparer.Ordinal);
         Dictionary<ParsedType, SerializableTypeMetadata> resolved = [];
         HashSet<ParsedType> visiting = [];
-        return new(unique.Select(Resolve));
+        // The cases of a valid lazy union also carry the view state.
+        HashSet<string> lazyCases = [.. unique.Where(static type => type.Metadata is { IsLazyUnion: true, UnionError: null })
+            .SelectMany(static type => type.Metadata.StructUnionCases.Select(static caseRef => caseRef.LocalSymbolKey)).OfType<string>()];
+        return new(unique.Select(type => lazyCases.Contains(type.SymbolName) ? Resolve(type) with { IsLazyCase = true } : Resolve(type)));
 
         SerializableTypeMetadata Resolve(ParsedType type)
         {
