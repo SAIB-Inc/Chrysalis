@@ -56,11 +56,12 @@ public static class OutputExtensions
         /// <summary>
         /// Gets the datum option from the transaction output, if present.
         /// </summary>
-        /// <value>The datum option, or null.</value>
+        /// <value>The datum option (for a list-form output that carries a datum hash, a hash option built anew on each read), or null.</value>
         public DatumOption? DatumOption => self switch
         {
             PostAlonzoTransactionOutput postAlonzoTxOutput => postAlonzoTxOutput.Datum,
-            AlonzoTransactionOutput or ByronTxOut => null,
+            AlonzoTransactionOutput alonzoTxOutput => alonzoTxOutput.DatumHash is { } datumHash ? DatumHashOption.Create(0, datumHash) : null,
+            ByronTxOut => null,
             null => UnionRefusal.Default<DatumOption?>(nameof(TransactionOutput))
         };
 

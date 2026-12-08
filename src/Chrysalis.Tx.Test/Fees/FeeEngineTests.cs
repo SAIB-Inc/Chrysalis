@@ -135,10 +135,6 @@ public sealed class FeeEngineTests
         {
             rebuilt.SetDatumOption(datum);
         }
-        else if (stored is AlonzoTransactionOutput { DatumHash: { } hash })
-        {
-            _ = rebuilt.WithDatumHash(hash);
-        }
         if (stored.ScriptRef is { } script)
         {
             _ = rebuilt.WithScriptRef(CborSerializer.Deserialize<Script>(script));
