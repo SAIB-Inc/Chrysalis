@@ -127,6 +127,20 @@ public partial class GeneratorIsolationTests
         X47AssertGuarded(GeneratedText(driver, "X47Probe.HintB"), "X47Probe.HintB");
     }
 
+    // A union told apart by shape adds the level of a nested error in the filter of its handler, not in a new exception.
+    [Fact]
+    public void X47G10_ShapeUnionHandlerAddsItsLevelInAFilter()
+    {
+        GeneratorDriver driver = X47Generate("""
+            [CborSerializable, CborUnion] public partial interface IShape : ICborType;
+            [CborSerializable, CborList] public partial record ShapeEnd([CborOrder(0)] long Value, [CborOrder(1)] string Name) : CborRecord, IShape;
+            [CborSerializable, CborList] public partial record ShapeLink([CborOrder(0)] long Value, [CborOrder(1)] IShape Next) : CborRecord, IShape;
+            """);
+        string generated = GeneratedText(driver, "X47Probe.IShape");
+        Assert.Contains("when (CborError.ShouldWrap(error, \"X47Probe.IShape\"))", generated, StringComparison.Ordinal);
+        Assert.DoesNotContain("when (error is CborDecodeException or", generated, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void X47B1_BlueprintTreeUnionHoldsTheGuard()
     {

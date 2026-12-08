@@ -8,7 +8,7 @@ public sealed partial class CborSerializerCodeGen
     {
         // A type is self-containing when reading or writing it can reach the same type again through eager fields,
         // so one call level is spent per nesting level (a blueprint tree, a linked chain, a record with a field of its own type).
-        // Such a type starts its generated Read and Write with a check that moves the work to a fresh stack when the stack runs low or the thread has used 48 KB since its first such call.
+        // Such a type starts its generated Read and Write with a check that moves the work to a fresh stack when the stack runs low.
         // The rule reads only the type's own metadata and takes no registry:
         //  S1  a class with an eager edge to its own name;
         //  S2  a union with a generated reader whose case, through nested unions, is a class with an eager edge to the union;
