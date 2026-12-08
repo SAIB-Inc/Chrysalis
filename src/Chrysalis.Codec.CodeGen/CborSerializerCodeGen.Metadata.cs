@@ -49,12 +49,14 @@ public sealed partial class CborSerializerCodeGen
     )
     {
         public bool IsRecordStruct => Keyword.Contains("record struct");
-        public bool IsStructUnion => SerializationType == SerializationType.Union && Keyword == "readonly union";
+        public bool IsStructUnion => SerializationType == SerializationType.Union && (Keyword == "readonly union" || IsLazyUnion);
         public bool IsTypeNullable => Indentifier.Contains("?");
 
         public UnionReaderKind UnionReader { get; init; }
         public DiagnosticDescriptor? UnionError { get; init; }
         public string? UnionErrorDetail { get; init; }
+        public bool IsLazyUnion { get; init; }
+        public bool IsLazyCase { get; init; }
         public bool HasAmbiguousExternalWireOrder { get; init; }
         public bool IsValueType { get; init; }
         public bool HasStructRawImplementation { get; init; }
@@ -145,6 +147,8 @@ public sealed partial class CborSerializerCodeGen
         public bool IsLedgerText { get; init; }
         public EquatableArray<KeyValuePair<int, string>> UnionHints { get; init; }
         public string? UnionHintDiscriminantProperty { get; init; }
+        // The case number each hint has in a lazy union property type (0: the type is not one, or the hint is not a case of it), in the order of UnionHints.
+        public EquatableArray<int> UnionHintLazyCases { get; init; }
 
         public override string ToString() => $$"""
                 // PropertyName: {{PropertyName}}

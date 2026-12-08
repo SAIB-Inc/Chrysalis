@@ -12,3 +12,4 @@ CHCB005 | Chrysalis.Codec | Error | Invalid official union declaration
 CHCB006 | Chrysalis.Codec | Error | Invalid official union case list
 CHCB007 | Chrysalis.Codec | Error | Invalid official union case type
 CHCB008 | Chrysalis.Codec | Error | Invalid hash type declaration
+CHCB009 | Chrysalis.Codec | Error | Invalid lazy union

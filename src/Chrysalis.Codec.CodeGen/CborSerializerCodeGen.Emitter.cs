@@ -139,7 +139,7 @@ public sealed partial class CborSerializerCodeGen
 
             if (metadata.IsStructUnion)
             {
-                return EmitStructUnion(metadata, typeRegistry);
+                return metadata.IsLazyUnion ? EmitLazyUnion(metadata, typeRegistry) : EmitStructUnion(metadata, typeRegistry);
             }
 
             StringBuilder sb = new();
@@ -259,6 +259,11 @@ public sealed partial class CborSerializerCodeGen
             }
             _ = sb.AppendLine("internal bool _isIndefinite { get; init; }");
             _ = sb.AppendLine("internal int _constrIndex { get; init; }");
+            if (metadata.IsLazyCase)
+            {
+                _ = EmitViewState(sb, metadata);
+            }
+
             _ = sb.AppendLine();
 
             // ICborType implementation
@@ -267,14 +272,14 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("/// <inheritdoc/>");
             _ = sb.AppendLine("public int ConstrIndex => _constrIndex;");
             _ = sb.AppendLine("/// <inheritdoc/>");
-            _ = sb.AppendLine("public bool IsIndefinite => _isIndefinite;");
+            _ = sb.AppendLine(metadata.IsLazyCase ? ViewIsIndefinite : "public bool IsIndefinite => _isIndefinite;");
             _ = sb.AppendLine();
 
             // Partial property implementations
             for (int i = 0; i < metadata.Properties.Count; i++)
             {
                 SerializablePropertyMetadata prop = metadata.Properties[i];
-                _ = EmitPartialPropertyAccessor(sb, prop, i, metadata.FullyQualifiedName);
+                _ = EmitPartialPropertyAccessor(sb, prop, i, metadata.FullyQualifiedName, metadata.IsLazyCase);
             }
             _ = sb.AppendLine();
 
@@ -286,16 +291,20 @@ public sealed partial class CborSerializerCodeGen
             "Chrysalis.Codec.Types.Cardano.Core.Transaction.AllegraTransaction" or
             "Chrysalis.Codec.Types.Cardano.Core.Transaction.ShelleyTransaction";
 
-        private static StringBuilder EmitPartialPropertyAccessor(StringBuilder sb, SerializablePropertyMetadata prop, int fieldIndex, string typePath)
+        private static StringBuilder EmitPartialPropertyAccessor(StringBuilder sb, SerializablePropertyMetadata prop, int fieldIndex, string typePath, bool view)
         {
             string cleanType = StripOuterNullability(prop.PropertyType);
-            string fieldRef = $"_field{fieldIndex}";
+            string fieldRef = view ? "_slice" : $"_field{fieldIndex}";
             // Use fully qualified name for generated partial property to avoid missing using directives
             string fqType = prop.PropertyTypeFullName;
             _ = sb.AppendLine($"public partial {fqType} {prop.PropertyName}");
             _ = sb.AppendLine("{");
             _ = sb.AppendLine("get");
             _ = sb.AppendLine("{");
+            if (view)
+            {
+                _ = sb.AppendLine($"global::System.ReadOnlyMemory<byte> _slice = {prop.PropertyName}Bytes;");
+            }
             _ = sb.AppendLine("try");
             _ = sb.AppendLine("{");
 
@@ -323,9 +332,12 @@ public sealed partial class CborSerializerCodeGen
 
                 _ = sb.AppendLine($"return {prop.UnionHintDiscriminantProperty} switch");
                 _ = sb.AppendLine("{");
+                int slot = 0;
                 foreach (KeyValuePair<int, string> hint in prop.UnionHints)
                 {
-                    _ = sb.AppendLine($"    {hint.Key} => ({fqType}){hint.Value}.Read({fieldRef}),");
+                    int lazyCase = HintLazyCase(prop, slot++);
+                    _ = sb.AppendLine(lazyCase > 0 ? $"    {hint.Key} => new {nonNullType}((byte){lazyCase}, {fieldRef}),"
+                        : $"    {hint.Key} => ({fqType}){hint.Value}.Read({fieldRef}),");
                 }
                 _ = sb.AppendLine($"    _ => ({fqType}){nonNullType}.Read({fieldRef})");
                 _ = sb.AppendLine("};");

@@ -64,6 +64,8 @@ public sealed class CborListAttribute : Attribute;
 /// [CborSerializable, CborUnion]
 /// public readonly partial union MyUnion(CaseA, CaseB) : ICborType;
 /// </code>
+/// A lazy union is a <c>[Union]</c> struct that names its case types: <c>[CborSerializable, CborUnion(typeof(CaseA), typeof(CaseB)), Union]</c> on a
+/// <c>public readonly partial struct MyUnion : ICborType;</c>. Its cases are record structs of the same assembly, list-shaped or integer-keyed maps.
 /// Legacy form: on an interface or abstract record hierarchy, mark each concrete subtype with its own
 /// encoding attribute:
 /// <code>
@@ -81,7 +83,11 @@ public sealed class CborListAttribute : Attribute;
 /// </example>
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, Inherited = false, AllowMultiple = false)]
-public sealed class CborUnionAttribute : Attribute;
+public sealed class CborUnionAttribute(params Type[] cases) : Attribute
+{
+    /// <summary>Gets the case types of a lazy union, in the order of its case numbers; empty for every other form.</summary>
+    public Type[] Cases { get; } = cases;
+}
 
 /// <summary>
 /// Encodes the type as a Plutus-style constructor (CBOR tag 121+ wrapping an array of fields).
