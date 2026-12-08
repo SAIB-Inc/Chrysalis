@@ -1,5 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.Certificates;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;

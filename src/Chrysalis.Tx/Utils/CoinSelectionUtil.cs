@@ -1,6 +1,5 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models.Cbor;
@@ -67,7 +66,7 @@ public static class CoinSelectionUtil
 
         foreach (OutputValue value in requestedAmount)
         {
-            requestedLovelace += value.Lovelace();
+            requestedLovelace += value.Lovelace;
 
             if (value is LovelaceWithMultiAsset lovelaceWithMultiAsset)
             {
@@ -84,7 +83,7 @@ public static class CoinSelectionUtil
 
         List<UtxoInfo> utxoInfo = [.. availableUtxos.Select(utxo =>
         {
-            OutputValue amount = utxo.Output.Amount();
+            OutputValue amount = utxo.Output.Amount;
             bool isLovelaceOnly = amount is not LovelaceWithMultiAsset;
 
             int assetsCovered = 0;
@@ -104,7 +103,7 @@ public static class CoinSelectionUtil
                 }
             }
 
-            return new UtxoInfo(utxo, amount.Lovelace(), isLovelaceOnly, assetsCovered, utxoAssets);
+            return new UtxoInfo(utxo, amount.Lovelace, isLovelaceOnly, assetsCovered, utxoAssets);
         })];
 
         if (isLovelaceOnlyRequest)
@@ -204,7 +203,7 @@ public static class CoinSelectionUtil
 
         foreach (OutputValue value in requestedAmount)
         {
-            requestedLovelace += value.Lovelace();
+            requestedLovelace += value.Lovelace;
             if (value is LovelaceWithMultiAsset lma)
             {
                 ExtractAssets(lma.MultiAsset, requiredAssets);
@@ -252,7 +251,7 @@ public static class CoinSelectionUtil
         ulong selectedLovelace = 0;
         foreach (int i in selectedIndices)
         {
-            selectedLovelace += availableUtxos[i].Output.Amount().Lovelace();
+            selectedLovelace += availableUtxos[i].Output.Amount.Lovelace;
         }
         if (selectedLovelace < requestedLovelace)
         {
@@ -269,7 +268,7 @@ public static class CoinSelectionUtil
                 }
 
                 _ = selectedIndices.Add(idx);
-                selectedLovelace += availableUtxos[idx].Output.Amount().Lovelace();
+                selectedLovelace += availableUtxos[idx].Output.Amount.Lovelace;
             }
         }
 
@@ -293,7 +292,7 @@ public static class CoinSelectionUtil
                 break;
             }
 
-            ulong candidateLovelace = availableUtxos[candidateIdx].Output.Amount().Lovelace();
+            ulong candidateLovelace = availableUtxos[candidateIdx].Output.Amount.Lovelace;
             ulong newTotal = selectedLovelace + candidateLovelace;
 
             // Only add if it improves (gets closer to ideal without exceeding max)
@@ -320,7 +319,7 @@ public static class CoinSelectionUtil
 
     private static bool HasAsset(ResolvedInput utxo, string assetKey)
     {
-        if (utxo.Output.Amount() is not LovelaceWithMultiAsset lma)
+        if (utxo.Output.Amount is not LovelaceWithMultiAsset lma)
         {
             return false;
         }
@@ -332,7 +331,7 @@ public static class CoinSelectionUtil
 
     private static ulong GetAssetAmount(ResolvedInput utxo, string assetKey)
     {
-        if (utxo.Output.Amount() is not LovelaceWithMultiAsset lma)
+        if (utxo.Output.Amount is not LovelaceWithMultiAsset lma)
         {
             return 0;
         }
@@ -384,7 +383,7 @@ public static class CoinSelectionUtil
         TransactionBuilderExtensions.NetValue net = new();
         foreach (ResolvedInput utxo in selectedUtxos)
         {
-            net.Add(utxo.Output.Amount(), 1);
+            net.Add(utxo.Output.Amount, 1);
         }
         foreach (OutputValue value in requestedAmounts)
         {

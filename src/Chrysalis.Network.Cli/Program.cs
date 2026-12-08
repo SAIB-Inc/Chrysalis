@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.BlockFetch;

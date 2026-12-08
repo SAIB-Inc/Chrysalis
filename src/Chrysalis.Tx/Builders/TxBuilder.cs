@@ -1,7 +1,5 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
-using Chrysalis.Codec.Extensions;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
@@ -879,7 +877,7 @@ public class TxBuilder
             selected = [];
         }
         return selected.Count == 0 && orLargest && candidates.Count > 0
-            ? [candidates.MaxBy(input => input.Output.Amount().Lovelace())!]
+            ? [candidates.MaxBy(input => input.Output.Amount.Lovelace)!]
             : selected;
     }
 

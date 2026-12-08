@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -126,7 +125,7 @@ public sealed class CliVectorTests
         if (kind == "min-utxo")
         {
             TransactionOutput output = body.Outputs.ElementAt(checked((int)CliVectors.Number(row, "output")));
-            Assert.Equal(CliVectors.Number(row, "minimum"), output.Amount().Lovelace());
+            Assert.Equal(CliVectors.Number(row, "minimum"), output.Amount.Lovelace);
             if (row.TryGetProperty("label", out JsonElement label))
             {
                 PostAlonzoTransactionOutput tagged = Assert.IsType<PostAlonzoTransactionOutput>(output.Value);
@@ -142,7 +141,7 @@ public sealed class CliVectorTests
         ulong InputCoin(TransactionInput input) => available[$"{input.TransactionId}#{input.Index}"];
         ulong withdrawals = body.Withdrawals is { } reward ? Sum(reward.Value.Select(kv => kv.Value)) : 0;
         ulong deposits = Sum(row.GetProperty("deposits").EnumerateObject().Select(item => item.Value.GetUInt64()));
-        ulong outgoing = Sum(body.Outputs.Select(output => output.Amount().Lovelace()));
+        ulong outgoing = Sum(body.Outputs.Select(output => output.Amount.Lovelace));
         Assert.Equal(Sum(body.Inputs.Select(InputCoin)) + withdrawals,
             outgoing + body.Fee + deposits + (body.Donation ?? 0));
 
@@ -160,7 +159,7 @@ public sealed class CliVectorTests
         if (body.Collateral is { } collateral)
         {
             ulong total = Assert.IsType<ulong>(body.TotalCollateral);
-            ulong returned = Assert.IsType<TransactionOutput>(body.CollateralReturn).Amount().Lovelace();
+            ulong returned = Assert.IsType<TransactionOutput>(body.CollateralReturn).Amount.Lovelace;
             Assert.Equal(Sum(collateral.Select(InputCoin)), returned + total);
             ProtocolParams parameters = vectors.Parameters(CliVectors.Text(row, "parameters"));
             ulong percent = Assert.IsType<ulong>(parameters.CollateralPercentage);

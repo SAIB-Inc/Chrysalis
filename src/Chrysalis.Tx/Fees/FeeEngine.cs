@@ -1,5 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -99,7 +98,7 @@ public static class FeeEngine
             {
                 throw new InvalidOperationException($"Unresolved input {input.TransactionId}#{input.Index}.");
             }
-            if (item.Output.ScriptRef() is { } script)
+            if (item.Output.ScriptRef is { } script)
             {
                 size = checked(size + ScriptSize(script.Span));
             }
@@ -170,8 +169,8 @@ public static class FeeEngine
     /// <remarks>An already funded output is left alone. Only the coin's width may change, not its tokens or other fields.</remarks>
     public static ulong LeastValidCoin(TransactionOutput output, ulong coinsPerUtxoByte)
     {
-        OutputValue amount = output.Amount();
-        ulong coin = amount.Lovelace();
+        OutputValue amount = output.Amount;
+        ulong coin = amount.Lovelace;
         ulong length = DraftSize.EncodedLength(output);
         if (coin >= MinimumOutput(length, coinsPerUtxoByte))
         {

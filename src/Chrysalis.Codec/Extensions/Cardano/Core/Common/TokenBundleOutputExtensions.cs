@@ -1,7 +1,7 @@
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 
-namespace Chrysalis.Codec.Extensions.Cardano.Core.Common;
+namespace Chrysalis.Codec;
 
 /// <summary>
 /// Extension methods for <see cref="TokenBundleOutput"/> to convert to a dictionary.

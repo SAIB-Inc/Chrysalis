@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -133,5 +131,5 @@ public sealed class CliBalanceRcTests
         new TxBuilder(new CliSnapshotProvider(chain.Parameters, [input])).AddInput(input).PayLovelace(chain.Address, Payment).SetChangeAddress(chain.Address).Complete().WaitAsync(cancellationToken);
 
     // Both transactions pay the 2 ADA output and return the rest as the one other output.
-    private static ulong Change(PostMaryTransaction transaction) => transaction.Body.Outputs.Single(output => output.Amount().Lovelace() != Payment).Amount().Lovelace();
+    private static ulong Change(PostMaryTransaction transaction) => transaction.Body.Outputs.Single(output => output.Amount.Lovelace != Payment).Amount.Lovelace;
 }

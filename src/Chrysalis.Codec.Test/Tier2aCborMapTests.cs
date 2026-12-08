@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types;

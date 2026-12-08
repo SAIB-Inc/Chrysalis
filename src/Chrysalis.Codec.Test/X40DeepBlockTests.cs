@@ -2,8 +2,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Text;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -27,7 +25,7 @@ public class X40DeepBlockTests(ITestOutputHelper output)
         Depth: 16_053,
         Overhead: 1,
         Leaf: static leaf => leaf is MetadatumIntUlong { Value: 0 },
-        Reach: static block => (block.Block.AuxiliaryDataSet()[7].Metadata() ?? throw new InvalidOperationException("Transaction 7 has no metadata.")).Value[1],
+        Reach: static block => (block.Block.AuxiliaryDataSet()[7].Metadata ?? throw new InvalidOperationException("Transaction 7 has no metadata.")).Value[1],
         Children: static node => node is MetadatumList list ? list.Value : [],
         Wrap: static child => MetadatumList.Create([child]),
         FreshLeaf: static leaf => leaf switch
@@ -42,7 +40,7 @@ public class X40DeepBlockTests(ITestOutputHelper output)
         Overhead: 3,
         Leaf: Key("BA386209C0F81F9570B6FEB45CEDC2649144440157677C720BFD314A"),
         Reach: static block => (block.Block.TransactionWitnessSets.ElementAt(3).NativeScriptSet ?? throw new InvalidOperationException("Transaction 3 has no native scripts.")).MaxBy(static script => script.Raw.Length),
-        Children: static node => node is ScriptAll ? node.Scripts() : [],
+        Children: static node => node is ScriptAll ? node.Scripts : [],
         Wrap: static child => ScriptAll.Create(1, CborList.Create([child])),
         FreshLeaf: static leaf => leaf is ScriptPubKey key
             ? ScriptPubKey.Create(0, key.KeyHash)

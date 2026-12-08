@@ -3,9 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -107,16 +105,16 @@ public class KoiosTests
         // Row 0: plain ADA from string
         Assert.Equal(new string('1', 64), results[0].Outref.TransactionId.ToString());
         Assert.Equal(0UL, results[0].Outref.Index);
-        Assert.Equal(mainBytes, results[0].Output.Address().ToArray());
-        Assert.Equal(2_000_000UL, results[0].Output.Amount().Lovelace());
-        Assert.Empty(results[0].Output.Amount().MultiAsset());
+        Assert.Equal(mainBytes, results[0].Output.Address.ToArray());
+        Assert.Equal(2_000_000UL, results[0].Output.Amount.Lovelace);
+        Assert.Empty(results[0].Output.Amount.MultiAsset());
         Assert.Null(Assert.IsType<PostAlonzoTransactionOutput>(results[0].Output.Value).Datum);
-        Assert.Null(results[0].Output.ScriptRef());
+        Assert.Null(results[0].Output.ScriptRef);
 
         // Row 1: multi-asset from number, empty asset name, u64-max quantity
         Assert.Equal(1UL, results[1].Outref.Index);
-        Assert.Equal(3_500_000UL, results[1].Output.Amount().Lovelace());
-        Dictionary<string, TokenBundleOutput> assets = results[1].Output.Amount().MultiAsset();
+        Assert.Equal(3_500_000UL, results[1].Output.Amount.Lovelace);
+        Dictionary<string, TokenBundleOutput> assets = results[1].Output.Amount.MultiAsset();
         Assert.Equal(2, assets.Count);
         KeyValuePair<ReadOnlyMemory<byte>, ulong> emptyAsset = Assert.Single(assets[new string('1', 56)].Value);
         Assert.Empty(emptyAsset.Key.ToArray());
@@ -134,16 +132,16 @@ public class KoiosTests
         Assert.Equal("182a", Convert.ToHexStringLower(inlineDatum.Data.Value.Span));
 
         // Rows 4 and 5: current and legacy PlutusV3 forms produce equal script bytes
-        Assert.Equal(scriptBytes, results[4].Output.Address().ToArray());
-        Assert.Equal(scriptBytes, results[5].Output.Address().ToArray());
-        ReadOnlyMemory<byte> v3Current = Assert.NotNull(results[4].Output.ScriptRef());
-        ReadOnlyMemory<byte> v3Legacy = Assert.NotNull(results[5].Output.ScriptRef());
+        Assert.Equal(scriptBytes, results[4].Output.Address.ToArray());
+        Assert.Equal(scriptBytes, results[5].Output.Address.ToArray());
+        ReadOnlyMemory<byte> v3Current = Assert.NotNull(results[4].Output.ScriptRef);
+        ReadOnlyMemory<byte> v3Legacy = Assert.NotNull(results[5].Output.ScriptRef);
         Assert.Equal(v3Current.ToArray(), v3Legacy.ToArray());
         PlutusV3Script decodedV3 = Assert.IsType<PlutusV3Script>(CborSerializer.Deserialize<Script>(v3Current).Value);
         Assert.Equal(PlutusV3Hash, ((Script)decodedV3).HashHex());
 
         // Row 6: native timelock script
-        ReadOnlyMemory<byte> nativeRaw = Assert.NotNull(results[6].Output.ScriptRef());
+        ReadOnlyMemory<byte> nativeRaw = Assert.NotNull(results[6].Output.ScriptRef);
         MultiSigScript decodedNative = Assert.IsType<MultiSigScript>(CborSerializer.Deserialize<Script>(nativeRaw).Value);
         Assert.Equal(NativeHash, ((Script)decodedNative).HashHex());
     }
@@ -228,7 +226,7 @@ public class KoiosTests
 
         ResolvedInput unspent = Assert.IsType<ResolvedInput>(await koios.GetUtxoByOutRefAsync(TxId.Parse(lowerHash), 1, timeout.Token));
         Assert.Equal(1UL, unspent.Outref.Index);
-        Assert.Equal(3_500_000UL, unspent.Output.Amount().Lovelace());
+        Assert.Equal(3_500_000UL, unspent.Output.Amount.Lovelace);
         Assert.Equal($$"""{"_utxo_refs":["{{lowerHash}}#1"],"_extended":true}""", bodies[0]);
 
         Assert.Null(await koios.GetUtxoByOutRefAsync(TxId.Parse(lowerHash), 1, timeout.Token));
@@ -411,7 +409,7 @@ public class KoiosTests
         Metadata actual = Assert.IsType<Metadata>(await koios.GetTransactionMetadataAsync(TxId.Parse(upperHash), timeout.Token));
         Assert.Equal($$"""{"_tx_hashes":["{{lowerHash}}"]}""", seenBody);
 
-        Metadata expected = Assert.IsType<Metadata>(CborSerializer.Deserialize<PostMaryTransaction>(f04).AuxiliaryData?.Metadata());
+        Metadata expected = Assert.IsType<Metadata>(CborSerializer.Deserialize<PostMaryTransaction>(f04).AuxiliaryData?.Metadata);
         Assert.Equal(CborSerializer.Serialize(expected), CborSerializer.Serialize(actual));
 
         MetadatumMap label674 = Assert.IsType<MetadatumMap>(actual.Value[674].Value);

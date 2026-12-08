@@ -1,6 +1,5 @@
 using System.Net;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -502,7 +501,7 @@ public class BlockfrostTests
         async Task Check(Func<Task<ResolvedInput?>> read)
         {
             if (expected is null) { Assert.False((await Assert.ThrowsAsync<ProviderException>(read)).IsTransient); }
-            else { Assert.Equal(expected.Value, Assert.IsType<ResolvedInput>(await read()).Output.Amount().Lovelace()); }
+            else { Assert.Equal(expected.Value, Assert.IsType<ResolvedInput>(await read()).Output.Amount.Lovelace); }
         }
         await Task.WhenAll(
             Check(async () => Assert.Single(await provider.GetUtxosAsync(Address, timeout.Token))),

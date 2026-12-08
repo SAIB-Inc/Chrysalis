@@ -3,8 +3,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -104,8 +102,8 @@ public sealed class FundedIntegrationTests
         byte[] signedBytes = CborSerializer.Serialize(signed);
         string txid = Convert.ToHexString(body.Hash.AsSpan());
         TransactionOutput[] outputs = [.. body.Outputs];
-        Assert.All(outputs, output => Assert.True(output.Address().ToArray().AsSpan().SequenceEqual(addressBytes), "An output pays another address."));
-        int index = Array.FindIndex(outputs, output => output.Amount().Lovelace() == transfer);
+        Assert.All(outputs, output => Assert.True(output.Address.ToArray().AsSpan().SequenceEqual(addressBytes), "An output pays another address."));
+        int index = Array.FindIndex(outputs, output => output.Amount.Lovelace == transfer);
         Assert.True(index >= 0);
         FundingSelection.AssertExactlySelected(body.Inputs, [selected.Outref]);
         return new SelfTransfer(address, addressBytes, parametersJson, selected, unsigned, signed, signedBytes, txid, fee, index);

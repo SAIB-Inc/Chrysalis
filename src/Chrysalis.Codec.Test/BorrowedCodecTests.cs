@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Reflection;
 using Blake2Fast;
-using Chrysalis.Codec.Extensions;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -118,13 +116,13 @@ public class BorrowedCodecTests
             (_, ReadOnlyMemory<byte> input) = Pad(outWire);
             PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Read(input, out int consumed);
             Assert.Equal(outWire.Length, consumed);
-            Assert.True(((TransactionOutput)output).InlineDatumRaw()!.Value.Equals(input.Slice(datumStart + off, n)));
+            Assert.True(((TransactionOutput)output).InlineDatumRaw!.Value.Equals(input.Slice(datumStart + off, n)));
         }
 
-        Assert.Null(((TransactionOutput)PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null, hashOnly: true))).InlineDatumRaw());
-        Assert.Null(((TransactionOutput)PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null))).InlineDatumRaw());
-        Assert.Null(((TransactionOutput)AlonzoTransactionOutput.Read(Convert.FromHexString("8242010205"))).InlineDatumRaw());
-        _ = Assert.Throws<CborValidationException>(() => default(TransactionOutput).InlineDatumRaw());
+        Assert.Null(((TransactionOutput)PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null, hashOnly: true))).InlineDatumRaw);
+        Assert.Null(((TransactionOutput)PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null))).InlineDatumRaw);
+        Assert.Null(((TransactionOutput)AlonzoTransactionOutput.Read(Convert.FromHexString("8242010205"))).InlineDatumRaw);
+        _ = Assert.Throws<CborValidationException>(() => default(TransactionOutput).InlineDatumRaw);
     }
 
     [Fact]
@@ -138,11 +136,11 @@ public class BorrowedCodecTests
         byte[] listHashedWire = [0x83, 0x42, 0x01, 0x02, 0x05, 0x58, 0x20, .. hash];
         TransactionOutput listHashed = AlonzoTransactionOutput.Read(listHashedWire);
 
-        Assert.Null(noDatum.DatumHash());
-        Assert.Null(inline.DatumHash());
-        Assert.Equal(hash, hashed.DatumHash()!.Value.ToArray());
-        Assert.Null(listPlain.DatumHash());
-        Assert.Equal(hash, listHashed.DatumHash()!.Value.ToArray());
+        Assert.Null(noDatum.DatumHash);
+        Assert.Null(inline.DatumHash);
+        Assert.Equal(hash, hashed.DatumHash!.Value.ToArray());
+        Assert.Null(listPlain.DatumHash);
+        Assert.Equal(hash, listHashed.DatumHash!.Value.ToArray());
     }
 
     // cardano-cli outputs stored by T1 (Chrysalis.Tx.Test/TestData/cli, manifest M01, M10, M11, M17).
@@ -154,13 +152,13 @@ public class BorrowedCodecTests
 
         Assert.Equal(21, outputs.Length);
         _ = Assert.IsType<AlonzoTransactionOutput>(outputs[0].Value); // M01: plain output, list form
-        Assert.Null(outputs[0].DatumHash());
+        Assert.Null(outputs[0].DatumHash);
         _ = Assert.IsType<AlonzoTransactionOutput>(outputs[9].Value); // M10: --tx-out-datum-hash, list form
-        Assert.Equal(Enumerable.Repeat((byte)0x22, 32), outputs[9].DatumHash()!.Value.ToArray());
+        Assert.Equal(Enumerable.Repeat((byte)0x22, 32), outputs[9].DatumHash!.Value.ToArray());
         _ = Assert.IsType<PostAlonzoTransactionOutput>(outputs[10].Value); // M11: inline datum, map form
-        Assert.Null(outputs[10].DatumHash());
+        Assert.Null(outputs[10].DatumHash);
         _ = Assert.IsType<PostAlonzoTransactionOutput>(outputs[16].Value); // M17: reference script, map form, no datum
-        Assert.Null(outputs[16].DatumHash());
+        Assert.Null(outputs[16].DatumHash);
     }
 
     [Fact]
@@ -227,7 +225,7 @@ public class BorrowedCodecTests
         byte[] datumWire = wireHex.StartsWith("D818", StringComparison.Ordinal) ? wire : [0xD8, 0x18, .. wire];
         (byte[] oBuf, ReadOnlyMemory<byte> oIn) = Pad(PostAlonzoOutputWire(datumWire));
         PostAlonzoTransactionOutput post = PostAlonzoTransactionOutput.Read(oIn);
-        ReadOnlyMemory<byte> inlineRaw = ((TransactionOutput)post).InlineDatumRaw()!.Value;
+        ReadOnlyMemory<byte> inlineRaw = ((TransactionOutput)post).InlineDatumRaw!.Value;
         byte[] detached = post.Datum is InlineDatumOption inline ? inline.Data.GetValue() : throw new InvalidOperationException("Expected inline datum.");
         oBuf.AsSpan().Fill(0x99);
         Assert.Equal(expected, inlineRaw.ToArray());
@@ -304,7 +302,7 @@ public class BorrowedCodecTests
             X32LazyBytesMap valMap = X32LazyBytesMap.Read(valMapWire);
             AssertError(Assert.Throws<CborDecodeException>(() => _ = valMap.Value), 3 + offset, "Chrysalis.Codec.Test.X32LazyBytesMap.Value.entry", "byte string", actual);
             PostAlonzoTransactionOutput post = PostAlonzoTransactionOutput.Read(outWire);
-            AssertError(Assert.Throws<CborDecodeException>(() => _ = ((TransactionOutput)post).InlineDatumRaw()), 2 + offset, "Chrysalis.Codec.Types.Cardano.Core.Common.InlineDatumOption.Data.Chrysalis.Codec.Types.CborEncodedValue.Value", "byte string", actual);
+            AssertError(Assert.Throws<CborDecodeException>(() => _ = ((TransactionOutput)post).InlineDatumRaw), 2 + offset, "Chrysalis.Codec.Types.Cardano.Core.Common.InlineDatumOption.Data.Chrysalis.Codec.Types.CborEncodedValue.Value", "byte string", actual);
         }
         else
         {
@@ -404,9 +402,9 @@ public class BorrowedCodecTests
         Assert.Equal(e.Length, a.Length);
         for (int i = 0; i < e.Length; i++)
         {
-            Assert.Equal(e[i].Address().ToArray(), a[i].Address().ToArray());
+            Assert.Equal(e[i].Address.ToArray(), a[i].Address.ToArray());
             Assert.Equal(e[i].Raw.ToArray(), a[i].Raw.ToArray());
         }
-        Assert.NotEqual(a[0].Address().ToArray(), a[1].Address().ToArray());
+        Assert.NotEqual(a[0].Address.ToArray(), a[1].Address.ToArray());
     }
 }

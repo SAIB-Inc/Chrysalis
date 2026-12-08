@@ -7,7 +7,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -379,7 +378,7 @@ public sealed class DevnetIntegrationTests
         ProtocolOracles.AssertUtxos(expected, AsResponse(byOutref));
         ProtocolOracles.AssertUtxos(expected, AsResponse(byAddress));
         Assert.Equal(byOutref.Select(u => CborSerializer.Serialize(u.Output)), byAddress.Select(u => CborSerializer.Serialize(u.Output)));
-        Assert.Contains(byOutref, u => u.Output is AlonzoTransactionOutput && u.Output.DatumHash() is not null);
+        Assert.Contains(byOutref, u => u.Output is AlonzoTransactionOutput && u.Output.DatumHash is not null);
     }
 
     /// <summary>Mints under a policy that checks the validity range: the builder times it from the node's era history, Ogmios's budget matches and the node accepts it.</summary>
@@ -421,7 +420,7 @@ public sealed class DevnetIntegrationTests
         FundedIntegrationTests.SelfTransfer transfer = built ?? throw new InvalidOperationException("The transaction was not built.");
         PostMaryTransaction signed = Assert.IsType<PostMaryTransaction>(transfer.Signed.Value);
         // The token has its own output, so the change stays ADA-only for later funded tests.
-        _ = Assert.Single(signed.Body.Outputs, output => output.Amount() is LovelaceWithMultiAsset);
+        _ = Assert.Single(signed.Body.Outputs, output => output.Amount is LovelaceWithMultiAsset);
 
         using HttpClient http = new();
         (HttpStatusCode status, JsonElement body) = await PostOgmiosAsync(http, new Uri(Env.Required(Env.OgmiosUrl)), "evaluateTransaction",

@@ -1,6 +1,4 @@
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -101,9 +99,9 @@ public sealed class TxBuilderLedgerRcTests
         PostMaryTransaction mint = await chain.BuildAsync(1, t => t.AddMint(PolicyId.Parse(paidPolicy), new() { ["00"] = 1 }, paidScript).AddMint(PolicyId.Parse(otherPolicy), new() { ["01"] = 1, ["02"] = 1, ["03"] = 1 }, otherScript)
             .PayAssets(chain.Address, held).PayLovelace(chain.Address, spare), cancellationToken);
         TransactionOutput[] outputs = [.. mint.Body.Outputs];
-        ResolvedInput holder = DevnetChain.Output(mint, Array.FindIndex(outputs, output => output.Amount() is LovelaceWithMultiAsset));
+        ResolvedInput holder = DevnetChain.Output(mint, Array.FindIndex(outputs, output => output.Amount is LovelaceWithMultiAsset));
         ResolvedInput sparse = DevnetChain.Output(mint, DevnetChain.IndexOfLovelace(mint, spare));
-        chain.Require(1, holder.Output.Amount().Lovelace() > FeeEngine.MinLovelace(holder.Output, pp.AdaPerUTxOByte!.Value) && holder.Output.Amount().Lovelace() > spare);
+        chain.Require(1, holder.Output.Amount.Lovelace > FeeEngine.MinLovelace(holder.Output, pp.AdaPerUTxOByte!.Value) && holder.Output.Amount.Lovelace > spare);
         _ = await chain.AcceptAsync(1, mint, fromFunds: true, cancellationToken);
 
         OutputValue paid = ((OutputValue)Lovelace.Create(payment)).WithToken(paidPolicy, "00", 1);
@@ -132,7 +130,7 @@ public sealed class TxBuilderLedgerRcTests
         // The change is the whole input less the fee: the key deposit that the registration owes is not taken out of it.
         byte[] scriptHash = [.. Enumerable.Repeat((byte)0x5c, 28)];
         PostMaryTransaction transaction = TransactionBuilder.Create(chain.Parameters).AddInput(chain.Funds.Outref)
-            .AddOutput(chain.Address, Lovelace.FromAmount(chain.Funds.Output.Amount().Lovelace() - fee))
+            .AddOutput(chain.Address, Lovelace.FromAmount(chain.Funds.Output.Amount.Lovelace - fee))
             .AddCertificate(StakeRegistration.Create(0, Credential.Create(1, new Hash28(scriptHash)))).SetFee(fee).Build();
         int[] path = await chain.RefuseAsync(1, transaction, cancellationToken);
         chain.Require(1, path is [1, 0, 6]);

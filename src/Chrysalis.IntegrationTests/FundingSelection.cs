@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Models.Cbor;
@@ -18,8 +17,8 @@ internal static class FundingSelection
         ArgumentNullException.ThrowIfNull(available);
         RequireCollateralPresent(unfilteredWalletUtxos, collateral);
         string protectedInput = Format(collateral);
-        ResolvedInput selected = available.Where(input => Format(input.Outref) != protectedInput && input.Output.Amount().Lovelace() >= 5_000_000)
-            .OrderBy(input => input.Output.Amount().Lovelace()).FirstOrDefault()
+        ResolvedInput selected = available.Where(input => Format(input.Outref) != protectedInput && input.Output.Amount.Lovelace >= 5_000_000)
+            .OrderBy(input => input.Output.Amount.Lovelace).FirstOrDefault()
             ?? throw new InvalidOperationException("No non-collateral ADA-only input of at least 5 ADA is available.");
         // The balancing provider must not discover any additional wallet input.
         return new FundingPlan(selected, [selected]);

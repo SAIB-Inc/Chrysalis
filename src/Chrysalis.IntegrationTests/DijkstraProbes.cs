@@ -1,8 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -129,7 +127,7 @@ internal static class DijkstraProbes
 
     internal static void AssertNetSpend(ulong input, IEnumerable<TransactionOutput> outputs)
     {
-        ulong netSpend = checked(input - outputs.Aggregate(0UL, (sum, output) => checked(sum + output.Amount().Lovelace())));
+        ulong netSpend = checked(input - outputs.Aggregate(0UL, (sum, output) => checked(sum + output.Amount.Lovelace)));
         Assert.InRange(netSpend, 1UL, 50_000_000UL);
     }
 
@@ -160,7 +158,7 @@ internal static class DijkstraProbes
         JsonElement parameters = await OracleCli.QueryJsonAsync("dijkstra-parameters", ct, "protocol-parameters");
         List<ResolvedInput> inputs = FundedIntegrationTests.ReadAdaInputs(before);
         Assert.NotEmpty(inputs);
-        ResolvedInput selected = inputs.OrderByDescending(input => input.Output.Amount().Lovelace()).First();
+        ResolvedInput selected = inputs.OrderByDescending(input => input.Output.Amount.Lovelace).First();
         TxBuilder builder = new(new CliSnapshotProvider(ProtocolOracles.Parameters(parameters), [selected]));
         const ulong transfer = 2_000_000;
         _ = builder.AddInput(selected).PayLovelace(address, transfer).SetChangeAddress(address);
@@ -168,8 +166,8 @@ internal static class DijkstraProbes
         _ = Assert.IsType<ConwayTransactionBody>(unsigned.Body.Value);
         ulong fee = unsigned.Body.Fee;
         Assert.InRange(fee, 1UL, 500_000UL);
-        AssertNetSpend(selected.Output.Amount().Lovelace(), unsigned.Body.Outputs);
-        Assert.All(unsigned.Body.Outputs, output => Assert.Equal(WalletAddress.FromBech32(address).ToBytes(), output.Address().ToArray()));
+        AssertNetSpend(selected.Output.Amount.Lovelace, unsigned.Body.Outputs);
+        Assert.All(unsigned.Body.Outputs, output => Assert.Equal(WalletAddress.FromBech32(address).ToBytes(), output.Address.ToArray()));
         // The PC test process alone opens the original; the shared signer redacts private failures.
         await FundedIntegrationTests.WithWalletKeyAsync(async (key, token) =>
         {

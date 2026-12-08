@@ -2,9 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -40,20 +38,20 @@ public class BlockfrostRecordedTests
             ResolvedInput resolved = Assert.Single(actual, row => row.Outref.Index == index
                 && row.Outref.TransactionId.ToString() == hash);
             TransactionOutput output = resolved.Output;
-            Assert.True(WalletAddress.FromBech32(item.GetProperty("address").GetString()!).ToBytes().AsSpan().SequenceEqual(output.Address().Span));
+            Assert.True(WalletAddress.FromBech32(item.GetProperty("address").GetString()!).ToBytes().AsSpan().SequenceEqual(output.Address.Span));
             JsonElement amounts = item.GetProperty("amount");
             foreach (JsonElement amount in amounts.EnumerateArray())
             {
                 string unit = amount.GetProperty("unit").GetString()!;
                 ulong quantity = ulong.Parse(amount.GetProperty("quantity").GetString()!, CultureInfo.InvariantCulture);
-                Assert.Equal(quantity, unit == "lovelace" ? output.Amount().Lovelace()
-                    : output.Amount().QuantityOf(PolicyId.Parse(unit[..56]), Convert.FromHexString(unit[56..])));
+                Assert.Equal(quantity, unit == "lovelace" ? output.Amount.Lovelace
+                    : output.Amount.QuantityOf(PolicyId.Parse(unit[..56]), Convert.FromHexString(unit[56..])));
             }
-            Assert.Equal(amounts.GetArrayLength() - 1, output.Amount().MultiAsset().Values.Sum(bundle => bundle.Value.Count));
+            Assert.Equal(amounts.GetArrayLength() - 1, output.Amount.MultiAsset().Values.Sum(bundle => bundle.Value.Count));
             string? inline = item.GetProperty("inline_datum").GetString();
-            Assert.Equal(inline, Hex(output.InlineDatumRaw()));
-            Assert.Equal(inline is null ? item.GetProperty("data_hash").GetString() : null, output.DatumHash()?.ToString());
-            ReadOnlyMemory<byte>? script = output.ScriptRef();
+            Assert.Equal(inline, Hex(output.InlineDatumRaw));
+            Assert.Equal(inline is null ? item.GetProperty("data_hash").GetString() : null, output.DatumHash?.ToString());
+            ReadOnlyMemory<byte>? script = output.ScriptRef;
             Assert.Equal(item.GetProperty("reference_script_hash").GetString(),
                 script is { } bytes ? CborSerializer.Deserialize<Script>(bytes).HashHex() : null);
         }
@@ -75,7 +73,7 @@ public class BlockfrostRecordedTests
         using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         ResolvedInput resolved = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(TxId.Parse(BlockfrostRecording.ReferenceTransaction), 0, timeout.Token));
-        ReadOnlyMemory<byte> script = Assert.IsType<ReadOnlyMemory<byte>>(resolved.Output.ScriptRef());
+        ReadOnlyMemory<byte> script = Assert.IsType<ReadOnlyMemory<byte>>(resolved.Output.ScriptRef);
         Assert.Equal(BlockfrostRecording.ReferenceScript, CborSerializer.Deserialize<Script>(script).HashHex());
         string[] requests = [rows["03.json"].Path, rows["14.json"].Path, rows["15.json"].Path];
         Assert.Equal(requests, stub.Requests.Select(request => request.Uri["/api/v0/".Length..]));
@@ -122,7 +120,7 @@ public class BlockfrostRecordedTests
         byte[] cbor = Convert.FromHexString(recording.RootElement.GetProperty("cbor").GetString()!);
         // X7 requires an explicit transaction envelope; this oracle has four fields.
         PostMaryTransaction transaction = CborSerializer.Deserialize<PostMaryTransaction>(cbor);
-        Metadata expected = Assert.IsType<Metadata>(transaction.AuxiliaryData?.Metadata());
+        Metadata expected = Assert.IsType<Metadata>(transaction.AuxiliaryData?.Metadata);
         Metadata actual = Assert.IsType<Metadata>(await provider.GetTransactionMetadataAsync(TxId.Parse(rows["20.json"].Path.Split('/')[1]), timeout.Token));
         MetadatumMap witness = Assert.IsType<MetadatumMap>(actual.Value[61284].Value);
         Assert.True(witness.Value[0].Key is MetadatumIntLong or MetadatumIntUlong); // Old JSON endpoint made integer keys text.

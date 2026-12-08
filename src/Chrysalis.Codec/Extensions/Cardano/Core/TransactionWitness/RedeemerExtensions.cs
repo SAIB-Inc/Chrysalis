@@ -1,6 +1,6 @@
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 
-namespace Chrysalis.Codec.Extensions.Cardano.Core.TransactionWitness;
+namespace Chrysalis.Codec;
 
 /// <summary>
 /// Extension methods for <see cref="Redeemers"/> to convert to list or dictionary form.

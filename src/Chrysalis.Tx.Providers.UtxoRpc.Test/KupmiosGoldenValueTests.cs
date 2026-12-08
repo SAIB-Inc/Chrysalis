@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Providers;
 using Chrysalis.Wallet.Models.Addresses;
@@ -47,8 +46,8 @@ public sealed class KupmiosGoldenValueTests
                 using StubHttpHandler stub = new(_ => StubHttpHandler.Json(json));
                 using Kupmios provider = new("https://kupo.test/", "https://ogmios.test/", handler: stub);
                 ResolvedInput result = Assert.Single(await provider.GetUtxosAsync([address], timeout.Token));
-                Assert.Equal(Unsigned(output.Coin), result.Output.Amount().Lovelace());
-                Dictionary<string, ulong> actual = result.Output.Amount().MultiAsset().SelectMany(group => group.Value.Value.Select(asset =>
+                Assert.Equal(Unsigned(output.Coin), result.Output.Amount.Lovelace);
+                Dictionary<string, ulong> actual = result.Output.Amount.MultiAsset().SelectMany(group => group.Value.Value.Select(asset =>
                     KeyValuePair.Create(AssetKey(Convert.FromHexString(group.Key), asset.Key.Span), asset.Value))).ToDictionary(StringComparer.Ordinal);
                 foreach ((string key, ulong quantity) in expected)
                 {

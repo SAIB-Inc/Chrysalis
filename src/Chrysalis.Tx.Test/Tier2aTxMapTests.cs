@@ -1,5 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
@@ -122,7 +121,7 @@ public class Tier2aTxMapTests
         TransactionBuilder colBuilder = TransactionBuilder.Create(pp);
         Assert.True(TransactionBuilderExtensions.TrySelectCollateral(colBuilder, 100_000, [colUtxo]));
         TransactionOutput colRet = Assert.IsType<TransactionOutput>(colBuilder.CollateralReturn);
-        Assert.Equal(5UL, colRet.Amount().QuantityOf(PolicyId.Parse(policyHex), "a"u8.ToArray()));
+        Assert.Equal(5UL, colRet.Amount.QuantityOf(PolicyId.Parse(policyHex), "a"u8.ToArray()));
 
         // 5. TransactionBuilderExtensions.UpdateRedeemersWithEvalResults on duplicate redeemer keeps 1 entry and does not throw.
         TransactionBuilder evalBuilder = new TransactionBuilder().SetRedeemers(dupRedeemers);

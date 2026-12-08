@@ -1,9 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Byron;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
@@ -850,7 +847,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     {
         byte[] envelope = CborSerializer.Serialize(script);
         Assert.Equal(0x82, envelope[0]);
-        return new(Reference.Outref, PostAlonzoTransactionOutput.Create(new Address(PayAddress), Reference.Output.Amount(),
+        return new(Reference.Outref, PostAlonzoTransactionOutput.Create(new Address(PayAddress), Reference.Output.Amount,
             scriptRef: new CborEncodedValue((byte[])[0x9f, .. envelope.AsSpan(1), 0xff])));
     }
 
@@ -862,7 +859,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         Credential key = Credential.Create(0, new Hash28(keyReward.Value.Span[1..]));
         Credential script = Credential.Create(1, new Hash28(scriptReward.Value.Span[1..]));
         ResolvedInput later = new(TransactionInput.Create(TxId.Parse(new string('c', 64)), 1), Funds.Output);
-        ResolvedInput reference = new(Reference.Outref, PostAlonzoTransactionOutput.Create(new Address(PayAddress), Funds.Output.Amount(), DatumOptionExtensions.InlineDatumFrom(Datum)));
+        ResolvedInput reference = new(Reference.Outref, PostAlonzoTransactionOutput.Create(new Address(PayAddress), Funds.Output.Amount, DatumOptionExtensions.InlineDatumFrom(Datum)));
         TransactionBuilder builder = new TransactionBuilder().AddInput(later.Outref).AddInput(Funds.Outref).SetFee(Fee).SetValidityIntervalStart(2)
             .AddOutput(PostAlonzoTransactionOutput.Create(new Address(PayAddress), LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(PolicyHex)),
                 DatumHashOption.Create(0, new DatumHash(Convert.FromHexString(DatumOne)))))
@@ -911,13 +908,13 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         string? hash = withDatum.Value.GetProperty("datumhash").GetString();
         string? raw = withDatum.Value.TryGetProperty("inlineDatumRaw", out JsonElement inline) ? inline.GetString() : null;
         DatumOption datum = hash is not null ? DatumHashOption.Create(0, new DatumHash(Convert.FromHexString(hash))) : InlineDatumOption.Create(1, new CborEncodedValue(Convert.FromHexString(raw!)));
-        PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(input.Output.Address()), input.Output.Amount(), datum,
+        PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(input.Output.Address), input.Output.Amount, datum,
             scriptRef: Assert.IsType<PostAlonzoTransactionOutput>(input.Output.Value).ScriptRef);
         inputs[inputs.IndexOf(input)] = new(input.Outref, output);
         if (hash is not null)
         {
             Assert.Equal(hash, Assert.IsType<DatumHashOption>(output.Datum?.Value).DatumHash.ToString());
-            Assert.Null(((TransactionOutput)output).InlineDatumRaw());
+            Assert.Null(((TransactionOutput)output).InlineDatumRaw);
             PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
             Assert.Equal(hash, Hex(HashUtil.Blake2b256(CborSerializer.Serialize(Assert.Single(witnesses.PlutusDataSet!.Value)))));
         }
@@ -1025,7 +1022,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     private static (TransactionBuilder, ResolvedInput) Spend(Script script, DatumOption? option, CodecPlutusData? datum = null)
     {
         Address address = new((byte[])[0x70, .. Convert.FromHexString(script.HashHex())]);
-        ResolvedInput input = new(Funds.Outref, PostAlonzoTransactionOutput.Create(address, Funds.Output.Amount(), option));
+        ResolvedInput input = new(Funds.Outref, PostAlonzoTransactionOutput.Create(address, Funds.Output.Amount, option));
         TransactionBuilder builder = new TransactionBuilder().AddInput(input.Outref).SetFee(Fee).AddPlutusScript(script)
             .SetRedeemers(RedeemerWire((0, 0, PlutusInt.Create(9))));
         if (datum is { } present)
@@ -1058,7 +1055,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
 
     private static (TransactionBuilder, ResolvedInput[]) InlineMint(int language, string where)
     {
-        PostAlonzoTransactionOutput inline = PostAlonzoTransactionOutput.Create(new Address(PayAddress), Funds.Output.Amount(), DatumOptionExtensions.InlineDatumFrom(Datum));
+        PostAlonzoTransactionOutput inline = PostAlonzoTransactionOutput.Create(new Address(PayAddress), Funds.Output.Amount, DatumOptionExtensions.InlineDatumFrom(Datum));
         TransactionBuilder builder = Mint(Probe(language, "red ctx")).AddReferenceInput(Reference.Outref)
             .AddOutput(where is "output" or "all" ? inline : Funds.Output);
         return (builder, [where is "input" or "all" ? new(Funds.Outref, inline) : Funds,
@@ -1072,7 +1069,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     }
 
     private static ResolvedInput NativeReference(ResolvedInput input, NativeScript script) => new(input.Outref,
-        PostAlonzoTransactionOutput.Create(new Address(input.Output.Address()), input.Output.Amount(),
+        PostAlonzoTransactionOutput.Create(new Address(input.Output.Address), input.Output.Amount,
             scriptRef: new CborEncodedValue(CborSerializer.Serialize(MultiSigScript.Create(0, script)))));
 
     private static (TransactionBuilder, ulong First, ulong Second) MixedMint(int first, int second, bool swap)

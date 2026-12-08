@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types;
 using Chrysalis.Tx.Builders;
@@ -43,7 +41,7 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             ResolvedInput? largest = null;
             foreach (ResolvedInput item in utxos)
             {
-                if (item.Output.Amount().MultiAsset().Count == 0 && (largest is null || item.Output.Amount().Lovelace() > largest.Output.Amount().Lovelace())) { largest = item; }
+                if (item.Output.Amount.MultiAsset().Count == 0 && (largest is null || item.Output.Amount.Lovelace > largest.Output.Amount.Lovelace)) { largest = item; }
             }
             Assert.NotNull(largest);
             phase = "build";
@@ -57,8 +55,8 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             ulong index = 0;
             foreach (TransactionOutput item in unsigned.Body.Outputs)
             {
-                Assert.True(item.Address().Span.SequenceEqual(self), "An output pays another address.");
-                if (item.Amount().Lovelace() == 2_000_000 && item.Amount().MultiAsset().Count == 0) { paymentIndex ??= index; }
+                Assert.True(item.Address.Span.SequenceEqual(self), "An output pays another address.");
+                if (item.Amount.Lovelace == 2_000_000 && item.Amount.MultiAsset().Count == 0) { paymentIndex ??= index; }
                 index++;
             }
             _ = Assert.NotNull(paymentIndex);
@@ -86,8 +84,8 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
                 LedgerMetadata? metadata = await provider.GetTransactionMetadataAsync(TxId.Parse(hash), readBack.Token);
                 if (payment is not null && metadata is { } observed)
                 {
-                    Assert.True(payment.Output.Address().Span.SequenceEqual(self), "The read-back address differs.");
-                    Assert.Equal(2_000_000UL, payment.Output.Amount().Lovelace());
+                    Assert.True(payment.Output.Address.Span.SequenceEqual(self), "The read-back address differs.");
+                    Assert.Equal(2_000_000UL, payment.Output.Amount.Lovelace);
                     Assert.Equal("UTxO RPC self-transfer", Assert.IsType<MetadataText>(observed.Value[674].Value).Value);
                     return;
                 }

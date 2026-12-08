@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Test;
 using Chrysalis.Codec.Types;
@@ -107,7 +105,7 @@ public sealed class FeeEngineTests
     {
         PostMaryTransaction seed = Tx(Row("F11"));
         TransactionInput input = Assert.Single(seed.Body.Inputs);
-        Address address = new(seed.Body.Outputs.First().Address());
+        Address address = new(seed.Body.Outputs.First().Address);
         PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(address, Lovelace.FromAmount(2_000_000),
             scriptRef: new CborEncodedValue(Convert.FromHexString(hex)));
         Assert.Throws<InvalidDataException>(() => FeeEngine.ReferenceScriptSize([input], [], [new ResolvedInput(input, output)]));
@@ -132,8 +130,8 @@ public sealed class FeeEngineTests
         JsonElement row = Row(id, index);
         TransactionOutput stored = Output(row);
         Assert.Equal(Number(row, "minimum"), FeeEngine.MinLovelace(stored, Pp(row).AdaPerUTxOByte!.Value));
-        OutputBuilder rebuilt = new(stored.Address().ToArray(), stored.Amount());
-        if (stored.DatumOption() is { } datum)
+        OutputBuilder rebuilt = new(stored.Address.ToArray(), stored.Amount);
+        if (stored.DatumOption is { } datum)
         {
             rebuilt.SetDatumOption(datum);
         }
@@ -141,7 +139,7 @@ public sealed class FeeEngineTests
         {
             _ = rebuilt.WithDatumHash(hash);
         }
-        if (stored.ScriptRef() is { } script)
+        if (stored.ScriptRef is { } script)
         {
             _ = rebuilt.WithScriptRef(CborSerializer.Deserialize<Script>(script));
         }
@@ -181,9 +179,9 @@ public sealed class FeeEngineTests
         FeeResult result = FeeSolver.Solve(VectorDraft(row));
         Assert.Equal(FeeStatus.Balanced, result.Status);
         Assert.Equal(tx.Body.Fee, result.Fee);
-        Assert.Equal(tx.Body.Outputs.Last().Amount().Lovelace(), result.Change);
+        Assert.Equal(tx.Body.Outputs.Last().Amount.Lovelace, result.Change);
         Assert.Equal(tx.Body.TotalCollateral ?? 0, result.TotalCollateral);
-        Assert.Equal(Return(tx)?.Amount().Lovelace() ?? 0, result.CollateralReturn);
+        Assert.Equal(Return(tx)?.Amount.Lovelace ?? 0, result.CollateralReturn);
         Assert.Equal(0UL, result.FeeHint);
         Assert.Equal((UInt128)0, result.RequiredAtFixedFee);
         Assert.Equal(0UL, result.SpendingRequest);
@@ -647,7 +645,7 @@ public sealed class FeeEngineTests
         Dictionary<string, ulong> coins = Vectors.Lovelace(Text(row, "utxo"));
         ulong Sum(IEnumerable<TransactionInput> inputs) => inputs.Aggregate(0UL,
             (sum, input) => checked(sum + coins[$"{input.TransactionId}#{input.Index}"]));
-        ulong budget = checked(Sum(tx.Body.Inputs) - tx.Body.Outputs.Take(index).Aggregate(0UL, (sum, output) => checked(sum + output.Amount().Lovelace())));
+        ulong budget = checked(Sum(tx.Body.Inputs) - tx.Body.Outputs.Take(index).Aggregate(0UL, (sum, output) => checked(sum + output.Amount.Lovelace)));
         ulong? collateral = tx.Body.Collateral is { } inputs ? Sum(inputs) : null;
         return FeeSolver.Prepare(tx, Pp(row), new FeeInputs(index, budget, CollateralBalance: collateral,
             ReturnPresent: Return(tx) is not null, ReferenceScriptSize: Number(row, "s"), SigningDelta: (ulong)OneWitnessDelta(tx)));
@@ -657,7 +655,7 @@ public sealed class FeeEngineTests
     {
         JsonElement row = Row("F01");
         PostMaryTransaction seed = Tx(row);
-        Address address = new(seed.Body.Outputs.First().Address());
+        Address address = new(seed.Body.Outputs.First().Address);
         PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(address, Lovelace.FromAmount(1));
         ConwayTransactionBody body = ConwayTransactionBody.Create(
             inputs: Assert.IsType<ConwayTransactionBody>(seed.Body.Value).Inputs, outputs: CborList.Create<TransactionOutput>([output]), fee: 0,

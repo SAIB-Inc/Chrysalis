@@ -4,8 +4,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Chrysalis.Codec;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -130,8 +128,8 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
     internal static ResolvedInput SelectFunds(IEnumerable<ResolvedInput> adaOnly, TransactionInput collateral)
     {
         ArgumentNullException.ThrowIfNull(adaOnly);
-        return adaOnly.Where(input => !(input.Outref.Index == collateral.Index && input.Outref.TransactionId.AsSpan().SequenceEqual(collateral.TransactionId.AsSpan())) && input.Output.Amount().Lovelace() >= Floor)
-            .OrderByDescending(input => input.Output.Amount().Lovelace()).FirstOrDefault()
+        return adaOnly.Where(input => !(input.Outref.Index == collateral.Index && input.Outref.TransactionId.AsSpan().SequenceEqual(collateral.TransactionId.AsSpan())) && input.Output.Amount.Lovelace >= Floor)
+            .OrderByDescending(input => input.Output.Amount.Lovelace).FirstOrDefault()
             ?? throw new InvalidOperationException("No ADA-only wallet output of at least 1,000,000 ADA that is not the collateral.");
     }
 
@@ -142,9 +140,9 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
         List<ulong> adaOnly = [];
         foreach (TransactionOutput output in outputs)
         {
-            if (output.Address().Span.SequenceEqual(wallet) && output.Amount() is Lovelace)
+            if (output.Address.Span.SequenceEqual(wallet) && output.Amount is Lovelace)
             {
-                adaOnly.Add(output.Amount().Lovelace());
+                adaOnly.Add(output.Amount.Lovelace);
             }
         }
         return adaOnly.Count(coin => coin >= Floor) == (requireMain ? 1 : 0) && adaOnly.Where(coin => coin < Floor).All(coin => coin is < TidyLow or >= TidyHigh);
@@ -187,7 +185,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
         if (fromFunds)
         {
             TransactionOutput[] outputs = [.. transaction.Body.Outputs];
-            Funds = Output(transaction, Array.FindIndex(outputs, output => output.Address().Span.SequenceEqual(AddressBytes) && output.Amount() is Lovelace && output.Amount().Lovelace() >= Floor));
+            Funds = Output(transaction, Array.FindIndex(outputs, output => output.Address.Span.SequenceEqual(AddressBytes) && output.Amount is Lovelace && output.Amount.Lovelace >= Floor));
         }
         Facts.Set("steps_accepted", ++_accepted);
         Facts.Write();
@@ -343,7 +341,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
     internal static int IndexOfLovelace(PostMaryTransaction transaction, ulong lovelace)
     {
         TransactionOutput[] outputs = [.. transaction.Body.Outputs];
-        return Array.FindIndex(outputs, output => output.Amount().Lovelace() == lovelace);
+        return Array.FindIndex(outputs, output => output.Amount.Lovelace == lovelace);
     }
 
     // Stops a step with a fact that names it; the message is the step's number only (plan 5.1 rules 5 and 6).

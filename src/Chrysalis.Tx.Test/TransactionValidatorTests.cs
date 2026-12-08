@@ -1,4 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types;

@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using Chrysalis.Codec.Extensions;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Network.Cbor.BlockFetch;
 using Chrysalis.Network.Cbor.Common;

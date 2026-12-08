@@ -1,7 +1,6 @@
 using System.Numerics;
+using Chrysalis.Codec;
 using Google.Protobuf.Collections;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -17,9 +16,9 @@ internal static class ParsedOutputs
 {
     internal static void Equal(Spec.TxOutput expected, TransactionOutput actual)
     {
-        Assert.True(expected.Address.Span.SequenceEqual(actual.Address().Span));
-        Assert.Equal(Unsigned(expected.Coin), actual.Amount().Lovelace());
-        Dictionary<string, TokenBundleOutput> policies = actual.Amount().MultiAsset();
+        Assert.True(expected.Address.Span.SequenceEqual(actual.Address.Span));
+        Assert.Equal(Unsigned(expected.Coin), actual.Amount.Lovelace);
+        Dictionary<string, TokenBundleOutput> policies = actual.Amount.MultiAsset();
         Assert.Equal(expected.Assets.Count, policies.Count);
         foreach (Spec.Multiasset group in expected.Assets)
         {
@@ -27,19 +26,19 @@ internal static class ParsedOutputs
             Assert.Equal(group.Assets.Count, tokens.Count);
             foreach (Spec.Asset asset in group.Assets)
             {
-                Assert.Equal(Unsigned(asset.Quantity), actual.Amount().QuantityOf(new PolicyId(group.PolicyId.Span), asset.Name.Memory));
+                Assert.Equal(Unsigned(asset.Quantity), actual.Amount.QuantityOf(new PolicyId(group.PolicyId.Span), asset.Name.Memory));
             }
         }
 
-        DatumOption? option = actual.DatumOption();
-        DatumHash? hash = actual.DatumHash();
+        DatumOption? option = actual.DatumOption;
+        DatumHash? hash = actual.DatumHash;
         ReadOnlyMemory<byte>? inline = option is InlineDatumOption byData ? byData.Data.Value : (ReadOnlyMemory<byte>?)null;
         Spec.Datum? datum = expected.Datum;
         if (datum is not null && (!datum.OriginalCbor.IsEmpty || datum.Payload is not null))
         {
             ReadOnlyMemory<byte> bytes = Assert.IsType<ReadOnlyMemory<byte>>(inline);
             Assert.True(datum.OriginalCbor.Span.SequenceEqual(bytes.Span));
-            Assert.True(actual.InlineDatumRaw() is { } raw && raw.Span.SequenceEqual(bytes.Span));
+            Assert.True(actual.InlineDatumRaw is { } raw && raw.Span.SequenceEqual(bytes.Span));
             Assert.Null(hash);
         }
         else if (datum is not null && !datum.Hash.IsEmpty)
@@ -53,7 +52,7 @@ internal static class ParsedOutputs
             Assert.Null(inline);
         }
 
-        ReadOnlyMemory<byte>? script = actual.ScriptRef();
+        ReadOnlyMemory<byte>? script = actual.ScriptRef;
         if (expected.Script is null || expected.Script.ScriptCase == Spec.Script.ScriptOneofCase.None)
         {
             Assert.Null(script);

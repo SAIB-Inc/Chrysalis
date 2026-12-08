@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
@@ -51,7 +50,7 @@ public sealed class SpendSetUp
         outputs.AddRange(Enumerable.Range(1, 6).Select(n => ("fuel" + n.ToString(CultureInfo.InvariantCulture), (TransactionOutput)PostAlonzoTransactionOutput.Create(wallet, Lovelace.Create(FuelLovelace + (ulong)n)))));
         PostMaryTransaction setup = await chain.BuildAsync(1, builder => outputs.Aggregate(builder, (current, entry) => current.AddOutput(entry.Output)), cancellationToken);
         _ = await chain.AcceptAsync(1, setup, fromFunds: true, cancellationToken);
-        _outputs = outputs.ToDictionary(entry => entry.Name, entry => DevnetChain.Output(setup, DevnetChain.IndexOfLovelace(setup, entry.Output.Amount().Lovelace())));
+        _outputs = outputs.ToDictionary(entry => entry.Name, entry => DevnetChain.Output(setup, DevnetChain.IndexOfLovelace(setup, entry.Output.Amount.Lovelace)));
         await chain.WaitForAsync(1, _outputs["fuel6"].Outref, cancellationToken);
     }
 }

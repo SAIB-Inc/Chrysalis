@@ -1,7 +1,7 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 
-namespace Chrysalis.Codec.Extensions;
+namespace Chrysalis.Codec;
 
 /// <summary>
 /// Extension methods for <see cref="CborEncodedValue"/>.

@@ -1,4 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.Common;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -85,8 +85,8 @@ public sealed class OutputBuilder
             (DatumHashOption hash, null) => AlonzoTransactionOutput.Create(address, Amount, hash.DatumHash),
             _ => PostAlonzoTransactionOutput.Create(address, Amount, _datum, _scriptRef)
         };
-        ulong coin = coinsPerUtxoByte is { } cost ? FeeEngine.LeastValidCoin(built, cost) : Amount.Lovelace();
-        return coin == Amount.Lovelace() ? built : TransactionBuilderExtensions.ChangeCoin(built, coin);
+        ulong coin = coinsPerUtxoByte is { } cost ? FeeEngine.LeastValidCoin(built, cost) : Amount.Lovelace;
+        return coin == Amount.Lovelace ? built : TransactionBuilderExtensions.ChangeCoin(built, coin);
     }
 
 }
