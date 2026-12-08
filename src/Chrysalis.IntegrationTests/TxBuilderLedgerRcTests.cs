@@ -98,7 +98,7 @@ public sealed class TxBuilderLedgerRcTests
         ulong minimum = FeeEngine.MinLovelace(PostAlonzoTransactionOutput.Create(new Address(chain.AddressBytes), change), pp.AdaPerUTxOByte!.Value);
         // A holds the only paid token and is the larger of the two (the first selection takes the largest); with A alone the change is short of its minimum by 1 ADA and the fee above the fixed fee, which the spare B closes.
         OutputValue held = change.WithLovelace(payment + minimum + pp.MinFeeB!.Value - 1_000_000).WithToken(paidPolicy, "00", 1);
-        PostMaryTransaction mint = await chain.BuildAsync(1, t => t.AddMint(paidPolicy, new() { ["00"] = 1 }, paidScript).AddMint(otherPolicy, new() { ["01"] = 1, ["02"] = 1, ["03"] = 1 }, otherScript)
+        PostMaryTransaction mint = await chain.BuildAsync(1, t => t.AddMint(PolicyId.Parse(paidPolicy), new() { ["00"] = 1 }, paidScript).AddMint(PolicyId.Parse(otherPolicy), new() { ["01"] = 1, ["02"] = 1, ["03"] = 1 }, otherScript)
             .PayAssets(chain.Address, held).PayLovelace(chain.Address, spare), cancellationToken);
         TransactionOutput[] outputs = [.. mint.Body.Outputs];
         ResolvedInput holder = DevnetChain.Output(mint, Array.FindIndex(outputs, output => output.Amount() is LovelaceWithMultiAsset));

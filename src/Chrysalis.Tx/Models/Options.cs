@@ -1,5 +1,6 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
@@ -161,8 +162,8 @@ public record OutputOptions
 /// <typeparam name="T">The transaction parameter type.</typeparam>
 public record MintOptions<T>
 {
-    /// <summary>Gets or sets the minting policy hex string.</summary>
-    public string Policy { get; set; } = string.Empty;
+    /// <summary>Gets or sets the minting policy; null until it is set.</summary>
+    public PolicyId? Policy { get; set; }
 
     /// <summary>Gets or sets the assets to mint (name to quantity).</summary>
     public Dictionary<string, long> Assets { get; init; } = [];

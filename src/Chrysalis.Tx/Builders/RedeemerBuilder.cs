@@ -12,8 +12,8 @@ namespace Chrysalis.Tx.Builders;
 /// </summary>
 public sealed class RedeemerBuilder
 {
-    private readonly SortedDictionary<string, UntaggedRedeemer> _spend = [with(StringComparer.Ordinal)];
-    private readonly SortedDictionary<string, UntaggedRedeemer> _mint = [with(StringComparer.Ordinal)];
+    private readonly SortedDictionary<(TxId, ulong), UntaggedRedeemer> _spend = [];
+    private readonly SortedDictionary<PolicyId, UntaggedRedeemer> _mint = [];
     private readonly SortedDictionary<string, UntaggedRedeemer> _reward = [with(StringComparer.Ordinal)];
     private readonly List<UntaggedRedeemer?> _cert = [];
 
@@ -23,28 +23,25 @@ public sealed class RedeemerBuilder
     public bool HasRedeemers => _spend.Count > 0 || _mint.Count > 0 || _reward.Count > 0 || _cert.Count > 0;
 
     /// <summary>
-    /// Adds a spend redeemer for an input. Key is tx_hash + index for lexicographic ordering.
+    /// Adds a spend redeemer for an input. Key is the transaction id and index, ordered by id bytes then index.
     /// </summary>
     public RedeemerBuilder AddSpend(InputBuilderResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
         if (result.Requirements.RedeemerData is { } redeemer)
         {
-            string key = Convert.ToHexString(result.Input.TransactionId.AsSpan())
-                + result.Input.Index.ToString("D10", System.Globalization.CultureInfo.InvariantCulture);
-            _spend[key] = new UntaggedRedeemer(redeemer);
+            _spend[(result.Input.TransactionId, result.Input.Index)] = new UntaggedRedeemer(redeemer);
         }
 
         return this;
     }
 
     /// <summary>
-    /// Adds a mint redeemer for a policy. Key is the policy hash for lexicographic ordering.
+    /// Adds a mint redeemer for a policy. Key is the policy id, ordered by its bytes.
     /// </summary>
-    public RedeemerBuilder AddMint(string policyIdHex, PlutusData redeemer)
+    public RedeemerBuilder AddMint(PolicyId policy, PlutusData redeemer)
     {
-        ArgumentNullException.ThrowIfNull(policyIdHex);
-        _mint[policyIdHex.ToUpperInvariant()] = new UntaggedRedeemer(redeemer);
+        _mint[policy] = new UntaggedRedeemer(redeemer);
         return this;
     }
 

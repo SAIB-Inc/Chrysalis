@@ -78,9 +78,9 @@ public class RedeemerBuilderTests
     {
         RedeemerBuilder builder = new();
 
-        builder.AddMint("CC", MakeRedeemer(2));
-        builder.AddMint("AA", MakeRedeemer(1));
-        builder.AddMint("BB", MakeRedeemer(3));
+        builder.AddMint(PolicyId.Parse(new string('C', 56)), MakeRedeemer(2));
+        builder.AddMint(PolicyId.Parse(new string('A', 56)), MakeRedeemer(1));
+        builder.AddMint(PolicyId.Parse(new string('B', 56)), MakeRedeemer(3));
 
         Redeemers redeemers = builder.Build();
         RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers.Value);

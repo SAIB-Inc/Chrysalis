@@ -113,7 +113,7 @@ public sealed class GovernanceScriptRcTests(GovernanceSetUp setUp) : IClassFixtu
         await setUp.EnsureAsync(chain, cancellationToken);
         Script drep = DevnetScripts.Guard(1);
         ulong deposit = chain.Parameters.DRepDeposit!.Value;
-        VotingProcedures votes = new(new() { [Voter.Create(3, new Hash28(drep.Hash()))] = new GovActionIdVotingProcedure(new() { [setUp.Proposal] = VotingProcedure.Create(1, null) }) });
+        VotingProcedures votes = new(new() { [Voter.Create(3, new Hash28(drep.Hash().AsSpan()))] = new GovActionIdVotingProcedure(new() { [setUp.Proposal] = VotingProcedure.Create(1, null) }) });
         PostMaryTransaction registration = await ScriptStepAsync(chain, 2, setUp.Fuel[0], deposit, drep, 2, PlutusInt.Create(3),
             builder => builder.AddCertificate(RegDrepCert.Create(16, DevnetScripts.CredentialOf(drep), deposit, null)), cancellationToken);
         await chain.WaitForAsync(2, DevnetChain.Output(registration, 0).Outref, cancellationToken);
@@ -129,7 +129,7 @@ public sealed class GovernanceScriptRcTests(GovernanceSetUp setUp) : IClassFixtu
         Script constitution = DevnetScripts.Guard(0);
         ulong deposit = chain.Parameters.GovernanceActionDeposit!.Value;
         ProposalProcedure proposal = ProposalProcedure.Create(deposit, DevnetScripts.AccountOf(DevnetScripts.Guard(3)),
-            ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(minPoolCost: chain.Parameters.MinPoolCost!.Value + 1), null, new ScriptHash(constitution.Hash())), Evidence);
+            ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(minPoolCost: chain.Parameters.MinPoolCost!.Value + 1), null, constitution.Hash()), Evidence);
         PostMaryTransaction accepted = await ScriptStepAsync(chain, 2, setUp.Fuel[2], deposit, constitution, 5, PlutusInt.Create(5), builder => builder.AddProposalProcedure(proposal), cancellationToken);
         await chain.WaitForAsync(2, DevnetChain.Output(accepted, 0).Outref, cancellationToken);
         chain.Finish();

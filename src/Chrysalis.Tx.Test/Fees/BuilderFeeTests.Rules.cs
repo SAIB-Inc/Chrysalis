@@ -73,7 +73,7 @@ public sealed partial class BuilderFeeTests
             "unused-v3" => (LanguageSpend(pp, [2], first: CliProgram(3)).AddReferenceInput(first), first.Outref),
             "v3-ref" => (ScriptSpend(pp, input, collateral, script, (_, _) => Result(units.Mem, units.Steps)).AddReferenceInput(carrier).AddReferenceInput(input), input.Outref),
             "v3-mint" => (Transfer(pp, funds, 2_000_000).AddReferenceInput(funds).ProvideCollateral([collateral])
-                .AddMint(CliProgram(3).HashHex(), new() { ["00"] = 1 }, CliProgram(3), PlutusInt.Create(0)).UseEvaluator((tx, _) => Answers(tx, units)), funds.Outref),
+                .AddMint(PolicyId.Parse(CliProgram(3).HashHex()), new() { ["00"] = 1 }, CliProgram(3), PlutusInt.Create(0)).UseEvaluator((tx, _) => Answers(tx, units)), funds.Outref),
             _ => throw new ArgumentOutOfRangeException(nameof(shape))
         };
     }
@@ -83,7 +83,7 @@ public sealed partial class BuilderFeeTests
     {
         NativeScript script = ScriptPubKey.Create(0, new KeyHash(Key(0x22)));
         string policy = script.HashHex();
-        return (Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).AddMint(policy, new() { [nameHex] = 1 }, script), policy);
+        return (Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).AddMint(PolicyId.Parse(policy), new() { [nameHex] = 1 }, script), policy);
     }
 
     // The input holds Policies(30); the payment is Policies(30) with a coin of 20,000,000 unless another value is given.
@@ -117,7 +117,7 @@ public sealed partial class BuilderFeeTests
     {
         NativeScript script = ScriptAll.Create(1, CborList.Create<NativeScript>(
             [ScriptPubKey.Create(0, new KeyHash(Key(0x11))), ScriptPubKey.Create(0, new KeyHash(Key(0x22)))]));
-        ResolvedInput spend = new(Utxo(id, 0).Outref, new OutputBuilder([0x70, .. script.Hash()], Lovelace.FromAmount(30_000_000)).Build());
+        ResolvedInput spend = new(Utxo(id, 0).Outref, new OutputBuilder([0x70, .. script.Hash().AsSpan()], Lovelace.FromAmount(30_000_000)).Build());
         return (script, spend, NativeReference(Utxo(2, 5_000_000), script));
     }
 
@@ -155,7 +155,7 @@ public sealed partial class BuilderFeeTests
     {
         (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
         PlutusV2Script v2 = PlutusV2Script.Create(2, script.ScriptBytes);
-        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address().Span[0], .. ((Script)v2).Hash()]),
+        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address().Span[0], .. ((Script)v2).Hash().AsSpan()]),
             input.Output.Amount(), DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42))));
         ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.FromAmount(2_000_000)).WithScriptRef(script).Build());
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(v2, PlutusInt.Create(42)))
@@ -397,7 +397,7 @@ public sealed partial class BuilderFeeTests
         }
         else
         {
-            TransactionBuilder builder = Low(Parameters(13), input, 2_000_000).AddMint(((Script)script).HashHex(), "00", 1, script, PlutusInt.Create(0));
+            TransactionBuilder builder = Low(Parameters(13), input, 2_000_000).AddMint(PolicyId.Parse(((Script)script).HashHex()), "00", 1, script, PlutusInt.Create(0));
             _ = Assert.IsType<NotSupportedException>(Assert.Throws<InvalidOperationException>(() => builder.Evaluate([input], null)).InnerException);
         }
     }

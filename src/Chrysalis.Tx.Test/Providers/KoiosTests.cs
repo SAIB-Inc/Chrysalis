@@ -226,15 +226,15 @@ public class KoiosTests
         });
         using Koios koios = Create(stub);
 
-        ResolvedInput unspent = Assert.IsType<ResolvedInput>(await koios.GetUtxoByOutRefAsync(lowerHash, 1, timeout.Token));
+        ResolvedInput unspent = Assert.IsType<ResolvedInput>(await koios.GetUtxoByOutRefAsync(TxId.Parse(lowerHash), 1, timeout.Token));
         Assert.Equal(1UL, unspent.Outref.Index);
         Assert.Equal(3_500_000UL, unspent.Output.Amount().Lovelace());
         Assert.Equal($$"""{"_utxo_refs":["{{lowerHash}}#1"],"_extended":true}""", bodies[0]);
 
-        Assert.Null(await koios.GetUtxoByOutRefAsync(lowerHash, 1, timeout.Token));
-        Assert.Null(await koios.GetUtxoByOutRefAsync(lowerHash, 1, timeout.Token));
+        Assert.Null(await koios.GetUtxoByOutRefAsync(TxId.Parse(lowerHash), 1, timeout.Token));
+        Assert.Null(await koios.GetUtxoByOutRefAsync(TxId.Parse(lowerHash), 1, timeout.Token));
 
-        ResolvedInput upperMatch = Assert.IsType<ResolvedInput>(await koios.GetUtxoByOutRefAsync(upperAlpha, 1, timeout.Token));
+        ResolvedInput upperMatch = Assert.IsType<ResolvedInput>(await koios.GetUtxoByOutRefAsync(TxId.Parse(upperAlpha), 1, timeout.Token));
         Assert.Equal(lowerAlpha, upperMatch.Outref.TransactionId.ToString());
     }
 
@@ -265,15 +265,15 @@ public class KoiosTests
                 break;
             case "metadata-empty":
             case "metadata-f01":
-                Assert.Null(await koios.GetTransactionMetadataAsync(BlockfrostTests.Hash, timeout.Token));
+                Assert.Null(await koios.GetTransactionMetadataAsync(BlockfrostTests.HashId, timeout.Token));
                 break;
             default:
                 Task Call() => scenario switch
                 {
                     "utxos-404" => koios.GetUtxosAsync([MainAddress], timeout.Token),
                     "params-404" => koios.GetParametersAsync(timeout.Token),
-                    "outref-404" => koios.GetUtxoByOutRefAsync(BlockfrostTests.Hash, 0, timeout.Token),
-                    _ => koios.GetTransactionMetadataAsync(BlockfrostTests.Hash, timeout.Token)
+                    "outref-404" => koios.GetUtxoByOutRefAsync(BlockfrostTests.HashId, 0, timeout.Token),
+                    _ => koios.GetTransactionMetadataAsync(BlockfrostTests.HashId, timeout.Token)
                 };
                 Assert.Equal(HttpStatusCode.NotFound, (await Assert.ThrowsAsync<ProviderStatusException>(Call)).StatusCode);
                 break;
@@ -355,9 +355,9 @@ public class KoiosTests
 
         Task Call() => scenario switch
         {
-            "outref-other-output" or "outref-wrong-hash" => koios.GetUtxoByOutRefAsync(new string('1', 64), 1, timeout.Token),
-            "outref-two-rows" or "outref-missing-is-spent" => koios.GetUtxoByOutRefAsync(new string('1', 64), 0, timeout.Token),
-            "cbor-null" or "cbor-wrong-hash" or "cbor-truncated" => koios.GetTransactionMetadataAsync(BlockfrostTests.Hash, timeout.Token),
+            "outref-other-output" or "outref-wrong-hash" => koios.GetUtxoByOutRefAsync(TxId.Parse(new string('1', 64)), 1, timeout.Token),
+            "outref-two-rows" or "outref-missing-is-spent" => koios.GetUtxoByOutRefAsync(TxId.Parse(new string('1', 64)), 0, timeout.Token),
+            "cbor-null" or "cbor-wrong-hash" or "cbor-truncated" => koios.GetTransactionMetadataAsync(BlockfrostTests.HashId, timeout.Token),
             "params-missing-fee" or "params-unknown-cost-model" or "params-negative-ratio"
                 or "params-zero-denominator" or "params-null-body" => koios.GetParametersAsync(timeout.Token),
             _ => koios.GetUtxosAsync([MainAddress], timeout.Token)
@@ -408,8 +408,8 @@ public class KoiosTests
         });
         using Koios koios = Create(stub);
 
-        Metadata actual = Assert.IsType<Metadata>(await koios.GetTransactionMetadataAsync(upperHash, timeout.Token));
-        Assert.Equal($$"""{"_tx_hashes":["{{upperHash}}"]}""", seenBody);
+        Metadata actual = Assert.IsType<Metadata>(await koios.GetTransactionMetadataAsync(TxId.Parse(upperHash), timeout.Token));
+        Assert.Equal($$"""{"_tx_hashes":["{{lowerHash}}"]}""", seenBody);
 
         Metadata expected = Assert.IsType<Metadata>(CborSerializer.Deserialize<PostMaryTransaction>(f04).AuxiliaryData?.Metadata());
         Assert.Equal(CborSerializer.Serialize(expected), CborSerializer.Serialize(actual));
@@ -437,7 +437,7 @@ public class KoiosTests
         });
         using (Koios koios = Create(okStub))
         {
-            Assert.Equal(expectedId, await koios.SubmitTransactionAsync(BlockfrostTests.Transaction, timeout.Token));
+            Assert.Equal(TxId.Parse(expectedId), await koios.SubmitTransactionAsync(BlockfrostTests.Transaction, timeout.Token));
             Assert.Equal("application/cbor", seenContentType);
             Assert.Equal(expectedBytes, seenBytes);
         }

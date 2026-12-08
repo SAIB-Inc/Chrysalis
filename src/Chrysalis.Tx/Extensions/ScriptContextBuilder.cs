@@ -728,7 +728,7 @@ public static class ScriptContextBuilder
 
     private static VmPlutusData? ResolveDatum(DatumHash datumHash, DataLookupTable lookupTable)
     {
-        byte[]? datumCbor = lookupTable.GetDatum(datumHash.ToArray());
+        byte[]? datumCbor = lookupTable.GetDatum(datumHash);
         if (datumCbor is null)
         {
             return null;
@@ -1293,7 +1293,7 @@ public static class ScriptContextBuilder
                     };
 
                     byte[]? scriptHash = GetPaymentScriptHash(addressBytes) ?? throw new InvalidOperationException("Spend input does not have a script payment credential");
-                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(scriptHash) ?? throw new InvalidOperationException($"Script not found: {Convert.ToHexString(scriptHash)}");
+                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(new ScriptHash(scriptHash)) ?? throw new InvalidOperationException($"Script not found: {Convert.ToHexString(scriptHash)}");
 
                     // Resolve datum
                     VmPlutusData? datum = OutputDatum(output, lookupTable);
@@ -1304,7 +1304,7 @@ public static class ScriptContextBuilder
             case 1: // Mint
                 {
                     byte[] policyId = Pointed(redeemer, sortedMint).PolicyId.ToArray();
-                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(policyId) ?? throw new InvalidOperationException($"Minting script not found: {Convert.ToHexString(policyId)}");
+                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(new ScriptHash(policyId)) ?? throw new InvalidOperationException($"Minting script not found: {Convert.ToHexString(policyId)}");
                     return (script.Value.scriptBytes, script.Value.version, null);
                 }
 
@@ -1318,7 +1318,7 @@ public static class ScriptContextBuilder
                     }
 
                     byte[] hash = rewardBytes.Slice(1, 28).ToArray();
-                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(hash) ?? throw new InvalidOperationException($"Withdrawal script not found: {Convert.ToHexString(hash)}");
+                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(new ScriptHash(hash)) ?? throw new InvalidOperationException($"Withdrawal script not found: {Convert.ToHexString(hash)}");
                     return (script.Value.scriptBytes, script.Value.version, null);
                 }
 
@@ -1326,7 +1326,7 @@ public static class ScriptContextBuilder
                 {
                     Certificate cert = Pointed(redeemer, certificates);
                     byte[]? hash = GetCertificateScriptHash(cert) ?? throw new InvalidOperationException("Certificate does not have a script credential");
-                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(hash) ?? throw new InvalidOperationException($"Certificate script not found: {Convert.ToHexString(hash)}");
+                    (byte[] scriptBytes, int version)? script = lookupTable.GetScript(new ScriptHash(hash)) ?? throw new InvalidOperationException($"Certificate script not found: {Convert.ToHexString(hash)}");
                     return (script.Value.scriptBytes, script.Value.version, null);
                 }
 
@@ -1334,8 +1334,8 @@ public static class ScriptContextBuilder
                 {
                     Voter voter = Pointed(redeemer, sortedVoters);
                     if (voter.Tag is not (1 or 3)) { throw new InvalidOperationException("Voter does not have a script credential"); }
-                    byte[] hash = voter.Hash.ToArray();
-                    (byte[] bytes, int version) = lookupTable.GetScript(hash) ?? throw new InvalidOperationException($"Voting script not found: {Convert.ToHexString(hash)}");
+                    ScriptHash hash = new(voter.Hash.AsSpan());
+                    (byte[] bytes, int version) = lookupTable.GetScript(hash) ?? throw new InvalidOperationException($"Voting script not found: {Convert.ToHexString(hash.AsSpan())}");
                     return (bytes, version, null);
                 }
 
@@ -1343,7 +1343,7 @@ public static class ScriptContextBuilder
                 {
                     ScriptHash policy = Pointed(redeemer, proposals).GovAction.PolicyHash()
                         ?? throw new InvalidOperationException("Proposal does not have a policy script");
-                    (byte[] bytes, int version) = lookupTable.GetScript(policy.ToArray()) ?? throw new InvalidOperationException($"Proposal script not found: {Convert.ToHexString(policy.AsSpan())}");
+                    (byte[] bytes, int version) = lookupTable.GetScript(policy) ?? throw new InvalidOperationException($"Proposal script not found: {Convert.ToHexString(policy.AsSpan())}");
                     return (bytes, version, null);
                 }
 
@@ -1519,8 +1519,8 @@ public static class ScriptContextBuilder
 /// </summary>
 public sealed class DataLookupTable
 {
-    private readonly Dictionary<string, (byte[] ScriptBytes, int Version)> _scripts = [];
-    private readonly Dictionary<string, byte[]> _datums = [];
+    private readonly Dictionary<ScriptHash, (byte[] ScriptBytes, int Version)> _scripts = [];
+    private readonly Dictionary<DatumHash, byte[]> _datums = [];
 
     /// <summary>
     /// Builds a lookup table from the transaction witness set and resolved UTxOs.
@@ -1538,8 +1538,8 @@ public sealed class DataLookupTable
         {
             foreach (ReadOnlyMemory<byte> script in plutusV1Scripts)
             {
-                byte[] hash = ScriptExtension.HashPrefixed(1, script.Span);
-                table._scripts[Convert.ToHexString(hash)] = (script.ToArray(), 1);
+                ScriptHash hash = new(ScriptExtension.HashPrefixed(1, script.Span));
+                table._scripts[hash] = (script.ToArray(), 1);
             }
         }
 
@@ -1547,8 +1547,8 @@ public sealed class DataLookupTable
         {
             foreach (ReadOnlyMemory<byte> script in plutusV2Scripts)
             {
-                byte[] hash = ScriptExtension.HashPrefixed(2, script.Span);
-                table._scripts[Convert.ToHexString(hash)] = (script.ToArray(), 2);
+                ScriptHash hash = new(ScriptExtension.HashPrefixed(2, script.Span));
+                table._scripts[hash] = (script.ToArray(), 2);
             }
         }
 
@@ -1556,8 +1556,8 @@ public sealed class DataLookupTable
         {
             foreach (ReadOnlyMemory<byte> script in plutusV3Scripts)
             {
-                byte[] hash = ScriptExtension.HashPrefixed(3, script.Span);
-                table._scripts[Convert.ToHexString(hash)] = (script.ToArray(), 3);
+                ScriptHash hash = new(ScriptExtension.HashPrefixed(3, script.Span));
+                table._scripts[hash] = (script.ToArray(), 3);
             }
         }
 
@@ -1567,8 +1567,8 @@ public sealed class DataLookupTable
             foreach (CodecPlutusData datum in datums)
             {
                 byte[] datumBytes = CborSerializer.Serialize(datum);
-                byte[] hash = HashUtil.Blake2b256(datumBytes);
-                table._datums[Convert.ToHexString(hash)] = datumBytes;
+                DatumHash hash = new(HashUtil.Blake2b256(datumBytes));
+                table._datums[hash] = datumBytes;
             }
         }
 
@@ -1578,8 +1578,8 @@ public sealed class DataLookupTable
             if (utxo.Output is PostAlonzoTransactionOutput { ScriptRef: { } scriptRef }
                 && ScriptContextBuilder.ReadScriptReference(scriptRef) is { Language: > 0 } script)
             {
-                byte[] hash = ScriptExtension.HashPrefixed(script.Language, script.Payload);
-                table._scripts[Convert.ToHexString(hash)] = (script.Payload, script.Language);
+                ScriptHash hash = new(ScriptExtension.HashPrefixed(script.Language, script.Payload));
+                table._scripts[hash] = (script.Payload, script.Language);
             }
         }
 
@@ -1589,20 +1589,14 @@ public sealed class DataLookupTable
     /// <summary>
     /// Gets a script by its hash.
     /// </summary>
-    public (byte[] ScriptBytes, int Version)? GetScript(byte[] scriptHash)
-    {
-        string key = Convert.ToHexString(scriptHash);
-        return _scripts.TryGetValue(key, out (byte[] ScriptBytes, int Version) script) ? script : null;
-    }
+    public (byte[] ScriptBytes, int Version)? GetScript(ScriptHash scriptHash) =>
+        _scripts.TryGetValue(scriptHash, out (byte[] ScriptBytes, int Version) script) ? script : null;
 
     /// <summary>
     /// Gets a datum by its hash.
     /// </summary>
-    public byte[]? GetDatum(byte[] datumHash)
-    {
-        string key = Convert.ToHexString(datumHash);
-        return _datums.TryGetValue(key, out byte[]? datum) ? datum : null;
-    }
+    public byte[]? GetDatum(DatumHash datumHash) =>
+        _datums.TryGetValue(datumHash, out byte[]? datum) ? datum : null;
 }
 
 /// <summary>

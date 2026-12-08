@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Crypto;
 using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Utils;
@@ -120,6 +121,12 @@ public class PublicKey(byte[] key, byte[] chaincode)
     /// </summary>
     /// <returns>The 28-byte Blake2b-224 hash.</returns>
     public byte[] ToBlake2b224() => HashUtil.Blake2b224(Key);
+
+    /// <summary>
+    /// Computes the key hash: the Blake2b-224 hash of the public key bytes.
+    /// </summary>
+    /// <returns>The key hash.</returns>
+    public KeyHash ToKeyHash() => new(ToBlake2b224());
 
     /// <summary>
     /// Returns the hex-encoded Blake2b-224 hash of the public key (the key hash).

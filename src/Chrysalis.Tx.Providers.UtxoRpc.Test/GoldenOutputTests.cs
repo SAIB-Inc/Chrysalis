@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Wallet.Models.Enums;
 using Utxorpc.V1Beta.Query;
@@ -33,7 +34,7 @@ public sealed class GoldenOutputTests(ITestOutputHelper output)
                     Spec.TxOutput expected = tx.Outputs[index];
                     AnyUtxoData item = new() { NativeBytes = expected.OriginalCbor, TxoRef = new TxoRef { Hash = tx.Hash, Index = (uint)index }, Cardano = expected };
                     fake.UtxosHandler = (_, _) => Task.FromResult(new ReadUtxosResponse { Items = { item } });
-                    ResolvedInput value = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(Convert.ToHexStringLower(tx.Hash.Span), (uint)index, CancellationToken.None));
+                    ResolvedInput value = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(new TxId(tx.Hash.Span), (uint)index, CancellationToken.None));
                     ParsedOutputs.Equal(expected, value.Output);
                     Assert.True(expected.OriginalCbor.Span.SequenceEqual(CborSerializer.Serialize(value.Output)));
                     if (expected.Datum is { Payload: not null } datum)

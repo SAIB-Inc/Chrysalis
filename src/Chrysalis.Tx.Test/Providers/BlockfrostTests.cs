@@ -19,6 +19,7 @@ namespace Chrysalis.Tx.Test.Providers;
 public class BlockfrostTests
 {
     internal static string Hash { get; } = new('0', 64);
+    internal static TxId HashId { get; } = TxId.Parse(Hash);
     internal static string Address { get; } = Chrysalis.Wallet.Models.Addresses.Address.FromBytes([0x60, .. new byte[28]]).ToBech32();
     internal static Transaction Transaction { get; } = new TransactionBuilder().Build();
 
@@ -55,7 +56,7 @@ public class BlockfrostTests
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json("failure", HttpStatusCode.Forbidden));
         using Blockfrost provider = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
-        ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(() => provider.GetUtxoByOutRefAsync(Hash, 0, timeout.Token));
+        ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(() => provider.GetUtxoByOutRefAsync(HashId, 0, timeout.Token));
         Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
         Assert.Single(stub.Requests);
     }
@@ -87,7 +88,7 @@ public class BlockfrostTests
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json(
             $$"""[{"label":"0","metadata":"a10001"},{"label":"{{label}}","metadata":"{{metadata}}"}]"""));
         using Blockfrost provider = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
-        ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => provider.GetTransactionMetadataAsync(Hash, timeout.Token));
+        ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => provider.GetTransactionMetadataAsync(HashId, timeout.Token));
         Assert.False(error.IsTransient);
     }
 
@@ -97,7 +98,7 @@ public class BlockfrostTests
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json("""[{"label":"1","metadata":"bf0102ff"}]"""));
         using Blockfrost provider = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
-        Metadata metadata = Assert.IsType<Metadata>(await provider.GetTransactionMetadataAsync(Hash, timeout.Token));
+        Metadata metadata = Assert.IsType<Metadata>(await provider.GetTransactionMetadataAsync(HashId, timeout.Token));
         KeyValuePair<ulong, TransactionMetadatum> entry = Assert.Single(metadata.Value);
         Assert.Equal(1UL, entry.Key);
         Assert.Equal(2UL, Assert.IsType<MetadatumIntUlong>(entry.Value.Value).Value);
@@ -129,8 +130,8 @@ public class BlockfrostTests
             switch (kind)
             {
                 case "address": Assert.Empty(await provider.GetUtxosAsync(Address, timeout.Token)); break;
-                case "outref": Assert.Null(await provider.GetUtxoByOutRefAsync(Hash, 0, timeout.Token)); break;
-                default: Assert.Null(await provider.GetTransactionMetadataAsync(Hash, timeout.Token)); break;
+                case "outref": Assert.Null(await provider.GetUtxoByOutRefAsync(HashId, 0, timeout.Token)); break;
+                default: Assert.Null(await provider.GetTransactionMetadataAsync(HashId, timeout.Token)); break;
             }
         }
         else
@@ -138,8 +139,8 @@ public class BlockfrostTests
             Task Invoke() => kind switch
             {
                 "address" => provider.GetUtxosAsync(Address, timeout.Token),
-                "outref" => provider.GetUtxoByOutRefAsync(Hash, 0, timeout.Token),
-                "metadata" => provider.GetTransactionMetadataAsync(Hash, timeout.Token),
+                "outref" => provider.GetUtxoByOutRefAsync(HashId, 0, timeout.Token),
+                "metadata" => provider.GetTransactionMetadataAsync(HashId, timeout.Token),
                 _ => provider.GetParametersAsync(timeout.Token)
             };
             Assert.Equal(HttpStatusCode.NotFound, (await Assert.ThrowsAsync<ProviderStatusException>(Invoke)).StatusCode);
@@ -160,8 +161,8 @@ public class BlockfrostTests
         Task Invoke() => kind switch
         {
             "address" => provider.GetUtxosAsync(Address, timeout.Token),
-            "outref" => provider.GetUtxoByOutRefAsync(Hash, 0, timeout.Token),
-            _ => provider.GetTransactionMetadataAsync(Hash, timeout.Token)
+            "outref" => provider.GetUtxoByOutRefAsync(HashId, 0, timeout.Token),
+            _ => provider.GetTransactionMetadataAsync(HashId, timeout.Token)
         };
         ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(Invoke);
         Assert.Equal(HttpStatusCode.NotFound, error.StatusCode);
@@ -295,7 +296,7 @@ public class BlockfrostTests
         {
             switch (scenario)
             {
-                case "missing outputs" or "missing output index": await provider.GetUtxoByOutRefAsync(Hash, 0, timeout.Token); break;
+                case "missing outputs" or "missing output index": await provider.GetUtxoByOutRefAsync(HashId, 0, timeout.Token); break;
                 case "unknown cost model": await provider.GetParametersAsync(timeout.Token); break;
                 default: await provider.GetUtxosAsync(Address, timeout.Token); break;
             }
@@ -313,8 +314,8 @@ public class BlockfrostTests
         using StubHttpHandler stub = new(request => StubHttpHandler.Json(request.RequestUri!.AbsolutePath.EndsWith("/metadata/cbor", StringComparison.Ordinal)
             ? "[]" : """{"outputs":[{"output_index":1}]}"""));
         using Blockfrost provider = new("CANARY-test-project", handler: stub);
-        Assert.Null(await provider.GetUtxoByOutRefAsync(Hash, 0, timeout.Token));
-        Assert.Null(await provider.GetTransactionMetadataAsync(Hash, timeout.Token));
+        Assert.Null(await provider.GetUtxoByOutRefAsync(HashId, 0, timeout.Token));
+        Assert.Null(await provider.GetTransactionMetadataAsync(HashId, timeout.Token));
         Assert.Equal(2, stub.Requests.Count);
     }
 
@@ -390,10 +391,10 @@ public class BlockfrostTests
         using Blockfrost provider = new("CANARY-test-project", handler: stub);
         if (scenario == "malformed spent hash")
         {
-            Assert.False((await Assert.ThrowsAsync<ProviderException>(() => provider.GetUtxoByOutRefAsync(Hash, 7, timeout.Token))).IsTransient);
+            Assert.False((await Assert.ThrowsAsync<ProviderException>(() => provider.GetUtxoByOutRefAsync(HashId, 7, timeout.Token))).IsTransient);
             return;
         }
-        ResolvedInput? actual = await provider.GetUtxoByOutRefAsync(Hash, 7, timeout.Token);
+        ResolvedInput? actual = await provider.GetUtxoByOutRefAsync(HashId, 7, timeout.Token);
         if (scenario == "valid transaction") { Assert.Null(actual); }
         else { Assert.Equal(7UL, Assert.IsType<ResolvedInput>(actual).Outref.Index); }
     }
@@ -424,7 +425,7 @@ public class BlockfrostTests
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = ScriptHandler("timelock", $$"""{"json":{{example.Json}}}""");
         using Blockfrost provider = new("CANARY-test-project", handler: stub);
-        MultiSigScript actual = Assert.IsType<MultiSigScript>((await provider.GetScript(expected.HashHex(), timeout.Token)).Value);
+        MultiSigScript actual = Assert.IsType<MultiSigScript>((await provider.GetScript(ScriptHash.Parse(expected.HashHex()), timeout.Token)).Value);
         Assert.Equal(CborSerializer.Serialize(example.Script), CborSerializer.Serialize(actual.NativeScript));
     }
 
@@ -441,7 +442,7 @@ public class BlockfrostTests
         using StubHttpHandler stub = ScriptHandler(language, language == "timelock"
             ? $$"""{"json":{{content}}}""" : $$"""{"cbor":"{{content}}"}""");
         using Blockfrost provider = new("CANARY-test-project", handler: stub);
-        ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => provider.GetScript(new string('f', 56), timeout.Token));
+        ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => provider.GetScript(ScriptHash.Parse(new string('f', 56)), timeout.Token));
         Assert.False(error.IsTransient);
     }
 
@@ -505,7 +506,7 @@ public class BlockfrostTests
         }
         await Task.WhenAll(
             Check(async () => Assert.Single(await provider.GetUtxosAsync(Address, timeout.Token))),
-            Check(() => provider.GetUtxoByOutRefAsync(Hash, 0, timeout.Token)));
+            Check(() => provider.GetUtxoByOutRefAsync(HashId, 0, timeout.Token)));
         Assert.Equal(2, stub.Requests.Count);
     }
 

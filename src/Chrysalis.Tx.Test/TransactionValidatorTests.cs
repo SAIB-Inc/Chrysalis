@@ -1,6 +1,7 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Tx.Builders;
@@ -16,8 +17,8 @@ public class TransactionValidatorTests
     public void DetectsDuplicateInputs()
     {
         TransactionBuilder builder = CreateBuilder();
-        builder.AddInput("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD", 0);
-        builder.AddInput("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD", 0);
+        builder.AddInput(TxId.Parse("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD"), 0);
+        builder.AddInput(TxId.Parse("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD"), 0);
 
         List<string> issues = TransactionValidator.Validate(builder);
         Assert.Contains(issues, i => i.Contains("Duplicate input", StringComparison.Ordinal));
@@ -27,8 +28,8 @@ public class TransactionValidatorTests
     public void NoDuplicatesWhenInputsDiffer()
     {
         TransactionBuilder builder = CreateBuilder();
-        builder.AddInput("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD", 0);
-        builder.AddInput("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD", 1);
+        builder.AddInput(TxId.Parse("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD"), 0);
+        builder.AddInput(TxId.Parse("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD"), 1);
 
         List<string> issues = TransactionValidator.Validate(builder);
         Assert.DoesNotContain(issues, i => i.Contains("Duplicate input", StringComparison.Ordinal));
@@ -64,8 +65,8 @@ public class TransactionValidatorTests
     {
         string id = new('a', 64);
         TransactionBuilder builder = WithParameters(pp => pp with { ProtocolVersion = ProtocolVersion.Create(10, 0) });
-        builder.AddInput(id, 0);
-        builder.AddReferenceInput(id, 0);
+        builder.AddInput(TxId.Parse(id), 0);
+        builder.AddReferenceInput(TxId.Parse(id), 0);
 
         List<string> issues = TransactionValidator.Validate(builder);
         Assert.Contains(issues, i => i.Contains($"{id}#0 is also a reference input", StringComparison.Ordinal));
@@ -76,7 +77,7 @@ public class TransactionValidatorTests
     {
         string policy = new('1', 56), name = new('0', 66);
         TransactionBuilder builder = CreateBuilder();
-        builder.AddMint(MintBuilder.Create().AddToken(policy, name, 1).Build());
+        builder.AddMint(MintBuilder.Create().AddToken(PolicyId.Parse(policy), name, 1).Build());
 
         List<string> issues = TransactionValidator.Validate(builder);
         Assert.Contains($"Asset name {name} of policy {policy} is 33 bytes; the ledger allows 32.", issues);

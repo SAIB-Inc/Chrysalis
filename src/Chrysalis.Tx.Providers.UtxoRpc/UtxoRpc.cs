@@ -1,5 +1,6 @@
 using System.Buffers;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
@@ -177,14 +178,14 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
             ProviderValues.CheckedOutput(CborSerializer.Deserialize<TransactionOutput>(item.NativeBytes.Memory)));
     }
 
-    /// <summary>Reads one output by its transaction hash and index.</summary>
-    /// <param name="txHash">A 32-byte hash in hex.</param>
+    /// <summary>Reads one output by its transaction id and index.</summary>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="index">The output index.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The matching output, or null if not found.</returns>
-    public async Task<ResolvedInput?> GetUtxoByOutRefAsync(string txHash, ulong index, CancellationToken cancellationToken = default)
+    public async Task<ResolvedInput?> GetUtxoByOutRefAsync(TxId txId, ulong index, CancellationToken cancellationToken = default)
     {
-        ByteString hash = UnsafeByteOperations.UnsafeWrap(ProviderValues.TransactionHash(txHash));
+        ByteString hash = UnsafeByteOperations.UnsafeWrap(txId.ToArray());
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, uint.MaxValue);
         cancellationToken.ThrowIfCancellationRequested();
         LeanUtxosResponse response;
@@ -218,12 +219,12 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
     }
 
     /// <summary>Reads metadata within the server's retained history.</summary>
-    /// <param name="txHash">A 32-byte hash in hex.</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The metadata, or null when absent or not found.</returns>
-    public async Task<LedgerMetadata?> GetTransactionMetadataAsync(string txHash, CancellationToken cancellationToken = default)
+    public async Task<LedgerMetadata?> GetTransactionMetadataAsync(TxId txId, CancellationToken cancellationToken = default)
     {
-        ByteString hash = UnsafeByteOperations.UnsafeWrap(ProviderValues.TransactionHash(txHash));
+        ByteString hash = UnsafeByteOperations.UnsafeWrap(txId.ToArray());
         cancellationToken.ThrowIfCancellationRequested();
         LeanReadTxResponse response;
         try
@@ -249,8 +250,8 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
     /// <summary>Submits a transaction once; acceptance does not mean it is on chain.</summary>
     /// <param name="tx">The signed transaction.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The server's 32-byte reference as lower-case hex.</returns>
-    public async Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
+    /// <returns>The id of the submitted transaction.</returns>
+    public async Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         SubmitTxResponse response = await UnaryAsync(_methods.SubmitTx, new SubmitTxRequest
@@ -260,7 +261,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
         try
         {
             if (response.Ref.Length != 32) { throw new InvalidDataException("The submitted transaction ref must be 32 bytes."); }
-            return Convert.ToHexStringLower(response.Ref.Span);
+            return new TxId(response.Ref.Span);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -269,12 +270,12 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
     }
 
     /// <summary>Waits for the server to report confirmation, bounded only by the caller's token.</summary>
-    /// <param name="txHash">The transaction's 32-byte hash in hex.</param>
+    /// <param name="txId">The transaction id.</param>
     /// <param name="cancellationToken">Bounds the wait, including for dropped transactions.</param>
     /// <returns>A task that completes when the server reports the transaction on chain.</returns>
-    public async Task WaitForConfirmationAsync(string txHash, CancellationToken cancellationToken = default)
+    public async Task WaitForConfirmationAsync(TxId txId, CancellationToken cancellationToken = default)
     {
-        ByteString hash = UnsafeByteOperations.UnsafeWrap(ProviderValues.TransactionHash(txHash));
+        ByteString hash = UnsafeByteOperations.UnsafeWrap(txId.ToArray());
         cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         try

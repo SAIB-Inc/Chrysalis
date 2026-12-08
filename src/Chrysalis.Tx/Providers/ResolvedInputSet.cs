@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Tx.Models.Cbor;
 
 namespace Chrysalis.Tx.Providers;
@@ -8,15 +9,15 @@ namespace Chrysalis.Tx.Providers;
 /// <param name="operation">The fixed operation name.</param>
 public sealed class ResolvedInputSet(string provider, string operation)
 {
-    private readonly Dictionary<(string Hash, ulong Index), (string Request, ResolvedInput Input)> _inputs = [];
-    private readonly Dictionary<(string Hash, ulong Index), HashSet<string>> _overlap = [];
+    private readonly Dictionary<(TxId Id, ulong Index), (string Request, ResolvedInput Input)> _inputs = [];
+    private readonly Dictionary<(TxId Id, ulong Index), HashSet<string>> _overlap = [];
     private readonly List<ResolvedInput> _ordered = [];
 
     /// <summary>Adds an input from a request, or rejects a repeated or conflicting answer.</summary>
     public void Add(string request, ResolvedInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        (string, ulong) key = (Convert.ToHexString(input.Outref.TransactionId.AsSpan()), input.Outref.Index);
+        (TxId, ulong) key = (input.Outref.TransactionId, input.Outref.Index);
         if (_inputs.TryAdd(key, (request, input)))
         {
             _ordered.Add(input);

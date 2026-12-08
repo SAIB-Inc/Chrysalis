@@ -36,11 +36,11 @@ internal static class DevnetScripts
     internal static Script Fail(int language) => Make(language, "(lam d (lam r (lam c (error))))");
 
     // The enterprise address, the reward account and the credential of a script on a testnet.
-    internal static Address AddressOf(Script script) => new((byte[])[0x70, .. script.Hash()]);
+    internal static Address AddressOf(Script script) => new((byte[])[0x70, .. script.Hash().AsSpan()]);
 
-    internal static RewardAccount AccountOf(Script script) => new((byte[])[0xf0, .. script.Hash()]);
+    internal static RewardAccount AccountOf(Script script) => new((byte[])[0xf0, .. script.Hash().AsSpan()]);
 
-    internal static Credential CredentialOf(Script script) => Credential.Create(1, new Hash28(script.Hash()));
+    internal static Credential CredentialOf(Script script) => Credential.Create(1, new Hash28(script.Hash().AsSpan()));
 
     // An output with a datum, given by hash (the witness set must then carry it) or inline; with a script it is a reference output.
     internal static TransactionOutput WithDatum(Address to, ulong lovelace, PlutusData datum, bool inline, Script? reference = null)

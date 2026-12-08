@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Wallet.Models.Enums;
 using Google.Protobuf;
 using Utxorpc.V1Beta.Query;
@@ -29,7 +30,7 @@ public sealed class GoldenMetadataTests
             {
                 byte[] bytes = txs[i];
                 fake.TxHandler = (_, _) => Task.FromResult(new ReadTxResponse { Tx = new AnyChainTx { NativeBytes = ByteString.CopyFrom(bytes) } });
-                LedgerMetadata? result = await provider.GetTransactionMetadataAsync(Convert.ToHexStringLower(block.Body.Tx[i].Hash.Span), CancellationToken.None);
+                LedgerMetadata? result = await provider.GetTransactionMetadataAsync(new TxId(block.Body.Tx[i].Hash.Span), CancellationToken.None);
                 ParsedMetadata.Equal(block.Body.Tx[i].Auxiliary?.Metadata, result);
                 if (result is { } metadata) { Assert.True(metadata.Value.ContainsKey(674)); present++; }
                 total++;

@@ -118,9 +118,9 @@ public class ProviderCallerTests
             return inner.GetUtxosAsync(address, cancellationToken);
         }
 
-        public async Task<ResolvedInput?> GetUtxoByOutRefAsync(string txHash, ulong index, CancellationToken cancellationToken = default)
+        public async Task<ResolvedInput?> GetUtxoByOutRefAsync(TxId txId, ulong index, CancellationToken cancellationToken = default)
         {
-            try { return await inner.GetUtxoByOutRefAsync(txHash, index, cancellationToken); }
+            try { return await inner.GetUtxoByOutRefAsync(txId, index, cancellationToken); }
             catch (ProviderStatusException error)
             {
                 OutrefFailure = error;
@@ -128,10 +128,10 @@ public class ProviderCallerTests
             }
         }
 
-        public Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default) =>
+        public Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default) =>
             inner.SubmitTransactionAsync(tx, cancellationToken);
 
-        public Task<Metadata?> GetTransactionMetadataAsync(string txHash, CancellationToken cancellationToken = default) =>
-            inner.GetTransactionMetadataAsync(txHash, cancellationToken);
+        public Task<Metadata?> GetTransactionMetadataAsync(TxId txId, CancellationToken cancellationToken = default) =>
+            inner.GetTransactionMetadataAsync(txId, cancellationToken);
     }
 }

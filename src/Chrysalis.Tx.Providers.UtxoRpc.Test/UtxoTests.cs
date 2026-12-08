@@ -244,7 +244,7 @@ public sealed class UtxoTests
             return Task.FromResult(new ReadUtxosResponse { Items = { TestData.Output(found ? 1u : 2u) } });
         };
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        ResolvedInput? value = await provider.GetUtxoByOutRefAsync(TestData.Hash, 1, TestContext.Current.CancellationToken);
+        ResolvedInput? value = await provider.GetUtxoByOutRefAsync(TestData.HashId, 1, TestContext.Current.CancellationToken);
         Assert.Equal(found, value is not null);
     }
 
@@ -269,7 +269,7 @@ public sealed class UtxoTests
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         fake.UtxosHandler = (_, _) => Task.FromResult(new ReadUtxosResponse { Items = { item } });
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        ResolvedInput result = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(Convert.ToHexStringLower(item.TxoRef.Hash.Span), index, TestContext.Current.CancellationToken));
+        ResolvedInput result = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(new TxId(item.TxoRef.Hash.Span), index, TestContext.Current.CancellationToken));
         Assert.True(expected.Raw.Span.SequenceEqual(result.Outref.Raw.Span));
         Assert.True(expected.TransactionId == result.Outref.TransactionId);
         Assert.Equal(expected.Index, result.Outref.Index);
@@ -283,7 +283,7 @@ public sealed class UtxoTests
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         fake.UtxosHandler = (_, _) => throw new RpcException(new Status(StatusCode.NotFound, "missing"));
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        Assert.Null(await provider.GetUtxoByOutRefAsync(TestData.Hash, 0, CancellationToken.None));
+        Assert.Null(await provider.GetUtxoByOutRefAsync(TestData.HashId, 0, CancellationToken.None));
     }
 
     /// <summary>Bad arguments are rejected before any request; empty addresses make no request.</summary>
@@ -297,9 +297,9 @@ public sealed class UtxoTests
     {
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        _ = await Assert.ThrowsAnyAsync<ArgumentException>(() => provider.GetUtxoByOutRefAsync("00", 0, CancellationToken.None));
-        _ = await Assert.ThrowsAnyAsync<ArgumentException>(() => provider.GetUtxoByOutRefAsync(new string('z', 64), 0, CancellationToken.None));
-        _ = await Assert.ThrowsAnyAsync<ArgumentException>(() => provider.GetUtxoByOutRefAsync(TestData.Hash, (ulong)uint.MaxValue + 1, CancellationToken.None));
+        _ = Assert.Throws<FormatException>(() => TxId.Parse("00"));
+        _ = Assert.Throws<FormatException>(() => TxId.Parse(new string('z', 64)));
+        _ = await Assert.ThrowsAnyAsync<ArgumentException>(() => provider.GetUtxoByOutRefAsync(TestData.HashId, (ulong)uint.MaxValue + 1, CancellationToken.None));
         string address = badAddress switch
         {
             "empty-bech32" => Bech32Util.Encode([], "addr_test"),

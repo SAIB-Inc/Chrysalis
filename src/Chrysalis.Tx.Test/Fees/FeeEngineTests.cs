@@ -139,7 +139,7 @@ public sealed class FeeEngineTests
         }
         else if (stored is AlonzoTransactionOutput { DatumHash: { } hash })
         {
-            _ = rebuilt.WithDatumHash(hash.ToArray());
+            _ = rebuilt.WithDatumHash(hash);
         }
         if (stored.ScriptRef() is { } script)
         {

@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -28,11 +29,11 @@ internal sealed class CliSnapshotProvider(ProtocolParams parameters, List<Resolv
         UtxoQueries++;
         return Task.FromResult(inputs.Where(input => address.Contains(Bech32(input.Output), StringComparer.Ordinal)).ToList());
     }
-    public Task<ResolvedInput?> GetUtxoByOutRefAsync(string txHash, ulong index, CancellationToken cancellationToken = default)
+    public Task<ResolvedInput?> GetUtxoByOutRefAsync(TxId txId, ulong index, CancellationToken cancellationToken = default)
     {
         OutrefQueries++;
-        return Task.FromResult(inputs.FirstOrDefault(input => string.Equals(input.Outref.TransactionId.ToString(), txHash, StringComparison.OrdinalIgnoreCase) && input.Outref.Index == index));
+        return Task.FromResult(inputs.FirstOrDefault(input => input.Outref.TransactionId == txId && input.Outref.Index == index));
     }
-    public Task<string> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default) => throw new NotSupportedException("Submission is deliberately through the production mini-protocol, not this CLI snapshot adapter.");
-    public Task<Metadata?> GetTransactionMetadataAsync(string txHash, CancellationToken cancellationToken = default) => Task.FromResult<Metadata?>(null);
+    public Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default) => throw new NotSupportedException("Submission is deliberately through the production mini-protocol, not this CLI snapshot adapter.");
+    public Task<Metadata?> GetTransactionMetadataAsync(TxId txId, CancellationToken cancellationToken = default) => Task.FromResult<Metadata?>(null);
 }

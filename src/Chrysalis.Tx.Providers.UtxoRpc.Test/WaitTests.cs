@@ -1,3 +1,5 @@
+using System.Reflection;
+using Chrysalis.Codec.Types;
 using Chrysalis.Wallet.Models.Enums;
 using Google.Protobuf;
 using Grpc.Core;
@@ -12,6 +14,7 @@ namespace Chrysalis.Tx.Providers.UtxoRpcTests;
 public sealed class WaitTests
 {
     private static readonly string Hash = new('a', 64);
+    private static readonly TxId HashId = TxId.Parse(Hash);
 
     /// <summary>Only confirmation of the requested hash ends the wait, disposing the stream.</summary>
     /// <returns>A task for the ordered stages and server-side closure.</returns>
@@ -37,7 +40,7 @@ public sealed class WaitTests
         };
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod, new Dictionary<string, string> { ["x-test-token"] = "CANARY-stream" });
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        await provider.WaitForConfirmationAsync(Hash, timeout.Token);
+        await provider.WaitForConfirmationAsync(HashId, timeout.Token);
         await closed.Task.WaitAsync(timeout.Token);
         Assert.Equal(1, fake.RequestCount);
     }
@@ -49,7 +52,7 @@ public sealed class WaitTests
     {
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.WaitForConfirmationAsync(Hash, CancellationToken.None));
+        UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.WaitForConfirmationAsync(HashId, CancellationToken.None));
         Assert.Null(error.StatusCode);
         Assert.Equal("WaitForTx: The stream ended before confirmation.", error.Message);
     }
@@ -68,7 +71,7 @@ public sealed class WaitTests
         };
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
         using CancellationTokenSource cancellation = new();
-        Task wait = provider.WaitForConfirmationAsync(Hash, cancellation.Token);
+        Task wait = provider.WaitForConfirmationAsync(HashId, cancellation.Token);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await cancellation.CancelAsync();
         OperationCanceledException error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wait);
@@ -104,7 +107,7 @@ public sealed class WaitTests
         };
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        await provider.WaitForConfirmationAsync(Hash, timeout.Token);
+        await provider.WaitForConfirmationAsync(HashId, timeout.Token);
         _ = Assert.Single(fake.Requests.OfType<ReadTxRequest>());
         Assert.Equal(2, fake.RequestCount);
     }
@@ -122,7 +125,7 @@ public sealed class WaitTests
             await stream.WriteAsync(new WaitForTxResponse { Ref = request.Ref[0], Stage = Stage.Confirmed });
         };
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        await provider.WaitForConfirmationAsync(Hash, CancellationToken.None);
+        await provider.WaitForConfirmationAsync(HashId, CancellationToken.None);
         Assert.Equal(1, fake.RequestCount);
     }
 
@@ -134,7 +137,7 @@ public sealed class WaitTests
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         fake.Submit.WaitHandler = (_, _, _) => throw new RpcException(new Status(StatusCode.Unavailable, "stream unavailable"));
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.WaitForConfirmationAsync(Hash, CancellationToken.None));
+        UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.WaitForConfirmationAsync(HashId, CancellationToken.None));
         Assert.Equal(StatusCode.Unavailable, error.StatusCode);
         Assert.Equal("WaitForTx failed: Unavailable", error.Message);
         Assert.Equal("stream unavailable", error.Detail);
@@ -148,9 +151,23 @@ public sealed class WaitTests
     {
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        _ = await Assert.ThrowsAsync<ArgumentNullException>(() => provider.WaitForConfirmationAsync(null!, CancellationToken.None));
-        Assert.Equal("txHash", (await Assert.ThrowsAsync<ArgumentException>(() => provider.WaitForConfirmationAsync("aa", CancellationToken.None))).ParamName);
-        _ = await Assert.ThrowsAsync<ArgumentException>(() => provider.WaitForConfirmationAsync(new string('z', 64), CancellationToken.None));
+        _ = Assert.Throws<FormatException>(() => TxId.Parse("aa"));
+        _ = Assert.Throws<FormatException>(() => TxId.Parse(new string('z', 64)));
         Assert.Equal(0, fake.RequestCount);
+    }
+
+    /// <summary>No transaction id of the provider's public surface is text: the confirmation wait takes a <see cref="TxId"/>.</summary>
+    [Fact]
+    public void NoIdTravelsAsText()
+    {
+        string[] hits =
+        [
+            .. typeof(UtxoRpc).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .SelectMany(method => method.GetParameters()
+                    .Where(parameter => parameter.Name!.Contains("hash", StringComparison.OrdinalIgnoreCase) && parameter.ParameterType == typeof(string))
+                    .Select(parameter => $"{method.Name}({parameter.Name})"))
+        ];
+        Assert.Empty(hits);
+        Assert.NotNull(typeof(UtxoRpc).GetMethod(nameof(UtxoRpc.WaitForConfirmationAsync), [typeof(TxId), typeof(CancellationToken)]));
     }
 }

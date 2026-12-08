@@ -74,7 +74,7 @@ public class BlockfrostRecordedTests
         using StubHttpHandler stub = BlockfrostRecording.Handler(rows);
         using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        ResolvedInput resolved = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(BlockfrostRecording.ReferenceTransaction, 0, timeout.Token));
+        ResolvedInput resolved = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(TxId.Parse(BlockfrostRecording.ReferenceTransaction), 0, timeout.Token));
         ReadOnlyMemory<byte> script = Assert.IsType<ReadOnlyMemory<byte>>(resolved.Output.ScriptRef());
         Assert.Equal(BlockfrostRecording.ReferenceScript, CborSerializer.Deserialize<Script>(script).HashHex());
         string[] requests = [rows["03.json"].Path, rows["14.json"].Path, rows["15.json"].Path];
@@ -89,7 +89,7 @@ public class BlockfrostRecordedTests
         using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         string hash = rows["13.json"].Path.Split('/')[1];
-        Assert.Null(await provider.GetUtxoByOutRefAsync(hash, 1, timeout.Token));
+        Assert.Null(await provider.GetUtxoByOutRefAsync(TxId.Parse(hash), 1, timeout.Token));
         Assert.Single(stub.Requests);
     }
 
@@ -101,7 +101,7 @@ public class BlockfrostRecordedTests
         using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         const string hash = "1187b83cc346331269832af99b3cd1fe3e6c5c929fe2f31784310f49";
-        MultiSigScript script = Assert.IsType<MultiSigScript>((await provider.GetScript(hash, timeout.Token)).Value);
+        MultiSigScript script = Assert.IsType<MultiSigScript>((await provider.GetScript(ScriptHash.Parse(hash), timeout.Token)).Value);
         ScriptNOfK threshold = Assert.IsType<ScriptNOfK>(script.NativeScript.Value);
         Assert.Equal(2, threshold.N);
         // Decoded independently from the witness set in block-139040159.cbor, tx 4.
@@ -123,7 +123,7 @@ public class BlockfrostRecordedTests
         // X7 requires an explicit transaction envelope; this oracle has four fields.
         PostMaryTransaction transaction = CborSerializer.Deserialize<PostMaryTransaction>(cbor);
         Metadata expected = Assert.IsType<Metadata>(transaction.AuxiliaryData?.Metadata());
-        Metadata actual = Assert.IsType<Metadata>(await provider.GetTransactionMetadataAsync(rows["20.json"].Path.Split('/')[1], timeout.Token));
+        Metadata actual = Assert.IsType<Metadata>(await provider.GetTransactionMetadataAsync(TxId.Parse(rows["20.json"].Path.Split('/')[1]), timeout.Token));
         MetadatumMap witness = Assert.IsType<MetadatumMap>(actual.Value[61284].Value);
         Assert.True(witness.Value[0].Key is MetadatumIntLong or MetadatumIntUlong); // Old JSON endpoint made integer keys text.
         Assert.IsType<MetadatumBytes>(witness.Value[1].Value.Value); // It made byte strings text too.
@@ -170,7 +170,7 @@ public class BlockfrostRecordedTests
         using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         if (file == "22.json") { Assert.Empty(await provider.GetUtxosAsync(rows[file].Path.Split('/')[1], timeout.Token)); }
-        else if (file == "23.json") { Assert.Null(await provider.GetUtxoByOutRefAsync(rows[file].Path.Split('/')[1], 0, timeout.Token)); }
+        else if (file == "23.json") { Assert.Null(await provider.GetUtxoByOutRefAsync(TxId.Parse(rows[file].Path.Split('/')[1]), 0, timeout.Token)); }
         else
         {
             ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(async () =>

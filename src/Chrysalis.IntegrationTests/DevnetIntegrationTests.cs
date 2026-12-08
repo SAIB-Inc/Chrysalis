@@ -314,7 +314,7 @@ public sealed class DevnetIntegrationTests
                 List<ResolvedInput> addressResults = await provider.GetUtxosAsync([address], ct);
                 List<ResolvedInput> keyResults = await provider.GetUtxosByPaymentKeyAsync(paymentKeyHash, ct);
                 string[] parts = selected.Split('#');
-                ResolvedInput? outrefResult = await provider.GetUtxoByOutRefAsync(parts[0], ulong.Parse(parts[1], CultureInfo.InvariantCulture), ct);
+                ResolvedInput? outrefResult = await provider.GetUtxoByOutRefAsync(TxId.Parse(parts[0]), ulong.Parse(parts[1], CultureInfo.InvariantCulture), ct);
                 return (utxos, single, addressResults, keyResults, outrefResult);
             }, deadline.Token);
 
@@ -334,7 +334,7 @@ public sealed class DevnetIntegrationTests
         using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
         using Kupmios provider = new(Env.Required(Env.KupoUrl), Env.Required(Env.OgmiosUrl));
         (FundedIntegrationTests.SelfTransfer transfer, int outputCount, string[] cliArgs) = await SubmitReadBackTransferAsync(provider, deadline.Token);
-        List<(string TxHash, ulong OutputIndex)> refs = [.. Enumerable.Range(0, outputCount).Select(i => (transfer.TxId, (ulong)i))];
+        List<TransactionInput> refs = [.. Enumerable.Range(0, outputCount).Select(i => TransactionInput.Create(TxId.Parse(transfer.TxId), (ulong)i))];
 
         using HttpClient http = KupoClient();
         (JsonElement expected, List<ResolvedInput> actual) = await OracleCli.AtStableTipAsync("kupmios-readback", async (tip, ct) =>
@@ -367,7 +367,7 @@ public sealed class DevnetIntegrationTests
             List<ResolvedInput> found = [];
             for (ulong i = 0; i < (ulong)outputCount; i++)
             {
-                ResolvedInput? one = await provider.GetUtxoByOutRefAsync(transfer.TxId, i, ct);
+                ResolvedInput? one = await provider.GetUtxoByOutRefAsync(TxId.Parse(transfer.TxId), i, ct);
                 Assert.NotNull(one);
                 found.Add(one);
             }
@@ -409,13 +409,13 @@ public sealed class DevnetIntegrationTests
         Assert.Equal(SlotUtil.GetSlotFromUTCTime(slots, second).ToString(CultureInfo.InvariantCulture), cliSlot);
 
         TransactionInput collateralInput = FundingSelection.ParseInputReference(Env.Required(Env.CollateralTxIn));
-        ResolvedInput collateral = await provider.GetUtxoByOutRefAsync(collateralInput.TransactionId.ToString(), collateralInput.Index, deadline.Token)
+        ResolvedInput collateral = await provider.GetUtxoByOutRefAsync(collateralInput.TransactionId, collateralInput.Index, deadline.Token)
             ?? throw new InvalidOperationException("The collateral output was not found.");
         string policy = ((Script)TestScripts.ValidityRange).HashHex();
         long Ms(ulong slot) => new DateTimeOffset(SlotUtil.GetUTCTimeFromSlot(slots, (long)slot)).ToUnixTimeMilliseconds();
         FundedIntegrationTests.SelfTransfer? built = null;
         await FundedIntegrationTests.WithWalletKeyAsync(async (key, ct) => built = await FundedIntegrationTests.BuildSelfTransferAsync(key, collateralInput, 2_000_000,
-            (builder, address) => _ = builder.AddMint(policy, new() { ["00"] = 1 }, TestScripts.ValidityRange, TestScripts.Range(Ms(validFrom), Ms(validUntil)))
+            (builder, address) => _ = builder.AddMint(PolicyId.Parse(policy), new() { ["00"] = 1 }, TestScripts.ValidityRange, TestScripts.Range(Ms(validFrom), Ms(validUntil)))
                 .PayAssets(address, LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(policy)))
                 .SetValidFrom(validFrom).SetValidUntil(validUntil).ProvideCollateral([collateral]), provider, ct), deadline.Token);
         FundedIntegrationTests.SelfTransfer transfer = built ?? throw new InvalidOperationException("The transaction was not built.");
@@ -433,7 +433,7 @@ public sealed class DevnetIntegrationTests
         Assert.Equal(budget.GetProperty("cpu").GetUInt64(), redeemer.ExUnits.Steps);
 
         string submitted;
-        try { submitted = await provider.SubmitTransactionAsync(transfer.Signed, deadline.Token); }
+        try { submitted = (await provider.SubmitTransactionAsync(transfer.Signed, deadline.Token)).ToString(); }
         catch (ProviderException error) { throw new InvalidOperationException(error.Message + ": " + error.Detail, error); }
         Assert.Equal(transfer.TxId, submitted, StringComparer.OrdinalIgnoreCase);
         await FundedIntegrationTests.WaitForOutputAsync(transfer.TxId + "#" + transfer.Index.ToString(CultureInfo.InvariantCulture), 2_000_000, deadline.Token);
@@ -451,7 +451,7 @@ public sealed class DevnetIntegrationTests
             cancellationToken);
         FundedIntegrationTests.SelfTransfer transfer = built ?? throw new InvalidOperationException("Self-transfer was not built.");
 
-        string submitted = await provider.SubmitTransactionAsync(transfer.Signed, cancellationToken);
+        string submitted = (await provider.SubmitTransactionAsync(transfer.Signed, cancellationToken)).ToString();
         Assert.Equal(transfer.TxId, submitted, StringComparer.OrdinalIgnoreCase);
 
         string transferOutref = transfer.TxId + "#" + transfer.Index.ToString(CultureInfo.InvariantCulture);

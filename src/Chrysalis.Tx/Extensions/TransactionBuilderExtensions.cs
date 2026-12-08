@@ -273,7 +273,7 @@ public static class TransactionBuilderExtensions
             return builder;
         }
         byte[] views = LanguageViews(builder.Pparams?.CostModelsForScriptLanguage, languages);
-        return builder.SetScriptDataHash(DataHashUtil.CalculateScriptDataHash(builder.Redeemers ?? RedeemerMap.Create([]), ws.PlutusDataSet, views));
+        return builder.SetScriptDataHashBytes(DataHashUtil.CalculateScriptDataHash(builder.Redeemers ?? RedeemerMap.Create([]), ws.PlutusDataSet, views));
     }
 
     // The callers' fast path: a hash follows redeemers beside scripts, or witness datums without redeemers; a plain transfer has neither.
@@ -325,7 +325,7 @@ public static class TransactionBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         if (builder.BuildAuxiliaryData() is { } aux)
         {
-            _ = builder.SetAuxiliaryDataHash(Wallet.Utils.HashUtil.Blake2b256(CborSerializer.Serialize(aux)));
+            _ = builder.SetAuxiliaryDataHashBytes(Wallet.Utils.HashUtil.Blake2b256(CborSerializer.Serialize(aux)));
         }
         return builder;
     }

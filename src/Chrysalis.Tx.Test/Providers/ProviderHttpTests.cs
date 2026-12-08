@@ -282,7 +282,7 @@ public class ProviderHttpTests
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json("""[{"label":"1","metadata":"bfff"}]"""));
         using Blockfrost provider = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
         ProviderException error = kind == 4
-            ? await Assert.ThrowsAsync<ProviderException>(() => provider.GetTransactionMetadataAsync(BlockfrostTests.Hash, timeout.Token))
+            ? await Assert.ThrowsAsync<ProviderException>(() => provider.GetTransactionMetadataAsync(BlockfrostTests.HashId, timeout.Token))
             : Assert.Throws<ProviderException>(() => ProviderHttp.Map<int, int>(0, _ => throw kind switch
             {
                 0 => new FormatException("x"),

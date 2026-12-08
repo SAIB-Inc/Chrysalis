@@ -26,7 +26,7 @@ public sealed class MetadataTests
             return Task.FromResult(new ReadTxResponse { Tx = new AnyChainTx { NativeBytes = ByteString.CopyFrom(CborSerializer.Serialize(TestData.Transaction(present))) } });
         };
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        LedgerMetadata? result = await provider.GetTransactionMetadataAsync(TestData.Hash, CancellationToken.None);
+        LedgerMetadata? result = await provider.GetTransactionMetadataAsync(TestData.HashId, CancellationToken.None);
         if (present) { Assert.True(Assert.IsType<LedgerMetadata>(result).Value.ContainsKey(674)); }
         else { Assert.Null(result); }
     }
@@ -50,7 +50,7 @@ public sealed class MetadataTests
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         fake.TxHandler = (_, _) => Task.FromResult(new ReadTxResponse { Tx = new AnyChainTx { NativeBytes = ByteString.CopyFrom(Convert.FromHexString(hex)) } });
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        LedgerMetadata? result = await provider.GetTransactionMetadataAsync(TestData.Hash, TestContext.Current.CancellationToken);
+        LedgerMetadata? result = await provider.GetTransactionMetadataAsync(TestData.HashId, TestContext.Current.CancellationToken);
         if (present) { Assert.Equal(42UL, Assert.Single(Assert.IsType<LedgerMetadata>(result).Value).Key); }
         else { Assert.Null(result); }
     }
@@ -66,8 +66,8 @@ public sealed class MetadataTests
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         fake.TxHandler = (_, _) => throw new RpcException(new Status(status, "transaction status"));
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        if (status == StatusCode.NotFound) { Assert.Null(await provider.GetTransactionMetadataAsync(TestData.Hash, TestContext.Current.CancellationToken)); }
-        else { Assert.Equal(status, (await Assert.ThrowsAsync<UtxoRpcException>(() => provider.GetTransactionMetadataAsync(TestData.Hash, TestContext.Current.CancellationToken))).StatusCode); }
+        if (status == StatusCode.NotFound) { Assert.Null(await provider.GetTransactionMetadataAsync(TestData.HashId, TestContext.Current.CancellationToken)); }
+        else { Assert.Equal(status, (await Assert.ThrowsAsync<UtxoRpcException>(() => provider.GetTransactionMetadataAsync(TestData.HashId, TestContext.Current.CancellationToken))).StatusCode); }
         Assert.Equal(1, fake.RequestCount);
     }
 
@@ -91,7 +91,7 @@ public sealed class MetadataTests
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         fake.TxHandler = (_, _) => Task.FromResult(new ReadTxResponse { Tx = new AnyChainTx { NativeBytes = ByteString.CopyFrom(Convert.FromHexString(hex)) } });
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.GetTransactionMetadataAsync(TestData.Hash, TestContext.Current.CancellationToken));
+        UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.GetTransactionMetadataAsync(TestData.HashId, TestContext.Current.CancellationToken));
         Assert.Null(error.StatusCode);
         Assert.Null(error.InnerException);
         Assert.StartsWith("ReadTx: ", error.Message, StringComparison.Ordinal);

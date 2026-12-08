@@ -107,7 +107,7 @@ public class TransactionBuilderTests
         PlutusV3Script script = MakeScript();
         string policyHex = "AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD";
 
-        builder.AddMint(policyHex, "00", 1, script, PlutusInt.Create(0));
+        builder.AddMint(PolicyId.Parse(policyHex), "00", 1, script, PlutusInt.Create(0));
 
         Assert.NotNull(builder.Mint);
         Assert.True(builder.RedeemerSet.HasRedeemers);
@@ -119,8 +119,8 @@ public class TransactionBuilderTests
         TransactionBuilder builder = new();
         PlutusV3Script script = MakeScript();
         MultiAssetMint mint = MintBuilder.Create()
-            .AddToken("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD", "00", 1)
-            .AddToken("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD", "01", 5)
+            .AddToken(PolicyId.Parse("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD"), "00", 1)
+            .AddToken(PolicyId.Parse("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD"), "01", 5)
             .Build();
 
         builder.AddMint(mint, script, PlutusInt.Create(0));
@@ -150,7 +150,7 @@ public class TransactionBuilderTests
         PlutusV3Script script = MakeScript();
         string signerHex = "AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD";
 
-        builder.AddCertificate(MakeCertificate(), script, PlutusInt.Create(0), signerHex);
+        builder.AddCertificate(MakeCertificate(), script, PlutusInt.Create(0), KeyHash.Parse(signerHex));
 
         Assert.NotNull(builder.RequiredSigners);
         Assert.Single(builder.RequiredSigners);
@@ -293,8 +293,8 @@ public class TransactionBuilderTests
     [InlineData(27)]
     public void AMintPolicyOfAnotherLengthThrowsAtTheCall(int length)
     {
-        _ = Assert.Throws<ArgumentException>(() => MintBuilder.Create().AddToken(new byte[length], [0], 1));
-        _ = Assert.Throws<FormatException>(() => MintBuilder.Create().AddToken(new string('A', length * 2), "00", 1));
+        _ = Assert.Throws<ArgumentException>(() => MintBuilder.Create().AddToken(new PolicyId(new byte[length]), [0], 1));
+        _ = Assert.Throws<FormatException>(() => MintBuilder.Create().AddToken(PolicyId.Parse(new string('A', length * 2)), "00", 1));
         _ = Assert.Throws<ArgumentException>(() => ((OutputValue)Lovelace.Create(2_000_000)).WithToken(new byte[length], [0], 1));
         _ = Assert.Throws<ArgumentException>(() => ((OutputValue)Lovelace.Create(2_000_000)).WithToken(new string('A', length * 2), "00", 1));
     }
@@ -305,20 +305,19 @@ public class TransactionBuilderTests
     {
         byte[] bytes = new byte[length];
         string hex = new('A', length * 2);
-        _ = Assert.Throws<ArgumentException>(() => new OutputBuilder(FakeAddress, Lovelace.FromAmount(2_000_000)).WithDatumHash(bytes));
-        _ = Assert.Throws<FormatException>(() => new OutputBuilder(FakeAddress, Lovelace.FromAmount(2_000_000)).WithDatumHash(hex));
-        _ = Assert.Throws<ArgumentException>(() => new TransactionBuilder().SetAuxiliaryDataHash(bytes));
-        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().SetAuxiliaryDataHash(hex));
-        _ = Assert.Throws<ArgumentException>(() => new TransactionBuilder().SetScriptDataHash(bytes));
-        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().SetScriptDataHash(hex));
+        _ = Assert.Throws<ArgumentException>(() => new OutputBuilder(FakeAddress, Lovelace.FromAmount(2_000_000)).WithDatumHash(new DatumHash(bytes)));
+        _ = Assert.Throws<FormatException>(() => new OutputBuilder(FakeAddress, Lovelace.FromAmount(2_000_000)).WithDatumHash(DatumHash.Parse(hex)));
+        _ = Assert.Throws<ArgumentException>(() => new TransactionBuilder().SetAuxiliaryDataHash(new Hash32(bytes)));
+        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().SetAuxiliaryDataHash(Hash32.Parse(hex)));
+        _ = Assert.Throws<ArgumentException>(() => new TransactionBuilder().SetScriptDataHash(new Hash32(bytes)));
+        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().SetScriptDataHash(Hash32.Parse(hex)));
     }
 
     [Fact]
-    public void ARequiredSignerOfAnotherLengthThrowsAtBuildNotAtTheCall()
+    public void ARequiredSignerOfAnotherLengthThrowsAtTheCall()
     {
-        _ = SimpleBuilder().AddRequiredSigner(new byte[28]).Build();
-        TransactionBuilder builder = SimpleBuilder().AddRequiredSigner(new byte[27]);
-        _ = Assert.Throws<ArgumentException>(() => builder.Build());
+        _ = SimpleBuilder().AddRequiredSigner(new KeyHash(new byte[28])).Build();
+        _ = Assert.Throws<ArgumentException>(() => SimpleBuilder().AddRequiredSigner(new KeyHash(new byte[27])));
     }
 
     [Theory]
@@ -326,9 +325,9 @@ public class TransactionBuilderTests
     public void ATransactionIdOfAnotherLengthThrowsAtTheCall(int length)
     {
         string hex = new('A', length * 2);
-        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().AddInput(hex, 0));
-        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().AddCollateral(hex, 0));
-        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().AddReferenceInput(hex, 0));
+        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().AddInput(TxId.Parse(hex), 0));
+        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().AddCollateral(TxId.Parse(hex), 0));
+        _ = Assert.Throws<FormatException>(() => new TransactionBuilder().AddReferenceInput(TxId.Parse(hex), 0));
     }
 
     private static TransactionBuilder SimpleBuilder() =>

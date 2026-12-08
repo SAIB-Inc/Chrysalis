@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Tx.Models.Cbor;
@@ -44,7 +45,7 @@ public sealed class LiveReadTests
             {
                 ResolvedInput expected = outputs[i];
                 ResolvedInput? actual = await provider.GetUtxoByOutRefAsync(
-                    expected.Outref.TransactionId.ToString(), expected.Outref.Index);
+                    expected.Outref.TransactionId, expected.Outref.Index);
                 if (actual is null) { disappeared = true; break; }
                 Assert.Equal(CborSerializer.Serialize(expected.Output), CborSerializer.Serialize(actual.Output));
             }
@@ -60,7 +61,7 @@ public sealed class LiveReadTests
     {
         // Server-dependent: ReadUtxos must return a subset or NOT_FOUND, ReadTx NOT_FOUND (plan 3.5).
         using UtxoRpc provider = LiveSettings.CreateProvider();
-        string unknown = new('0', 64);
+        TxId unknown = TxId.Parse(new string('0', 64));
         Assert.Null(await provider.GetUtxoByOutRefAsync(unknown, 0));
         Assert.Null(await provider.GetTransactionMetadataAsync(unknown));
     }

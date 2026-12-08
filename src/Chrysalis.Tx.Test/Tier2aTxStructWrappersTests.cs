@@ -24,31 +24,30 @@ public class Tier2aTxStructWrappersTests
     public void TxBuilderResolvesReferenceAndInlineScripts(string? hex)
     {
         Script? script = string.IsNullOrEmpty(hex) ? null : CborSerializer.Deserialize<Script>(Convert.FromHexString(hex));
-        byte[] hash = script?.Hash() ?? new byte[28];
-        string hashHex = Convert.ToHexString(hash);
+        byte[] hash = script?.Hash().ToArray() ?? new byte[28];
         ResolvedInput reference = Input(1, hash, Encoded(hex));
         ResolvedInput spend = Input(0, hash, null);
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(ProtocolParams.Read(new byte[] { 0x80 }), [])).AddReferenceInput(reference);
-        Func<string, Script?> findRef = typeof(TxBuilder).GetMethod("ResolveScriptFromReferenceInputs", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<string, Script?>>(builder);
+        Func<ScriptHash, Script?> findRef = typeof(TxBuilder).GetMethod("ResolveScriptFromReferenceInputs", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<ScriptHash, Script?>>(builder);
         Func<ResolvedInput, (Script Script, bool IsReference)> findSpend = typeof(TxBuilder).GetMethod("ResolveScriptForInput", BindingFlags.Instance | BindingFlags.NonPublic)!
             .CreateDelegate<Func<ResolvedInput, (Script Script, bool IsReference)>>(builder);
         if (hex is null)
         {
-            Assert.Null(findRef(hashHex));
+            Assert.Null(findRef(new ScriptHash(hash)));
             _ = Assert.Throws<InvalidOperationException>(() => findSpend(spend));
         }
         else if (hex.Length == 0)
         {
-            _ = Assert.Throws<CborDecodeException>(() => findRef(hashHex));
+            _ = Assert.Throws<CborDecodeException>(() => findRef(new ScriptHash(hash)));
             _ = Assert.Throws<CborDecodeException>(() => findSpend(spend));
         }
         else
         {
-            Assert.Equal(hash, findRef(hashHex)?.Hash());
+            Assert.Equal(hash, findRef(new ScriptHash(hash))?.Hash().ToArray());
             (Script resolved, bool isReference) = findSpend(spend);
             Assert.True(isReference);
-            Assert.Equal(hash, resolved.Hash());
+            Assert.Equal(hash, resolved.Hash().ToArray());
         }
 
         TxBuilder inlineBuilder = new(new CliSnapshotProvider(ProtocolParams.Read(new byte[] { 0x80 }), []));
@@ -58,7 +57,7 @@ public class Tier2aTxStructWrappersTests
         {
             (Script resolved, bool isReference) = findSpend(reference);
             Assert.False(isReference);
-            Assert.Equal(hash, resolved.Hash());
+            Assert.Equal(hash, resolved.Hash().ToArray());
         }
     }
 
@@ -71,7 +70,7 @@ public class Tier2aTxStructWrappersTests
     {
         CborEncodedValue? encoded = Encoded(hex);
         Script? script = string.IsNullOrEmpty(hex) ? null : CborSerializer.Deserialize<Script>(Convert.FromHexString(hex));
-        byte[] hash = script?.Hash() ?? new byte[28];
+        byte[] hash = script?.Hash().ToArray() ?? new byte[28];
         Func<CborEncodedValue?, PlutusDataConstr> toData = typeof(ScriptContextBuilder)
             .GetMethod("ScriptRefToPlutusData", BindingFlags.Static | BindingFlags.NonPublic)!.CreateDelegate<Func<CborEncodedValue?, PlutusDataConstr>>();
         PlutusDataConstr data = toData(encoded);
@@ -82,11 +81,11 @@ public class Tier2aTxStructWrappersTests
         if (script is MultiSigScript) { return; } // Lookup's native-script behavior is out of scope.
         PostAlonzoTransactionWitnessSet witnesses = PostAlonzoTransactionWitnessSet.Read(new byte[] { 0xA0 });
         DataLookupTable lookup = DataLookupTable.FromTransaction(witnesses, [Input(0, hash, encoded)]);
-        if (script is null) { Assert.Null(lookup.GetScript(hash)); }
+        if (script is null) { Assert.Null(lookup.GetScript(new ScriptHash(hash))); }
         else
         {
-            Assert.Equal(2, lookup.GetScript(hash)?.Version);
-            Assert.Equal(new byte[] { 0x01 }, lookup.GetScript(hash)?.ScriptBytes);
+            Assert.Equal(2, lookup.GetScript(new ScriptHash(hash))?.Version);
+            Assert.Equal(new byte[] { 0x01 }, lookup.GetScript(new ScriptHash(hash))?.ScriptBytes);
         }
     }
 

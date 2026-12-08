@@ -83,7 +83,7 @@ ICardanoDataProvider data = provider; // Pass data to the transaction builder.
 services.AddUtxoRpcProvider(configuration);
 ```
 
-Wait with `await provider.WaitForConfirmationAsync(txHash, cancellationToken)`.
+Wait with `await provider.WaitForConfirmationAsync(txId, cancellationToken)`.
 Give the token a time limit: this reports only the server's view; on Dolos it tracks
 transactions submitted through that server, and a dropped transaction is never reported.
 
@@ -189,11 +189,11 @@ value = value.WithToken(policyHex, assetNameHex, 100);
 builder.AddOutput("addr_test1qz...", value).Add();
 
 // Minting
-builder.AddMint(policyHex, assetNameHex, 1_000);
+builder.AddMint(PolicyId.Parse(policyHex), assetNameHex, 1_000);
 
 // Sign and submit
 Transaction signed = tx.Sign(paymentKey, stakeKey);
-string txHash = await provider.SubmitTransactionAsync(signed);
+TxId txId = await provider.SubmitTransactionAsync(signed);
 ```
 
 <details>

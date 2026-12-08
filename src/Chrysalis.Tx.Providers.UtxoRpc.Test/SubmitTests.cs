@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Wallet.Models.Enums;
@@ -25,7 +26,7 @@ public sealed class SubmitTests
             return Task.FromResult(new SubmitTxResponse { Ref = ByteString.CopyFrom(Convert.FromHexString(new string('A', 64))) });
         };
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
-        Assert.Equal(new string('a', 64), await provider.SubmitTransactionAsync(tx, TestContext.Current.CancellationToken));
+        Assert.Equal(new string('a', 64), (await provider.SubmitTransactionAsync(tx, TestContext.Current.CancellationToken)).ToString());
         Assert.Equal(1, fake.RequestCount);
     }
 
@@ -74,10 +75,10 @@ public sealed class SubmitTests
         Transaction tx = TestData.Transaction();
         SynchronizationContext? previous = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(new CancelOnResume(caller));
-        Task<string> submission = provider.SubmitTransactionAsync(tx, caller.Token);
+        Task<TxId> submission = provider.SubmitTransactionAsync(tx, caller.Token);
         SynchronizationContext.SetSynchronizationContext(previous);
         answer.SetResult();
-        Assert.Equal(new string('a', 64), await submission.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
+        Assert.Equal(new string('a', 64), (await submission.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None)).ToString());
         Assert.True(caller.IsCancellationRequested);
         Assert.Equal(1, fake.RequestCount);
     }
