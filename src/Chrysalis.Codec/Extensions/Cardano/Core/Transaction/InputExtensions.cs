@@ -16,49 +16,44 @@ public static class InputExtensions
     /// </summary>
     /// <param name="self">The transaction input instance.</param>
     /// <param name="block">The block containing the transaction.</param>
-    /// <returns>The redeemer entry, or null if not found.</returns>
+    /// <returns>The Spend redeemer entry of this input, or null if no transaction of the block spends it or it has no Spend redeemer.</returns>
     public static Redeemer? Redeemer(
         this TransactionInput self,
         CBlock block
     )
     {
         // foreach, not LINQ: a LINQ call over a list struct boxes it (24 B a call).
-        TransactionBody target = default;
-        int txBodyIndex = 0;
+        // The body that spends the input, and the input's position in it: the number of its distinct inputs the ledger orders before this one.
+        int txBodyIndex = -1;
+        ulong inputIndex = 0;
         int bodyIndex = 0;
         foreach (TransactionBody body in block.TransactionBodies)
         {
-            if (bodyIndex == 0)
+            bool spends = false;
+            foreach (TransactionInput input in body.Inputs)
             {
-                target = body;
+                spends |= TransactionInputComparer.Instance.Compare(input, self) == 0;
             }
 
-            if (Spends(body, self))
+            if (spends)
             {
-                target = body;
                 txBodyIndex = bodyIndex;
+                int place = 0;
+                foreach (TransactionInput input in body.Inputs)
+                {
+                    inputIndex += TransactionInputComparer.Instance.Compare(input, self) < 0 && FirstPlace(body, input) == place ? 1UL : 0UL;
+                    place++;
+                }
+
                 break;
             }
 
             bodyIndex++;
         }
 
-        // The first body answers when none spends the input; with no body the index stays 0.
-        ulong inputIndex = 0;
-        if (target is not null)
+        if (txBodyIndex < 0)
         {
-            ulong position = 0;
-            foreach (TransactionInput input in TransactionInputList.Lazy(target)
-                .OrderBy(e => string.Concat(Convert.ToHexString(e.TransactionId.AsSpan()), e.Index)))
-            {
-                if (input.TransactionId == self.TransactionId)
-                {
-                    inputIndex = position;
-                    break;
-                }
-
-                position++;
-            }
+            return null;
         }
 
         TransactionWitnessSet witnessSet = default;
@@ -81,28 +76,35 @@ public static class InputExtensions
         return witnessSet.Redeemers switch
         {
             RedeemerList list => list.Value
-                .Where(re => re.Index == inputIndex)
+                .Where(re => re.Tag == SpendTag && re.Index == inputIndex)
                 .Select(re => (Redeemer?)re)
                 .FirstOrDefault(),
             RedeemerMap map => map.Value
-                .Where(dict => dict.Key.Index == inputIndex)
+                .Where(dict => dict.Key.Tag == SpendTag && dict.Key.Index == inputIndex)
                 .Select(e => (Redeemer?)CombineRedeemerEntry(e.Key, e.Value))
                 .FirstOrDefault(),
             _ => null
         };
     }
 
-    private static bool Spends(TransactionBody body, TransactionInput input)
+    // redeemer_tag 0 of the ledger: the purpose of a redeemer for a spent input.
+    private const int SpendTag = 0;
+
+    // The ledger reads a body's inputs as a set, so an input a body lists twice (one before Conway may) counts once, at its first place.
+    private static int FirstPlace(TransactionBody body, TransactionInput input)
     {
+        int place = 0;
         foreach (TransactionInput candidate in body.Inputs)
         {
-            if (candidate.TransactionId == input.TransactionId && candidate.Index == input.Index)
+            if (TransactionInputComparer.Instance.Compare(candidate, input) == 0)
             {
-                return true;
+                break;
             }
+
+            place++;
         }
 
-        return false;
+        return place;
     }
 
     private static Redeemer CombineRedeemerEntry(RedeemerKey key, RedeemerValue value)
