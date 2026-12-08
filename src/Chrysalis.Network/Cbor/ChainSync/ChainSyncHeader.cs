@@ -1,6 +1,5 @@
 using System.Buffers;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Header;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
@@ -92,8 +91,8 @@ public record ChainSyncHeader(
 
         BlockHeader header = CborSerializer.Deserialize<BlockHeader>(HeaderCbor);
         BlockHeaderBody body = header.HeaderBody;
-        ulong headerSlot = body.Slot();
-        ulong blockNumber = body.BlockNumber();
+        ulong headerSlot = body.Slot;
+        ulong blockNumber = body.BlockNumber;
         byte[] headerHash = Blake2Fast.Blake2b.HashData(32, header.Raw.Span);
         return new ChainPoint(headerSlot, headerHash, blockNumber);
     }

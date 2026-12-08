@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Serialization;
@@ -114,13 +115,13 @@ public sealed class B1GoldenProvenanceTests
         JsonElement submission = root.GetProperty("submission");
         _ = Assert.IsType<AcceptTx>(CborSerializer.Deserialize<LocalTxSubmissionMessage>(Read("Dijkstra/conway.node-answer.cbor")));
         PostMaryTransaction transaction = CborSerializer.Deserialize<PostMaryTransaction>(Read("Dijkstra/conway.transaction.cbor"));
-        Assert.Equal(submission.GetProperty("fee_lovelace").GetUInt64(), transaction.Body.Fee());
+        Assert.Equal(submission.GetProperty("fee_lovelace").GetUInt64(), transaction.Body.Fee);
         string txid = Convert.ToHexStringLower(Blake2Fast.Blake2b.HashData(32, CborSerializer.Serialize(transaction.Body)));
         Assert.Equal(submission.GetProperty("txid").GetString(), txid);
         using JsonDocument before = JsonDocument.Parse(Read("Dijkstra/utxos-before.json"));
         using JsonDocument after = JsonDocument.Parse(Read("Dijkstra/utxos-after.json"));
         string? address = Assert.Single(before.RootElement.EnumerateObject()).Value.GetProperty("address").GetString();
-        TransactionOutput[] outputs = [.. transaction.Body.Outputs()];
+        TransactionOutput[] outputs = [.. transaction.Body.Outputs];
         Assert.Equal(2, outputs.Length);
         Dictionary<TransactionInput, TransactionOutput> resolved = [];
         for (int index = 0; index < outputs.Length; index++)
@@ -132,7 +133,7 @@ public sealed class B1GoldenProvenanceTests
         Assert.Contains(outputs, output => output.Amount().Lovelace() == submission.GetProperty("transfer_lovelace").GetUInt64());
         Assert.Equal(address, submission.GetProperty("address").GetString());
         static ulong Total(JsonElement utxos) => utxos.EnumerateObject().Aggregate(0UL, (sum, output) => checked(sum + output.Value.GetProperty("value").GetProperty("lovelace").GetUInt64()));
-        Assert.Equal(transaction.Body.Fee(), checked(Total(before.RootElement) - Total(after.RootElement)));
+        Assert.Equal(transaction.Body.Fee, checked(Total(before.RootElement) - Total(after.RootElement)));
     }
 
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));

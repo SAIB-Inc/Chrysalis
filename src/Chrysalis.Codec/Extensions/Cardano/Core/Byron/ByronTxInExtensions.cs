@@ -1,7 +1,7 @@
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
-namespace Chrysalis.Codec.Extensions.Cardano.Core.Byron;
+namespace Chrysalis.Codec;
 
 /// <summary>
 /// Extension methods for <see cref="ByronTxIn"/> to convert to the unified TransactionInput type.
@@ -25,10 +25,9 @@ public static class ByronTxInExtensions
         }
 
         // Data is CborEncodedValue wrapping tag-24(bstr(CBOR([txid, index])))
-        // GetValue() strips tag-24 and returns the inner CBOR bytes
+        // Data.Value is the inner CBOR bytes, a slice of the same buffer (the tag-24 wrapper is already stripped)
         // The inner CBOR is [txid, index] — exactly TransactionInput's CBOR format
-        byte[] innerCbor = self.Data.GetValue();
-        input = TransactionInput.Read(innerCbor);
+        input = TransactionInput.Read(self.Data.Value);
         return true;
     }
 

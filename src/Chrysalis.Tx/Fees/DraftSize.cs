@@ -1,4 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -125,7 +125,19 @@ internal static class DraftSize
         return ReadUIntWidth(ref reader);
     }
 
-    internal static TransactionOutput ChangeAt(TransactionBody body, int index) => body.Outputs().ElementAt(index);
+    internal static TransactionOutput ChangeAt(TransactionBody body, int index)
+    {
+        int position = 0;
+        foreach (TransactionOutput output in body.Outputs)
+        {
+            if (position++ == index)
+            {
+                return output;
+            }
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(index));
+    }
 
     private static ulong ReadUIntWidth(ref CborReader reader)
     {

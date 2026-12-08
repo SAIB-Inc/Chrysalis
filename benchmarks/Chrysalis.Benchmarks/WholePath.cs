@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Network.Cbor.ChainSync;
@@ -43,7 +42,7 @@ internal static class WholePath
             {
                 // ChannelBuffer's lazy views are valid only until the next receive.
                 BlockWithEra block = CborSerializer.Deserialize<BlockWithEra>(forward.Payload.Value);
-                points[index++] = new(block.Block.Slot(), block.Block.Header().Hash(), Convert.ToHexStringLower(SHA256.HashData(block.Raw.Span)));
+                points[index++] = new(ReadApi.Slot(block.Block), ReadApi.HeaderHashText(block.Block), Convert.ToHexStringLower(SHA256.HashData(block.Raw.Span)));
             }
             else if (message is MessageRollBackward && index == 0 && !rolledBack) { rolledBack = true; }
             else { throw new InvalidDataException("Unexpected capture response: " + message?.GetType().Name); }

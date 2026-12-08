@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -361,9 +360,9 @@ public sealed class NodeIntegrationTests
                 continue;
             }
             BlockWithEra block = CborSerializer.Deserialize<BlockWithEra>(blockBody.Body.Value);
-            Assert.Equal(tip.GetProperty("slot").GetUInt64(), block.Block.Slot());
-            Assert.Equal(tip.GetProperty("hash").GetString(), block.Block.Hash());
-            _ = block.Block.TransactionBodies().Select(body => body.Fee()).ToArray();
+            Assert.Equal(tip.GetProperty("slot").GetUInt64(), block.Block.Slot);
+            Assert.Equal(tip.GetProperty("hash").GetString(), block.Block.Hash.ToString());
+            _ = block.Block.TransactionBodies.Select(body => body.Fee).ToArray();
             count++;
         }
         Assert.Equal(1, count);

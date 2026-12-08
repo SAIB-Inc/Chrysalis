@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -36,10 +36,10 @@ public sealed class ChainReplayTests
         JsonElement source = manifest.GetProperty("source");
         foreach (ChainCase chain in cases)
         {
-            Assert.Equal(chain.Id, chain.Tx.Body.Hash(), ignoreCase: true);
+            Assert.Equal(chain.Id, chain.Tx.Body.Hash.ToString(), ignoreCase: true);
             Assert.Equal(32, Convert.FromHexString(chain.Pin.GetProperty("block").GetString()!).Length);
             Assert.InRange(chain.Pin.GetProperty("slot").GetUInt64(), source.GetProperty("first").GetProperty("slot").GetUInt64(), source.GetProperty("last").GetProperty("slot").GetUInt64());
-            HashSet<(string, ulong)> spent = [.. chain.Body.Inputs.Concat(chain.Body.ReferenceInputs ?? []).Select(Outref)];
+            HashSet<(string, ulong)> spent = [.. chain.Body.Inputs.Concat(chain.Body.ReferenceInputs is { } references ? (IEnumerable<TransactionInput>)references : []).Select(Outref)];
             Assert.True(spent.SetEquals(chain.Utxos.Select(utxo => Outref(utxo.Outref))) && spent.Count == chain.Utxos.Count, chain.Id);
         }
         Assert.Equal([1, 2, 3], cases.SelectMany(Languages).Distinct().Order());
@@ -67,7 +67,7 @@ public sealed class ChainReplayTests
         {
             int[] languages = Languages(chain);
             TestContext.Current.TestOutputHelper?.WriteLine($"{chain.Id}: {string.Join('+', languages)}");
-            byte[] actual = chain.Tx.Body.ScriptDataHash()?.ToArray() ?? [];
+            byte[] actual = chain.Tx.Body.ScriptDataHash?.ToArray() ?? [];
             Assert.True(actual.AsSpan().SequenceEqual(BuilderFeeTests.LedgerScriptDataHash(chain.Tx, costModels, languages)), chain.Id);
             byte[] views = TransactionBuilderExtensions.LanguageViews(costModels, languages.Aggregate(0, (bits, version) => bits | (1 << (version - 1))));
             byte[] datums = chain.Witnesses.PlutusDataSet is { Count: > 0 } set ? set.Raw.ToArray() : [];

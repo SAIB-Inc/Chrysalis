@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Reflection;
 using Blake2Fast;
 using Chrysalis.Codec.Extensions;
-using Chrysalis.Codec.Extensions.Cardano.Core;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
@@ -151,7 +150,7 @@ public class BorrowedCodecTests
     public void DatumHashOfCardanoCliOutputs()
     {
         byte[] wire = X10CborListTests.ReadCliWire(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "cli", "cases", "M-g1.tx")));
-        TransactionOutput[] outputs = [.. CborSerializer.Deserialize<PostMaryTransaction>(wire).Body.Outputs()];
+        TransactionOutput[] outputs = [.. CborSerializer.Deserialize<PostMaryTransaction>(wire).Body.Outputs];
 
         Assert.Equal(21, outputs.Length);
         _ = Assert.IsType<AlonzoTransactionOutput>(outputs[0].Value); // M01: plain output, list form
@@ -330,15 +329,15 @@ public class BorrowedCodecTests
         ];
         foreach (Block block in blocks)
         {
-            BlockHeader header = block.Header();
+            BlockHeader header = block.Header;
             byte[] expectedHeaderBytes = Blake2b.HashData(32, header.Raw.Span);
-            Assert.Equal(Convert.ToHexStringLower(expectedHeaderBytes), header.Hash());
-            Assert.NotEqual(Convert.ToHexString(expectedHeaderBytes), header.Hash());
+            Assert.Equal(Convert.ToHexStringLower(expectedHeaderBytes), header.Hash.ToString());
+            Assert.NotEqual(Convert.ToHexString(expectedHeaderBytes), header.Hash.ToString());
 
-            TransactionBody txBody = block.TransactionBodies().First();
+            TransactionBody txBody = block.TransactionBodies.First();
             byte[] expectedTxBytes = Blake2b.HashData(32, txBody.Raw.Span);
-            Assert.Equal(Convert.ToHexString(expectedTxBytes), txBody.Hash());
-            Assert.NotEqual(Convert.ToHexStringLower(expectedTxBytes), txBody.Hash());
+            Assert.Equal(Convert.ToHexStringLower(expectedTxBytes), txBody.Hash.ToString());
+            Assert.NotEqual(Convert.ToHexString(expectedTxBytes), txBody.Hash.ToString());
         }
 
         // The concrete case still re-encodes when its preserved bytes are cleared.
@@ -353,10 +352,10 @@ public class BorrowedCodecTests
             Convert.ToHexString(Blake2b.HashData(32, CborSerializer.Serialize(emptyRawBody))));
         TransactionBody held = emptyRawBody;
         _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(held));
-        _ = Assert.Throws<CborValidationException>(() => held.Hash());
+        _ = Assert.Throws<CborValidationException>(() => _ = held.Hash);
 
-        Assert.Equal(Convert.ToHexStringLower(Blake2b.HashData(32, [])), default(BlockHeader).Hash());
-        _ = Assert.Throws<CborValidationException>(() => default(TransactionBody).Hash());
+        Assert.Equal(Convert.ToHexStringLower(Blake2b.HashData(32, [])), default(BlockHeader).Hash.ToString());
+        _ = Assert.Throws<CborValidationException>(() => _ = default(TransactionBody).Hash);
 
         foreach (byte tag in ByronTags)
         {
@@ -381,20 +380,20 @@ public class BorrowedCodecTests
         byte[] emptyBody = Convert.FromHexString("A3008001800200");
         byte[] twoOutBody = Convert.FromHexString("A300800182824201020182420304020205");
 
-        Assert.Empty(((TransactionBody)AlonzoTransactionBody.Read(emptyBody)).Outputs());
-        Assert.Empty(((TransactionBody)BabbageTransactionBody.Read(emptyBody)).Outputs());
-        Assert.Empty(((TransactionBody)ConwayTransactionBody.Read(emptyBody)).Outputs());
+        Assert.Empty(((TransactionBody)AlonzoTransactionBody.Read(emptyBody)).Outputs);
+        Assert.Empty(((TransactionBody)BabbageTransactionBody.Read(emptyBody)).Outputs);
+        Assert.Empty(((TransactionBody)ConwayTransactionBody.Read(emptyBody)).Outputs);
 
         AlonzoTransactionBody alonzoTwo = AlonzoTransactionBody.Read(twoOutBody);
         BabbageTransactionBody babbageTwo = BabbageTransactionBody.Read(twoOutBody);
         ConwayTransactionBody conwayTwo = ConwayTransactionBody.Read(twoOutBody);
-        AssertOutputsEqual(((TransactionBody)alonzoTwo).Outputs(), alonzoTwo.Outputs);
-        AssertOutputsEqual(((TransactionBody)babbageTwo).Outputs(), babbageTwo.Outputs);
-        AssertOutputsEqual(((TransactionBody)conwayTwo).Outputs(), conwayTwo.Outputs);
+        AssertOutputsEqual(((TransactionBody)alonzoTwo).Outputs, alonzoTwo.Outputs);
+        AssertOutputsEqual(((TransactionBody)babbageTwo).Outputs, babbageTwo.Outputs);
+        AssertOutputsEqual(((TransactionBody)conwayTwo).Outputs, conwayTwo.Outputs);
 
         byte[] byronRaw = Convert.FromHexString(File.ReadAllText(Path.Combine("TestData", "byron2.block")).Trim());
-        Assert.NotEmpty(BlockWithEra.Read(byronRaw).Block.TransactionBodies().First().Outputs());
-        _ = Assert.Throws<CborValidationException>(() => default(TransactionBody).Outputs());
+        Assert.NotEmpty(BlockWithEra.Read(byronRaw).Block.TransactionBodies.First().Outputs);
+        _ = Assert.Throws<CborValidationException>(() => _ = default(TransactionBody).Outputs);
     }
 
     private static void AssertOutputsEqual(IEnumerable<TransactionOutput> actual, IEnumerable<TransactionOutput> expected)

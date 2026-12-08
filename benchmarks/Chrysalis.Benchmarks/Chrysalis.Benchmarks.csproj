@@ -6,6 +6,13 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
   </PropertyGroup>
+  <!-- One source for the read API: the file that matches the tree being built against (BlockLists.cs exists once the properties do). -->
+  <ItemGroup Condition="Exists('$(BenchmarkSourceRoot)/src/Chrysalis.Codec/Extensions/Cardano/Core/BlockLists.cs')">
+    <Compile Remove="ReadApi.Methods.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="!Exists('$(BenchmarkSourceRoot)/src/Chrysalis.Codec/Extensions/Cardano/Core/BlockLists.cs')">
+    <Compile Remove="ReadApi.Properties.cs" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(BenchmarkSourceRoot)/src/Chrysalis.Tx/Chrysalis.Tx.csproj" />
     <ProjectReference Include="$(BenchmarkSourceRoot)/src/Chrysalis.Network/Chrysalis.Network.csproj" />

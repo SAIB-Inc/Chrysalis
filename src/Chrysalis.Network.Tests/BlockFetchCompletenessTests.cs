@@ -2,8 +2,7 @@ using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Channels;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Header;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Test;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -91,24 +90,24 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
             BlockBody body = Assert.IsType<BlockBody>(await bodies.ReceiveFullMessageAsync<BlockFetchMessage>(deadline.Token));
             Assert.Equal(recording.Digests[i], Convert.ToHexStringLower(SHA256.HashData(body.Body.Value.Span)));
             BlockWithEra block = CborSerializer.Deserialize<BlockWithEra>(body.Body.Value);
-            Assert.Equal(header.HeaderCbor.ToArray(), block.Block.Header().Raw.ToArray());
+            Assert.Equal(header.HeaderCbor.ToArray(), block.Block.Header.Raw.ToArray());
             // Both points below are Chrysalis-computed from node-supplied bytes. Agreement is
             // an internal consistency check, not an independent node-supplied hash oracle.
             ChainPoint computedHeaderPoint = header.ExtractPoint();
-            Assert.Equal(computedHeaderPoint.Slot, block.Block.Slot());
+            Assert.Equal(computedHeaderPoint.Slot, block.Block.Slot);
             // Read the two node-supplied integers directly, without the lazy HeaderBody accessor.
             (ulong height, ulong slot) = ReadHeaderNumbers(header.HeaderCbor);
             Assert.Equal(slot, computedHeaderPoint.Slot);
             Assert.Equal(height, computedHeaderPoint.BlockNumber);
             AssertNodeTip(forward.Tip);
-            byte[] hash = Convert.FromHexString(block.Block.Hash());
+            byte[] hash = block.Block.Hash.ToArray();
             Assert.Equal(computedHeaderPoint.Hash, hash);
             // The NODE-SUPPLIED predecessor field independently checks the preceding computed
             // digest (or the recorded anchor for the first block). The last block has no following
             // header in this capture, so its computed digest has no predecessor-field oracle.
-            Assert.Equal(previousHash, block.Block.Header().HeaderBody.PrevHash()!.Value.ToArray());
+            Assert.Equal(previousHash, block.Block.Header.HeaderBody.PrevHash!.Value.ToArray());
             previousHash = hash;
-            lastBlockSlot = block.Block.Slot();
+            lastBlockSlot = block.Block.Slot;
             if (forward.Tip.Slot is Cbor.Common.SpecificPoint point) { lastTipSlot = point.Slot; }
         }
         // The range's last digest has no following-header oracle. Pin it separately with

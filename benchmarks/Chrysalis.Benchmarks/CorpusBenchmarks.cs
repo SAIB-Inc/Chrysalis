@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using Chrysalis.Codec.Extensions.Cardano.Core;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -101,7 +100,7 @@ public class FixtureHashBench
     [GlobalSetup]
     public void Setup()
     {
-        headers = [.. Fixtures.Load("block-*.cbor").Select(bytes => CborSerializer.Deserialize<BlockWithEra>(bytes).Block.Header().Raw)];
+        headers = [.. Fixtures.Load("block-*.cbor").Select(bytes => ReadApi.HeaderOf(CborSerializer.Deserialize<BlockWithEra>(bytes).Block).Raw)];
         bodies = [.. Fixtures.Load("txbody-*.cbor").Select(bytes => (ReadOnlyMemory<byte>)bytes)];
     }
 

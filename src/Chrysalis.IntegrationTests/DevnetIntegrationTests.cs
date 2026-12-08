@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
@@ -420,7 +421,7 @@ public sealed class DevnetIntegrationTests
         FundedIntegrationTests.SelfTransfer transfer = built ?? throw new InvalidOperationException("The transaction was not built.");
         PostMaryTransaction signed = Assert.IsType<PostMaryTransaction>(transfer.Signed.Value);
         // The token has its own output, so the change stays ADA-only for later funded tests.
-        _ = Assert.Single(signed.Body.Outputs(), output => output.Amount() is LovelaceWithMultiAsset);
+        _ = Assert.Single(signed.Body.Outputs, output => output.Amount() is LovelaceWithMultiAsset);
 
         using HttpClient http = new();
         (HttpStatusCode status, JsonElement body) = await PostOgmiosAsync(http, new Uri(Env.Required(Env.OgmiosUrl)), "evaluateTransaction",
@@ -456,7 +457,7 @@ public sealed class DevnetIntegrationTests
         string transferOutref = transfer.TxId + "#" + transfer.Index.ToString(CultureInfo.InvariantCulture);
         await FundedIntegrationTests.WaitForOutputAsync(transferOutref, 2_000_000, cancellationToken);
 
-        int outputCount = Assert.IsType<PostMaryTransaction>(transfer.Signed.Value).Body.Outputs().Count();
+        int outputCount = Assert.IsType<PostMaryTransaction>(transfer.Signed.Value).Body.Outputs.Count();
         string[] cliArgs = ["utxo", .. Enumerable.Range(0, outputCount).SelectMany(i => new[] { "--tx-in", transfer.TxId + "#" + i.ToString(CultureInfo.InvariantCulture) }), "--output-json"];
         return (transfer, outputCount, cliArgs);
     }

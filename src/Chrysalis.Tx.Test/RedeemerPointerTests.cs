@@ -1,6 +1,6 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
-using Chrysalis.Codec.Extensions.Cardano.Core.TransactionWitness;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -108,7 +108,7 @@ public sealed class RedeemerPointerTests
         TransactionTemplateBuilder<int> template = Template().AddMint(Mint(B, 2))
             .SetPreBuildHook((builder, _, _) => builder.SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(1, 0, PlutusInt.Create(9), RedeemerBuilder.DefaultExUnits())])));
 
-        RedeemerEntry entry = Assert.Single(Assert.IsType<RedeemerList>((await Build(template)).Witnesses.Redeemers()?.Value).Value);
+        RedeemerEntry entry = Assert.Single(Assert.IsType<RedeemerList>((await Build(template)).Witnesses.Redeemers?.Value).Value);
         Assert.Equal((1, 0UL, Data(9)), (entry.Tag, entry.Index, Convert.ToHexString(CborSerializer.Serialize(entry.Data))));
     }
 
@@ -401,7 +401,7 @@ public sealed class RedeemerPointerTests
 
     private static Dictionary<(int Tag, ulong Index), string> Pointers(PostMaryTransaction tx)
     {
-        if (tx.Witnesses.Redeemers() is not { } redeemers)
+        if (tx.Witnesses.Redeemers is not { } redeemers)
         {
             return [];
         }

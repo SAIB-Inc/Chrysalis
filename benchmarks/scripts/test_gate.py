@@ -20,7 +20,7 @@ def side(runtime='11.0.0', commit='candidate'):
 
 X10 = 'src/Chrysalis.Codec/Types/CborList.cs'
 CBORMAP = 'src/Chrysalis.Codec/Types/CborMap.cs'
-PINNED_PROJECTS_SHA256 = '09ca82756bbb05ea20da9412d8ce982da18f350f57032ce909bf43168d37a864'  # the PIN's staged harness and client projects at ac48aca1, paths normalized
+PINNED_PROJECTS_SHA256 = 'f40720c74052767c6e64162fc5e5e8bc4d4ca87c1623da13867689d0dfb43f3f'  # the PIN's staged harness and client projects at X19 phase A (the harness project with the ReadApi item groups), paths normalized
 
 
 def scratch_trees(root, *layouts):
