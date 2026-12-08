@@ -126,7 +126,7 @@ public class BorrowedCodecTests
     }
 
     [Fact]
-    public void DatumHashIsNullUnlessTheOutputCarriesAHash()
+    public void DatumHashAndDatumOptionOfEachOutputForm()
     {
         byte[] hash = [.. Enumerable.Repeat((byte)0xAB, 32)];
         TransactionOutput noDatum = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null));
@@ -141,6 +141,12 @@ public class BorrowedCodecTests
         Assert.Equal(hash, hashed.DatumHash!.Value.ToArray());
         Assert.Null(listPlain.DatumHash);
         Assert.Equal(hash, listHashed.DatumHash!.Value.ToArray());
+        Assert.Null(noDatum.DatumOption);
+        _ = Assert.IsType<InlineDatumOption>(inline.DatumOption?.Value);
+        Assert.Equal(hash, Assert.IsType<DatumHashOption>(hashed.DatumOption?.Value).DatumHash.ToArray());
+        Assert.Null(listPlain.DatumOption);
+        _ = Assert.IsType<DatumHashOption>(listHashed.DatumOption?.Value);
+        Assert.Equal("82005820" + Convert.ToHexString(hash), Convert.ToHexString(CborSerializer.Serialize(listHashed.DatumOption!.Value)));
     }
 
     // cardano-cli outputs stored by T1 (Chrysalis.Tx.Test/TestData/cli, manifest M01, M10, M11, M17).
@@ -155,6 +161,7 @@ public class BorrowedCodecTests
         Assert.Null(outputs[0].DatumHash);
         _ = Assert.IsType<AlonzoTransactionOutput>(outputs[9].Value); // M10: --tx-out-datum-hash, list form
         Assert.Equal(Enumerable.Repeat((byte)0x22, 32), outputs[9].DatumHash!.Value.ToArray());
+        Assert.Equal(outputs[9].DatumHash!.Value.ToArray(), Assert.IsType<DatumHashOption>(outputs[9].DatumOption?.Value).DatumHash.ToArray());
         _ = Assert.IsType<PostAlonzoTransactionOutput>(outputs[10].Value); // M11: inline datum, map form
         Assert.Null(outputs[10].DatumHash);
         _ = Assert.IsType<PostAlonzoTransactionOutput>(outputs[16].Value); // M17: reference script, map form, no datum
