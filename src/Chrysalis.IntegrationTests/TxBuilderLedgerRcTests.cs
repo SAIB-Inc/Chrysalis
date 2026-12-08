@@ -1,3 +1,4 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types;
@@ -68,19 +69,19 @@ public sealed class TxBuilderLedgerRcTests
             _ = await chain.AcceptAsync(step, transaction, fromFunds: true, cancellationToken);
         }
 
-        await StepAsync(1, b => b.AddRegisterStake(credential), body => body.Certificates()?.Any(c => c is StakeRegistration) == true);
-        await StepAsync(2, b => b.AddRegisterDRep(credential, drepDeposit), body => body.Certificates()?.Any(c => c is RegDrepCert drep && drep.Coin == drepDeposit) == true);
-        await StepAsync(3, b => b.AddVoteDelegation(credential, Abstain.Create(2)), body => body.Certificates()?.Any(c => c is VoteDelegCert) == true);
+        await StepAsync(1, b => b.AddRegisterStake(credential), body => body.Certificates?.Any(c => c is StakeRegistration) == true);
+        await StepAsync(2, b => b.AddRegisterDRep(credential, drepDeposit), body => body.Certificates?.Any(c => c is RegDrepCert drep && drep.Coin == drepDeposit) == true);
+        await StepAsync(3, b => b.AddVoteDelegation(credential, Abstain.Create(2)), body => body.Certificates?.Any(c => c is VoteDelegCert) == true);
         // D6: the account holds nothing on a devnet that lives one call; the step proves acceptance and the vote-delegation rule, not a withdrawn amount.
         await StepAsync(4, b => b.AddWithdrawal(Convert.ToHexStringLower(account.Value.Span), 0), body => body.Withdrawals() is { Count: 1 } withdrawals && withdrawals.Values.Single() == 0);
         await StepAsync(5, b => b.AddProposal(ProposalProcedure.Create(proposalDeposit, account, InfoAction.Create(6), Anchor.Create("https://example.invalid", new Hash32(new byte[32])))),
-            body => body.ProposalProcedures()?.Any(p => p.GovAction is InfoAction && p.Deposit == proposalDeposit) == true);
-        await StepAsync(6, b => b.AddRegisterPool(Pool(poolCost)), body => body.Certificates()?.Any(c => c is PoolRegistration pool && pool.Cost == poolCost) == true);
-        await StepAsync(7, b => b.AddUpdatePool(Pool(poolCost + 1)), body => body.Certificates()?.Any(c => c is PoolRegistration pool && pool.Cost == poolCost + 1) == true);
-        await StepAsync(8, b => b.SetDonation(donation), body => body.Donation() == donation);
-        await StepAsync(9, b => b.AddDeregisterStake(credential), body => body.Certificates()?.Any(c => c is StakeDeregistration) == true);
-        await StepAsync(10, b => b.AddRegisterStake(credential), body => body.Certificates()?.Any(c => c is StakeRegistration) == true);
-        await StepAsync(11, b => b.AddDeregisterStake(credential, keyDeposit), body => body.Certificates()?.Any(c => c is UnRegCert cert && cert.Coin == keyDeposit) == true);
+            body => body.ProposalProcedures?.Any(p => p.GovAction is InfoAction && p.Deposit == proposalDeposit) == true);
+        await StepAsync(6, b => b.AddRegisterPool(Pool(poolCost)), body => body.Certificates?.Any(c => c is PoolRegistration pool && pool.Cost == poolCost) == true);
+        await StepAsync(7, b => b.AddUpdatePool(Pool(poolCost + 1)), body => body.Certificates?.Any(c => c is PoolRegistration pool && pool.Cost == poolCost + 1) == true);
+        await StepAsync(8, b => b.SetDonation(donation), body => body.Donation == donation);
+        await StepAsync(9, b => b.AddDeregisterStake(credential), body => body.Certificates?.Any(c => c is StakeDeregistration) == true);
+        await StepAsync(10, b => b.AddRegisterStake(credential), body => body.Certificates?.Any(c => c is StakeRegistration) == true);
+        await StepAsync(11, b => b.AddDeregisterStake(credential, keyDeposit), body => body.Certificates?.Any(c => c is UnRegCert cert && cert.Coin == keyDeposit) == true);
         await chain.WaitForAsync(11, chain.Funds.Outref, cancellationToken);
         chain.Finish();
     }
@@ -99,7 +100,7 @@ public sealed class TxBuilderLedgerRcTests
         OutputValue held = change.WithLovelace(payment + minimum + pp.MinFeeB!.Value - 1_000_000).WithToken(paidPolicy, "00", 1);
         PostMaryTransaction mint = await chain.BuildAsync(1, t => t.AddMint(paidPolicy, new() { ["00"] = 1 }, paidScript).AddMint(otherPolicy, new() { ["01"] = 1, ["02"] = 1, ["03"] = 1 }, otherScript)
             .PayAssets(chain.Address, held).PayLovelace(chain.Address, spare), cancellationToken);
-        TransactionOutput[] outputs = [.. mint.Body.Outputs()];
+        TransactionOutput[] outputs = [.. mint.Body.Outputs];
         ResolvedInput holder = DevnetChain.Output(mint, Array.FindIndex(outputs, output => output.Amount() is LovelaceWithMultiAsset));
         ResolvedInput sparse = DevnetChain.Output(mint, DevnetChain.IndexOfLovelace(mint, spare));
         chain.Require(1, holder.Output.Amount().Lovelace() > FeeEngine.MinLovelace(holder.Output, pp.AdaPerUTxOByte!.Value) && holder.Output.Amount().Lovelace() > spare);
@@ -118,7 +119,7 @@ public sealed class TxBuilderLedgerRcTests
                 }
             }).Build();
         PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>((await template(0)).Value);
-        chain.Require(2, attempts == 2 && provider.UtxoQueries == 1 && transaction.Body.Inputs().Count() == 2);
+        chain.Require(2, attempts == 2 && provider.UtxoQueries == 1 && transaction.Body.Inputs.Count() == 2);
         _ = await chain.AcceptAsync(2, transaction, fromFunds: false, cancellationToken);
         await chain.WaitForAsync(2, DevnetChain.Output(transaction, 0).Outref, cancellationToken);
         chain.Finish();

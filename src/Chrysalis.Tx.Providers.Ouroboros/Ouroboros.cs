@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Network.Cbor.Handshake;
 using Chrysalis.Network.Cbor.LocalStateQuery;
@@ -8,7 +9,6 @@ using Chrysalis.Network.Multiplexer;
 using Chrysalis.Tx.Models;
 using Chrysalis.Wallet.Models.Addresses;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types;
 using Chrysalis.Network.Cbor.LocalTxSubmit;
 using Chrysalis.Codec.Serialization;
@@ -210,7 +210,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
         cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         byte[] bytes = CborSerializer.Serialize(tx);
-        string id = body.Hash();
+        string id = Convert.ToHexString(body.Hash.AsSpan());
         const string operation = nameof(SubmitTransactionAsync);
         return RunAsync(operation, async (client, ct) =>
         {

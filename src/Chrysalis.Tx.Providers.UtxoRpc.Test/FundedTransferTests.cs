@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -47,13 +48,13 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             phase = "build";
             PostMaryTransaction unsigned = await new TxBuilder(provider).AddInput(largest).PayLovelace(wallet, 2_000_000)
                 .AddMetadata(674, MetadataText.Create("UTxO RPC self-transfer")).SetChangeAddress(wallet).Complete();
-            hash = unsigned.Body.Hash();
-            fee = unsigned.Body.Fee();
+            hash = Convert.ToHexString(unsigned.Body.Hash.AsSpan());
+            fee = unsigned.Body.Fee;
             Assert.True(fee <= 1_000_000, "The fee exceeds 1,000,000 lovelace.");
             byte[] self = Address.FromBech32(wallet).ToBytes();
             ulong? paymentIndex = null;
             ulong index = 0;
-            foreach (TransactionOutput item in unsigned.Body.Outputs())
+            foreach (TransactionOutput item in unsigned.Body.Outputs)
             {
                 Assert.True(item.Address().Span.SequenceEqual(self), "An output pays another address.");
                 if (item.Amount().Lovelace() == 2_000_000 && item.Amount().MultiAsset().Count == 0) { paymentIndex ??= index; }

@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
@@ -370,7 +371,7 @@ public class OuroborosTests
         ResolvedInput? outref = await provider.GetUtxoByOutRefAsync(TxHash, 0, deadline.Token);
         Assert.NotNull(outref);
         Assert.Equal(0UL, outref.Outref.Index);
-        Assert.Equal(Assert.IsType<PostMaryTransaction>(BlockfrostTests.Transaction.Value).Body.Hash(),
+        Assert.Equal(Assert.IsType<PostMaryTransaction>(BlockfrostTests.Transaction.Value).Body.Hash.ToString(),
             await provider.SubmitTransactionAsync(BlockfrostTests.Transaction, deadline.Token), StringComparer.OrdinalIgnoreCase);
         Assert.Empty(replies);
         Assert.Equal(1, node.Accepts);
@@ -841,7 +842,7 @@ public class OuroborosTests
         await requestReceived.Task.WaitAsync(deadline.Token);
         clock.Timers[^1].OnDispose = () => onReplyDisposed(provider);
         sendReply.TrySetResult();
-        Assert.Equal(Assert.IsType<PostMaryTransaction>(BlockfrostTests.Transaction.Value).Body.Hash(), await pending, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(Assert.IsType<PostMaryTransaction>(BlockfrostTests.Transaction.Value).Body.Hash.ToString(), await pending, StringComparer.OrdinalIgnoreCase);
         await verify(provider, node, deadline.Token);
     }
 

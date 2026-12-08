@@ -1,7 +1,6 @@
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -70,8 +69,8 @@ public sealed class LedgerConformanceVectorTests
             }
 
             checkedCount++;
-            string id = transaction.Body.Hash();
-            int count = transaction.Body.Outputs().Count();
+            string id = transaction.Body.Hash.ToString();
+            int count = transaction.Body.Outputs.Count();
             for (int index = 0; index < count; index++)
             {
                 if (!vector.NewState!.Contains($"5822{id}{index & 0xFF:X2}{index >> 8:X2}", StringComparison.OrdinalIgnoreCase))

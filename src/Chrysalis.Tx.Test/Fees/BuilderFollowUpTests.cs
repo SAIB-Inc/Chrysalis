@@ -1,3 +1,4 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types;
@@ -42,7 +43,7 @@ public sealed class BuilderFollowUpTests
         }
 
         PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0)).Value);
-        TransactionInput input = Assert.Single(tx.Body.Inputs());
+        TransactionInput input = Assert.Single(tx.Body.Inputs);
         Assert.Equal((small.Outref.TransactionId.ToString(), small.Outref.Index),
             (input.TransactionId.ToString(), input.Index));
     }
@@ -74,8 +75,8 @@ public sealed class BuilderFollowUpTests
 
         PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0)).Value);
         (string Id, ulong Index)[] expected = [(hookedId, hooked.Outref.Index), (other.Outref.TransactionId.ToString(), other.Outref.Index)];
-        Assert.Equal(expected.Order(), tx.Body.Inputs().Select(input => (input.TransactionId.ToString(), input.Index)).Order());
-        Assert.Equal(50_000_000UL, tx.Body.Outputs().Aggregate(tx.Body.Fee(), (sum, output) => sum + output.Amount().Lovelace()));
+        Assert.Equal(expected.Order(), tx.Body.Inputs.Select(input => (input.TransactionId.ToString(), input.Index)).Order());
+        Assert.Equal(50_000_000UL, tx.Body.Outputs.Aggregate(tx.Body.Fee, (sum, output) => sum + output.Amount().Lovelace()));
         Assert.Equal(1, provider.UtxoQueries);
         Assert.Equal(0, provider.OutrefQueries);
     }
@@ -99,7 +100,7 @@ public sealed class BuilderFollowUpTests
 
         Certificate certificate = Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Certificates!.Value);
         Assert.Equal(statedDeposit, Assert.IsType<UnRegCert>(certificate.Value).Coin);
-        Assert.Equal(13_000_000UL, tx.Body.Outputs().Aggregate(tx.Body.Fee(), (sum, output) => sum + output.Amount().Lovelace()));
+        Assert.Equal(13_000_000UL, tx.Body.Outputs.Aggregate(tx.Body.Fee, (sum, output) => sum + output.Amount().Lovelace()));
         PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
         RedeemerMap redeemers = Assert.IsType<RedeemerMap>(witnesses.Redeemers?.Value);
         KeyValuePair<RedeemerKey, RedeemerValue> redeemer = Assert.Single(redeemers.Value);

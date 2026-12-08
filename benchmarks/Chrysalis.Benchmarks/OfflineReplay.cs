@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.IO.Pipelines;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -31,9 +30,9 @@ internal static class OfflineReplay
         for (int i = 0; i < blocks.Length; i++)
         {
             BlockWithEra block = CborSerializer.Deserialize<BlockWithEra>(blocks[i]);
-            Tip tip = new(Point.Specific(block.Block.Slot(), Convert.FromHexString(block.Block.Header().Hash())), 1);
+            Tip tip = new(Point.Specific(ReadApi.Slot(block.Block), Convert.FromHexString(ReadApi.HeaderHashText(block.Block))), 1);
             n2c[i] = Segment(ProtocolType.ClientChainSync, CborSerializer.Serialize(new N2CMessageRollForward(2, new CborEncodedValue(blocks[i]), tip)));
-            N2NBlockHeader header = N2NBlockHeader.Create(6, new ShelleyN2NHeader(new CborEncodedValue(block.Block.Header().Raw)));
+            N2NBlockHeader header = N2NBlockHeader.Create(6, new ShelleyN2NHeader(new CborEncodedValue(ReadApi.HeaderOf(block.Block).Raw)));
             headers[i] = Segment(ProtocolType.NodeChainSync, CborSerializer.Serialize(new N2NMessageRollForward(2, header, tip)));
             bodies[i] = Segment(ProtocolType.BlockFetch, CborSerializer.Serialize(new BlockBody(4, new CborEncodedValue(blocks[i]))));
         }

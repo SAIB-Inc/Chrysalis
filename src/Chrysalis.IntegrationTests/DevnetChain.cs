@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
@@ -177,7 +178,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
     // Signs and submits a transaction the node must accept; with fromFunds its main change is the new funds. Returns its id.
     internal async Task<string> AcceptAsync(int step, PostMaryTransaction transaction, bool fromFunds, CancellationToken cancellationToken)
     {
-        Require(step, IsTidy(transaction.Body.Outputs(), AddressBytes, fromFunds));
+        Require(step, IsTidy(transaction.Body.Outputs, AddressBytes, fromFunds));
         if (await SubmitAsync(transaction, cancellationToken) is { } refused)
         {
             _ = RecordRefusal(step, refused);
@@ -185,12 +186,12 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
         }
         if (fromFunds)
         {
-            TransactionOutput[] outputs = [.. transaction.Body.Outputs()];
+            TransactionOutput[] outputs = [.. transaction.Body.Outputs];
             Funds = Output(transaction, Array.FindIndex(outputs, output => output.Address().Span.SequenceEqual(AddressBytes) && output.Amount() is Lovelace && output.Amount().Lovelace() >= Floor));
         }
         Facts.Set("steps_accepted", ++_accepted);
         Facts.Write();
-        return transaction.Body.Hash();
+        return transaction.Body.Hash.ToString();
     }
 
     // Submits a transaction the node must refuse; returns the constructor tags of its first failure.
@@ -337,11 +338,11 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
     }
 
     internal static ResolvedInput Output(PostMaryTransaction transaction, int index) =>
-        new(TransactionInput.Create(TxId.Parse(transaction.Body.Hash()), (ulong)index), transaction.Body.Outputs().ElementAt(index));
+        new(TransactionInput.Create(transaction.Body.Hash, (ulong)index), transaction.Body.Outputs.ElementAt(index));
 
     internal static int IndexOfLovelace(PostMaryTransaction transaction, ulong lovelace)
     {
-        TransactionOutput[] outputs = [.. transaction.Body.Outputs()];
+        TransactionOutput[] outputs = [.. transaction.Body.Outputs];
         return Array.FindIndex(outputs, output => output.Amount().Lovelace() == lovelace);
     }
 

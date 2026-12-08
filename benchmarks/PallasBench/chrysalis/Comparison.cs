@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Runtime;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Network.Cbor.ChainSync;
@@ -107,9 +107,9 @@ internal static class Comparison
         BlockWithEra block = CborSerializer.Deserialize<BlockWithEra>(bytes);
         return new
         {
-            slot = block.Block.Slot(),
-            hash = block.Block.Hash(),
-            transactions = block.Block.TransactionBodies().Count(),
+            slot = block.Block.Slot,
+            hash = block.Block.Hash.ToString(),
+            transactions = block.Block.TransactionBodies.Count(),
             sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes))
         };
     }
@@ -129,7 +129,7 @@ internal static class Comparison
         using NodeClient client = await NodeClient.ConnectAsync(socket).ConfigureAwait(false);
         await client.StartAsync(1).ConfigureAwait(false);
         BlockWithEra anchorBlock = CborSerializer.Deserialize<BlockWithEra>(fixtures[0]);
-        SpecificPoint anchor = new(anchorBlock.Block.Slot(), Convert.FromHexString(anchorBlock.Block.Hash()));
+        SpecificPoint anchor = new(anchorBlock.Block.Slot, anchorBlock.Block.Hash.ToArray());
         byte[][] received = new byte[fixtures.Length - 1][];
         object[] checks = new object[received.Length];
         (TimedWindow sample, int warmup) = await JitWarmup.MeasureAfterAsync(JitWarmup.WaitAsync(async () =>

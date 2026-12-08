@@ -13,9 +13,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Header;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Cbor.LocalStateQuery;
 using Chrysalis.Network.Multiplexer;
@@ -169,17 +166,7 @@ public class BlockBench
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public long DecodeBlockSetLazy() { long n = 0; foreach (byte[] b in blocks) { n += CborSerializer.Deserialize<BlockWithEra>(b).Raw.Length; } return n; }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public ulong DecodeBlockReadInputs() => SumInputs(CborSerializer.Deserialize<BlockWithEra>(blocks[0]).Block.TransactionBodies(), static body => body.Inputs());
-
-    private static ulong SumInputs<T>(IEnumerable<T> bodies, Func<T, IEnumerable<TransactionInput>> inputs)
-    {
-        ulong total = 0;
-        foreach (T body in bodies)
-        {
-            foreach (TransactionInput input in inputs(body)) { total += input.TransactionId is { } id && id.Equals(id) ? input.Index + 32 : input.Index; }
-        }
-        return total;
-    }
+    [Benchmark] public ulong DecodeBlockReadInputs() => ReadApi.SumBlockInputs(CborSerializer.Deserialize<BlockWithEra>(blocks[0]).Block);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public byte[] ReencodeRawBlock() => CborSerializer.Serialize(block);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
@@ -197,7 +184,7 @@ public class BlockBench
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public byte[] ReencodeRawTransaction() => CborSerializer.Serialize(envelope);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public ulong DecodeTransactionInputs() { PostMaryTransaction t = CborSerializer.Deserialize<PostMaryTransaction>(envelopes[0]); ulong n = 0; foreach (TransactionInput i in t.Body.Inputs()) { n += i.TransactionId is { } id && id.Equals(id) ? i.Index + 32 : i.Index; } return n; }
+    [Benchmark] public ulong DecodeTransactionInputs() => ReadApi.SumTransactionInputs(CborSerializer.Deserialize<PostMaryTransaction>(envelopes[0]));
 }
 
 /// <summary>Measures TxBench operations using fixed public fixtures.</summary>
@@ -428,7 +415,7 @@ public class NetworkHeaderBench
 {
     private byte[] payload = null!; private ChainSyncHeader decoded = null!;
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [GlobalSetup] public void Setup() { BlockWithEra block = CborSerializer.Deserialize<BlockWithEra>(File.ReadAllBytes(Directory.GetFiles(Path.Combine(Fixtures.Root, "fixtures"), "block-*.cbor").Order().First())); ReadOnlyMemory<byte> hdr = block.Block.Header().Raw; payload = new byte[hdr.Length + 7]; payload[0] = 0x82; payload[1] = 6; payload[2] = 0xD8; payload[3] = 0x18; payload[4] = 0x59; payload[5] = (byte)(hdr.Length >> 8); payload[6] = (byte)hdr.Length; hdr.Span.CopyTo(payload.AsSpan(7)); decoded = ChainSyncHeader.Decode(payload); }
+    [GlobalSetup] public void Setup() { BlockWithEra block = CborSerializer.Deserialize<BlockWithEra>(File.ReadAllBytes(Directory.GetFiles(Path.Combine(Fixtures.Root, "fixtures"), "block-*.cbor").Order().First())); ReadOnlyMemory<byte> hdr = ReadApi.HeaderOf(block.Block).Raw; payload = new byte[hdr.Length + 7]; payload[0] = 0x82; payload[1] = 6; payload[2] = 0xD8; payload[3] = 0x18; payload[4] = 0x59; payload[5] = (byte)(hdr.Length >> 8); payload[6] = (byte)hdr.Length; hdr.Span.CopyTo(payload.AsSpan(7)); decoded = ChainSyncHeader.Decode(payload); }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public ChainSyncHeader DecodeCurrent() => ChainSyncHeader.Decode(payload);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
@@ -436,7 +423,7 @@ public class NetworkHeaderBench
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public ChainPoint ExtractPointCurrent() => decoded.ExtractPoint();
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public ChainPoint ExtractPointDirectHashAlternative() { BlockHeader header = CborSerializer.Deserialize<Codec.Types.Cardano.Core.Header.BlockHeader>(decoded.HeaderCbor); return Point(header.HeaderBody, static body => body.Slot(), static body => body.BlockNumber(), decoded.HeaderCbor); }
+    [Benchmark] public ChainPoint ExtractPointDirectHashAlternative() { BlockHeader header = CborSerializer.Deserialize<Codec.Types.Cardano.Core.Header.BlockHeader>(decoded.HeaderCbor); return Point(header.HeaderBody, static body => ReadApi.Slot(body), static body => ReadApi.BlockNumber(body), decoded.HeaderCbor); }
 
     private static ChainPoint Point<T>(T body, Func<T, ulong> slot, Func<T, ulong> number, ReadOnlyMemory<byte> header) =>
         new(slot(body), Blake2Fast.Blake2b.HashData(32, header.Span), number(body));

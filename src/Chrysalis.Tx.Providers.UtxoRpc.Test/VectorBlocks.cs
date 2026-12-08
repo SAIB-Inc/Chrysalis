@@ -1,4 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -13,8 +13,8 @@ internal static class VectorBlocks
     {
         byte[] bytes = Convert.FromHexString((await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Golden/u5c-factory/blocks", name + ".block"))).Trim());
         Block block = CborSerializer.Deserialize<BlockWithEra>(bytes).Block;
-        List<TransactionBody> bodies = [.. block.TransactionBodies()];
-        List<TransactionWitnessSet> witnesses = [.. block.TransactionWitnessSets()];
+        List<TransactionBody> bodies = [.. block.TransactionBodies];
+        List<TransactionWitnessSet> witnesses = [.. block.TransactionWitnessSets];
         Dictionary<int, AuxiliaryData> auxiliary = block.AuxiliaryDataSet();
         List<byte[]> result = [];
         for (int i = 0; i < bodies.Count; i++)
@@ -23,7 +23,7 @@ internal static class VectorBlocks
             tx.WriteByte(0x84);
             tx.Write(bodies[i].Raw.Span);
             tx.Write(witnesses[i].Raw.Span);
-            tx.WriteByte(block.InvalidTransactions()?.Contains(i) == true ? (byte)0xf4 : (byte)0xf5);
+            tx.WriteByte(block.InvalidTransactions?.Contains(i) == true ? (byte)0xf4 : (byte)0xf5);
             if (auxiliary.TryGetValue(i, out AuxiliaryData data)) { tx.Write(data.Raw.Span); }
             else { tx.WriteByte(0xf6); }
             result.Add(tx.ToArray());

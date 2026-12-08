@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
@@ -98,15 +99,15 @@ public sealed class FundedIntegrationTests
         Transaction signed = TransactionExtension.Sign(unsigned, key);
         PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(signed.Value);
         TransactionBody body = transaction.Body;
-        ulong fee = body.Fee();
+        ulong fee = body.Fee;
         Assert.InRange(fee, 1UL, maximumFee);
         byte[] signedBytes = CborSerializer.Serialize(signed);
-        string txid = body.Hash();
-        TransactionOutput[] outputs = [.. body.Outputs()];
+        string txid = Convert.ToHexString(body.Hash.AsSpan());
+        TransactionOutput[] outputs = [.. body.Outputs];
         Assert.All(outputs, output => Assert.True(output.Address().ToArray().AsSpan().SequenceEqual(addressBytes), "An output pays another address."));
         int index = Array.FindIndex(outputs, output => output.Amount().Lovelace() == transfer);
         Assert.True(index >= 0);
-        FundingSelection.AssertExactlySelected(body.Inputs(), [selected.Outref]);
+        FundingSelection.AssertExactlySelected(body.Inputs, [selected.Outref]);
         return new SelfTransfer(address, addressBytes, parametersJson, selected, unsigned, signed, signedBytes, txid, fee, index);
     }
 
@@ -150,7 +151,7 @@ public sealed class FundedIntegrationTests
         string spendLine = $"| {DateTimeOffset.UtcNow:O} | {built.TxId} | {transfer} | {built.Fee} | reserved before submit; self-transfer, net spend is fee |\n";
         await File.AppendAllTextAsync(Path.Combine(directory, "spend-log.md"), spendLine, cancellationToken);
         using NodeClient node = await NodeConnections.OpenAsync(cancellationToken);
-        FundingSelection.AssertExactlySelected(Assert.IsType<PostMaryTransaction>(built.Signed.Value).Body.Inputs(), [built.Selected.Outref]);
+        FundingSelection.AssertExactlySelected(Assert.IsType<PostMaryTransaction>(built.Signed.Value).Body.Inputs, [built.Selected.Outref]);
         _ = Assert.IsType<AcceptTx>(await node.LocalTxSubmit.SubmitTxAsync(new SubmitTx(0, new EraTx((int)Era.Conway, new CborEncodedValue(built.SignedBytes))), cancellationToken));
         string outref = built.TxId + "#" + built.Index.ToString(CultureInfo.InvariantCulture);
         await WaitForOutputAsync(outref, transfer, cancellationToken);

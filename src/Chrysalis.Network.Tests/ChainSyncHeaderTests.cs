@@ -1,4 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Network.Cbor.ChainSync;
@@ -47,7 +47,7 @@ public class ChainSyncHeaderTests
         BlockHeader decoded = CborSerializer.Deserialize<BlockHeader>(bytes);
         Assert.Equal(headerLength, decoded.Raw.Length);
         Assert.Equal(bytes.AsSpan(0, headerLength).ToArray(), decoded.Raw.ToArray());
-        Assert.Equal(expectedHash, decoded.Hash());
+        Assert.Equal(expectedHash, decoded.Hash.ToString());
         ChainPoint point = new ChainSyncHeader(checked((byte)variant), null, bytes).ExtractPoint();
         Assert.Equal(2UL, point.Slot);
         Assert.Equal(1UL, point.BlockNumber);

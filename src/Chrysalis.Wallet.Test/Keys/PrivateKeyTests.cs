@@ -1,4 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.TransactionWitness;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Test;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -433,7 +433,7 @@ public class PrivateKeyTests
         Transaction.Read(Convert.FromHexString("84" + CliBody + "a0f5f6"), Era.Conway);
 
     private static VKeyWitness[] Witnesses(Transaction signed) =>
-        [.. Assert.IsType<PostMaryTransaction>(signed.Value).Witnesses.VKeyWitnessSet() ?? []];
+        [.. Assert.IsType<PostMaryTransaction>(signed.Value).Witnesses.VKeyWitnessSet ?? []];
 
     private static void AssertVerifiesTheBody(VKeyWitness witness) =>
         Assert.True(Ed25519.Verify(witness.Signature.ToArray(), HashUtil.Blake2b256(Convert.FromHexString(CliBody)), witness.VKey.ToArray()));

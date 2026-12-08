@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core.Header;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
 using SAIB.Cbor.Serialization;
@@ -32,8 +31,8 @@ public class HeaderBodyUnionTests
         Assert.IsType(alonzo ? typeof(AlonzoHeaderBody) : typeof(BabbageHeaderBody), decoded.Value);
         Assert.Equal(body.Length, consumed);
         Assert.Equal(body, decoded.Raw.ToArray());
-        Assert.Equal((number, slot), (decoded.BlockNumber(), decoded.Slot()));
-        Assert.Equal(previous, decoded.PrevHash()?.ToArray());
+        Assert.Equal((number, slot), (decoded.BlockNumber, decoded.Slot));
+        Assert.Equal(previous, decoded.PrevHash?.ToArray());
         byte[] nullPrevious = Definite([.. Items(body).Select((item, index) => index == 2 ? [0xF6] : item)]);
         Assert.Equal(nullPrevious, decoded switch
         {
@@ -94,7 +93,7 @@ public class HeaderBodyUnionTests
         items[0] = Convert.FromHexString("6161");
         BabbageHeaderBody body = Assert.IsType<BabbageHeaderBody>(BlockHeaderBody.Read(Definite(items), out _).Value);
         Assert.Equal(slot, body.Slot);
-        _ = Assert.Throws<CborDecodeException>(() => body.BlockNumber);
+        _ = Assert.Throws<CborDecodeException>(() => _ = body.BlockNumber);
     }
 
     private static bool IsIndefinite<T>(T value) where T : ICborType => value.IsIndefinite;

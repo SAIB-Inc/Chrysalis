@@ -1,3 +1,4 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -19,9 +20,9 @@ internal static class FeeSolver
             throw new ArgumentException("Without change the fee must consume the spending budget.", nameof(inputs));
         }
 
-        TransactionOutput? collateralReturn = inputs.CollateralBalance.HasValue ? draft.Body.CollateralChange() : null;
+        TransactionOutput? collateralReturn = inputs.CollateralBalance.HasValue ? draft.Body.CollateralChange : null;
         if (inputs.ReturnPresent != collateralReturn.HasValue
-            || (inputs.ReturnPresent && draft.Body.TotalCollateral() is null))
+            || (inputs.ReturnPresent && draft.Body.TotalCollateral is null))
         {
             throw new ArgumentException("A return requires a matching output, total and collateral balance.", nameof(inputs));
         }

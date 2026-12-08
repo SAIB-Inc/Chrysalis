@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Serialization;
@@ -106,18 +106,18 @@ public class PreprodFixtureTests
         BlockWithEra envelope = Decode<BlockWithEra>(bytes);
         Assert.Equal(expected.GetProperty("eraTag").GetInt32(), envelope.EraNumber);
         _ = Assert.IsType<ConwayBlock>(envelope.Block.Value);
-        Assert.Equal(expected.GetProperty("slot").GetUInt64(), envelope.Block.Slot());
-        Assert.Equal(expected.GetProperty("headerHash").GetString(), envelope.Block.Hash());
-        Chain.ChainPoint point = new Chain.ChainSyncHeader(6, null, envelope.Block.Header().Raw).ExtractPoint();
+        Assert.Equal(expected.GetProperty("slot").GetUInt64(), envelope.Block.Slot);
+        Assert.Equal(BlockHash.Parse(expected.GetProperty("headerHash").GetString()!), envelope.Block.Hash);
+        Chain.ChainPoint point = new Chain.ChainSyncHeader(6, null, envelope.Block.Header.Raw).ExtractPoint();
         Assert.Equal(expected.GetProperty("slot").GetUInt64(), point.Slot);
-        CborReader headerReader = new(envelope.Block.Header().Raw.Span);
+        CborReader headerReader = new(envelope.Block.Header.Raw.Span);
         headerReader.ReadBeginArray();
         _ = headerReader.ReadSize();
         headerReader.ReadBeginArray();
         _ = headerReader.ReadSize();
         Assert.Equal(headerReader.ReadUInt64(), point.BlockNumber);
         Assert.Equal(expected.GetProperty("headerHash").GetString(), Convert.ToHexStringLower(point.Hash));
-        Assert.Equal(expected.GetProperty("transactions").GetInt32(), envelope.Block.TransactionBodies().Count());
+        Assert.Equal(expected.GetProperty("transactions").GetInt32(), envelope.Block.TransactionBodies.Count());
     }
 
     [Theory]
@@ -131,10 +131,10 @@ public class PreprodFixtureTests
         _ = Assert.IsType<ConwayTransactionBody>(body.Value);
         Assert.True(transaction.IsValid);
         Assert.Equal(expected.GetProperty("bodyBytes").GetInt32(), body.Raw.Length);
-        Assert.Equal(Convert.FromHexString(expected.GetProperty("txId").GetString()!), Convert.FromHexString(body.Hash()));
-        Assert.Equal(expected.GetProperty("fee").GetUInt64(), body.Fee());
-        Assert.Equal(expected.GetProperty("inputs").GetInt32(), body.Inputs().Count());
-        Assert.Equal(expected.GetProperty("outputs").GetInt32(), body.Outputs().Count());
+        Assert.Equal(TxId.Parse(expected.GetProperty("txId").GetString()!), body.Hash);
+        Assert.Equal(expected.GetProperty("fee").GetUInt64(), body.Fee);
+        Assert.Equal(expected.GetProperty("inputs").GetInt32(), body.Inputs.Count());
+        Assert.Equal(expected.GetProperty("outputs").GetInt32(), body.Outputs.Count());
     }
 
     [Fact]

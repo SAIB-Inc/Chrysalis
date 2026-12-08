@@ -1,3 +1,4 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
@@ -130,7 +131,7 @@ public sealed partial class BuilderFeeTests
         (_, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
         ResolvedInput other = Utxo(0x50, 5_000_000);
         PostMaryTransaction tx = await ScriptSpend(Parameters(major), input, collateral, script, (_, _) => Result(units.Mem, units.Steps)).AddReferenceInput(other).Complete();
-        Assert.Contains(tx.Body.Inputs(), spent => SameOutref(spent, input.Outref));
+        Assert.Contains(tx.Body.Inputs, spent => SameOutref(spent, input.Outref));
         Assert.True(SameOutref(other.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ReferenceInputs!.Value)));
     }
 
@@ -144,7 +145,7 @@ public sealed partial class BuilderFeeTests
     {
         (TxBuilder builder, TransactionInput overlap) = Overlap(Parameters(major), shape);
         PostMaryTransaction tx = await builder.Complete();
-        Assert.Contains(tx.Body.Inputs(), spent => SameOutref(spent, overlap));
+        Assert.Contains(tx.Body.Inputs, spent => SameOutref(spent, overlap));
         Assert.True(SameOutref(overlap, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ReferenceInputs!.Value)));
     }
 
@@ -161,7 +162,7 @@ public sealed partial class BuilderFeeTests
             .AddReferenceInput(locked.Outref).AddReferenceInput(carrier.Outref).AddOutput(Recipient, Lovelace.FromAmount(2_000_000));
         PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [locked, collateral, carrier])).UseEvaluator((_, _) => Result(units.Mem, units.Steps))
             .Finalize(builder, Recipient, [locked], [locked, collateral, carrier], [collateral], []) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
-        Assert.True(SameOutref(locked.Outref, Assert.Single(tx.Body.Inputs())));
+        Assert.True(SameOutref(locked.Outref, Assert.Single(tx.Body.Inputs)));
         Assert.True(SameOutref(locked.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ReferenceInputs!.Value, reference => SameOutref(reference, locked.Outref))));
     }
 
@@ -175,7 +176,7 @@ public sealed partial class BuilderFeeTests
             .PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).Complete();
         AssertNoCollateralNoScriptData(tx);
         ulong referenceSize = FeeEngine.ReferenceScriptSize([spend.Outref], [carrier.Outref], [spend, carrier]);
-        Assert.Equal(FeeEngine.MinFee(Sign(tx, 2), pp, referenceScriptSize: referenceSize), tx.Body.Fee());
+        Assert.Equal(FeeEngine.MinFee(Sign(tx, 2), pp, referenceScriptSize: referenceSize), tx.Body.Fee);
     }
 
     [Fact]
@@ -214,7 +215,7 @@ public sealed partial class BuilderFeeTests
         Assert.True(SameOutref(collateral.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
         _ = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value);
         Assert.Equal(2, calls);
-        Assert.Equal(2, tx.Body.Inputs().Count(spent => SameOutref(spent, input.Outref) || SameOutref(spent, native.Outref)));
+        Assert.Equal(2, tx.Body.Inputs.Count(spent => SameOutref(spent, input.Outref) || SameOutref(spent, native.Outref)));
         TxBuilder bare = V3Spend(pp, native, carrier).AddInput(native).AddReferenceInput(carrier).UseEvaluator((_, _) => Result(units.Mem, units.Steps));
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(bare.Complete);
         Assert.Equal("Insufficient collateral funds.", error.Message);
@@ -226,7 +227,7 @@ public sealed partial class BuilderFeeTests
         Assert.Null(body.Collateral);
         Assert.Null(body.CollateralReturn);
         Assert.Null(body.TotalCollateral);
-        Assert.Null(tx.Body.ScriptDataHash());
+        Assert.Null(tx.Body.ScriptDataHash);
         PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
         Assert.Null(witnesses.Redeemers);
         Assert.Null(witnesses.NativeScripts);
@@ -247,7 +248,7 @@ public sealed partial class BuilderFeeTests
         OutputValue value = Policies(30).WithLovelace(ValueCoin);
         Assert.Equal((int)CanonicalValue, CborSerializer.Serialize(value).Length);
         PostMaryTransaction tx = await ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue }).Complete();
-        Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs().First().Amount().ToAssetList().Order());
+        Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs.First().Amount().ToAssetList().Order());
     }
 
     // The ledger measures its own encoding of a value, not the bytes the transaction carries: the same value read from indefinite-length maps is as large as the canonical one.
@@ -263,7 +264,7 @@ public sealed partial class BuilderFeeTests
         OutputValue value = CborSerializer.Deserialize<OutputValue>(bytes.ToArray());
         Assert.Equal(Policies(30).WithLovelace(ValueCoin).ToAssetList().Order(), value.ToAssetList().Order());
         PostMaryTransaction tx = await ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue }, value).Complete();
-        Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs().First().Amount().ToAssetList().Order());
+        Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs.First().Amount().ToAssetList().Order());
     }
 
     [Fact]

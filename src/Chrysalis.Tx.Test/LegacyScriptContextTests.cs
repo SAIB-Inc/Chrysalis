@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Byron;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
@@ -573,8 +574,8 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(seed.Witnesses.Value);
         RedeemerInfo declared = Assert.Single(ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers));
         List<ResolvedInput> inputs = CliInputs(row);
-        ResolvedInput spend = inputs.Single(input => Outref(input.Outref) == Outref(seed.Body.Inputs().Single()));
-        ResolvedInput collateral = inputs.Single(input => Outref(input.Outref) == Outref(seed.Body.Collateral()!.Single()));
+        ResolvedInput spend = inputs.Single(input => Outref(input.Outref) == Outref(seed.Body.Inputs.Single()));
+        ResolvedInput collateral = inputs.Single(input => Outref(input.Outref) == Outref(seed.Body.Collateral!.Value.Single()));
         string pay = CliSnapshotProvider.Bech32(collateral.Output);
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(fixture.Pp(row), inputs, NetworkType.Preview))
             .PayLovelace(pay, 2_000_000).SetChangeAddress(pay).ProvideCollateral([collateral]);
@@ -586,7 +587,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         }
         else
         {
-            ResolvedInput reference = inputs.Single(input => Outref(input.Outref) == Outref(seed.Body.ReferenceInputs()!.Single()));
+            ResolvedInput reference = inputs.Single(input => Outref(input.Outref) == Outref(seed.Body.ReferenceInputs!.Value.Single()));
             _ = builder.AddInput(spend, redeemer).AddReferenceInput(reference)
                 .ProvideScript(PlutusV2Script.Create(2, Assert.Single(witnesses.PlutusV2Scripts!.Value)));
         }
@@ -880,7 +881,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         }
         ConwayTransactionBody body = builder.BuildBody();
         PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
-        id = Hex(Convert.FromHexString(((TransactionBody)body).Hash()));
+        id = Hex(((TransactionBody)body).Hash.ToArray());
         List<(TransactionInput, TransactionOutput)> inputs = [(Funds.Outref, Funds.Output), (later.Outref, later.Output)];
         List<(PolicyId, TokenBundleMint)> mint = [.. body.Mint!.Value.Value.Select(pair => (pair.Key, pair.Value))];
         List<Certificate> certificates = [.. body.Certificates!.Value];
@@ -901,7 +902,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     {
         List<ResolvedInput> inputs = [.. fixture.Inputs(row)];
         PostMaryTransaction tx = fixture.Tx(row);
-        string spend = Outref(tx.Body.Inputs().Single());
+        string spend = Outref(tx.Body.Inputs.Single());
         using JsonDocument entries = JsonDocument.Parse(fixture.Vectors.Bytes(Text(row, "utxo")));
         JsonProperty withDatum = Assert.Single(entries.RootElement.EnumerateObject(), entry =>
             entry.Value.GetProperty("datumhash").ValueKind == JsonValueKind.String || (entry.Value.TryGetProperty("inlineDatumRaw", out JsonElement rawDatum) && rawDatum.ValueKind == JsonValueKind.String));

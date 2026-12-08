@@ -64,6 +64,10 @@ generated_code = true
 [src/Chrysalis.Codec/Types/Cardano/Core/Scripts/**.cs]
 dotnet_diagnostic.IDE0130.severity = none
 
+# ── Facade folder: the extension classes declare namespace Chrysalis.Codec (X19), not their folder's namespace ──
+[src/Chrysalis.Codec/Extensions/**.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
 # ── Test projects ──
 [src/Chrysalis.Codec.Test/**.cs]
 dotnet_diagnostic.CS1591.severity = none

@@ -1,66 +1,72 @@
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 
-namespace Chrysalis.Codec.Extensions.Cardano.Core.Byron;
+namespace Chrysalis.Codec;
 
 /// <summary>
-/// Extension methods for Byron-era block types to access block properties.
+/// Extension members for Byron-era block types to access block properties.
 /// </summary>
 public static class ByronBlockExtensions
 {
     /// <summary>
-    /// Gets the protocol magic number from a Byron main block.
+    /// Byron main block accessors.
     /// </summary>
     /// <param name="self">The Byron main block instance.</param>
-    /// <returns>The protocol magic number.</returns>
-    public static ulong ProtocolMagic(this ByronMainBlock self) => self.Header.ProtocolMagic;
+    extension(ByronMainBlock self)
+    {
+        /// <summary>
+        /// Gets the protocol magic number from a Byron main block.
+        /// </summary>
+        /// <value>The protocol magic number.</value>
+        public ulong ProtocolMagic => self.Header.ProtocolMagic;
+
+        /// <summary>
+        /// Gets the previous block hash from a Byron main block.
+        /// </summary>
+        /// <value>The previous block hash.</value>
+        public BlockHash PrevBlock => self.Header.PrevBlock;
+
+        /// <summary>
+        /// Gets the epoch number from a Byron main block.
+        /// </summary>
+        /// <value>The epoch number.</value>
+        public ulong Epoch => self.Header.ConsensusData.SlotId.Epoch;
+
+        /// <summary>
+        /// Gets the slot number from a Byron main block.
+        /// </summary>
+        /// <value>The slot number.</value>
+        public ulong Slot => self.Header.ConsensusData.SlotId.Slot;
+
+        /// <summary>
+        /// Gets the Byron transactions from a Byron main block.
+        /// </summary>
+        /// <value>The Byron transaction payloads.</value>
+        public CborList<ByronTxPayload> ByronTransactions => self.Body.TxPayload;
+    }
 
     /// <summary>
-    /// Gets the protocol magic number from a Byron epoch boundary block.
+    /// Byron epoch boundary block accessors.
     /// </summary>
     /// <param name="self">The Byron epoch boundary block instance.</param>
-    /// <returns>The protocol magic number.</returns>
-    public static ulong ProtocolMagic(this ByronEbBlock self) => self.Header.ProtocolMagic;
+    extension(ByronEbBlock self)
+    {
+        /// <summary>
+        /// Gets the protocol magic number from a Byron epoch boundary block.
+        /// </summary>
+        /// <value>The protocol magic number.</value>
+        public ulong ProtocolMagic => self.Header.ProtocolMagic;
 
-    /// <summary>
-    /// Gets the previous block hash from a Byron main block.
-    /// </summary>
-    /// <param name="self">The Byron main block instance.</param>
-    /// <returns>The previous block hash bytes.</returns>
-    public static BlockHash PrevBlock(this ByronMainBlock self) => self.Header.PrevBlock;
+        /// <summary>
+        /// Gets the previous block hash from a Byron epoch boundary block.
+        /// </summary>
+        /// <value>The previous block hash.</value>
+        public BlockHash PrevBlock => self.Header.PrevBlock;
 
-    /// <summary>
-    /// Gets the previous block hash from a Byron epoch boundary block.
-    /// </summary>
-    /// <param name="self">The Byron epoch boundary block instance.</param>
-    /// <returns>The previous block hash bytes.</returns>
-    public static BlockHash PrevBlock(this ByronEbBlock self) => self.Header.PrevBlock;
-
-    /// <summary>
-    /// Gets the epoch number from a Byron main block.
-    /// </summary>
-    /// <param name="self">The Byron main block instance.</param>
-    /// <returns>The epoch number.</returns>
-    public static ulong Epoch(this ByronMainBlock self) => self.Header.ConsensusData.SlotId.Epoch;
-
-    /// <summary>
-    /// Gets the epoch number from a Byron epoch boundary block.
-    /// </summary>
-    /// <param name="self">The Byron epoch boundary block instance.</param>
-    /// <returns>The epoch number.</returns>
-    public static ulong Epoch(this ByronEbBlock self) => self.Header.ConsensusData.Epoch;
-
-    /// <summary>
-    /// Gets the slot number from a Byron main block.
-    /// </summary>
-    /// <param name="self">The Byron main block instance.</param>
-    /// <returns>The slot number.</returns>
-    public static ulong Slot(this ByronMainBlock self) => self.Header.ConsensusData.SlotId.Slot;
-
-    /// <summary>
-    /// Gets the Byron transactions from a Byron main block.
-    /// </summary>
-    /// <param name="self">The Byron main block instance.</param>
-    /// <returns>The Byron transaction payloads.</returns>
-    public static IEnumerable<ByronTxPayload> ByronTransactions(this ByronMainBlock self) => self.Body.TxPayload;
+        /// <summary>
+        /// Gets the epoch number from a Byron epoch boundary block.
+        /// </summary>
+        /// <value>The epoch number.</value>
+        public ulong Epoch => self.Header.ConsensusData.Epoch;
+    }
 }

@@ -1,6 +1,5 @@
 using System.IO.Hashing;
 using Chrysalis.Codec.Extensions;
-using Chrysalis.Codec.Extensions.Cardano.Core;
 using Chrysalis.Codec.Extensions.Cardano.Core.Byron;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
@@ -78,7 +77,7 @@ public class ByronAdapterTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Block block = blockWithEra.Block;
 
-        IEnumerable<TransactionBody> txBodies = block.TransactionBodies();
+        IEnumerable<TransactionBody> txBodies = block.TransactionBodies;
 
         Assert.NotEmpty(txBodies);
         Assert.All(txBodies, txBody => Assert.IsType<ByronTx>(txBody.Value));
@@ -91,7 +90,7 @@ public class ByronAdapterTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Block block = blockWithEra.Block;
 
-        IEnumerable<TransactionBody> txBodies = block.TransactionBodies();
+        IEnumerable<TransactionBody> txBodies = block.TransactionBodies;
 
         Assert.Empty(txBodies);
     }
@@ -103,8 +102,8 @@ public class ByronAdapterTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Block block = blockWithEra.Block;
 
-        TransactionBody firstTx = block.TransactionBodies().First();
-        IEnumerable<TransactionInput> inputs = firstTx.Inputs();
+        TransactionBody firstTx = block.TransactionBodies.First();
+        IEnumerable<TransactionInput> inputs = firstTx.Inputs;
 
         Assert.NotEmpty(inputs);
         foreach (TransactionInput input in inputs)
@@ -121,8 +120,8 @@ public class ByronAdapterTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Block block = blockWithEra.Block;
 
-        TransactionBody firstTx = block.TransactionBodies().First();
-        IEnumerable<TransactionOutput> outputs = firstTx.Outputs();
+        TransactionBody firstTx = block.TransactionBodies.First();
+        IEnumerable<TransactionOutput> outputs = firstTx.Outputs;
 
         Assert.NotEmpty(outputs);
         Assert.All(outputs, output => Assert.IsType<ByronTxOut>(output.Value));
@@ -135,7 +134,7 @@ public class ByronAdapterTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Block block = blockWithEra.Block;
 
-        TransactionOutput firstOutput = block.TransactionBodies().First().Outputs().First();
+        TransactionOutput firstOutput = block.TransactionBodies.First().Outputs.First();
         ReadOnlyMemory<byte> address = firstOutput.Address();
 
         Assert.False(address.IsEmpty);
@@ -148,7 +147,7 @@ public class ByronAdapterTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Block block = blockWithEra.Block;
 
-        TransactionOutput firstOutput = block.TransactionBodies().First().Outputs().First();
+        TransactionOutput firstOutput = block.TransactionBodies.First().Outputs.First();
         OutputValue amount = firstOutput.Amount();
 
         Lovelace lovelace = Assert.IsType<Lovelace>(amount.Value);
@@ -162,8 +161,8 @@ public class ByronAdapterTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Block block = blockWithEra.Block;
 
-        TransactionBody firstTx = block.TransactionBodies().First();
-        ulong fee = firstTx.Fee();
+        TransactionBody firstTx = block.TransactionBodies.First();
+        ulong fee = firstTx.Fee;
 
         Assert.Equal(0UL, fee);
     }
@@ -175,8 +174,8 @@ public class ByronAdapterTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Block block = blockWithEra.Block;
 
-        TransactionBody firstTx = block.TransactionBodies().First();
-        string hash = firstTx.Hash();
+        TransactionBody firstTx = block.TransactionBodies.First();
+        string hash = firstTx.Hash.ToString();
 
         Assert.NotNull(hash);
         Assert.Equal(64, hash.Length);
@@ -189,21 +188,21 @@ public class ByronAdapterTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Block block = blockWithEra.Block;
 
-        TransactionBody firstTx = block.TransactionBodies().First();
+        TransactionBody firstTx = block.TransactionBodies.First();
 
-        Assert.Null(firstTx.ValidFrom());
-        Assert.Null(firstTx.ValidTo());
-        Assert.Null(firstTx.Certificates());
+        Assert.Null(firstTx.ValidFrom);
+        Assert.Null(firstTx.ValidTo);
+        Assert.Null(firstTx.Certificates);
         Assert.Null(firstTx.Withdrawals());
-        Assert.Null(firstTx.AuxiliaryDataHash());
+        Assert.Null(firstTx.AuxiliaryDataHash);
         Assert.Null(firstTx.Mint());
-        Assert.Null(firstTx.ScriptDataHash());
-        Assert.Null(firstTx.Collateral());
-        Assert.Null(firstTx.RequiredSigners());
-        Assert.Null(firstTx.NetworkId());
-        Assert.Null(firstTx.CollateralChange());
-        Assert.Null(firstTx.TotalCollateral());
-        Assert.Null(firstTx.ReferenceInputs());
+        Assert.Null(firstTx.ScriptDataHash);
+        Assert.Null(firstTx.Collateral);
+        Assert.Null(firstTx.RequiredSigners);
+        Assert.Null(firstTx.NetworkId);
+        Assert.Null(firstTx.CollateralChange);
+        Assert.Null(firstTx.TotalCollateral);
+        Assert.Null(firstTx.ReferenceInputs);
     }
 
     [Fact]
@@ -213,7 +212,7 @@ public class ByronAdapterTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Block block = blockWithEra.Block;
 
-        TransactionOutput firstOutput = block.TransactionBodies().First().Outputs().First();
+        TransactionOutput firstOutput = block.TransactionBodies.First().Outputs.First();
 
         Assert.Null(firstOutput.DatumHash());
         Assert.Null(firstOutput.DatumOption());
@@ -248,22 +247,22 @@ public class ByronAdapterTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         Block block = blockWithEra.Block;
 
-        _ = block.Slot();
-        _ = block.Height();
-        string hash = block.Hash();
-        IEnumerable<TransactionBody> txBodies = block.TransactionBodies();
+        _ = block.Slot;
+        _ = block.Height;
+        string hash = block.Hash.ToString();
+        IEnumerable<TransactionBody> txBodies = block.TransactionBodies;
 
         Assert.True(hash.Length == 64);
 
         foreach (TransactionBody txBody in txBodies)
         {
-            string txHash = txBody.Hash();
+            string txHash = txBody.Hash.ToString();
             Assert.Equal(64, txHash.Length);
 
-            IEnumerable<TransactionInput> inputs = txBody.Inputs();
+            IEnumerable<TransactionInput> inputs = txBody.Inputs;
             Assert.NotEmpty(inputs);
 
-            IEnumerable<TransactionOutput> outputs = txBody.Outputs();
+            IEnumerable<TransactionOutput> outputs = txBody.Outputs;
             Assert.NotEmpty(outputs);
 
             foreach (TransactionOutput output in outputs)

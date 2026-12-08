@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types;
@@ -42,7 +43,7 @@ public sealed class GovernanceSetUp
             .AddProposal(info).PayLovelace(chain.Address, FuelLovelace + 1).PayLovelace(chain.Address, FuelLovelace + 2).PayLovelace(chain.Address, FuelLovelace + 3), cancellationToken);
         _ = await chain.AcceptAsync(1, setup, fromFunds: true, cancellationToken);
         Fuel = [.. Offsets.Select(extra => DevnetChain.Output(setup, DevnetChain.IndexOfLovelace(setup, FuelLovelace + extra)))];
-        Proposal = GovActionId.Create(TxId.Parse(setup.Body.Hash()), 0);
+        Proposal = GovActionId.Create(setup.Body.Hash, 0);
         await chain.WaitForAsync(1, Fuel[2].Outref, cancellationToken);
     }
 }

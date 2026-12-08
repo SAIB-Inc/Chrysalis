@@ -2,7 +2,6 @@ using System.Buffers;
 using System.IO.Pipelines;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -88,7 +87,7 @@ internal static class HarnessChecks
     {
         byte[] bytes = Fixtures.Load("block-*.cbor")[0];
         BlockWithEra block = CborSerializer.Deserialize<BlockWithEra>(bytes);
-        RangePoint point = new(block.Block.Slot(), block.Block.Header().Hash(), Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        RangePoint point = new(ReadApi.Slot(block.Block), ReadApi.HeaderHashText(block.Block), Convert.ToHexStringLower(SHA256.HashData(bytes)));
         FixedRange range = new(point, [.. Enumerable.Repeat(point, 21)]);
         byte[] body = CborSerializer.Serialize(new BlockBody(4, new CborEncodedValue(bytes)));
         byte[] rest = [.. Enumerable.Repeat(body, 20).SelectMany(value => value), 0x81, 0x05];
@@ -239,10 +238,10 @@ internal static class HarnessChecks
     private static async Task CaptureRejectsFirstHeaderBeforeBoundary()
     {
         BlockWithEra block = CborSerializer.Deserialize<BlockWithEra>(Fixtures.Load("block-*.cbor")[0]);
-        byte[] header = block.Block.Header().Raw.ToArray();
+        byte[] header = ReadApi.HeaderOf(block.Block).Raw.ToArray();
         byte[] wrapped = [0x82, 0x06, 0xd8, 0x18, 0x59, (byte)(header.Length >> 8), (byte)header.Length, .. header];
         N2NBlockHeader payload = CborSerializer.Deserialize<N2NBlockHeader>(wrapped);
-        RangePoint anchor = new(block.Block.Slot() - 1, new string('0', 64), "");
+        RangePoint anchor = new(ReadApi.Slot(block.Block) - 1, new string('0', 64), "");
         Tip tip = new(anchor.ToPoint(), 1);
         using OfflineReplay.ReplayBearer bearer = new();
         using Plexer plexer = new(bearer);
@@ -261,7 +260,7 @@ internal static class HarnessChecks
         Task worker = plexer.RunAsync(cancellation.Token);
         try
         {
-            try { _ = await CorpusCapture.ReadHeadersAsync(chain, heartbeat, anchor, null, block.Block.Slot() + 1, cancellation.Token).ConfigureAwait(false); }
+            try { _ = await CorpusCapture.ReadHeadersAsync(chain, heartbeat, anchor, null, ReadApi.Slot(block.Block) + 1, cancellation.Token).ConfigureAwait(false); }
             catch (InvalidDataException exception) when (exception.Message == "The first block precedes the declaration boundary.") { return; }
             throw new InvalidDataException("A first header below T0 was accepted.");
         }

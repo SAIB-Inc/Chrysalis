@@ -1,4 +1,4 @@
-using Chrysalis.Codec.Extensions.Cardano.Core.TransactionWitness;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -29,8 +29,8 @@ public static class TransactionExtension
         byte[] txBodyBytes = CborSerializer.Serialize(tx.Body);
         byte[] signature = privateKey.Sign(HashUtil.Blake2b256(txBodyBytes));
         VKeyWitness vkeyWitness = VKeyWitness.Create(privateKey.GetPublicKey().Key, signature);
-        List<VKeyWitness> vKeyWitnesses = tx.Witnesses.VKeyWitnessSet() is not null ?
-            [.. tx.Witnesses.VKeyWitnessSet()!] : [];
+        List<VKeyWitness> vKeyWitnesses = tx.Witnesses.VKeyWitnessSet is { } existing ?
+            [.. existing] : [];
 
         vKeyWitnesses.Add(vkeyWitness);
 
@@ -64,8 +64,8 @@ public static class TransactionExtension
         };
 
         byte[] txHash = HashUtil.Blake2b256(CborSerializer.Serialize(tx.Body));
-        List<VKeyWitness> vKeyWitnesses = tx.Witnesses.VKeyWitnessSet() is not null
-            ? [.. tx.Witnesses.VKeyWitnessSet()!]
+        List<VKeyWitness> vKeyWitnesses = tx.Witnesses.VKeyWitnessSet is { } existing
+            ? [.. existing]
             : [];
 
         foreach (PrivateKey key in keys)
@@ -90,8 +90,8 @@ public static class TransactionExtension
             AllegraTransaction or ShelleyTransaction => throw new InvalidOperationException("Transaction type not supported"),
             null => throw CborUnionWire.Uninitialized(nameof(Transaction))
         };
-        List<VKeyWitness> vkeyWitnessSet = tx.Witnesses.VKeyWitnessSet() is not null ?
-            [.. tx.Witnesses.VKeyWitnessSet()!] : [];
+        List<VKeyWitness> vkeyWitnessSet = tx.Witnesses.VKeyWitnessSet is { } existing ?
+            [.. existing] : [];
         vkeyWitnessSet.AddRange(vKeyWitnesses);
 
         return RebuildWithWitnesses(tx, vkeyWitnessSet);

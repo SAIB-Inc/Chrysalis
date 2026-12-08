@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
@@ -165,10 +166,10 @@ internal static class DijkstraProbes
         _ = builder.AddInput(selected).PayLovelace(address, transfer).SetChangeAddress(address);
         PostMaryTransaction unsigned = await builder.Complete().WaitAsync(ct);
         _ = Assert.IsType<ConwayTransactionBody>(unsigned.Body.Value);
-        ulong fee = unsigned.Body.Fee();
+        ulong fee = unsigned.Body.Fee;
         Assert.InRange(fee, 1UL, 500_000UL);
-        AssertNetSpend(selected.Output.Amount().Lovelace(), unsigned.Body.Outputs());
-        Assert.All(unsigned.Body.Outputs(), output => Assert.Equal(WalletAddress.FromBech32(address).ToBytes(), output.Address().ToArray()));
+        AssertNetSpend(selected.Output.Amount().Lovelace(), unsigned.Body.Outputs);
+        Assert.All(unsigned.Body.Outputs, output => Assert.Equal(WalletAddress.FromBech32(address).ToBytes(), output.Address().ToArray()));
         // The PC test process alone opens the original; the shared signer redacts private failures.
         await FundedIntegrationTests.WithWalletKeyAsync(async (key, token) =>
         {

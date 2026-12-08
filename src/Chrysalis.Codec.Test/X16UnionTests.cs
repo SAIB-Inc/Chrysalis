@@ -3,10 +3,7 @@ using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Blake2Fast;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Header;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
-using Chrysalis.Codec.Extensions.Cardano.Core.TransactionWitness;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -35,14 +32,14 @@ public class X16UnionTests
     public void BabbageBodyGivesItsNetworkId()
     {
         BabbageTransactionBody body = BabbageTransactionBody.Read(Convert.FromHexString("A40080018002000F01"));
-        Assert.Equal(1, TransactionBodyExtensions.NetworkId(body));
+        Assert.Equal(1, ((TransactionBody)body).NetworkId);
     }
 
     [Fact]
     public void AlonzoHeaderBodyGivesItsIssuerKey()
     {
         AlonzoHeaderBody header = AlonzoHeaderBody.Read(Convert.FromHexString(AlonzoHeaderWire));
-        Assert.Equal(Convert.FromHexString(IssuerKey), HeaderBodyExtensions.IssuerVKey(header).ToArray());
+        Assert.Equal(Convert.FromHexString(IssuerKey), ((BlockHeaderBody)header).IssuerVKey.ToArray());
     }
 
     [Fact]
@@ -118,28 +115,28 @@ public class X16UnionTests
         Block block = ReadByronBlock();
         ByronMainBlock byron = Assert.IsType<ByronMainBlock>(block.Value);
         ByronTx first = byron.Body.TxPayload.First().Transaction;
-        TransactionBody body = block.TransactionBodies().First();
-        TransactionOutput output = body.Outputs().First();
+        TransactionBody body = block.TransactionBodies.First();
+        TransactionOutput output = body.Outputs.First();
 
         Assert.Equal(first.Raw.ToArray(), CborSerializer.Serialize(body));
         Assert.Equal(first.Outputs.First().Raw.ToArray(), CborSerializer.Serialize(output));
-        Assert.Equal(Convert.ToHexString(Blake2b.HashData(32, first.Raw.Span)), body.Hash());
+        Assert.Equal(Convert.ToHexStringLower(Blake2b.HashData(32, first.Raw.Span)), body.Hash.ToString());
     }
 
     [Fact]
     public void ParityNoWitnessSetNoRedeemer()
     {
         Block byron = ReadByronBlock();
-        TransactionInput input = byron.TransactionBodies().First().Inputs().First();
-        Assert.Empty(byron.TransactionWitnessSets());
+        TransactionInput input = byron.TransactionBodies.First().Inputs.First();
+        Assert.Empty(byron.TransactionWitnessSets);
         Assert.Null(input.Redeemer(byron));
 
         byte[] data = Convert.FromHexString($"8582{BabbageHeaderWire}4082A3008001800200A30081825820{Hash32}000180020081A0A080");
         Block shortWitnesses = ConwayBlock.Read(data);
-        TransactionBody second = shortWitnesses.TransactionBodies().ElementAt(1);
-        Assert.Empty(shortWitnesses.TransactionBodies().First().Inputs());
-        _ = Assert.Single(shortWitnesses.TransactionWitnessSets());
-        Assert.Null(Assert.Single(second.Inputs()).Redeemer(shortWitnesses));
+        TransactionBody second = shortWitnesses.TransactionBodies.ElementAt(1);
+        Assert.Empty(shortWitnesses.TransactionBodies.First().Inputs);
+        _ = Assert.Single(shortWitnesses.TransactionWitnessSets);
+        Assert.Null(Assert.Single(second.Inputs).Redeemer(shortWitnesses));
     }
 
     [Fact]
@@ -238,16 +235,16 @@ public class X16UnionTests
         _ = Assert.IsType<AlonzoTransactionOutput>(TransactionOutput.Read(Convert.FromHexString($"82581D{Hash29}00")).Value);
         _ = Assert.IsType<AlonzoTransactionOutput>(TransactionOutput.Read(Convert.FromHexString($"83581D{Hash29}005820{Hash32}")).Value);
         _ = Assert.IsType<PostAlonzoTransactionOutput>(TransactionOutput.Read(Convert.FromHexString($"A200581D{Hash29}0100")).Value);
-        ByronTxOut byron = Assert.IsType<ByronTxOut>(ReadByronBlock().TransactionBodies().First().Outputs().First().Value);
+        ByronTxOut byron = Assert.IsType<ByronTxOut>(ReadByronBlock().TransactionBodies.First().Outputs.First().Value);
         _ = Assert.IsType<AlonzoTransactionOutput>(TransactionOutput.Read(byron.Raw).Value);
     }
 
     [Fact]
     public void DirectWritersKeepByronBytes()
     {
-        TransactionBody body = ReadByronBlock().TransactionBodies().First();
+        TransactionBody body = ReadByronBlock().TransactionBodies.First();
         ByronTx byron = Assert.IsType<ByronTx>(body.Value);
-        TransactionOutput output = body.Outputs().First();
+        TransactionOutput output = body.Outputs.First();
         ByronTxOut byronOut = Assert.IsType<ByronTxOut>(output.Value);
         ArrayBufferWriter<byte> writer = new();
         TransactionBody.Write(writer, body);
@@ -280,19 +277,19 @@ public class X16UnionTests
     public void AlonzoHeaderAccessorsRefuseOnlyMembersFromLaterEras()
     {
         BlockHeaderBody header = AlonzoHeaderBody.Read(Convert.FromHexString(AlonzoHeaderWire));
-        Assert.Equal(0UL, header.BlockNumber());
-        Assert.Equal(0UL, header.Slot());
-        Assert.Null(header.PrevHash());
-        Assert.Equal(Convert.FromHexString(IssuerKey), header.IssuerVKey().ToArray());
-        Assert.Equal(Convert.FromHexString(VrfKey), header.VrfKey().ToArray());
-        Assert.Equal(0UL, header.BlockBodySize());
-        Assert.Equal(Convert.FromHexString(Hash32), header.BlockBodyHash().ToArray());
-        Assert.Equal(0UL, header.OperationalCertSequenceNumber());
-        Assert.Equal(0UL, header.OperationalCertKesPeriod());
-        Assert.Empty(header.OperationalCertSigma().ToArray());
-        _ = Assert.Throws<NotSupportedException>(() => header.VrfResult());
-        _ = Assert.Throws<NotSupportedException>(() => header.OperationalCert());
-        _ = Assert.Throws<NotSupportedException>(() => header.ProtocolVersion());
+        Assert.Equal(0UL, header.BlockNumber);
+        Assert.Equal(0UL, header.Slot);
+        Assert.Null(header.PrevHash);
+        Assert.Equal(Convert.FromHexString(IssuerKey), header.IssuerVKey.ToArray());
+        Assert.Equal(Convert.FromHexString(VrfKey), header.VrfKey.ToArray());
+        Assert.Equal(0UL, header.BlockBodySize);
+        Assert.Equal(Convert.FromHexString(Hash32), header.BlockBodyHash.ToArray());
+        Assert.Equal(0UL, header.OperationalCertSequenceNumber);
+        Assert.Equal(0UL, header.OperationalCertKesPeriod);
+        Assert.Empty(header.OperationalCertSigma.ToArray());
+        _ = Assert.Throws<NotSupportedException>(() => _ = header.VrfResult);
+        _ = Assert.Throws<NotSupportedException>(() => _ = header.OperationalCert);
+        _ = Assert.Throws<NotSupportedException>(() => _ = header.ProtocolVersion);
     }
 
     [Fact]

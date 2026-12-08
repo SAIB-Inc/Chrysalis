@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
@@ -43,7 +43,7 @@ public sealed partial class BuilderFeeTests
         Func<Task<PostMaryTransaction>> complete = VerdictShape(shape, major);
         if (verdict == "Accepted")
         {
-            Assert.NotEmpty((await complete()).Body.Inputs());
+            Assert.NotEmpty((await complete()).Body.Inputs);
         }
         else if (shape.StartsWith("e3", StringComparison.Ordinal))
         {

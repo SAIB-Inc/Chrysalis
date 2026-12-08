@@ -1,5 +1,4 @@
 using System.Runtime.ExceptionServices;
-using Chrysalis.Codec.Extensions.Cardano.Core.TransactionWitness;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -84,7 +83,7 @@ public class X39PlutusDataDepthTests
         OnDefaultStack(() =>
         {
             TransactionWitnessSet set = CborSerializer.Deserialize<TransactionWitnessSet>(witnessSet);
-            IEnumerable<PlutusData>? dataSet = set.PlutusDataSet();
+            IEnumerable<PlutusData>? dataSet = set.PlutusDataSet;
             Assert.NotNull(dataSet);
             PlutusData only = Assert.Single(dataSet);
             Assert.True(only.Raw.Span.SequenceEqual(datum));

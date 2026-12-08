@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
@@ -37,8 +38,8 @@ public sealed class CliBalanceRcTests
         await using DevnetChain chain = await DevnetChain.OpenAsync(key, "balance", cancellationToken);
         ProtocolParams pp = chain.Parameters;
         // The fee has five bytes at every size in reach, so the only width boundary is the change at 2^32 lovelace; dry builds give the fee at each width.
-        ulong narrow = (await Build(chain, Input(chain, Payment + 3_000_000_000 + 1_000_000), cancellationToken)).Body.Fee();
-        ulong wide = (await Build(chain, Input(chain, Payment + (1UL << 32) + 10_000_000), cancellationToken)).Body.Fee();
+        ulong narrow = (await Build(chain, Input(chain, Payment + 3_000_000_000 + 1_000_000), cancellationToken)).Body.Fee;
+        ulong wide = (await Build(chain, Input(chain, Payment + (1UL << 32) + 10_000_000), cancellationToken)).Body.Fee;
         (string Row, ulong Change, ulong Fee)[] rows = [("b1", 3_000_000_000, narrow), ("b2", (1UL << 32) + 1000, wide), ("b3", (1UL << 32) - 1, narrow)];
         PostMaryTransaction setup = await chain.BuildAsync(1, t => rows.Aggregate(t, (builder, output) => builder.PayLovelace(chain.Address, Payment + output.Change + output.Fee)), cancellationToken);
         _ = await chain.AcceptAsync(1, setup, fromFunds: true, cancellationToken);
@@ -60,13 +61,13 @@ public sealed class CliBalanceRcTests
             ResolvedInput input = DevnetChain.Output(setup, DevnetChain.IndexOfLovelace(setup, lovelace));
             PostMaryTransaction built = await Build(chain, input, cancellationToken);
             // The cli's build prices one key witness more than its --witness-override says (D1, D2: override 0 gives the one-witness fee, 1 the two-witness fee, 2 the three-witness fee), so the oracle is told one less than the signed transaction's count; the plain build's fee stays a fact.
-            ulong plainFee = (await CliBuildAsync(chain, step, name + "_plain", input, null, cancellationToken)).Transaction.Body.Fee();
+            ulong plainFee = (await CliBuildAsync(chain, step, name + "_plain", input, null, cancellationToken)).Transaction.Body.Fee;
             (PostMaryTransaction cli, byte[] cliBytes) = await CliBuildAsync(chain, step, name, input, KeyWitnesses - 1, cancellationToken);
-            ulong builderFee = built.Body.Fee(), cliFee = cli.Body.Fee(), builderChange = Change(built), cliChange = Change(cli);
+            ulong builderFee = built.Body.Fee, cliFee = cli.Body.Fee, builderChange = Change(built), cliChange = Change(cli);
             chain.Facts.Set(name + "_input_lovelace", lovelace);
             chain.Facts.Set(name + "_input_index", input.Outref.Index);
-            chain.Facts.Set(name + "_inputs", built.Body.Inputs().Count());
-            chain.Facts.Set(name + "_outputs", built.Body.Outputs().Count());
+            chain.Facts.Set(name + "_inputs", built.Body.Inputs.Count());
+            chain.Facts.Set(name + "_outputs", built.Body.Outputs.Count());
             chain.Facts.Set(name + "_key_witnesses", KeyWitnesses);
             chain.Facts.Set(name + "_builder_fee", builderFee);
             chain.Facts.Set(name + "_builder_change", builderChange);
@@ -77,7 +78,7 @@ public sealed class CliBalanceRcTests
             chain.Facts.Write();
             ulong builderQuote = await DescribeAsync(chain, step, name + "_builder", CborSerializer.Serialize(built), parameterFile, cancellationToken);
             _ = await DescribeAsync(chain, step, name + "_cli", cliBytes, parameterFile, cancellationToken);
-            chain.Require(step, built.Body.Outputs().Count() == 2 && cli.Body.Outputs().Count() == 2 && builderChange == change);
+            chain.Require(step, built.Body.Outputs.Count() == 2 && cli.Body.Outputs.Count() == 2 && builderChange == change);
             if (name != "b3")
             {
                 // The control: where the width does not matter, the two agree.
@@ -132,5 +133,5 @@ public sealed class CliBalanceRcTests
         new TxBuilder(new CliSnapshotProvider(chain.Parameters, [input])).AddInput(input).PayLovelace(chain.Address, Payment).SetChangeAddress(chain.Address).Complete().WaitAsync(cancellationToken);
 
     // Both transactions pay the 2 ADA output and return the rest as the one other output.
-    private static ulong Change(PostMaryTransaction transaction) => transaction.Body.Outputs().Single(output => output.Amount().Lovelace() != Payment).Amount().Lovelace();
+    private static ulong Change(PostMaryTransaction transaction) => transaction.Body.Outputs.Single(output => output.Amount().Lovelace() != Payment).Amount().Lovelace();
 }

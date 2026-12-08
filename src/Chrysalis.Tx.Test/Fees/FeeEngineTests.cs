@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions.Cardano.Core.Common;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
 using Chrysalis.Codec.Serialization;
@@ -52,14 +53,14 @@ public sealed class FeeEngineTests
         PostMaryTransaction tx = Tx(row);
         ulong quote = Quote(tx, row);
         Assert.Equal(Number(row, "q"), quote);
-        ulong fee = tx.Body.Fee();
+        ulong fee = tx.Body.Fee;
         switch (Text(row, "relation"))
         {
             case "fee>quote": Assert.True(fee > quote); break;
             case "fee<quote": Assert.True(fee < quote); break;
             case "collateral<required":
                 Assert.Equal(quote, fee);
-                Assert.True(tx.Body.TotalCollateral()!.Value < FeeEngine.RequiredCollateral(fee, Pp(row).CollateralPercentage!.Value));
+                Assert.True(tx.Body.TotalCollateral!.Value < FeeEngine.RequiredCollateral(fee, Pp(row).CollateralPercentage!.Value));
                 break;
             default: Assert.Fail("Unknown candidate relation"); break;
         }
@@ -87,8 +88,8 @@ public sealed class FeeEngineTests
         JsonElement row = Row(id);
         PostMaryTransaction tx = Tx(row);
         ResolvedInput[] utxos = CliUtxo.Read(Vectors, Text(row, "utxo"));
-        TransactionInput[] inputs = [.. tx.Body.Inputs()];
-        TransactionInput[] references = [.. tx.Body.ReferenceInputs() ?? []];
+        TransactionInput[] inputs = [.. tx.Body.Inputs];
+        TransactionInput[] references = tx.Body.ReferenceInputs is { } referenceInputs ? [.. referenceInputs] : [];
         ulong size = FeeEngine.ReferenceScriptSize(inputs, references, utxos);
         Assert.Equal(Number(row, "s"), size);
         Assert.Equal(expected, size);
@@ -105,8 +106,8 @@ public sealed class FeeEngineTests
     public void RejectsMalformedScriptRefFraming(string hex)
     {
         PostMaryTransaction seed = Tx(Row("F11"));
-        TransactionInput input = Assert.Single(seed.Body.Inputs());
-        Address address = new(seed.Body.Outputs().First().Address());
+        TransactionInput input = Assert.Single(seed.Body.Inputs);
+        Address address = new(seed.Body.Outputs.First().Address());
         PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(address, Lovelace.FromAmount(2_000_000),
             scriptRef: new CborEncodedValue(Convert.FromHexString(hex)));
         Assert.Throws<InvalidDataException>(() => FeeEngine.ReferenceScriptSize([input], [], [new ResolvedInput(input, output)]));
@@ -179,9 +180,9 @@ public sealed class FeeEngineTests
         PostMaryTransaction tx = Tx(row);
         FeeResult result = FeeSolver.Solve(VectorDraft(row));
         Assert.Equal(FeeStatus.Balanced, result.Status);
-        Assert.Equal(tx.Body.Fee(), result.Fee);
-        Assert.Equal(tx.Body.Outputs().Last().Amount().Lovelace(), result.Change);
-        Assert.Equal(tx.Body.TotalCollateral() ?? 0, result.TotalCollateral);
+        Assert.Equal(tx.Body.Fee, result.Fee);
+        Assert.Equal(tx.Body.Outputs.Last().Amount().Lovelace(), result.Change);
+        Assert.Equal(tx.Body.TotalCollateral ?? 0, result.TotalCollateral);
         Assert.Equal(Return(tx)?.Amount().Lovelace() ?? 0, result.CollateralReturn);
         Assert.Equal(0UL, result.FeeHint);
         Assert.Equal((UInt128)0, result.RequiredAtFixedFee);
@@ -232,7 +233,7 @@ public sealed class FeeEngineTests
         long bytes = AllocationAssert.Measure(Solve, Solve);
         Assert.Equal(0, bytes);
         Assert.Equal(FeeStatus.Balanced, result.Status);
-        Assert.Equal(Tx(row).Body.Fee(), result.Fee);
+        Assert.Equal(Tx(row).Body.Fee, result.Fee);
     }
 
     /// <summary>A fixed fee already outside the budget is not priced.</summary>
@@ -621,7 +622,7 @@ public sealed class FeeEngineTests
         ProtocolParams pp = Pp(row);
         Assert.Throws<ArgumentOutOfRangeException>(() => FeeEngine.ReferenceScriptFee(204_801, pp));
         Assert.Throws<InvalidDataException>(() => FeeEngine.ReferenceScriptFee(1, pp with { MinFeeRefScriptCostPerByte = new(1, 0) }));
-        TransactionInput missing = Assert.Single(Tx(row).Body.Inputs());
+        TransactionInput missing = Assert.Single(Tx(row).Body.Inputs);
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => FeeEngine.ReferenceScriptSize([missing], [], []));
         Assert.Contains($"{missing.TransactionId}#{missing.Index}", error.Message, StringComparison.Ordinal);
     }
@@ -629,7 +630,7 @@ public sealed class FeeEngineTests
     private static JsonElement Row(string id, int index = 0) => Vectors.Cases.Single(item => Text(item, "id") == id).GetProperty("rows")[index];
     private static PostMaryTransaction Tx(JsonElement row) => Assert.IsType<PostMaryTransaction>(Transaction.Read(Vectors.Bytes(Text(row, "tx")), Era.Conway).Value);
     private static ProtocolParams Pp(JsonElement row) => Vectors.Parameters(Text(row, "parameters"));
-    private static TransactionOutput Output(JsonElement row) => Tx(row).Body.Outputs().ElementAt(checked((int)Number(row, "output")));
+    private static TransactionOutput Output(JsonElement row) => Tx(row).Body.Outputs.ElementAt(checked((int)Number(row, "output")));
     private static TransactionOutput? Return(PostMaryTransaction tx) => Assert.IsType<ConwayTransactionBody>(tx.Body.Value).CollateralReturn;
     private static Redeemers? Redeemers(PostMaryTransaction tx) => Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers;
     private static VKeyWitness Placeholder() => VKeyWitness.Create(new byte[32], new byte[64]);
@@ -642,12 +643,12 @@ public sealed class FeeEngineTests
     private static FeeDraft VectorDraft(JsonElement row)
     {
         PostMaryTransaction tx = Tx(row);
-        int index = tx.Body.Outputs().Count() - 1;
+        int index = tx.Body.Outputs.Count() - 1;
         Dictionary<string, ulong> coins = Vectors.Lovelace(Text(row, "utxo"));
         ulong Sum(IEnumerable<TransactionInput> inputs) => inputs.Aggregate(0UL,
             (sum, input) => checked(sum + coins[$"{input.TransactionId}#{input.Index}"]));
-        ulong budget = checked(Sum(tx.Body.Inputs()) - tx.Body.Outputs().Take(index).Aggregate(0UL, (sum, output) => checked(sum + output.Amount().Lovelace())));
-        ulong? collateral = tx.Body.Collateral() is { } inputs ? Sum(inputs) : null;
+        ulong budget = checked(Sum(tx.Body.Inputs) - tx.Body.Outputs.Take(index).Aggregate(0UL, (sum, output) => checked(sum + output.Amount().Lovelace())));
+        ulong? collateral = tx.Body.Collateral is { } inputs ? Sum(inputs) : null;
         return FeeSolver.Prepare(tx, Pp(row), new FeeInputs(index, budget, CollateralBalance: collateral,
             ReturnPresent: Return(tx) is not null, ReferenceScriptSize: Number(row, "s"), SigningDelta: (ulong)OneWitnessDelta(tx)));
     }
@@ -656,7 +657,7 @@ public sealed class FeeEngineTests
     {
         JsonElement row = Row("F01");
         PostMaryTransaction seed = Tx(row);
-        Address address = new(seed.Body.Outputs().First().Address());
+        Address address = new(seed.Body.Outputs.First().Address());
         PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(address, Lovelace.FromAmount(1));
         ConwayTransactionBody body = ConwayTransactionBody.Create(
             inputs: Assert.IsType<ConwayTransactionBody>(seed.Body.Value).Inputs, outputs: CborList.Create<TransactionOutput>([output]), fee: 0,

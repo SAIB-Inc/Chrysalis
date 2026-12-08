@@ -1,9 +1,8 @@
 using System.Diagnostics;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Extensions;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Byron;
-using Chrysalis.Codec.Extensions.Cardano.Core.Header;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.BlockFetch;
 using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Cbor.Common;
@@ -283,10 +282,14 @@ internal static class Program
                         BlockWithEra block = blockBody.Body.Deserialize<BlockWithEra>();
                         if (block.Block is not null)
                         {
-                            lastEra = block.Era();
-                            lastSlot = block.Block.Slot();
-                            lastBlockNumber = block.Block.Height();
-                            int txCount = block.Block.TransactionBodies().Count();
+                            lastEra = block.Era;
+                            lastSlot = block.Block.Slot;
+                            lastBlockNumber = block.Block.Height;
+                            int txCount = 0;
+                            foreach (TransactionBody _ in block.Block.TransactionBodies)
+                            {
+                                txCount++;
+                            }
                             totalTxs += txCount;
                             windowTxs += txCount;
                         }
@@ -417,9 +420,9 @@ internal static class Program
 
             if (block.Block is not null)
             {
-                lastEra = block.Era();
-                lastSlot = block.Block.Slot();
-                lastHeight = block.Block.Height();
+                lastEra = block.Era;
+                lastSlot = block.Block.Slot;
+                lastHeight = block.Block.Height;
             }
 
             if (windowTimer.Elapsed.TotalSeconds >= 3)
@@ -532,9 +535,9 @@ internal static class Program
             {
                 return;
             }
-            era = block.Era();
-            slot = block.Block.Slot();
-            blockNumber = block.Block.Height();
+            era = block.Era;
+            slot = block.Block.Slot;
+            blockNumber = block.Block.Height;
         }
         catch
         {

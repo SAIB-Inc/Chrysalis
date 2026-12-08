@@ -1,32 +1,16 @@
 using CBlock = Chrysalis.Codec.Types.Cardano.Core.Block;
-using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Redeemer = Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.RedeemerEntry;
-using Chrysalis.Codec.Extensions.Cardano.Core.TransactionWitness;
 using SAIB.Cbor.Serialization;
 
-namespace Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+namespace Chrysalis.Codec;
 
 /// <summary>
-/// Extension methods for <see cref="TransactionInput"/> to access input fields and resolve redeemers.
+/// Extension methods for <see cref="TransactionInput"/> to resolve redeemers.
 /// </summary>
 public static class InputExtensions
 {
-    /// <summary>
-    /// Gets the transaction ID that this input references.
-    /// </summary>
-    /// <param name="self">The transaction input instance.</param>
-    /// <returns>The transaction ID bytes.</returns>
-    public static TxId TransactionId(this TransactionInput self) => self.TransactionId;
-
-    /// <summary>
-    /// Gets the output index within the referenced transaction.
-    /// </summary>
-    /// <param name="self">The transaction input instance.</param>
-    /// <returns>The output index.</returns>
-    public static ulong Index(this TransactionInput self) => self.Index;
-
     /// <summary>
     /// Resolves the redeemer for this input within the given block.
     /// </summary>
@@ -38,37 +22,63 @@ public static class InputExtensions
         CBlock block
     )
     {
-        int txBodyIndex = block.TransactionBodies()
-            .Select((tb, index) => new { tb, index })
-            .Where(x => x.tb.Inputs().Any(i => i.TransactionId() == self.TransactionId() && i.Index() == self.Index()))
-            .Select(x => x.index)
-            .FirstOrDefault();
+        // foreach, not LINQ: a LINQ call over a list struct boxes it (24 B a call).
+        TransactionBody target = default;
+        int txBodyIndex = 0;
+        int bodyIndex = 0;
+        foreach (TransactionBody body in block.TransactionBodies)
+        {
+            if (bodyIndex == 0)
+            {
+                target = body;
+            }
 
-        ulong inputIndex = block.TransactionBodies()
-            .Select((tb, index) => new { tb, index })
-            .Where(e => e.index == txBodyIndex)
-            .Select(e => e.tb.Inputs()
-                .OrderBy(e => string.Concat(Convert.ToHexString(e.TransactionId().AsSpan()), e.Index())))
-                .Select(g => g
-                    .Select((input, inputIndex) => new { input, inputIndex })
-                    .Where(e => e.input.TransactionId() == self.TransactionId())
-                    .Select(e => (ulong)e.inputIndex)
-                    .FirstOrDefault())
-            .FirstOrDefault();
+            if (Spends(body, self))
+            {
+                target = body;
+                txBodyIndex = bodyIndex;
+                break;
+            }
 
-        TransactionWitnessSet witnessSet = block.TransactionWitnessSets()
-            .Select((witnessSet, index) => new { witnessSet, index })
-            .Where(e => e.index == txBodyIndex)
-            .Select(e => e.witnessSet)
-            .FirstOrDefault();
+            bodyIndex++;
+        }
 
-        // FirstOrDefault returns the no-case union, not a nullable wrapper.
+        // The first body answers when none spends the input; with no body the index stays 0.
+        ulong inputIndex = 0;
+        if (target is not null)
+        {
+            ulong position = 0;
+            foreach (TransactionInput input in TransactionInputList.Lazy(target)
+                .OrderBy(e => string.Concat(Convert.ToHexString(e.TransactionId.AsSpan()), e.Index)))
+            {
+                if (input.TransactionId == self.TransactionId)
+                {
+                    inputIndex = position;
+                    break;
+                }
+
+                position++;
+            }
+        }
+
+        TransactionWitnessSet witnessSet = default;
+        int setIndex = 0;
+        foreach (TransactionWitnessSet candidate in block.TransactionWitnessSets)
+        {
+            if (setIndex++ == txBodyIndex)
+            {
+                witnessSet = candidate;
+                break;
+            }
+        }
+
+        // A missing set is the no-case union (the default value), as FirstOrDefault gave.
         if (witnessSet is null)
         {
             return null;
         }
 
-        return witnessSet.Redeemers() switch
+        return witnessSet.Redeemers switch
         {
             RedeemerList list => list.Value
                 .Where(re => re.Index == inputIndex)
@@ -80,6 +90,19 @@ public static class InputExtensions
                 .FirstOrDefault(),
             _ => null
         };
+    }
+
+    private static bool Spends(TransactionBody body, TransactionInput input)
+    {
+        foreach (TransactionInput candidate in body.Inputs)
+        {
+            if (candidate.TransactionId == input.TransactionId && candidate.Index == input.Index)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static Redeemer CombineRedeemerEntry(RedeemerKey key, RedeemerValue value)

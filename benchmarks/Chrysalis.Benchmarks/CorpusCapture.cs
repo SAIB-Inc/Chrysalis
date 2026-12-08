@@ -4,8 +4,6 @@ using System.IO.Pipelines;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
-using Chrysalis.Codec.Extensions.Cardano.Core;
-using Chrysalis.Codec.Extensions.Cardano.Core.Header;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -198,7 +196,7 @@ internal static class CorpusCapture
             {
                 throw new InvalidDataException("The second relay served a different range.");
             }
-            ulong size = CborSerializer.Deserialize<BlockHeader>(header.HeaderCbor).HeaderBody.BlockBodySize();
+            ulong size = ReadApi.BlockBodySize(CborSerializer.Deserialize<BlockHeader>(header.HeaderCbor).HeaderBody);
             bodyBytes += size;
             if (size > 12288) { overFrame++; }
             if (size > 65535) { overUshort++; }
@@ -260,7 +258,7 @@ internal static class CorpusCapture
             if (blocks.Count >= range.Blocks.Length) { throw new InvalidDataException("The relay sent extra blocks."); }
             RangePoint expected = range.Blocks[blocks.Count];
             string digest = Convert.ToHexStringLower(SHA256.HashData(block.Raw.Span));
-            if (block.Block.Slot() != expected.Slot || block.Block.Header().Hash() != expected.Hash
+            if (ReadApi.Slot(block.Block) != expected.Slot || ReadApi.HeaderHashText(block.Block) != expected.Hash
                 || (expected.Sha256.Length != 0 && expected.Sha256 != digest))
             {
                 throw new InvalidDataException("A fetched block differs from its recorded header or digest.");
