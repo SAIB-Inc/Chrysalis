@@ -52,10 +52,10 @@ public partial class GeneratorIsolationTests
             private static string Mode(bool view) => view ? "v" : "i";
             public static string Modes(string listHex, string mapHex)
             {
-                _ = Choice.Read(Convert.FromHexString(listHex)).TryGetValue(out First indexed);
+                _ = Choice.Read(Convert.FromHexString(listHex)).TryGetValue(out First matched);
                 _ = Choice.Read(Convert.FromHexString(mapHex)).TryGetValue(out Second view);
                 _ = Choice.Read(Convert.FromHexString(listHex)).Views.TryGetValue(out First forced);
-                return Mode(indexed._isView) + Mode(view._isView) + Mode(forced._isView);
+                return Mode(matched._isView) + Mode(view._isView) + Mode(forced._isView);
             }
             public static string Values(string listHex)
             {
@@ -183,11 +183,11 @@ public partial class GeneratorIsolationTests
         Assert.False(LazyCalls(all, union.GetProperty("Value")!.GetMethod!));
     }
 
-    // A list case is indexed at TryGetValue, a map case is a view, and Views makes every case a view.
+    // In a union with a map case every case is a view at TryGetValue, and Views gives a view too.
     [Fact]
-    public void LazyUnionListCaseIsIndexedAndMapCaseIsAView()
+    public void LazyUnionWithAMapCaseGivesEveryCaseAsAView()
     {
-        Assert.Equal("ivv", LazyRun(LazyRows.Value.Assembly, "Probe", "Modes", "8201A20001016161", "A20001016161"));
+        Assert.Equal("vvv", LazyRun(LazyRows.Value.Assembly, "Probe", "Modes", "8201A20001016161", "A20001016161"));
         Assert.Equal("1|1|a|True", LazyRun(LazyRows.Value.Assembly, "Probe", "Values", "8201A20001016161"));
         Assert.Equal("True", LazyRun(LazyRows.Value.Assembly, "Probe", "Indefinite", "BF0001016161FF"));
         Assert.Equal("False", LazyRun(LazyRows.Value.Assembly, "Probe", "Indefinite", "A20001016161"));
