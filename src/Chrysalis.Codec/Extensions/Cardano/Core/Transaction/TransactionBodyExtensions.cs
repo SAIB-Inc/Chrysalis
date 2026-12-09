@@ -141,7 +141,7 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the required signers from the transaction body, if any.
         /// </summary>
-        /// <value>The required signer key hashes, or null.</value>
+        /// <value>The required signer key hashes, or null; null for a Dijkstra body: use <c>Guards</c>.</value>
         public CborList<KeyHash>? RequiredSigners => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.RequiredSigners,
