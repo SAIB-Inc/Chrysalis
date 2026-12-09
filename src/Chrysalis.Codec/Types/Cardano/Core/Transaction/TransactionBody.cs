@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
@@ -8,8 +9,9 @@ using Chrysalis.Codec.Types.Cardano.Core.Governance;
 namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 [CborSerializable]
-[CborUnion]
-public readonly partial union TransactionBody(ConwayTransactionBody, BabbageTransactionBody, AlonzoTransactionBody, ByronTx, DijkstraTransactionBody) : ICborType;
+[CborUnion(typeof(ConwayTransactionBody), typeof(BabbageTransactionBody), typeof(AlonzoTransactionBody), typeof(ByronTx), typeof(DijkstraTransactionBody))]
+[Union]
+public readonly partial struct TransactionBody : ICborType;
 
 [CborSerializable]
 [CborMap]

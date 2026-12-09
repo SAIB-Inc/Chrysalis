@@ -40,25 +40,27 @@ public readonly record struct TransactionInputList : IEnumerable<TransactionInpu
 /// <summary>Walks the inputs of a transaction body; a default body has none to walk.</summary>
 public ref struct TransactionInputListEnumerator
 {
-    private CborListEnumerator<TransactionInput> _list;
+    private CborItemCursor _cursor;
     private CborListEnumerator<ByronTxIn> _byron;
     private readonly bool _isByron;
 
     internal TransactionInputListEnumerator(TransactionBody body)
     {
-        _isByron = body is ByronTx;
-        _byron = body is ByronTx byron ? byron.Inputs.GetEnumerator() : default;
+        _isByron = body.Views is ByronTx;
+        _byron = body.Views is ByronTx byron ? byron.Inputs.GetEnumerator() : default;
 
         // One arm per case and no discard arm: a new case of the body union does not compile until it is given its arm here.
-        _list = body switch
+        // An absent key 0 reads the member instead, which refuses it as it always did.
+        ReadOnlyMemory<byte> inputs = body.Views switch
         {
-            AlonzoTransactionBody alonzo => alonzo.Inputs.GetEnumerator(),
-            BabbageTransactionBody babbage => babbage.Inputs.GetEnumerator(),
-            ConwayTransactionBody conway => conway.Inputs.GetEnumerator(),
-            DijkstraTransactionBody dijkstra => dijkstra.Inputs.GetEnumerator(),
+            AlonzoTransactionBody alonzo => alonzo.InputsBytes is { IsEmpty: false } bytes ? bytes : alonzo.Inputs.Raw,
+            BabbageTransactionBody babbage => babbage.InputsBytes is { IsEmpty: false } bytes ? bytes : babbage.Inputs.Raw,
+            ConwayTransactionBody conway => conway.InputsBytes is { IsEmpty: false } bytes ? bytes : conway.Inputs.Raw,
+            DijkstraTransactionBody dijkstra => dijkstra.InputsBytes is { IsEmpty: false } bytes ? bytes : dijkstra.Inputs.Raw,
             ByronTx => default,
             null => default
         };
+        _cursor = inputs.IsEmpty ? default : new CborItemCursor(inputs);
     }
 
     /// <summary>Gets the input the last <see cref="MoveNext"/> reached.</summary>
@@ -81,9 +83,10 @@ public ref struct TransactionInputListEnumerator
             }
             return false;
         }
-        if (_list.MoveNext())
+        if (_cursor.MoveNext())
         {
-            Current = _list.Current;
+            // Read as a list element is read (and as LINQ over the list reads it), so a malformed input is a CborDecodeException.
+            Current = CborSerializer.Deserialize<TransactionInput>(_cursor.Current);
             return true;
         }
         return false;

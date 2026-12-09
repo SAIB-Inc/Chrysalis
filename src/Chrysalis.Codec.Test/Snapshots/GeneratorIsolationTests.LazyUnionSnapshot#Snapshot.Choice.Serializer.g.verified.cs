@@ -39,7 +39,7 @@ public bool HasValue => (_kind & 127) != 0;
 /// <summary>Gets the indexed case as an <c>object</c>, or <c>null</c> for the default value; every call decodes and boxes, so match with <c>switch</c> or <c>is</c> on the case types instead.</summary>
 public object? Value => (_kind & 127) switch
 {
-1 => (object)(_raw.IsEmpty ? default(global::Snapshot.First) : global::Snapshot.First.Read(_raw, out _)),
+1 => (object)(_raw.IsEmpty ? default(global::Snapshot.First) : __Index1(_raw)),
 2 => (object)(_raw.IsEmpty ? default(global::Snapshot.Second) : global::Snapshot.Second.Read(_raw, out _)),
 _ => null
 };
@@ -55,12 +55,18 @@ bool global::Chrysalis.Codec.Serialization.ICborType.IsIndefinite => false;
 public Choice(global::Snapshot.First value) : this(value.Raw, 1)
 {
 }
+private static global::Snapshot.First __Index1(global::System.ReadOnlyMemory<byte> raw)
+{
+try { return global::Snapshot.First.Read(raw, out _); }
+catch (global::System.Exception error) when (error is not global::Chrysalis.Codec.Serialization.CborDecodeException && global::Chrysalis.Codec.Serialization.CborError.IsDecodeFailure(error))
+{ throw global::Chrysalis.Codec.Serialization.CborError.Field(error, raw, raw, "Snapshot.Choice", global::Chrysalis.Codec.Serialization.CborError.Expected(typeof(global::Snapshot.First))); }
+}
 /// <summary>Gives the <c>First</c> case without boxing; a list case is indexed and a map case is a view of the bytes.</summary>
 public bool TryGetValue(out global::Snapshot.First value)
 {
 if ((_kind & 127) == 1)
 {
-value = _raw.IsEmpty ? default : (_kind & 128) != 0 ? new global::Snapshot.First { _raw = _raw, _isView = true } : global::Snapshot.First.Read(_raw, out _);
+value = _raw.IsEmpty ? default : (_kind & 128) != 0 ? new global::Snapshot.First { _raw = _raw, _isView = true } : __Index1(_raw);
 return true;
 }
 global::System.Runtime.CompilerServices.Unsafe.SkipInit(out value);

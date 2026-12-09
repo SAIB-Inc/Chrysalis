@@ -26,7 +26,7 @@ public ReadOnlyMemory<byte> Raw => _raw;
 /// <inheritdoc/>
 public int ConstrIndex => _constrIndex;
 /// <inheritdoc/>
-public bool IsIndefinite => _isView ? !_raw.IsEmpty && _raw.Span[0] is 0x9F or 0xBF : _isIndefinite;
+public bool IsIndefinite => _isView ? !_raw.IsEmpty && _raw.Span[global::Chrysalis.Codec.Serialization.CborViewWalk.TagLength(_raw.Span)] is 0x9F or 0xBF : _isIndefinite;
 
 public partial int Era
 {
