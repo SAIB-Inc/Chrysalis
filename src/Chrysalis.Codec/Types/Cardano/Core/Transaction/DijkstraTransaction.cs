@@ -124,7 +124,7 @@ public readonly partial record struct RequiredGuardDatum : ICborType
 [CborUnion]
 public readonly partial union AccountBalanceInterval(AccountBalanceBounds, AccountBalanceExact) : ICborType;
 
-/// <summary>Experimental until node 12.0: <c>[inclusive lower bound, exclusive upper bound]</c>, one of them <c>nil</c>.</summary>
+/// <summary>Experimental until node 12.0: <c>[inclusive lower bound, exclusive upper bound]</c>, at most one of them <c>nil</c>.</summary>
 [CborSerializable]
 [CborList]
 public readonly partial record struct AccountBalanceBounds : ICborType
