@@ -77,7 +77,7 @@ public sealed partial class CborSerializerCodeGen
         // The case number of a hint whose property is a lazy union of this assembly, 0 otherwise: the hinted member is then wrapped under that number and its case is not read.
         internal static int HintLazyCase(SerializablePropertyMetadata property, int slot) => slot < property.UnionHintLazyCases.Count ? property.UnionHintLazyCases[slot] : 0;
 
-        internal const string ViewIsIndefinite = "public bool IsIndefinite => _isView ? !_raw.IsEmpty && _raw.Span[0] is 0x9F or 0xBF : _isIndefinite;";
+        internal const string ViewIsIndefinite = "public bool IsIndefinite => _isView ? !_raw.IsEmpty && _raw.Span[global::Chrysalis.Codec.Serialization.CborViewWalk.TagLength(_raw.Span)] is 0x9F or 0xBF : _isIndefinite;";
 
         // A case with a validator: the wrap runs it on the view and throws what Read throws.
         internal static StringBuilder EmitValidateView(StringBuilder sb, SerializableTypeMetadata metadata) =>
@@ -121,7 +121,17 @@ public sealed partial class CborSerializerCodeGen
                 _ = members.AppendLine($"public {name}({type} value) : this(value.Raw, {number})");
                 _ = members.AppendLine("{");
                 _ = members.AppendLine("}");
-                _ = values.AppendLine($"{number} => (object)(_raw.IsEmpty ? default({type}) : {type}.Read(_raw, out _)),");
+                // A list case is indexed by a helper that refuses as the wrapped read of a hinted member did: a reader error becomes a CborDecodeException.
+                string indexed = isList ? $"__Index{number}(_raw)" : $"{type}.Read(_raw, out _)";
+                if (isList)
+                {
+                    _ = members.AppendLine($"private static {type} __Index{number}(global::System.ReadOnlyMemory<byte> raw)");
+                    _ = members.AppendLine("{").AppendLine($"try {{ return {type}.Read(raw, out _); }}");
+                    _ = members.AppendLine("catch (global::System.Exception error) when (error is not global::Chrysalis.Codec.Serialization.CborDecodeException && global::Chrysalis.Codec.Serialization.CborError.IsDecodeFailure(error))");
+                    _ = members.AppendLine($"{{ throw global::Chrysalis.Codec.Serialization.CborError.Field(error, raw, raw, \"{path}\", global::Chrysalis.Codec.Serialization.CborError.Expected(typeof({type}))); }}");
+                    _ = members.AppendLine("}");
+                }
+                _ = values.AppendLine($"{number} => (object)(_raw.IsEmpty ? default({type}) : {indexed}),");
                 _ = names.AppendLine($"{number} => \"{EscapeStringLiteral(metadata.BaseIdentifier)}({EscapeStringLiteral(child.Indentifier)})\",");
 
                 // The wrap: a definite item count in the case's bounds, the case's validator.
@@ -150,7 +160,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = members.AppendLine("{");
                 string view = $"new {type} {{ _raw = _raw, _isView = true }}";
                 _ = members.AppendLine(isList
-                    ? $"value = _raw.IsEmpty ? default : (_kind & 128) != 0 ? {view} : {type}.Read(_raw, out _);"
+                    ? $"value = _raw.IsEmpty ? default : (_kind & 128) != 0 ? {view} : {indexed};"
                     : $"value = _raw.IsEmpty ? default : {view};");
                 _ = members.AppendLine("return true;");
                 _ = members.AppendLine("}");

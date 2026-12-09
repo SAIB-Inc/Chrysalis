@@ -22,8 +22,8 @@ internal static class UnionRefusal
 }
 
 /// <summary>
-/// The transaction bodies of a block, read in place. <c>foreach</c> walks them without a list or an enumerator on the heap; the only allocation is the box
-/// of each body (the conversion of its era's type to <see cref="TransactionBody"/>). The list is also an <see cref="IEnumerable{T}"/>, for LINQ.
+/// The transaction bodies of a block, read in place. <c>foreach</c> walks them without a list or an enumerator on the heap and allocates nothing.
+/// The list is also an <see cref="IEnumerable{T}"/>, for LINQ.
 /// </summary>
 public readonly record struct TransactionBodyList : IEnumerable<TransactionBody>
 {
@@ -39,7 +39,7 @@ public readonly record struct TransactionBodyList : IEnumerable<TransactionBody>
 
     IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable<TransactionBody>)this).GetEnumerator();
 
-    private static IEnumerable<TransactionBody> Lazy(CBlock block) => block switch
+    private static IEnumerable<TransactionBody> Lazy(CBlock block) => block.Views switch
     {
         ByronMainBlock byron => byron.Body.TxPayload.Select(static payload => (TransactionBody)payload.Transaction),
         ByronEbBlock => [],
@@ -54,32 +54,26 @@ public readonly record struct TransactionBodyList : IEnumerable<TransactionBody>
 /// <summary>Walks the transaction bodies of a block; a block with no bodies (a Byron epoch-boundary block, or a default one) has none to walk.</summary>
 public ref struct TransactionBodyListEnumerator
 {
-    private CborListEnumerator<AlonzoTransactionBody> _alonzo;
-    private CborListEnumerator<BabbageTransactionBody> _babbage;
-    private CborListEnumerator<ConwayTransactionBody> _conway;
-    private CborListEnumerator<ByronTxPayload> _byron;
-    private CborListEnumerator<DijkstraBlockTransaction> _dijkstra;
+    private CborItemCursor _cursor;
     private readonly int _arm;
 
     internal TransactionBodyListEnumerator(CBlock block)
     {
-        _alonzo = block is AlonzoCompatibleBlock alonzo ? alonzo.TransactionBodies.GetEnumerator() : default;
-        _babbage = block is BabbageBlock babbage ? babbage.TransactionBodies.GetEnumerator() : default;
-        _conway = block is ConwayBlock conway ? conway.TransactionBodies.GetEnumerator() : default;
-        _dijkstra = block is DijkstraBlock dijkstra ? dijkstra.Body.Transactions.GetEnumerator() : default;
-        _byron = block is ByronMainBlock byron ? byron.Body.TxPayload.GetEnumerator() : default;
-
         // One arm per case and no discard arm: a new case of the block union does not compile until it is given its arm here.
-        _arm = block switch
+        // The bodies are a member of an era block; for a Byron main block and a Dijkstra block they are a member of the block's body.
+        (ReadOnlyMemory<byte> bodies, _arm) = block.Views switch
         {
-            AlonzoCompatibleBlock => 1,
-            BabbageBlock => 2,
-            ConwayBlock => 3,
-            ByronMainBlock => 4,
-            DijkstraBlock => 5,
-            ByronEbBlock => 0,
-            null => 0
+            AlonzoCompatibleBlock alonzo => (alonzo.TransactionBodiesBytes, 1),
+            BabbageBlock babbage => (babbage.TransactionBodiesBytes, 2),
+            ConwayBlock conway => (conway.TransactionBodiesBytes, 3),
+            ByronMainBlock byron => (byron.Body.TxPayload.Raw, 4),
+            DijkstraBlock dijkstra => (dijkstra.Body.Transactions.Raw, 5),
+            ByronEbBlock => (default, 0),
+            null => (default, 0)
         };
+
+        // The bodies of an era block are maps, whose keys the cursor reads as it steps over them (a repeated key is refused); Byron and Dijkstra entries are read whole by Current.
+        _cursor = _arm == 0 ? default : new CborItemCursor(bodies, mapItems: _arm <= 3);
     }
 
     /// <summary>Gets the body the last <see cref="MoveNext"/> reached.</summary>
@@ -90,26 +84,22 @@ public ref struct TransactionBodyListEnumerator
     /// <returns><see langword="true"/> while a body remains.</returns>
     public bool MoveNext()
     {
-        switch (_arm)
+        if (_arm == 0 || !_cursor.MoveNext())
         {
-            case 1 when _alonzo.MoveNext():
-                Current = _alonzo.Current;
-                return true;
-            case 2 when _babbage.MoveNext():
-                Current = _babbage.Current;
-                return true;
-            case 3 when _conway.MoveNext():
-                Current = _conway.Current;
-                return true;
-            case 4 when _byron.MoveNext():
-                Current = _byron.Current.Transaction;
-                return true;
-            case 5 when _dijkstra.MoveNext():
-                Current = _dijkstra.Current.Body;
-                return true;
-            default:
-                return false;
+            return false;
         }
+
+        ReadOnlyMemory<byte> item = _cursor.Current;
+        // The two entries read whole are read as a list element is read, so a malformed one is a CborDecodeException.
+        Current = _arm switch
+        {
+            1 => new AlonzoTransactionBody { _raw = item, _isView = true },
+            2 => new BabbageTransactionBody { _raw = item, _isView = true },
+            3 => new ConwayTransactionBody { _raw = item, _isView = true },
+            4 => CborSerializer.Deserialize<ByronTxPayload>(item).Transaction,
+            _ => CborSerializer.Deserialize<DijkstraBlockTransaction>(item).Body
+        };
+        return true;
     }
 }
 
@@ -131,7 +121,7 @@ public readonly record struct TransactionWitnessSetList : IEnumerable<Transactio
 
     IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable<TransactionWitnessSet>)this).GetEnumerator();
 
-    private static IEnumerable<TransactionWitnessSet> Lazy(CBlock block) => block switch
+    private static IEnumerable<TransactionWitnessSet> Lazy(CBlock block) => block.Views switch
     {
         AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.TransactionWitnessSets.Select(static set => (TransactionWitnessSet)set),
         BabbageBlock babbageBlock => babbageBlock.TransactionWitnessSets.Select(static set => (TransactionWitnessSet)set),
@@ -152,7 +142,7 @@ public ref struct TransactionWitnessSetListEnumerator
     internal TransactionWitnessSetListEnumerator(CBlock block)
     {
         // One arm per case and no discard arm, as in the bodies' enumerator: a new case of the block union does not compile until it is given its arm.
-        _sets = block switch
+        _sets = block.Views switch
         {
             AlonzoCompatibleBlock alonzo => alonzo.TransactionWitnessSets.GetEnumerator(),
             BabbageBlock babbage => babbage.TransactionWitnessSets.GetEnumerator(),
@@ -160,8 +150,8 @@ public ref struct TransactionWitnessSetListEnumerator
             ByronMainBlock or ByronEbBlock or DijkstraBlock => default,
             null => default
         };
-        _isDijkstra = block is DijkstraBlock;
-        _dijkstra = block is DijkstraBlock dijkstra ? dijkstra.Body.Transactions.GetEnumerator() : default;
+        _isDijkstra = block.Views is DijkstraBlock;
+        _dijkstra = block.Views is DijkstraBlock dijkstra ? dijkstra.Body.Transactions.GetEnumerator() : default;
     }
 
     /// <summary>Gets the witness set the last <see cref="MoveNext"/> reached.</summary>

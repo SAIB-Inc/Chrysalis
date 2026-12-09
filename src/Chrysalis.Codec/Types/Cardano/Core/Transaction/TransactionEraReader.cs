@@ -49,16 +49,23 @@ internal static class TransactionEraReader
     }
 
     internal static TransactionBody ReadBody(ReadOnlyMemory<byte> data, out int consumed) =>
-        ReadBody(data, InferBodyEra(data), out consumed);
+        ReadBody(data, null, out consumed);
 
-    internal static TransactionBody ReadBody(ReadOnlyMemory<byte> data, Era? era, out int consumed) => (era ?? InferBodyEra(data)) switch
+    // A body is a map found by its keys: its case follows the era (the caller's, or the keys'), and the union is made from that case's view of the exact bytes.
+    // The bytes of a known era were read as a map by the transaction's own field checks; no case is read here.
+    internal static TransactionBody ReadBody(ReadOnlyMemory<byte> data, Era? era, out int consumed)
     {
-        Era.Conway => ConwayTransactionBody.Read(data, out consumed),
-        Era.Babbage => BabbageTransactionBody.Read(data, out consumed),
-        Era.Byron or Era.Shelley or Era.Allegra or Era.Mary or Era.Alonzo => AlonzoTransactionBody.Read(data, out consumed),
-        Era.Dijkstra => DijkstraTransactionBody.Read(data, out consumed),
-        _ => throw CborError.Decode(data, 0, nameof(TransactionBody), "supported transaction era", era)
-    };
+        (Era kind, consumed) = era is { } known ? (known, data.Length) : InferBodyEra(data);
+        ReadOnlyMemory<byte> raw = data[..consumed];
+        return kind switch
+        {
+            Era.Conway => new ConwayTransactionBody { _raw = raw, _isView = true },
+            Era.Babbage => new BabbageTransactionBody { _raw = raw, _isView = true },
+            Era.Byron or Era.Shelley or Era.Allegra or Era.Mary or Era.Alonzo => new AlonzoTransactionBody { _raw = raw, _isView = true },
+            Era.Dijkstra => new DijkstraTransactionBody { _raw = raw, _isView = true },
+            _ => throw CborError.Decode(data, 0, nameof(TransactionBody), "supported transaction era", era)
+        };
+    }
 
     internal static TransactionWitnessSet ReadWitnesses(ReadOnlyMemory<byte> data, out int consumed) =>
         PostAlonzoTransactionWitnessSet.Read(data, out consumed);
@@ -70,33 +77,42 @@ internal static class TransactionEraReader
     internal static CborList<PostAlonzoTransactionWitnessSet> ReadConwayWitnessSets(ReadOnlyMemory<byte> data) =>
         CborList<PostAlonzoTransactionWitnessSet>.ReadCore(data, out _, static (item, list) => ValidateFields(item, Era.Conway, witnesses: true, list));
 
-    private static Era InferBodyEra(ReadOnlyMemory<byte> data)
+    // The era the keys point to and the length of the body, from one scan to the end of the map; a key from 0 to 63 that appears twice is refused, as the case's own read refuses it.
+    private static (Era Era, int Length) InferBodyEra(ReadOnlyMemory<byte> data)
     {
         // Concrete envelope reads retain their legacy era-less API. Shared keys have the
         // same meanings; newer-only keys select the corresponding superset without trials.
         CborReader reader = new(data.Span);
         reader.ReadBeginMap();
         int remaining = reader.ReadSize();
-        bool hasUpdate = false;
-        bool hasBabbageFields = false;
-        bool hasConwayFields = false;
+        ulong seen = 0;
         while (HasPair(reader, remaining))
         {
+            int at = data.Length - reader.Buffer.Length;
             int key = reader.ReadInt32();
-            if (key is >= 23 and <= 27)
+            if (key is >= 0 and < 64)
             {
-                return Era.Dijkstra;
+                if ((seen & (1UL << key)) != 0)
+                {
+                    throw CborError.Decode(data, at, nameof(TransactionBody), "unique field key", key);
+                }
+                seen |= 1UL << key;
             }
-            hasConwayFields |= key is >= 19 and <= 22;
-            hasUpdate |= key == 6;
-            hasBabbageFields |= key is >= 16 and <= 18;
             reader.SkipDataItem();
             remaining -= remaining > 0 ? 1 : 0;
         }
+        if (remaining < 0 && !reader.Buffer.IsEmpty)
+        {
+            _ = reader.ReadDataItem();
+        }
         // The pre-X7 concrete envelope reader returned Conway for shared-key bodies.
         // Preserve that model for compatibility; only explicit entry pins older eras.
-        return hasUpdate && !hasConwayFields ? (hasBabbageFields ? Era.Babbage : Era.Alonzo) : Era.Conway;
+        Era era = HasKeyIn(seen, 23, 27) ? Era.Dijkstra
+            : (seen & (1UL << 6)) != 0 && !HasKeyIn(seen, 19, 22) ? (HasKeyIn(seen, 16, 18) ? Era.Babbage : Era.Alonzo) : Era.Conway;
+        return (era, data.Length - reader.Buffer.Length);
     }
+
+    private static bool HasKeyIn(ulong seen, int first, int last) => (seen & (((1UL << (last - first + 1)) - 1) << first)) != 0;
 
     // Returns the number of fields: `expected`, or `alternative` when one is given and found (the Dijkstra submitted forms have 3 or 4).
     private static int ValidateEnvelope(ReadOnlyMemory<byte> data, int expected, int alternative = -1)

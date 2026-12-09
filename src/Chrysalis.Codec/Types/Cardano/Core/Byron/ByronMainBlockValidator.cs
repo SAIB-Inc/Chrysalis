@@ -12,7 +12,7 @@ public readonly record struct ByronMainBlockValidator : ICborValidator<ByronMain
 {
     public bool Validate(ByronMainBlock input)
     {
-        CborReader reader = new(input._field0.Span);
+        CborReader reader = new(input.HeaderBytes.Span);
         reader.ReadBeginArray();
         _ = reader.ReadSize();
         reader.SkipDataItem();

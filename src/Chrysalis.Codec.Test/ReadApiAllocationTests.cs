@@ -249,7 +249,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.True(sink > 0);
     }
 
-    // The bodies of a held block allocate only the case box of each body, the floor of a loop over the era's own list.
+    // The bodies of a held block allocate nothing: each body is handed out in place, with no case box.
     [Theory]
     [InlineData("byron2.block")]
     [InlineData("shelley1.block")]
@@ -258,16 +258,14 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
     [InlineData("alonzo.block")]
     [InlineData("babbage.block")]
     [InlineData("conway.block")]
-    public void BodiesAllocateOnlyTheirCaseBoxes(string file)
+    public void BodiesAllocateNothing(string file)
     {
         Block block = ReadApiFixtures.Load(file);
         Assert.Equal(FloorBodies(block), Facade.WalkBodies(block));
         long sink = 0;
-        long floor = Bytes(() => sink += FloorBodies(block));
         long facade = Bytes(() => sink += Facade.WalkBodies(block));
-        output.WriteLine($"R2 {file}: floor {floor} B, facade {facade} B");
-        Assert.True(floor > 0, "The era's own walk makes one case box per body.");
-        Assert.Equal(floor, facade);
+        output.WriteLine($"R2 {file}: facade {facade} B");
+        Assert.Equal(0L, facade);
         Assert.True(sink > 0);
     }
 
@@ -284,12 +282,14 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
     {
         Block block = ReadApiFixtures.Load(file);
         _ = FirstOf(file, out TransactionBody body);
-        Assert.Equal(FloorOutputs(body), Facade.WalkOutputs(body));
-        Assert.Equal(FloorWitnessSets(block), Facade.WalkWitnessSets(block));
+        object? heldBlock = block.Value;
+        object? heldBody = body.Value;
+        Assert.Equal(FloorOutputs(heldBody), Facade.WalkOutputs(body));
+        Assert.Equal(FloorWitnessSets(heldBlock), Facade.WalkWitnessSets(block));
         long sink = 0;
-        long outputsFloor = Bytes(() => sink += FloorOutputs(body));
+        long outputsFloor = Bytes(() => sink += FloorOutputs(heldBody));
         long outputsFacade = Bytes(() => sink += Facade.WalkOutputs(body));
-        long setsFloor = Bytes(() => sink += FloorWitnessSets(block));
+        long setsFloor = Bytes(() => sink += FloorWitnessSets(heldBlock));
         long setsFacade = Bytes(() => sink += Facade.WalkWitnessSets(block));
         output.WriteLine($"R3 {file}: outputs floor {outputsFloor} B, facade {outputsFacade} B; witness sets floor {setsFloor} B, facade {setsFacade} B");
         Assert.Equal(outputsFloor, outputsFacade);
@@ -416,32 +416,44 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.True(sink > 0);
     }
 
-    // The facade form of the benchmark row DecodeBlockReadInputs allocates what the same steps through the era's own members allocate.
+    // The facade form of the benchmark row DecodeBlockReadInputs allocates nothing.
     [Fact]
-    public void BlockRowEqualsItsFloor()
+    public void BlockRowAllocatesNothing()
     {
         byte[] bytes = File.ReadAllBytes(FirstFixture("block-*.cbor"));
         Assert.Equal(BlockFloorRow(bytes), Facade.BlockRow(bytes));
         long sink = 0;
-        long floor = Bytes(() => sink += BlockFloorRow(bytes));
         long facade = Bytes(() => sink += Facade.BlockRow(bytes));
-        output.WriteLine($"F1 floor {floor} B, facade {facade} B");
+        output.WriteLine($"F1 {facade} B");
         Assert.True(sink > 0);
-        Assert.Equal(floor, facade);
+        Assert.Equal(0L, facade);
     }
 
     // The same for the benchmark row DecodeTransactionInputs.
     [Fact]
-    public void TransactionRowEqualsItsFloor()
+    public void TransactionRowAllocatesNothing()
     {
         byte[] bytes = File.ReadAllBytes(FirstFixture("tx-*.cbor"));
         Assert.Equal(TransactionFloorRow(bytes), Facade.TransactionRow(bytes));
         long sink = 0;
-        long floor = Bytes(() => sink += TransactionFloorRow(bytes));
         long facade = Bytes(() => sink += Facade.TransactionRow(bytes));
-        output.WriteLine($"F2 floor {floor} B, facade {facade} B");
+        output.WriteLine($"F2 {facade} B");
         Assert.True(sink > 0);
-        Assert.Equal(floor, facade);
+        Assert.Equal(0L, facade);
+    }
+
+    // A match on a held block and on a held body allocates nothing: no case box is made.
+    [Fact]
+    public void MatchAllocatesNothing()
+    {
+        BlockWithEra envelope = CborSerializer.Deserialize<BlockWithEra>(File.ReadAllBytes(FirstFixture("block-*.cbor")));
+        PostMaryTransaction transaction = CborSerializer.Deserialize<PostMaryTransaction>(File.ReadAllBytes(FirstFixture("tx-*.cbor")));
+        int sink = 0;
+        long block = Bytes(() => sink += envelope.Block is ConwayBlock matched ? matched.Raw.Length : 0);
+        long body = Bytes(() => sink += transaction.Body is ConwayTransactionBody matched ? matched.Raw.Length : 0);
+        output.WriteLine($"block match {block} B, body match {body} B");
+        Assert.True(sink > 0);
+        Assert.Equal((0L, 0L), (block, body));
     }
 
     // The benchmark project's own fixtures, read in place (no copy): the first file of each kind, as AuditBenchmarks orders them.
@@ -450,8 +462,8 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         .Order(StringComparer.Ordinal)
         .First();
 
-    // The floors. A conversion of a case to its union is the one allocation that is never avoided; it sits in a method of its own
-    // so that the compiler cannot drop it.
+    // The floors of the outputs and witness sets. A conversion of a case to a keyword union is the one allocation that is never avoided; it sits in a method of its own
+    // so that the compiler cannot drop it. A conversion to a body makes none now, so the body overloads are no floor: they only keep the shape of the value checks.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static TransactionBody Box(AlonzoTransactionBody body) => body;
 
@@ -493,10 +505,10 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         return n;
     }
 
-    private static long FloorWitnessSets(Block block)
+    private static long FloorWitnessSets(object? held)
     {
         long n = 0;
-        switch (block.Value)
+        switch (held)
         {
             case AlonzoCompatibleBlock alonzo:
                 foreach (PostAlonzoTransactionWitnessSet set in alonzo.TransactionWitnessSets) { n += Box(set).Raw.Length; }
@@ -513,10 +525,10 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         return n;
     }
 
-    private static long FloorOutputs(TransactionBody body)
+    private static long FloorOutputs(object? held)
     {
         long n = 0;
-        switch (body.Value)
+        switch (held)
         {
             case ByronTx byron:
                 foreach (ByronTxOut output in byron.Outputs) { n += Box(output).Raw.Length; }
@@ -557,7 +569,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         return n;
     }
 
-    // The benchmark rows through the era's own members: deserialize, the block (one union box), each body converted to the union (one case box each),
+    // The benchmark rows through the era's own members, for their value check only: deserialize, the block's case, each body converted to the union,
     // then the body's own list of inputs.
     private static long BlockFloorRow(byte[] bytes)
     {

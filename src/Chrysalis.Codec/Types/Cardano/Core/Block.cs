@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
@@ -8,8 +9,9 @@ using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 namespace Chrysalis.Codec.Types.Cardano.Core;
 
 [CborSerializable]
-[CborUnion]
-public readonly partial union Block(AlonzoCompatibleBlock, BabbageBlock, ConwayBlock, ByronMainBlock, ByronEbBlock, DijkstraBlock) : ICborType;
+[CborUnion(typeof(AlonzoCompatibleBlock), typeof(BabbageBlock), typeof(ConwayBlock), typeof(ByronMainBlock), typeof(ByronEbBlock), typeof(DijkstraBlock))]
+[Union]
+public readonly partial struct Block : ICborType;
 
 [CborSerializable]
 [CborList]

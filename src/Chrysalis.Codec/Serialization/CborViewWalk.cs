@@ -41,13 +41,13 @@ public static class CborViewWalk
         }
     }
 
-    /// <summary>Finds one item of a list.</summary>
+    /// <summary>Finds one item of a list, which may start with one tag as a case's own read accepts.</summary>
     /// <param name="raw">The list's exact bytes.</param>
     /// <param name="index">The zero-based position of the item.</param>
     /// <returns>The exact bytes of the item, or an empty slice when the list has no such item.</returns>
     public static ReadOnlyMemory<byte> ListItem(ReadOnlyMemory<byte> raw, int index)
     {
-        CborItemCursor cursor = new(raw, typePath: "CborViewWalk.ListItem");
+        CborItemCursor cursor = new(raw[TagLength(raw.Span)..], typePath: "CborViewWalk.ListItem");
         for (int position = 0; cursor.MoveNext(); position++)
         {
             if (position == index)
@@ -57,6 +57,12 @@ public static class CborViewWalk
         }
         return default;
     }
+
+    /// <summary>Gives the length of the header of the tag a case's bytes may start with, which the case's own read steps over.</summary>
+    /// <param name="raw">The case's exact bytes.</param>
+    /// <returns>1, 2, 3, 5 or 9, or zero when the bytes do not start with a whole tag and a byte after it.</returns>
+    public static int TagLength(ReadOnlySpan<byte> raw) =>
+        !raw.IsEmpty && (raw[0] >> 5) == 6 && (raw[0] & 0x1F) switch { < 24 => 1, 24 => 2, 25 => 3, 26 => 5, 27 => 9, _ => raw.Length } is var length && length < raw.Length ? length : 0;
 
     // Whether another item follows: a definite header has items left; an indefinite one has until its break, so one that runs out of bytes
     // answers yes and the read of the missing item fails.

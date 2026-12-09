@@ -27,7 +27,7 @@ public static class BlockExtensions
         /// Gets the slot number from any block era.
         /// </summary>
         /// <value>The absolute slot number.</value>
-        public ulong Slot => self switch
+        public ulong Slot => self.Views switch
         {
             ByronMainBlock byron => byron.Header.ConsensusData.ToAbsoluteSlot(),
             ByronEbBlock ebb => ebb.Header.ConsensusData.ToAbsoluteSlot(),
@@ -40,7 +40,7 @@ public static class BlockExtensions
         /// Byron EBBs return 0 as they don't have block numbers.
         /// </summary>
         /// <value>The block height.</value>
-        public ulong Height => self switch
+        public ulong Height => self.Views switch
         {
             ByronMainBlock byron => byron.Header.ConsensusData.Difficulty.FirstOrDefault(),
             ByronEbBlock => 0,
@@ -54,7 +54,7 @@ public static class BlockExtensions
         /// Its text (<c>ToString()</c>) is lower-case hex.
         /// </summary>
         /// <value>The block hash.</value>
-        public BlockHash Hash => self switch
+        public BlockHash Hash => self.Views switch
         {
             ByronMainBlock byron => HashByronBlock(1, byron.Header.Raw.Span),
             ByronEbBlock ebb => HashByronBlock(0, ebb.Header.Raw.Span),
@@ -68,7 +68,7 @@ public static class BlockExtensions
         /// Use the era of a <see cref="BlockWithEra"/> for precise era identification.
         /// </summary>
         /// <value>The era.</value>
-        public Era Era => self switch
+        public Era Era => self.Views switch
         {
             ByronMainBlock or ByronEbBlock => Era.Byron,
             AlonzoCompatibleBlock => Era.Alonzo,
@@ -82,7 +82,7 @@ public static class BlockExtensions
         /// Gets the block header from the block. Only supported for post-Byron eras.
         /// </summary>
         /// <value>The block header.</value>
-        public BlockHeader Header => self switch
+        public BlockHeader Header => self.Views switch
         {
             AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.Header,
             BabbageBlock babbageBlock => babbageBlock.Header,
@@ -96,7 +96,7 @@ public static class BlockExtensions
         /// Gets the transaction bodies from the block.
         /// </summary>
         /// <value>The transaction bodies, read in place.</value>
-        public TransactionBodyList TransactionBodies => self switch
+        public TransactionBodyList TransactionBodies => self.Views switch
         {
             null => UnionRefusal.Default<TransactionBodyList>(nameof(Block)),
             _ => new TransactionBodyList(self)
@@ -106,7 +106,7 @@ public static class BlockExtensions
         /// Gets the transaction witness sets from the block.
         /// </summary>
         /// <value>The transaction witness sets, read in place.</value>
-        public TransactionWitnessSetList TransactionWitnessSets => self switch
+        public TransactionWitnessSetList TransactionWitnessSets => self.Views switch
         {
             null => UnionRefusal.Default<TransactionWitnessSetList>(nameof(Block)),
             _ => new TransactionWitnessSetList(self)
@@ -115,8 +115,8 @@ public static class BlockExtensions
         /// <summary>
         /// Gets the indices of invalid transactions in the block, if any.
         /// </summary>
-        /// <value>The invalid transaction indices, or null.</value>
-        public CborList<int>? InvalidTransactions => self switch
+        /// <value>The invalid transaction indices, or null. For a Dijkstra block the list is built from the transactions' flags on every read, which walks them and allocates a new list, so keep it.</value>
+        public CborList<int>? InvalidTransactions => self.Views switch
         {
             AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.InvalidTransactions,
             BabbageBlock babbageBlock => babbageBlock.InvalidTransactions,
@@ -220,7 +220,7 @@ public static class BlockExtensions
     /// </summary>
     /// <param name="self">The block instance.</param>
     /// <returns>The auxiliary data set dictionary.</returns>
-    public static Dictionary<int, AuxiliaryData> AuxiliaryDataSet(this CBlock self) => self switch
+    public static Dictionary<int, AuxiliaryData> AuxiliaryDataSet(this CBlock self) => self.Views switch
     {
         AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.AuxiliaryDataSet.Value.ToDictionary(),
         BabbageBlock babbageBlock => babbageBlock.AuxiliaryDataSet.Value.ToDictionary(),

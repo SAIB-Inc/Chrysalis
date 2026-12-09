@@ -61,6 +61,7 @@ public class CborViewWalkTests
     [InlineData("9FFF", 0, "", -1)]
     [InlineData("8140", 0, "40", 1)]
     [InlineData("8180", 0, "80", 1)]
+    [InlineData("D864" + "83" + "0A" + "6161" + "820102", 1, "6161", 4)]
     public void ListItemFindsTheExactSliceOfItemN(string hex, int index, string expectedHex, int expectedOffset)
     {
         ArgumentNullException.ThrowIfNull(expectedHex);

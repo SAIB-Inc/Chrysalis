@@ -331,8 +331,20 @@ public class UnionBench
                 : unionType.Assembly.GetTypes().Where(t => !t.IsInterface && !t.IsAbstract && !t.IsGenericTypeDefinition && unionType.IsAssignableFrom(t)))
             .OrderBy(static t => t.FullName, StringComparer.Ordinal)];
 
+#if !CHRYSALIS_PINNED_HARNESS
+    // TransactionBody as a caller switches it, on the case types, which the compiler lowers to one TryGetValue per case; a case left out is the error CS8509, so this list cannot drift. Any other union is switched below.
+    private static int SwitchLength(TransactionBody union) => union switch { ConwayTransactionBody conway => conway.Raw.Length, BabbageTransactionBody babbage => babbage.Raw.Length, AlonzoTransactionBody alonzo => alonzo.Raw.Length, Chrysalis.Codec.Types.Cardano.Core.Byron.ByronTx byron => byron.Raw.Length, DijkstraTransactionBody dijkstra => dijkstra.Raw.Length, null => 0 };
+#endif
+
     private static BlockExpression BuildSwitchExpr(Type unionType, Expression unionExpr)
     {
+#if !CHRYSALIS_PINNED_HARNESS
+        if (typeof(UnionBench).GetMethod(nameof(SwitchLength), BindingFlags.NonPublic | BindingFlags.Static, [unionType]) is { } compiled)
+        {
+            return Expression.Block(Expression.Call(compiled, unionExpr));
+        }
+#endif
+
         // A keyword union is switched on its Value, as the compiler lowers a switch; a legacy union is its own value.
         bool official = ModelGraph.IsOfficialUnion(unionType);
         ParameterExpression unionLocal = Expression.Variable(official ? typeof(object) : unionType, "u");
