@@ -61,12 +61,13 @@ try { return global::Snapshot.First.Read(raw, out _); }
 catch (global::System.Exception error) when (error is not global::Chrysalis.Codec.Serialization.CborDecodeException && global::Chrysalis.Codec.Serialization.CborError.IsDecodeFailure(error))
 { throw global::Chrysalis.Codec.Serialization.CborError.Field(error, raw, raw, "Snapshot.Choice", global::Chrysalis.Codec.Serialization.CborError.Expected(typeof(global::Snapshot.First))); }
 }
-/// <summary>Gives the <c>First</c> case without boxing; a list case is indexed and a map case is a view of the bytes.</summary>
+/// <summary>Gives the <c>First</c> case without boxing, as a view of the bytes.</summary>
+[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 public bool TryGetValue(out global::Snapshot.First value)
 {
 if ((_kind & 127) == 1)
 {
-value = _raw.IsEmpty ? default : (_kind & 128) != 0 ? new global::Snapshot.First { _raw = _raw, _isView = true } : __Index1(_raw);
+value = _raw.IsEmpty ? default : new global::Snapshot.First { _raw = _raw, _isView = true };
 return true;
 }
 global::System.Runtime.CompilerServices.Unsafe.SkipInit(out value);
@@ -76,7 +77,8 @@ return false;
 public Choice(global::Snapshot.Second value) : this(value.Raw, 2)
 {
 }
-/// <summary>Gives the <c>Second</c> case without boxing; a list case is indexed and a map case is a view of the bytes.</summary>
+/// <summary>Gives the <c>Second</c> case without boxing, as a view of the bytes.</summary>
+[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 public bool TryGetValue(out global::Snapshot.Second value)
 {
 if ((_kind & 127) == 2)

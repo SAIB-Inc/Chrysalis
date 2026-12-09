@@ -33,19 +33,22 @@ matters to a caller: the compiler reads a case through `TryGetValue` and never b
 ## Changed
 
 1. **A matched transaction body is a view.** `body is ConwayTransactionBody c` gives a value that holds the
-   body's bytes and decodes nothing. Each member read walks from the start of the body to that member, and a
-   member after `Outputs` walks past the outputs. To read many members of one body, index it once:
-   `ConwayTransactionBody.Read(body.Raw)`, which is one walk, after which every member is a slice read.
+   body's bytes and decodes nothing; so does every other case, a Byron body (`ByronTx`) included. Each member
+   read walks from the start of the body to that member, and a member after `Outputs` walks past the outputs. To
+   read many members of one body, index it once: `ConwayTransactionBody.Read(body.Raw)`, which is one walk,
+   after which every member is a slice read.
 2. **A matched block is indexed at the match**, as the getter indexed it before: `block is ConwayBlock c` walks
-   the block once. Matching the same block twice walks it twice; keep the matched value.
+   the block once. Matching the same block twice walks it twice; keep the matched value. A union of your own
+   follows one of these two rules by its cases: with a map case among them, every case, a list case included, is
+   a view at the match (item 1); with list cases only it is indexed, as a block is.
 3. A type test on a case type does not throw for a body. Any other pattern on the two unions (`is ICborType`,
    `is object`, a pattern on `Value`) goes through `Value`: it indexes, boxes, and refuses the two forms of item 5.
-4. **`Value` builds an indexed, boxed case on each call.** It exists for `IUnion` and for reflection. Use `switch`
-   or `is` on the case types instead: they allocate nothing, but each case a `switch` names is a local of a full
-   struct. On the benchmark row that switches twelve held unions, three of them bodies, the row took 25 ns before
-   and takes 40 to 43 ns with a compiled `switch`; asking each case in turn with `TryGetValue` calls built as an
-   expression takes about 29 ns (advisory readings on a shared build machine; the Azure measure is owed). Known
-   issue, to be fixed before the release candidate.
+4. **`Value` builds an indexed, boxed case on each call.** It exists for `IUnion` and for reflection. Use
+   `switch` or `is` on the case types instead: they allocate nothing. On the benchmark row that switches twelve
+   held unions, three of them transaction bodies, the row took 26 ns before and takes about 29 ns with a
+   compiled `switch`, about 1.0 ns more for each body it switches; asking each case in turn with `TryGetValue`
+   calls built as an expression takes about 29 ns (advisory readings on a shared build machine; the Azure
+   measure is owed).
 5. **Two checks are lost** where the index walk used to make them: an indefinite-length era block with three or
    more of its members missing, read through the facade, is not refused at `blockWithEra.Block` (the members that
    are there read as before, a member that is missing is refused when it is read, and a match on the block,

@@ -111,6 +111,8 @@ public sealed partial class CborSerializerCodeGen
             StringBuilder values = new();
             StringBuilder names = new();
             StringBuilder checks = new();
+            // In a union with a map case every case is a view at the match and its TryGetValue is marked for inlining, so that a switch need not keep a case record in its frame; a union of list cases (a block) is indexed at the match.
+            bool viewAtMatch = metadata.ChildTypes.Any(static child => child.SerializationType == SerializationType.Map);
             for (int i = 0; i < metadata.ChildTypes.Count; i++)
             {
                 SerializableTypeMetadata child = metadata.ChildTypes[i];
@@ -153,13 +155,17 @@ public sealed partial class CborSerializerCodeGen
                 _ = checks.AppendLine($"case {number}:").AppendLine(LazyCaseCheck(child, path)).AppendLine("break;");
 
 
-                _ = members.AppendLine($"/// <summary>Gives the <c>{EscapeXml(child.Indentifier)}</c> case without boxing; a list case is indexed and a map case is a view of the bytes.</summary>");
+                _ = members.AppendLine($"/// <summary>Gives the <c>{EscapeXml(child.Indentifier)}</c> case without boxing{(viewAtMatch ? ", as a view of the bytes." : ", indexed.")}</summary>");
+                if (viewAtMatch)
+                {
+                    _ = members.AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
+                }
                 _ = members.AppendLine($"public bool TryGetValue(out {type} value)");
                 _ = members.AppendLine("{");
                 _ = members.AppendLine($"if ((_kind & 127) == {number})");
                 _ = members.AppendLine("{");
                 string view = $"new {type} {{ _raw = _raw, _isView = true }}";
-                _ = members.AppendLine(isList
+                _ = members.AppendLine(!viewAtMatch
                     ? $"value = _raw.IsEmpty ? default : (_kind & 128) != 0 ? {view} : {indexed};"
                     : $"value = _raw.IsEmpty ? default : {view};");
                 _ = members.AppendLine("return true;");

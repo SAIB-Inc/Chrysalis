@@ -57,7 +57,7 @@ public class LazyUnionTests
         }
     }
 
-    // Every public property of the case a body matches equals the same property of the index read from the same bytes, or both fail the same way.
+    // Every public property of the case a body matches equals the same property of the index read from the same bytes, or both fail the same way, and writes the same bytes.
     private static void AssertViewEqualsIndex(TransactionBody body)
     {
         object matched = body switch
@@ -74,6 +74,11 @@ public class LazyUnionTests
         {
             Assert.True(Equals(Outcome(property, indexed), Outcome(property, matched)), $"{matched.GetType().Name}.{property.Name} differs between the view and the index.");
         }
+        ArrayBufferWriter<byte>[] written = [new(), new()];
+        MethodInfo write = matched.GetType().GetMethod("Write", [typeof(IBufferWriter<byte>), matched.GetType()])!;
+        _ = write.Invoke(null, [written[0], matched]);
+        _ = write.Invoke(null, [written[1], indexed]);
+        Assert.Equal(ReadApiFixtures.Hex(written[1].WrittenMemory), ReadApiFixtures.Hex(written[0].WrittenMemory));
     }
 
     [Theory]
