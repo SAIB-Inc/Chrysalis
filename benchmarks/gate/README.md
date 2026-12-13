@@ -20,6 +20,7 @@ verify their hashes before and after measurement. Other sides use their own
 Wrap a benchmark that requires candidate-only APIs in `#if !CHRYSALIS_PINNED_HARNESS`.
 No Azure paired row may select it, including through a timing wildcard.
 Azure preparation checks both built arms' methods without running a measurement.
+Wrap code that names a C6 type (C6 added `src/Chrysalis.Codec/Types/Cardano/Core/Transaction/DijkstraTransaction.cs`) in `#if !CHRYSALIS_PINNED_HARNESS && !CHRYSALIS_NO_DIJKSTRA`; the harness project defines `CHRYSALIS_NO_DIJKSTRA` for a side without that file, so a run whose arms differ in it selects no time or byte row that such code changes (today those that run `UnionBench.SwitchFifthFamily` or `UnionBench.NestedFifthFamily`).
 
 ### Native MacBook Pro merge gate
 
