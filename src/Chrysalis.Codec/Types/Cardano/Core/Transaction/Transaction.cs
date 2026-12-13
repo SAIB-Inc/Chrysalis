@@ -16,6 +16,12 @@ public readonly partial union Transaction(PostMaryTransaction, AllegraTransactio
     {
         try
         {
+            int maxDepth = CborSerializer.MaxDepth;
+            if (maxDepth != 0)
+            {
+                CborSerializer.CheckDepth(data, maxDepth, nameof(Transaction));
+            }
+
             return TransactionEraReader.Read(data, era, out bytesConsumed);
         }
         catch (Exception error) when (error is not CborDecodeException && CborError.IsDecodeFailure(error))

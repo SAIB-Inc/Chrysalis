@@ -157,49 +157,17 @@ public sealed partial class CborSerializerCodeGen
         private static void EmitCreateBodyConstr(StringBuilder sb, SerializableTypeMetadata metadata)
         {
             _ = EmitTagWriter(sb, metadata.CborTag);
-
-            bool plutus = NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusConstr";
-            if (plutus)
-            {
-                _ = sb.AppendLine("if (constrIndex >= 128) { writer.WriteSemanticTag(102); writer.WriteBeginArray(2); writer.WriteUInt64((ulong)constrIndex); } else");
-            }
-            // Write constr tag
             if (metadata.CborIndex is null or < 0)
             {
-                // Dynamic: use the constrIndex parameter
-                _ = sb.AppendLine($"writer.WriteSemanticTag((ulong){ResolveTagExpression("constrIndex")});");
-            }
-            else
-            {
-                // Fixed: hardcode the resolved tag
-                _ = sb.AppendLine($"writer.WriteSemanticTag((ulong){ResolveTag(metadata.CborIndex)});");
-            }
-
-            // Dynamic CborConstr (e.g. PlutusConstr) has a single CborList
-            // property that writes its own array — skip the outer array wrapper to
-            // match the Write and Read paths (WriteEmitter.cs:369, ReadEmitter.cs:58).
-            bool isDynamicConstr = metadata.CborIndex is null or < 0;
-
-            if (isDynamicConstr)
-            {
+                _ = sb.AppendLine("CborUnionWire.WriteTag(ref writer, constrIndex);");
                 EmitCreateFields(sb, metadata);
             }
             else
             {
+                _ = EmitConstrTagWriter(sb, metadata.CborIndex.Value);
                 EmitCreateArray(sb, metadata);
             }
-
-            if (plutus)
-            {
-                _ = sb.AppendLine("if (constrIndex >= 128) writer.WriteEndArray(2);");
-            }
         }
-
-        /// <summary>
-        /// Emits a runtime expression that converts a logical constructor index to a CBOR tag.
-        /// </summary>
-        private static string ResolveTagExpression(string varName)
-            => $"({varName} > 6 ? 1280 - 7 + {varName} : 121 + {varName})";
 
         private static string CreateArgument(SerializablePropertyMetadata prop) => ToCamelCase(prop.PropertyName);
 

@@ -76,13 +76,6 @@ public sealed partial class CborSerializerCodeGen
                 {
                     _ = EmitValidateView(sb, metadata);
                 }
-                if (metadata.IsRecordStruct && metadata.Properties.All(property => !property.IsTypeNullable)
-                    && metadata.SerializationType is SerializationType.List or SerializationType.Constr)
-                {
-                    _ = sb.AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]");
-                    _ = sb.AppendLine("private static Exception __CborArrayLengthError(ReadOnlyMemory<byte> data, int offset, int length)");
-                    _ = sb.AppendLine($"    => CborError.Decode(data, offset, \"{metadata.FullyQualifiedName}\", \"array length {metadata.Properties.Count}\", length < 0 ? \"indefinite array\" : $\"array length {{length}}\");");
-                }
             }
 
             return diagnostic;
@@ -96,7 +89,7 @@ public sealed partial class CborSerializerCodeGen
         {
             bool hasTag = metadata.CborTag.HasValue;
             bool isConstr = metadata.SerializationType == SerializationType.Constr;
-            int? constrIndex = isConstr ? ResolveTag(metadata.CborIndex) : null;
+            int? constrIndex = isConstr ? metadata.CborIndex ?? -1 : null;
 
             // Read optional semantic tag
             if (hasTag)
@@ -107,48 +100,24 @@ public sealed partial class CborSerializerCodeGen
             // Read constr tag if applicable
             if (isConstr && constrIndex.HasValue)
             {
-                _ = EmitTagReader(sb, constrIndex, "constrIndex", metadata.FullyQualifiedName);
+                _ = EmitConstrTagReader(sb, constrIndex, metadata.FullyQualifiedName);
             }
 
             // Read array header
             bool needsArrayHeader = !(isConstr && (metadata.CborIndex is null || metadata.CborIndex < 0));
             bool validateSize = metadata.Validator is not null && metadata.Properties.All(property => !property.IsTypeNullable);
-            string arityFailure = "throw __CborArrayLengthError(data, _arrayStart, arraySize);";
-            if (needsArrayHeader)
-            {
-                if (validateSize)
-                {
-                    _ = sb.AppendLine("int _arrayStart = data.Length - reader.Buffer.Length;");
-                }
-                _ = sb.AppendLine("reader.ReadBeginArray();");
-                _ = sb.AppendLine("int arraySize = reader.ReadSize();");
-                _ = sb.AppendLine("bool isIndefiniteArray = arraySize == -1;");
-                if (validateSize)
-                {
-                    _ = sb.AppendLine($"if (arraySize != -1 && arraySize != {metadata.Properties.Count}) {arityFailure}");
-                }
-            }
+            string arityFailure = $"throw CborError.ArrayLength(data, _arrayStart, \"{metadata.FullyQualifiedName}\", \"array length {metadata.Properties.Count}\", arraySize);";
+            if (needsArrayHeader) { EmitTupleHeader(sb, metadata); }
 
             // Scan field boundaries with SkipDataItem()
             int fieldCount = metadata.Properties.Count;
-            // Find first nullable field index to know when to guard with size checks
-            int firstNullableIndex = -1;
-            for (int i = 0; i < fieldCount; i++)
-            {
-                if (metadata.Properties[i].IsTypeNullable)
-                {
-                    firstNullableIndex = i;
-                    break;
-                }
-            }
-
             for (int i = 0; i < fieldCount; i++)
             {
                 SerializablePropertyMetadata property = metadata.Properties[i];
                 string skipField = property.IsLedgerText
                     ? $"global::Chrysalis.Codec.Serialization.LedgerText.Skip(ref reader, data, \"{metadata.FullyQualifiedName}.{property.PropertyName}\");"
                     : "reader.SkipDataItem();";
-                if (firstNullableIndex >= 0 && i >= firstNullableIndex)
+                if (property.IsTypeNullable)
                 {
                     // Guard nullable fields — they may not be present in the array
                     if (needsArrayHeader)
@@ -172,22 +141,17 @@ public sealed partial class CborSerializerCodeGen
                         _ = sb.AppendLine($"if (isIndefiniteArray && (reader.Buffer.Length == 0 || reader.Buffer[0] == 0xFF)) {arityFailure}");
                     }
                     _ = sb.AppendLine($"int _s{i} = data.Length - reader.Buffer.Length;");
-                    _ = sb.AppendLine(skipField);
+                    _ = sb.AppendLine(needsArrayHeader && !validateSize && !property.IsLedgerText
+                        ? $"if (isIndefiniteArray && !reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw new global::SAIB.Cbor.CborException(\"Missing required array field.\", _s{i}); else {skipField}"
+                        : skipField);
                 }
             }
 
             // Capture end of last field before any break byte
             _ = sb.AppendLine("int _lastFieldEnd = data.Length - reader.Buffer.Length;");
 
-            // Handle indefinite array break byte
-            if (needsArrayHeader)
-            {
-                if (validateSize)
-                {
-                    _ = sb.AppendLine($"if (isIndefiniteArray && (reader.Buffer.Length == 0 || reader.Buffer[0] != 0xFF)) {arityFailure}");
-                }
-                _ = sb.AppendLine("if (isIndefiniteArray && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();");
-            }
+            if (needsArrayHeader) { _ = EmitBreak(sb, "isIndefiniteArray", metadata.FullyQualifiedName, "array"); }
+            if (constrIndex.HasValue) { _ = sb.AppendLine($"if (_indefiniteEnvelope) CborUnionWire.ReadEnvelopeEnd(ref reader, data, \"{metadata.FullyQualifiedName}\");"); }
 
             // Calculate bytesConsumed and build result
             _ = sb.AppendLine("bytesConsumed = data.Length - reader.Buffer.Length;");
@@ -208,11 +172,11 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine("_isIndefinite = isIndefiniteArray,");
             }
 
-            if (isConstr && constrIndex.HasValue && constrIndex.Value < 0)
+            if (constrIndex is < 0)
             {
                 _ = sb.AppendLine("_constrIndex = constrIndex,");
             }
-            else if (isConstr && constrIndex.HasValue)
+            else if (constrIndex.HasValue)
             {
                 _ = sb.AppendLine($"_constrIndex = {metadata.CborIndex ?? 0},");
             }
@@ -362,7 +326,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("}");
 
             // Handle indefinite break byte
-            _ = sb.AppendLine("if (isIndefiniteMap && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();");
+            _ = EmitBreak(sb, "isIndefiniteMap", metadata.FullyQualifiedName, "map");
 
             // Calculate bytesConsumed and build result
             _ = sb.AppendLine("bytesConsumed = data.Length - reader.Buffer.Length;");
@@ -402,7 +366,7 @@ public sealed partial class CborSerializerCodeGen
 
             if (isList && parentRemainingVar is not null)
             {
-                _ = sb.AppendLine($"if ({parentRemainingVar} != 0)");
+                _ = sb.AppendLine($"if ({parentRemainingVar} > 0 || ({parentRemainingVar} < 0 && !reader.Buffer.IsEmpty && reader.Buffer[0] != 0xFF))");
                 _ = sb.AppendLine("{");
 
                 if (trackFields && fieldIndex >= 0)
@@ -659,7 +623,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"if ({propertyName}ArraySize > 0) {propertyName}ArrayRemaining--;");
 
                 _ = sb.AppendLine("}");
-                _ = sb.AppendLine($"if ({propertyName}IsIndefinite && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();");
+                _ = EmitBreak(sb, $"{propertyName}IsIndefinite", typePath, "array");
                 _ = sb.AppendLine($"{propertyName} = {propertyName}TempList;");
                 _ = sb.AppendLine($"if ({propertyName}IsIndefinite)");
                 _ = sb.AppendLine("{");
@@ -766,7 +730,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"if ({propertyName}MapSize > 0) {propertyName}MapRemaining--;");
 
                 _ = sb.AppendLine("}");
-                _ = sb.AppendLine($"if ({propertyName}MapIsIndefinite && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();");
+                _ = EmitBreak(sb, $"{propertyName}MapIsIndefinite", typePath, "map");
                 _ = sb.AppendLine($"{propertyName} = {propertyName}TempMap;");
                 _ = sb.AppendLine($"if ({propertyName}MapIsIndefinite)");
                 _ = sb.AppendLine("{");
@@ -867,6 +831,37 @@ public sealed partial class CborSerializerCodeGen
         {
             _ = sb.AppendLine($"var reader = new CborReader({dataName}.Span);");
             return sb;
+        }
+
+        public static StringBuilder EmitConstrTagReader(StringBuilder sb, int? alternative, string typePath)
+        {
+            bool runtime = alternative is null or < 0;
+            int tag = alternative is >= 0 and <= 127 ? ResolveTag(alternative) : 102;
+            _ = sb.AppendLine("int _constrIndexStart = data.Length - reader.Buffer.Length;");
+            _ = sb.AppendLine("if (!reader.TryReadSemanticTag(out ulong _constrIndexRaw))");
+            _ = sb.AppendLine(runtime
+                ? $"    throw CborError.Decode(data, 0, \"{typePath}.constrIndex\", \"semantic tag\");"
+                : $"    throw CborError.Decode(data, _constrIndexStart, \"{typePath}\", \"tag {tag}\");");
+            _ = sb.AppendLine("bool _indefiniteEnvelope = false;");
+            _ = sb.AppendLine("int constrIndex = (int)_constrIndexRaw;");
+            _ = sb.AppendLine($"if (_constrIndexRaw == 102) {{ constrIndex = CborUnionWire.ReadAlternative(ref reader, data, \"{typePath}\", out _indefiniteEnvelope);");
+            if (runtime) { return sb.AppendLine("}"); }
+            _ = sb.AppendLine($"    if (constrIndex != {alternative}) throw CborError.Decode(data, _constrIndexStart, \"{typePath}\", \"constructor {alternative}\", constrIndex); }}");
+            return sb.AppendLine($"else if (_constrIndexRaw != {tag}) throw CborError.DecodeTag(\"{typePath}\", \"tag {tag}\", _constrIndexRaw);");
+        }
+
+        public static StringBuilder EmitBreak(StringBuilder sb, string flag, string typePath, string kind) => sb.AppendLine(
+            $"if ({flag}) {{ if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF) throw CborError.Decode(data, data.Length - reader.Buffer.Length, \"{typePath}\", \"end of indefinite {kind}\"); reader.ReadDataItem(); }}");
+
+        private static void EmitTupleHeader(StringBuilder sb, SerializableTypeMetadata metadata)
+        {
+            TryGetListArityBounds(metadata, out int min, out int max);
+            string arity = min == max ? $"{max}" : $"{min}..{max}";
+            _ = sb.AppendLine("int _arrayStart = data.Length - reader.Buffer.Length;");
+            _ = sb.AppendLine("reader.ReadBeginArray();");
+            _ = sb.AppendLine("int arraySize = reader.ReadSize();");
+            _ = sb.AppendLine("bool isIndefiniteArray = arraySize == -1;");
+            _ = sb.AppendLine($"if (!isIndefiniteArray && (arraySize < {min} || arraySize > {max})) throw CborError.ArrayLength(data, _arrayStart, \"{metadata.FullyQualifiedName}\", \"array length {arity}\", arraySize);");
         }
 
         public static StringBuilder EmitTagReader(StringBuilder sb, int? tag, string propertyName, string typePath)
@@ -986,14 +981,11 @@ public sealed partial class CborSerializerCodeGen
         public static StringBuilder EmitCustomListReader(StringBuilder sb, SerializableTypeMetadata metadata)
         {
             Dictionary<string, string> propMapping = [];
-            bool isListSerialization = metadata.SerializationType == SerializationType.List;
             bool detectIndefinite = false;
 
             if (!(metadata.SerializationType == SerializationType.Constr && (metadata.CborIndex is null || metadata.CborIndex < 0)))
             {
-                _ = sb.AppendLine("reader.ReadBeginArray();");
-                _ = sb.AppendLine("int arraySize = reader.ReadSize();");
-                _ = sb.AppendLine("bool isIndefiniteArray = arraySize == -1;");
+                EmitTupleHeader(sb, metadata);
                 _ = sb.AppendLine($"int {metadata.BaseIdentifier}ArrayRemaining = arraySize;");
                 detectIndefinite = true;
 
@@ -1014,7 +1006,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"int {metadata.BaseIdentifier}ArrayRemaining = {metadata.Properties.Count};");
             }
 
-            bool shouldTrackFields = isListSerialization && metadata.Properties.Any(p => p.IsRequired);
+            bool shouldTrackFields = detectIndefinite && metadata.Properties.Any(p => p.IsRequired);
             bool useFieldMask = shouldTrackFields && metadata.Properties.Count <= 64;
             if (shouldTrackFields)
             {
@@ -1043,13 +1035,10 @@ public sealed partial class CborSerializerCodeGen
                 }
             }
 
-            if (metadata.SerializationType == SerializationType.Constr && metadata.CborIndex is not null && metadata.CborIndex >= 0)
+            if (detectIndefinite) { _ = EmitBreak(sb, "isIndefiniteArray", metadata.FullyQualifiedName, "array"); }
+            if (metadata.SerializationType == SerializationType.Constr)
             {
-                _ = sb.AppendLine("if (isIndefiniteArray && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();");
-            }
-            else if (metadata.SerializationType == SerializationType.List)
-            {
-                _ = sb.AppendLine("if (isIndefiniteArray && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();");
+                _ = sb.AppendLine($"if (_indefiniteEnvelope) CborUnionWire.ReadEnvelopeEnd(ref reader, data, \"{metadata.FullyQualifiedName}\");");
             }
 
             _ = sb.AppendLine($"{metadata.FullyQualifiedName} result;");

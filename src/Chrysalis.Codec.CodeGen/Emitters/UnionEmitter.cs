@@ -387,11 +387,11 @@ public sealed partial class CborSerializerCodeGen
             }
             if (probeGroups.ContainsKey("unknown")) { return false; }
 
-            bool hasTagChildren = probeGroups.Keys.Any(k => k.StartsWith("tag:", StringComparison.Ordinal));
+            bool hasTagChildren = probeGroups.Keys.Any(k => k.StartsWith("tag:", StringComparison.Ordinal) || k.StartsWith("alt:", StringComparison.Ordinal));
             bool hasConstrChildren = probeGroups.ContainsKey("constr");
             bool hasIdxChildren = probeGroups.Keys.Any(k => k.StartsWith("idx:", StringComparison.Ordinal));
             bool hasArraySizeChildren = probeGroups.Keys.Any(k => k.StartsWith("array:", StringComparison.Ordinal));
-            bool hasStateChildren = probeGroups.Keys.Any(k => !k.StartsWith("tag:", StringComparison.Ordinal) && !k.StartsWith("idx:", StringComparison.Ordinal) && !k.StartsWith("array:", StringComparison.Ordinal) && k != "constr");
+            bool hasStateChildren = probeGroups.Keys.Any(k => !k.StartsWith("tag:", StringComparison.Ordinal) && !k.StartsWith("alt:", StringComparison.Ordinal) && !k.StartsWith("idx:", StringComparison.Ordinal) && !k.StartsWith("array:", StringComparison.Ordinal) && k != "constr");
 
             if ((hasArraySizeChildren && probeGroups.ContainsKey("array")) || (hasIdxChildren && (hasArraySizeChildren || probeGroups.ContainsKey("array"))))
             {
@@ -424,7 +424,7 @@ public sealed partial class CborSerializerCodeGen
                 }
             }
 
-            if (hasTagChildren || hasConstrChildren) { EmitTagBranchWithConstr(sb, metadata, probeGroups, hasConstrChildren); }
+            if (hasTagChildren || hasConstrChildren) { EmitTagBranchWithConstr(sb, metadata, probeGroups); }
             else if (metadata.IsStructUnion)
             {
                 _ = sb.AppendLine($"if (data.Length > 0 && (data.Span[0] >> 5) == 6) throw CborError.Decode(data, 0, \"{metadata.FullyQualifiedName}\", \"untagged union case\", CborError.Actual(data, 0));");
@@ -466,35 +466,65 @@ public sealed partial class CborSerializerCodeGen
             }
             return true;
         }
-        private static void EmitTagBranchWithConstr(StringBuilder sb, SerializableTypeMetadata metadata, Dictionary<string, List<SerializableTypeMetadata>> probeGroups, bool hasConstr)
+        private static void EmitTagBranchWithConstr(StringBuilder sb, SerializableTypeMetadata metadata, Dictionary<string, List<SerializableTypeMetadata>> probeGroups)
         {
             bool structUnion = metadata.IsStructUnion;
+            _ = probeGroups.TryGetValue("constr", out List<SerializableTypeMetadata>? constrGroup);
+            bool explicit102 = probeGroups.ContainsKey("tag:102");
+            bool hasAlternative = !explicit102 && (constrGroup is not null || probeGroups.Values.Any(group => group.Any(IsFixedAlternative)));
+            bool useRawTag = structUnion || hasAlternative || explicit102;
             _ = sb.AppendLine($"if (data.Length > 0 && (data.Span[0] >> 5) == 6)");
             _ = sb.AppendLine("{");
             _ = sb.AppendLine($"    var _tagReader = new CborReader(data.Span);");
             _ = sb.AppendLine($"    _tagReader.TryReadSemanticTag(out ulong _tagVal);");
-            if (!structUnion) { _ = sb.AppendLine($"    var tag = (int)_tagVal;"); }
-
-            _ = sb.AppendLine($"    {metadata.FullyQualifiedName} _tagResult = {(structUnion ? "_tagVal" : "tag")} switch");
-            _ = sb.AppendLine("    {");
-            foreach (KeyValuePair<string, List<SerializableTypeMetadata>> group in probeGroups.Where(g => g.Key.StartsWith("tag:", StringComparison.Ordinal)))
+            if (!useRawTag) { _ = sb.AppendLine($"    var tag = (int)_tagVal;"); }
+            if (hasAlternative)
             {
-                int tagValue = int.Parse(group.Key.Substring(4), CultureInfo.InvariantCulture);
-                _ = sb.AppendLine($"        {(structUnion ? $"{tagValue}UL" : tagValue.ToString(CultureInfo.InvariantCulture))} => {EmitCaseReadExpr(metadata, group.Value[0], "data", "bytesConsumed", cast: true)},");
+                _ = sb.AppendLine($"    int _alternative = _tagVal == 102 ? CborUnionWire.PeekAlternative(data, \"{metadata.FullyQualifiedName}\") : -1;");
             }
-            if (hasConstr && probeGroups.TryGetValue("constr", out List<SerializableTypeMetadata> constrGroup))
+            string key = hasAlternative ? "(_tagVal, _alternative)" : useRawTag ? "_tagVal" : "tag";
+            _ = sb.AppendLine($"    {metadata.FullyQualifiedName} _tagResult = {key} switch");
+            _ = sb.AppendLine("    {");
+            foreach (KeyValuePair<string, List<SerializableTypeMetadata>> group in probeGroups)
+            {
+                SerializableTypeMetadata child = group.Value[0];
+                string arm;
+                if (group.Key.StartsWith("tag:", StringComparison.Ordinal))
+                {
+                    int tag = int.Parse(group.Key.Substring(4), CultureInfo.InvariantCulture);
+                    arm = hasAlternative ? $"({tag}UL, _)" : useRawTag ? $"{tag}UL" : tag.ToString(CultureInfo.InvariantCulture);
+                    if (hasAlternative && IsFixedAlternative(child)) { arm += $" or (102UL, {child.CborIndex})"; }
+                }
+                else if (hasAlternative && group.Key.StartsWith("alt:", StringComparison.Ordinal))
+                {
+                    arm = $"(102UL, {child.CborIndex})";
+                }
+                else
+                {
+                    continue;
+                }
+                _ = sb.AppendLine($"        {arm} => {EmitCaseReadExpr(metadata, child, "data", "bytesConsumed", cast: true)},");
+            }
+            if (constrGroup is not null)
             {
                 _ = sb.AppendLine($"        _ => {EmitCaseReadExpr(metadata, constrGroup[0], "data", "bytesConsumed", cast: true)},");
             }
             else
             {
+                if (hasAlternative)
+                {
+                    _ = sb.AppendLine($"        (102UL, var alternative) => throw CborError.Decode(data, 0, \"{metadata.FullyQualifiedName}\", \"registered constructor alternative\", alternative),");
+                }
                 _ = sb.AppendLine(structUnion
                     ? $"        _ => throw CborError.DecodeTag(\"{metadata.FullyQualifiedName}\", \"registered union tag\", _tagVal)"
-                    : $"        _ => throw CborError.Decode(data, 0, \"{metadata.FullyQualifiedName}\", \"registered union tag\", tag)");
+                    : $"        _ => throw CborError.Decode(data, 0, \"{metadata.FullyQualifiedName}\", \"registered union tag\", {(useRawTag ? "_tagVal" : "tag")})");
             }
             _ = sb.AppendLine("    };");
             _ = sb.AppendLine($"    return _tagResult;");
             _ = sb.AppendLine("}");
+
+            static bool IsFixedAlternative(SerializableTypeMetadata child) =>
+                child.SerializationType == SerializationType.Constr && child.CborIndex is >= 0 && child.CborTag is null;
         }
 
         private static void EmitStateBranch(StringBuilder sb, SerializableTypeMetadata metadata, Dictionary<string, List<SerializableTypeMetadata>> probeGroups, bool excludeArraySize)
@@ -502,7 +532,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine($"{metadata.FullyQualifiedName} _stateResult = state switch");
             _ = sb.AppendLine("{");
             foreach (KeyValuePair<string, List<SerializableTypeMetadata>> group in probeGroups.Where(g =>
-                !g.Key.StartsWith("tag:", StringComparison.Ordinal) && !g.Key.StartsWith("idx:", StringComparison.Ordinal)
+                !g.Key.StartsWith("tag:", StringComparison.Ordinal) && !g.Key.StartsWith("alt:", StringComparison.Ordinal) && !g.Key.StartsWith("idx:", StringComparison.Ordinal)
                 && (!excludeArraySize || !g.Key.StartsWith("array:", StringComparison.Ordinal)) && g.Key != "constr"))
             {
                 string statePattern = GetCborReaderStatePattern(group.Key);
@@ -773,6 +803,7 @@ public sealed partial class CborSerializerCodeGen
 
             if (child.SerializationType == SerializationType.Constr && child.CborIndex is not null && child.CborIndex >= 0)
             {
+                if (child.CborIndex >= 128) { return $"alt:{child.CborIndex}"; }
                 int tag = Emitter.ResolveTag(child.CborIndex);
                 return $"tag:{tag}";
             }

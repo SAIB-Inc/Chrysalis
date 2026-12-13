@@ -1,5 +1,7 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
+using SAIB.Cbor;
+using SAIB.Cbor.Serialization;
 using SAIB.Cbor.Util;
 
 namespace Chrysalis.Codec.Serialization;
@@ -8,7 +10,7 @@ namespace Chrysalis.Codec.Serialization;
 /// <remarks>
 /// Codec failures through this facade are <see cref="CborDecodeException"/> or
 /// <see cref="CborValidationException"/>. A generated Read method called directly can
-/// still throw <see cref="SAIB.Cbor.CborException"/>, whose Offset is available since SAIB.Cbor 3.2.0.
+/// still throw <see cref="CborException"/>, whose Offset is available since SAIB.Cbor 3.2.0.
 /// Cancellation and resource exhaustion are not converted into codec errors.
 /// Definite byte strings borrow the input. Keep its backing storage valid and unmodified while using the result, including as a map key.
 /// Retaining even a small slice keeps the backing storage alive; call <c>ToArray()</c> to retain the bytes independently.
@@ -18,6 +20,17 @@ public static class CborSerializer
 {
     [ThreadStatic]
     private static CountingBufferWriter? _lengthOutput;
+
+    /// <summary>Gets or sets the depth limit for Deserialize and Transaction.Read calls in this process; 0 means no limit.</summary>
+    /// <remarks>
+    /// Set once at start-up. Each array, map, tag and indefinite string counts as one level.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public static int MaxDepth
+    {
+        get;
+        set => field = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+    }
 
     /// <summary>Gets the encoded byte length without retaining a new encoding.</summary>
     /// <remarks>
@@ -104,6 +117,12 @@ public static class CborSerializer
     {
         try
         {
+            int maxDepth = MaxDepth;
+            if (maxDepth != 0)
+            {
+                CheckDepth(data, maxDepth, typeof(T).FullName!);
+            }
+
             T? result = GenericSerializationUtil.Read<T>(data);
             return result ?? throw CborError.Decode(data, 0, typeof(T).FullName!, "non-null decoded value", "null");
         }
@@ -118,12 +137,33 @@ public static class CborSerializer
     {
         try
         {
+            int maxDepth = MaxDepth;
+            if (maxDepth != 0)
+            {
+                CheckDepth(data, maxDepth, typeof(T).FullName!);
+            }
+
             T? result = GenericSerializationUtil.ReadAnyWithConsumed<T>(data, out bytesConsumed);
             return result ?? throw CborError.Decode(data, 0, typeof(T).FullName!, "non-null decoded value", "null");
         }
         catch (Exception error) when (error is not CborDecodeException && CborError.IsDecodeFailure(error))
         {
             throw CborError.Wrap(error, data, typeof(T).FullName!, CborError.Expected(typeof(T)));
+        }
+    }
+
+    /// <summary>Pre-walks one item, preserving SAIB's offset and cause if it cannot be skipped.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static void CheckDepth(ReadOnlyMemory<byte> data, int maxDepth, string typePath)
+    {
+        try
+        {
+            CborReader reader = new(data.Span);
+            reader.SkipDataItem(maxDepth);
+        }
+        catch (CborException error)
+        {
+            throw CborError.Wrap(error, data, typePath, $"well-formed item at most {maxDepth} levels deep");
         }
     }
 }

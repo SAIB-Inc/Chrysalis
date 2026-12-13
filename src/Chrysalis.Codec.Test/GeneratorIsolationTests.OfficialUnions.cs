@@ -489,6 +489,7 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList, CborIndex(1)]
             public readonly partial record struct ExtHostName : ICborType
             {
+                public static ExtHostName MalformedWriteFixture(ReadOnlyMemory<byte> raw) => new() { _raw = raw };
                 [CborOrder(0)] public partial int Tag { get; }
                 [CborOrder(1)] public partial int? Port { get; }
                 [CborOrder(2)] public partial string DnsName { get; }
@@ -623,8 +624,9 @@ public partial class GeneratorIsolationTests
             TargetInvocationException readErr = Assert.Throws<TargetInvocationException>(() => complexRead.Invoke(null, [new ReadOnlyMemory<byte>(truncatedHost)]));
             _ = Assert.IsType<CborDecodeException>(readErr.InnerException);
 
-            // Write refuses the same truncated case, which the constructor accepts.
-            object truncatedUnion = complexType.GetConstructor([hostNameType])!.Invoke([OfficialUnionFirstFamilyTests.Reader(hostNameType)(truncatedHost)]);
+            // Supply the same malformed bytes without going through the strict direct reader.
+            object truncatedCase = hostNameType.GetMethod("MalformedWriteFixture")!.Invoke(null, [new ReadOnlyMemory<byte>(truncatedHost)])!;
+            object truncatedUnion = complexType.GetConstructor([hostNameType])!.Invoke([truncatedCase]);
             MethodInfo complexWrite = complexType.GetMethod("Write", [typeof(System.Buffers.IBufferWriter<byte>), complexType])!;
             TargetInvocationException writeErr = Assert.Throws<TargetInvocationException>(() => complexWrite.Invoke(null, [new System.Buffers.ArrayBufferWriter<byte>(), truncatedUnion]));
             _ = Assert.IsType<CborValidationException>(writeErr.InnerException);
@@ -1846,8 +1848,10 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborConstr(3)]
             public partial record ZeroConstrRecord() : CborRecord;
 
+            [CborSerializable, CborTag(102), CborList] public partial record ExplicitTag102([CborOrder(0)] int Value) : CborRecord;
             [CborSerializable, CborUnion]
-            public readonly partial union StaticConstrUnion(PlutusOne, ConstrTwo, OptBeforeReqConstr, ZeroConstrRecord) : ICborType;
+
+            public readonly partial union StaticConstrUnion(PlutusOne, ConstrTwo, OptBeforeReqConstr, ZeroConstrRecord, ExplicitTag102) : ICborType;
 
             public static class Probe
             {
@@ -1878,6 +1882,8 @@ public partial class GeneratorIsolationTests
                     }
                     if (!CborSerializer.Serialize(new StaticConstrUnion(new ZeroConstrRecord())).AsSpan().SequenceEqual(new byte[] { 0xD8, 0x7C, 0x80 }))
                         throw new InvalidOperationException("ZeroConstrRecord fresh write failed.");
+                    if (StaticConstrUnion.Read(Convert.FromHexString("D8668107")) is not ExplicitTag102 { Value: 7 })
+                        throw new InvalidOperationException("The explicit tag 102 case lost precedence.");
                 }
             }
             """;
@@ -1935,6 +1941,8 @@ public partial class GeneratorIsolationTests
                 [CborOrder(0)] public partial CborList<int> Fields { get; }
             }
 
+            [CborSerializable, CborConstr] public partial record EagerDynConstr([CborOrder(0)] CborList<int> Fields) : CborRecord;
+
             [CborSerializable, CborUnion]
             public readonly partial union MixedConstrUnion(StaticConstr0, ExplicitTag200, DynConstr) : ICborType;
 
@@ -1950,6 +1958,10 @@ public partial class GeneratorIsolationTests
                     byte[] wire = CborSerializer.Serialize(built);
                     if (MixedConstrUnion.Read(wire) is not DynConstr back || !CborSerializer.Serialize(new MixedConstrUnion(back)).AsSpan().SequenceEqual(wire))
                         throw new InvalidOperationException("Unclaimed dynamic constr round-trip failed.");
+                    byte[] extended = DynConstr.Create(128, CborList.Create<int>([42])).Raw.ToArray();
+                    if (MixedConstrUnion.Read(extended) is not DynConstr { ConstrIndex: 128 } large || System.Linq.Enumerable.Single(large.Fields) != 42
+                        || EagerDynConstr.Read(Convert.FromHexString("D8669F188081182AFF")) is not { ConstrIndex: 128 } eager || System.Linq.Enumerable.Single(eager.Fields) != 42)
+                        throw new InvalidOperationException("Dynamic tag 102 must expose alternative 128 and fields [42].");
                     if (!wire.AsSpan().SequenceEqual(new byte[] { 0xD8, 0x7A, 0x81, 0x18, 0x2A }))
                         throw new InvalidOperationException($"Unexpected dynamic constr bytes: {Convert.ToHexString(wire)}.");
 

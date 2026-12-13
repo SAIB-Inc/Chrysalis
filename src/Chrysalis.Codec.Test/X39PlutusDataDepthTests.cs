@@ -1,7 +1,9 @@
 using System.Runtime.ExceptionServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 
 namespace Chrysalis.Codec.Test;
@@ -90,7 +92,7 @@ public class X39PlutusDataDepthTests
         });
     }
 
-    private static byte[] Nest(string open, string close, string leaf, int depth) =>
+    internal static byte[] Nest(string open, string close, string leaf, int depth) =>
         [
             .. Enumerable.Repeat(Convert.FromHexString(open), depth).SelectMany(level => level),
             .. Convert.FromHexString(leaf),
@@ -138,4 +140,46 @@ public class X39PlutusDataDepthTests
         thread.Join();
         error?.Throw();
     }
+}
+
+[CollectionDefinition("CBOR MaxDepth", DisableParallelization = true)]
+public class MaxDepthIsolation;
+
+// MaxDepth is process-wide, so these tests must not run alongside unrelated decodes.
+[Collection("CBOR MaxDepth")]
+public sealed class MaxDepthTests : IDisposable
+{
+    private static readonly byte[] Deep = X39PlutusDataDepthTests.Nest("81", "", "00", 10_000);
+    private static readonly byte[] DeepTransaction = [0x84, 0xA0, 0xA1, 0x04, 0x81, .. Deep, 0xF5, 0xF6];
+
+    [Theory]
+    [InlineData("PlutusData", 10_000, "unsigned integer")]
+    [InlineData("Transaction", 10_002, "array")]
+    [InlineData("Chain", 15_000, "semantic tag")]
+    public void MaxDepthRefusesADeeperItemCleanly(string row, int offset, string actual)
+    {
+        CborSerializer.MaxDepth = 9999;
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => _ = row switch
+        {
+            "PlutusData" => (ICborType)CborSerializer.Deserialize<PlutusData>(Deep),
+            "Transaction" => Transaction.Read(DeepTransaction, Era.Conway),
+            _ => CborSerializer.Deserialize<IX47Chain>(X47Shapes.Bytes(X47Shape.Chain, X47Shapes.DepthOf(X47Shape.Chain)))
+        });
+        bool transaction = row == nameof(Transaction);
+        Assert.Equal((offset, "well-formed item at most 9999 levels deep", actual, transaction ? row : null),
+            (error.Offset, error.Expected, error.Actual, transaction ? error.TypePath : null));
+    }
+
+    [Fact]
+    public void MaxDepthDefaultStillAcceptsValidDepth()
+    {
+        Assert.Equal(0, CborSerializer.MaxDepth);
+        Assert.True(Deep.AsSpan().SequenceEqual(CborSerializer.Deserialize<PlutusData>(Deep).Raw.Span));
+        Assert.True(DeepTransaction.AsSpan().SequenceEqual(Transaction.Read(DeepTransaction, Era.Conway).Raw.Span));
+        CborSerializer.MaxDepth = 10_000;
+        Assert.True(Deep.AsSpan().SequenceEqual(CborSerializer.Deserialize<PlutusData>(Deep).Raw.Span));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => CborSerializer.MaxDepth = -1);
+    }
+
+    public void Dispose() => CborSerializer.MaxDepth = 0;
 }

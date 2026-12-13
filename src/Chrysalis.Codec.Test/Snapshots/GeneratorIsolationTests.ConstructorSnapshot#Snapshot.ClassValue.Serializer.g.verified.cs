@@ -19,15 +19,22 @@ var reader = new CborReader(data.Span);
 int _constrIndexStart = data.Length - reader.Buffer.Length;
 if (!reader.TryReadSemanticTag(out ulong _constrIndexRaw))
     throw CborError.Decode(data, _constrIndexStart, "Snapshot.ClassValue", "tag 123");
-var constrIndex = (int)_constrIndexRaw;
-if (_constrIndexRaw != 123) throw CborError.DecodeTag("Snapshot.ClassValue", "tag 123", _constrIndexRaw);
+bool _indefiniteEnvelope = false;
+int constrIndex = (int)_constrIndexRaw;
+if (_constrIndexRaw == 102) { constrIndex = CborUnionWire.ReadAlternative(ref reader, data, "Snapshot.ClassValue", out _indefiniteEnvelope);
+    if (constrIndex != 2) throw CborError.Decode(data, _constrIndexStart, "Snapshot.ClassValue", "constructor 2", constrIndex); }
+else if (_constrIndexRaw != 123) throw CborError.DecodeTag("Snapshot.ClassValue", "tag 123", _constrIndexRaw);
+int _arrayStart = data.Length - reader.Buffer.Length;
 reader.ReadBeginArray();
 int arraySize = reader.ReadSize();
 bool isIndefiniteArray = arraySize == -1;
+if (!isIndefiniteArray && (arraySize < 1 || arraySize > 1)) throw CborError.ArrayLength(data, _arrayStart, "Snapshot.ClassValue", "array length 1", arraySize);
 int ClassValueArrayRemaining = arraySize;
+ulong fieldsRead = 0;
 int ClassValueNumber = default!;
-if (ClassValueArrayRemaining != 0)
+if (ClassValueArrayRemaining > 0 || (ClassValueArrayRemaining < 0 && !reader.Buffer.IsEmpty && reader.Buffer[0] != 0xFF))
 {
+fieldsRead |= 1UL << 0;
 int _errorStartClassValueNumber = data.Length - reader.Buffer.Length;
 bool _errorSliceClassValueNumber = false;
 try
@@ -41,7 +48,12 @@ throw CborError.Reader(error, data, reader.Buffer.Length, _errorStartClassValueN
 if (ClassValueArrayRemaining > 0) ClassValueArrayRemaining--;
 }
 
-if (isIndefiniteArray && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();
+if ((fieldsRead & (1UL << 0)) == 0)
+{
+    throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.ClassValue.Number", "required field", "missing");
+}
+if (isIndefiniteArray) { if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.ClassValue", "end of indefinite array"); reader.ReadDataItem(); }
+if (_indefiniteEnvelope) CborUnionWire.ReadEnvelopeEnd(ref reader, data, "Snapshot.ClassValue");
 Snapshot.ClassValue result;
 result = new Snapshot.ClassValue(
 ClassValueNumber

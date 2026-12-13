@@ -16,13 +16,15 @@ public partial record Count
 public static new Snapshot.Count Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
 {
 var reader = new CborReader(data.Span);
+int _arrayStart = data.Length - reader.Buffer.Length;
 reader.ReadBeginArray();
 int arraySize = reader.ReadSize();
 bool isIndefiniteArray = arraySize == -1;
+if (!isIndefiniteArray && (arraySize < 2 || arraySize > 2)) throw CborError.ArrayLength(data, _arrayStart, "Snapshot.Count", "array length 2", arraySize);
 int CountArrayRemaining = arraySize;
 ulong fieldsRead = 0;
 int CountKind = default!;
-if (CountArrayRemaining != 0)
+if (CountArrayRemaining > 0 || (CountArrayRemaining < 0 && !reader.Buffer.IsEmpty && reader.Buffer[0] != 0xFF))
 {
 fieldsRead |= 1UL << 0;
 int _errorStartCountKind = data.Length - reader.Buffer.Length;
@@ -39,7 +41,7 @@ if (CountArrayRemaining > 0) CountArrayRemaining--;
 }
 
 int CountValue = default!;
-if (CountArrayRemaining != 0)
+if (CountArrayRemaining > 0 || (CountArrayRemaining < 0 && !reader.Buffer.IsEmpty && reader.Buffer[0] != 0xFF))
 {
 fieldsRead |= 1UL << 1;
 int _errorStartCountValue = data.Length - reader.Buffer.Length;
@@ -63,7 +65,7 @@ if ((fieldsRead & (1UL << 1)) == 0)
 {
     throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.Count.Value", "required field", "missing");
 }
-if (isIndefiniteArray && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();
+if (isIndefiniteArray) { if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.Count", "end of indefinite array"); reader.ReadDataItem(); }
 Snapshot.Count result;
 result = new Snapshot.Count(
 CountKind,

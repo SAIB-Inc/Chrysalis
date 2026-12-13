@@ -43,13 +43,15 @@ throw CborError.Field(error, _raw, _field0, "Snapshot.Value.Number", CborError.E
 public static new Snapshot.Value Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
 {
 var reader = new CborReader(data.Span);
+int _arrayStart = data.Length - reader.Buffer.Length;
 reader.ReadBeginArray();
 int arraySize = reader.ReadSize();
 bool isIndefiniteArray = arraySize == -1;
+if (!isIndefiniteArray && (arraySize < 1 || arraySize > 1)) throw CborError.ArrayLength(data, _arrayStart, "Snapshot.Value", "array length 1", arraySize);
 int _s0 = data.Length - reader.Buffer.Length;
-reader.SkipDataItem();
+if (isIndefiniteArray && !reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw new global::SAIB.Cbor.CborException("Missing required array field.", _s0); else reader.SkipDataItem();
 int _lastFieldEnd = data.Length - reader.Buffer.Length;
-if (isIndefiniteArray && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();
+if (isIndefiniteArray) { if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.Value", "end of indefinite array"); reader.ReadDataItem(); }
 bytesConsumed = data.Length - reader.Buffer.Length;
 return new Snapshot.Value
 {

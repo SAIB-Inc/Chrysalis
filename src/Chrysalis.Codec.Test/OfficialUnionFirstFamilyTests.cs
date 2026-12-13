@@ -284,8 +284,10 @@ public class OfficialUnionFirstFamilyTests
         AssertWriteRefused(w => Relay.Write(w, new Relay(MultiHostName.Create(0, "a.invalid"))));
 
         // Truncated optional-before-required [1, null] SingleHostName: Write refuses it (minItems = 3).
-        SingleHostName truncatedHost = SingleHostName.Read(Convert.FromHexString("8201F6"));
-        AssertWriteRefused(w => Relay.Write(w, new Relay(truncatedHost)));
+        object truncatedHost = default(SingleHostName);
+        typeof(SingleHostName).GetProperty("_raw", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(truncatedHost, new ReadOnlyMemory<byte>(Convert.FromHexString("8201F6")));
+        AssertWriteRefused(w => Relay.Write(w, new Relay((SingleHostName)truncatedHost)));
 
         // Synthetic CborRecord class case: null! holds nothing; a tampered or stale Raw is refused by Write.
         SyntheticClassCaseUnion nullWrapped = new((CborClassCase)null!);
@@ -394,6 +396,8 @@ public class OfficialUnionFirstFamilyTests
         AssertReadsAsCase(static b => Nonce.Read(b), static b => NonceWithHash.Read(b), "9F01FF");
         AssertReadsAsCase(static b => DRep.Read(b), static b => DRepAddrKeyHash.Read(b), "9F00FF");
         AssertReadsAsCase(static b => Relay.Read(b), static b => SingleHostName.Read(b), "9F01F6FF");
+        _ = Assert.Throws<CborDecodeException>(() => SingleHostName.Read(Convert.FromHexString("9F01F6FF")));
+        Assert.Equal(3, Assert.Throws<SAIB.Cbor.CborException>(() => HardForkInitiationAction.Read(Convert.FromHexString("9F01F6FFFF"), out _)).Offset);
 
         // ProtocolParamUpdate hostile map inputs (missing 0xFF break and stray 0xFF values).
         foreach (string hex in new[] { "BF0001", "A100FF", "BF00FFFF", "A1FF" })
@@ -1147,13 +1151,22 @@ public class OfficialUnionFirstFamilyTests
     }
 
     [Fact]
-    public void AuxiliaryDataReadsAnOpenEndedListAsItsCaseReaderDoes()
+    public void AuxiliaryDataMatchesItsCaseReaderForIndefiniteLists()
     {
         Assert.Multiple(
-            () => Check("9FA080"),
-            () => Check("9FA08000FF"),
+            () => CheckRefused("9FA080", "end of input"),
+            () => CheckRefused("9FA08000FF", "unsigned integer"),
             () => Check("9FA080FF"),
             () => _ = Assert.Throws<CborDecodeException>(() => AuxiliaryData.Read(Convert.FromHexString("83A08000"))));
+
+        static void CheckRefused(string hex, string actual)
+        {
+            byte[] wire = Convert.FromHexString(hex);
+            CborDecodeException direct = Assert.Throws<CborDecodeException>(() => ShellyMaAuxiliaryData.Read(wire));
+            CborDecodeException union = Assert.Throws<CborDecodeException>(() => AuxiliaryData.Read(wire));
+            Assert.Equal((3, "end of indefinite array", actual), (direct.Offset, direct.Expected, direct.Actual));
+            Assert.Equal((direct.Offset, direct.Expected, direct.Actual), (union.Offset, union.Expected, union.Actual));
+        }
 
         static void Check(string hex)
         {

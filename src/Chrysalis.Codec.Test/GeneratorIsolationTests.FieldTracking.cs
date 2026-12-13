@@ -64,7 +64,7 @@ public partial class GeneratorIsolationTests
         TargetInvocationException failure = Assert.Throws<TargetInvocationException>(() =>
             read.Invoke(null, [new ReadOnlyMemory<byte>(missingLast), 0]));
         CborDecodeException error = Assert.IsType<CborDecodeException>(failure.InnerException);
-        int expectedOffset = 2 + slots - 1;
+        int expectedOffset = slots;
         string expectedPath = $"{typeName}.P{slots - 1}";
         Assert.Equal(expectedOffset, error.Offset);
         Assert.Equal(expectedPath, error.TypePath);
@@ -76,14 +76,18 @@ public partial class GeneratorIsolationTests
     private static byte[] BuildSparseListPayload(int slots, bool includeRequiredTail)
     {
         int count = includeRequiredTail ? slots : slots - 1;
-        byte[] payload = new byte[2 + count + 1];
-        payload[0] = 0x98;
-        payload[1] = checked((byte)count);
+        int header = includeRequiredTail ? 2 : 1;
+        byte[] payload = new byte[header + count + 1];
+        payload[0] = includeRequiredTail ? (byte)0x98 : (byte)0x9F;
+        if (includeRequiredTail)
+        {
+            payload[1] = checked((byte)count);
+        }
         for (int i = 0; i < count; i++)
         {
-            payload[2 + i] = i is 0 or 31 ? (byte)0x01 : i == slots - 1 ? (byte)0x17 : (byte)0xF6;
+            payload[header + i] = i is 0 or 31 ? (byte)0x01 : i == slots - 1 ? (byte)0x17 : (byte)0xF6;
         }
-        payload[^1] = 0xAA;
+        payload[^1] = includeRequiredTail ? (byte)0xAA : (byte)0xFF;
         return payload;
     }
 }

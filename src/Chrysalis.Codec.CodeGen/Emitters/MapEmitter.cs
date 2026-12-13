@@ -60,7 +60,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"if (mapSize > 0) mapRemaining--;");
                 _ = sb.AppendLine("}");
 
-                _ = sb.AppendLine("if (isIndefiniteMap && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();");
+                _ = Emitter.EmitBreak(sb, "isIndefiniteMap", metadata.FullyQualifiedName, "map");
                 _ = sb.AppendLine($"{metadata.FullyQualifiedName} result = new {metadata.FullyQualifiedName}(");
 
                 for (int i = 0; i < metadata.Properties.Count; i++)

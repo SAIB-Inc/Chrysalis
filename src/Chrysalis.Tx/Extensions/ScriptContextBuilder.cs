@@ -401,7 +401,7 @@ public static class ScriptContextBuilder
                 done.RemoveRange(start, converted.Length);
                 VmPlutusData closed = node switch
                 {
-                    PlutusConstr constr => Constr(CborTagToConstrIndex(constr), converted),
+                    PlutusConstr constr => Constr(constr.Raw.IsEmpty ? constr.ConstrIndex : CborUnionWire.PeekAlternative(constr.Raw, nameof(PlutusConstr)), converted),
                     PlutusList => List(converted),
                     _ => Map(Enumerable.Range(0, converted.Length / 2)
                         .Select(i => (converted[2 * i], converted[(2 * i) + 1]))),
@@ -474,25 +474,6 @@ public static class ScriptContextBuilder
         null => throw CborUnionWire.Uninitialized(nameof(PlutusData)),
     };
 
-    /// <summary>
-    /// Converts a raw CBOR alternative tag to a logical Plutus constructor index.
-    /// CBOR tags 121-127 → indices 0-6, tags 1280-1400 → indices 7-127.
-    /// </summary>
-    private static long CborTagToConstrIndex(PlutusConstr constr)
-    {
-        // In the extended form ConstrIndex is already logical (including values 121–127).
-        CborReader reader = new(constr.Raw.Span);
-        if (!constr.Raw.IsEmpty && reader.TryReadSemanticTag(out ulong tag) && tag == 102)
-        {
-            return constr.ConstrIndex;
-        }
-        return constr.ConstrIndex switch
-        {
-            >= 121 and <= 127 => constr.ConstrIndex - 121,
-            >= 1280 and <= 1400 => constr.ConstrIndex - 1280 + 7,
-            _ => constr.ConstrIndex
-        };
-    }
 
     // ────────────────────── Time Range ──────────────────────
 

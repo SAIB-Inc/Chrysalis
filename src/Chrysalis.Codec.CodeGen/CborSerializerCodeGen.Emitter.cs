@@ -880,6 +880,10 @@ public sealed partial class CborSerializerCodeGen
             _ => throw new NotSupportedException($"Serialization type {metadata.SerializationType} is not supported.")
         };
 
+        public static StringBuilder EmitConstrTagWriter(StringBuilder sb, int alternative) => alternative <= 127
+            ? EmitTagWriter(sb, ResolveTag(alternative))
+            : sb.AppendLine($"CborUnionWire.WriteTag(ref writer, {alternative});");
+
         public static int ResolveTag(int? index)
         {
             if (index is null or < 0)

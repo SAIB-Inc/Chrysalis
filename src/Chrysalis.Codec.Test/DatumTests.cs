@@ -127,8 +127,103 @@ public partial record X46Collections(
     [CborOrder(1)] Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> Pairs
 ) : CborRecord;
 
+[CborSerializable, CborConstr(6)] public readonly partial record struct Alt6 : ICborType;
+[CborSerializable, CborConstr(7)] public readonly partial record struct Alt7 : ICborType;
+[CborSerializable, CborConstr(127)] public readonly partial record struct Alt127 : ICborType;
+[CborSerializable, CborConstr(128)] public readonly partial record struct Alt128 : ICborType;
+[CborSerializable, CborConstr(1000)] public readonly partial record struct Alt1000 : ICborType;
+[CborSerializable, CborConstr(128)] public partial record Alt128Class : CborRecord;
+
 public class PlutusConstrTests
 {
+    [Theory]
+    [InlineData("SER-constr-tag6", "d87f80", 6)]
+    [InlineData("SER-constr-tag7", "d9050080", 7)]
+    [InlineData("SER-constr-tag127", "d9057880", 127)]
+    [InlineData("SER-constr-tag128", "d86682188080", 128)]
+    [InlineData("SER-constr-tag1000", "d866821903e880", 1000)]
+    [InlineData("D-ser-constr-102-tag0", "d866820080", 0)]
+    [InlineData("D-ser-constr-102-tag6", "d866820680", 6)]
+    [InlineData("D-ser-constr-102-indef-outer", "d8669f0080ff", 0)]
+    [InlineData("D-ser-constr-121-nonminimal-tag-head", "d9007980", 0)]
+    public void GeneratedConstructorsUseTheNodeForm(string id, string input, int alternative)
+    {
+        byte[] wire = Convert.FromHexString(input);
+        (string bytes, string flat) = PlutusBigIntTests.NodeRows.Value[id];
+        Assert.Equal($"01000023766981{wire.Length:x2}{input}0001", flat);
+        Assert.Equal(wire, PlutusData.Read(wire).Raw.ToArray());
+        Assert.Equal(bytes, Convert.ToHexStringLower(PlutusConstr.Create(alternative, CborList.Create<PlutusData>([])).Raw.Span));
+        switch (alternative)
+        {
+            case 6: Check(new Alt6(), Alt6.Read); break;
+            case 7: Check(new Alt7(), Alt7.Read); break;
+            case 127: Check(new Alt127(), Alt127.Read); break;
+            case 128: Check(new Alt128(), Alt128.Read); Check(new Alt128Class(), Alt128Class.Read); break;
+            case 1000: Check(new Alt1000(), Alt1000.Read); break;
+            default: Check(new PlutusVoid(), PlutusVoid.Read); break;
+        }
+        void Check<T>(T value, Func<ReadOnlyMemory<byte>, T> read) where T : ICborType
+        {
+            Assert.Equal(bytes, Convert.ToHexStringLower(CborSerializer.Serialize(value)));
+            Assert.Equal(wire, read(wire).Raw.ToArray());
+        }
+    }
+
+    private static readonly string[] UnionCases = ["credential", "bool", "option", "script"];
+    private static readonly bool[] EnvelopeForms = [false, true];
+
+    public static IEnumerable<object[]> ConstructorUnionForms() =>
+        from row in UnionCases
+        from indefinite in EnvelopeForms
+        select new object[] { row, indefinite };
+
+    [Theory]
+    [MemberData(nameof(ConstructorUnionForms))]
+    public void ConstructorUnionsReadTag102(string row, bool indefinite)
+    {
+        (int alt, string fields, Func<ReadOnlyMemory<byte>, (ICborType Wire, object Case)> read) = Shape(row);
+        byte[] wire = Convert.FromHexString($"D866{(indefinite ? "9F" : "82")}0{alt}{fields}{(indefinite ? "FF" : "")}");
+        (ICborType _, object compact) = read(Convert.FromHexString($"D87{9 + alt:X}{fields}"));
+        (ICborType extendedWire, object extended) = read(wire);
+        Assert.Equal((compact.GetType(), Payload(compact)), (extended.GetType(), Payload(extended)));
+        Assert.Equal(wire, extendedWire.Raw.ToArray());
+
+        static (int Alt, string Fields, Func<ReadOnlyMemory<byte>, (ICborType Wire, object Case)> Read) Shape(string kind) => kind switch
+        {
+            "credential" => (0, "814101", data => { Types.Plutus.Address.Credential value = Types.Plutus.Address.Credential.Read(data); return (value, value.Value!); }),
+            "bool" => (1, "80", data => { PlutusBool value = PlutusBool.Read(data); return (value, value.Value!); }),
+            "option" => (0, "8102", data => { CborOption<int> value = CborOption<int>.Read(data); return (value, value.Value!); }),
+            _ => (0, "814103", data => { MultisigScript value = MultisigScript.Read(data); return (value, value); })
+        };
+
+        static object? Payload(object value) => value switch
+        {
+            Types.Plutus.Address.VerificationKey key => Convert.ToHexString(key.VerificationKeyHash.Span),
+            Some<int> some => some.Value,
+            Signature signature => Convert.ToHexString(signature.KeyHash),
+            _ => null
+        };
+    }
+
+    [Theory]
+    [InlineData("D86683008080", typeof(PlutusVoid), 2, "two-item constructor envelope", "3")]
+    [InlineData("D86683008080", typeof(PlutusConstr), 2, "two-item constructor envelope", "3")]
+    [InlineData("D866821B000000010000000080", typeof(PlutusVoid), 3, "constructor index out of range for Int32", "4294967296")]
+    [InlineData("D866821B000000010000000080", typeof(PlutusConstr), 3, "constructor index out of range for Int32", "4294967296")]
+    [InlineData("D8669F0080", typeof(PlutusVoid), 5, "end of constructor envelope", "end of input")]
+    [InlineData("D8669F0080", typeof(PlutusConstr), 5, "end of constructor envelope", "end of input")]
+    [InlineData("D866820180", typeof(PlutusVoid), 0, "constructor 0", "1")]
+    [InlineData("D9057980", typeof(Alt128), 0, "tag 102", "1401")]
+    [InlineData("", typeof(CborUnionWire), 0, "Plutus constructor tag", "end of input")]
+    public void ConstructorEnvelopeErrorsHaveContext(string input, Type type, int offset, string expected, string actual)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        byte[] wire = Convert.FromHexString(input);
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => _ = type == typeof(CborUnionWire) ? (object)CborUnionWire.PeekAlternative(wire, type.Name) : type == typeof(PlutusVoid) ? (ICborType)PlutusVoid.Read(wire) : type == typeof(PlutusConstr) ? PlutusConstr.Read(wire) : Alt128.Read(wire));
+        Assert.Contains(type.Name, error.TypePath, StringComparison.Ordinal);
+        Assert.Equal((offset, expected, actual), (error.Offset, error.Expected, error.Actual));
+    }
+
     [Fact]
     public void PlutusConstr_Create_Empty_NoDoubleNesting()
     {
@@ -182,7 +277,7 @@ public class PlutusBigIntTests
 {
     // cardano-node 11.1.3 PV11 serialiseData output (plutigo v0.12.3, commit c4a50c15),
     // verified against CostModels/manifest.json before reading.
-    internal static readonly Lazy<Dictionary<string, string>> NodeRows = new(() =>
+    internal static readonly Lazy<Dictionary<string, (string Bytes, string Flat)>> NodeRows = new(() =>
     {
         string root = Path.Combine(AppContext.BaseDirectory, "TestData", "CostModels");
         const string name = "plutigo-v0.12.3/node_ground_truth_pv11.json.gz";
@@ -192,7 +287,7 @@ public class PlutusBigIntTests
         using MemoryStream compressed = new(bytes);
         using GZipStream gzip = new(compressed, CompressionMode.Decompress);
         using JsonDocument document = JsonDocument.Parse(gzip);
-        return document.RootElement.GetProperty("serialise").EnumerateArray().ToDictionary(entry => entry.GetProperty("id").GetString()!, entry => entry.GetProperty("bytes").GetString()!, StringComparer.Ordinal);
+        return document.RootElement.GetProperty("serialise").EnumerateArray().ToDictionary(entry => entry.GetProperty("id").GetString()!, entry => (entry.GetProperty("bytes").GetString()!, entry.GetProperty("flat").GetString()!), StringComparer.Ordinal);
     });
 
     [Theory]
@@ -206,7 +301,7 @@ public class PlutusBigIntTests
     public void X38BigIntegerWritesTheNodeForm(string row, bool negative, int first, int rest, int length)
     {
         byte[] magnitude = [(byte)first, .. Enumerable.Repeat((byte)rest, length - 1)];
-        string expected = NodeRows.Value[row];
+        string expected = NodeRows.Value[row].Bytes;
         PlutusData built = negative ? PlutusBigNint.Create(magnitude) : PlutusBigUint.Create(magnitude);
         Assert.Equal(expected, Convert.ToHexStringLower(built.Raw.Span));
         Assert.Equal("d87981" + expected, Convert.ToHexStringLower(PlutusConstr.Create(0, CborList.Create([built])).Raw.Span));
@@ -248,7 +343,7 @@ public class PlutusConstrBytesTests
     public void X46ConstrByteStringsWriteTheNodeForm(string row, int length)
     {
         byte[] bytes = [.. Enumerable.Repeat((byte)0xAB, length)];
-        string node = PlutusBigIntTests.NodeRows.Value[row];
+        string node = PlutusBigIntTests.NodeRows.Value[row].Bytes;
         string signature = $"d8799f{node}ff";
         Assert.Equal(signature, Convert.ToHexStringLower(CborSerializer.Serialize(new Signature(bytes))));
         Types.Plutus.Address.VerificationKey key = Types.Plutus.Address.VerificationKey.Create(bytes);
