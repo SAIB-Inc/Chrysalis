@@ -13,6 +13,10 @@
   <ItemGroup Condition="!Exists('$(BenchmarkSourceRoot)/src/Chrysalis.Codec/Extensions/Cardano/Core/BlockLists.cs')">
     <Compile Remove="ReadApi.Properties.cs" />
   </ItemGroup>
+  <!-- A tree before C6 has no Dijkstra types: UnionBench leaves out its compiled TransactionBody switch there. -->
+  <PropertyGroup Condition="!Exists('$(BenchmarkSourceRoot)/src/Chrysalis.Codec/Types/Cardano/Core/Transaction/DijkstraTransaction.cs')">
+    <DefineConstants>$(DefineConstants);CHRYSALIS_NO_DIJKSTRA</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(BenchmarkSourceRoot)/src/Chrysalis.Tx/Chrysalis.Tx.csproj" />
     <ProjectReference Include="$(BenchmarkSourceRoot)/src/Chrysalis.Network/Chrysalis.Network.csproj" />

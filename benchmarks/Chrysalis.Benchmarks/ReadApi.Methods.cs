@@ -1,7 +1,12 @@
 using Chrysalis.Codec.Extensions.Cardano.Core;
 using Chrysalis.Codec.Extensions.Cardano.Core.Header;
 using Chrysalis.Codec.Extensions.Cardano.Core.Transaction;
+#if CHRYSALIS_PINNED_HARNESS
+using Block = Chrysalis.Codec.Types.Cardano.Core.IBlock;
+using BlockHeaderBody = Chrysalis.Codec.Types.Cardano.Core.Header.IBlockHeaderBody;
+#else
 using Chrysalis.Codec.Types.Cardano.Core;
+#endif
 using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 

@@ -20,7 +20,7 @@ def side(runtime='11.0.0', commit='candidate'):
 
 X10 = 'src/Chrysalis.Codec/Types/CborList.cs'
 CBORMAP = 'src/Chrysalis.Codec/Types/CborMap.cs'
-PINNED_PROJECTS_SHA256 = 'f40720c74052767c6e64162fc5e5e8bc4d4ca87c1623da13867689d0dfb43f3f'  # the PIN's staged harness and client projects at X19 phase A (the harness project with the ReadApi item groups), paths normalized
+PINNED_PROJECTS_SHA256 = 'bfa618a34a3e9a4c74acf2bc81704e54429322dc9ac22dee62c66f947f1a44b1'  # the PIN's staged harness and client projects (harness project with the ReadApi item groups and the C6 define group), paths normalized
 
 
 def scratch_trees(root, *layouts):
@@ -222,7 +222,8 @@ class GateTests(unittest.TestCase):
                 harness = Path(directory) / 'build/fixture'
                 projects[commit] = [(harness / name).read_text().replace(str(harness), '{stage}').replace(str(source), '{source}')
                                     for name in ('Chrysalis.Benchmarks.csproj', 'client/ReplayClient.csproj')]
-                self.assertEqual(ET.parse(harness / 'Chrysalis.Benchmarks.csproj').findtext('PropertyGroup/DefineConstants'), constants)
+                groups = ET.parse(harness / 'Chrysalis.Benchmarks.csproj').findall('PropertyGroup[DefineConstants]')  # the gate's groups; the csproj's C6 group has a Condition
+                self.assertEqual([group.findtext('DefineConstants') for group in groups if 'Condition' not in group.attrib], [constants] if constants else [])
                 self.assertEqual(['--no-dependencies' in call.args[0] for call in run.call_args_list if call.args[0][2] == 'build'],
                                  [commit == gate.PIN, True])
                 self.assertIsNone(ET.parse(harness / 'client/ReplayClient.csproj').find('PropertyGroup/DefineConstants'))
