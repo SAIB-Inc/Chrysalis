@@ -600,23 +600,8 @@ public class FreshReencodeTests
         ? ConstructorAlternative(value)
         : FactoryProperty(value.GetType(), parameter.Name!)!.GetValue(value);
 
-    private static int ConstructorAlternative(ICborType value)
-    {
-        if (value is not PlutusConstr)
-        {
-            return value.ConstrIndex;
-        }
-        CborReader reader = new(value.Raw.Span);
-        Assert.True(reader.TryReadSemanticTag(out ulong tag));
-        // Compact forms expose the wire tag; tag 102 exposes the logical alternative.
-        return tag switch
-        {
-            102 => value.ConstrIndex,
-            >= 121 and <= 127 => (int)tag - 121,
-            >= 1280 and <= 1400 => (int)tag - 1280 + 7,
-            _ => throw new InvalidOperationException($"Unsupported Plutus constructor tag {tag}.")
-        };
-    }
+    private static int ConstructorAlternative(ICborType value) =>
+        value is PlutusConstr ? CborUnionWire.PeekAlternative(value.Raw, nameof(PlutusConstr)) : value.ConstrIndex;
 
     private static object? Value(object? value) => value switch
     {

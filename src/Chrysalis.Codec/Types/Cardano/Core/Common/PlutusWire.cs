@@ -69,7 +69,7 @@ internal static class PlutusWire
         {
             2 => PlutusBigUint.Read(data, out consumed),
             3 => PlutusBigNint.Read(data, out consumed),
-            102 or (>= 121 and <= 127) or (>= 1280 and <= 1400) => ReadConstructor(data, ref reader, tag, out consumed),
+            _ when CborUnionWire.IsConstrTag(tag) => ReadConstructor(data, ref reader, tag, out consumed),
             _ => throw CborError.Decode(data, 0, nameof(PlutusData), "Plutus semantic tag", tag)
         };
     }
@@ -77,7 +77,7 @@ internal static class PlutusWire
     internal static PlutusConstr ReadConstructor(ReadOnlyMemory<byte> data, out int consumed)
     {
         CborReader reader = new(data.Span);
-        if (!reader.TryReadSemanticTag(out ulong tag) || tag is not (102 or (>= 121 and <= 127) or (>= 1280 and <= 1400)))
+        if (!reader.TryReadSemanticTag(out ulong tag) || !CborUnionWire.IsConstrTag(tag))
         {
             throw CborError.Decode(data, 0, nameof(PlutusConstr), "Plutus constructor tag");
         }
@@ -90,21 +90,7 @@ internal static class PlutusWire
         bool indefiniteEnvelope = false;
         if (tag == 102)
         {
-            int arrayStart = data.Length - reader.Buffer.Length;
-            reader.ReadBeginArray();
-            int size = reader.ReadSize();
-            if (size is not (2 or -1))
-            {
-                throw CborError.Decode(data, arrayStart, nameof(PlutusConstr), "two-item constructor envelope", size);
-            }
-            indefiniteEnvelope = size == -1;
-            int offset = data.Length - reader.Buffer.Length;
-            ulong alternative = reader.ReadUInt64();
-            if (alternative > int.MaxValue)
-            {
-                throw CborError.Decode(data, offset, nameof(PlutusConstr), "constructor index out of range for Int32", alternative);
-            }
-            index = (int)alternative;
+            index = CborUnionWire.ReadAlternative(ref reader, data, nameof(PlutusConstr), out indefiniteEnvelope);
         }
         int start = data.Length - reader.Buffer.Length;
         if (Major(data[start..]) != 4)
@@ -115,11 +101,7 @@ internal static class PlutusWire
         int end = data.Length - reader.Buffer.Length;
         if (indefiniteEnvelope)
         {
-            if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF)
-            {
-                throw CborError.Decode(data, end, nameof(PlutusConstr), "end of constructor envelope");
-            }
-            reader.SkipDataItem();
+            CborUnionWire.ReadEnvelopeEnd(ref reader, data, nameof(PlutusConstr));
         }
         consumed = data.Length - reader.Buffer.Length;
         return new PlutusConstr { _raw = data[..consumed], _field0 = data[start..end], _constrIndex = index };

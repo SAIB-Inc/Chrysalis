@@ -59,12 +59,25 @@ internal static class QueryUnionReader
         {
             return false;
         }
-        if (count != 1 && (!framed || count <= 2)
-            && (!framed || count > 0 || (rest.Length > 0 && rest[^1] == 0xFF))
-            && TryCollection(framed && count < 0 ? rest[..^1] : rest, framed, out bool isAddressList))
+        if (count is 2 or -1)
         {
-            result = isAddressList ? UtxoByAddressQuery.Read(data, out consumed) : UtxoByTxInQuery.Read(data, out consumed);
-            return true;
+            if ((!framed || count > 0 || (rest.Length > 0 && rest[^1] == 0xFF))
+                && TryCollection(framed && count < 0 ? rest[..^1] : rest, framed, !framed && count < 0, out bool isAddressList))
+            {
+                result = isAddressList ? UtxoByAddressQuery.Read(data, out consumed) : UtxoByTxInQuery.Read(data, out consumed);
+                return true;
+            }
+            ReadOnlySpan<byte> elements = rest;
+            if (count < 0 && offset == 0 && end == Unscanned
+                && TryArray(ref elements, out int elementCount) && elementCount != 0
+                && !elements.IsEmpty && elements[0] >> 5 == 4
+                && CborFrameScanner.GetFrameLength(rest) is > 0 and int argumentLength
+                && argumentLength < rest.Length && rest[argumentLength] == 0xFF)
+            {
+                consumed = prefix + argumentLength + 1;
+                result = new GlobalQuery(argument, data[..consumed], data.Slice(prefix, argumentLength), 1, true);
+                return true;
+            }
         }
 
         if (framed && count > 1)
@@ -98,44 +111,37 @@ internal static class QueryUnionReader
         return TryRead(root, offset, end, out child, out consumed);
     }
 
-    private static bool TryCollection(ReadOnlySpan<byte> data, bool requireExactEnd, out bool isAddressList)
+    private static bool TryCollection(ReadOnlySpan<byte> data, bool requireExactEnd, bool expectOuterBreak, out bool isAddressList)
     {
-        isAddressList = true;
+        isAddressList = true; // Both readers accept empty lists; address wins.
         if (!TryArray(ref data, out int count)) { return false; }
-        if (count == 0) { return !requireExactEnd || data.IsEmpty; }
-        if (count < 0 && (data.IsEmpty || data[0] == 0xFF))
+        if (count > 0 || (count < 0 && !data.IsEmpty && data[0] != 0xFF))
         {
-            if (!data.IsEmpty) { data = data[1..]; }
-            return !requireExactEnd || data.IsEmpty; // Both list readers accept empty lists; address wins on X7.
+            ReadOnlySpan<byte> first = data;
+            if (!NetworkUnionPrefix.TrySkipTag(ref first) || first.IsEmpty || first[0] >> 5 is not (2 or 4)) { return false; }
+            isAddressList = first[0] >> 5 == 2;
+            do
+            {
+                if (!(isAddressList ? TryAddress(ref data) : TryTxIn(ref data))) { return false; }
+                if (count > 0) { count--; }
+            }
+            while (count > 0 || (count < 0 && !data.IsEmpty && data[0] != 0xFF));
         }
-        ReadOnlySpan<byte> first = data;
-        if (!NetworkUnionPrefix.TrySkipTag(ref first) || first.IsEmpty || first[0] >> 5 is not (2 or 4)) { return false; }
-        isAddressList = first[0] >> 5 == 2;
-        while (count > 0 || (count < 0 && !data.IsEmpty && data[0] != 0xFF))
-        {
-            if (!(isAddressList ? TryAddress(ref data) : TryTxIn(ref data, requireExactEnd))) { return false; }
-            if (count > 0) { count--; }
-        }
-        if (count < 0 && !data.IsEmpty && data[0] == 0xFF) { data = data[1..]; }
-        return !requireExactEnd || data.IsEmpty;
+        if (count < 0 && !TryBreak(ref data)) { return false; }
+        return expectOuterBreak ? !data.IsEmpty && data[0] == 0xFF : !requireExactEnd || data.IsEmpty;
     }
 
     private static bool TryAddress(ref ReadOnlySpan<byte> data) =>
         NetworkUnionPrefix.TrySkipTag(ref data) && !data.IsEmpty && data[0] >> 5 == 2 && TrySkipField(ref data);
 
-    private static bool TryTxIn(ref ReadOnlySpan<byte> data, bool requireExactEnd)
+    private static bool TryTxIn(ref ReadOnlySpan<byte> data) =>
+        TryArray(ref data, out int count) && count is 2 or -1 && TrySkipField(ref data) && TrySkipField(ref data)
+        && (count == 2 || TryBreak(ref data));
+
+    private static bool TryBreak(ref ReadOnlySpan<byte> data)
     {
-        // A framed input must have exactly two fields; an array with extra fields stays a GlobalQuery.
-        if (!TryArray(ref data, out int count) || (requireExactEnd && count >= 0 && count != 2)
-            || !TrySkipField(ref data) || !TrySkipField(ref data))
-        {
-            return false;
-        }
-        if (count < 0)
-        {
-            if (!data.IsEmpty && data[0] == 0xFF) { data = data[1..]; }
-            else if (requireExactEnd) { return false; }
-        }
+        if (data.IsEmpty || data[0] != 0xFF) { return false; }
+        data = data[1..];
         return true;
     }
 

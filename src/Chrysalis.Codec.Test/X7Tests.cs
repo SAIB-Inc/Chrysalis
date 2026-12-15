@@ -341,6 +341,25 @@ public class X7Tests
     }
 
     [Theory]
+    [InlineData("9F019F01FFFF", false, true)]
+    [InlineData("9FBFFF80A04060FF", true, true)]
+    [InlineData("82019F01", false, false)]
+    [InlineData("9FBFFF80A10405407FFF810705", true, false)]
+    public void X7DirectReadersHonorIndefiniteEnds(string hex, bool wide, bool accepted)
+    {
+        byte[] data = Convert.FromHexString(hex);
+        ICborType Read() => wide ? X7WalkWide.Read(data) : X7WalkInd.Read(data);
+        if (accepted)
+        {
+            Assert.Null(wide ? Assert.IsType<X7WalkWide>(Read()).Tail : Assert.IsType<X7WalkInd>(Read()).Tail);
+            return;
+        }
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => _ = Read());
+        Assert.Equal((data.Length, "end of indefinite array"), (error.Offset, error.Expected));
+        Assert.EndsWith(wide ? "X7WalkWide" : "X7WalkInd.Xs", error.TypePath, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("820180", 2, "X7WalkInd.Xs", "indefinite array", false)]
     [InlineData("8201819FFF", 2, "X7WalkInd.Xs", "indefinite array", false)]
     [InlineData("8201C680", 2, "X7WalkInd.Xs", "indefinite array", false)]

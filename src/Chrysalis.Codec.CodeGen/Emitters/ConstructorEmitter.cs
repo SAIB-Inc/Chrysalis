@@ -16,9 +16,8 @@ public sealed partial class CborSerializerCodeGen
             }
             else
             {
-                int constrIndex = Emitter.ResolveTag(metadata.CborIndex);
                 _ = Emitter.EmitTagReader(sb, metadata.CborTag, "tagIndex", metadata.FullyQualifiedName);
-                _ = Emitter.EmitTagReader(sb, constrIndex, "constrIndex", metadata.FullyQualifiedName);
+                _ = Emitter.EmitConstrTagReader(sb, metadata.CborIndex, metadata.FullyQualifiedName);
                 _ = Emitter.EmitCustomListReader(sb, metadata);
             }
 
@@ -33,7 +32,7 @@ public sealed partial class CborSerializerCodeGen
 
             _ = metadata.CborIndex is null or < 0
                 ? sb.AppendLine("writer.WriteSemanticTag((ulong)data.ConstrIndex);")
-                : sb.AppendLine($"writer.WriteSemanticTag((ulong){Emitter.ResolveTag(metadata.CborIndex)});");
+                : Emitter.EmitConstrTagWriter(sb, metadata.CborIndex.Value);
 
             _ = Emitter.EmitCustomListWriter(sb, metadata);
 

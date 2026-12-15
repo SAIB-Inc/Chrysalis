@@ -16,13 +16,15 @@ public partial record Flag
 public static new Snapshot.Flag Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
 {
 var reader = new CborReader(data.Span);
+int _arrayStart = data.Length - reader.Buffer.Length;
 reader.ReadBeginArray();
 int arraySize = reader.ReadSize();
 bool isIndefiniteArray = arraySize == -1;
+if (!isIndefiniteArray && (arraySize < 2 || arraySize > 2)) throw CborError.ArrayLength(data, _arrayStart, "Snapshot.Flag", "array length 2", arraySize);
 int FlagArrayRemaining = arraySize;
 ulong fieldsRead = 0;
 int FlagKind = default!;
-if (FlagArrayRemaining != 0)
+if (FlagArrayRemaining > 0 || (FlagArrayRemaining < 0 && !reader.Buffer.IsEmpty && reader.Buffer[0] != 0xFF))
 {
 fieldsRead |= 1UL << 0;
 int _errorStartFlagKind = data.Length - reader.Buffer.Length;
@@ -39,7 +41,7 @@ if (FlagArrayRemaining > 0) FlagArrayRemaining--;
 }
 
 bool FlagValue = default!;
-if (FlagArrayRemaining != 0)
+if (FlagArrayRemaining > 0 || (FlagArrayRemaining < 0 && !reader.Buffer.IsEmpty && reader.Buffer[0] != 0xFF))
 {
 fieldsRead |= 1UL << 1;
 int _errorStartFlagValue = data.Length - reader.Buffer.Length;
@@ -63,7 +65,7 @@ if ((fieldsRead & (1UL << 1)) == 0)
 {
     throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.Flag.Value", "required field", "missing");
 }
-if (isIndefiniteArray && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();
+if (isIndefiniteArray) { if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.Flag", "end of indefinite array"); reader.ReadDataItem(); }
 Snapshot.Flag result;
 result = new Snapshot.Flag(
 FlagKind,

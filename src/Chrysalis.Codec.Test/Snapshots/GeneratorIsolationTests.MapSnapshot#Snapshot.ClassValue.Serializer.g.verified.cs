@@ -53,7 +53,7 @@ break;
 resultMap.Add(key, value);
 if (mapSize > 0) mapRemaining--;
 }
-if (isIndefiniteMap && reader.Buffer.Length > 0 && reader.Buffer[0] == 0xFF) reader.ReadDataItem();
+if (isIndefiniteMap) { if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.ClassValue", "end of indefinite map"); reader.ReadDataItem(); }
 Snapshot.ClassValue result = new Snapshot.ClassValue(
 resultMap.TryGetValue(0, out var NumberValue) ? (int)NumberValue : default
 );

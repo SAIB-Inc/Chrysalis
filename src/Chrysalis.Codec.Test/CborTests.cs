@@ -14,6 +14,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using OutputReference = Chrysalis.Codec.Types.Plutus.OutputReference;
 
 namespace Chrysalis.Codec.Test;
 
@@ -413,12 +414,40 @@ public class CborTests(ITestOutputHelper output)
         _ = Assert.IsType<CborValidationException>(AssertDecodeError(() => _ = map.Value, 9, "TypedLazyMap.Value"));
     }
 
-    [Fact]
-    public void TypedDecodeReportsTheObservedArity()
+    [Theory]
+    [InlineData("82F6F6", "ByronMainBlock", 0, "array length 3", "array length 2")]
+    [InlineData("8401616E0200", "PersonRequired", 0, "array length 3", "array length 4")]
+    [InlineData("8201616E02", "PersonRequired", 0, "array length 3", "array length 2")]
+    [InlineData("9F01616E0203FF", "PersonOptional", 5, "end of indefinite array", "unsigned integer")]
+    [InlineData("9F01616E02", "PersonOptional", 5, "end of indefinite array", "end of input")]
+    [InlineData("820102", "TypedChecked", 0, "array length 1", "array length 2")]
+    [InlineData("9F01", "TypedChecked", 2, "end of indefinite array", "end of input")]
+    [InlineData("9FFF", "TypedChecked.Value", 1, "required field", "missing")]
+    [InlineData("D87980", "OutputReference", 2, "array length 2", "array length 0")]
+    [InlineData("D8799FD87981400000FF", "OutputReference", 8, "end of indefinite array", "unsigned integer")]
+    [InlineData("D8799FFF", "OutputReference.TransactionId", 3, "required field", "missing")]
+    public void TypedDecodeReportsTheObservedArity(string hex, string path, int offset, string expected, string actual)
     {
-        CborDecodeException arity = AssertDecodeError(() => ByronMainBlock.Read(Convert.FromHexString("82F6F6")), 0, "ByronMainBlock");
-        Assert.Equal("array length 3", arity.Expected);
-        Assert.Equal("array length 2", arity.Actual);
+        ArgumentNullException.ThrowIfNull(path);
+        byte[] data = Convert.FromHexString(hex);
+        CborDecodeException arity = AssertDecodeError(() => _ = path.Split('.')[0] switch
+        {
+            "PersonRequired" => (ICborType)PersonRequired.Read(data),
+            "PersonOptional" => PersonOptional.Read(data),
+            "TypedChecked" => TypedChecked.Read(data),
+            "OutputReference" => OutputReference.Read(data),
+            _ => ByronMainBlock.Read(data)
+        }, offset, path);
+        Assert.Equal((expected, actual), (arity.Expected, arity.Actual));
+    }
+
+    [Theory]
+    [InlineData("8101")]
+    [InlineData("9F01FF")]
+    public void TypedDecodeAllowsOmittedTrailingNullableFields(string hex)
+    {
+        PersonOptional value = PersonOptional.Read(Convert.FromHexString(hex));
+        Assert.Equal((1, null, null), (value.Id, value.Name, value.Age));
     }
 
     [Fact]

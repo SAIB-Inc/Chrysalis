@@ -46,7 +46,7 @@ public sealed class B1CarbonShapeTests
         using ProtocolReplay replay = new(ProtocolType.Handshake, Convert.FromHexString(hex));
         Handshake handshake = new(replay.Channel);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(1));
-        _ = await Assert.ThrowsAsync<FormatException>(async () =>
+        _ = await Assert.ThrowsAsync<CborDecodeException>(async () =>
         {
             ProposeVersions proposal = HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(42));
             if (generic)
@@ -68,7 +68,7 @@ public sealed class B1CarbonShapeTests
         using ProtocolReplay replay = new(ProtocolType.Handshake, Convert.FromHexString("840119"), Convert.FromHexString("801782182af4656578747261"));
         Handshake handshake = new(replay.Channel);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(1));
-        _ = await Assert.ThrowsAsync<FormatException>(() => handshake.SendAsync<N2CAcceptVersion>(HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(42)), deadline.Token));
+        _ = await Assert.ThrowsAsync<CborDecodeException>(() => handshake.SendAsync<N2CAcceptVersion>(HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(42)), deadline.Token));
         Assert.False(handshake.IsDone);
     }
 

@@ -5,10 +5,78 @@ using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Codec.Serialization;
 
-/// <summary>Dispatch lookahead and write-time checks invoked by generated <c>union</c> codecs.</summary>
+/// <summary>Dispatch lookahead and write-time checks invoked by generated codecs.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class CborUnionWire
 {
+    /// <summary>Converts a compact constructor tag to its alternative, or returns -1.</summary>
+    public static int CompactAlternative(ulong tag) => tag switch
+    {
+        >= 121 and <= 127 => (int)tag - 121,
+        >= 1280 and <= 1400 => (int)tag - 1273,
+        _ => -1
+    };
+
+    /// <summary>Recognizes both forms of constructor tag.</summary>
+    public static bool IsConstrTag(ulong tag) => tag == 102 || CompactAlternative(tag) >= 0;
+
+    /// <summary>Writes a constructor tag and, for tag 102, its envelope header and alternative.</summary>
+    public static void WriteTag(ref CborWriter writer, int alternative)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(alternative);
+        if (alternative <= 127)
+        {
+            writer.WriteSemanticTag((ulong)(alternative + (alternative < 7 ? 121 : 1273)));
+            return;
+        }
+        writer.WriteSemanticTag(102);
+        writer.WriteBeginArray(2);
+        writer.WriteUInt64((ulong)alternative);
+    }
+
+    /// <summary>Reads the header and alternative immediately after tag 102.</summary>
+    public static int ReadAlternative(ref CborReader reader, ReadOnlyMemory<byte> data, string typePath, out bool indefiniteEnvelope)
+    {
+        int arrayStart = data.Length - reader.Buffer.Length;
+        reader.ReadBeginArray();
+        int size = reader.ReadSize();
+        if (size is not (2 or -1))
+        {
+            throw CborError.Decode(data, arrayStart, typePath, "two-item constructor envelope", size);
+        }
+        indefiniteEnvelope = size == -1;
+        int offset = data.Length - reader.Buffer.Length;
+        ulong alternative = reader.ReadUInt64();
+        if (alternative > int.MaxValue)
+        {
+            throw CborError.Decode(data, offset, typePath, "constructor index out of range for Int32", alternative);
+        }
+        return (int)alternative;
+    }
+
+    /// <summary>Consumes the required break of an indefinite tag 102 envelope.</summary>
+    public static void ReadEnvelopeEnd(ref CborReader reader, ReadOnlyMemory<byte> data, string typePath)
+    {
+        if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF)
+        {
+            throw CborError.Decode(data, data.Length - reader.Buffer.Length, typePath, "end of constructor envelope");
+        }
+        reader.SkipDataItem();
+    }
+
+    /// <summary>Reads only the constructor alternative, for dispatch without decoding the fields.</summary>
+    public static int PeekAlternative(ReadOnlyMemory<byte> data, string typePath)
+    {
+        CborReader reader = new(data.Span);
+        if (!data.IsEmpty && reader.TryReadSemanticTag(out ulong tag))
+        {
+            if (tag == 102) { return ReadAlternative(ref reader, data, typePath, out _); }
+            int alternative = CompactAlternative(tag);
+            if (alternative >= 0) { return alternative; }
+        }
+        throw CborError.Decode(data, 0, typePath, "Plutus constructor tag");
+    }
+
     /// <summary>Bounded dispatch lookahead: returns the exact item count up to the cap (<paramref name="maxNeeded"/>, or zero if negative), cap plus one as soon as the count exceeds it (without scanning further indefinite items), or <c>-1</c> if an indefinite array at or below the cap is unterminated.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int ReadArrayLength(ReadOnlySpan<byte> data, int maxNeeded)

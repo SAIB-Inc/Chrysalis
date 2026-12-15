@@ -11,6 +11,11 @@ namespace Chrysalis.Codec.Serialization;
 /// <summary>Failure-only helpers shared by generated codecs and runtime dispatch.</summary>
 public static class CborError
 {
+    /// <summary>Describes an array whose item count is outside the declared range.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static Exception ArrayLength(ReadOnlyMemory<byte> data, int offset, string typePath, string expected, int length) =>
+        Decode(data, offset, typePath, expected, length < 0 ? "indefinite array" : $"array length {length}");
+
     /// <summary>Creates an error without allocating diagnostic text on the successful path.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static Exception Decode(ReadOnlyMemory<byte> data, int offset, string typePath, string expected, object? actual = null) =>
