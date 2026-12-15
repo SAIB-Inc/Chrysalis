@@ -213,7 +213,7 @@ Some acceptances can only be shown by GitHub or NuGet. Each item first supplies 
 | H1 — dependency-only pull-request run | accepted locally / waiting for the owner's word | A PR changing only `Directory.Packages.props` triggers the actual build/test workflow; attach the GitHub run. |
 | H1 — Windows unit tier | accepted locally / waiting for the owner's word | Successful Windows unit/discovery tier in GitHub Actions, not the Linux local proxy. |
 | H1 — macOS unit tier | accepted locally / waiting for the owner's word | Successful macOS unit/discovery tier in GitHub Actions. |
-| K3 — first workflow run | accepted locally / waiting for the owner's word | First GitHub runs of the changed, commit-pinned workflows under their permitted events; local command execution is not an Actions-run result. |
+| K3 — first workflow run | owner's word given 10 Dec 2026; first public run pending | First GitHub runs of the changed, commit-pinned workflows under their permitted events; local command execution is not an Actions-run result. |
 | K4 — migrated test CI | accepted locally / waiting for the owner's word | GitHub execution of the xUnit v3/MTP jobs and filters in Chrysalis and both SAIB repositories, preserving discovery, integration selection and coverage. |
 | G3 — devnet integration CI | accepted locally / waiting for the owner's word | The clean-machine devnet command completes in GitHub Actions for the required node matrix. |
 | G5b — scheduled read-only sync | accepted locally / waiting for the owner's word | The real scheduled/nightly job runs and retains network/point/error/raw-byte diagnostics on decode failure; a local/manual run alone is not the schedule proof. |
