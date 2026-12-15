@@ -4,10 +4,9 @@
     <TargetFramework>net11.0</TargetFramework>
     <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>
     <PackageId>Chrysalis.Wallet</PackageId>
+    <Description>BIP-39 mnemonic, BIP-32 HD key derivation, Bech32 addresses</Description>
     <Authors>Clark Alesna, Wendell Mor Tamayo</Authors>
     <Company>SAIB Inc</Company>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,11 +19,6 @@
 
   <ItemGroup>
     <PackageReference Include="SimpleBase" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="../../LICENSE.md" Pack="true" PackagePath="" />
-    <None Include="../../README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
 </Project>

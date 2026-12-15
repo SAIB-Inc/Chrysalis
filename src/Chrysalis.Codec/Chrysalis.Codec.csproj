@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>Chrysalis.Codec</PackageId>
+    <Description>Attribute-driven CBOR serialization with source-generated encoders/decoders</Description>
     <Authors>Clark Alesna</Authors>
     <Company>SAIB Inc</Company>
     <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>

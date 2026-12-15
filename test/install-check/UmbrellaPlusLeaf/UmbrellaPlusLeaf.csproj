@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Chrysalis" Version="[$(ChrysalisVersion)]" />
+    <PackageReference Include="Chrysalis.Tx.Providers.UtxoRpc" Version="[$(ChrysalisVersion)]" />
+  </ItemGroup>
+</Project>

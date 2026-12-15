@@ -10,4 +10,17 @@
     <PackageReference Include="Microsoft.Testing.Extensions.Telemetry" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport.Abstractions" PrivateAssets="all" />
   </ItemGroup>
+
+  <!-- Packages: the projects that declare a PackageId, as scripts/pack.sh packs them. Third-party licence texts go under licenses/. -->
+  <PropertyGroup Condition="'$(PackageId)' != ''">
+    <PackageTags>cardano;blockchain;cbor</PackageTags>
+    <RepositoryUrl>https://github.com/SAIB-Inc/Chrysalis</RepositoryUrl>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)README.md;$(MSBuildThisFileDirectory)LICENSE.md;$(MSBuildThisFileDirectory)THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+    <None Update="**/LICENSE*;**/NOTICE*" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
 </Project>

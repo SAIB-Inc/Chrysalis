@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>netstandard2.0</TargetFrameworks>
     <PackageId>Chrysalis.Codec.CodeGen</PackageId>
+    <Description>Source generator for compile-time CBOR dispatch + CIP-0057 blueprint codegen</Description>
     <Authors>Clark Alesna</Authors>
     <Company>SAIB Inc</Company>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>

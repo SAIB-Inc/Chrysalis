@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Chrysalis.Codec" Version="[$(ChrysalisVersion)]" />
+    <PackageReference Include="Chrysalis.Codec.CodeGen" Version="[$(ChrysalisVersion)]" />
+  </ItemGroup>
+</Project>

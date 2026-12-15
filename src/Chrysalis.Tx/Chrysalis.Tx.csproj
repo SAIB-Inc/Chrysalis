@@ -3,10 +3,9 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>Chrysalis.Tx</PackageId>
+    <Description>TransactionBuilder, MintBuilder, OutputBuilder, fee/collateral calculation</Description>
     <Authors>Clark Alesna, Rico Quiblat</Authors>
     <Company>SAIB Inc</Company>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
     <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>
   </PropertyGroup>
 
@@ -20,11 +19,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../Chrysalis.Plutus/Chrysalis.Plutus.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="../../LICENSE.md" Pack="true" PackagePath="" />
-    <None Include="../../README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
 </Project>
