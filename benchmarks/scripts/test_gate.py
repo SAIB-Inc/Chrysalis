@@ -824,6 +824,41 @@ class ReviewGateTests(unittest.TestCase):
                 self.assertNotIn('heavy', call.call_args.args[0])
 
 
+    def test_read_micro_rows_resolve_independently_and_seal_one_noise_session(self):
+        import gate_azure_guest as guest
+        import gate_bundle
+        import gate_prepare
+        config = gate_prepare.azure_config(json.loads((gate.GATE / 'gated.json').read_text()))
+        audit = json.loads((gate.REPO / 'benchmarks/Chrysalis.Benchmarks/audit-allocations.json').read_text())
+        methods = {'time/micro-read-block': 'BlockBench.DecodeBlockReadInputs', 'time/micro-read-transaction': 'BlockBench.DecodeTransactionInputs'}
+        for name, method in methods.items():
+            self.assertEqual(config['time']['micro'].get(name.removeprefix('time/micro-')), method)
+        payload = json.loads((gate.GATE / 'plans/noise-records-x19.json').read_text())
+        self.assertEqual(set(payload), {'noiseRecords', 'entries'})
+        self.assertIs(payload['noiseRecords'], True)
+        self.assertEqual([(e['id'], e['kind'], e['aPairs'], e['chargeSeconds']) for e in payload['entries']], [(name, 'time', 32, 8) for name in methods])
+        self.assertLessEqual(set(methods), set(config['areas']['CBOR decode']['time']))
+        self.assertFalse(set(methods) & set(config['time']['required']))
+        catalogue = gate.catalogue(config, audit)
+        self.assertEqual([sum(row['kind'] == kind for row in catalogue) for kind in ('direct', 'time')], [78, 8])
+        selected = gate.select_rows(SimpleNamespace(mode='release', plan=None, only=None), config, audit, plan_entries=payload)
+        self.assertEqual({row['id']: row['microFilter'] for row in gate_bundle.time_rows(selected, config)}, methods)
+        unfrozen = copy.deepcopy(config)  # valid after the freeze: strip these two records
+        for name in methods:
+            unfrozen['time']['noise']['Standard_F8als_v7'].pop(name, None)
+        rows = [dict(item, sides=dict(baseline=side(commit='base'), candidate=side(commit='candidate'))) for item in selected]
+        plans = gate_prepare.time_plans(dict(gated=unfrozen, mode='release', noiseRecords=True, sessionPerRow=False, orderingProof=True, rows=rows))
+        self.assertEqual(len(plans), 1)
+        plan = plans[0]
+        self.assertCountEqual([row['id'] for row in plan['rows']], methods)
+        self.assertTrue(all(row['sides']['baseline'] == row['sides']['candidate'] and row['sides']['baseline']['commit'] == 'base' for row in plan['rows']))
+        _, expanded = guest.results_limits(plan, strict=True)
+        processes = (expanded - guest.MAX_RESULTS) // guest.PER_PROCESS_EXPANDED
+        self.assertEqual((plan['rawSeconds'], plan['measurementCutoffSeconds'], plan['destroyGuardSeconds'], plan['limitUsd'], processes), (1504, 2213, 2558, 0.6306, 148))
+        self.assertEqual((plan['design'], plan['repeatAllowed'], plan['limitWithRepeatUsd'], plan['orderingProof']), ('noise-band', False, plan['limitUsd'], gate_prepare.ORDERING_WORK))
+        with self.assertRaisesRegex(ValueError, 'Missing frozen Azure noise record'):
+            gate_prepare.time_plans(dict(gated=unfrozen, mode='change', noiseRecords=False, sessionPerRow=False, orderingProof=False, rows=rows))
+
     def test_union_micro_rows_resolve_independently_and_seal_one_noise_session(self):
         import fnmatch
         import gate_azure_guest as guest

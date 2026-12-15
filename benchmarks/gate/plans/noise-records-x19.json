@@ -1,0 +1,7 @@
+{
+  "noiseRecords": true,
+  "entries": [
+    {"id": "time/micro-read-block", "kind": "time", "aPairs": 32, "chargeSeconds": 8},
+    {"id": "time/micro-read-transaction", "kind": "time", "aPairs": 32, "chargeSeconds": 8}
+  ]
+}
