@@ -629,7 +629,7 @@ public sealed class TransactionTemplateBuilder<T>
             {
                 if (inputOptions.Id is not null)
                 {
-                    // Configs sharing an Id name the last one's input: when a hook removed that one, this config's own input is still placed.
+                    // ProcessInputs refuses a second config bound to one Id, so this is reached only when a config answers differently on its second call.
                     if (inputOptions.Id.Length > 0 && (inputOptions.UtxoRef ?? inputOptions.Utxo?.Outref) is not null && !inputIdToIndex.ContainsKey(inputOptions.Id))
                     {
                         throw new InvalidOperationException($"The input Id \"{inputOptions.Id}\" is used by more than one input config, and a pre-build hook removed the input it names; give each input its own Id.");
@@ -772,7 +772,10 @@ public sealed class TransactionTemplateBuilder<T>
 
             if (!string.IsNullOrEmpty(inputOptions.Id) && inputOptions.UtxoRef != null)
             {
-                context.InputsById[inputOptions.Id] = inputOptions.UtxoRef.Value;
+                if (!context.InputsById.TryAdd(inputOptions.Id, inputOptions.UtxoRef.Value))
+                {
+                    throw new InvalidOperationException($"The input Id \"{inputOptions.Id}\" is used by more than one input config; give each input its own Id.");
+                }
                 context.AssociationsByInputId[inputOptions.Id] = [];
             }
 

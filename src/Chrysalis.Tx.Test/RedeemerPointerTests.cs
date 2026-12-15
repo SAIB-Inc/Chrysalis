@@ -242,27 +242,41 @@ public sealed class RedeemerPointerTests
         _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => template.Build(eval: false)(0));
     }
 
-    /// <summary>Two input configs share one Id, which names the last of the two. A hook removes that input; the other config's spend redeemer builder fails the build by the Id, not with a missing key.</summary>
-    [Fact]
-    public async Task SpendRedeemerBuilderOfAnIdTwoInputsShareFailsByTheIdWhenAHookRemovesTheOneItNames()
+    /// <summary>Two input configs that each place an input under one nonempty Id fail the build before any hook or redeemer builder runs; an Id that differs by case, or a second config that places no input, builds as before.</summary>
+    [Theory]
+    [InlineData("shared", true)]
+    [InlineData("shared", true, true, true)] // the hook would drop the second input
+    [InlineData("shared", true, false)] // no redeemer builder
+    [InlineData("Shared", false)] // Ids compare by ordinal: no second binding
+    [InlineData("shared", false, true, false, false)] // the second config places no input: a repeated label, not a second binding
+    public async Task ASpendingInputIdCannotBeBoundTwice(string secondId, bool duplicate, bool withBuilder = true, bool removeSecond = false, bool bindSecond = true)
     {
         ResolvedInput first = Utxo(0x20, 20_000_000), second = Utxo(0x30, 20_000_000);
+        int factoryCalls = 0;
+        bool hookRan = false;
         TransactionTemplateBuilder<int> template = Template()
             .AddInput((options, ignored) =>
             {
                 options.Utxo = first;
                 options.Id = "shared";
-                _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(9));
+                if (withBuilder)
+                {
+                    _ = options.SetRedeemerBuilder(_ => { factoryCalls++; return PlutusInt.Create(9); });
+                }
             })
             .AddInput((options, _) =>
             {
-                options.Utxo = second;
-                options.Id = "shared";
-            })
-            .SetPreBuildHook((builder, _, _) => builder.SetInputs([first.Outref]));
+                options.Utxo = bindSecond ? second : null;
+                options.Id = secondId;
+            });
+        if (removeSecond)
+        {
+            _ = template.SetPreBuildHook((builder, _, _) => { hookRan = true; _ = builder.SetInputs([first.Outref]); });
+        }
 
-        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template.Build(eval: false)(0));
-        Assert.Equal("The input Id \"shared\" is used by more than one input config, and a pre-build hook removed the input it names; give each input its own Id.", error.Message);
+        await StaticMapRow(template, duplicate, "The input Id \"shared\" is used by more than one input config; give each input its own Id.", (0, 0));
+        Assert.False(hookRan);
+        Assert.Equal(duplicate ? 0 : 1, factoryCalls);
     }
 
     /// <summary>A static redeemer map on an input a hook removed fails the build by the input's Id; on an input the hooks leave, its entry is kept (ledger: a redeemer without a Spend purpose is ExtraRedeemers, Alonzo/Rules/Utxow.hs:251-275).</summary>
