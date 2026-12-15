@@ -3,10 +3,9 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>Chrysalis.Plutus</PackageId>
+    <Description>Pure C# UPLC interpreter — 999/999 conformance tests, no native dependencies</Description>
     <Authors>Clark Alesna, Rico Quiblat</Authors>
     <Company>SAIB Inc</Company>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,11 +18,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Chrysalis.Plutus.Test" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="../../LICENSE.md" Pack="true" PackagePath="" />
-    <None Include="../../README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Chrysalis.Tx" Version="[$(ChrysalisVersion)]" />
+    <PackageReference Include="Chrysalis.Tx.Providers.Blockfrost" Version="[$(ChrysalisVersion)]" />
+    <PackageReference Include="Chrysalis.Tx.Providers.Koios" Version="[$(ChrysalisVersion)]" />
+    <PackageReference Include="Chrysalis.Tx.Providers.Kupmios" Version="[$(ChrysalisVersion)]" />
+  </ItemGroup>
+</Project>

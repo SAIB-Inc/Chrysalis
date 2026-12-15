@@ -529,9 +529,9 @@ class RepositoryFilesTests(unittest.TestCase):
         glob = "src/Chrysalis*/Chrysalis*.csproj"
         pack = (ROOT / "scripts/pack.sh").read_text(encoding="utf-8")
         self.assertIn(f"for proj in {glob}; do\n  grep -q '<PackageId>' \"$proj\" || continue", pack)
-        ids = (re.search(r"<PackageId>([^<]+)</PackageId>", path.read_text(encoding="utf-8-sig"))
+        ids = (re.search(r"<PackageId>([^<]*)</PackageId>(?:\s*<Description>([^<]+)</Description>)?", path.read_text(encoding="utf-8-sig"))
                for path in ROOT.glob(glob))
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         table = readme.split("\n## Packages\n", 1)[1].split("\n## ", 1)[0]
-        self.assertEqual(sorted(re.findall(r"^\| \*\*([^*]+)\*\* \|", table, re.M)),
-                         sorted(match[1] for match in ids if match))
+        self.assertEqual(sorted(re.findall(r"^\| \*\*([^*]+)\*\* \| (.+?) \|$", table.replace("`", ""), re.M)),
+                         sorted((match[1], match[2] or "") for match in ids if match))

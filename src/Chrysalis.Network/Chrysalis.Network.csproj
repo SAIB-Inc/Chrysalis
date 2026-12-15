@@ -11,19 +11,13 @@
     <TargetFramework>net11.0</TargetFramework>
     <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>
     <PackageId>Chrysalis.Network</PackageId>
+    <Description>Ouroboros N2C/N2N mini-protocols with pipelined ChainSync + BlockFetch</Description>
     <Authors>Clark Alesna</Authors>
     <Company>SAIB Inc</Company>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Chrysalis.Network.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="../../LICENSE.md" Pack="true" PackagePath="" />
-    <None Include="../../README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />

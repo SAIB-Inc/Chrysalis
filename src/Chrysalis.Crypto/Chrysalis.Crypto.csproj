@@ -3,20 +3,14 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>Chrysalis.Crypto</PackageId>
+    <Description>Ed25519 signatures, Blake2b hashing</Description>
     <Authors>Clark Alesna</Authors>
     <Company>SAIB Inc</Company>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Chrysalis.Plutus" />
     <InternalsVisibleTo Include="Chrysalis.Crypto.Test" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="../../LICENSE.md" Pack="true" PackagePath="" />
-    <None Include="../../README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
 </Project>
