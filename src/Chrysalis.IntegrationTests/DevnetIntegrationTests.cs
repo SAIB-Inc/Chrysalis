@@ -206,7 +206,7 @@ public sealed class DevnetIntegrationTests
         using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
         await OracleCli.RecordVersionAsync(deadline.Token);
         JsonElement tip = await OracleCli.QueryJsonAsync("acquire-failure-tip", deadline.Token, "tip");
-        Point missingPoint = Point.Specific(tip.GetProperty("slot").GetUInt64(), new byte[32]);
+        Point missingPoint = Point.Specific(tip.GetProperty("slot").GetUInt64(), new BlockHash(new byte[32]));
         byte[] notOnChainRequest = CborSerializer.Serialize(AcquireTypes.SpecificPoint(missingPoint));
         byte[] tooOldRequest = CborSerializer.Serialize(AcquireTypes.SpecificPoint(Point.Origin));
         byte[] releaseRequest = CborSerializer.Serialize(new LsqRelease(5));
@@ -284,7 +284,7 @@ public sealed class DevnetIntegrationTests
         }
 
         JsonElement freshTip = await OracleCli.QueryJsonAsync("acquire-failure-fresh-tip", deadline.Token, "tip");
-        Point freshMissingPoint = Point.Specific(freshTip.GetProperty("slot").GetUInt64(), new byte[32]);
+        Point freshMissingPoint = Point.Specific(freshTip.GetProperty("slot").GetUInt64(), new BlockHash(new byte[32]));
         using NodeClient node = await NodeConnections.OpenAsync(deadline.Token);
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
             () => node.LocalStateQuery.AcquireAsync(freshMissingPoint, deadline.Token));

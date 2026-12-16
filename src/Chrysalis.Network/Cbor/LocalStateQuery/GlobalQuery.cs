@@ -9,7 +9,7 @@ namespace Chrysalis.Network.Cbor.LocalStateQuery;
 
 /// <summary>Represents a global (era-independent) query in the LocalStateQuery mini-protocol.</summary>
 [CborSerializable]
-public partial record GlobalQuery : CborRecord, IQueryReq
+public partial record GlobalQuery : CborRecord
 {
     private readonly ReadOnlyMemory<byte> _arguments;
     private readonly int _argumentCount;

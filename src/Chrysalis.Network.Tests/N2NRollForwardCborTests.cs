@@ -20,6 +20,7 @@ public class N2NRollForwardCborTests
     // A 32-byte stand-in for header content (real headers are larger; shape is what matters).
     private static readonly byte[] HeaderBytes =
         Convert.FromHexString("7EF942E6A670AF6310737E9230B22E11A4BB1AF69BED9AFFB09B1025B371D1CD");
+    private static readonly BlockHash PointHash = new(HeaderBytes);
 
     // Shelley+ N2N payload: 82 (array2) 06 (era=6 Conway) D818 (tag24) 5820 (bstr32) <32 bytes>.
     private static byte[] BuildShelleyPayload() =>
@@ -39,31 +40,32 @@ public class N2NRollForwardCborTests
     private static byte[] BuildRollForward(byte[] payload) =>
         [0x83, 0x02, .. payload, .. BuildTip()];
 
-    [Fact]
-    public void N2NBlockHeader_ShelleyPayload_DeserializesAndRoundTrips()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void N2NBlockHeader_ReadsEraPayloadAndWritesFresh(bool shelleyEra)
     {
-        byte[] payload = BuildShelleyPayload();
-
+        byte[] payload = shelleyEra ? BuildShelleyPayload() : BuildByronPayload();
         N2NBlockHeader decoded = CborSerializer.Deserialize<N2NBlockHeader>(payload);
-
-        Assert.Equal(6, decoded.EraTag);
-        // The lazy union reader captures the full [era, header] bytes; re-serialization is byte-exact.
-        Assert.Equal(Convert.ToHexString(payload), Convert.ToHexString(decoded.Raw.ToArray()));
-        Assert.Equal(Convert.ToHexString(payload), Convert.ToHexString(CborSerializer.Serialize(decoded)));
-    }
-
-    [Fact]
-    public void N2NBlockHeader_ByronPayload_DeserializesWithoutThrowing()
-    {
-        // The regression guard for the infinite-hang bug: the Byron header is a bare array, not a
-        // tag-24 byte string, so the old CborEncodedValue-typed field threw "Expected major type
-        // ByteString". The era-discriminated union must now parse it cleanly and preserve its bytes.
-        byte[] payload = BuildByronPayload();
-
-        N2NBlockHeader decoded = CborSerializer.Deserialize<N2NBlockHeader>(payload);
-
-        Assert.Equal(0, decoded.EraTag);
-        Assert.Equal(Convert.ToHexString(payload), Convert.ToHexString(decoded.Raw.ToArray()));
+        Assert.Equal(shelleyEra ? 6 : 0, decoded.EraTag);
+        Assert.Equal(payload, decoded.Raw.ToArray());
+        Assert.Equal(payload, CborSerializer.Serialize(decoded));
+        NetworkBlockHeader fresh;
+        if (shelleyEra)
+        {
+            ShelleyN2NHeader shelley = X33UnionDispatchTests.ShelleyHeader(decoded.Header);
+            Assert.Equal(HeaderBytes, shelley.Header.Value.ToArray());
+            fresh = new ShelleyN2NHeader(new CborEncodedValue(shelley.Header.Value));
+        }
+        else
+        {
+            ByronN2NHeader byron = X33UnionDispatchTests.ByronHeader(decoded.Header);
+            Assert.Equal(new ulong[] { 0, 32 }, byron.Prefix);
+            Assert.Equal(HeaderBytes, byron.Header.Value.ToArray());
+            fresh = new ByronN2NHeader(CborList.Create(byron.Prefix), new CborEncodedValue(byron.Header.Value));
+        }
+        Assert.True(fresh.Raw.IsEmpty);
+        Assert.Equal(payload, CborSerializer.Serialize(N2NBlockHeader.Create(decoded.EraTag, fresh)));
     }
 
     [Fact]
@@ -87,7 +89,7 @@ public class N2NRollForwardCborTests
     [Fact]
     public void SharedUnion_ResolvesN2CRollForward_ByTag24Payload()
     {
-        N2CMessageRollForward original = new(2, new CborEncodedValue(HeaderBytes), new Tip(Point.Specific(126025649UL, HeaderBytes), 4833605));
+        N2CMessageRollForward original = new(2, new CborEncodedValue(HeaderBytes), new Tip(Point.Specific(126025649UL, PointHash), 4833605));
         byte[] bytes = CborSerializer.Serialize(original);
 
         // Same union, same index 2 — but a tag-24 byte-string payload must resolve to the N2C member.
@@ -106,12 +108,17 @@ public class N2NRollForwardCborTests
         // With two index-2 RollForward members now in the shared union, the structural probe must not
         // disturb dispatch of the other indices — this is the regression guard for the bug that broke
         // FindIntersection when the unions were merged naively.
-        MessageIntersectFound found = new(5, Point.Specific(126025608UL, HeaderBytes), new Tip(Point.Specific(126040000UL, HeaderBytes), 4900000));
+        MessageIntersectFound found = new(5, Point.Specific(42, PointHash), new Tip(Point.Specific(43, PointHash), 5));
         byte[] bytes = CborSerializer.Serialize(found);
+        byte[] expected = [0x83, 5, 0x82, 0x18, 42, 0x58, 0x20, .. HeaderBytes, 0x82, 0x82, 0x18, 43, 0x58, 0x20, .. HeaderBytes, 5];
+        Assert.Equal(expected, bytes);
 
         ChainSyncMessage decoded = CborSerializer.Deserialize<ChainSyncMessage>(bytes);
 
-        _ = Assert.IsType<MessageIntersectFound>(decoded);
+        MessageIntersectFound intersect = Assert.IsType<MessageIntersectFound>(decoded);
+        SpecificPoint point = Assert.IsType<SpecificPoint>(intersect.Point), tip = Assert.IsType<SpecificPoint>(intersect.Tip.Slot);
+        Assert.Equal((42UL, PointHash), (point.Slot, point.Hash));
+        Assert.Equal((43UL, PointHash, 5), (tip.Slot, tip.Hash, intersect.Tip.BlockNumber));
     }
 
     [Fact]

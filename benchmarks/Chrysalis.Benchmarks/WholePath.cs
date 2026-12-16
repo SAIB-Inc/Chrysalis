@@ -13,7 +13,7 @@ namespace Chrysalis.Benchmarks;
 
 internal sealed record RangePoint(ulong Slot, string Hash, string Sha256)
 {
-    internal Point ToPoint() => Point.Specific(Slot, Convert.FromHexString(Hash));
+    internal Point ToPoint() => Point.Specific(Slot, new(Convert.FromHexString(Hash)));
 }
 
 internal sealed record FixedRange(RangePoint Anchor, RangePoint[] Blocks);

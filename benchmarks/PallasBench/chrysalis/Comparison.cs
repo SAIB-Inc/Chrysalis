@@ -129,7 +129,7 @@ internal static class Comparison
         using NodeClient client = await NodeClient.ConnectAsync(socket).ConfigureAwait(false);
         await client.StartAsync(1).ConfigureAwait(false);
         BlockWithEra anchorBlock = CborSerializer.Deserialize<BlockWithEra>(fixtures[0]);
-        SpecificPoint anchor = new(anchorBlock.Block.Slot, anchorBlock.Block.Hash.ToArray());
+        SpecificPoint anchor = new(anchorBlock.Block.Slot, new(anchorBlock.Block.Hash.ToArray()));
         byte[][] received = new byte[fixtures.Length - 1][];
         object[] checks = new object[received.Length];
         (TimedWindow sample, int warmup) = await JitWarmup.MeasureAfterAsync(JitWarmup.WaitAsync(async () =>
@@ -150,7 +150,7 @@ internal static class Comparison
         {
             ChainSyncMessage intersection = await client.ChainSync.FindIntersectionAsync([anchor], token).ConfigureAwait(false);
             if (intersection is not MessageIntersectFound found || found.Point is not SpecificPoint point
-                || point.Slot != anchor.Slot || !point.Hash.Span.SequenceEqual(anchor.Hash.Span))
+                || point.Slot != anchor.Slot || !point.Hash.ToArray().AsSpan().SequenceEqual(anchor.Hash.ToArray()))
             {
                 throw new InvalidDataException("Replay intersection differs from the fixed anchor.");
             }

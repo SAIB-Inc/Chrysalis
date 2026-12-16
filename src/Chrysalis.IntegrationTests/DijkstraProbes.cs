@@ -41,7 +41,7 @@ internal static class DijkstraProbes
         }
         Assert.Equal(new byte[] { 6, 6, 7, 7 }, window.Select(item => item.Header.Variant));
         await peer.ChainSync.DoneAsync(ct);
-        await peer.BlockFetch.RequestRangeAsync(Point.Specific(window[0].Point.Slot, window[0].Point.Hash), Point.Specific(window[^1].Point.Slot, window[^1].Point.Hash), ct);
+        await peer.BlockFetch.RequestRangeAsync(Point.Specific(window[0].Point.Slot, new BlockHash(window[0].Point.Hash)), Point.Specific(window[^1].Point.Slot, new BlockHash(window[^1].Point.Hash)), ct);
         List<object> files = [];
         List<int> blockEras = [];
         int count = 0;

@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Cbor.Handshake;
 using Chrysalis.Network.Cbor.LocalStateQuery;
@@ -11,6 +12,8 @@ public sealed class X33UnionDispatchTests
 {
     internal const string EncodedTxId = "58200000000000000000000000000000000000000000000000000000000000000000";
     internal delegate T Read<T>(ReadOnlyMemory<byte> data, out int consumed);
+    internal static readonly Func<NetworkBlockHeader, ShelleyN2NHeader> ShelleyHeader = static value => value is ShelleyN2NHeader item ? item : throw new InvalidOperationException("Expected Shelley header.");
+    internal static readonly Func<NetworkBlockHeader, ByronN2NHeader> ByronHeader = static value => value is ByronN2NHeader item ? item : throw new InvalidOperationException("Expected Byron header.");
 
     [Fact]
     public void NodeToClientAcceptDoesNotProbeByThrowing()
@@ -34,7 +37,7 @@ public sealed class X33UnionDispatchTests
     public void AddressQueryDoesNotProbeByThrowing()
     {
         byte[] address = Convert.FromHexString("6011111111111111111111111111111111111111111111111111111111");
-        UtxoByAddressQuery query = CheckRead<IQueryReq, UtxoByAddressQuery>(IQueryReq.Read,
+        UtxoByAddressQuery query = CheckQuery<UtxoByAddressQuery>(
             Convert.FromHexString("820681581D6011111111111111111111111111111111111111111111111111111111"));
         Assert.Equal(6UL, query.Idx);
         Assert.Equal(address, Assert.Single(query.Addresses).ToArray());
@@ -43,7 +46,7 @@ public sealed class X33UnionDispatchTests
     [Fact]
     public void TransactionInputQueryDoesNotProbeByThrowing()
     {
-        UtxoByTxInQuery query = CheckRead<IQueryReq, UtxoByTxInQuery>(IQueryReq.Read,
+        UtxoByTxInQuery query = CheckQuery<UtxoByTxInQuery>(
             Convert.FromHexString("820F81825820111111111111111111111111111111111111111111111111111111111111111100"));
         Assert.Equal(15UL, query.Idx);
         Assert.Equal(Convert.FromHexString("825820111111111111111111111111111111111111111111111111111111111111111100"),
@@ -52,11 +55,11 @@ public sealed class X33UnionDispatchTests
 
     [Fact]
     public void TransactionInputQueryRejectsEmptyTransactionIdOnRead() =>
-        Assert.Throws<CborValidationException>(() => IQueryReq.Read(Convert.FromHexString("820F81824000"), out _));
+        Assert.Throws<CborValidationException>(() => QueryReq.Read(Convert.FromHexString("820F81824000"), out _));
 
     [Fact]
     public void EncodedHeaderDoesNotProbeByThrowing() =>
-        Assert.Equal(new byte[] { 0x82, 0x01, 0x02 }, CheckRead<INetworkBlockHeader, ShelleyN2NHeader>(INetworkBlockHeader.Read, Convert.FromHexString("D81843820102")).Header.Value.ToArray());
+        Assert.Equal(new byte[] { 0x82, 0x01, 0x02 }, CheckRead(NetworkBlockHeader.Read, Convert.FromHexString("D81843820102"), ShelleyHeader).Header.Value.ToArray());
 
     [Theory]
     [InlineData("8101", typeof(BaseQuery), 2)]
@@ -98,11 +101,16 @@ public sealed class X33UnionDispatchTests
     public void LegacyQueryOverlapIsUnchanged(string hex, Type expectedType, int expectedConsumed)
     {
         byte[] bytes = Convert.FromHexString(hex);
-        IQueryReq chosen = ReadWithoutDecodeThrows(IQueryReq.Read, bytes, out int consumed);
-        Assert.IsType(expectedType, chosen);
+        QueryReq chosen = ReadWithoutDecodeThrows(QueryReq.Read, bytes, out int consumed);
+        CborRecord selected = QueryCase(chosen) ?? throw new InvalidOperationException("Expected a query case.");
+        Assert.IsType(expectedType, selected);
         Assert.Equal(expectedConsumed, consumed);
         Assert.Equal(bytes[..expectedConsumed], chosen.Raw.ToArray());
-        Assert.Equal(bytes[0] == 0x9F, chosen.IsIndefinite);
+        Assert.Equal(bytes[0] == 0x9F, selected.IsIndefinite);
+        if (hex is "8101" or "8120" or "8201F7" or "9F03F7FF")
+        {
+            Assert.False(Assert.IsType<BaseQuery>(selected).InnerQuery.HasValue);
+        }
     }
 
     [Theory]
@@ -120,7 +128,7 @@ public sealed class X33UnionDispatchTests
             bytes[^2] = 0x81;
             bytes[^1] = 0x01;
         }
-        CborDecodeException error = Assert.Throws<CborDecodeException>(() => IQueryReq.Read(bytes, out _));
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => QueryReq.Read(bytes, out _));
         Assert.InRange(error.Offset, 1, bytes.Length - 2);
         Assert.Equal(0x82, bytes[error.Offset]);
         Assert.Contains("query nesting", error.Expected, StringComparison.Ordinal);
@@ -130,18 +138,18 @@ public sealed class X33UnionDispatchTests
     public void PeerSnapshotPreservesArguments()
     {
         byte[] directBytes = Convert.FromHexString("82182200");
-        GlobalQuery direct = CheckRead<IQueryReq, GlobalQuery>(IQueryReq.Read, directBytes);
+        GlobalQuery direct = CheckQuery<GlobalQuery>(directBytes);
         Assert.Equal(34UL, direct.Query);
         Assert.Equal(directBytes, CborSerializer.Serialize(direct));
 
         byte[] blockBytes = Convert.FromHexString("82008200820682182200");
-        BaseQuery block = CheckRead<IQueryReq, BaseQuery>(IQueryReq.Read, blockBytes);
+        BaseQuery block = CheckQuery<BaseQuery>(blockBytes);
         Assert.Equal(0, block.Query);
-        BaseQuery shelley = Assert.IsType<BaseQuery>(block.InnerQuery);
+        BaseQuery shelley = QueryCase<BaseQuery>(block.InnerQuery);
         Assert.Equal(0, shelley.Query);
-        BaseQuery conway = Assert.IsType<BaseQuery>(shelley.InnerQuery);
+        BaseQuery conway = QueryCase<BaseQuery>(shelley.InnerQuery);
         Assert.Equal(6, conway.Query);
-        GlobalQuery nested = Assert.IsType<GlobalQuery>(conway.InnerQuery);
+        GlobalQuery nested = QueryCase<GlobalQuery>(conway.InnerQuery);
         Assert.Equal(direct.Query, nested.Query);
         Assert.Equal(directBytes, nested.Raw.ToArray());
         Assert.Equal(blockBytes, CborSerializer.Serialize(block));
@@ -150,12 +158,12 @@ public sealed class X33UnionDispatchTests
     [Fact]
     public void NegativeSelectorAndNullNestedChildRemainReadable()
     {
-        BaseQuery root = Assert.IsType<BaseQuery>(IQueryReq.Read(Convert.FromHexString("820182208220F6")));
+        BaseQuery root = QueryCase<BaseQuery>(QueryReq.Read(Convert.FromHexString("820182208220F6")));
         Assert.Equal(1, root.Query);
-        BaseQuery first = Assert.IsType<BaseQuery>(root.InnerQuery);
+        BaseQuery first = QueryCase<BaseQuery>(root.InnerQuery);
         Assert.Equal(-1, first.Query);
         Assert.Equal(Convert.FromHexString("82208220F6"), first.Raw.ToArray());
-        BaseQuery second = Assert.IsType<BaseQuery>(first.InnerQuery);
+        BaseQuery second = QueryCase<BaseQuery>(first.InnerQuery);
         Assert.Equal(-1, second.Query);
         Assert.Equal(Convert.FromHexString("8220F6"), second.Raw.ToArray());
         Assert.Null(second.InnerQuery);
@@ -180,9 +188,9 @@ public sealed class X33UnionDispatchTests
         Assert.Equal("68405edb339d8c64f9d87213db53255ad341ccb71c6fbcc676c3dd392b1d30f9",
             Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(frame)));
         Assert.Equal(new byte[] { 0x82, 0x03 }, frame[..2]);
-        BaseQuery outer = CheckRead<IQueryReq, BaseQuery>(IQueryReq.Read, frame[2..]);
+        BaseQuery outer = CheckQuery<BaseQuery>(frame[2..]);
         Assert.Equal(0, outer.Query);
-        Assert.Equal(2, Assert.IsType<BaseQuery>(outer.InnerQuery).Query);
+        Assert.Equal(2, QueryCase<BaseQuery>(outer.InnerQuery).Query);
     }
 
     [Theory]
@@ -218,7 +226,7 @@ public sealed class X33UnionDispatchTests
     [InlineData("D8189D")]
     [InlineData("98")]
     public void DirectHeaderDecodeErrorStaysTyped(string hex) =>
-        Assert.ThrowsAny<CborDecodeException>(() => INetworkBlockHeader.Read(Convert.FromHexString(hex), out _));
+        Assert.ThrowsAny<CborDecodeException>(() => NetworkBlockHeader.Read(Convert.FromHexString(hex), out _));
 
     [Theory]
     [InlineData("8204A0", 1)]
@@ -236,7 +244,7 @@ public sealed class X33UnionDispatchTests
 
     [Fact]
     public void StandaloneHeaderDecodeErrorStaysTyped() =>
-        _ = Assert.ThrowsAny<CborDecodeException>(() => CborSerializer.Deserialize<INetworkBlockHeader>(Convert.FromHexString("D81844")));
+        _ = Assert.ThrowsAny<CborDecodeException>(() => CborSerializer.Deserialize<NetworkBlockHeader>(Convert.FromHexString("D81844")));
 
     [Fact]
     public async Task AcquireStillRejectsAnOutOfAgencyQuery()
@@ -252,8 +260,8 @@ public sealed class X33UnionDispatchTests
     [Fact]
     public void ByronHeaderPrefixAndEncodedBodyArePreserved()
     {
-        ByronN2NHeader header = CheckRead<INetworkBlockHeader, ByronN2NHeader>(INetworkBlockHeader.Read,
-            Convert.FromHexString("82820003D81843820102"));
+        ByronN2NHeader header = CheckRead(NetworkBlockHeader.Read,
+            Convert.FromHexString("82820003D81843820102"), ByronHeader);
         Assert.Equal(new ulong[] { 0, 3 }, header.Prefix);
         Assert.Equal(Convert.FromHexString("820102"), header.Header.Value.ToArray());
     }
@@ -265,20 +273,55 @@ public sealed class X33UnionDispatchTests
     public void HeaderKindDoesNotTightenAcceptedTagSpellings(string hex, Type family)
     {
         byte[] bytes = Convert.FromHexString(hex);
-        INetworkBlockHeader chosen = ReadWithoutDecodeThrows(INetworkBlockHeader.Read, bytes, out int consumed);
-        Assert.IsType(family, chosen);
+        NetworkBlockHeader chosen = ReadWithoutDecodeThrows(NetworkBlockHeader.Read, bytes, out int consumed);
+        Assert.IsType(family, ShelleyHeader(chosen));
         Assert.Equal(bytes.Length, consumed);
         Assert.Equal(bytes, chosen.Raw.ToArray());
     }
 
+    [Fact]
+    public void EmptyUnionsHaveNoRawAndCannotBeWritten()
+    {
+        Assert.True(default(NetworkBlockHeader).Raw.IsEmpty);
+        Assert.True(default(QueryReq).Raw.IsEmpty);
+        _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(default(NetworkBlockHeader)));
+        _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(default(QueryReq)));
+        Assert.False(new BaseQuery(0, null).InnerQuery.HasValue);
+        BaseQuery present = new(0, default(QueryReq));
+        Assert.True(present.InnerQuery.HasValue);
+        _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(present));
+    }
+
+    private static readonly Func<QueryReq, CborRecord?>[] QueryCases =
+    [
+        static query => query is BaseQuery item ? item : null,
+        static query => query is GlobalQuery item ? item : null,
+        static query => query is UtxoByAddressQuery item ? item : null,
+        static query => query is UtxoByTxInQuery item ? item : null
+    ];
+    internal static CborRecord? QueryCase(QueryReq? value) => value.HasValue
+        ? QueryCases.Select(project => project(value.GetValueOrDefault())).FirstOrDefault(static item => item is not null) : null;
+
+    internal static TCase QueryCase<TCase>(QueryReq? value) => Assert.IsType<TCase>(QueryCase(value));
+
+    internal static TCase CheckQuery<TCase>(byte[] original) where TCase : CborRecord =>
+        CheckRead(QueryReq.Read, original, static value => QueryCase<TCase>(value));
+
     internal static TCase CheckRead<TUnion, TCase>(Read<TUnion> read, byte[] original)
         where TUnion : ICborType
-        where TCase : TUnion
+        where TCase : TUnion => CheckRead(read, original, static value => Assert.IsType<TCase>(value));
+
+    internal static TCase CheckRead<TUnion, TCase>(Read<TUnion> read, byte[] original, Func<TUnion, TCase> project)
+        where TUnion : ICborType
+        where TCase : ICborType
     {
         byte[] framed = [.. original, 0];
         TUnion result = ReadWithoutDecodeThrows(read, framed, out int consumed);
         Assert.Equal(original.Length, consumed);
-        TCase selected = Assert.IsType<TCase>(result);
+        TUnion generic = CborSerializer.Deserialize<TUnion>(framed, out int genericConsumed);
+        Assert.Equal(consumed, genericConsumed);
+        Assert.Equal(original, generic.Raw.ToArray());
+        TCase selected = project(result);
         Assert.Equal(original, selected.Raw.ToArray());
         return selected;
     }

@@ -11,7 +11,7 @@ namespace Chrysalis.Network.Cbor.LocalTxMonitor;
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public abstract partial record LocalTxMonitorMessage : CborRecord;
+public closed partial record LocalTxMonitorMessage : CborRecord;
 
 /// <summary>
 /// Factory methods for creating LocalTxMonitor mini-protocol request messages.

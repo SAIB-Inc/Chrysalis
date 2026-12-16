@@ -72,7 +72,7 @@ using (client)
     Console.WriteLine();
 
     Point startPoint = (fromSlotStr is not null && fromHash is not null)
-        ? Point.Specific(ulong.Parse(fromSlotStr, CultureInfo.InvariantCulture), Convert.FromHexString(fromHash))
+        ? Point.Specific(ulong.Parse(fromSlotStr, CultureInfo.InvariantCulture), new(Convert.FromHexString(fromHash)))
         : Point.Origin;
     if (startPoint != Point.Origin)
     {
@@ -329,7 +329,7 @@ static (Point Point, string Era, ulong Slot, ulong BlockNum) ExtractPoint(N2NMes
 {
     ChainSyncHeader header = ChainSyncHeader.Decode(rollForward.Payload.Raw);
     ChainPoint chainPoint = header.ExtractPoint();
-    Point point = Point.Specific(chainPoint.Slot, chainPoint.Hash);
+    Point point = Point.Specific(chainPoint.Slot, new(chainPoint.Hash));
     return (point, header.Era, chainPoint.Slot, chainPoint.BlockNumber);
 }
 

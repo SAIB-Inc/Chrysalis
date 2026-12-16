@@ -114,7 +114,8 @@ public sealed class NodeIntegrationTests
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(30));
         using NodeClient node = await NodeConnections.OpenAsync(deadline.Token);
         JsonElement tip = await OracleCli.QueryJsonAsync("n2c-split-intersect-tip", deadline.Token, "tip");
-        List<Point> points = [.. Enumerable.Range(1, 400).Select(slot => Point.Specific((ulong)slot, new byte[32])), ProtocolOracles.Point(tip)];
+        BlockHash zero = new(new byte[32]);
+        List<Point> points = [.. Enumerable.Range(1, 400).Select(slot => Point.Specific((ulong)slot, zero)), ProtocolOracles.Point(tip)];
         Assert.True(CborSerializer.Serialize(ChainSyncMessages.FindIntersect(new Points(points))).Length > ProtocolConstants.SendSegmentPayloadLength);
         MessageIntersectFound found = Assert.IsType<MessageIntersectFound>(await node.ChainSync.FindIntersectionAsync(points, deadline.Token));
         ProtocolOracles.AssertPoint(tip, found.Point);

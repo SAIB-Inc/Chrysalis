@@ -24,7 +24,7 @@ public partial record Failure(
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public abstract partial record FailureReason : CborRecord
+public closed partial record FailureReason : CborRecord
 {
     private const string ExpectedReason = "acquire failure reason (0 or 1)";
 

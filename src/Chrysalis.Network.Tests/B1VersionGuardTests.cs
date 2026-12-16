@@ -114,7 +114,7 @@ public sealed class B1VersionGuardTests
 
     private static MethodInfo MinimumOverload()
     {
-        MethodInfo? method = typeof(LocalStateQuery).GetMethod("QueryAsync", [typeof(IQueryReq), typeof(N2CVersion), typeof(CancellationToken)]);
+        MethodInfo? method = typeof(LocalStateQuery).GetMethod("QueryAsync", [typeof(QueryReq), typeof(N2CVersion), typeof(CancellationToken)]);
         Assert.NotNull(method);
         return method;
     }

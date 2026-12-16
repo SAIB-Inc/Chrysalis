@@ -107,10 +107,9 @@ public sealed class B1CarbonGuardTests
         replay.AssertNothingSent();
     }
 
-    /// <summary>The legacy overload retains its asynchronous exception boundary for argument, state and version checks.</summary>
+    /// <summary>The legacy overload retains its asynchronous exception boundary for state and version checks.</summary>
     /// <param name="condition">The failure condition that must be returned in the task.</param>
     [Theory]
-    [InlineData("null-query")]
     [InlineData("not-acquired")]
     [InlineData("low-version")]
     [InlineData("unstarted")]
@@ -124,14 +123,10 @@ public sealed class B1CarbonGuardTests
             _ => new(replay.Channel)
         };
         Task<Result>? returned = null;
-        Exception? synchronous = Record.Exception(() => { returned = query.QueryAsync(condition == "null-query" ? null! : RawQueries.GetCurrentEra, CancellationToken.None); });
+        Exception? synchronous = Record.Exception(() => { returned = query.QueryAsync(RawQueries.GetCurrentEra, CancellationToken.None); });
         Assert.Null(synchronous);
         Assert.NotNull(returned);
-        if (condition == "null-query")
-        {
-            _ = await Assert.ThrowsAsync<ArgumentNullException>(() => returned);
-        }
-        else if (condition == "low-version")
+        if (condition == "low-version")
         {
             _ = await Assert.ThrowsAsync<N2CVersionNotSupportedException>(() => returned);
         }

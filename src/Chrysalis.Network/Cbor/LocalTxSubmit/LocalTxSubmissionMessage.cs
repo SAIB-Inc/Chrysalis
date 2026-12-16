@@ -11,7 +11,7 @@ namespace Chrysalis.Network.Cbor.LocalTxSubmit;
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public abstract partial record LocalTxSubmissionMessage : CborRecord;
+public closed partial record LocalTxSubmissionMessage : CborRecord;
 
 /// <summary>
 /// Factory methods for creating LocalTxSubmit mini-protocol messages.

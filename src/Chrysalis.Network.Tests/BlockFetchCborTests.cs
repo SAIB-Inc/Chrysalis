@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Network.Cbor.BlockFetch;
 using Chrysalis.Network.Cbor.Common;
@@ -29,7 +30,7 @@ public class BlockFetchCborTests
         byte[] hash = new byte[32];
         hash[0] = 0xAB;
         hash[31] = 0xCD;
-        Point point = Point.Specific(42, hash);
+        Point point = Point.Specific(42, new BlockHash(hash));
         RequestRange message = BlockFetchMessages.RequestRange(point, point);
         byte[] actual = CborSerializer.Serialize(message);
 
@@ -54,7 +55,7 @@ public class BlockFetchCborTests
     public void RequestRange_Hex_Dump()
     {
         byte[] hash = Convert.FromHexString("CD619529CA62B4C37F7F728CD6D3472682115F001E1D1278BF1B7DCE528DB44E");
-        Point point = Point.Specific(20, hash);
+        Point point = Point.Specific(20, new BlockHash(hash));
         RequestRange message = BlockFetchMessages.RequestRange(point, point);
         byte[] actual = CborSerializer.Serialize(message);
         // Just print it for debugging

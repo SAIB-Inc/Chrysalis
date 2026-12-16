@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Network.Multiplexer;
@@ -10,13 +9,13 @@ internal static class QueryUnionReader
     private const int Unscanned = -1;
     private const int NoFrame = -2;
 
-    internal static IQueryReq Read(ReadOnlyMemory<byte> data, out int consumed) =>
-        TryRead(data, 0, Unscanned, out IQueryReq? result, out consumed) ? result
-        : throw CborError.Decode(data, 0, nameof(IQueryReq), "local state query array");
+    internal static QueryReq Read(ReadOnlyMemory<byte> data, out int consumed) =>
+        TryRead(data, 0, Unscanned, out QueryReq result, out consumed) ? result
+        : throw CborError.Decode(data, 0, nameof(QueryReq), "local state query array");
 
-    private static bool TryRead(ReadOnlyMemory<byte> root, int offset, int end, [NotNullWhen(true)] out IQueryReq? result, out int consumed)
+    private static bool TryRead(ReadOnlyMemory<byte> root, int offset, int end, out QueryReq result, out int consumed)
     {
-        result = null;
+        result = default;
         consumed = 0;
         ReadOnlyMemory<byte> data = root[offset..(end >= 0 ? end : root.Length)];
         ReadOnlySpan<byte> rest = data.Span;
@@ -43,7 +42,7 @@ internal static class QueryUnionReader
         // BaseQuery has one optional field and precedes the list and global arms.
         // Scan at most once: definite 2-field wrappers pass end; indefinite levels inside a frame drop to NoFrame.
         if ((!framed || count <= 2) && argument <= int.MaxValue
-            && TryChild(root, offset + prefix, count, framed ? (count == 2 ? end : NoFrame) : end, out IQueryReq? child, out int childLength))
+            && TryChild(root, offset + prefix, count, framed ? (count == 2 ? end : NoFrame) : end, out QueryReq? child, out int childLength))
         {
             consumed = prefix + childLength + (count < 0 && prefix + childLength < data.Length && data.Span[prefix + childLength] == 0xFF ? 1 : 0);
             if (!framed || consumed == data.Length)
@@ -90,14 +89,14 @@ internal static class QueryUnionReader
         result = GlobalQuery.FromPrefix(argument, data, prefix, count < 0, out consumed);
         if (framed && consumed != data.Length)
         {
-            result = null;
+            result = default;
             consumed = 0;
             return false;
         }
         return true;
     }
 
-    private static bool TryChild(ReadOnlyMemory<byte> root, int offset, int count, int end, out IQueryReq? child, out int consumed)
+    private static bool TryChild(ReadOnlyMemory<byte> root, int offset, int count, int end, out QueryReq? child, out int consumed)
     {
         child = null;
         consumed = 0;
@@ -106,9 +105,11 @@ internal static class QueryUnionReader
         if (offset < limit && root.Span[offset] is 0xF6 or 0xF7) { consumed = 1; return true; }
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
         {
-            throw CborError.Decode(root, offset, nameof(IQueryReq), "query nesting within the available stack");
+            throw CborError.Decode(root, offset, nameof(QueryReq), "query nesting within the available stack");
         }
-        return TryRead(root, offset, end, out child, out consumed);
+        if (!TryRead(root, offset, end, out QueryReq present, out consumed)) { return false; }
+        child = present;
+        return true;
     }
 
     private static bool TryCollection(ReadOnlySpan<byte> data, bool requireExactEnd, bool expectOuterBreak, out bool isAddressList)
