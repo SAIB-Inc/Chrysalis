@@ -1,5 +1,7 @@
 using Chrysalis.Codec;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -7,6 +9,8 @@ using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Builders;
+using Chrysalis.Tx.Extensions;
+using Chrysalis.Wallet.Utils;
 using Xunit;
 
 namespace Chrysalis.Tx.Test;
@@ -95,6 +99,81 @@ public class TransactionBuilderTests
         Assert.Null(builder.BuildWitnessSet().Redeemers);
         Assert.True(builder.Redeemers.HasValue);
         Assert.Equal(0, builder.BuildBody().NetworkId);
+    }
+
+    // ── RedeemerSet pointers count every input, policy, reward account and certificate of the body ──
+
+    [Theory]
+    [InlineData((byte)0, 1UL)] // the key input 00… sorts before the script input 01…
+    [InlineData((byte)2, 0UL)] // the key input 02… sorts after it
+    public void SpendRedeemerPointsAtItsInputsPlaceAmongAllInputs(byte keyInput, ulong index)
+    {
+        TransactionBuilder builder = new TransactionBuilder()
+            .AddInput(MakeInput(keyInput, 0))
+            .AddInput(new InputBuilder(MakeInput(1, 0), MakeOutput(10_000_000)).PlutusScriptInlineDatum(MakeScript(), PlutusInt.Create(42)))
+            .AddOutput(MakeOutput(5_000_000))
+            .SetFee(200_000);
+
+        RedeemerKey key = OnlyRedeemer(builder).Key;
+        Assert.Equal((0, index), (key.Tag, key.Index));
+    }
+
+    [Theory]
+    [InlineData('1', 1UL)] // the policy 11… without a redeemer sorts before BB…
+    [InlineData('C', 0UL)] // the policy CC… sorts after BB…
+    public void MintRedeemerPointsAtItsPolicysPlaceAmongAllPolicies(char other, ulong index)
+    {
+        TransactionBuilder builder = SimpleBuilder()
+            .AddMint(PolicyId.Parse(new string(other, 56)), "00", 1)
+            .AddMint(PolicyId.Parse(new string('B', 56)), "00", 1, MakeScript(), PlutusInt.Create(7));
+
+        RedeemerKey key = OnlyRedeemer(builder).Key;
+        Assert.Equal((1, index), (key.Tag, key.Index));
+    }
+
+    [Theory]
+    [InlineData("F0", '1', 1UL)] // the script account F0 11… without a redeemer sorts before F0 BB…
+    [InlineData("E0", '0', 0UL)] // a key account sorts after the script accounts, though E0 is below F0 bytewise
+    public void RewardRedeemerPointsAtItsAccountsPlaceInLedgerOrder(string header, char other, ulong index)
+    {
+        TransactionBuilder builder = SimpleBuilder()
+            .AddWithdrawal(header + new string(other, 56), 0)
+            .AddWithdrawal("F0" + new string('B', 56), 0, MakeScript(), PlutusInt.Create(9));
+
+        RedeemerKey key = OnlyRedeemer(builder).Key;
+        Assert.Equal((3, index), (key.Tag, key.Index));
+    }
+
+    [Fact]
+    public void RedeemerOfAnInputNoLongerInTheBodyIsDropped()
+    {
+        TransactionBuilder builder = SimpleBuilder()
+            .AddInput(new InputBuilder(MakeInput(1, 0), MakeOutput(10_000_000)).PlutusScriptRef(((Script)MakeScript()).Hash(), PlutusInt.Create(42)))
+            .SetInputs([MakeInput(0, 0)]);
+
+        Assert.Null(builder.Build().Witnesses.Redeemers);
+    }
+
+    [Fact]
+    public void CertificateRedeemerAtOrPastTheBodysCertificateCountIsDropped()
+    {
+        TransactionBuilder builder = SimpleBuilder().AddCertificate(MakeCertificate(), MakeScript(), PlutusInt.Create(3));
+        _ = builder.RedeemerSet.AddCert(1, PlutusInt.Create(4));
+
+        RedeemerKey key = OnlyRedeemer(builder).Key;
+        Assert.Equal((2, 0UL), (key.Tag, key.Index));
+    }
+
+    // The script input 01… is input 1 of the body and spend redeemer 0 of the set: UpdateExUnits takes the set's count.
+    [Fact]
+    public void UpdateExUnitsCountsOnlyTheRedeemersTheSetHolds()
+    {
+        TransactionBuilder builder = SimpleBuilder()
+            .AddInput(new InputBuilder(MakeInput(1, 0), MakeOutput(10_000_000)).PlutusScriptInlineDatum(MakeScript(), PlutusInt.Create(42)));
+        _ = builder.RedeemerSet.UpdateExUnits(0, 1, ExUnits.Create(1, 1)).UpdateExUnits(0, 0, ExUnits.Create(1000, 2000));
+
+        ExUnits units = OnlyRedeemer(builder).Value.ExUnits;
+        Assert.Equal((1000UL, 2000UL), (units.Mem, units.Steps));
     }
 
     // ── AddMint with script ──
@@ -218,6 +297,36 @@ public class TransactionBuilderTests
         Assert.NotNull(tx.AuxiliaryData);
     }
 
+    [Theory]
+    [InlineData(false, false, new[] { 674UL, 721UL })] // SetMetadata, then AddMetadata
+    [InlineData(true, false, new[] { 721UL })] // AddMetadata, then SetMetadata, which replaces it
+    [InlineData(false, true, new[] { 674UL, 721UL })] // SetAuxiliaryData with a native script, then AddMetadata: the script stays
+    public void SetAndAddMetadataFollowTheirDocumentedContracts(bool addFirst, bool auxiliaryData, ulong[] labels)
+    {
+        TransactionMetadatum message = MetadataText.Create("msg");
+        Metadata nft = Metadata.Create(new Dictionary<ulong, TransactionMetadatum> { [721] = MetadataText.Create("nft") });
+        TransactionBuilder builder = addFirst ? SimpleBuilder().AddMetadata(674, message) : SimpleBuilder();
+        builder = auxiliaryData
+            ? builder.SetAuxiliaryData(PostAlonzoAuxiliaryDataMap.Create(
+                transactionMetadata: nft, nativeScripts: CborList.Create<NativeScript>([ScriptPubKey.Create(0, new KeyHash(new byte[28]))])))
+            : builder.SetMetadata(nft);
+
+        PostMaryTransaction tx = (addFirst ? builder : builder.AddMetadata(674, message)).ComputeAndSetAuxDataHash().Build();
+        AuxiliaryData aux = Assert.NotNull(tx.AuxiliaryData);
+        Assert.Equal(labels, aux.Metadata?.Value.Keys.Order());
+        Assert.Equal(auxiliaryData, aux.NativeScriptSet is not null);
+        Assert.Equal(new Hash32(HashUtil.Blake2b256(CborSerializer.Serialize(aux))), tx.Body.AuxiliaryDataHash);
+    }
+
+    // ── Plutus script versions ──
+
+    [Fact]
+    public void PlutusV4ScriptIsRefusedNotFiledAsV3()
+    {
+        TransactionBuilder builder = new TransactionBuilder().AddPlutusScript(PlutusV4Script.Create(4, new byte[32]));
+        Assert.Equal("Unsupported Plutus version 4.", Assert.Throws<NotSupportedException>(() => builder.BuildWitnessSet()).Message);
+    }
+
     // ── Certificate Deposit/Refund ──
 
     private static readonly byte[] FakeCredentialHash = new byte[28];
@@ -331,4 +440,7 @@ public class TransactionBuilderTests
 
     private static TransactionBuilder SimpleBuilder() =>
         new TransactionBuilder().AddInput(MakeInput(0, 0)).AddOutput(MakeOutput(4_000_000)).SetFee(200_000);
+
+    private static KeyValuePair<RedeemerKey, RedeemerValue> OnlyRedeemer(TransactionBuilder builder) =>
+        Assert.Single(Assert.IsType<RedeemerMap>(builder.Build().Witnesses.Redeemers?.Value).Value);
 }
