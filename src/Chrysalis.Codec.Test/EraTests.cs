@@ -106,7 +106,7 @@ public class EraTests
         UnknownEra value = N2NBlockHeader.ReadUnknownEra(raw, point);
         AssertUnknown(value, tag, EraEnvelope.Header, raw);
         Assert.Equal(point, value.Point);
-        Assert.False((object)value is INetworkBlockHeader);
+        Assert.False((object)value is ByronN2NHeader or ShelleyN2NHeader);
         Assert.Equal(raw, CborSerializer.Serialize(value));
         _ = Assert.Throws<ArgumentException>(() => N2NBlockHeader.ReadUnknownEra(EnvelopeBytes(7, HeaderBody())));
         byte[] preserved = [.. raw];
@@ -262,7 +262,7 @@ public class EraTests
         byte[] headerBytes = EnvelopeBytes(fixture.GetProperty("headerTag").GetUInt64(), HeaderBody(bytes));
         N2NBlockHeader header = CborSerializer.Deserialize<N2NBlockHeader>(headerBytes);
         Assert.Equal(fixture.GetProperty("headerTag").GetInt32(), header.EraTag);
-        _ = Assert.IsType<ShelleyN2NHeader>(header.Header);
+        Assert.True(header.Header is ShelleyN2NHeader);
         Assert.Equal(headerBytes, CborSerializer.Serialize(header));
     }
 
@@ -354,7 +354,7 @@ public class EraTests
         byte[] headerBytes = DijkstraGolden($"{height}.header.cbor", headerSha256);
         N2NMessageRollForward forward = Assert.IsType<N2NMessageRollForward>(CborSerializer.Deserialize<MessageNextResponse>(wire));
         Assert.Equal(tag, forward.Payload.EraTag);
-        _ = Assert.IsType<ShelleyN2NHeader>(forward.Payload.Header);
+        Assert.True(forward.Payload.Header is ShelleyN2NHeader);
         byte[] payload = forward.Payload.Raw.ToArray();
         Assert.Equal(wire[2..(2 + payload.Length)], payload);
         Assert.Equal(payload, CborSerializer.Serialize(forward.Payload));

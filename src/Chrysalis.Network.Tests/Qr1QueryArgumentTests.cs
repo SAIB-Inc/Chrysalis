@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Network.Cbor.LocalStateQuery;
 using Chrysalis.Network.Cbor.LocalStateQuery.Messages;
 using Xunit;
+using static Chrysalis.Network.Tests.X33UnionDispatchTests;
 
 namespace Chrysalis.Network.Tests;
 
@@ -39,7 +41,7 @@ public sealed class Qr1QueryArgumentTests
         {
             GlobalQuery direct = X33UnionDispatchTests.CheckRead<GlobalQuery, GlobalQuery>(GlobalQuery.Read, bytes);
             Assert.Equal(bytes, CborSerializer.Serialize(direct with { Raw = default }));
-            Assert.Equal(bytes, CborSerializer.Serialize<IQueryReq>(direct with { Raw = default }));
+            Assert.Equal(bytes, CborSerializer.Serialize<QueryReq>(direct with { Raw = default }));
             Assert.Equal(bytes, CborSerializer.Serialize(CborSerializer.Deserialize<GlobalQuery>(bytes)));
         }
     }
@@ -57,8 +59,8 @@ public sealed class Qr1QueryArgumentTests
         foreach (string hex in new[] { "820982182200", "82008301810006" })
         {
             byte[] bytes = Hex(hex);
-            BaseQuery nested = X33UnionDispatchTests.CheckRead<IQueryReq, BaseQuery>(IQueryReq.Read, bytes);
-            _ = Assert.IsType<GlobalQuery>(nested.InnerQuery);
+            BaseQuery nested = X33UnionDispatchTests.CheckQuery<BaseQuery>(bytes);
+            _ = QueryCase<GlobalQuery>(nested.InnerQuery);
             ClearRaw(nested);
             Assert.Equal(bytes, CborSerializer.Serialize(nested));
         }
@@ -66,9 +68,9 @@ public sealed class Qr1QueryArgumentTests
         byte[] deep = new byte[(depth * 2) + 4];
         for (int i = 0; i < depth * 2; i += 2) { deep[i] = 0x82; }
         Hex("82182200").CopyTo(deep.AsSpan(depth * 2));
-        IQueryReq root = CheckQuery(deep, typeof(BaseQuery)), cursor = root;
-        for (int i = 0; i < depth; i++) { cursor = Assert.IsType<BaseQuery>(cursor).InnerQuery!; }
-        Assert.Equal(34UL, Assert.IsType<GlobalQuery>(cursor).Query);
+        QueryReq root = CheckQuery(deep, typeof(BaseQuery)), cursor = root;
+        for (int i = 0; i < depth; i++) { cursor = QueryCase<BaseQuery>(cursor).InnerQuery ?? throw new InvalidOperationException("Missing inner query."); }
+        Assert.Equal(34UL, QueryCase<GlobalQuery>(cursor).Query);
         ClearRaw(root);
         Assert.Equal(deep, CborSerializer.Serialize(root));
     }
@@ -83,10 +85,10 @@ public sealed class Qr1QueryArgumentTests
         Assert.Equal(Hex("811822"), CborSerializer.Serialize(GlobalQuery.Create(query: 34UL)));
         Assert.Equal(Hex("9f1822ff"), CborSerializer.Serialize(new GlobalQuery(34UL) { IsIndefinite = true }));
 
-        GlobalQuery truncated = Assert.IsType<GlobalQuery>(X33UnionDispatchTests.ReadWithoutDecodeThrows(IQueryReq.Read, Hex("821822"), out int truncatedConsumed));
+        GlobalQuery truncated = QueryCase<GlobalQuery>(X33UnionDispatchTests.ReadWithoutDecodeThrows(QueryReq.Read, Hex("821822"), out int truncatedConsumed));
         Assert.Equal(3, truncatedConsumed);
         Assert.Equal(Hex("811822"), CborSerializer.Serialize(truncated with { Raw = default }));
-        GlobalQuery prefix = Assert.IsType<GlobalQuery>(X33UnionDispatchTests.ReadWithoutDecodeThrows(IQueryReq.Read, Hex("9f0100ff"), out int consumed));
+        GlobalQuery prefix = QueryCase<GlobalQuery>(X33UnionDispatchTests.ReadWithoutDecodeThrows(QueryReq.Read, Hex("9f0100ff"), out int consumed));
         Assert.Equal(2, consumed);
         Assert.True(prefix.IsIndefinite);
         Assert.Equal(Hex("9f01ff"), CborSerializer.Serialize(prefix with { Raw = default }));
@@ -94,7 +96,7 @@ public sealed class Qr1QueryArgumentTests
         foreach (string hex in new[] { "8218229f0001ff", "82069f0102ff" }) // Synthetic: opaque indefinite arguments.
         {
             byte[] bytes = Hex(hex);
-            Assert.Equal(bytes, CborSerializer.Serialize(X33UnionDispatchTests.CheckRead<IQueryReq, GlobalQuery>(IQueryReq.Read, bytes) with { Raw = default }));
+            Assert.Equal(bytes, CborSerializer.Serialize(X33UnionDispatchTests.CheckQuery<GlobalQuery>(bytes) with { Raw = default }));
             Assert.Equal(bytes, CborSerializer.Serialize(X33UnionDispatchTests.CheckRead<GlobalQuery, GlobalQuery>(GlobalQuery.Read, bytes) with { Raw = default }));
         }
         foreach (string invalid in new[] { "", "F5", "80", "8120" }) { _ = Assert.ThrowsAny<CborDecodeException>(() => GlobalQuery.Read(Hex(invalid), out _)); }
@@ -103,37 +105,43 @@ public sealed class Qr1QueryArgumentTests
     [Fact]
     public void SyntheticIndefiniteLevelsInsideDefiniteFramesKeepTypedListsAndNoRescanOpaqueGlobal()
     {
-        BaseQuery conway = Assert.IsType<BaseQuery>(CheckQuery(Hex("8200820082069F0681420102FF"), typeof(BaseQuery)));
-        UtxoByAddressQuery conwayAddr = Assert.IsType<UtxoByAddressQuery>(Assert.IsType<BaseQuery>(Assert.IsType<BaseQuery>(conway.InnerQuery).InnerQuery).InnerQuery);
+        BaseQuery conway = QueryCase<BaseQuery>(CheckQuery(Hex("8200820082069F0681420102FF"), typeof(BaseQuery)));
+        UtxoByAddressQuery conwayAddr = QueryCase<UtxoByAddressQuery>(QueryCase<BaseQuery>(QueryCase<BaseQuery>(conway.InnerQuery).InnerQuery).InnerQuery);
         Assert.True(conwayAddr.IsIndefinite);
-        BaseQuery negAddr = Assert.IsType<BaseQuery>(CheckQuery(Hex("82209F0681420102FF"), typeof(BaseQuery)));
-        Assert.True(Assert.IsType<UtxoByAddressQuery>(negAddr.InnerQuery).IsIndefinite);
-        BaseQuery negTxIn = Assert.IsType<BaseQuery>(CheckQuery(Hex("82209F0F8182" + X33UnionDispatchTests.EncodedTxId + "00FF"), typeof(BaseQuery)));
-        Assert.True(Assert.IsType<UtxoByTxInQuery>(negTxIn.InnerQuery).IsIndefinite);
+        BaseQuery negAddr = QueryCase<BaseQuery>(CheckQuery(Hex("82209F0681420102FF"), typeof(BaseQuery)));
+        Assert.True(QueryCase<UtxoByAddressQuery>(negAddr.InnerQuery).IsIndefinite);
+        BaseQuery negTxIn = QueryCase<BaseQuery>(CheckQuery(Hex("82209F0F8182" + X33UnionDispatchTests.EncodedTxId + "00FF"), typeof(BaseQuery)));
+        Assert.True(QueryCase<UtxoByTxInQuery>(negTxIn.InnerQuery).IsIndefinite);
         foreach (string hex in new[] { "82009F0082182200FF", "82009F068000FF" })
         {
             byte[] bytes = Hex(hex);
-            GlobalQuery opaque = Assert.IsType<GlobalQuery>(CheckQuery(bytes, typeof(GlobalQuery)));
+            GlobalQuery opaque = QueryCase<GlobalQuery>(CheckQuery(bytes, typeof(GlobalQuery)));
             Assert.Equal(bytes, CborSerializer.Serialize(opaque with { Raw = default }));
         }
     }
 
     private static byte[] Hex(string hex) => Convert.FromHexString(hex);
 
-    private static IQueryReq CheckQuery(byte[] original, Type expectedType)
+    private static QueryReq CheckQuery(byte[] original, Type expectedType)
     {
-        IQueryReq chosen = X33UnionDispatchTests.ReadWithoutDecodeThrows(IQueryReq.Read, [.. original, 0], out int consumed);
-        Assert.Equal(original.Length, consumed);
-        Assert.IsType(expectedType, chosen);
-        Assert.Equal(original, chosen.Raw.ToArray());
+        QueryReq chosen = CheckRead(QueryReq.Read, original, static value => value);
+        Assert.IsType(expectedType, QueryCase(chosen));
         Assert.Equal(original, CborSerializer.Serialize(chosen));
         return chosen;
     }
 
-    private static void ClearRaw(object node)
+    private static void ClearRaw(Query node)
     {
-        if (node is Query q) { q.Raw = default; ClearRaw(q.QueryRequest); }
-        else if (node is BaseQuery b) { b.Raw = default; if (b.InnerQuery is not null) { ClearRaw(b.InnerQuery); } }
-        else if (node is GlobalQuery g) { g.Raw = default; }
+        node.Raw = default;
+        Assert.True(node.Raw.IsEmpty);
+        ClearRaw(node.QueryRequest);
+    }
+
+    private static void ClearRaw(QueryReq node)
+    {
+        CborRecord selected = Assert.IsAssignableFrom<CborRecord>(QueryCase(node));
+        selected.Raw = default;
+        Assert.True(selected.Raw.IsEmpty);
+        if (selected is BaseQuery { InnerQuery: { } child }) { ClearRaw(child); }
     }
 }

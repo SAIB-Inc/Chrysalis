@@ -170,10 +170,18 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             OriginalDefinitionKey = SymbolKey(symbol)
         };
 
+        ClosedCases? closedCases = null;
+        if (isUnion && symbol is { TypeKind: TypeKind.Class, IsClosed: true })
+        {
+            ClosedDerivedTypeInfo info = symbol.GetClosedDerivedTypeInfo(token);
+            closedCases = new(info.IsComplete, new(info.ClosedDerivedTypes.Cast<INamedTypeSymbol>().Select(SymbolKey)
+                .Distinct(StringComparer.Ordinal).OrderBy(static key => key, StringComparer.Ordinal)));
+        }
+
         ParsedType parsed = new(metadata, SymbolKey(symbol), declaration.SyntaxTree.FilePath, declaration.SpanStart,
             new(ContainerKeys(symbol)), new(AncestorDefinitions(symbol)
                 .Where(ancestor => SymbolEqualityComparer.Default.Equals(ancestor.ContainingAssembly, symbol.ContainingAssembly))
-                .Select(SymbolKey)));
+                .Select(SymbolKey)), closedCases);
         IEnumerable<SerializablePropertyMetadata> unchunked = metadata.UnionError is null && metadata.SerializationType == SerializationType.Constr
             ? metadata.Properties.Where(Parser.HidesUnchunkedBytes)
             : [];
@@ -253,13 +261,16 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         return true;
     }
 
+    private static bool LacksUsableCodec(SerializableTypeMetadata model) =>
+        model.UnionError is not null || model.UnionReader == UnionReaderKind.Invalid || !model.HasSerializableReadWrite;
+
     private static EquatableArray<RegistrationEntry> BuildRegistrations(EquatableArray<SerializableTypeMetadata> models, EquatableArray<ClosedGenericCandidate> closedGenerics, EquatableArray<HashModel> hashes)
     {
         HashSet<string> validLocalGenerics = [with(StringComparer.Ordinal)];
         Dictionary<string, RegistrationEntry> entries = [with(StringComparer.Ordinal)];
         foreach (SerializableTypeMetadata m in models)
         {
-            if (m.UnionError is not null || m.UnionReader == UnionReaderKind.Invalid || !m.HasSerializableReadWrite) { continue; }
+            if (LacksUsableCodec(m)) { continue; }
             if (m.IsOpenGenericType) { if (m.OriginalDefinitionKey is not null) { _ = validLocalGenerics.Add(m.OriginalDefinitionKey); } }
             else if (m.IsAccessibleConcrete && m.GlobalFullyQualifiedName is not null) { entries[m.GlobalFullyQualifiedName] = new RegistrationEntry(m.GlobalFullyQualifiedName, m.IsValueType); }
         }
@@ -529,6 +540,10 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                     }
                     metadata = type.Metadata with { ChildTypes = new(cases) };
                 }
+                else if (type.Closed is { } closed)
+                {
+                    metadata = ResolveClosed(type.Metadata, closed);
+                }
                 else
                 {
                     HashSet<string> seen = [];
@@ -542,6 +557,25 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             }
             _ = visiting.Remove(type);
             return metadata;
+        }
+
+        SerializableTypeMetadata ResolveClosed(SerializableTypeMetadata metadata, ClosedCases closed)
+        {
+            if (!closed.IsComplete) { return Fail("Roslyn's derived-type set is incomplete"); }
+
+            List<ParsedType> cases = [with(closed.Keys.Count)];
+            foreach (string key in closed.Keys)
+            {
+                if (!bySymbolKey.TryGetValue(key, out ParsedType? candidate)) { return Fail($"case '{key}' has no CBOR candidate"); }
+                cases.Add(candidate);
+            }
+
+            EquatableArray<SerializableTypeMetadata> children = new(OrderByDeclaration(cases).Select(Resolve));
+            SerializableTypeMetadata? invalid = children.FirstOrDefault(LacksUsableCodec);
+            if (invalid is not null) { return Fail($"case '{invalid.FullyQualifiedName}' has no usable CBOR codec"); }
+            return metadata with { ChildTypes = children };
+
+            SerializableTypeMetadata Fail(string detail) => metadata with { UnionError = InvalidClosedUnionDiscovery, UnionErrorDetail = detail };
         }
     }
 
@@ -560,7 +594,8 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
 
     private sealed record Candidate(ParsedType Type, Location? UnionLocation, EquatableArray<(Location Location, string Field)> UnchunkedBytes);
     private sealed record ParsedType(SerializableTypeMetadata Metadata, string SymbolName, string Path, int Start,
-        EquatableArray<string> Containers, EquatableArray<string> Ancestors);
+        EquatableArray<string> Containers, EquatableArray<string> Ancestors, ClosedCases? Closed);
+    private sealed record ClosedCases(bool IsComplete, EquatableArray<string> Keys);
     private sealed record ClosedGenericCandidate(RegistrationEntry Entry, string? LocalDefinitionKey);
     private sealed record HashCandidate(HashModel Model, bool IsValid, string Path, TextSpan Span, LinePositionSpan LineSpan);
     private sealed record EmissionInput(SerializableTypeMetadata Metadata, EquatableArray<SerializableTypeMetadata> ShapeDependencies);

@@ -8,7 +8,7 @@ namespace Chrysalis.Network.Cbor.Common;
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public abstract partial record Point : CborRecord
+public closed partial record Point : CborRecord
 {
     /// <summary>
     /// Gets a <see cref="OriginPoint"/> representing the genesis (origin) of the blockchain.
@@ -17,11 +17,12 @@ public abstract partial record Point : CborRecord
 
     /// <summary>
     /// Creates a <see cref="SpecificPoint"/> at the given slot and block header hash.
+    /// The hash is exactly 32 bytes.
     /// </summary>
     /// <param name="slot">The slot number on the blockchain.</param>
     /// <param name="hash">The block header hash identifying the block at the given slot.</param>
     /// <returns>A new <see cref="SpecificPoint"/> for the specified location.</returns>
-    public static Point Specific(ulong slot, ReadOnlyMemory<byte> hash) => new SpecificPoint(slot, hash);
+    public static Point Specific(ulong slot, BlockHash hash) => new SpecificPoint(slot, hash);
 }
 
 /// <summary>
@@ -40,7 +41,7 @@ public partial record OriginPoint() : Point;
 [CborList]
 public partial record SpecificPoint(
     [CborOrder(0)] ulong Slot,
-    [CborOrder(1)] ReadOnlyMemory<byte> Hash
+    [CborOrder(1)] BlockHash Hash
 ) : Point;
 
 /// <summary>

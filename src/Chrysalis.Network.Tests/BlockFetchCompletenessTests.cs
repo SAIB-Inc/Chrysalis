@@ -81,7 +81,7 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
                 {
                     Cbor.Common.SpecificPoint anchor = Assert.IsType<Cbor.Common.SpecificPoint>(backward.Point);
                     Assert.Equal(139055739UL, anchor.Slot);
-                    Assert.Equal(previousHash, anchor.Hash.ToArray());
+                    Assert.True(anchor.Hash.AsSpan().SequenceEqual(previousHash));
                     AssertNodeTip(backward.Tip);
                 }
                 forward = next as N2NMessageRollForward;
@@ -299,7 +299,7 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
             139100617 => ("84bf739610c04baf23398e1f964cc9bd5909282622412d9a5f000fda961d3e67", 5417042),
             _ => throw new InvalidOperationException("Unexpected Tip in the recorded range.")
         };
-        Assert.Equal(hash, Convert.ToHexStringLower(point.Hash.Span));
+        Assert.Equal(hash, point.Hash.ToString());
         Assert.Equal(height, tip.BlockNumber);
     }
 
@@ -308,7 +308,7 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
         MessageIntersectFound intersection = CborSerializer.Deserialize<MessageIntersectFound>(bytes);
         Cbor.Common.SpecificPoint anchor = Assert.IsType<Cbor.Common.SpecificPoint>(intersection.Point);
         Assert.Equal(139055739UL, anchor.Slot);
-        Assert.Equal("e5c46f069110d4f8d00a126fd06a783c0eb0a72fe4b9b60be3b3701b1d0b538b", Convert.ToHexStringLower(anchor.Hash.Span));
+        Assert.Equal("e5c46f069110d4f8d00a126fd06a783c0eb0a72fe4b9b60be3b3701b1d0b538b", anchor.Hash.ToString());
         AssertNodeTip(intersection.Tip);
     }
 

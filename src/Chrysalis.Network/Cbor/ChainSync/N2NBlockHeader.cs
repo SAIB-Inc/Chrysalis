@@ -41,7 +41,7 @@ public readonly partial record struct N2NBlockHeader : ICborType
     [CborUnionHint(nameof(EraTag), 5, typeof(ShelleyN2NHeader))]
     [CborUnionHint(nameof(EraTag), 6, typeof(ShelleyN2NHeader))]
     [CborUnionHint(nameof(EraTag), 7, typeof(ShelleyN2NHeader))]
-    public partial INetworkBlockHeader Header { get; }
+    public partial NetworkBlockHeader Header { get; }
 
     /// <summary>Reads a header with caller-supplied context for an unknown-era error.</summary>
     public static N2NBlockHeader Read(ReadOnlyMemory<byte> data, (ulong Slot, ReadOnlyMemory<byte> Hash) point) =>
@@ -66,10 +66,10 @@ public readonly record struct N2NBlockHeaderValidator : ICborValidator<N2NBlockH
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public partial interface INetworkBlockHeader : ICborType
+public readonly partial union NetworkBlockHeader(ByronN2NHeader, ShelleyN2NHeader) : ICborType
 {
-    /// <summary>Reads a <see cref="INetworkBlockHeader"/> and reports the number of bytes consumed.</summary>
-    static INetworkBlockHeader Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
+    /// <summary>Reads a <see cref="NetworkBlockHeader"/> and reports the number of bytes consumed.</summary>
+    public static NetworkBlockHeader Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
     {
         try
         {
@@ -86,11 +86,11 @@ public partial interface INetworkBlockHeader : ICborType
                     return ShelleyN2NHeader.Read(data, out bytesConsumed);
                 }
             }
-            throw CborError.Decode(data, 0, nameof(INetworkBlockHeader), "Byron header array or encoded header byte string");
+            throw CborError.Decode(data, 0, nameof(NetworkBlockHeader), "Byron header array or encoded header byte string");
         }
         catch (CborException error)
         {
-            throw CborError.Wrap(error, data, nameof(INetworkBlockHeader), "Byron header array or encoded header byte string");
+            throw CborError.Wrap(error, data, nameof(NetworkBlockHeader), "Byron header array or encoded header byte string");
         }
     }
 }
@@ -105,7 +105,7 @@ public partial interface INetworkBlockHeader : ICborType
 public partial record ByronN2NHeader(
     [CborOrder(0)] CborList<ulong> Prefix,
     [CborOrder(1)] CborEncodedValue Header
-) : INetworkBlockHeader
+) : ICborType
 {
     /// <inheritdoc />
     public ReadOnlyMemory<byte> Raw { get; set; }
@@ -123,7 +123,7 @@ public partial record ByronN2NHeader(
 [CborSerializable]
 public partial record ShelleyN2NHeader(
     CborEncodedValue Header
-) : INetworkBlockHeader
+) : ICborType
 {
     /// <inheritdoc />
     public ReadOnlyMemory<byte> Raw { get; set; }

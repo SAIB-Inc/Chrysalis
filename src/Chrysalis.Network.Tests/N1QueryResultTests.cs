@@ -82,7 +82,7 @@ public sealed class N1QueryResultTests
     {
         byte[] golden = Convert.FromHexString(hex);
         Assert.Equal(sha256, Convert.ToHexStringLower(SHA256.HashData(golden)));
-        IQueryReq request = query == "tip" ? RawQueries.GetTip((Era)era) : RawQueries.GetCurrentProtocolParams((Era)era);
+        QueryReq request = query == "tip" ? RawQueries.GetTip((Era)era) : RawQueries.GetCurrentProtocolParams((Era)era);
         byte[] expected = [0x82, 0x00, .. golden];
         Assert.Equal(expected, CborSerializer.Serialize(request));
     }

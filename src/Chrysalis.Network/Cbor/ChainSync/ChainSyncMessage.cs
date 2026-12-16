@@ -9,7 +9,7 @@ namespace Chrysalis.Network.Cbor.ChainSync;
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public partial record ChainSyncMessage : CborRecord;
+public closed partial record ChainSyncMessage : CborRecord;
 
 /// <summary>
 /// Intermediate union type for ChainSync responses to a next request (roll-forward, roll-backward,
@@ -19,7 +19,7 @@ public partial record ChainSyncMessage : CborRecord;
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public partial record MessageNextResponse : ChainSyncMessage;
+public closed partial record MessageNextResponse : ChainSyncMessage;
 
 /// <summary>
 /// ChainSync client request for the next block or header from the server (MsgRequestNext).
@@ -96,7 +96,7 @@ public partial record MessageFindIntersect(
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public partial record MessageIntersectResult : ChainSyncMessage;
+public closed partial record MessageIntersectResult : ChainSyncMessage;
 
 /// <summary>
 /// ChainSync server response indicating an intersection was found at the given point (MsgIntersectFound).

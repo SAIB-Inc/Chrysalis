@@ -159,7 +159,7 @@ internal static class CorpusCapture
     private static void RequirePoint(Point actual, RangePoint expected)
     {
         if (actual is not SpecificPoint point || point.Slot != expected.Slot
-            || !point.Hash.Span.SequenceEqual(Convert.FromHexString(expected.Hash)))
+            || !point.Hash.ToArray().AsSpan().SequenceEqual(Convert.FromHexString(expected.Hash)))
         {
             throw new InvalidDataException("The relay point differs from the anchor.");
         }
@@ -300,11 +300,11 @@ internal static class CorpusCapture
 
     internal static RangePoint TipPoint(Tip tip)
     {
-        if (tip.Slot is not SpecificPoint point || point.Hash.Length != 32 || tip.BlockNumber is not > 0)
+        if (tip.Slot is not SpecificPoint point || point.Hash.ToArray().Length != 32 || tip.BlockNumber is not > 0)
         {
             throw new InvalidDataException("The relay tip must have a point and a positive block number.");
         }
-        return new(point.Slot, Convert.ToHexStringLower(point.Hash.Span), "");
+        return new(point.Slot, Convert.ToHexStringLower(point.Hash.ToArray()), "");
     }
 }
 

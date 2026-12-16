@@ -275,22 +275,31 @@ internal static class HarnessChecks
     private static void CorpusTipKeepsThePoint()
     {
         byte[] hash = [.. Enumerable.Range(0, 32).Select(value => (byte)value)];
-        RangePoint point = CorpusCapture.TipPoint(new Tip(Point.Specific(123, hash), 456));
+        RangePoint point = CorpusCapture.TipPoint(new Tip(Point.Specific(123, new(hash)), 456));
         if (point.Slot != 123 || point.Hash != Convert.ToHexStringLower(hash) || point.Sha256.Length != 0)
         {
             throw new InvalidDataException("A tip record changed the relay point.");
         }
+        RangePoint zero = CorpusCapture.TipPoint(new Tip(Point.Specific(123, new(new byte[32])), 456));
+        if (zero.Slot != 123 || zero.Hash != new string('0', 64) || zero.Sha256.Length != 0)
+        { throw new InvalidDataException("An all-zero relay point changed."); }
     }
 
     private static void CorpusTipRejectsIncompleteTips()
     {
-        foreach (Tip tip in new[] { new Tip(Point.Origin, null), new Tip(Point.Specific(1, new byte[31]), 1),
-            new Tip(Point.Specific(1, new byte[32]), null), new Tip(Point.Specific(1, new byte[32]), 0) })
+        foreach (Tip tip in new[] { new Tip(Point.Origin, null),
+            new Tip(Point.Specific(1, new(new byte[32])), null), new Tip(Point.Specific(1, new(new byte[32])), 0) })
         {
             try { _ = CorpusCapture.TipPoint(tip); }
             catch (InvalidDataException) { continue; }
             throw new InvalidDataException("An incomplete tip was accepted.");
         }
+
+        try { _ = CorpusCapture.TipPoint(new Tip(Point.Specific(1, new(new byte[31])), 1)); }
+        catch (InvalidDataException) { return; }
+        catch (ArgumentException error) when (error.ParamName == "bytes") { return; }
+
+        throw new InvalidDataException("A malformed tip hash was accepted.");
     }
 
     private static void NoBlocksIsNotCounted()

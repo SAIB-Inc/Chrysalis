@@ -28,13 +28,13 @@ internal static class ProtocolOracles
         return JsonDocument.Parse(stream);
     }
 
-    internal static SpecificPoint Point(JsonElement tip) => new(tip.GetProperty("slot").GetUInt64(), Convert.FromHexString(tip.GetProperty("hash").GetString()!));
+    internal static SpecificPoint Point(JsonElement tip) => new(tip.GetProperty("slot").GetUInt64(), BlockHash.Parse(tip.GetProperty("hash").GetString()!));
 
     internal static void AssertPoint(JsonElement expected, Point actual)
     {
         SpecificPoint point = Assert.IsType<SpecificPoint>(actual);
         Assert.Equal(expected.GetProperty("slot").GetUInt64(), point.Slot);
-        Assert.Equal(expected.GetProperty("hash").GetString(), Convert.ToHexStringLower(point.Hash.Span));
+        Assert.Equal(expected.GetProperty("hash").GetString(), point.Hash.ToString());
     }
 
     internal static ulong Era(JsonElement tip) => tip.GetProperty("era").GetString() switch

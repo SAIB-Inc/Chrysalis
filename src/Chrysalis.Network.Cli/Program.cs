@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Chrysalis.Codec;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.BlockFetch;
@@ -389,7 +390,7 @@ internal static class Program
     private static async Task<int> RunBlockFetch(PeerClient peer, Options options, CancellationToken ct)
     {
         Point startPoint = (options.Slot is not null && options.Hash is not null)
-            ? Point.Specific(options.Slot.Value, Convert.FromHexString(options.Hash))
+            ? Point.Specific(options.Slot.Value, BlockHash.Parse(options.Hash))
             : Point.Origin;
 
         string mode = options.SingleFetch ? "single" : "range";
@@ -513,7 +514,7 @@ internal static class Program
             // N2N RollForward payload is [era, header]; decode era-aware (Byron through Conway) for its point.
             ChainSyncHeader header = ChainSyncHeader.Decode(rollForward.Payload.Raw);
             ChainPoint cp = header.ExtractPoint();
-            point = Point.Specific(cp.Slot, cp.Hash);
+            point = Point.Specific(cp.Slot, new BlockHash(cp.Hash));
         }
         catch
         {
@@ -583,7 +584,7 @@ internal static class Program
 
     private static string FormatPoint(Point point) => point switch
     {
-        SpecificPoint sp => $"slot {sp.Slot} hash {Convert.ToHexStringLower(sp.Hash.Span)}",
+        SpecificPoint sp => $"slot {sp.Slot} hash {sp.Hash}",
         _ => "origin"
     };
 

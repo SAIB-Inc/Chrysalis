@@ -11,7 +11,7 @@ namespace Chrysalis.Network.Cbor.Handshake;
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public abstract partial record HandshakeMessage : CborRecord
+public closed partial record HandshakeMessage : CborRecord
 {
     /// <summary>Reads a <see cref="HandshakeMessage"/> and reports the number of bytes consumed.</summary>
     public static HandshakeMessage Read(ReadOnlyMemory<byte> data, out int bytesConsumed)

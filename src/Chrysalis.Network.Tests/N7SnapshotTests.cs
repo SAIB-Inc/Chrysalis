@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.Core;
@@ -25,7 +26,7 @@ public sealed class N7SnapshotTests
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         await query.AcquireAsync(null, deadline.Token);
         Assert.Equal(PreprodFixtureTests.Wire("c1-out-p7-002.cbor"), replay.ReadSentPayload());
-        await query.AcquireAsync(atPoint ? Point.Specific(174UL, new byte[32]) : null, deadline.Token);
+        await query.AcquireAsync(atPoint ? Point.Specific(174UL, new BlockHash(new byte[32])) : null, deadline.Token);
         Assert.Equal(expected, Convert.ToHexStringLower(replay.ReadSentPayload()));
         Assert.True(query.IsAcquired);
     }

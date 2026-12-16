@@ -262,6 +262,155 @@ public partial class GeneratorIsolationTests
     }
 
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void ClosedDiscoveryRequiresEveryDirectCborCase(bool closed, bool annotated)
+    {
+        SyntaxTree root = ParseIncremental("a.cs", $$"""
+            [CborSerializable, CborUnion] public {{(closed ? "closed" : "abstract")}} partial record Root : CborRecord;
+            [CborSerializable, CborList] public partial record First() : Root;
+            """);
+        SyntaxTree leaf = ParseIncremental("b.cs", (annotated ? "[CborSerializable, CborList] " : "") +
+            "public partial record Second([CborOrder(0)] int Value) : Root;", includeGlobals: false);
+        CSharpCompilation input = IncrementalCompilation("ClosedCaseProbe", root, leaf);
+        if (closed)
+        {
+            ClosedDerivedTypeInfo info = input.GetTypeByMetadataName("Root")!.GetClosedDerivedTypeInfo(CancellationToken.None);
+            Assert.True(info.IsComplete);
+            Assert.Contains(info.ClosedDerivedTypes, type => type.Name == "Second");
+        }
+
+        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
+        GeneratorDriverRunResult result = driver.GetRunResult();
+        if (closed && !annotated)
+        {
+            Assert.Contains("Second", ClosedDiscoveryFailure(driver, root), StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(output.GetDiagnostics(CancellationToken.None).Where(diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning));
+        string generated = GeneratedText(driver, "Root");
+        int first = generated.IndexOf("First.Read", StringComparison.Ordinal);
+        int second = generated.IndexOf("Second.Read", StringComparison.Ordinal);
+        Assert.True(first >= 0 && (annotated ? second > first : second < 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClosedDiscoveryRequiresCaseCodec(bool hasCodec)
+    {
+        SyntaxTree root = ParseIncremental("a.cs", """
+            [CborSerializable, CborUnion] public closed partial record Root : CborRecord;
+            [CborSerializable, CborList] public partial record Witness() : CborRecord;
+            """);
+        const string Codec = """
+            public new static Leaf Read(ReadOnlyMemory<byte> data, out int consumed) => throw new NotSupportedException();
+            public static void Write(System.Buffers.IBufferWriter<byte> writer, Leaf value) => throw new NotSupportedException();
+            """;
+        SyntaxTree leaf = ParseIncremental("b.cs", $$"""
+            [CborSerializable] public partial record Leaf : Root { {{(hasCodec ? Codec : "")}} }
+            """, includeGlobals: false);
+        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(IncrementalCompilation("ClosedCodecProbe", root, leaf), out Compilation output, out _, cancellationToken: CancellationToken.None);
+        Assert.Contains("global::Witness", RegistrationText(driver), StringComparison.Ordinal);
+        if (!hasCodec)
+        {
+            Assert.Contains("Leaf", ClosedDiscoveryFailure(driver, root), StringComparison.Ordinal);
+            return;
+        }
+        Assert.Empty(driver.GetRunResult().Diagnostics);
+        Assert.Empty(output.GetDiagnostics(CancellationToken.None).Where(diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning));
+        Assert.Contains("global::Root", RegistrationText(driver), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IncompleteClosedDiscoveryBlocksEmission()
+    {
+        SyntaxTree root = ParseIncremental("a.cs", """
+            [CborSerializable, CborUnion] public closed partial record Root<T> : CborRecord;
+            [CborSerializable, CborList] public partial record Known<T>() : Root<T>;
+            [CborSerializable, CborList] public partial record Witness() : CborRecord;
+            public record Consumer(Root<int> Value);
+            """);
+        SyntaxTree leaf = ParseIncremental("b.cs", "public record Leaf<T> : Root<Missing<T>>;", includeGlobals: false);
+        CSharpCompilation input = IncrementalCompilation("IncompleteCaseProbe", root, leaf);
+        Assert.False(input.GetTypeByMetadataName("Root`1")!.GetClosedDerivedTypeInfo(CancellationToken.None).IsComplete);
+        Diagnostic recovery = Assert.Single(input.GetDiagnostics(CancellationToken.None).Where(diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning));
+        Assert.Equal("CS0246", recovery.Id);
+        Assert.Equal(DiagnosticSeverity.Error, recovery.Severity);
+        Assert.Same(leaf, recovery.Location.SourceTree);
+        Assert.Equal("Missing<T>", leaf.GetText(TestContext.Current.CancellationToken).ToString(recovery.Location.SourceSpan));
+        GeneratorDriver driver = CreateDriver().RunGenerators(input, cancellationToken: CancellationToken.None);
+        Assert.Contains("incomplete", ClosedDiscoveryFailure(driver, root), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("global::Witness", RegistrationText(driver), StringComparison.Ordinal);
+    }
+
+    private static string ClosedDiscoveryFailure(GeneratorDriver driver, SyntaxTree root)
+    {
+        GeneratorDriverRunResult result = driver.GetRunResult();
+        Diagnostic diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(("CHCB010", DiagnosticSeverity.Error), (diagnostic.Id, diagnostic.Severity));
+        Assert.Same(root, diagnostic.Location.SourceTree);
+        Assert.Equal("Root", root.GetText(TestContext.Current.CancellationToken).ToString(diagnostic.Location.SourceSpan));
+        Assert.DoesNotContain(result.Results.Single().GeneratedSources, source => source.HintName.StartsWith("Root", StringComparison.Ordinal));
+        Assert.DoesNotContain("global::Root", RegistrationText(driver), StringComparison.Ordinal);
+        return diagnostic.GetMessage(CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [InlineData("Point", "OriginPoint => 0", "SpecificPoint")]
+    [InlineData("NetworkBlockHeader", "null => -1, ShelleyN2NHeader => 0", "ByronN2NHeader")]
+    [InlineData("QueryReq", "null => -1, BaseQuery => 0, GlobalQuery => 1, UtxoByAddressQuery => 2", "UtxoByTxInQuery")]
+    public void MetadataSwitchesAreExhaustiveOnlyWithAllCases(string type, string arms, string missing)
+    {
+        string Consumer(string cases) => $$"""
+            using Chrysalis.Network.Cbor.Common;
+            using Chrysalis.Network.Cbor.ChainSync;
+            using Chrysalis.Network.Cbor.LocalStateQuery;
+            public static class Consumer { public static int Kind({{type}} value) => value switch { {{cases}} }; }
+            """;
+        Assert.Empty(NetworkConsumerDiagnostics(Consumer($"{arms}, {missing} => 42")));
+        Diagnostic warning = Assert.Single(NetworkConsumerDiagnostics(Consumer(arms)));
+        Assert.Equal("CS8509", warning.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal("switch", warning.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(warning.Location.SourceSpan));
+        Assert.Contains(missing, warning.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MetadataKeepsOpenLeafDerivationAndCompilesMigrationExamples()
+    {
+        Diagnostic direct = Assert.Single(NetworkConsumerDiagnostics("using Chrysalis.Network.Cbor.Common; public record Direct : Point;"));
+        Assert.Equal("CS9382", direct.Id);
+        Assert.Equal(DiagnosticSeverity.Error, direct.Severity);
+        Assert.Empty(NetworkConsumerDiagnostics("""
+            using Chrysalis.Codec.Serialization;
+            using Chrysalis.Codec.Types;
+            using Chrysalis.Network.Cbor.ChainSync;
+            using Chrysalis.Network.Cbor.Common;
+            using Chrysalis.Network.Cbor.LocalStateQuery;
+            public record CustomOrigin : OriginPoint;
+            public static class Consumer
+            {
+                public static bool IsIndefinite<T>(T value) where T : ICborType => value.IsIndefinite;
+                public static bool Shelley(N2NBlockHeader header) => header.Header is ShelleyN2NHeader shelley && IsIndefinite(shelley);
+                public static bool Byron(NetworkBlockHeader header) => header is ByronN2NHeader byron && IsIndefinite(byron);
+                public static int Selector(QueryReq query) => query is BaseQuery b ? b.Query : -1;
+                public static Point At(ulong slot, string hex) => Point.Specific(slot, BlockHash.Parse(hex));
+                public static Point At(ulong slot, System.ReadOnlyMemory<byte> bytes) => Point.Specific(slot, new BlockHash(bytes.Span));
+                public static bool PresentEmpty() { QueryReq? inner = default(QueryReq); return inner.HasValue; }
+            }
+            """));
+    }
+
+    private static Diagnostic[] NetworkConsumerDiagnostics(string source) => [.. CreateCompilation("NetworkConsumer", source)
+        .AddReferences(MetadataReference.CreateFromFile(typeof(Network.Cbor.Common.Point).Assembly.Location))
+        .GetDiagnostics(CancellationToken.None).Where(diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning)];
+
+
+    [Theory]
     [InlineData("Some<byte[]>")]
     [InlineData("CborList<ReadOnlyMemory<byte>>")]
     public void X46PlutusDataBytesInAGenericTypeHaveAWarning(string field)

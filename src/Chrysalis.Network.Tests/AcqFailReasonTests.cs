@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.Cbor.LocalStateQuery;
@@ -58,7 +59,7 @@ public sealed class AcqFailReasonTests
         }
 
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => query.AcquireAsync(Point.Specific(1UL, new byte[32]), deadline.Token));
+            () => query.AcquireAsync(Point.Specific(1UL, new BlockHash(new byte[32])), deadline.Token));
         Assert.Equal($"Failed to acquire state: {expectedReasonName}.", failure.Message);
         Assert.False(query.IsAcquired);
 

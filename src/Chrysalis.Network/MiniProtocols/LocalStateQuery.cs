@@ -53,9 +53,8 @@ public class LocalStateQuery : IAsyncDisposable
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The query result from the Cardano node.</returns>
     /// <exception cref="InvalidOperationException">Thrown if no state has been acquired.</exception>
-    public async Task<Result> QueryAsync(IQueryReq query, CancellationToken cancellationToken)
+    public async Task<Result> QueryAsync(QueryReq query, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(query);
         EnsureBuiltInQueryVersion();
         using OwedReply.Turn turn = _owed.Take();
         if (!IsAcquired)
@@ -75,7 +74,7 @@ public class LocalStateQuery : IAsyncDisposable
     // The custom-minimum path has the same one-state-machine send/receive body,
     // without calling the legacy overload's V16 guard. Keep the legacy overload's
     // guards inside its own async body to preserve its Task exception boundary.
-    private async Task<Result> QueryCoreAsync(IQueryReq query, CancellationToken cancellationToken)
+    private async Task<Result> QueryCoreAsync(QueryReq query, CancellationToken cancellationToken)
     {
         using OwedReply.Turn turn = _owed.Take();
         if (!IsAcquired)
@@ -95,13 +94,12 @@ public class LocalStateQuery : IAsyncDisposable
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The asynchronous send/receive operation, with one state machine and no wrapper async stage.</returns>
     /// <remarks>Argument checks and the minimum-version guard throw synchronously. Acquired-state and send/receive failures are delivered through the returned Task.</remarks>
-    /// <exception cref="ArgumentNullException">A query or minimum version is null; thrown synchronously.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="minimumVersion"/> is null; thrown synchronously.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The minimum is outside the N2C wire family; thrown synchronously.</exception>
     /// <exception cref="InvalidOperationException">No negotiated context is available (synchronously), or no ledger state is acquired (through the returned Task).</exception>
     /// <exception cref="N2CVersionNotSupportedException">The negotiated version is below the requested minimum; thrown synchronously before any query is written.</exception>
-    public Task<Result> QueryAsync(IQueryReq query, N2CVersion minimumVersion, CancellationToken cancellationToken)
+    public Task<Result> QueryAsync(QueryReq query, N2CVersion minimumVersion, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(minimumVersion);
         if (_versions is null)
         {

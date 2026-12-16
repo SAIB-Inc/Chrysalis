@@ -25,8 +25,8 @@ public static class LocalStateQueryExtension
     private static async Task<T> ExecuteAsync<T>(
         LocalStateQuery localStateQuery,
         LedgerSnapshot? held,
-        IQueryReq query,
-        Func<Era, IQueryReq>? eraQuery,
+        QueryReq query,
+        Func<Era, QueryReq>? eraQuery,
         CancellationToken cancellationToken) where T : CborRecord
     {
         // Reject before any lifecycle message, including the re-acquire that replaces an existing snapshot.

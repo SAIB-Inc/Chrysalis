@@ -139,7 +139,7 @@ public partial record EraParams(
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public abstract partial record EraSafeZone : CborRecord;
+public closed partial record EraSafeZone : CborRecord;
 
 /// <summary>
 /// The era cannot end within this many slots after the ledger tip.

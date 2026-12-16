@@ -8,7 +8,7 @@ namespace Chrysalis.Network.Cbor.LocalStateQuery.Messages;
 /// </summary>
 [CborSerializable]
 [CborUnion]
-public abstract partial record ReAcquire : LocalStateQueryMessage;
+public closed partial record ReAcquire : LocalStateQueryMessage;
 
 /// <summary>
 /// Factory methods for creating ReAcquire messages in the LocalStateQuery mini-protocol.

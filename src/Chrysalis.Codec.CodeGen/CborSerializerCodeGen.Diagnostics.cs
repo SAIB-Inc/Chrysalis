@@ -46,4 +46,9 @@ public sealed partial class CborSerializerCodeGen
         "CHCB009", "Invalid lazy union",
         "Lazy union '{0}' cannot be built: {1}",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor InvalidClosedUnionDiscovery = new(
+        "CHCB010", "Closed CBOR union discovery failed",
+        "Closed union '{0}' cannot be built: {1}",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

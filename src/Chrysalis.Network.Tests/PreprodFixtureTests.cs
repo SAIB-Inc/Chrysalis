@@ -269,18 +269,63 @@ public class PreprodFixtureTests
         }
     }
 
+    [Theory]
+    [InlineData(31)]
+    [InlineData(33)]
+    public void PointRejectsNonBlockHashWidths(int length)
+    {
+        byte[] wire = Convert.FromHexString($"82182A58{length:X2}{new string('0', length * 2)}");
+        _ = Assert.ThrowsAny<CborDecodeException>(() => Point.Read(wire, out _));
+        _ = Assert.Throws<ArgumentException>("bytes", () => new BlockHash(new byte[length]));
+    }
+
+    [Theory]
+    [InlineData("80")]
+    [InlineData("82182A58200000000000000000000000000000000000000000000000000000000000000001")]
+    public void PointReadConsumesExactlyOneFrame(string hex)
+    {
+        byte[] wire = Convert.FromHexString(hex);
+        byte[] framed = [.. wire, 0xF6];
+        Point point = Point.Read(framed, out int consumed);
+        Assert.Equal(wire.Length, consumed);
+        Assert.Equal(wire, point.Raw.ToArray());
+        if (wire.Length == 1) { _ = Assert.IsType<OriginPoint>(point); Assert.Equal(wire, CborSerializer.Serialize(Point.Origin)); }
+        else
+        {
+            SpecificPoint specific = Assert.IsType<SpecificPoint>(point);
+            Assert.Equal(42UL, specific.Slot);
+            Assert.Equal(wire[5..], specific.Hash.ToArray());
+            Assert.Equal(wire, CborSerializer.Serialize(Point.Specific(specific.Slot, specific.Hash)));
+        }
+    }
+
+    [Fact]
+    public void DefaultBlockHashIsTheExplicitZeroHashAndHasIdenticalWire()
+    {
+        BlockHash zero = default, explicitZero = new(new byte[32]);
+        Assert.Equal(explicitZero, zero);
+        byte[] hashWire = Convert.FromHexString("5820" + new string('0', 64));
+        System.Buffers.ArrayBufferWriter<byte> buffer = new();
+        BlockHash.Write(buffer, zero);
+        Assert.Equal(hashWire, buffer.WrittenMemory.ToArray());
+        Assert.Equal(explicitZero, BlockHash.Read(buffer.WrittenMemory));
+        byte[] pointWire = [0x82, 0, .. hashWire];
+        Assert.Equal(pointWire, CborSerializer.Serialize(Point.Specific(0, zero)));
+        Assert.Equal(explicitZero, Assert.IsType<SpecificPoint>(Point.Read(pointWire)).Hash);
+    }
+
     private static void AssertPoint(JsonElement expected, Point point)
     {
         SpecificPoint specific = Assert.IsType<SpecificPoint>(point);
         Assert.Equal(expected.GetProperty("pointSlot").GetUInt64(), specific.Slot);
-        Assert.Equal(expected.GetProperty("pointHash").GetString(), Convert.ToHexStringLower(specific.Hash.Span));
+        Assert.Equal(expected.GetProperty("pointHash").GetString(), specific.Hash.ToString());
     }
 
     private static void AssertTip(JsonElement expected, Tip tip)
     {
         SpecificPoint point = Assert.IsType<SpecificPoint>(tip.Slot);
         Assert.Equal(expected.GetProperty("tipSlot").GetUInt64(), point.Slot);
-        Assert.Equal(expected.GetProperty("tipHash").GetString(), Convert.ToHexStringLower(point.Hash.Span));
+        Assert.Equal(expected.GetProperty("tipHash").GetString(), point.Hash.ToString());
         Assert.Equal(expected.GetProperty("tipBlock").GetInt32(), tip.BlockNumber);
     }
 
@@ -401,7 +446,7 @@ public class PreprodFixtureTests
                 Tip tip = Decode<Tip>(payload);
                 SpecificPoint point = Assert.IsType<SpecificPoint>(tip.Slot);
                 Assert.Equal(139040643UL, point.Slot);
-                Assert.Equal("6b39cb68f15c262776b550fb8ac375c2b76e13fad1dfe575d428c8e23c8df515", Convert.ToHexStringLower(point.Hash.Span));
+                Assert.Equal("6b39cb68f15c262776b550fb8ac375c2b76e13fad1dfe575d428c8e23c8df515", point.Hash.ToString());
                 break;
             case "c1-in-p7-005.cbor":
             case "c4-in-p7-003.cbor":
