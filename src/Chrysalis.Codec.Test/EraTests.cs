@@ -156,6 +156,9 @@ public class EraTests
                 Expression.Convert(Expression.Call(read, data), typeof(object)), data).Compile();
             // Prepare the entry point without calling it; the measurement is still the first decode.
             RuntimeHelpers.PrepareMethod(read.MethodHandle);
+            // The entry point forwards to Read(data, out _): prepare that too, or the runtime's one-time work for it is measured (264 B on .NET 11.0.1).
+            MethodInfo decode = fresh.GetMethod("Read", [typeof(ReadOnlyMemory<byte>), typeof(int).MakeByRefType()])!;
+            RuntimeHelpers.PrepareMethod(decode.MethodHandle);
             object? result = null;
             long allocated = AllocationAssert.MeasureOnce(() => result = invoke(bytes));
             GC.KeepAlive(result);
