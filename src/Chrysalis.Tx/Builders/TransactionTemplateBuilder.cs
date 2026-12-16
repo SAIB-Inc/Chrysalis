@@ -403,7 +403,6 @@ public sealed class TransactionTemplateBuilder<T>
         {
             Metadata metadata = _metadataConfig(param);
             _ = context.TxBuilder.SetMetadata(metadata);
-            _ = context.TxBuilder.ComputeAndSetAuxDataHash();
         }
 
         if (_nativeScriptBuilder is not null)
@@ -469,6 +468,9 @@ public sealed class TransactionTemplateBuilder<T>
                 _ = context.TxBuilder.SetRedeemers(RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(context.Redeemers)));
             }
         }
+
+        // The hash covers the metadata that the hooks and the redeemer builders leave.
+        _ = context.TxBuilder.ComputeAndSetAuxDataHash();
 
         // Keep the template's picks in each retry, but let hooks add their own inputs again.
         List<ResolvedInput> retryPool = [.. pool.Except(reserved).Where(utxo =>
