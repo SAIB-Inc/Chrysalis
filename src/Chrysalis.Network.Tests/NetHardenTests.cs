@@ -1,4 +1,5 @@
 using System.IO.Pipelines;
+using Chrysalis.Network.Cbor.Handshake;
 using Chrysalis.Network.Cbor.LocalTxMonitor;
 using Chrysalis.Network.Cbor.LocalTxSubmit;
 using Chrysalis.Network.Core;
@@ -230,6 +231,10 @@ public sealed class NetHardenTests
     [Fact]
     public void TcpBearerHasNoSynchronousConnect() =>
         Assert.Null(typeof(TcpBearer).GetMethod("Create", [typeof(string), typeof(int)]));
+
+    [Fact]
+    public void AHandshakeRefusalDerivesFromExceptionAlone() =>
+        Assert.Equal(typeof(Exception), typeof(HandshakeRefusedException).BaseType);
 
     [Theory]
     [InlineData(false)]

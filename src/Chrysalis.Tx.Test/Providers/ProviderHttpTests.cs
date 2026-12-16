@@ -2,6 +2,7 @@ using System.Collections;
 using System.Net;
 using System.Text.Json;
 using System.Threading.Channels;
+using Chrysalis.Network.Cbor.Handshake;
 using Chrysalis.Tx.Providers;
 using SAIB.Cbor;
 using Xunit;
@@ -76,6 +77,7 @@ public class ProviderHttpTests
     [InlineData(3, false, nameof(InvalidOperationException))]
     [InlineData(4, false, nameof(ArgumentException))]
     [InlineData(5, true, nameof(InvalidOperationException))]
+    [InlineData(6, false, nameof(HandshakeRefusedException))]
     public async Task HandlerFailuresDoNotRetainCauses(int kind, bool transient, string type)
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
@@ -86,7 +88,8 @@ public class ProviderHttpTests
             2 => new TaskCanceledException(Canary),
             3 => new InvalidOperationException(Canary),
             4 => new ArgumentException(Canary),
-            _ => new InvalidOperationException(Canary, new IOException(Canary))
+            5 => new InvalidOperationException(Canary, new IOException(Canary)),
+            _ => new HandshakeRefusedException(Canary)
         });
         using HttpClient client = new(stub, disposeHandler: false);
         using HttpRequestMessage request = new(HttpMethod.Get, "https://stub.test/");
