@@ -216,13 +216,19 @@ public record Mnemonic
     /// <summary>
     /// Creates a mnemonic from entropy by calculating the checksum and mapping bits to words.
     /// </summary>
-    /// <param name="entropy">The entropy bytes.</param>
+    /// <param name="entropy">The entropy bytes: 16, 20, 24, 28, or 32 of them (12, 15, 18, 21, or 24 words).</param>
     /// <param name="wordList">The BIP-39 word list.</param>
     /// <returns>A new Mnemonic instance derived from the given entropy.</returns>
+    /// <exception cref="ArgumentException"><paramref name="entropy"/> is not 16, 20, 24, 28, or 32 bytes long.</exception>
     public static Mnemonic CreateMnemonicFromEntropy(byte[] entropy, string[] wordList)
     {
         ArgumentNullException.ThrowIfNull(entropy);
         ArgumentNullException.ThrowIfNull(wordList);
+
+        if (!AllowedEntropyLengths.Contains(entropy.Length))
+        {
+            throw new ArgumentException($"Entropy of {entropy.Length} bytes cannot be written as a mnemonic; pass 16, 20, 24, 28, or 32 bytes.", nameof(entropy));
+        }
 
         // Calculate checksum length in bits (entropy length in bits / 32)
         int checksumBitLength = entropy.Length * 8 / 32;

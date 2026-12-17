@@ -110,4 +110,29 @@ public class MnemonicTests
         // 9-word mnemonics are non-standard and should be rejected
         _ = Assert.Throws<FormatException>(() =>
             Mnemonic.Restore("abandon abandon abandon abandon abandon abandon abandon abandon about", English.Words));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(15)]
+    [InlineData(17)]
+    [InlineData(31)]
+    [InlineData(33)]
+    public void CreateMnemonicFromEntropy_InvalidLength_ThrowsArgumentException(int length) =>
+        _ = Assert.Throws<ArgumentException>("entropy", () => Mnemonic.CreateMnemonicFromEntropy(new byte[length], English.Words));
+
+    [Theory]
+    [InlineData(16, 12)]
+    [InlineData(20, 15)]
+    [InlineData(24, 18)]
+    [InlineData(28, 21)]
+    [InlineData(32, 24)]
+    public void CreateMnemonicFromEntropy_AllowedLength_RestoresTheSameEntropy(int length, int wordCount)
+    {
+        byte[] entropy = [.. Enumerable.Range(0, length).Select(i => (byte)i)];
+
+        Mnemonic mnemonic = Mnemonic.CreateMnemonicFromEntropy(entropy, English.Words);
+
+        Assert.Equal(wordCount, mnemonic.Words.Length);
+        Assert.Equal(entropy, Mnemonic.Restore(mnemonic.Words, English.Words).Entropy);
+    }
 }

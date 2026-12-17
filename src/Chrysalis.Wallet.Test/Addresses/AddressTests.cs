@@ -104,6 +104,13 @@ public class AddressTests
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
+    // A CIP-19 part as a credential of its kind: the script hash as a Script credential, any other part as a key credential.
+    private static PlutusCredential Cip19Credential(string name) => name switch
+    {
+        "script" => PlutusScript.Create(Cip19Part(name)),
+        _ => PlutusVerificationKey.Create(Cip19Part(name)),
+    };
+
     #region End-to-End Derivation: Key Hashes
 
     [Theory]
@@ -322,12 +329,14 @@ public class AddressTests
     {
         Address built = new(network, type, Cip19Part(payment), stake is null ? null : Cip19Part(stake));
         Address parsed = Address.FromBech32(vector);
+        Address fromCredentials = Address.FromCredentials(network, type, Cip19Credential(payment), stake is null ? null : Cip19Credential(stake));
 
         Assert.Equal(vector, built.ToBech32());
         Assert.Equal(type, parsed.Type);
         Assert.Equal(network, parsed.Network);
         Assert.Equal(built.ToBytes(), parsed.ToBytes());
         Assert.Equal(vector, parsed.ToBech32());
+        Assert.Equal(vector, fromCredentials.ToBech32());
     }
 
     [Theory]
@@ -623,6 +632,18 @@ public class AddressTests
         Assert.Equal("The Bech32 string holds no address bytes.", error.Message);
     }
 
+    // Header 0x90 has type nibble 9 and header 0x62 has network nibble 2; CIP-19 defines neither.
+    [Theory]
+    [InlineData("90" + Zero28Hex)]
+    [InlineData("62" + Zero28Hex)]
+    public void FromBech32_UnknownHeaderNibble_ThrowsFormatException(string hex)
+    {
+        string bech32 = Bech32Util.Encode(Convert.FromHexString(hex), "addr");
+        FormatException error = Assert.Throws<FormatException>(() => Address.FromBech32(bech32));
+        _ = Assert.IsType<ArgumentOutOfRangeException>(error.InnerException);
+        _ = Assert.Throws<FormatException>(() => new Address(bech32));
+    }
+
     [Fact]
     public void FromBytes_Empty_ThrowsArgumentException() =>
         _ = Assert.Throws<ArgumentException>("addressBytes", () => Address.FromBytes([]));
@@ -752,6 +773,33 @@ public class AddressTests
     }
 
     [Fact]
+    public void FromCredentials_DelegationWithScriptPaymentCredential_BuildsStakeAddress()
+    {
+        PlutusScript scriptCred = PlutusScript.Create(Convert.FromHexString(ExpectedPaymentHash));
+        PlutusVerificationKey stakeCred = PlutusVerificationKey.Create(Convert.FromHexString(ExpectedStakeHash));
+
+        Address delegation = Address.FromCredentials(NetworkType.Mainnet, AddressType.Delegation, scriptCred, stakeCred);
+
+        Assert.Equal(ExpectedMainnetStake, delegation.ToBech32());
+    }
+
+    [Theory]
+    [InlineData(AddressType.Base, "script", "stake", "paymentBytes")]
+    [InlineData(AddressType.Base, "key", "script", "stakeBytes")]
+    [InlineData(AddressType.ScriptPaymentWithDelegation, "key", "stake", "paymentBytes")]
+    [InlineData(AddressType.ScriptPaymentWithDelegation, "script", "script", "stakeBytes")]
+    [InlineData(AddressType.PaymentWithScriptDelegation, "script", "script", "paymentBytes")]
+    [InlineData(AddressType.PaymentWithScriptDelegation, "key", "stake", "stakeBytes")]
+    [InlineData(AddressType.ScriptPaymentWithScriptDelegation, "key", "script", "paymentBytes")]
+    [InlineData(AddressType.ScriptPaymentWithScriptDelegation, "script", "stake", "stakeBytes")]
+    [InlineData(AddressType.EnterprisePayment, "script", null, "paymentBytes")]
+    [InlineData(AddressType.EnterpriseScriptPayment, "key", null, "paymentBytes")]
+    [InlineData(AddressType.Delegation, "key", "script", "stakeBytes")]
+    [InlineData(AddressType.ScriptDelegation, "key", "stake", "stakeBytes")]
+    public void FromCredentials_CredentialOfTheOtherKind_ThrowsArgumentException(AddressType type, string payment, string? stake, string paramName) =>
+        _ = Assert.Throws<ArgumentException>(paramName, () => Address.FromCredentials(NetworkType.Mainnet, type, Cip19Credential(payment), stake is null ? null : Cip19Credential(stake)));
+
+    [Fact]
     public void HashUtil_SpanOverloads_MatchArrayOverloadsAndRejectNull()
     {
         (PublicKey paymentPub, _) = CreateTestKeyPair();
@@ -872,6 +920,18 @@ public class AddressTests
         }
 
         _ = Assert.Throws<NotSupportedException>(() => new Address(NetworkType.Mainnet, AddressType.Byron, paymentHash, null));
+    }
+
+    [Theory]
+    [InlineData(AddressType.ScriptPaymentWithDelegation)]
+    [InlineData(AddressType.PaymentWithScriptDelegation)]
+    [InlineData(AddressType.ScriptPaymentWithScriptDelegation)]
+    [InlineData(AddressType.EnterpriseScriptPayment)]
+    [InlineData(AddressType.ScriptDelegation)]
+    public void FromPublicKeys_ScriptAddressType_ThrowsNotSupportedException(AddressType type)
+    {
+        (PublicKey paymentPub, PublicKey stakePub) = CreateTestKeyPair();
+        _ = Assert.Throws<NotSupportedException>(() => Address.FromPublicKeys(NetworkType.Mainnet, type, paymentPub, stakePub));
     }
 
     [Theory]

@@ -107,7 +107,15 @@ public class Address
             throw new FormatException("Byron addresses must use Base58 encoding, not Bech32.");
         }
 
-        AddressHeader addressHeader = GetAddressHeader(addressBytes[0]);
+        AddressHeader addressHeader;
+        try
+        {
+            addressHeader = GetAddressHeader(addressBytes[0]);
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new FormatException($"The address header byte 0x{addressBytes[0]:X2} names an unknown address type or network.", ex);
+        }
         if (prefix != addressHeader.Prefix)
         {
             throw new FormatException($"The prefix {prefix} does not match the address header, which gives {addressHeader.Prefix}.");
@@ -250,6 +258,7 @@ public class Address
     /// <param name="paymentBytes">The payment credential bytes (e.g., PaymentKeyHash).</param>
     /// <param name="stakeBytes">Optional stake credential bytes (e.g., StakeKeyHash).</param>
     /// <returns>An <see cref="Address"/> instance.</returns>
+    /// <exception cref="ArgumentException">A credential is a script where <paramref name="addressType"/> names a key hash for that part, or a key where it names a script hash; the parts the type does not write are not checked.</exception>
     /// <exception cref="NotSupportedException">For a pointer or Byron address type; use <see cref="FromPointer(NetworkType, byte[], AddressPointer, bool)"/> for pointers.</exception>
     public static Address FromCredentials(NetworkType networkType, AddressType addressType, Credential paymentBytes, Credential? stakeBytes)
     {
@@ -272,30 +281,56 @@ public class Address
             null => throw CborUnionWire.Uninitialized(nameof(Credential))
         } : [];
 
+        // A part the address type does not write is not checked.
+        Credential stakeCredential = stakeBytes.GetValueOrDefault();
+        (bool paymentIsOtherKind, bool stakeIsOtherKind) = addressType switch
+        {
+            AddressType.Base => (paymentBytes is Script, stakeCredential is Script),
+            AddressType.ScriptPaymentWithDelegation => (paymentBytes is VerificationKey, stakeCredential is Script),
+            AddressType.PaymentWithScriptDelegation => (paymentBytes is Script, stakeCredential is VerificationKey),
+            AddressType.ScriptPaymentWithScriptDelegation => (paymentBytes is VerificationKey, stakeCredential is VerificationKey),
+            AddressType.EnterprisePayment => (paymentBytes is Script, false),
+            AddressType.EnterpriseScriptPayment => (paymentBytes is VerificationKey, false),
+            AddressType.Delegation => (false, stakeCredential is Script),
+            AddressType.ScriptDelegation => (false, stakeCredential is VerificationKey),
+            AddressType.PaymentWithPointerDelegation or AddressType.ScriptPaymentWithPointerDelegation or AddressType.Byron => (false, false),
+            _ => (false, false)
+        };
+
+        if (paymentIsOtherKind)
+        {
+            throw new ArgumentException($"The payment credential's kind (key or script) does not match address type {addressType}; pass the address type that matches the credentials.", nameof(paymentBytes));
+        }
+
+        if (stakeIsOtherKind)
+        {
+            throw new ArgumentException($"The stake credential's kind (key or script) does not match address type {addressType}; pass the address type that matches the credentials.", nameof(stakeBytes));
+        }
+
         return new Address(networkType, addressType, pkh, skh, stakeBytes.HasValue);
     }
 
     /// <summary>
     /// Creates an <see cref="Address"/> from public key(s) with an explicit address type.
-    /// For delegation/stake types (14, 15), <paramref name="paymentPub"/> is used as the stake credential.
+    /// For the stake address type <see cref="AddressType.Delegation"/> (14), <paramref name="paymentPub"/> is used as the stake credential.
     /// For all other types, <paramref name="paymentPub"/> is the payment credential and
     /// <paramref name="stakePub"/> is the optional stake credential.
     /// </summary>
     /// <param name="networkType">The Cardano network type (e.g., Mainnet or Testnet).</param>
     /// <param name="addressType">The address type to create.</param>
-    /// <param name="paymentPub">The public key for the payment credential (or stake credential for delegation types).</param>
+    /// <param name="paymentPub">The public key for the payment credential (or the stake credential for <see cref="AddressType.Delegation"/>).</param>
     /// <param name="stakePub">Optional public key for the stake credential.</param>
     /// <returns>An <see cref="Address"/> instance.</returns>
-    /// <exception cref="NotSupportedException">For a pointer or Byron address type; use <see cref="FromPointer(NetworkType, byte[], AddressPointer, bool)"/> for pointers.</exception>
+    /// <exception cref="NotSupportedException">For any address type other than <see cref="AddressType.Base"/>, <see cref="AddressType.EnterprisePayment"/> and <see cref="AddressType.Delegation"/>, the types that hold key hashes only; use <see cref="FromPointer(NetworkType, byte[], AddressPointer, bool)"/> for a pointer address and <see cref="FromCredentials"/> with a script credential for any other script address.</exception>
     public static Address FromPublicKeys(NetworkType networkType, AddressType addressType, PublicKey paymentPub, PublicKey? stakePub = null)
     {
         ArgumentNullException.ThrowIfNull(paymentPub);
-        if (addressType is AddressType.PaymentWithPointerDelegation or AddressType.ScriptPaymentWithPointerDelegation or AddressType.Byron)
+        if (addressType is not (AddressType.Base or AddressType.EnterprisePayment or AddressType.Delegation))
         {
-            throw new NotSupportedException($"Address type {addressType} is not supported by {nameof(FromPublicKeys)}.");
+            throw new NotSupportedException($"{nameof(FromPublicKeys)} builds only Base, EnterprisePayment and Delegation addresses, not {addressType}; use {nameof(FromPointer)} for a pointer address and {nameof(FromCredentials)} with a script credential for any other script address.");
         }
 
-        if (addressType is AddressType.Delegation or AddressType.ScriptDelegation)
+        if (addressType == AddressType.Delegation)
         {
             byte[] stakeHash = HashUtil.Blake2b224(paymentPub.Key);
             return new Address(networkType, addressType, [], stakeHash);
