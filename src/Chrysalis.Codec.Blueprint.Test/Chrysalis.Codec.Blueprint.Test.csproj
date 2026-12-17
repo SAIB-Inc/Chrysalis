@@ -24,6 +24,7 @@
     <AdditionalFiles Include="data/crashr.json" />
     <AdditionalFiles Include="data/aiken-079.json" />
     <AdditionalFiles Include="data/cbor-vectors.json" />
+    <AdditionalFiles Include="data/params.json" />
   </ItemGroup>
 
 </Project>

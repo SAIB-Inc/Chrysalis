@@ -123,6 +123,31 @@ internal static class NamingConventions
     }
 
     /// <summary>
+    /// Converts validator parameter titles like "_config_policy" to distinct C# parameter names like "configPolicy",
+    /// naming a parameter without a usable title after its position ("parameter1").
+    /// </summary>
+    public static List<string> ParameterNames(IEnumerable<string?> titles)
+    {
+        List<string> names = [];
+        foreach (string? title in titles)
+        {
+            string pascal = ToPascalCase(string.Concat((title ?? "").Where(static c => char.IsLetterOrDigit(c) || c is '_' or '-' or ' ')));
+            string name = pascal.Any(char.IsLetterOrDigit)
+                ? SanitizeIdentifier(char.ToLowerInvariant(pascal[0]) + pascal.Substring(1))
+                : $"parameter{names.Count + 1}";
+            string distinct = name;
+            for (int suffix = 2; names.Contains(distinct); suffix++)
+            {
+                distinct = name + suffix;
+            }
+
+            names.Add(distinct);
+        }
+
+        return names;
+    }
+
+    /// <summary>
     /// Derives a C# namespace from the blueprint preamble title.
     /// Splits on "/" to produce dotted namespaces (e.g. "cbor-vectors/cbor-vectors" → "CborVectors.CborVectors.Blueprint").
     /// </summary>

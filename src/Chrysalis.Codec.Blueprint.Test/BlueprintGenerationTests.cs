@@ -1,3 +1,4 @@
+using System.Reflection;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -8,6 +9,7 @@ using Xunit;
 using Acceptance = AikenLang.AcceptanceTest079.Blueprint;
 using BlueprintAddress = CborVectors.CborVectors.Blueprint.Address;
 using BlueprintCredential = CborVectors.CborVectors.Blueprint.ICredential;
+using Params = Fixtures.Params.Blueprint;
 using Shape = Fixtures.Shapes.Blueprint;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
@@ -217,6 +219,53 @@ public class ShapesBlueprintTests
         Assert.NotEmpty(Shape.PoolPoolMint.CompiledCode);
     }
 
+    [Theory]
+    [InlineData(typeof(Shape.PoolPoolSpend), Shape.PoolPoolSpend.CompiledCode)]
+    [InlineData(typeof(Shape.PoolPoolMint), Shape.PoolPoolMint.CompiledCode)]
+    public void ValidatorWithParametersGivesTheScriptHashAndAddressesOfItsAppliedCode(Type validator, string compiledCode)
+    {
+        ArgumentNullException.ThrowIfNull(validator);
+        string[] unappliedMembers = ["Script", "Hash", "MainnetAddress", "TestnetAddress", "GetAddress"];
+        Assert.All(unappliedMembers, name => Assert.Empty(validator.GetMember(name, BindingFlags.Public | BindingFlags.Static)));
+        ConstructorInfo constructor = Assert.Single(validator.GetConstructors());
+        Assert.Equal(typeof(PlutusBoundedBytes), Assert.Single(constructor.GetParameters()).ParameterType);
+
+        PlutusBoundedBytes policy = PlutusBoundedBytes.Create(Convert.FromHexString("00112233445566778899aabbccddeeff00112233445566778899aabb"));
+        dynamic created = Activator.CreateInstance(validator, policy)!;
+        string hash = created.Hash;
+        Script script = created.Script;
+        WalletAddress testnetAddress = created.TestnetAddress;
+        WalletAddress mainnetAddress = created.MainnetAddress;
+
+        Script unapplied = PlutusV3Script.Create(3, Convert.FromHexString(compiledCode));
+        Script applied = unapplied.ApplyParameters(policy);
+        byte[] testnetBytes = [0x70, .. Convert.FromHexString(applied.HashHex())];
+        byte[] mainnetBytes = [0x71, .. Convert.FromHexString(applied.HashHex())];
+        Assert.Equal(applied.HashHex(), hash);
+        Assert.NotEqual("e5e754a077b4b728e664fed6b27d76046af1b1e5509c4c96e08b12f8", hash);
+        Assert.Equal(applied.Bytes().ToArray(), script.Bytes().ToArray());
+        Assert.Equal(testnetBytes, testnetAddress.ToBytes());
+        Assert.Equal(mainnetBytes, mainnetAddress.ToBytes());
+    }
+
+    [Fact]
+    public void ValidatorWithoutParametersKeepsItsStaticScriptHashAndAddresses()
+    {
+        Type validator = typeof(Shape.MarketMarketSpend);
+        byte[] stakeKeyHash = Convert.FromHexString("22222222222222222222222222222222222222222222222222222222");
+        byte[] hash = Convert.FromHexString(Shape.MarketMarketSpend.Hash);
+        byte[] testnetBytes = [0x70, .. hash];
+        byte[] mainnetBytes = [0x71, .. hash];
+        byte[] delegatedBytes = [0x10, .. hash, .. stakeKeyHash];
+
+        Assert.True(validator.IsAbstract && validator.IsSealed);
+        Assert.Equal("82c15eb70b0a6dc68ee1c500c4b45f4cf08e3dd030c4dc79d24c2310", Shape.MarketMarketSpend.Hash);
+        Assert.Equal(Shape.MarketMarketSpend.Hash, Shape.MarketMarketSpend.Script.HashHex());
+        Assert.Equal(testnetBytes, Shape.MarketMarketSpend.TestnetAddress.ToBytes());
+        Assert.Equal(mainnetBytes, Shape.MarketMarketSpend.MainnetAddress.ToBytes());
+        Assert.Equal(delegatedBytes, Shape.MarketMarketSpend.GetAddress(NetworkType.Testnet, stakeKeyHash).ToBytes());
+    }
+
     [Fact]
     public void MarketHasTenFields()
     {
@@ -264,6 +313,33 @@ public class ShapesBlueprintTests
 
         Assert.IsType<Shape.FixturesPolicyPolicyKey>(CborSerializer.Deserialize<Shape.IFixturesPolicyPolicy>(CborSerializer.Serialize(policy)));
         Assert.IsType<Shape.AuthKey>(CborSerializer.Deserialize<Shape.IAuth>(CborSerializer.Serialize(auth)));
+    }
+}
+
+/// <summary>
+/// Tests for the hand-made blueprint whose validator takes a ByteArray and an Int parameter.
+/// </summary>
+public class ParamsBlueprintTests
+{
+    [Fact]
+    public void ValidatorWithTwoParametersAppliesThemInBlueprintOrder()
+    {
+        Type validator = typeof(Params.ParamsParamsSpend);
+        ConstructorInfo constructor = Assert.Single(validator.GetConstructors());
+        Assert.Collection(constructor.GetParameters().Select(parameter => parameter.ParameterType),
+            type => Assert.Equal(typeof(PlutusBoundedBytes), type),
+            type => Assert.Equal(typeof(PlutusBigInt), type));
+
+        PlutusBoundedBytes bytes = PlutusBoundedBytes.Create(Convert.FromHexString("00112233445566778899aabbccddeeff00112233445566778899aabb"));
+        PlutusBigInt number = PlutusInt.Create(100);
+        dynamic created = Activator.CreateInstance(validator, bytes, number)!;
+        string hash = created.Hash;
+        Script script = created.Script;
+
+        Script unapplied = PlutusV3Script.Create(3, Convert.FromHexString(Params.ParamsParamsSpend.CompiledCode));
+        Script applied = unapplied.ApplyParameters(bytes).ApplyParameters(number);
+        Assert.Equal(applied.HashHex(), hash);
+        Assert.Equal(applied.Bytes().ToArray(), script.Bytes().ToArray());
     }
 }
 

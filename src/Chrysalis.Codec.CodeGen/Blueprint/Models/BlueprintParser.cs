@@ -347,7 +347,11 @@ internal static class BlueprintParser
             {
                 if (p is Dictionary<string, object?> pDict)
                 {
-                    v.Parameters.Add(MapSchemaNode(pDict));
+                    SchemaNode parameter = pDict.TryGetValue("schema", out object? schemaObj) && schemaObj is Dictionary<string, object?> schema
+                        ? MapSchemaNode(schema)
+                        : new();
+                    parameter.Title = GetStringOrNull(pDict, "title");
+                    v.Parameters.Add(parameter);
                 }
             }
         }

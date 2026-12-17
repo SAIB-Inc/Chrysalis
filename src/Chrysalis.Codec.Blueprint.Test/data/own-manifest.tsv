@@ -1,3 +1,4 @@
 file	repository	tag	commit	path at that commit	licence	sha256	derived from
 shapes.json	-	-	-	src/Chrysalis.Codec.Blueprint.Test/aiken	MIT	04a5e91796e963953c46abd9fd12b97f56ebacfcd222b29c5f86e683794d36fa	Aiken v1.1.24 (bacbeb35fbc9f1db93cd2e1e93fb1d93053acb4a), aiken-aarch64-apple-darwin.tar.gz SHA-256 5faa52fb466686ad511c00e1b85c0d3eb0620b13192b064e116f80892e419676
 cbor-vectors.json	-	-	-	-	MIT	5d05ad8fd7c7c8b99ad3de76d4cee08a74361ed1643f6e6b30d3d2dd9e692c0e	Locally generated Aiken CBOR test helper, #350 22d1081; source not in the repository; preamble licence set to MIT (was the aiken new template default Apache-2.0)
+params.json	-	-	-	-	MIT	45aecef064fb1b31836578950149f95a472b325f69eb95a502e85fba45b14c38	Hand-made, not compiler output: the compiledCode and hash of pool.pool.spend in shapes.json, with a ByteArray then an Int parameter
