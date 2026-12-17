@@ -3,7 +3,8 @@ using System.Globalization;
 namespace Chrysalis.Network.Cbor.Handshake;
 
 /// <summary>A peer refused the handshake with a decoded protocol reason rather than an accept reply.</summary>
-public sealed class HandshakeRefusedException : IOException
+/// <remarks>This is the peer's answer, not a transport fault: the same offer is refused again, so do not retry it.</remarks>
+public sealed class HandshakeRefusedException : Exception
 {
     /// <summary>Initializes an exception without a peer-provided reason.</summary>
     public HandshakeRefusedException() { }
