@@ -47,11 +47,14 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
             })
             .Where(static bp => bp != null)!;
 
-        context.RegisterSourceOutput(parsed, static (ctx, blueprint) =>
+        IncrementalValueProvider<bool> hasTx = context.CompilationProvider
+            .Select(static (compilation, _) => compilation.GetTypeByMetadataName("Chrysalis.Tx.Extensions.ScriptExtension") is not null);
+
+        context.RegisterSourceOutput(parsed.Combine(hasTx), static (ctx, input) =>
         {
             try
             {
-                GenerateSource(ctx, blueprint!);
+                GenerateSource(ctx, input.Left, input.Right);
             }
             catch (Exception ex)
             {
@@ -253,7 +256,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         return NamingConventions.SanitizeIdentifier(NamingConventions.ToPascalCase(normalized));
     }
 
-    private static void GenerateSource(SourceProductionContext context, BlueprintFile blueprint)
+    private static void GenerateSource(SourceProductionContext context, BlueprintFile blueprint, bool hasTx)
     {
         string ns = NamingConventions.NamespaceFromTitle(blueprint.Preamble?.Title);
         string plutusVersion = blueprint.Preamble?.PlutusVersion ?? "v3";
@@ -295,7 +298,24 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
 
         if (blueprint.Validators.Count > 0)
         {
-            ValidatorEmitter validatorEmitter = new(ns, plutusVersion);
+            foreach (BlueprintValidator validator in blueprint.Validators)
+            {
+                if (!hasTx && validator.Parameters is { Count: > 0 })
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        new DiagnosticDescriptor(
+                            "BLUEPRINT003",
+                            "Blueprint validator with parameters needs Chrysalis.Tx",
+                            "Validator '{0}' takes parameters, which must be applied before it has a script or an address; reference Chrysalis.Tx (or the Chrysalis package) to generate a constructor that takes them",
+                            "Chrysalis.Blueprint",
+                            DiagnosticSeverity.Warning,
+                            isEnabledByDefault: true),
+                        Location.None,
+                        validator.Title));
+                }
+            }
+
+            ValidatorEmitter validatorEmitter = new(ns, plutusVersion, resolver, hasTx);
             string validatorsSource = validatorEmitter.EmitAllValidators(blueprint.Validators);
             context.AddSource($"{safeTitle}.Validators.g.cs", SourceText.From(validatorsSource, System.Text.Encoding.UTF8));
         }

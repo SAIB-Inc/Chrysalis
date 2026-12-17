@@ -146,6 +146,17 @@ byte[] cbor = CborSerializer.Serialize(datum);
 SimpleDatum decoded = CborSerializer.Deserialize<SimpleDatum>(cbor);
 ```
 
+Each validator becomes a class named after its title (`pool.pool.spend` → `PoolPoolSpend`) with `CompiledCode`, `PlutusVersion`, `Script`, `Hash` and its addresses (`MainnetAddress`, `TestnetAddress`, `GetAddress`); generated validators need a reference to `Chrysalis.Wallet`. A validator without parameters has them as static members. A validator with parameters is created with them, in blueprint order, and its script, hash and addresses are those of the code with the parameters applied; this needs `Chrysalis.Tx` as well (the `Chrysalis` package brings both). A project without `Chrysalis.Tx` still builds: such a validator then keeps only `CompiledCode` and `PlutusVersion`, and the generator reports warning `BLUEPRINT003`.
+
+```csharp
+// Without parameters: static members
+var marketAddress = MarketMarketSpend.TestnetAddress;
+
+// With parameters: create it with them (pool.Script for the witness, pool.Hash as its script hash)
+var pool = new PoolPoolSpend(PlutusBoundedBytes.Create(policyId));
+var poolAddress = pool.TestnetAddress;
+```
+
 <details>
 <summary>Define types manually (without a blueprint)</summary>
 

@@ -1,18 +1,22 @@
+using System.Security;
 using System.Text;
+using Chrysalis.Codec.CodeGen.Blueprint.Analysis;
 using Chrysalis.Codec.CodeGen.Blueprint.Models;
 
 namespace Chrysalis.Codec.CodeGen.Blueprint.Generation;
 
 /// <summary>
-/// Generates static validator wrapper classes from blueprint validators.
+/// Generates validator wrapper classes from blueprint validators.
 /// </summary>
 /// <remarks>
 /// Initializes a new instance of the <see cref="ValidatorEmitter"/> class.
 /// </remarks>
-internal sealed class ValidatorEmitter(string ns, string plutusVersion)
+internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaResolver resolver, bool hasTx)
 {
     private readonly string _namespace = ns;
     private readonly string _plutusVersion = plutusVersion;
+    private readonly SchemaResolver _resolver = resolver;
+    private readonly bool _hasTx = hasTx;
 
     /// <summary>
     /// Generates all validator wrappers as a single source file.
@@ -24,6 +28,8 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion)
         _ = sb.AppendLine("#nullable enable");
         _ = sb.AppendLine("#pragma warning disable CS1591");
         _ = sb.AppendLine();
+        _ = sb.AppendLine("using Chrysalis.Codec.Types;");
+        _ = sb.AppendLine("using Chrysalis.Codec.Types.Cardano.Core.Common;");
         _ = sb.AppendLine("using Chrysalis.Codec.Types.Cardano.Core.Scripts;");
         _ = sb.AppendLine("using Chrysalis.Wallet.Models.Enums;");
         _ = sb.AppendLine("using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;");
@@ -42,12 +48,17 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion)
     private void EmitValidator(StringBuilder sb, BlueprintValidator validator)
     {
         string className = NamingConventions.ValidatorClassName(validator.Title);
-        string scriptType = GetScriptType(_plutusVersion);
-        string scriptTag = GetScriptTag(_plutusVersion);
+        string createScript = $"{GetScriptType(_plutusVersion)}.Create({GetScriptTag(_plutusVersion)}, System.Convert.FromHexString(CompiledCode))";
 
         _ = sb.AppendLine($"/// <summary>");
         _ = sb.AppendLine($"/// Validator: {validator.Title}");
         _ = sb.AppendLine($"/// </summary>");
+        if (validator.Parameters is { Count: > 0 } parameters)
+        {
+            EmitValidatorWithParameters(sb, validator, parameters, className, createScript);
+            return;
+        }
+
         _ = sb.AppendLine($"public static class {className}");
         _ = sb.AppendLine("{");
         _ = sb.AppendLine($"    /// <summary>Hex-encoded compiled UPLC flat bytes.</summary>");
@@ -63,27 +74,81 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion)
         // Script property
         _ = sb.AppendLine($"    private static global::Chrysalis.Codec.Types.Cardano.Core.Scripts.Script _script;");
         _ = sb.AppendLine($"    /// <summary>The compiled Plutus script, ready for use in transactions.</summary>");
-        _ = sb.AppendLine($"    public static global::Chrysalis.Codec.Types.Cardano.Core.Scripts.Script Script => _script is null ? _script = {scriptType}.Create({scriptTag}, System.Convert.FromHexString(CompiledCode)) : _script;");
+        _ = sb.AppendLine($"    public static global::Chrysalis.Codec.Types.Cardano.Core.Scripts.Script Script => _script is null ? _script = {createScript} : _script;");
         _ = sb.AppendLine();
 
         // Address helpers
+        EmitAddressMembers(sb, "static ");
+        _ = sb.AppendLine("}");
+        _ = sb.AppendLine();
+    }
+
+    private static void EmitAddressMembers(StringBuilder sb, string modifier)
+    {
         _ = sb.AppendLine($"    /// <summary>Enterprise script address on mainnet.</summary>");
-        _ = sb.AppendLine($"    public static WalletAddress MainnetAddress => WalletAddress.FromScriptHash(NetworkType.Mainnet, Hash);");
+        _ = sb.AppendLine($"    public {modifier}WalletAddress MainnetAddress => WalletAddress.FromScriptHash(NetworkType.Mainnet, Hash);");
         _ = sb.AppendLine();
         _ = sb.AppendLine($"    /// <summary>Enterprise script address on testnet.</summary>");
-        _ = sb.AppendLine($"    public static WalletAddress TestnetAddress => WalletAddress.FromScriptHash(NetworkType.Testnet, Hash);");
+        _ = sb.AppendLine($"    public {modifier}WalletAddress TestnetAddress => WalletAddress.FromScriptHash(NetworkType.Testnet, Hash);");
         _ = sb.AppendLine();
         _ = sb.AppendLine($"    /// <summary>Enterprise script address for the given network.</summary>");
-        _ = sb.AppendLine($"    public static WalletAddress GetAddress(NetworkType network) => WalletAddress.FromScriptHash(network, Hash);");
+        _ = sb.AppendLine($"    public {modifier}WalletAddress GetAddress(NetworkType network) => WalletAddress.FromScriptHash(network, Hash);");
         _ = sb.AppendLine();
         _ = sb.AppendLine($"    /// <summary>Script address with key-based stake delegation.</summary>");
-        _ = sb.AppendLine($"    public static WalletAddress GetAddress(NetworkType network, byte[] stakeKeyHash) =>");
+        _ = sb.AppendLine($"    public {modifier}WalletAddress GetAddress(NetworkType network, byte[] stakeKeyHash) =>");
         _ = sb.AppendLine($"        WalletAddress.FromScriptHashWithStake(network, System.Convert.FromHexString(Hash), stakeKeyHash);");
         _ = sb.AppendLine();
         _ = sb.AppendLine($"    /// <summary>Script address with script-based stake delegation.</summary>");
-        _ = sb.AppendLine($"    public static WalletAddress GetAddress(NetworkType network, byte[] stakeScriptHash, bool isStakeScript) =>");
+        _ = sb.AppendLine($"    public {modifier}WalletAddress GetAddress(NetworkType network, byte[] stakeScriptHash, bool isStakeScript) =>");
         _ = sb.AppendLine($"        new WalletAddress(network, isStakeScript ? AddressType.ScriptPaymentWithScriptDelegation : AddressType.ScriptPaymentWithDelegation,");
         _ = sb.AppendLine($"            System.Convert.FromHexString(Hash), stakeScriptHash);");
+    }
+
+    // With Chrysalis.Tx referenced, the constructor applies the parameters; without it, only the code before them is emitted.
+    private void EmitValidatorWithParameters(StringBuilder sb, BlueprintValidator validator, List<SchemaNode> parameters, string className, string createScript)
+    {
+        List<string> names = NamingConventions.ParameterNames(parameters.Select(static parameter => parameter.Title));
+        List<string> titles = [.. parameters.Select((parameter, i) => SecurityElement.Escape(parameter.Title ?? names[i]))];
+
+        _ = sb.AppendLine(_hasTx
+            ? $"/// <remarks>Takes parameters ({string.Join(", ", titles)}): create an instance with them to get its script, hash and addresses.</remarks>"
+            : $"/// <remarks>Takes parameters ({string.Join(", ", titles)}), which must be applied before it has a script or an address; reference Chrysalis.Tx (or the Chrysalis package) to generate a constructor that takes them.</remarks>");
+        _ = sb.AppendLine($"public {(_hasTx ? "sealed" : "static")} class {className}");
+        _ = sb.AppendLine("{");
+        _ = sb.AppendLine("    /// <summary>Hex-encoded compiled UPLC flat bytes, before the parameters are applied.</summary>");
+        _ = sb.AppendLine($"    public const string CompiledCode = \"{validator.CompiledCode}\";");
+        _ = sb.AppendLine();
+        _ = sb.AppendLine("    /// <summary>Plutus language version.</summary>");
+        _ = sb.AppendLine($"    public const string PlutusVersion = \"{_plutusVersion}\";");
+        if (_hasTx)
+        {
+            _ = sb.AppendLine();
+            _ = sb.AppendLine("    /// <summary>Creates the validator with its parameters applied, in blueprint order.</summary>");
+            for (int i = 0; i < names.Count; i++)
+            {
+                _ = sb.AppendLine($"    /// <param name=\"{names[i].TrimStart('@')}\">The blueprint parameter {titles[i]}.</param>");
+            }
+
+            string arguments = string.Join(", ", parameters.Select((parameter, i) => $"{_resolver.GetCSharpTypeForSchema(parameter)} {names[i]}"));
+            _ = sb.AppendLine($"    public {className}({arguments})");
+            _ = sb.AppendLine("    {");
+            _ = sb.AppendLine($"        Script = {createScript};");
+            foreach (string name in names)
+            {
+                _ = sb.AppendLine($"        Script = global::Chrysalis.Tx.Extensions.ScriptExtension.ApplyParameters(Script, {name});");
+            }
+
+            _ = sb.AppendLine("        Hash = global::Chrysalis.Tx.Extensions.ScriptExtension.HashHex(Script);");
+            _ = sb.AppendLine("    }");
+            _ = sb.AppendLine();
+            _ = sb.AppendLine("    /// <summary>The compiled Plutus script with the parameters applied, ready for use in transactions.</summary>");
+            _ = sb.AppendLine("    public global::Chrysalis.Codec.Types.Cardano.Core.Scripts.Script Script { get; }");
+            _ = sb.AppendLine();
+            _ = sb.AppendLine("    /// <summary>Blake2b-224 hash of the script with the parameters applied (56 hex chars).</summary>");
+            _ = sb.AppendLine("    public string Hash { get; }");
+            _ = sb.AppendLine();
+            EmitAddressMembers(sb, "");
+        }
 
         _ = sb.AppendLine("}");
         _ = sb.AppendLine();

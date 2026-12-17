@@ -65,7 +65,7 @@ internal sealed class BlueprintValidator
     /// <summary>Redeemer schema reference.</summary>
     public SchemaNode? Redeemer { get; set; }
 
-    /// <summary>Parameter schemas for parameterized validators.</summary>
+    /// <summary>Parameters in blueprint order, each with its title and its schema.</summary>
     public List<SchemaNode>? Parameters { get; set; }
 
     /// <summary>Hex-encoded compiled UPLC flat bytes.</summary>
