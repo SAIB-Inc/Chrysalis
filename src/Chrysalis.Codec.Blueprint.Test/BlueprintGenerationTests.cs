@@ -35,12 +35,12 @@ public class BlueprintGenerationTests
         CborList<CborOption<PlutusBigInt>> limits = CborList.Create<CborOption<PlutusBigInt>>([Some<PlutusBigInt>.Create(PlutusInt.Create(3))]);
         CborList<PlutusBigInt> weights = CborList.Create<PlutusBigInt>([PlutusInt.Create(4)]);
         CborList<Shape.FixturesAddressAsset> assets = CborList.Create([asset]);
-        Shape.Ticket ticket = new(Owner: owner, Memo: null, Fallback: fallback,
+        Shape.Ticket ticket = new(Owner: owner, Memo: None<PlutusBoundedBytes>.Create(), Fallback: fallback,
             Routes: routes, Limits: limits, Weights: weights, Assets: assets);
 
         Assert.Equal(owner, ticket.Owner);
-        Assert.Null(ticket.Memo);
-        Assert.Equal(fallback, ticket.Fallback?.Value);
+        _ = Assert.IsType<None<PlutusBoundedBytes>>(GeneratedOption.Of(ticket.Memo).Value);
+        Assert.Equal(fallback, GeneratedOption.Of(ticket.Fallback).Value);
         Assert.Equal(routes, ticket.Routes);
         Assert.Equal(limits, ticket.Limits);
         Assert.Equal(weights, ticket.Weights);
@@ -145,9 +145,9 @@ public class ShapesBlueprintTests
             ProtocolCut: PlutusInt.Create(1));
 
         Assert.Equal(reserves, state.Reserves);
-        Assert.IsType<Some<Shape.IFixturesPolicyPolicy>>(state.Admin?.Value);
-        _ = Assert.NotNull(state.Admin);
-        byte[] adminBytes = CborSerializer.Serialize(state.Admin.Value);
+        CborOption<Shape.IFixturesPolicyPolicy> admin = GeneratedOption.Of(state.Admin);
+        _ = Assert.IsType<Some<Shape.IFixturesPolicyPolicy>>(admin.Value);
+        byte[] adminBytes = CborSerializer.Serialize(admin);
         CborOption<Shape.IFixturesPolicyPolicy> roundAdmin = CborSerializer.Deserialize<CborOption<Shape.IFixturesPolicyPolicy>>(adminBytes);
         _ = Assert.IsType<Some<Shape.IFixturesPolicyPolicy>>(roundAdmin.Value);
         Assert.Equal(adminBytes, CborSerializer.Serialize(roundAdmin));
@@ -378,7 +378,7 @@ public class CrashrBlueprintTests
     public void AddressAndCredentialAreGenerated()
     {
         CrashrIo.Marketplace.Blueprint.ICredential vk = new CrashrIo.Marketplace.Blueprint.VerificationKeyCredential(Field0: default!);
-        CrashrIo.Marketplace.Blueprint.Address addr = new(PaymentCredential: vk, StakeCredential: null);
+        CrashrIo.Marketplace.Blueprint.Address addr = new(PaymentCredential: vk, StakeCredential: None<CrashrIo.Marketplace.Blueprint.IReferenced>.Create());
 
         Assert.NotNull(addr);
     }
@@ -434,33 +434,34 @@ public class CborSerializationTests
     [InlineData(0, "F6")]
     [InlineData(1, "D87A80")]
     [InlineData(2, "D8799FD87A9F581C11223344112233441122334411223344112233441122334411223344FFFF")]
-    public void BlueprintNullableOptionHasThreeWireValues(int kind, string stakeHex)
+    public void BlueprintOptionFieldHasTwoWireValuesAndRefusesF6(int kind, string stakeHex)
     {
         BlueprintCredential payment = CborVectors.CborVectors.Blueprint.VerificationKeyCredential.Create(PlutusBoundedBytes.Create(VkHash));
         CborVectors.CborVectors.Blueprint.ScriptCredential script = CborVectors.CborVectors.Blueprint.ScriptCredential.Create(PlutusBoundedBytes.Create(ScHash));
-        CborOption<BlueprintCredential>? stake = kind switch
+        const string prefix = "D8799FD8799F581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDFF";
+        byte[] expected = Convert.FromHexString(prefix + stakeHex + "FF");
+        if (kind == 0)
         {
-            0 => null,
-            1 => None<BlueprintCredential>.Create(),
-            2 => Some<BlueprintCredential>.Create(script),
-            _ => throw new ArgumentOutOfRangeException(nameof(kind))
-        };
-        byte[] expected = Convert.FromHexString("D8799FD8799F581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDFF" + stakeHex + "FF");
+            // F6 is not Plutus data: an option that holds no case is refused on write, and F6 or a missing option is refused on read.
+            _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(new BlueprintAddress(payment, default)));
+            _ = Assert.ThrowsAny<CborDecodeException>(() => BlueprintAddress.Create(payment, default));
+            _ = Assert.ThrowsAny<CborDecodeException>(() => BlueprintAddress.Read(expected));
+            _ = Assert.ThrowsAny<CborDecodeException>(() => BlueprintAddress.Read(Convert.FromHexString(prefix + "FF")));
+            return;
+        }
+
+        CborOption<BlueprintCredential> stake = kind == 1 ? None<BlueprintCredential>.Create() : Some<BlueprintCredential>.Create(script);
         byte[] fresh = CborSerializer.Serialize(new BlueprintAddress(payment, stake));
         Assert.Equal(expected, fresh);
         Assert.Equal(expected, BlueprintAddress.Create(payment, stake).Raw.ToArray());
         BlueprintAddress round = BlueprintAddress.Read(fresh);
-        if (kind == 0)
+        if (kind == 1)
         {
-            Assert.Null(round.StakeCredential);
-        }
-        else if (kind == 1)
-        {
-            _ = Assert.IsType<None<BlueprintCredential>>(round.StakeCredential?.Value);
+            _ = Assert.IsType<None<BlueprintCredential>>(GeneratedOption.Of(round.StakeCredential).Value);
         }
         else
         {
-            Some<BlueprintCredential> some = Assert.IsType<Some<BlueprintCredential>>(round.StakeCredential?.Value);
+            Some<BlueprintCredential> some = Assert.IsType<Some<BlueprintCredential>>(GeneratedOption.Of(round.StakeCredential).Value);
             Assert.Equal(script.Raw.ToArray(), some.Value.Raw.ToArray());
         }
     }
@@ -510,8 +511,7 @@ public class CborSerializationTests
         Assert.Equal(
             "D8799FD8799F581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDFFD8799FD87A9F581C11223344112233441122334411223344112233441122334411223344FFFFFF",
             Hex(CborSerializer.Serialize(val)));
-        _ = Assert.NotNull(val.StakeCredential);
-        byte[] stakeBytes = CborSerializer.Serialize(val.StakeCredential.Value);
+        byte[] stakeBytes = CborSerializer.Serialize(GeneratedOption.Of(val.StakeCredential));
         CborOption<BlueprintCredential> roundStake =
             CborSerializer.Deserialize<CborOption<BlueprintCredential>>(stakeBytes);
         _ = Assert.IsType<Some<BlueprintCredential>>(roundStake.Value);
@@ -593,4 +593,83 @@ public class CborSerializationTests
         PlutusData val = CborSerializer.Deserialize<PlutusData>(original);
         Assert.Equal(aikenHex, Hex(CborSerializer.Serialize(val)));
     }
+}
+
+/// <summary>
+/// Tests that generated Option members are the non-nullable option and that an option keeps its bytes as a tuple item and a list item.
+/// </summary>
+public class BlueprintOptionTests
+{
+    [Fact]
+    public void GeneratedOptionMembersAreTheNonNullableOption()
+    {
+        (Type Owner, string Property, string Parameter, Type Option)[] members =
+        [
+            (typeof(Shape.Address), "Stake", "stake", typeof(CborOption<Shape.IReferenced>)),
+            (typeof(Shape.Config), "Operators", "operators", typeof(CborOption<CborList<PlutusBoundedBytes>>)),
+            (typeof(Shape.Market), "ShareFee", "shareFee", typeof(CborOption<PlutusBigInt>)),
+            (typeof(Shape.Ticket), "Memo", "memo", typeof(CborOption<PlutusBoundedBytes>)),
+            (typeof(Shape.Ticket), "Fallback", "fallback", typeof(CborOption<Shape.FixturesAddressAsset>)),
+            (typeof(Shape.Settle), "Window", "window", typeof(CborOption<Shape.TupleIntInt>)),
+            (typeof(Shape.PoolState), "Admin", "admin", typeof(CborOption<Shape.IFixturesPolicyPolicy>)),
+            (typeof(Shape.TupleIntOptionIntInt), "Field1", "field1", typeof(CborOption<PlutusBigInt>)),
+            (typeof(CrashrIo.Marketplace.Blueprint.Address), "StakeCredential", "stakeCredential", typeof(CborOption<CrashrIo.Marketplace.Blueprint.IReferenced>)),
+            (typeof(BlueprintAddress), "StakeCredential", "stakeCredential", typeof(CborOption<BlueprintCredential>)),
+        ];
+        Assert.All(members, member =>
+        {
+            Assert.Equal(member.Option, member.Owner.GetProperty(member.Property)!.PropertyType);
+            Assert.Equal(member.Option, Assert.Single(member.Owner.GetConstructors().SelectMany(constructor => constructor.GetParameters()), parameter => parameter.Name == member.Property).ParameterType);
+            Assert.Equal(member.Option, Assert.Single(member.Owner.GetMethod("Create")!.GetParameters(), parameter => parameter.Name == member.Parameter).ParameterType);
+            Assert.Equal(member.Option.MakeByRefType(), Assert.Single(member.Owner.GetMethod("Deconstruct")!.GetParameters(), parameter => parameter.Name == member.Property).ParameterType);
+        });
+        string[] order = ["field0", "field1", "field2"];
+        Assert.Equal(order, typeof(Shape.TupleIntOptionIntInt).GetMethod("Create")!.GetParameters().Select(parameter => parameter.Name));
+    }
+
+    // Hand-made expected bytes, not Aiken output: Plutus data framing, Some = constructor 0 (D879) with indefinite fields (9F..FF), None = constructor 1 with no fields (D87A80).
+    [Theory]
+    [InlineData(true, "9F01D8799F02FF03FF")]
+    [InlineData(false, "9F01D87A8003FF")]
+    public void OptionTupleItemKeepsItsBytes(bool some, string hex)
+    {
+        byte[] expected = Convert.FromHexString(hex);
+        CborOption<PlutusBigInt> item = some ? Some<PlutusBigInt>.Create(PlutusInt.Create(2)) : None<PlutusBigInt>.Create();
+        Shape.TupleIntOptionIntInt fresh = new(Field0: PlutusInt.Create(1), Field1: item, Field2: PlutusInt.Create(3));
+        Assert.Equal(expected, CborSerializer.Serialize(fresh));
+        Assert.Equal(expected, Shape.TupleIntOptionIntInt.Create(field0: PlutusInt.Create(1), field1: item, field2: PlutusInt.Create(3)).Raw.ToArray());
+        Shape.TupleIntOptionIntInt read = Shape.TupleIntOptionIntInt.Read(expected);
+        if (some)
+        {
+            Some<PlutusBigInt> value = Assert.IsType<Some<PlutusBigInt>>(GeneratedOption.Of(read.Field1).Value);
+            Assert.Equal("02", Convert.ToHexString(CborSerializer.Serialize(value.Value)));
+        }
+        else
+        {
+            _ = Assert.IsType<None<PlutusBigInt>>(GeneratedOption.Of(read.Field1).Value);
+        }
+    }
+
+    // Hand-made expected bytes, not Aiken output: a definite two-item list (82) of Some 3 (D8799F03FF) and None (D87A80).
+    [Fact]
+    public void OptionListItemKeepsItsBytes()
+    {
+        byte[] expected = Convert.FromHexString("82D8799F03FFD87A80");
+        CborList<CborOption<PlutusBigInt>> items = CborList.Create<CborOption<PlutusBigInt>>([Some<PlutusBigInt>.Create(PlutusInt.Create(3)), None<PlutusBigInt>.Create()]);
+        Assert.Equal(expected, CborSerializer.Serialize(items));
+        CborList<CborOption<PlutusBigInt>> read = CborSerializer.Deserialize<CborList<CborOption<PlutusBigInt>>>(expected);
+        Assert.Collection(read,
+            item => Assert.Equal("03", Convert.ToHexString(CborSerializer.Serialize(Assert.IsType<Some<PlutusBigInt>>(item.Value).Value))),
+            item => Assert.IsType<None<PlutusBigInt>>(item.Value));
+    }
+}
+
+/// <summary>
+/// Gives a generated Option member as the option itself, whether the member is declared nullable or not.
+/// </summary>
+internal static class GeneratedOption
+{
+    public static CborOption<T> Of<T>(CborOption<T> member) => member;
+
+    public static CborOption<T> Of<T>(CborOption<T>? member) => Assert.NotNull(member);
 }

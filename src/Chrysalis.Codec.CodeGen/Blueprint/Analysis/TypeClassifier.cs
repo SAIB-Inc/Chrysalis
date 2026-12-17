@@ -232,14 +232,11 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
                 ? NamingConventions.ToPascalCase(field.Title)
                 : $"Field{i}";
 
-            bool isNullable = fieldType.StartsWith("CborOption<", StringComparison.Ordinal);
-
             fields.Add(new ResolvedField
             {
                 Name = fieldName,
                 Order = i,
-                CSharpType = fieldType,
-                IsNullable = isNullable
+                CSharpType = fieldType
             });
         }
 
@@ -276,13 +273,6 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             && first.Fields != null && first.Fields.Count == 1
             && (second.Fields == null || second.Fields.Count == 0);
 
-        if (isSomeNone)
-        {
-            return true;
-        }
-
-        return schema.Title != null
-            && (schema.Title.StartsWith("Optional", StringComparison.Ordinal)
-                || schema.Title == "Option");
+        return isSomeNone;
     }
 }

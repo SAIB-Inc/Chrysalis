@@ -99,6 +99,122 @@ public partial class GeneratorIsolationTests
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
     }
 
+    [Fact]
+    public void BlueprintOptionOfIntAndNestedOptionKeepTheirBytes()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "nest", "description": "Hand-made test data, not compiler output: an Int option and an option of that option in one record" },
+              "definitions": {
+                "Int": { "dataType": "integer" },
+                "Option<Int>": { "title": "Option", "anyOf": [
+                  { "title": "Some", "dataType": "constructor", "index": 0, "fields": [{ "$ref": "#/definitions/Int" }] },
+                  { "title": "None", "dataType": "constructor", "index": 1, "fields": [] }
+                ] },
+                "Option<Option<Int>>": { "title": "Option", "anyOf": [
+                  { "title": "Some", "dataType": "constructor", "index": 0, "fields": [{ "$ref": "#/definitions/Option<Int>" }] },
+                  { "title": "None", "dataType": "constructor", "index": 1, "fields": [] }
+                ] },
+                "Holder": { "anyOf": [{ "dataType": "constructor", "index": 0, "fields": [
+                  { "title": "amount", "$ref": "#/definitions/Option<Int>" },
+                  { "title": "nested", "$ref": "#/definitions/Option<Option<Int>>" }
+                ] }] }
+              }
+            }
+            """;
+        const string consumer = """
+            global using System;
+            using Chrysalis.Codec.Types;
+            using Chrysalis.Codec.Types.Cardano.Core.Common;
+
+            namespace Nest.Blueprint;
+            public static class Probe
+            {
+                public static string[] RoundTrip()
+                {
+                    CborOption<PlutusBigInt> some = Some<PlutusBigInt>.Create(PlutusInt.Create(5));
+                    CborOption<PlutusBigInt> none = None<PlutusBigInt>.Create();
+                    Holder[] built =
+                    [
+                        Holder.Create(some, Some<CborOption<PlutusBigInt>>.Create(none)),
+                        Holder.Create(none, None<CborOption<PlutusBigInt>>.Create()),
+                        Holder.Create(some, Some<CborOption<PlutusBigInt>>.Create(some)),
+                    ];
+                    string[] hex = new string[built.Length * 2];
+                    for (int i = 0; i < built.Length; i++)
+                    {
+                        Holder read = Holder.Read(built[i].Raw);
+                        hex[2 * i] = Convert.ToHexString(built[i].Raw.Span);
+                        hex[(2 * i) + 1] = Convert.ToHexString(Holder.Create(read.Amount, read.Nested).Raw.Span);
+                    }
+                    return hex;
+                }
+            }
+            """;
+
+        // Hand-made expected bytes, not Aiken output: Plutus data framing, Some = constructor 0 (D879) with indefinite fields (9F..FF),
+        // None = constructor 1 with no fields (D87A80); each record is written by Create, then read and written again from what was read.
+        string[] expected =
+        [
+            "D8799FD8799F05FFD8799FD87A80FFFF", "D8799FD8799F05FFD8799FD87A80FFFF",
+            "D8799FD87A80D87A80FF", "D8799FD87A80D87A80FF",
+            "D8799FD8799F05FFD8799FD8799F05FFFFFF", "D8799FD8799F05FFD8799FD8799F05FFFFFF",
+        ];
+        Assert.Equal(expected, RunBlueprintProbe("nest.json", blueprint, consumer, "Nest.Blueprint.Probe"));
+    }
+
+    [Fact]
+    public void BlueprintOptionalTitledTypeThatIsNotSomeNoneKeepsItsConstructors()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "optional-deadline", "description": "Hand-made test data, not compiler output: the schema of a type OptionalDeadline { NoDeadline Deadline(Int) }, titled Optional but not shaped Some/None" },
+              "definitions": {
+                "Int": { "dataType": "integer" },
+                "deadline/OptionalDeadline": { "title": "OptionalDeadline", "anyOf": [
+                  { "title": "NoDeadline", "dataType": "constructor", "index": 0, "fields": [] },
+                  { "title": "Deadline", "dataType": "constructor", "index": 1, "fields": [{ "$ref": "#/definitions/Int" }] }
+                ] }
+              }
+            }
+            """;
+        const string consumer = """
+            global using System;
+            using Chrysalis.Codec.Serialization;
+            using Chrysalis.Codec.Types.Cardano.Core.Common;
+
+            namespace OptionalDeadline.Blueprint;
+            public static class Probe
+            {
+                public static string[] RoundTrip()
+                {
+                    byte[] none = CborSerializer.Serialize(NoDeadline.Create());
+                    byte[] some = CborSerializer.Serialize(Deadline.Create(PlutusInt.Create(5)));
+                    return [Convert.ToHexString(none), Convert.ToHexString(some),
+                        CborSerializer.Deserialize<IOptionalDeadline>(none).GetType().Name,
+                        CborSerializer.Deserialize<IOptionalDeadline>(some).GetType().Name];
+                }
+            }
+            """;
+
+        // Hand-made expected bytes, not Aiken output: NoDeadline = constructor 0 with no fields (D87980), Deadline 5 = constructor 1 with
+        // indefinite fields holding the integer 5 (D87A9F05FF).
+        string[] expected = ["D87980", "D87A9F05FF", "NoDeadline", "Deadline"];
+        Assert.Equal(expected, RunBlueprintProbe("optional-deadline.json", blueprint, consumer, "OptionalDeadline.Blueprint.Probe"));
+    }
+
+    private static string[] RunBlueprintProbe(string file, string blueprint, string consumer, string probeType)
+    {
+        GeneratorDriver driver = CreateBlueprintDriver(file, blueprint).RunGeneratorsAndUpdateCompilation(
+            CreateCompilation("BlueprintProbe", consumer), out Compilation output, out _, cancellationToken: CancellationToken.None);
+        Assert.Empty(driver.GetRunResult().Diagnostics);
+        using MemoryStream image = new();
+        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        Type probe = Assembly.Load(image.ToArray()).GetType(probeType, throwOnError: true)!;
+        return Assert.IsType<string[]>(probe.GetMethod("RoundTrip")!.Invoke(null, null));
+    }
+
     private static Task VerifyBlueprint(string file, string digest)
     {
         string path = Path.Combine(FreshReencodeTests.RepositoryRoot(), "src", "Chrysalis.Codec.Blueprint.Test", "data", file);
