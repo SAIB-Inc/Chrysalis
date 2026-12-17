@@ -1,0 +1,51 @@
+name: Testnet sync
+
+# Weekly and on demand only. It reads public networks, starts on no push or pull request and gates nothing.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testnet-sync
+
+jobs:
+  sync:
+    name: sync (${{ matrix.network }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { network: dijkstranet, relay: dijkstra-node.play.dev.cardano.org, magic: 6 }
+          - { network: preprod, relay: preprod-node.play.dev.cardano.org, magic: 1 }
+          - { network: preview, relay: preview-node.play.dev.cardano.org, magic: 2 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Sync the newest blocks
+        env:
+          CHRYSALIS_PUBLIC_RELAY: ${{ matrix.relay }}
+          CHRYSALIS_N2N_PORT: 3001
+          CHRYSALIS_NETWORK_MAGIC: ${{ matrix.magic }}
+          CHRYSALIS_INTEGRATION_OUTPUT: ${{ runner.temp }}/sync
+        # A skipped or unselected test writes no blocks.txt, so the last line fails the job.
+        run: |
+          dotnet test --project src/Chrysalis.IntegrationTests/Chrysalis.IntegrationTests.csproj -c Release \
+            -- --filter 'FullyQualifiedName~NewestBlocksOfAPublicNetworkDecode'
+          cat "$CHRYSALIS_INTEGRATION_OUTPUT/blocks.txt"
+
+      - name: Print what did not decode
+        if: failure()
+        run: find "$RUNNER_TEMP/sync" -name '*.cbor' -exec sha256sum {} \; -exec base64 {} \; 2>/dev/null || true
