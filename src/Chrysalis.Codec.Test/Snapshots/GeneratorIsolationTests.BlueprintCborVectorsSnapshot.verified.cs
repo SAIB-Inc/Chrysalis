@@ -33,7 +33,7 @@ public partial record ScriptCredential(
 [CborIndefinite]
 public partial record Address(
     [CborOrder(0)] ICredential PaymentCredential,
-    [CborOrder(1)] CborOption<ICredential>? StakeCredential
+    [CborOrder(1)] CborOption<ICredential> StakeCredential
 ) : CborRecord;
 
 [CborSerializable]
