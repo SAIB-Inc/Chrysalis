@@ -34,6 +34,9 @@ public class ChainSync : IMiniProtocol
     private readonly ReadOnlyMemory<byte> _preEncodedNextRequest;
     private readonly ReplyLimit? _replies;
 
+    /// <summary>The one follow that may drive this handler at a time.</summary>
+    internal OwedReply Follows { get; }
+
     /// <summary>
     /// Gets the protocol type for this ChainSync instance.
     /// </summary>
@@ -62,6 +65,7 @@ public class ChainSync : IMiniProtocol
         ArgumentNullException.ThrowIfNull(channel);
         _buffer = new ChannelBuffer(channel);
         Protocol = protocol;
+        Follows = new OwedReply(channel);
 
         // Pre-encode the full mux segment for NextRequest at construction time.
         // This bypasses CBOR serialization and segment framing on every NextRequestAsync call.
@@ -179,7 +183,10 @@ public class ChainSync : IMiniProtocol
     /// payload shape. Deserialization reports the exact consumed length, keeping the buffer in sync.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task<MessageNextResponse> ReceiveNextResponseAsync(CancellationToken cancellationToken) => _buffer.ReceiveFullMessageAsync<MessageNextResponse>(cancellationToken).AsTask();
+    public Task<MessageNextResponse> ReceiveNextResponseAsync(CancellationToken cancellationToken) => ReceiveNextAsync(cancellationToken).AsTask();
+
+    /// <summary><see cref="ReceiveNextResponseAsync"/> without the <see cref="Task"/>, for the follower.</summary>
+    internal ValueTask<MessageNextResponse> ReceiveNextAsync(CancellationToken cancellationToken) => _buffer.ReceiveFullMessageAsync<MessageNextResponse>(cancellationToken);
 
     /// <summary>
     /// Terminates the Chain-Sync protocol.
