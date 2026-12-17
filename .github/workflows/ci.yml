@@ -21,7 +21,7 @@ jobs:
       run:
         shell: bash
 
-    steps:
+    steps: &unit-steps  # reused by the mac-mini job below
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check repository files
@@ -106,6 +106,30 @@ jobs:
       - name: Skip reason
         if: steps.changes.outputs.code == 'false'
         run: echo "No source code changes detected — skipping build/test/pack."
+
+  # Apple-silicon macOS on a self-hosted runner, one throwaway VM per job. Advisory only: build
+  # does not need it and continue-on-error keeps its failure from failing the run; unserved, it
+  # stays queued until GitHub cancels it at 24 hours. It runs only when the repository variable
+  # MACOS_RUNNER is set, for pushes to our branches and pull requests whose head is in this
+  # repository, never for Dependabot's pull requests. This condition is not a fork barrier (a fork's
+  # pull request runs the fork's own workflow file); the runner's own checks are.
+  mac-mini:
+    if: >-
+      vars.MACOS_RUNNER != '' &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      ((github.event_name == 'push' && github.ref_type == 'branch') ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: [self-hosted, macOS, ARM64, chrysalis-vm]
+    continue-on-error: true
+    timeout-minutes: 45
+    concurrency:
+      group: mac-mini-${{ github.ref }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps: *unit-steps
 
   build:
     needs: unit
