@@ -15,6 +15,7 @@ public static class TransactionExtension
 {
     /// <summary>
     /// Signs a transaction with the given private key.
+    /// A witness whose key is already present takes the place of the first such witness and later ones of that key are removed, so signing again with the same key gives identical bytes and the other witnesses keep their order.
     /// </summary>
     public static Transaction Sign(this Transaction self, PrivateKey privateKey)
     {
@@ -32,7 +33,7 @@ public static class TransactionExtension
         List<VKeyWitness> vKeyWitnesses = tx.Witnesses.VKeyWitnessSet is { } existing ?
             [.. existing] : [];
 
-        vKeyWitnesses.Add(vkeyWitness);
+        AddOrReplace(vKeyWitnesses, vkeyWitness);
 
         return RebuildWithWitnesses(tx, vKeyWitnesses);
     }
@@ -40,6 +41,7 @@ public static class TransactionExtension
     /// <summary>
     /// Signs a transaction with multiple private keys in a single call.
     /// Hashes the transaction body once and accumulates all witnesses.
+    /// A witness whose key is already present takes the place of the first such witness and later ones of that key are removed, so signing again with the same key gives identical bytes and the other witnesses keep their order.
     /// </summary>
     public static Transaction Sign(this Transaction self, params PrivateKey[] keys)
     {
@@ -71,7 +73,7 @@ public static class TransactionExtension
         foreach (PrivateKey key in keys)
         {
             byte[] signature = key.Sign(txHash);
-            vKeyWitnesses.Add(VKeyWitness.Create(key.GetPublicKey().Key, signature));
+            AddOrReplace(vKeyWitnesses, VKeyWitness.Create(key.GetPublicKey().Key, signature));
         }
 
         return RebuildWithWitnesses(tx, vKeyWitnesses);
@@ -79,6 +81,7 @@ public static class TransactionExtension
 
     /// <summary>
     /// Signs a transaction with the given list of VKey witnesses.
+    /// A witness whose key is already present takes the place of the first such witness and later ones of that key are removed, so signing again with the same key gives identical bytes and the other witnesses keep their order.
     /// </summary>
     public static Transaction Sign(this Transaction self, List<VKeyWitness> vKeyWitnesses)
     {
@@ -92,9 +95,21 @@ public static class TransactionExtension
         };
         List<VKeyWitness> vkeyWitnessSet = tx.Witnesses.VKeyWitnessSet is { } existing ?
             [.. existing] : [];
-        vkeyWitnessSet.AddRange(vKeyWitnesses);
+        foreach (VKeyWitness witness in vKeyWitnesses)
+        {
+            AddOrReplace(vkeyWitnessSet, witness);
+        }
 
         return RebuildWithWitnesses(tx, vkeyWitnessSet);
+    }
+
+    // The witness takes the place of the first witness with its key, and later ones with that key are removed; a new key is appended.
+    private static void AddOrReplace(List<VKeyWitness> witnesses, VKeyWitness witness)
+    {
+        bool SameKey(VKeyWitness existing) => existing.VKey.Span.SequenceEqual(witness.VKey.Span);
+        int first = witnesses.FindIndex(SameKey);
+        _ = witnesses.RemoveAll(SameKey);
+        witnesses.Insert(first < 0 ? witnesses.Count : first, witness);
     }
 
     private static PostMaryTransaction RebuildWithWitnesses(PostMaryTransaction tx, List<VKeyWitness> vKeyWitnesses)

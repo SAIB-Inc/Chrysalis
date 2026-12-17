@@ -103,6 +103,18 @@ public class BlockfrostTests
         Assert.Equal(2UL, Assert.IsType<MetadatumIntUlong>(entry.Value.Value).Value);
     }
 
+    [Fact]
+    public async Task EvaluationReadsTheOgmiosV5CertificateAndWithdrawalKeys()
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        using StubHttpHandler stub = new(_ => StubHttpHandler.Json("""
+            {"type":"jsonwsp/response","methodname":"EvaluateTx","result":{"EvaluationResult":{"spend:0":{"memory":1,"steps":2},"certificate:0":{"memory":3,"steps":4},"withdrawal:1":{"memory":5,"steps":6}}}}
+            """));
+        using Blockfrost provider = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
+        Dictionary<(int Tag, ulong Index), (ulong Mem, ulong Steps)> expected = new() { [(0, 0)] = (1, 2), [(2, 0)] = (3, 4), [(3, 1)] = (5, 6) };
+        Assert.Equal(expected, await provider.EvaluateTransactionAsync(Transaction, timeout.Token));
+    }
+
     // Pinned Blockfrost openapi-v0.1.93.yaml:14545 (description), 14559 (message example).
     internal const string Absent = """{"status_code":404,"error":"Not Found","message":"The requested component has not been found."}""";
 

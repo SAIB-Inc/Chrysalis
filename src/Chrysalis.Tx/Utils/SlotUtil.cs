@@ -34,6 +34,7 @@ public static class SlotUtil
 
     /// <summary>
     /// Converts a UTC DateTime to a slot number.
+    /// A local time is converted to UTC first; an <see cref="DateTimeKind.Unspecified"/> time is read as UTC.
     /// </summary>
     /// <param name="config">The slot network configuration.</param>
     /// <param name="utcTime">The UTC time to convert.</param>
@@ -42,7 +43,8 @@ public static class SlotUtil
     public static long GetSlotFromUTCTime(SlotNetworkConfig config, DateTime utcTime)
     {
         ArgumentNullException.ThrowIfNull(config);
-        return config.ToSlot(new DateTimeOffset(utcTime.Ticks, TimeSpan.Zero));
+        DateTime utc = utcTime.Kind == DateTimeKind.Unspecified ? utcTime : utcTime.ToUniversalTime();
+        return config.ToSlot(new DateTimeOffset(utc.Ticks, TimeSpan.Zero));
     }
 
     /// <summary>

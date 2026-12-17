@@ -228,6 +228,21 @@ public sealed class RedeemerPointerTests
         Assert.Equal(reference ? 1 : 2, inputs);
     }
 
+    /// <summary>A redeemer builder that reads an input Id the template never placed fails the build with that Id, not with input index 0.</summary>
+    [Fact]
+    public async Task RedeemerDataForAnIdTheTemplateNeverPlacedThrowsKeyNotFound()
+    {
+        TransactionTemplateBuilder<int> template = Template().AddMint((options, _) =>
+        {
+            options.Policy = PolicyId.Parse(A);
+            options.Assets["01"] = 1;
+            options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("anchr").InputIndex));
+        }).AddInput((options, _) => { options.Utxo = Utxo(0x20, 20_000_000); options.Id = "anchor"; });
+
+        KeyNotFoundException error = await Assert.ThrowsAsync<KeyNotFoundException>(() => template.Build(eval: false)(0));
+        Assert.Contains("anchr", error.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>The body's auxiliary data hash covers the metadata that the hooks and the redeemer builders leave: it is computed after both have run.</summary>
     [Theory]
     [InlineData(true, false, false, new[] { 674UL, 721UL })] // a hook adds 674 to the template's 721

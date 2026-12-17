@@ -828,6 +828,18 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     }
 
     [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void AReferenceScriptOutsideTheBodyResolvesNoPolicy(int language)
+    {
+        Script policy = Probe(language, language == 2 ? "red ctx" : "ctx");
+        TransactionBuilder builder = new TransactionBuilder().AddInput(Funds.Outref).SetFee(Fee)
+            .AddMint(PolicyId.Parse(policy.HashHex()), "00", 1).SetRedeemers(RedeemerWire((1, 0, PlutusInt.Create(9))));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => Evaluate(builder, [Funds, IndefiniteReference(policy)]));
+        Assert.Equal("Minting script not found: " + policy.HashHex().ToUpperInvariant(), error.Message);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]

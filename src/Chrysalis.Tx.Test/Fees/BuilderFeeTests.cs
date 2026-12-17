@@ -51,6 +51,38 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         AssertConservation(result, input.Output.Amount.Lovelace);
     }
 
+    [Theory]
+    [InlineData("key")]
+    [InlineData("keys")]
+    [InlineData("witnesses")]
+    public async Task SigningAgainWithOneKeyKeepsOneWitnessAndTheQuote(string overload)
+    {
+        JsonElement row = fixture.Row("F01");
+        ProtocolParams pp = fixture.Pp(row);
+        PostMaryTransaction once = Sign(await Transfer(pp, Assert.Single(fixture.Inputs(row)), fixture.Tx(row).Body.Outputs.First().Amount.Lovelace).Complete());
+        PostMaryTransaction again = Modern(overload switch
+        {
+            "key" => TransactionExtension.Sign(once, SigningKey(1)),
+            "keys" => TransactionExtension.Sign(once, SigningKey(1), SigningKey(1)),
+            _ => TransactionExtension.Sign(once, [.. once.Witnesses.VKeyWitnessSet!.Value])
+        });
+        Assert.Single(again.Witnesses.VKeyWitnessSet!.Value);
+        Assert.Equal(Hex(once), Hex(again));
+        Assert.Equal(FeeEngine.MinFee(again, pp), again.Body.Fee);
+    }
+
+    // Signed by keys 1 and 2 under a fee priced for two witnesses; key 1's new witness keeps its place before key 2's.
+    [Fact]
+    public void ASameKeyWitnessWithAnotherSignatureReplacesTheEarlierInItsPlace()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        PostMaryTransaction both = Sign(Low(pp, Utxo(1, 5_000_000), 2_000_000).CalculateFee([], mockWitnessFee: 2).Build(), 2);
+        VKeyWitness replacement = VKeyWitness.Create(SigningKey(1).GetPublicKey().Key, new byte[64]);
+        PostMaryTransaction result = Modern(TransactionExtension.Sign(both, [replacement]));
+        Assert.Equal([Hex(replacement), Hex(both.Witnesses.VKeyWitnessSet!.Value.Last())], result.Witnesses.VKeyWitnessSet!.Value.Select(Hex));
+        Assert.Equal(FeeEngine.MinFee(result, pp), result.Body.Fee);
+    }
+
     [Fact]
     public async Task V3SpendPricesEvaluatedUnitsAndCollateral()
     {
@@ -1618,7 +1650,8 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     private static PostMaryTransaction Modern(Transaction value) => Assert.IsType<PostMaryTransaction>(value.Value);
 
     internal static PostMaryTransaction Sign(PostMaryTransaction tx, int count = 1) => Modern(TransactionExtension.Sign(tx,
-        [.. Enumerable.Range(1, count).Select(i => new PrivateKey([.. Enumerable.Repeat((byte)i, 32)], new byte[32]))]));
+        [.. Enumerable.Range(1, count).Select(SigningKey)]));
+    private static PrivateKey SigningKey(int number) => new([.. Enumerable.Repeat((byte)number, 32)], new byte[32]);
     private static BootstrapWitness Bootstrap() => BootstrapWitness.Create(new byte[32], new byte[64], new byte[32], (byte[])[0xa0]);
     private static bool SameOutref(TransactionInput a, TransactionInput b) => a.Index == b.Index && a.TransactionId == b.TransactionId;
     private static ResolvedInput Utxo(byte id, ulong coin) => new(TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), 0),
