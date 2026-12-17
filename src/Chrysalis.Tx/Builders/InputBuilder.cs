@@ -31,7 +31,7 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
         new(_input, _utxo, new WitnessRequirements());
 
     /// <summary>
-    /// Native script input — requires the script in the witness set.
+    /// Native script input — the script is supplied through AddNativeScript (witness set) or a reference input whose output carries it.
     /// </summary>
     public InputBuilderResult NativeScript(NativeScript script)
     {

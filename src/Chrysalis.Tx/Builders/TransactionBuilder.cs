@@ -664,6 +664,7 @@ public class TransactionBuilder
     public TransactionBuilder SetAuxiliaryData(PostAlonzoAuxiliaryDataMap data)
     {
         _auxiliaryData = data;
+        _metadata = null;
         return this;
     }
 
@@ -671,6 +672,7 @@ public class TransactionBuilder
     public TransactionBuilder SetMetadata(Metadata metadata)
     {
         _auxiliaryData = PostAlonzoAuxiliaryDataMap.Create(transactionMetadata: metadata);
+        _metadata = null;
         return this;
     }
 
@@ -713,6 +715,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Builds the witness set.</summary>
+    /// <exception cref="NotSupportedException">A Plutus V4 script was added: the Conway witness set holds Plutus V1 to V3 scripts only.</exception>
     public PostAlonzoTransactionWitnessSet BuildWitnessSet()
     {
         IntegrateRedeemerSet();
@@ -725,7 +728,7 @@ public class TransactionBuilder
                 case 1: (v1 ??= []).Add(bytes); break;
                 case 2: (v2 ??= []).Add(bytes); break;
                 case 3: (v3 ??= []).Add(bytes); break;
-                default: (v3 ??= []).Add(bytes); break;
+                default: throw new NotSupportedException($"Unsupported Plutus version {version}.");
             }
         }
 
@@ -741,6 +744,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Builds and returns the complete transaction.</summary>
+    /// <exception cref="NotSupportedException">A Plutus V4 script was added: the Conway witness set holds Plutus V1 to V3 scripts only.</exception>
     public PostMaryTransaction Build() => PostMaryTransaction.Create(BuildBody(), BuildWitnessSet(), true, BuildAuxiliaryData() is { } aux ? aux : null);
 
     internal IReadOnlyList<TransactionInput>? CollateralInputs => _collateral;
@@ -796,7 +800,8 @@ public class TransactionBuilder
     {
         if (Redeemers is not { } && RedeemerSet.HasRedeemers)
         {
-            Redeemers = RedeemerSet.Build();
+            IntegrateWithdrawals();
+            Redeemers = RedeemerSet.Build(this);
         }
     }
 
@@ -825,7 +830,15 @@ public class TransactionBuilder
             return;
         }
 
-        Metadata metadata = Metadata.Create(_metadata);
+        Dictionary<ulong, TransactionMetadatum> merged = _auxiliaryData?.TransactionMetadata?.Value is { } existing
+            ? existing.ToDictionary()
+            : [];
+        foreach (KeyValuePair<ulong, TransactionMetadatum> kvp in _metadata)
+        {
+            merged[kvp.Key] = kvp.Value;
+        }
+
+        Metadata metadata = Metadata.Create(merged);
         _auxiliaryData = PostAlonzoAuxiliaryDataMap.Create(
             transactionMetadata: metadata,
             nativeScripts: _auxiliaryData?.NativeScripts,

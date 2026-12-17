@@ -1,6 +1,7 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -11,6 +12,7 @@ using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Cli;
 using Chrysalis.Tx.Test.Providers;
+using Chrysalis.Wallet.Utils;
 using Xunit;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
@@ -224,6 +226,40 @@ public sealed class RedeemerPointerTests
         Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, 0)] = Data(1) };
         Assert.Equal(expected, Pointers(await Build(template)));
         Assert.Equal(reference ? 1 : 2, inputs);
+    }
+
+    /// <summary>The body's auxiliary data hash covers the metadata that the hooks and the redeemer builders leave: it is computed after both have run.</summary>
+    [Theory]
+    [InlineData(true, false, false, new[] { 674UL, 721UL })] // a hook adds 674 to the template's 721
+    [InlineData(true, true, false, new[] { 674UL })] // a hook replaces the template's 721 with 674
+    [InlineData(false, true, false, new[] { 674UL })] // a hook sets 674 on a template with no metadata
+    [InlineData(false, false, true, new[] { 674UL })] // a mint redeemer builder adds 674 to a template with no metadata
+    public async Task AuxiliaryDataHashCoversTheDataTheHooksAndRedeemerBuildersLeave(bool templateMetadata, bool replace, bool redeemerBuilder, ulong[] labels)
+    {
+        static Metadata Label(ulong label) => Metadata.Create(new Dictionary<ulong, TransactionMetadatum> { [label] = MetadataText.Create("msg") });
+        TransactionBuilder Change(TransactionBuilder builder) => replace ? builder.SetMetadata(Label(674)) : builder.AddMetadata(674, MetadataText.Create("msg"));
+
+        TransactionTemplateBuilder<int> template = redeemerBuilder
+            ? Template().AddMint((options, ignored) =>
+            {
+                options.Policy = PolicyId.Parse(A);
+                options.Assets["01"] = 1;
+                options.SetRedeemerBuilder((_, _, builder) =>
+                {
+                    _ = Change(builder);
+                    return PlutusInt.Create(1);
+                });
+            })
+            : Template().SetPreBuildHook((builder, _, _) => Change(builder));
+        if (templateMetadata)
+        {
+            template = template.AddMetadata(_ => Label(721));
+        }
+
+        PostMaryTransaction tx = await Build(template);
+        AuxiliaryData aux = Assert.NotNull(tx.AuxiliaryData);
+        Assert.Equal(labels, aux.Metadata?.Value.Keys.Order());
+        Assert.Equal(new Hash32(HashUtil.Blake2b256(CborSerializer.Serialize(aux))), tx.Body.AuxiliaryDataHash);
     }
 
     /// <summary>An input Id with a spend redeemer builder that the template never placed is not found: the build fails with the missing key, for an Id with no UTxO and for an Id of "" (no Id) with its own UTxO, one config and no hook, not with the shared-Id message.</summary>

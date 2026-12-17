@@ -178,8 +178,7 @@ public class TxBuilder
     /// <summary>Deploy a script as a reference UTxO at a burn address.</summary>
     public TxBuilder DeployScript(Script script)
     {
-        byte[] burnAddr = [0x61, .. new byte[28]];
-        _outputDirectives.Add(new OutputDirective(burnAddr, Lovelace.Create(0), datumCbor: null, script));
+        _outputDirectives.Add(new OutputDirective([], Lovelace.Create(0), datumCbor: null, script) { Burn = true });
         return this;
     }
 
@@ -686,6 +685,12 @@ public class TxBuilder
         // ── Add outputs ──
         foreach (OutputDirective output in _outputDirectives)
         {
+            if (output.Burn)
+            {
+                // The burn address is an enterprise address with an all-zero key hash, on the change address's network.
+                output.AddressBytes = [(byte)(0x60 | (Wallet.Models.Addresses.Address.FromBech32(_changeAddress).ToBytes()[0] & 0x0F)), .. new byte[28]];
+            }
+
             TransactionOutput built = BuildOutput(output, _pparams);
             _ = builder.AddOutput(built);
         }
@@ -1202,11 +1207,12 @@ public class TxBuilder
     private sealed class OutputDirective
     {
         public string? Bech32Address { get; }
-        public byte[]? AddressBytes { get; }
+        public byte[]? AddressBytes { get; set; }
         public OutputValue? Amount { get; }
         public byte[]? DatumCbor { get; }
         public Script? ScriptRef { get; }
         public TransactionOutput? RawOutput { get; }
+        public bool Burn { get; init; }
 
         public OutputDirective(string bech32Address, OutputValue amount, byte[]? datumCbor = null, Script? scriptRef = null)
         {
