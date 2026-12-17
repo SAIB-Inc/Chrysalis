@@ -87,10 +87,12 @@ public class InputOutputMapping
     /// </summary>
     /// <param name="inputId">The input identifier.</param>
     /// <returns>A tuple of the input index and output index dictionary.</returns>
+    /// <exception cref="KeyNotFoundException">No input or output was added under <paramref name="inputId"/>; <see cref="HasInput"/> tells whether one was.</exception>
     public (ulong InputIndex, Dictionary<string, ulong> OutputIndexes) GetInput(string inputId)
     {
         ArgumentNullException.ThrowIfNull(inputId);
-        return _inputOutputMapping.TryGetValue(inputId, out (ulong InputIndex, Dictionary<string, ulong> OutputIndexes) value) ? value : (0, new Dictionary<string, ulong>());
+        return _inputOutputMapping.TryGetValue(inputId, out (ulong InputIndex, Dictionary<string, ulong> OutputIndexes) value)
+            ? value : throw new KeyNotFoundException($"No input is associated with the Id \"{inputId}\".");
     }
 
     /// <summary>

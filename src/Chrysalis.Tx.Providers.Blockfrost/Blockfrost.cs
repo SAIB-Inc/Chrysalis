@@ -429,15 +429,15 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
             {
                 foreach (JsonProperty prop in evalResult.EnumerateObject())
                 {
-                    // Key format: "spend:0", "mint:0", etc.
+                    // Key format (Ogmios v5): "spend:0", "mint:0", "certificate:0", "withdrawal:0".
                     string[] parts = prop.Name.Split(':', 2);
                     if (parts.Length != 2) { throw ProviderHttp.Unusable(Provider, operation, "invalid evaluation key"); }
                     int tag = parts[0] switch
                     {
                         "spend" => 0,
                         "mint" => 1,
-                        "cert" => 2,
-                        "reward" => 3,
+                        "certificate" => 2,
+                        "withdrawal" => 3,
                         "vote" => 4,
                         "propose" => 5,
                         _ => -1

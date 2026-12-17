@@ -1368,6 +1368,7 @@ public static class ScriptContextBuilder
     /// Evaluates all Plutus V1, V2 and V3 redeemers in a transaction. Returns updated evaluation results.
     /// Port of Aiken eval_phase_two.
     /// Scripts run at <paramref name="protocolVersion"/>, by default <see cref="Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion"/>.
+    /// Reference scripts are read only from the UTxOs of the body's inputs and reference inputs, as on the ledger; a script on any other UTxO in <paramref name="utxos"/> is not found.
     /// Evaluating a script at a newer unsupported protocol version fails with a wrapped <see cref="NotSupportedException"/>.
     /// Each script is run on its own with <paramref name="budget"/> and fails with a wrapped <see cref="Plutus.Cek.BudgetExceededException"/> when it needs more; without a budget the scripts are measured with no limit.
     /// </summary>
@@ -1407,7 +1408,9 @@ public static class ScriptContextBuilder
             return [];
         }
 
-        DataLookupTable lookupTable = DataLookupTable.FromTransaction(witnessSet, utxos);
+        HashSet<(TxId, ulong)> bodyOutrefs = [.. body.Inputs.Concat(body.ReferenceInputs ?? default).Select(input => (input.TransactionId, input.Index))];
+        DataLookupTable lookupTable = DataLookupTable.FromTransaction(witnessSet,
+            [.. utxos.Where(utxo => bodyOutrefs.Contains((utxo.Outref.TransactionId, utxo.Outref.Index)))]);
 
         // Pre-compute sorted collections (shared across all redeemers)
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs =
