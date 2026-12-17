@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using Chrysalis.Codec.CodeGen.Blueprint;
@@ -60,6 +61,42 @@ public partial class GeneratorIsolationTests
         Type probe = Assembly.Load(image.ToArray()).GetType("Collision.Blueprint.Probe", throwOnError: true)!;
         byte[] actual = Assert.IsType<byte[]>(probe.GetMethod("RoundTrip")!.Invoke(null, null));
         Assert.Equal(Convert.FromHexString("D8799FD87980D87A80D87B8005FF"), actual);
+    }
+
+    [Fact]
+    public void BlueprintValidatorWithParametersWithoutTxWarnsAndKeepsOnlyItsCode()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "params", "plutusVersion": "v3" },
+              "validators": [
+                {
+                  "title": "vault.vault.spend",
+                  "parameters": [{ "title": "_owner", "schema": { "$ref": "#/definitions/ByteArray" } }],
+                  "compiledCode": "4701000022220011",
+                  "hash": "11111111111111111111111111111111111111111111111111111111"
+                },
+                {
+                  "title": "open.open.spend",
+                  "compiledCode": "4701000022220011",
+                  "hash": "22222222222222222222222222222222222222222222222222222222"
+                }
+              ],
+              "definitions": { "ByteArray": { "dataType": "bytes" } }
+            }
+            """;
+        GeneratorDriver driver = CreateBlueprintDriver("params.json", blueprint).RunGeneratorsAndUpdateCompilation(
+            CreateCompilation("BlueprintWithoutTx", ""), out Compilation output, out _, cancellationToken: CancellationToken.None);
+        Diagnostic warning = Assert.Single(driver.GetRunResult().Diagnostics);
+        Assert.Equal("BLUEPRINT003", warning.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("vault.vault.spend", warning.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        INamedTypeSymbol? vault = output.GetTypeByMetadataName("Params.Blueprint.VaultVaultSpend");
+        Assert.NotNull(vault);
+        Assert.Equal(["CompiledCode", "PlutusVersion"], [.. vault.GetMembers().Select(static member => member.Name)]);
+        using MemoryStream image = new();
+        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
     }
 
     private static Task VerifyBlueprint(string file, string digest)

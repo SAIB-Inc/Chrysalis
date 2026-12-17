@@ -36,6 +36,7 @@
   <ItemGroup>
     <ProjectReference Include="../Chrysalis.Codec/Chrysalis.Codec.csproj" />
     <ProjectReference Include="../Chrysalis.Network/Chrysalis.Network.csproj" />
+    <ProjectReference Include="../Chrysalis.Wallet/Chrysalis.Wallet.csproj" />
     <ProjectReference Include="../Chrysalis.Codec.CodeGen/Chrysalis.Codec.CodeGen.csproj"
               OutputItemType="Analyzer"
               ReferenceOutputAssembly="true" />
