@@ -145,10 +145,11 @@ public record Mnemonic
             );
         }
 
-        // Validate all mnemonic words exist in wordLists
-        if (!mnemonicWords.All(x => wordLists.Contains(x)))
+        // Validate all mnemonic words exist in wordLists; name the position of the first one that does not, never the word itself
+        int unknown = Array.FindIndex(mnemonicWords, word => !wordLists.Contains(word));
+        if (unknown >= 0)
         {
-            throw new ArgumentException("Seed has invalid words.", nameof(mnemonicWords));
+            throw new ArgumentException($"Seed has invalid words: word {unknown + 1} is not in the word list.", nameof(mnemonicWords));
         }
 
         // Validate mnemonic length is one of the allowed lengths

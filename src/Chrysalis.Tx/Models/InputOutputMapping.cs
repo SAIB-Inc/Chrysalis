@@ -99,11 +99,13 @@ public class InputOutputMapping
     /// Gets the index for a reference input identifier.
     /// </summary>
     /// <param name="refInputId">The reference input identifier.</param>
-    /// <returns>The reference input index, or 0 if not found.</returns>
+    /// <returns>The reference input index.</returns>
+    /// <exception cref="KeyNotFoundException">No reference input was added under <paramref name="refInputId"/>.</exception>
     public ulong GetReferenceInput(string refInputId)
     {
         ArgumentNullException.ThrowIfNull(refInputId);
-        return _referenceInputs.TryGetValue(refInputId, out ulong value) ? value : 0;
+        return _referenceInputs.TryGetValue(refInputId, out ulong value)
+            ? value : throw new KeyNotFoundException($"No reference input is associated with the Id \"{refInputId}\".");
     }
 
     /// <summary>

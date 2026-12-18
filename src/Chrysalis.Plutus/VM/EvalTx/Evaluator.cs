@@ -110,8 +110,33 @@ public static class Evaluator
     internal static EvaluationResult Run(Term<DeBruijn> applied, CostModel model, int plutusVersion, ExBudget? budget, Caser caser = Caser.Full)
     {
         CekMachine machine = new(budget, model, caser);
-        ValidateReturnValue(machine.RunValue(applied), plutusVersion);
+        CekValue value;
+        try
+        {
+            value = machine.RunValue(applied);
+        }
+        catch (EvaluationException failure)
+        {
+            failure.Traces = TracesOf(applied, model, budget, caser);
+            throw;
+        }
+        ValidateReturnValue(value, plutusVersion);
         return new EvaluationResult(RedeemerTag: 0, Index: 0, ExUnits: UsedUnits(budget ?? ExBudget.Unlimited, machine.RemainingBudget));
+    }
+
+    // A script that failed runs once more with the machine's debug state on, which keeps what its trace calls said; a run that succeeds never pays for it.
+    private static IReadOnlyList<string> TracesOf(Term<DeBruijn> applied, CostModel model, ExBudget? budget, Caser caser)
+    {
+        CekMachine rerun = new CekMachine(budget, model, caser).EnableDebugCounters();
+        try
+        {
+            _ = rerun.RunValue(applied);
+        }
+        catch (EvaluationException)
+        {
+            // the same failure again: only the traces it left are wanted
+        }
+        return rerun.Traces;
     }
 
     internal static ExUnitsResult UsedUnits(ExBudget initial, ExBudget remaining) => new(

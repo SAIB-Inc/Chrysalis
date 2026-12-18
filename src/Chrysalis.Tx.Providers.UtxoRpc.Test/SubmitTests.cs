@@ -40,9 +40,21 @@ public sealed class SubmitTests
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
         UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.SubmitTransactionAsync(TestData.Transaction(), CancellationToken.None));
         Assert.Equal(StatusCode.InvalidArgument, error.StatusCode);
-        Assert.Equal("SubmitTx failed: InvalidArgument", error.Message);
+        Assert.Equal("SubmitTx failed: InvalidArgument: submission rejected", error.Message);
         Assert.Equal("submission rejected", error.Detail);
         Assert.Equal(1, fake.RequestCount);
+    }
+
+    /// <summary>An unavailable server's reason comes before the note that the transaction may have been accepted.</summary>
+    /// <returns>A task for the message order.</returns>
+    [Fact]
+    public async Task UnavailableSubmissionShowsReasonBeforeUnknownOutcome()
+    {
+        await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
+        fake.Submit.Handler = (_, _) => throw new RpcException(new Status(StatusCode.Unavailable, "busy"));
+        using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
+        UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.SubmitTransactionAsync(TestData.Transaction(), TestContext.Current.CancellationToken));
+        Assert.Equal("SubmitTx failed: Unavailable: busy; the transaction may have been accepted", error.Message);
     }
 
     /// <summary>A short returned reference is unusable, not a transaction hash.</summary>

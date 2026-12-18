@@ -70,6 +70,57 @@ public class ProviderHttpTests
         AssertNoCanary(error, Canary);
     }
 
+    // L1-T2: the server's own words reach Message, the key never does (masked where the server echoed it).
+    [Fact]
+    public async Task ServerReason_InMessage_KeyMasked()
+    {
+        const string key = "CANARY-reason-key";
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        using StubHttpHandler stub = new(_ => new(HttpStatusCode.Forbidden) { Content = new StringContent($"project {key} is over its daily request limit") });
+        using HttpClient client = new(stub, disposeHandler: false);
+        using HttpRequestMessage request = new(HttpMethod.Get, "https://stub.test/");
+        ProviderHttp http = new(client, "Test", [key]);
+        ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(() => http.SendAsync(request, "Read", null, timeout.Token));
+        Assert.StartsWith("Test Read: HTTP 403: ", error.Message, StringComparison.Ordinal);
+        Assert.EndsWith(" is over its daily request limit", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(key, error.Message, StringComparison.OrdinalIgnoreCase);
+        AssertNoCanary(error, key);
+    }
+
+    // L1-T2: Message holds at most 200 characters of the reason; Detail keeps its own limit.
+    [Fact]
+    public async Task LongServerReason_IsCutInMessage_KeptInDetail()
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        using StubHttpHandler stub = new(_ => new(HttpStatusCode.BadGateway) { Content = new StringContent(new string('x', 500)) });
+        using HttpClient client = new(stub, disposeHandler: false);
+        using HttpRequestMessage request = new(HttpMethod.Get, "https://stub.test/");
+        ProviderHttp http = new(client, "Test", [Canary]);
+        ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(() => http.SendAsync(request, "Read", null, timeout.Token));
+        const string prefix = "Test Read: HTTP 502: ";
+        Assert.StartsWith(prefix + new string('x', 200), error.Message, StringComparison.Ordinal);
+        Assert.True(error.Message.Length <= prefix.Length + 203, "Message holds at most 200 characters of the reason (and an ellipsis).");
+        Assert.Equal(new string('x', 500), error.Detail);
+    }
+
+    // L1-T2: the cut of a reason never leaves half of a surrogate pair in Message.
+    [Fact]
+    public void LongServerReason_CutNeverSplitsASurrogatePair()
+    {
+        ProviderException error = new("T", false, new string('x', 199) + "\U0001F600");
+        Assert.Equal("T: " + new string('x', 199) + "...", error.Message);
+    }
+
+    // L1-T2: a submission whose outcome is unknown shows the server's reason once.
+    [Fact]
+    public void MayHaveBeenAccepted_ShowsTheReasonOnce()
+    {
+        ProviderException marked = ProviderHttp.MayHaveBeenAccepted(new ProviderException("Test Submit: HTTP 503", true, "mempool is full"));
+        Assert.Equal("Test Submit: HTTP 503: mempool is full; the transaction may have been accepted", marked.Message);
+        Assert.Equal("mempool is full", marked.Detail);
+        Assert.True(marked.IsTransient);
+    }
+
     [Theory]
     [InlineData(0, true, nameof(HttpRequestException))]
     [InlineData(1, true, nameof(IOException))]

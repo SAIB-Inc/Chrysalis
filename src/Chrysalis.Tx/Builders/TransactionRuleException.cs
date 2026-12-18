@@ -1,6 +1,6 @@
 namespace Chrysalis.Tx.Builders;
 
-/// <summary>A ledger rule that a builder checks without chain state, beyond the protocol parameters.</summary>
+/// <summary>A ledger rule that a builder checks without chain state: from the protocol parameters, or (<see cref="WrongNetwork"/>) from the provider's network.</summary>
 public enum TransactionRule
 {
     /// <summary>No rule: what <see cref="TransactionRuleException.Rule"/> holds for an exception that a builder did not make. A builder never throws it.</summary>
@@ -25,11 +25,18 @@ public enum TransactionRule
     ProtocolVersionMinorTooLarge,
 
     /// <summary>A Plutus V3 or later script has bytes after its program, which the ledger refuses; a V1 or V2 script keeps them.</summary>
-    ScriptTrailingBytes
+    ScriptTrailingBytes,
+
+    /// <summary>
+    /// The body's network id, an output (the collateral return included), a withdrawal account or the change address names a different network from the provider's:
+    /// id 1 for Mainnet, 0 for Testnet, Preview and Preprod. When the provider's network is Unknown they must agree with the body's network id, or with each other when it has none.
+    /// A Byron address names no network and is not checked.
+    /// </summary>
+    WrongNetwork
 }
 
 /// <summary>
-/// A transaction that the ledger would refuse for a reason the protocol parameters alone decide, found while it is built.
+/// A transaction that the ledger would refuse for a reason the protocol parameters or the provider's network decide, found while it is built.
 /// It is an <see cref="InvalidOperationException"/>, so a caller that catches that around the builders still catches it.
 /// </summary>
 public sealed class TransactionRuleException : InvalidOperationException

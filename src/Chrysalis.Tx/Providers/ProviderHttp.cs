@@ -182,7 +182,7 @@ public sealed class ProviderHttp(HttpClient client, string provider, IReadOnlyLi
     public static ProviderException MayHaveBeenAccepted(ProviderException error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        return new($"{error.Message}; the transaction may have been accepted", error.IsTransient, error.Detail);
+        return new($"{error.Summary}{ProviderException.UnknownOutcome}", error.IsTransient, error.Detail);
     }
 
     private CancellationTokenSource BodyDeadline(CancellationToken cancellationToken)

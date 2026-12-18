@@ -1109,7 +1109,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         if (!funded)
         {
             InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(builder.Complete);
-            Assert.Equal("Insufficient spending funds.", error.Message);
+            Assert.StartsWith("Insufficient spending funds: ", error.Message, StringComparison.Ordinal);
             return;
         }
 
@@ -1192,7 +1192,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(pp, [first])).SetChangeAddress(Recipient)
             .AddUnspentOutputs([first]).AddUnspentOutputs([copy]).PayAssets(Recipient, payment);
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(builder.Complete);
-        Assert.Equal("Insufficient spending funds.", error.Message);
+        Assert.StartsWith("Insufficient spending funds: ", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1204,7 +1204,9 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         TransactionBuilder b = TransactionBuilder.Create(pp).AddInput(spend.Outref).AddOutput(Recipient, payment);
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
             b.CalculateFee([], changeAddress: Recipient, resolvedInputs: [spend]));
-        Assert.Equal("Insufficient spending funds.", error.Message);
+        Assert.StartsWith("Insufficient spending funds: short ", error.Message, StringComparison.Ordinal);
+        Assert.Contains(" short 1 token: ", error.Message, StringComparison.Ordinal);
+        Assert.EndsWith(" from 1 input.", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -1246,7 +1248,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         else
         {
             InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
-            Assert.Equal("Insufficient spending funds.", error.Message);
+            Assert.StartsWith("Insufficient spending funds: ", error.Message, StringComparison.Ordinal);
         }
         Assert.Equal(2, outputs);
         Assert.Equal(1, provider.UtxoQueries);
@@ -1578,7 +1580,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         else
         {
             InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(Build);
-            Assert.Equal("Insufficient spending funds.", error.Message);
+            Assert.StartsWith("Insufficient spending funds: ", error.Message, StringComparison.Ordinal);
         }
     }
 

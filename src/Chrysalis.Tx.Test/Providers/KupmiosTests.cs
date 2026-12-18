@@ -188,7 +188,8 @@ public class KupmiosTests
             provider.SubmitTransactionAsync(BlockfrostTests.Transaction, timeout.Token));
         Assert.Equal(HttpStatusCode.BadRequest, error.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(4), error.RetryAfter);
-        Assert.Equal(hasCode, error.Message.Contains("3117", StringComparison.Ordinal));
+        Assert.Contains("3117", error.Message, StringComparison.Ordinal);
+        Assert.Equal(!hasCode, error.Message.Contains("broken", StringComparison.Ordinal));
         if (hasCode) { Assert.Empty(error.Detail); }
         Assert.False(error.IsTransient);
         Assert.Null(error.InnerException);

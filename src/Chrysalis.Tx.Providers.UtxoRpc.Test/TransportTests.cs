@@ -45,7 +45,7 @@ public sealed class TransportTests(ITestOutputHelper output)
         UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.GetParametersAsync(timeout.Token));
         Assert.Equal(status, error.StatusCode);
         Assert.Equal(transient, error.IsTransient);
-        Assert.Equal($"ReadParams failed: {status}", error.Message);
+        Assert.Equal($"ReadParams failed: {status}: test server detail", error.Message);
         Assert.Equal("test server detail", error.Detail);
         Assert.Null(error.InnerException);
         Assert.Equal(1, fake.RequestCount);
@@ -66,12 +66,13 @@ public sealed class TransportTests(ITestOutputHelper output)
         {
             fake.Handler = (_, _) => throw new RpcException(new Status(StatusCode.PermissionDenied, text));
             UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.GetParametersAsync(timeout.Token));
-            Assert.Equal("ReadParams failed: PermissionDenied", error.Message);
+            Assert.StartsWith("ReadParams failed: PermissionDenied: ", error.Message, StringComparison.Ordinal);
             Assert.Contains('*', error.Detail);
             foreach (int i in Enumerable.Range(0, token.Length - 7))
             {
                 string part = token.Substring(i, 8);
                 Assert.DoesNotContain(part, error.Detail, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain(part, error.Message, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain(part, error.ToString(), StringComparison.OrdinalIgnoreCase);
             }
             Assert.Null(error.InnerException);
@@ -120,7 +121,7 @@ public sealed class TransportTests(ITestOutputHelper output)
         UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.GetParametersAsync(timeout.Token));
         Assert.Equal(StatusCode.DeadlineExceeded, error.StatusCode);
         Assert.True(error.IsTransient);
-        Assert.Equal("ReadParams failed: DeadlineExceeded", error.Message);
+        Assert.StartsWith("ReadParams failed: DeadlineExceeded", error.Message, StringComparison.Ordinal);
         Assert.Null(error.InnerException);
         output.WriteLine("Deadline detail: [{0}]", error.Detail);
     }

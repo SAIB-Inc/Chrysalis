@@ -457,7 +457,7 @@ public sealed partial class BuilderFeeTests
                 .AddProposal(Proposal(ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(nOpt: 0), null, null))),
             TransactionRule.ProtocolVersionMinorTooLarge => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
                 .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, 1UL << 32), null))),
-            TransactionRule.None or TransactionRule.ScriptTrailingBytes or _ => throw new ArgumentOutOfRangeException(nameof(rule))
+            TransactionRule.None or TransactionRule.ScriptTrailingBytes or TransactionRule.WrongNetwork or _ => throw new ArgumentOutOfRangeException(nameof(rule))
         };
         Assert.Equal(rule, (await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete)).Rule);
     }

@@ -44,6 +44,7 @@ public class DijkstraArmTests
         Transaction transaction = Transaction.Read(Convert.FromHexString("83" + "A300D901028001800200" + "A0F6"), Era.Dijkstra);
         PrivateKey key = new(new byte[32], new byte[32]);
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => transaction.Sign(key));
-        Assert.Equal("Transaction type not supported", error.Message);
+        Assert.StartsWith("Transaction type not supported: ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Dijkstra", error.Message, StringComparison.Ordinal);
     }
 }

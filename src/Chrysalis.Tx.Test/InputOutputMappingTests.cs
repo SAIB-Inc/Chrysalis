@@ -22,4 +22,15 @@ public sealed class InputOutputMappingTests
         mapping.AddOutput("fee", "out", 2);
         Assert.Equal(2UL, mapping.GetInput("fee").OutputIndexes["out"]);
     }
+
+    // L1-T8 (D:4691): a reference input never added is refused by Id, as GetInput does, not answered with index 0.
+    [Fact]
+    public void GetReferenceInputRefusesAnIdItNeverReceived()
+    {
+        InputOutputMapping mapping = new();
+        mapping.AddReferenceInput("oracle", 3);
+        Assert.Equal(3UL, mapping.GetReferenceInput("oracle"));
+        KeyNotFoundException error = Assert.Throws<KeyNotFoundException>(() => mapping.GetReferenceInput("orakle"));
+        Assert.Contains("orakle", error.Message, StringComparison.Ordinal);
+    }
 }

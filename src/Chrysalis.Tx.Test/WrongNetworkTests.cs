@@ -1,0 +1,163 @@
+using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Tx.Builders;
+using Chrysalis.Tx.Models;
+using Chrysalis.Tx.Models.Cbor;
+using Chrysalis.Tx.Test.Fees;
+using Chrysalis.Wallet.Models.Enums;
+using Xunit;
+using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
+
+namespace Chrysalis.Tx.Test;
+
+/// <summary>
+/// L1-T4a, T5 and T6: a transaction that pays, withdraws or returns change on a network other than its provider's (or its own body's) is refused with a <see cref="TransactionRuleException"/>.
+/// </summary>
+public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture<BuilderFeeFixture>
+{
+    private const byte TestnetHeader = 0x60;
+    private const byte MainnetHeader = 0x61;
+    private const ulong Payment = 5_000_000;
+
+    // A Byron address's CBOR frame: a header read takes its first byte, type 8, never a network.
+    private static readonly byte[] ByronAddress = [0x82, 0xD8, 0x18, 0x41, 0xA0, 0x1A, 0x00, 0x00, 0x00, 0x00];
+
+    // T4a, the builder: the provider's network is the one the outputs must be on, in either direction.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Complete_RefusesAnOutputOnTheOtherNetwork(bool mainnetProvider)
+    {
+        (byte own, byte other) = Headers(mainnetProvider);
+        ResolvedInput funds = Funds(own);
+        TxBuilder builder = new TxBuilder(Provider(mainnetProvider ? NetworkType.Mainnet : NetworkType.Preprod, funds)).SetChangeAddress(Bech32(own))
+            .AddUnspentOutputs([funds]).PayLovelace(Bech32(other), Payment);
+        _ = await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete);
+    }
+
+    // T4a, the template, which reaches the same check through its own finalizer.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Template_RefusesAnOutputOnTheOtherNetwork(bool mainnetProvider)
+    {
+        (byte own, byte other) = Headers(mainnetProvider);
+        ResolvedInput funds = Funds(own);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(Provider(mainnetProvider ? NetworkType.Mainnet : NetworkType.Preprod, funds))
+            .SetChangeAddress(Bech32(own)).AddStaticParty("payee", Bech32(other))
+            .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(Payment); }).Build();
+        _ = await Assert.ThrowsAsync<TransactionRuleException>(() => template(0));
+    }
+
+    // The change address is checked as an address: the change output does not exist when the rule runs.
+    [Fact]
+    public async Task Complete_RefusesAChangeAddressOnTheOtherNetwork()
+    {
+        ResolvedInput funds = Funds(TestnetHeader);
+        TxBuilder builder = new TxBuilder(Provider(NetworkType.Preprod, funds)).SetChangeAddress(Bech32(MainnetHeader))
+            .AddUnspentOutputs([funds]).PayLovelace(Bech32(TestnetHeader), Payment);
+        _ = await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete);
+    }
+
+    [Fact]
+    public async Task Complete_RefusesAWithdrawalAccountOnTheOtherNetwork()
+    {
+        ResolvedInput funds = Funds(TestnetHeader);
+        TxBuilder builder = new TxBuilder(Provider(NetworkType.Preprod, funds)).SetChangeAddress(Bech32(TestnetHeader))
+            .AddUnspentOutputs([funds]).AddWithdrawal("e1" + new string('3', 56), 2_000_000).PayLovelace(Bech32(TestnetHeader), Payment);
+        _ = await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete);
+    }
+
+    // T4a, Validate: it has no provider, so it holds the outputs to the body's own network id, and reports the one disagreement once.
+    [Fact]
+    public void Validate_ReportsAnOutputOnTheOtherNetworkOnce()
+    {
+        int without = TransactionValidator.Validate(Low(0)).Count;
+        int with = TransactionValidator.Validate(Low(0, Shelley(MainnetHeader))).Count;
+        Assert.Equal(without + 1, with);
+    }
+
+    // T5: a provider of a network the library does not know holds the body's id, else the outputs and the change address to each other.
+    [Fact]
+    public async Task UnknownProvider_BodyIdZeroPayingAMainnetAddress_Throws()
+    {
+        ResolvedInput funds = Funds(TestnetHeader);
+        TxBuilder builder = new TxBuilder(Provider(NetworkType.Unknown, funds)).SetChangeAddress(Bech32(TestnetHeader)).SetNetworkId(0)
+            .AddUnspentOutputs([funds]).PayLovelace(Bech32(MainnetHeader), Payment);
+        _ = await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete);
+    }
+
+    [Theory]
+    [InlineData(TestnetHeader)]
+    [InlineData(MainnetHeader)]
+    public async Task UnknownProvider_NoBodyIdAndAgreeingOutputs_Pass(byte header)
+    {
+        ResolvedInput funds = Funds(TestnetHeader);
+        TxBuilder builder = new TxBuilder(Provider(NetworkType.Unknown, funds)).SetChangeAddress(Bech32(header))
+            .AddUnspentOutputs([funds]).PayLovelace(Bech32(header), Payment);
+        _ = await builder.Complete();
+    }
+
+    // T6: a Byron output has no network to compare, so it adds no finding beside a Shelley output of the body's own network, or beside one with no body id.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(null)]
+    public void ByronOutput_AddsNoFindingOnAnyNetwork(int? bodyId)
+    {
+        byte shelley = bodyId == 0 ? TestnetHeader : MainnetHeader;
+        int without = TransactionValidator.Validate(Low(bodyId, Shelley(shelley))).Count;
+        int with = TransactionValidator.Validate(Low(bodyId, Shelley(shelley), ByronAddress)).Count;
+        Assert.Equal(without, with);
+    }
+
+    private static (byte Own, byte Other) Headers(bool mainnetProvider) => mainnetProvider ? (MainnetHeader, TestnetHeader) : (TestnetHeader, MainnetHeader);
+
+    private static byte[] Shelley(byte header) => [header, .. new byte[28]];
+
+    private static string Bech32(byte header) => WalletAddress.FromBytes(Shelley(header)).ToBech32();
+
+    // The funds sit at the change address, which is where a template looks for them.
+    private static ResolvedInput Funds(byte header) => new(TransactionInput.Create(new TxId([1, .. new byte[31]]), 0),
+        PostAlonzoTransactionOutput.Create(Address.Create(Shelley(header)), Lovelace.Create(30_000_000)));
+
+    private CliSnapshotProvider Provider(NetworkType network, ResolvedInput funds) => new(fixture.Pp(fixture.Row("F01")), [funds], network);
+
+    // A low builder with an input, a fee, the body's network id when there is one, and a plain 5 ADA output for each address given (well above any minimum).
+    private TransactionBuilder Low(int? bodyId, params byte[][] outputs)
+    {
+        TransactionBuilder builder = TransactionBuilder.Create(fixture.Pp(fixture.Row("F01"))).AddInput(Funds(TestnetHeader).Outref).SetFee(200_000);
+        if (bodyId is { } id)
+        {
+            _ = builder.SetNetworkId(id);
+        }
+        foreach (byte[] address in outputs)
+        {
+            _ = builder.AddOutput(address, Lovelace.Create(Payment));
+        }
+        return builder;
+    }
+
+    // L1-T4b: the refusals above name the rule, from Complete() and from a template.
+    [Fact]
+    public async Task Complete_NamesWrongNetworkAsTheRule()
+    {
+        ResolvedInput funds = Funds(TestnetHeader);
+        TxBuilder builder = new TxBuilder(Provider(NetworkType.Preprod, funds)).SetChangeAddress(Bech32(TestnetHeader))
+            .AddUnspentOutputs([funds]).PayLovelace(Bech32(MainnetHeader), Payment);
+        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete);
+        Assert.Equal(TransactionRule.WrongNetwork, refusal.Rule);
+    }
+
+    [Fact]
+    public async Task Template_NamesWrongNetworkAsTheRule()
+    {
+        ResolvedInput funds = Funds(TestnetHeader);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(Provider(NetworkType.Preprod, funds))
+            .SetChangeAddress(Bech32(TestnetHeader)).AddStaticParty("payee", Bech32(MainnetHeader))
+            .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(Payment); }).Build();
+        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => template(0));
+        Assert.Equal(TransactionRule.WrongNetwork, refusal.Rule);
+    }
+}

@@ -36,7 +36,7 @@ public sealed class BuilderFollowUpTests
         if (needed)
         {
             InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
-            Assert.Equal("Insufficient spending funds.", error.Message);
+            Assert.StartsWith("Insufficient spending funds: ", error.Message, StringComparison.Ordinal);
             return;
         }
 
