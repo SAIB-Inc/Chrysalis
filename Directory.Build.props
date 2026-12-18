@@ -10,4 +10,11 @@
     <Version>0.0.0-dev</Version>
   </PropertyGroup>
 
+  <!-- AOT-compatible packages: built with the trim, AOT and single-file analyzers on, and marked; scripts/install-check.py checks the mark.
+       Chrysalis.Tx and the packages built on it are left out: they use reflection, dynamic and reflection-based JSON. -->
+  <PropertyGroup>
+    <AotCompatiblePackages>;Chrysalis.Codec;Chrysalis.Crypto;Chrysalis.Network;Chrysalis.Plutus;Chrysalis.Wallet;</AotCompatiblePackages>
+    <IsAotCompatible Condition="$(AotCompatiblePackages.Contains(';$(MSBuildProjectName);'))">true</IsAotCompatible>
+  </PropertyGroup>
+
 </Project>
