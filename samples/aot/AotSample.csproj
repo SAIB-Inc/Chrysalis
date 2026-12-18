@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Chrysalis.Codec/Chrysalis.Codec.csproj" />
+    <ProjectReference Include="../../src/Chrysalis.Plutus/Chrysalis.Plutus.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../src/Chrysalis.Network.Tests/Fixtures/Preprod/blocks/block-139039773.cbor"
+          Link="block.cbor" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -15,6 +15,7 @@ from zipfile import BadZipFile, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 SHAPES = ("Generator", "Umbrella", "Leaves", "UmbrellaPlusLeaf")
 PROVIDER = "Chrysalis.Tx.Providers."
+AOT_COMPATIBLE = {"Chrysalis.Codec", "Chrysalis.Crypto", "Chrysalis.Network", "Chrysalis.Plutus", "Chrysalis.Wallet"}
 
 
 def check_package(path, problems, archives):
@@ -44,8 +45,12 @@ def check_package(path, problems, archives):
             problems.append(f"{package_id}: missing THIRD-PARTY-NOTICES.md")
         dlls = {entry for entry in entries if entry.startswith("lib/") and entry.endswith(".dll")}
         for entry in sorted(dlls):
-            if b"MPDB" not in package.read(entry):
+            library = package.read(entry)
+            if b"MPDB" not in library:
                 problems.append(f"{package_id}: missing MPDB in {entry}")
+            marked = b"IsAotCompatible" in library
+            if marked != (package_id in AOT_COMPATIBLE):
+                problems.append(f"{package_id}: {entry} is {'marked' if marked else 'not marked'} AOT-compatible")
         if package_id == "Chrysalis" and dlls != {"lib/net11.0/Chrysalis.dll"}:
             problems.append(f"{package_id}: unexpected lib DLLs: {sorted(dlls)}")
     project = ROOT / "src" / package_id
