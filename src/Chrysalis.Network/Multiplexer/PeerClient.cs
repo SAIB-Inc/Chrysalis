@@ -1,5 +1,7 @@
+using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.Cbor.Handshake;
 using Chrysalis.Network.Core;
+using Chrysalis.Network.Following;
 using Chrysalis.Network.MiniProtocols;
 
 namespace Chrysalis.Network.Multiplexer;
@@ -139,6 +141,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The client has been disposed.</exception>
     /// <exception cref="InvalidOperationException">The client was already started or the accept does not match the offer.</exception>
+    /// <exception cref="HandshakeRefusedException">The peer supplied a typed refusal.</exception>
     public async Task StartAsync(ulong networkMagic = 2, TimeSpan? keepAliveInterval = null, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -170,6 +173,29 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
 
         TimeSpan interval = keepAliveInterval ?? TimeSpan.FromSeconds(20);
         _keepAliveTask = RunKeepAliveLoop(interval, _keepAliveToken);
+    }
+
+    /// <summary>
+    /// Follows the peer's chain from a point: every block as a <see cref="RollForward"/> and every rollback as a
+    /// <see cref="RollBackward"/>, in the peer's order. The first event is the peer's rollback to <paramref name="from"/>.
+    /// Headers are requested ahead and their blocks fetched as ranges.
+    /// </summary>
+    /// <param name="from">A point on the peer's chain.</param>
+    /// <param name="cancellationToken">Cancels a pending move; a token given to <c>WithCancellation</c> also cancels the follow.</param>
+    /// <remarks>
+    /// For a started client. Nothing is sent before the first move, and the stream does not end by itself. One follow at a time
+    /// drives <see cref="ChainSync"/> and <see cref="BlockFetch"/>, until its enumerator is disposed: do not call either meanwhile.
+    /// The first move throws <see cref="InvalidOperationException"/> when the peer does not have <paramref name="from"/>, while
+    /// another follow has not been disposed, and after a follow that was left while the peer still owed it a reply; after the last,
+    /// dispose the client and connect again. A peer follow keeps header requests outstanding, so leaving it early (a break, a cancel
+    /// or a failure) means disposing the client before following again; only a node follow left between events can be followed by
+    /// another. A connection that ends is reported as <see cref="ConnectionClosedException"/>. The result can be enumerated only once.
+    /// </remarks>
+    public IAsyncEnumerable<ChainEvent> Follow(Point from, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        // 32 requests ahead: their replies fit unread in the 64 items a protocol queue holds while a block range arrives.
+        return new ChainFollower(ChainSync, BlockFetch, from, 32, cancellationToken);
     }
 
     /// <summary>

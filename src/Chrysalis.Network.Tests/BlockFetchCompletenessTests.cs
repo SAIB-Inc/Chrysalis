@@ -312,7 +312,7 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
         AssertNodeTip(intersection.Tip);
     }
 
-    private sealed record Recording(byte[][] FetchSegments, byte[][] ChainSegments, string[] Digests)
+    internal sealed record Recording(byte[][] FetchSegments, byte[][] ChainSegments, string[] Digests)
     {
         internal static Recording Load()
         {

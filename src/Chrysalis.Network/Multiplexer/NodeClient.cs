@@ -1,5 +1,7 @@
+using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.Cbor.Handshake;
 using Chrysalis.Network.Core;
+using Chrysalis.Network.Following;
 using Chrysalis.Network.MiniProtocols;
 
 namespace Chrysalis.Network.Multiplexer;
@@ -161,6 +163,7 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
     /// <remarks>Pending and later mini-protocol calls on an ended connection throw <see cref="ConnectionClosedException"/>.</remarks>
     /// <exception cref="ObjectDisposedException">The client has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown if the client is already started.</exception>
+    /// <exception cref="HandshakeRefusedException">The node supplied a typed refusal.</exception>
     public Task StartAsync(ulong networkMagic = 2, CancellationToken cancellationToken = default) => StartAsync(VersionTables.N2cV10AndAbove(networkMagic), cancellationToken);
 
     /// <summary>Starts this connection with an explicit version offer; one entry forces one version.</summary>
@@ -223,6 +226,26 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
             sorted.Add(new N2CVersion(entry.Key.Value), new N2CVersionData(magic, false));
         }
         return new N2CVersionTable(sorted);
+    }
+
+    /// <summary>
+    /// Follows the node's chain from a point: every block as a <see cref="RollForward"/> and every rollback as a
+    /// <see cref="RollBackward"/>, in the node's order. The first event is the node's rollback to <paramref name="from"/>.
+    /// </summary>
+    /// <param name="from">A point on the node's chain.</param>
+    /// <param name="cancellationToken">Cancels a pending move; a token given to <c>WithCancellation</c> also cancels the follow.</param>
+    /// <remarks>
+    /// For a started client. Nothing is sent before the first move, and the stream does not end by itself. One follow at a time
+    /// drives <see cref="ChainSync"/>, until its enumerator is disposed: do not call <see cref="ChainSync"/> meanwhile.
+    /// The first move throws <see cref="InvalidOperationException"/> when the node does not have <paramref name="from"/>, while
+    /// another follow has not been disposed, and after a follow that was left while the node still owed it a reply; after the last,
+    /// dispose the client and connect again. A connection that ends is reported as <see cref="ConnectionClosedException"/>.
+    /// The result can be enumerated only once.
+    /// </remarks>
+    public IAsyncEnumerable<ChainEvent> Follow(Point from, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        return new ChainFollower(ChainSync, null, from, 1, cancellationToken);
     }
 
     /// <summary>
