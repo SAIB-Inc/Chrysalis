@@ -81,9 +81,12 @@ public sealed class OfficialUnionTxTests
         _ = Assert.Throws<CborValidationException>(() => missing.Sign(keys));
         _ = Assert.Throws<CborValidationException>(() => missing.Sign(Array.Empty<PrivateKey>()));
         _ = Assert.Throws<CborValidationException>(() => missing.Sign(witnesses));
-        Assert.Equal("Transaction type not supported", Assert.Throws<InvalidOperationException>(() => shelley.Sign(key)).Message);
-        Assert.Equal("Transaction type not supported", Assert.Throws<InvalidOperationException>(() => shelley.Sign(keys)).Message);
-        Assert.Equal("Transaction type not supported", Assert.Throws<InvalidOperationException>(() => shelley.Sign(witnesses)).Message);
+        string[] refusals = [Assert.Throws<InvalidOperationException>(() => shelley.Sign(key)).Message, Assert.Throws<InvalidOperationException>(() => shelley.Sign(keys)).Message, Assert.Throws<InvalidOperationException>(() => shelley.Sign(witnesses)).Message];
+        Assert.All(refusals, text =>
+        {
+            Assert.StartsWith("Transaction type not supported: ", text, StringComparison.Ordinal);
+            Assert.Contains("Shelley", text, StringComparison.Ordinal);
+        });
         Assert.Equal(shelley, shelley.Sign(Array.Empty<PrivateKey>()));
 
         ProtocolParams pp = CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1);

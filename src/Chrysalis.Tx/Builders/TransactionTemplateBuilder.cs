@@ -281,7 +281,7 @@ public sealed class TransactionTemplateBuilder<T>
             }
             if (run.Progress.CompareTo(before) <= 0)
             {
-                throw new InvalidOperationException("Fee structure did not settle.");
+                throw TransactionBuilderExtensions.DidNotSettle(run.Finalizer?.EarlierFee, run.Finalizer?.LaterFee);
             }
         }
     }

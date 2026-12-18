@@ -1466,10 +1466,11 @@ public static class ScriptContextBuilder
             catch (Exception ex)
             {
                 string tag = PurposeNames[redeemer.Tag];
+                string traces = ex is Plutus.Cek.EvaluationException { Traces.Count: > 0 } failed ? $"; traces: {string.Join(", ", failed.Traces)}" : "";
 
                 throw new InvalidOperationException(
                     $"Script evaluation failed: {tag}:{redeemer.Index} " +
-                    $"(script={Convert.ToHexString(HashUtil.Blake2b224(scriptBytes)).ToUpperInvariant()[..16]}...)", ex);
+                    $"(script={Convert.ToHexString(HashUtil.Blake2b224(scriptBytes)).ToUpperInvariant()[..16]}...){traces}", ex);
             }
         }
 

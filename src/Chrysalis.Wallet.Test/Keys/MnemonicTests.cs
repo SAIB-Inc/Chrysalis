@@ -135,4 +135,18 @@ public class MnemonicTests
         Assert.Equal(wordCount, mnemonic.Words.Length);
         Assert.Equal(entropy, Mnemonic.Restore(mnemonic.Words, English.Words).Entropy);
     }
+
+    // L1-T7: the refusal says where the first bad word is, never what it says.
+    [Fact]
+    public void BadWord_ReportedByPosition_NeverByText()
+    {
+        string phrase = "abandon abandon qqqqqx abandon abandon abandon abandon abandon abandon abandon wwwwwy about";
+
+        ArgumentException error = Assert.Throws<ArgumentException>(() => Mnemonic.Restore(phrase, English.Words));
+
+        Assert.Contains("word 3 ", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("word 11", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("qqqqqx", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("wwwwwy", error.Message, StringComparison.Ordinal);
+    }
 }

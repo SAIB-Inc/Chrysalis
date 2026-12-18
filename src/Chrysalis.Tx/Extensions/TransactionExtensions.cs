@@ -24,7 +24,7 @@ public static class TransactionExtension
         PostMaryTransaction tx = self switch
         {
             PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw new InvalidOperationException("Transaction type not supported"),
+            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw Unsupported(self.Value),
             null => throw CborUnionWire.Uninitialized(nameof(Transaction))
         };
         byte[] txBodyBytes = CborSerializer.Serialize(tx.Body);
@@ -61,7 +61,7 @@ public static class TransactionExtension
         PostMaryTransaction tx = self switch
         {
             PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw new InvalidOperationException("Transaction type not supported"),
+            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw Unsupported(self.Value),
             null => throw CborUnionWire.Uninitialized(nameof(Transaction))
         };
 
@@ -90,7 +90,7 @@ public static class TransactionExtension
         PostMaryTransaction tx = self switch
         {
             PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw new InvalidOperationException("Transaction type not supported"),
+            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw Unsupported(self.Value),
             null => throw CborUnionWire.Uninitialized(nameof(Transaction))
         };
         List<VKeyWitness> vkeyWitnessSet = tx.Witnesses.VKeyWitnessSet is { } existing ?
@@ -102,6 +102,9 @@ public static class TransactionExtension
 
         return RebuildWithWitnesses(tx, vkeyWitnessSet);
     }
+
+    // The text names the case type, so a caller sees which era it handed in (a union's Value is the case it holds).
+    private static InvalidOperationException Unsupported(object? value) => new($"Transaction type not supported: {value?.GetType().Name}");
 
     // The witness takes the place of the first witness with its key, and later ones with that key are removed; a new key is appended.
     private static void AddOrReplace(List<VKeyWitness> witnesses, VKeyWitness witness)
@@ -120,7 +123,7 @@ public static class TransactionExtension
             AlonzoTransactionWitnessSet ws => PostAlonzoTransactionWitnessSet.Create(
                 nativeScripts: ws.NativeScripts, bootstrapWitnesses: ws.BootstrapWitnesses,
                 plutusV1Scripts: ws.PlutusV1Scripts, plutusDataSet: ws.PlutusDataSet, redeemers: ws.Redeemers),
-            DijkstraTransactionWitnessSet => throw new InvalidOperationException("Transaction type not supported"),
+            DijkstraTransactionWitnessSet => throw Unsupported(tx.Witnesses.Value),
             null => throw CborUnionWire.Uninitialized(nameof(TransactionWitnessSet))
         };
 

@@ -55,7 +55,7 @@ public static class TransactionBuilderExtensions
             (ulong surplus, OutputValue? deficit) = BuildChangeOutput(builder, spending, changeAddress);
             if (deficit is { })
             {
-                throw new InvalidOperationException("Insufficient spending funds.");
+                throw InsufficientSpending(deficit, $"from {Counted(builder.Inputs.Count, "input")}");
             }
             budget = surplus;
         }
@@ -70,6 +70,7 @@ public static class TransactionBuilderExtensions
             throw new InvalidOperationException("Insufficient collateral funds.");
         }
 
+        ulong? earlier = null, later = null; // the fee the last two unbalanced rounds needed
         int limit = (availableInputs?.Count ?? 0) + 3;
         for (int round = 0; round < limit; round++)
         {
@@ -78,6 +79,7 @@ public static class TransactionBuilderExtensions
             {
                 return builder;
             }
+            (earlier, later) = (later, fee.FeeHint);
             RejectFixedFee(fee);
             bool changed = fee.Status.HasFlag(FeeStatus.SpendingShort) && TryDropChange(builder, fixedFee);
             if (fee.Status.HasFlag(FeeStatus.CollateralShort) && availableInputs is { Count: > 0 })
@@ -86,10 +88,10 @@ public static class TransactionBuilderExtensions
             }
             if (!changed)
             {
-                throw InsufficientFunds(fee);
+                throw InsufficientFunds(fee, $"from {Counted(builder.Inputs.Count, "input")}");
             }
         }
-        throw new InvalidOperationException("Fee structure did not settle.");
+        throw DidNotSettle(earlier, later, fixedFee);
     }
 
     internal static FeeResult PriceStructure(TransactionBuilder builder, IReadOnlyCollection<ResolvedInput>? resolutions,
@@ -182,8 +184,38 @@ public static class TransactionBuilderExtensions
         }
     }
 
-    internal static InvalidOperationException InsufficientFunds(FeeResult fee) => new(fee.Status.HasFlag(FeeStatus.SpendingShort)
-        ? "Insufficient spending funds." : "Insufficient collateral funds.");
+    // What is still short, or that no UTxO exists when nothing is short; counts says how many UTxOs the site had.
+    internal static InvalidOperationException InsufficientSpending(OutputValue? deficit, string counts) => new(deficit is { } shortfall
+        ? $"Insufficient spending funds: short {Describe(shortfall)} {counts}."
+        : "Insufficient spending funds: no UTxO available to spend.");
+
+    internal static InvalidOperationException InsufficientFunds(FeeResult fee, string counts) => fee.Status.HasFlag(FeeStatus.SpendingShort)
+        ? InsufficientSpending(Lovelace.Create(fee.SpendingRequest), counts) : new("Insufficient collateral funds.");
+
+    // The fee the last two unbalanced rounds needed (the fee at the widest outputs), or the fixed fee that no round balanced at.
+    internal static InvalidOperationException DidNotSettle(ulong? earlier, ulong? later, ulong? fixedFee = null) => new((fixedFee, earlier, later) switch
+    {
+        ({ } fee, _, _) => $"Fee structure did not settle at the fixed fee of {fee} lovelace.",
+        (_, { } first, { } last) => $"Fee structure did not settle: the needed fee went from {first} to {last} lovelace.",
+        (_, _, { } only) => $"Fee structure did not settle: the needed fee was {only} lovelace.",
+        _ => "Fee structure did not settle."
+    });
+
+    // "{n} lovelace and {k} tokens: {policy}.{asset} {amount}, ..." (the first three tokens) for a shortfall; the lovelace is left out when only tokens are short.
+    private static string Describe(OutputValue shortfall)
+    {
+        string lovelace = $"{shortfall.Lovelace} lovelace";
+        if (shortfall is not LovelaceWithMultiAsset assets)
+        {
+            return lovelace;
+        }
+        List<string> tokens = [.. assets.MultiAsset.Value.SelectMany(policy => policy.Value.Value.Select(asset => $"{policy.Key}.{Convert.ToHexStringLower(asset.Key.Span)} {asset.Value}"))];
+        string described = $"{Counted(tokens.Count, "token")}: {string.Join(", ", tokens.Take(3))}";
+        return shortfall.Lovelace == 0 ? described : $"{lovelace} and {described}";
+    }
+
+    // "1 UTxO", "3 UTxOs".
+    internal static string Counted(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
     internal static void AddPlaceholders(TransactionBuilder builder, WitnessRequirements requirements, int minimumKeys)
     {
@@ -440,6 +472,21 @@ public static class TransactionBuilderExtensions
     {
         NetValue net = Net(builder, inputs, null);
         net.Coin -= headroom;
+        return net.Side(-1);
+    }
+
+    // What a deficit still lacks once every candidate left in the pool is added: the amount the developer must supply. Only a refusal asks.
+    internal static OutputValue? Uncovered(OutputValue? deficit, List<ResolvedInput> pool)
+    {
+        NetValue net = new();
+        if (deficit is { } lacking)
+        {
+            net.Add(lacking, -1);
+        }
+        foreach (ResolvedInput candidate in pool)
+        {
+            net.Add(candidate.Output.Amount, 1);
+        }
         return net.Side(-1);
     }
 

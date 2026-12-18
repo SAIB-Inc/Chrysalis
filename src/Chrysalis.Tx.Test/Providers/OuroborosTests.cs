@@ -111,7 +111,7 @@ public class OuroborosTests
     }
 
     [Theory]
-    [InlineData("c10-in-p6-002.cbor", ": transaction rejected", "Rejected in era 6: [[7, \"All inputs are spent. Transaction has probably already been included\"]]")]
+    [InlineData("c10-in-p6-002.cbor", ": transaction rejected: Rejected in era 6: [[7, \"All inputs are spent. Transaction has probably already been included\"]]", "Rejected in era 6: [[7, \"All inputs are spent. Transaction has probably already been included\"]]")]
     [InlineData("8103", ": unusable response: unexpected reply; the transaction may have been accepted", "")]
     [InlineData("8109", "; the transaction may have been accepted", "")]
     public async Task SubmitFailuresSayWhatTheNodeAnswered(string reply, string ending, string detail)
@@ -135,7 +135,9 @@ public class OuroborosTests
         Exception? error = null;
         _ = await ServeAsync(async (p, ct) => error = await Record.ExceptionAsync(() => p.SubmitTransactionAsync(BlockfrostTests.Transaction, ct)), reply);
         ProviderException failure = Assert.IsType<ProviderException>(error);
-        Assert.Equal("Ouroboros SubmitTransactionAsync: transaction rejected", failure.Message);
+        const string prefix = "Ouroboros SubmitTransactionAsync: transaction rejected: ";
+        Assert.StartsWith(prefix + "Rejected in era 6: \"a a a a ", failure.Message, StringComparison.Ordinal);
+        Assert.True(failure.Message.Length <= prefix.Length + 203, "Message holds at most 200 characters of the reason (and an ellipsis).");
         Assert.Equal(("Rejected in era 6: \"" + string.Concat(Enumerable.Repeat("a ", 550)) + "\"")[..1024], failure.Detail);
         Assert.False(failure.IsTransient);
         Assert.Null(failure.InnerException);
@@ -258,7 +260,7 @@ public class OuroborosTests
             async (p, ct) => error = await Record.ExceptionAsync(() => p.GetParametersAsync(ct)),
             ["8101", .. replies]);
         ProviderException failure = Assert.IsType<ProviderException>(error);
-        Assert.Equal($"Ouroboros GetParametersAsync: {type}", failure.Message);
+        Assert.Equal(string.IsNullOrEmpty(text) ? $"Ouroboros GetParametersAsync: {type}" : $"Ouroboros GetParametersAsync: {type}: {text}", failure.Message);
         Assert.Equal(text, failure.Detail);
         Assert.False(failure.IsTransient);
     }
@@ -280,7 +282,7 @@ public class OuroborosTests
         ProviderException failure = await Assert.ThrowsAsync<ProviderException>(() => submit
             ? provider.SubmitTransactionAsync(BlockfrostTests.Transaction, deadline.Token)
             : provider.GetParametersAsync(deadline.Token));
-        Assert.Equal($"Ouroboros {operation}: HandshakeRefusedException", failure.Message);
+        Assert.Equal($"Ouroboros {operation}: HandshakeRefusedException: Handshake refused for wire version 32788: bad", failure.Message);
         Assert.False(failure.IsTransient);
         Assert.Equal("Handshake refused for wire version 32788: bad", failure.Detail);
     }
@@ -326,6 +328,8 @@ public class OuroborosTests
         ArgumentException addressError = await Assert.ThrowsAsync<ArgumentException>(() =>
             provider.GetUtxosAsync([Bech32Util.Encode([0x60, 0x01, 0x02], "addr_test")], timeout.Token));
         Assert.Equal("address", addressError.ParamName);
+        Exception addressReason = Assert.ThrowsAny<Exception>(() => Chrysalis.Wallet.Models.Addresses.Address.FromBech32(Bech32Util.Encode([0x60, 0x01, 0x02], "addr_test")));
+        Assert.Contains(addressReason.Message, addressError.Message, StringComparison.Ordinal);
     }
 
     [Fact]

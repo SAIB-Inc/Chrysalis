@@ -16,8 +16,8 @@ namespace Chrysalis.Tx.Models;
 /// in that order. A cancelled call sends nothing further and throws an <see cref="OperationCanceledException"/>
 /// carrying the caller's token and no underlying cause. A timeout not requested by the caller is transient.</para>
 /// <para>Failures throw <see cref="ProviderException"/> (HTTP status failures also expose the status and retry delay).
-/// Messages contain fixed operation and failure facts only. Server diagnostics belong in <c>Detail</c>, with
-/// credential occurrences masked and limited to 1,024 characters. Provider failures carry no inner exception or data.
+/// Message names the operation and the failure and, when the server gave a reason, ends with it (or with "; the transaction may have been accepted" after it), masked and shortened to 200 characters;
+/// <c>Detail</c> keeps the masked reason, limited to 1,024 characters. Provider failures carry no inner exception or data.
 /// Masking cannot recognize arbitrary transformations of a credential by a server.</para>
 /// <para>Reads return every requested page or throw. Results are ordered by request then backend order.
 /// An output is identified by transaction hash and index. A repeat in one request or conflicting bytes across
@@ -99,6 +99,8 @@ public interface ICardanoDataProvider
 
     /// <summary>
     /// Gets the network type for this provider.
+    /// A provider must report its true network: the builders refuse a transaction that names another one (<see cref="Builders.TransactionRule.WrongNetwork"/>),
+    /// and an implementation that leaves this unassigned reports <c>Testnet</c>, the enum's first member, so every mainnet transaction is refused.
     /// </summary>
     NetworkType NetworkType { get; }
 }

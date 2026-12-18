@@ -43,6 +43,7 @@ public sealed class CekMachine
         internal readonly int[] Steps = new int[MachineCosts.StepKindCount];
         internal readonly long[] BuiltinCpu = new long[builtinCount];
         internal readonly long[] BuiltinMem = new long[builtinCount];
+        internal readonly List<string> Traces = [];
     }
 
     public CekMachine(ExBudget? initialBudget = null)
@@ -79,6 +80,9 @@ public sealed class CekMachine
 
     /// <summary>Returns (stepCounts[9], builtinCpu[N], builtinMem[N]) if debug enabled.</summary>
     public (int[]? Steps, long[]? BuiltinCpu, long[]? BuiltinMem) DebugCounters => (_debug?.Steps, _debug?.BuiltinCpu, _debug?.BuiltinMem);
+
+    // The text of each trace call made while the debug state was on, in order.
+    internal IReadOnlyList<string> Traces => _debug?.Traces ?? [];
 
     /// <summary>The budget left, negative in the part that ran out after a budget stop.</summary>
     public ExBudget RemainingBudget { get; private set; }
@@ -634,6 +638,10 @@ public sealed class CekMachine
             int idx = (int)func;
             _debug.BuiltinCpu[idx] = SatMath.Add(_debug.BuiltinCpu[idx], cost.Cpu);
             _debug.BuiltinMem[idx] = SatMath.Add(_debug.BuiltinMem[idx], cost.Mem);
+            if (func == DefaultFunction.Trace && args[0] is VConstant { Value: StringConstant text })
+            {
+                _debug.Traces.Add(text.Value);
+            }
         }
 
         if (!_measuring && RemainingBudget.IsExhausted)

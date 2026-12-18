@@ -134,7 +134,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
             try { addresses.Add(Address.FromBech32(text).ToBytes()); }
             catch (Exception error) when (error is FormatException or ArgumentException)
             {
-                throw new ArgumentException("Invalid Bech32 address.", nameof(address));
+                throw new ArgumentException($"Invalid Bech32 address: {error.Message}", nameof(address));
             }
         }
         cancellationToken.ThrowIfCancellationRequested();
@@ -224,7 +224,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
                 Exception translated = ProviderHttp.TransportFailure(Provider, operation, error, ct);
                 throw translated is ProviderException lost ? ProviderHttp.MayHaveBeenAccepted(lost) : translated;
             }
-            // The node's reason goes in Detail: long runs shortened (Shorten), masked and limited to 1,024 characters (ICardanoDataProvider.cs:17-19).
+            // The node's reason: long runs shortened (Shorten), masked, limited to 1,024 characters in Detail and shown to 200 in Message (the failure remarks of ICardanoDataProvider).
             return result switch
             {
                 AcceptTx => id,

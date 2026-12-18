@@ -64,6 +64,16 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
         _ = Assert.Throws<SlotConversionException>(() => builder.Evaluate([Funds], null));
     }
 
+    // L1-T3a: a script that traces "x" and then fails. The build's failure message ends with its traces.
+    [Fact]
+    public void FailedScript_MessageEndsWithItsTraces()
+    {
+        TransactionBuilder builder = WithMaximum(Mint(3, "(force [(force (builtin trace)) (con string \"x\") (delay (error))])"));
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], null));
+        Assert.StartsWith("Script evaluation failed: mint:0", failure.Message, StringComparison.Ordinal);
+        Assert.EndsWith("; traces: x", failure.Message, StringComparison.Ordinal);
+    }
+
     // The time of a finite bound: side 0 is the lower bound, side 1 the upper; each is Constr 0 [Constr 1 [time], closed].
     private static long Bound(PlutusDataConstr range, int side) =>
         (long)Assert.IsType<PlutusDataInteger>(Assert.Single(Assert.IsType<PlutusDataConstr>(Assert.IsType<PlutusDataConstr>(range.Fields[side]).Fields[0]).Fields)).Value;

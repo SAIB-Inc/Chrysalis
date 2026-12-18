@@ -6,6 +6,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Cli;
+using Chrysalis.Wallet.Models.Enums;
 using Xunit;
 
 namespace Chrysalis.Tx.Test;
@@ -22,7 +23,7 @@ public sealed class DeployScriptTests
         byte[] address = [header, .. new byte[28]];
         ResolvedInput funds = new(TransactionInput.Create(new TxId(new byte[32]), 0), PostAlonzoTransactionOutput.Create(new Address(address), Lovelace.Create(100_000_000)));
 
-        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1), [funds]))
+        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1), [funds], header == 0x61 ? NetworkType.Mainnet : NetworkType.Preprod))
             .AddInput(funds)
             .SetChangeAddress(CliSnapshotProvider.Bech32(funds.Output))
             .DeployScript(PlutusV3Script.Create(3, new byte[32]))

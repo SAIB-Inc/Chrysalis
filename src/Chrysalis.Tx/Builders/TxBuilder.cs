@@ -14,6 +14,7 @@ using Chrysalis.Tx.Fees;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Utils;
+using Chrysalis.Wallet.Models.Enums;
 
 namespace Chrysalis.Tx.Builders;
 
@@ -27,8 +28,13 @@ namespace Chrysalis.Tx.Builders;
 public class TxBuilder
 {
     private readonly ICardanoDataProvider _provider;
+    private NetworkType? _network; // read once: a provider may look its network up on every read
     private ProtocolParams? _pparams;
     private SlotNetworkConfig? _slotConfig;
+
+    // The fee the last two unbalanced rounds of Balance needed, for the text of a fee structure that did not settle.
+    internal ulong? EarlierFee { get; private set; }
+    internal ulong? LaterFee { get; private set; }
 
     // ── Explicit inputs (always included) ──
     private readonly List<InputDirective> _explicitInputs = [];
@@ -89,6 +95,8 @@ public class TxBuilder
         ArgumentNullException.ThrowIfNull(provider);
         _provider = provider;
     }
+
+    private NetworkType Network => _network ??= _provider.NetworkType;
 
     // ── Inputs ──
 
@@ -702,7 +710,7 @@ public class TxBuilder
             && !_referenceInputs.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)));
         List<Script> scripts = [.. allScripts.Concat(refScripts).Where(script => script.Version() > 0)];
         ReindexRedeemers(builder, null);
-        ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. spending, .. _referenceInputs])));
+        ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. spending, .. _referenceInputs]), Network, _changeAddress));
         _ = builder.SetFee(300_000);
         if (builder.Redeemers is { })
         {
@@ -741,7 +749,7 @@ public class TxBuilder
                 }
             }
         }
-        ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. resolvedInputs, .. allUtxos, .. collateralPool])));
+        ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. resolvedInputs, .. allUtxos, .. collateralPool]), Network, changeAddress));
         return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, scripts, spare, inPlace: false, evaluate).ConfigureAwait(false);
     }
 
@@ -749,6 +757,7 @@ public class TxBuilder
         List<ResolvedInput> spending, List<ResolvedInput> allUtxos, List<ResolvedInput> collateralPool,
         List<Script> scripts, List<ResolvedInput> pool, bool inPlace, bool evaluate)
     {
+        EarlierFee = LaterFee = null;
         int structureLimit = pool.Count + collateralPool.Count + 2;
         int repairs = 0;
         bool rebuild = false;
@@ -766,7 +775,7 @@ public class TxBuilder
             {
                 if (!AddSpending(deficit ?? Lovelace.Create(0), orLargest: !deficit.HasValue))
                 {
-                    throw new InvalidOperationException("Insufficient spending funds.");
+                    throw TransactionBuilderExtensions.InsufficientSpending(TransactionBuilderExtensions.Uncovered(deficit, pool), Counts());
                 }
                 seen.Clear();
                 repairs++;
@@ -778,6 +787,7 @@ public class TxBuilder
             FeeResult fee = TransactionBuilderExtensions.PriceStructure(builder, prices, inputs, 0, out PostMaryTransaction result);
             if (fee.Status != FeeStatus.Balanced)
             {
+                (EarlierFee, LaterFee) = (LaterFee, fee.FeeHint);
                 TransactionBuilderExtensions.RejectFixedFee(fee);
                 bool changed = fee.Status.HasFlag(FeeStatus.SpendingShort) &&
                     (AddSpending(Lovelace.Create(fee.SpendingRequest), orLargest: true) || TransactionBuilderExtensions.TryDropChange(builder));
@@ -787,7 +797,7 @@ public class TxBuilder
                 }
                 if (!changed)
                 {
-                    throw TransactionBuilderExtensions.InsufficientFunds(fee);
+                    throw TransactionBuilderExtensions.InsufficientFunds(fee, Counts());
                 }
                 seen.Clear();
                 repairs++;
@@ -810,7 +820,7 @@ public class TxBuilder
             }
             SetIntegrityHash();
         }
-        return rebuild ? null : throw new InvalidOperationException("Fee structure did not settle.");
+        return rebuild ? null : throw TransactionBuilderExtensions.DidNotSettle(EarlierFee, LaterFee);
 
         void SetIntegrityHash()
         {
@@ -826,6 +836,8 @@ public class TxBuilder
             ThrowFirst(TransactionValidator.Sizes(builder, ledgerSize));
             return transaction;
         }
+
+        string Counts() => $"from {TransactionBuilderExtensions.Counted(spending.Count + pool.Count, "UTxO")}";
 
         bool AddSpending(OutputValue request, bool orLargest)
         {

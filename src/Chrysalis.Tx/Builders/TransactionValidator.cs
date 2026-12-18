@@ -1,10 +1,13 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Fees;
+using Chrysalis.Wallet.Models.Enums;
+using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.Tx.Builders;
 
@@ -15,12 +18,14 @@ namespace Chrysalis.Tx.Builders;
 public static class TransactionValidator
 {
     private const int MaxAssetNameLength = 32;
+    private const int ByronHeaderType = 8; // the header's high nibble: no network id follows
     private const ulong PolicyIdLength = 28;
     private const ulong UnknownVersion = 11; // the evaluator's default, for parameters that name no protocol version
 
     /// <summary>
     /// Validates the current state of the transaction builder and returns any issues found, the rules of <see cref="TransactionRuleException"/> among them.
     /// It sees only the Plutus scripts of the witness set (so not a V3 script supplied by reference) and does not know the signed size (so it reports no transaction size).
+    /// It knows no provider, so it holds the addresses only to the body's network id (or to each other when there is none): <see cref="TransactionRule.WrongNetwork"/> is reported once, for the first address that disagrees.
     /// </summary>
     public static List<string> Validate(TransactionBuilder builder)
     {
@@ -46,7 +51,8 @@ public static class TransactionValidator
     // Ledger rules that need no chain state (cardano-ledger 95b369053f): an input that is also a reference input (Babbage Utxo.hs:214-229, Conway TxInfo.hs:502-512),
     // an asset name over 32 bytes (Mary Value.hs:130-139), a stake pool target of 0 (Conway PParams.hs:936-955) and a minor protocol version over 32 bits (BaseTypes.hs:212).
     // runsPlutusV3 is called only for an overlap at protocol version 11 or later, or when the parameters name no version.
-    internal static IEnumerable<TransactionRuleException> Structure(TransactionBuilder builder, Func<bool> runsPlutusV3)
+    // network is the provider's and changeAddress the builder's, for WrongNetwork; Validate has neither.
+    internal static IEnumerable<TransactionRuleException> Structure(TransactionBuilder builder, Func<bool> runsPlutusV3, NetworkType? network = null, string? changeAddress = null)
     {
         ulong? version = builder.Pparams?.ProtocolVersion?.Major;
         if (SharedInput(builder) is { } shared)
@@ -95,6 +101,11 @@ public static class TransactionValidator
                 index++;
             }
         }
+
+        if (WrongNetwork(builder, network, changeAddress) is { } wrongNetwork)
+        {
+            yield return wrongNetwork;
+        }
     }
 
     // Value size of every output and of the collateral return (Alonzo Utxo.hs:420-444), and the signed size when it is known (Shelley Utxo.hs:567-584).
@@ -120,6 +131,58 @@ public static class TransactionValidator
             yield return new(TransactionRule.TransactionTooLarge, $"The transaction is {signed} bytes with its signatures; the protocol allows {maxTransaction}.");
         }
     }
+
+    // The ledger's WrongNetwork and WrongNetworkWithdrawal: the first address of the transaction on a network other than the provider's (id 1 for Mainnet, 0 for Testnet, Preview and Preprod).
+    // With no provider, or one of a network the library does not know, the body's network id is the one to match, else the first address found. A Byron address names no network.
+    private static TransactionRuleException? WrongNetwork(TransactionBuilder builder, NetworkType? network, string? changeAddress)
+    {
+        int? expected = network switch
+        {
+            NetworkType.Mainnet => 1,
+            NetworkType.Testnet or NetworkType.Preview or NetworkType.Preprod => 0,
+            NetworkType.Unknown => null,
+            _ => null
+        };
+        bool provided = expected is not null;
+        if (builder.NetworkId is { } named && Differs(named))
+        {
+            return Refusal("The body's network id", named);
+        }
+        for (int i = 0; i < builder.Outputs.Count; i++)
+        {
+            if (NetworkOf(builder.Outputs[i].Address.Span) is { } paid && Differs(paid))
+            {
+                return Refusal($"Output {i}", paid);
+            }
+        }
+        if (builder.CollateralReturn is { } returned && NetworkOf(returned.Address.Span) is { } kept && Differs(kept))
+        {
+            return Refusal("The collateral return", kept);
+        }
+        if (builder.CurrentWithdrawals is { } withdrawals)
+        {
+            foreach ((RewardAccount account, _) in withdrawals.Value)
+            {
+                if (NetworkOf(account.Value.Span) is { } drawn && Differs(drawn))
+                {
+                    return Refusal($"Withdrawal account {Convert.ToHexStringLower(account.Value.Span)}", drawn);
+                }
+            }
+        }
+        // The change output does not exist yet, so its address is checked as an address.
+        return changeAddress is { } && NetworkOf(WalletAddress.FromBech32(changeAddress).ToBytes()) is { } change && Differs(change) ? Refusal("The change address", change) : null;
+
+        bool Differs(int found) => found != (expected ??= found);
+
+        TransactionRuleException Refusal(string what, int found)
+        {
+            string basis = provided ? $"the provider ({network})" : builder.NetworkId is null ? "the first address" : "the body's network id";
+            return new(TransactionRule.WrongNetwork, $"{what} names network {found}, not network {expected} of {basis}.");
+        }
+    }
+
+    // The network id in the header of an address or a reward account; a Byron address (header type 8) has none.
+    private static int? NetworkOf(ReadOnlySpan<byte> address) => address is [var header, ..] && (header >> 4) != ByronHeaderType ? header & 0x0F : null;
 
     private static TransactionInput? SharedInput(TransactionBuilder builder)
     {

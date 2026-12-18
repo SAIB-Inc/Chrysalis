@@ -137,6 +137,8 @@ public class TransactionBuilder
     /// <summary>Gets the current withdrawals.</summary>
     public Withdrawals? CurrentWithdrawals { get; private set; }
 
+    internal int? NetworkId => _compactState.HasNetworkId ? _compactState.NetworkId : null;
+
     /// <summary>Gets the current collateral return output.</summary>
     public TransactionOutput? CollateralReturn
     {
@@ -704,7 +706,7 @@ public class TransactionBuilder
             scriptDataHash: _scriptDataHash is { } dataHash ? new Hash32(dataHash) : null,
             collateral: WrapIfNotNull(_collateral),
             requiredSigners: WrapIfNotNull(_requiredSigners),
-            networkId: _compactState.HasNetworkId ? _compactState.NetworkId : null,
+            networkId: NetworkId,
             collateralReturn: CollateralReturn,
             totalCollateral: TotalCollateral,
             referenceInputs: WrapIfNotNull(_referenceInputs),
