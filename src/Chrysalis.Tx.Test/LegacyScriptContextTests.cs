@@ -21,7 +21,6 @@ using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Fees;
-using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Utils;
 using SAIB.Cbor.Serialization;
 using Xunit;
@@ -773,7 +772,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         foreach (bool unitsAlreadyMatch in new[] { false, true })
         {
             TransactionBuilder builder = RepeatedPointerMint(2);
-            builder.Pparams = parameters;
+            builder.ProtocolParams = parameters;
             EvaluationResult expected = Assert.Single(Evaluate(builder, [Funds]));
             if (unitsAlreadyMatch)
             {

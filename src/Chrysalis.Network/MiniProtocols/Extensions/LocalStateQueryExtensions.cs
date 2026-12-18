@@ -13,7 +13,7 @@ namespace Chrysalis.Network.MiniProtocols.Extensions;
 /// <summary>
 /// Extension methods for the LocalStateQuery protocol.
 /// </summary>
-public static class LocalStateQueryExtension
+public static class LocalStateQueryExtensions
 {
     private const string DeserializationError = "Failed to deserialize response";
 

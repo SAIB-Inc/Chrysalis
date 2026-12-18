@@ -1,6 +1,6 @@
 using System.Reflection;
 using Chrysalis.Codec.Types;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Google.Protobuf;
 using Grpc.Core;
 using Utxorpc.V1Beta.Query;

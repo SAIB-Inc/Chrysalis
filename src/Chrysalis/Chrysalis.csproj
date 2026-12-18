@@ -9,8 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Chrysalis.Codec\Chrysalis.Codec.csproj" />
-    <ProjectReference Include="..\Chrysalis.Codec.CodeGen\Chrysalis.Codec.CodeGen.csproj" PrivateAssets="none" />
+    <ProjectReference Include="..\Chrysalis.Codec\Chrysalis.Codec.csproj" PrivateAssets="build;contentfiles" />
     <ProjectReference Include="..\Chrysalis.Network\Chrysalis.Network.csproj" />
     <ProjectReference Include="..\Chrysalis.Tx\Chrysalis.Tx.csproj" />
     <ProjectReference Include="..\Chrysalis.Wallet\Chrysalis.Wallet.csproj" />

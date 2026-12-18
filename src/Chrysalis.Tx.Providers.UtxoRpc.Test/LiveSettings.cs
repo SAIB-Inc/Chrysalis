@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using CardanoNetwork = Chrysalis.Wallet.Models.Enums.NetworkType;
+using CardanoNetwork = Chrysalis.Codec.NetworkType;
 using Xunit;
 
 namespace Chrysalis.Tx.Providers.UtxoRpcTests;

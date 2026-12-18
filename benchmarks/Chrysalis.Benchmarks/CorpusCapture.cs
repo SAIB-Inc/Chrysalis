@@ -300,7 +300,7 @@ internal static class CorpusCapture
 
     internal static RangePoint TipPoint(Tip tip)
     {
-        if (tip.Slot is not SpecificPoint point || point.Hash.ToArray().Length != 32 || tip.BlockNumber is not > 0)
+        if (tip.Point is not SpecificPoint point || point.Hash.ToArray().Length != 32 || tip.BlockNumber is not > 0)
         {
             throw new InvalidDataException("The relay tip must have a point and a positive block number.");
         }

@@ -20,7 +20,7 @@ public sealed class B1HandshakeIntegrationTests
         ulong wrongMagic = Env.NetworkMagic ^ 1;
         N2CVersionTable offer = Env.CreateN2COffer(wrongMagic, Environment.GetEnvironmentVariable(Env.ForcedN2CVersion));
         await OracleCli.RecordVersionAsync(deadline.Token);
-        using NodeClient node = await NodeClient.ConnectAsync(Env.Required(Env.Socket), deadline.Token);
+        using NodeClient node = await NodeClient.OpenAsync(Env.Required(Env.Socket), deadline.Token);
         HandshakeRefusedException failure = await Assert.ThrowsAsync<HandshakeRefusedException>(() => node.StartAsync(offer, deadline.Token));
         Refused reason = Assert.IsType<Refused>(failure.Reason);
         Assert.Contains(reason.VersionNumber, offer.Value.Keys.Select(version => version.Value));

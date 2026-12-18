@@ -276,7 +276,7 @@ public static class ScriptContextBuilder
 
     private static VmConstr ScriptRefToPlutusData(CborEncodedValue? scriptRef) =>
         scriptRef is { } encoded && ReadScriptReference(encoded) is { } script
-            ? OptionSome(Bytes(ScriptExtension.HashPrefixed(script.Language, script.Payload)))
+            ? OptionSome(Bytes(ScriptExtensions.HashPrefixed(script.Language, script.Payload)))
             : OptionNone();
 
     internal static (int Language, byte[] Payload)? ReadScriptReference(CborEncodedValue encoded)
@@ -1520,7 +1520,7 @@ public sealed class DataLookupTable
         {
             foreach (ReadOnlyMemory<byte> script in plutusV1Scripts)
             {
-                ScriptHash hash = new(ScriptExtension.HashPrefixed(1, script.Span));
+                ScriptHash hash = new(ScriptExtensions.HashPrefixed(1, script.Span));
                 table._scripts[hash] = (script.ToArray(), 1);
             }
         }
@@ -1529,7 +1529,7 @@ public sealed class DataLookupTable
         {
             foreach (ReadOnlyMemory<byte> script in plutusV2Scripts)
             {
-                ScriptHash hash = new(ScriptExtension.HashPrefixed(2, script.Span));
+                ScriptHash hash = new(ScriptExtensions.HashPrefixed(2, script.Span));
                 table._scripts[hash] = (script.ToArray(), 2);
             }
         }
@@ -1538,7 +1538,7 @@ public sealed class DataLookupTable
         {
             foreach (ReadOnlyMemory<byte> script in plutusV3Scripts)
             {
-                ScriptHash hash = new(ScriptExtension.HashPrefixed(3, script.Span));
+                ScriptHash hash = new(ScriptExtensions.HashPrefixed(3, script.Span));
                 table._scripts[hash] = (script.ToArray(), 3);
             }
         }
@@ -1560,7 +1560,7 @@ public sealed class DataLookupTable
             if (utxo.Output is PostAlonzoTransactionOutput { ScriptRef: { } scriptRef }
                 && ScriptContextBuilder.ReadScriptReference(scriptRef) is { Language: > 0 } script)
             {
-                ScriptHash hash = new(ScriptExtension.HashPrefixed(script.Language, script.Payload));
+                ScriptHash hash = new(ScriptExtensions.HashPrefixed(script.Language, script.Payload));
                 table._scripts[hash] = (script.Payload, script.Language);
             }
         }

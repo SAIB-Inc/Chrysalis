@@ -1,7 +1,7 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Tx.Models.Cbor;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Utxorpc.V1Beta.Query;
 using Xunit;
 using Spec = Utxorpc.V1Beta.Cardano;

@@ -38,7 +38,7 @@ internal static class TcpClient
         Action<ChainPoint[]> validate = Expression.Lambda<Action<ChainPoint[]>>(
             Expression.Call(whole.GetMethod("ValidatePoints", BindingFlags.NonPublic | BindingFlags.Static)!, pointsArg, Expression.Constant(range, rangeType)), pointsArg).Compile();
         using CancellationTokenSource cancellation = new(TimeSpan.FromMinutes(8));
-        using PeerClient client = await PeerClient.ConnectAsync("127.0.0.2", 3001, cancellation.Token).ConfigureAwait(false);
+        using PeerClient client = await PeerClient.OpenAsync("127.0.0.2", 3001, cancellation.Token).ConfigureAwait(false);
         await client.StartAsync(1, TimeSpan.FromHours(1)).ConfigureAwait(false);
         ChainPoint[] points = new ChainPoint[blocks.Length];
         PassSeries series = new();

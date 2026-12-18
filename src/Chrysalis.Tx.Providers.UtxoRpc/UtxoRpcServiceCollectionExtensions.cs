@@ -1,5 +1,5 @@
 using Chrysalis.Tx.Models;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

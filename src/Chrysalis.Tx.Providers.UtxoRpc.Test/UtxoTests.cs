@@ -5,7 +5,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Xunit.Sdk;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Chrysalis.Wallet.Utils;
 using Grpc.Core;
 using Google.Protobuf;

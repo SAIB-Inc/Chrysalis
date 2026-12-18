@@ -18,7 +18,6 @@ using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Providers;
 using Chrysalis.Tx.Test.Cli;
 using Chrysalis.Tx.Utils;
-using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Utils;
 using Xunit;
 
@@ -299,7 +298,7 @@ public class OuroborosTests
         Assert.Equal(network, provider.NetworkType);
         if (network != NetworkType.Unknown)
         {
-            Assert.Equal(magic, Ouroboros.GetNetworkMagic(network));
+            Assert.Equal(magic, network.GetNetworkMagic());
         }
     }
 
@@ -309,7 +308,7 @@ public class OuroborosTests
     [InlineData((NetworkType)99)]
     public void OtherNetworksHaveNoFixedMagic(NetworkType network)
     {
-        ArgumentOutOfRangeException error = Assert.Throws<ArgumentOutOfRangeException>(() => Ouroboros.GetNetworkMagic(network));
+        ArgumentOutOfRangeException error = Assert.Throws<ArgumentOutOfRangeException>(() => network.GetNetworkMagic());
         Assert.Equal("networkType", error.ParamName);
     }
 
@@ -396,8 +395,8 @@ public class OuroborosTests
         {
             Assert.Equal(1_666_656_000 + (long)(era.Start.TimePicoseconds / 1_000_000_000_000), SlotUtil.GetPosixTimeSecondsFromSlot(profile, (long)era.Start.Slot));
         }
-        Assert.Equal(SlotUtil.GetUTCTimeFromSlot(SlotNetworkConfig.Preview, 74_476_799), SlotUtil.GetUTCTimeFromSlot(profile, 74_476_799));
-        Assert.Throws<SlotConversionException>(() => SlotUtil.GetUTCTimeFromSlot(profile, 74_476_800));
+        Assert.Equal(SlotUtil.GetUtcTimeFromSlot(SlotNetworkConfig.Preview, 74_476_799), SlotUtil.GetUtcTimeFromSlot(profile, 74_476_799));
+        Assert.Throws<SlotConversionException>(() => SlotUtil.GetUtcTimeFromSlot(profile, 74_476_800));
         Assert.Empty(replies);
         Assert.Equal(1, node.Accepts);
     }

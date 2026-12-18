@@ -5,7 +5,7 @@ using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Fees;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Xunit;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 

@@ -1,6 +1,6 @@
 using Chrysalis.Codec.Serialization;
 using LedgerMetadata = Chrysalis.Codec.Types.Cardano.Core.Metadata;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Google.Protobuf;
 using Grpc.Core;
 using Utxorpc.V1Beta.Query;

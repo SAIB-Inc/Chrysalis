@@ -22,9 +22,9 @@ public sealed class LocalTimeSlotTests
             TimeZoneInfo.ClearCachedData();
             DateTime utc = new(2022, 10, 26, 0, 0, 0, DateTimeKind.Utc); // Preview's system start plus one day: slot 86,400
             Assert.True(utc.ToLocalTime() - utc == TimeSpan.FromHours(8), "The time zone was not applied: TZ=Asia/Singapore did not give a local offset of +08:00.");
-            Assert.Equal(86_400L, SlotUtil.GetSlotFromUTCTime(SlotNetworkConfig.Preview, utc));
-            Assert.Equal(86_400L, SlotUtil.GetSlotFromUTCTime(SlotNetworkConfig.Preview, utc.ToLocalTime()));
-            Assert.Equal(86_400L, SlotUtil.GetSlotFromUTCTime(SlotNetworkConfig.Preview, new DateTime(utc.Ticks, DateTimeKind.Unspecified)));
+            Assert.Equal(86_400L, SlotUtil.GetSlotFromUtcTime(SlotNetworkConfig.Preview, utc));
+            Assert.Equal(86_400L, SlotUtil.GetSlotFromUtcTime(SlotNetworkConfig.Preview, utc.ToLocalTime()));
+            Assert.Equal(86_400L, SlotUtil.GetSlotFromUtcTime(SlotNetworkConfig.Preview, new DateTime(utc.Ticks, DateTimeKind.Unspecified)));
         }
         finally
         {

@@ -16,7 +16,6 @@ using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Providers;
 using Chrysalis.Tx.Providers.UtxoRpcTests;
 using Chrysalis.Tx.Test.Cli;
-using Chrysalis.Wallet.Models.Enums;
 using Xunit;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
@@ -413,10 +412,10 @@ public class KoiosTests
         Assert.Equal(CborSerializer.Serialize(expected), CborSerializer.Serialize(actual));
 
         MetadatumMap label674 = Assert.IsType<MetadatumMap>(actual.Value[674].Value);
-        MetadatumList msg = Assert.IsType<MetadatumList>(label674.Value.Single(p => p.Key is MetadataText { Value: "msg" }).Value.Value);
-        Assert.Equal("synthetic transfer", Assert.IsType<MetadataText>(Assert.Single(msg.Value).Value).Value);
-        MetadatumMap nested = Assert.IsType<MetadatumMap>(label674.Value.Single(p => p.Key is MetadataText { Value: "nested" }).Value.Value);
-        Assert.Equal(3UL, Assert.IsType<MetadatumIntUlong>(nested.Value.Single(p => p.Key is MetadataText { Value: "counter" }).Value.Value).Value);
+        MetadatumList msg = Assert.IsType<MetadatumList>(label674.Value.Single(p => p.Key is MetadatumText { Value: "msg" }).Value.Value);
+        Assert.Equal("synthetic transfer", Assert.IsType<MetadatumText>(Assert.Single(msg.Value).Value).Value);
+        MetadatumMap nested = Assert.IsType<MetadatumMap>(label674.Value.Single(p => p.Key is MetadatumText { Value: "nested" }).Value.Value);
+        Assert.Equal(3UL, Assert.IsType<MetadatumIntUlong>(nested.Value.Single(p => p.Key is MetadatumText { Value: "counter" }).Value.Value).Value);
     }
 
     [Fact]

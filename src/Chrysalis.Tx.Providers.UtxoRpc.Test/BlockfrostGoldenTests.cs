@@ -4,7 +4,7 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Providers;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Utxorpc.V1Beta.Query;
 using Xunit;
 using Xunit.Sdk;

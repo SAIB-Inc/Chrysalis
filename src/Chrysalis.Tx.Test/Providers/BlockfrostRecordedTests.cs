@@ -11,7 +11,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Providers;
-using Chrysalis.Wallet.Models.Enums;
 using Xunit;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
@@ -99,7 +98,7 @@ public class BlockfrostRecordedTests
         using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         const string hash = "1187b83cc346331269832af99b3cd1fe3e6c5c929fe2f31784310f49";
-        MultiSigScript script = Assert.IsType<MultiSigScript>((await provider.GetScript(ScriptHash.Parse(hash), timeout.Token)).Value);
+        MultiSigScript script = Assert.IsType<MultiSigScript>((await provider.GetScriptAsync(ScriptHash.Parse(hash), timeout.Token)).Value);
         ScriptNOfK threshold = Assert.IsType<ScriptNOfK>(script.NativeScript.Value);
         Assert.Equal(2, threshold.N);
         // Decoded independently from the witness set in block-139040159.cbor, tx 4.
@@ -149,7 +148,7 @@ public class BlockfrostRecordedTests
                 foreach ((TransactionMetadatum left, TransactionMetadatum right) in list.Value.Zip(items)) { EqualMetadatum(left, right); }
                 break;
             case MetadatumBytes bytes: Assert.Equal(bytes.Value, Assert.IsType<MetadatumBytes>(actual.Value).Value); break;
-            case MetadataText text: Assert.Equal(text.Value, Assert.IsType<MetadataText>(actual.Value).Value); break;
+            case MetadatumText text: Assert.Equal(text.Value, Assert.IsType<MetadatumText>(actual.Value).Value); break;
             case MetadatumIntLong signed: Assert.Equal(signed.Value, Assert.IsType<MetadatumIntLong>(actual.Value).Value); break;
             case MetadatumIntUlong unsigned: Assert.Equal(unsigned.Value, Assert.IsType<MetadatumIntUlong>(actual.Value).Value); break;
             default: throw new InvalidOperationException("Unknown transaction metadatum type.");

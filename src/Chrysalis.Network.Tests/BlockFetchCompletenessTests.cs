@@ -108,7 +108,7 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
             Assert.Equal(previousHash, block.Block.Header.HeaderBody.PrevHash!.Value.ToArray());
             previousHash = hash;
             lastBlockSlot = block.Block.Slot;
-            if (forward.Tip.Slot is Cbor.Common.SpecificPoint point) { lastTipSlot = point.Slot; }
+            if (forward.Tip.Point is Cbor.Common.SpecificPoint point) { lastTipSlot = point.Slot; }
         }
         // The range's last digest has no following-header oracle. Pin it separately with
         // Python 3.12 hashlib.blake2b(header_bytes, digest_size=32), not Chrysalis.
@@ -286,7 +286,7 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
     // recording (not computed header hashes). These live Tips are beyond this range.
     private static void AssertNodeTip(Cbor.Common.Tip tip)
     {
-        Cbor.Common.SpecificPoint point = Assert.IsType<Cbor.Common.SpecificPoint>(tip.Slot);
+        Cbor.Common.SpecificPoint point = Assert.IsType<Cbor.Common.SpecificPoint>(tip.Point);
         (string hash, int height) = point.Slot switch
         {
             139100417 => ("4473e46f5de089cb04c304ac80846c2af79270dbc19993b1266fe337e60ccd99", 5417032),

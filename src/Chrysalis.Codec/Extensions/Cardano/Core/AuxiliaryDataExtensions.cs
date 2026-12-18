@@ -29,7 +29,7 @@ public static class AuxiliaryDataExtensions
         {
             PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.TransactionMetadata,
             CMetadata metadata => metadata,
-            ShellyMaAuxiliaryData shellyMaAuxiliaryData => shellyMaAuxiliaryData.TransactionMetadata,
+            ShelleyMaAuxiliaryData shelleyMaAuxiliaryData => shelleyMaAuxiliaryData.TransactionMetadata,
             null => UnionRefusal.Default<CMetadata?>(nameof(AuxiliaryData))
         };
 
@@ -40,7 +40,7 @@ public static class AuxiliaryDataExtensions
         public CborList<NativeScript>? NativeScriptSet => self switch
         {
             PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.NativeScripts,
-            ShellyMaAuxiliaryData shellyMaAuxiliaryData => shellyMaAuxiliaryData.AuxiliaryScripts,
+            ShelleyMaAuxiliaryData shelleyMaAuxiliaryData => shelleyMaAuxiliaryData.AuxiliaryScripts,
             _ => null
         };
 

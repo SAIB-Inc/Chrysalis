@@ -9,7 +9,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Models.Cbor;
-using Chrysalis.Wallet.Models.Enums;
 using Google.Protobuf;
 using Grpc.Core;
 using Utxorpc.V1Beta.Query;

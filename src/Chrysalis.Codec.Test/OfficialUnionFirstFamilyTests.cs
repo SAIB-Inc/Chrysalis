@@ -1162,7 +1162,7 @@ public class OfficialUnionFirstFamilyTests
         static void CheckRefused(string hex, string actual)
         {
             byte[] wire = Convert.FromHexString(hex);
-            CborDecodeException direct = Assert.Throws<CborDecodeException>(() => ShellyMaAuxiliaryData.Read(wire));
+            CborDecodeException direct = Assert.Throws<CborDecodeException>(() => ShelleyMaAuxiliaryData.Read(wire));
             CborDecodeException union = Assert.Throws<CborDecodeException>(() => AuxiliaryData.Read(wire));
             Assert.Equal((3, "end of indefinite array", actual), (direct.Offset, direct.Expected, direct.Actual));
             Assert.Equal((direct.Offset, direct.Expected, direct.Actual), (union.Offset, union.Expected, union.Actual));
@@ -1171,7 +1171,7 @@ public class OfficialUnionFirstFamilyTests
         static void Check(string hex)
         {
             byte[] wire = Convert.FromHexString(hex);
-            ShellyMaAuxiliaryData expected = ShellyMaAuxiliaryData.Read(wire, out int caseConsumed);
+            ShelleyMaAuxiliaryData expected = ShelleyMaAuxiliaryData.Read(wire, out int caseConsumed);
             AuxiliaryData actual = AuxiliaryData.Read(wire, out int unionConsumed);
             Assert.Equal((hex, caseConsumed, Convert.ToHexString(expected.Raw.Span)), (hex, unionConsumed, Convert.ToHexString(actual.Raw.Span)));
         }

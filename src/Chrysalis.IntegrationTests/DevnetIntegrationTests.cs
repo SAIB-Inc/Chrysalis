@@ -30,7 +30,6 @@ using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Providers;
 using Chrysalis.Tx.Test;
 using Chrysalis.Tx.Utils;
-using Chrysalis.Wallet.Models.Enums;
 using Xunit;
 using Env = Chrysalis.IntegrationTests.IntegrationEnvironment;
 using LsqAcquired = Chrysalis.Network.Cbor.LocalStateQuery.Messages.Acquired;
@@ -402,16 +401,16 @@ public sealed class DevnetIntegrationTests
         ulong tip = (await OracleCli.QueryJsonAsync("validity-range-tip", deadline.Token, "tip")).GetProperty("slot").GetUInt64();
         ulong validFrom = tip - Math.Min(tip, 100);
         ulong validUntil = Math.Min(tip + 600, end - 1);
-        DateTime tipTime = SlotUtil.GetUTCTimeFromSlot(slots, (long)tip);
+        DateTime tipTime = SlotUtil.GetUtcTimeFromSlot(slots, (long)tip);
         DateTime second = new(tipTime.Ticks - (tipTime.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
         string cliSlot = await OracleCli.QueryAsync("validity-range-slot-number", deadline.Token, "slot-number", second.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
-        Assert.Equal(SlotUtil.GetSlotFromUTCTime(slots, second).ToString(CultureInfo.InvariantCulture), cliSlot);
+        Assert.Equal(SlotUtil.GetSlotFromUtcTime(slots, second).ToString(CultureInfo.InvariantCulture), cliSlot);
 
         TransactionInput collateralInput = FundingSelection.ParseInputReference(Env.Required(Env.CollateralTxIn));
         ResolvedInput collateral = await provider.GetUtxoByOutRefAsync(collateralInput.TransactionId, collateralInput.Index, deadline.Token)
             ?? throw new InvalidOperationException("The collateral output was not found.");
         string policy = ((Script)TestScripts.ValidityRange).HashHex();
-        long Ms(ulong slot) => new DateTimeOffset(SlotUtil.GetUTCTimeFromSlot(slots, (long)slot)).ToUnixTimeMilliseconds();
+        long Ms(ulong slot) => new DateTimeOffset(SlotUtil.GetUtcTimeFromSlot(slots, (long)slot)).ToUnixTimeMilliseconds();
         FundedIntegrationTests.SelfTransfer? built = null;
         await FundedIntegrationTests.WithWalletKeyAsync(async (key, ct) => built = await FundedIntegrationTests.BuildSelfTransferAsync(key, collateralInput, 2_000_000,
             (builder, address) => _ = builder.AddMint(PolicyId.Parse(policy), new() { ["00"] = 1 }, TestScripts.ValidityRange, TestScripts.Range(Ms(validFrom), Ms(validUntil)))

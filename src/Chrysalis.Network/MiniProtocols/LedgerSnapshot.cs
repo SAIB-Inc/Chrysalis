@@ -13,7 +13,7 @@ namespace Chrysalis.Network.MiniProtocols;
 /// </summary>
 /// <remarks>
 /// One call at a time, as on the handler. Once it is disposed, or the handler releases or acquires again (each one-shot
-/// helper such as <see cref="LocalStateQueryExtension.GetTipAsync"/> acquires), a query through it throws
+/// helper such as <see cref="LocalStateQueryExtensions.GetTipAsync"/> acquires), a query through it throws
 /// <see cref="ObjectDisposedException"/> and sends nothing, and disposing it does nothing.
 /// </remarks>
 public sealed class LedgerSnapshot : IAsyncDisposable
@@ -33,35 +33,35 @@ public sealed class LedgerSnapshot : IAsyncDisposable
     // The state's ledger era, asked by the first query that needs it.
     internal Era? Era { get; set; }
 
-    /// <summary>Gets the ledger tip of this state. Result and errors: <see cref="LocalStateQueryExtension.GetTipAsync"/>.</summary>
+    /// <summary>Gets the ledger tip of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetTipAsync"/>.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public Task<Tip> GetTipAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtension.TipAsync(_owner, this, cancellationToken);
+    public Task<Tip> GetTipAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.TipAsync(_owner, this, cancellationToken);
 
-    /// <summary>Gets the current era of this state. Result and errors: <see cref="LocalStateQueryExtension.GetCurrentEraAsync"/>.</summary>
+    /// <summary>Gets the current era of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetCurrentEraAsync"/>.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public Task<CurrentEraQueryResponse> GetCurrentEraAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtension.CurrentEraAsync(_owner, this, cancellationToken);
+    public Task<CurrentEraQueryResponse> GetCurrentEraAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.CurrentEraAsync(_owner, this, cancellationToken);
 
-    /// <summary>Gets the system start of this state. Result and errors: <see cref="LocalStateQueryExtension.GetSystemStartAsync"/>.</summary>
+    /// <summary>Gets the system start of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetSystemStartAsync"/>.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public Task<SystemStartResponse> GetSystemStartAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtension.SystemStartAsync(_owner, this, cancellationToken);
+    public Task<SystemStartResponse> GetSystemStartAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.SystemStartAsync(_owner, this, cancellationToken);
 
-    /// <summary>Gets the era history of this state. Result and errors: <see cref="LocalStateQueryExtension.GetEraHistoryAsync"/>.</summary>
+    /// <summary>Gets the era history of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetEraHistoryAsync"/>.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public Task<EraHistoryResponse> GetEraHistoryAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtension.EraHistoryAsync(_owner, this, cancellationToken);
+    public Task<EraHistoryResponse> GetEraHistoryAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.EraHistoryAsync(_owner, this, cancellationToken);
 
-    /// <summary>Gets the current protocol parameters of this state. Result and errors: <see cref="LocalStateQueryExtension.GetCurrentProtocolParamsAsync"/>.</summary>
+    /// <summary>Gets the current protocol parameters of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetCurrentProtocolParamsAsync"/>.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public Task<CurrentProtocolParamsResponse> GetCurrentProtocolParamsAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtension.CurrentProtocolParamsAsync(_owner, this, cancellationToken);
+    public Task<CurrentProtocolParamsResponse> GetCurrentProtocolParamsAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.CurrentProtocolParamsAsync(_owner, this, cancellationToken);
 
-    /// <summary>Gets the UTxOs by address of this state. Result and errors: <see cref="LocalStateQueryExtension.GetUtxosByAddressAsync"/>.</summary>
+    /// <summary>Gets the UTxOs by address of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetUtxosByAddressAsync"/>.</summary>
     /// <param name="addresses">List of addresses to query.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public Task<UtxoByAddressResponse> GetUtxosByAddressAsync(List<ReadOnlyMemory<byte>> addresses, CancellationToken cancellationToken = default) => LocalStateQueryExtension.UtxosByAddressAsync(_owner, this, addresses, cancellationToken);
+    public Task<UtxoByAddressResponse> GetUtxosByAddressAsync(List<ReadOnlyMemory<byte>> addresses, CancellationToken cancellationToken = default) => LocalStateQueryExtensions.UtxosByAddressAsync(_owner, this, addresses, cancellationToken);
 
-    /// <summary>Gets the UTxOs by transaction input of this state. Result and errors: <see cref="LocalStateQueryExtension.GetUtxosByTxInAsync"/>.</summary>
+    /// <summary>Gets the UTxOs by transaction input of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetUtxosByTxInAsync"/>.</summary>
     /// <param name="txIns">List of transaction inputs to query.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public Task<UtxoByAddressResponse> GetUtxosByTxInAsync(List<TransactionInput> txIns, CancellationToken cancellationToken = default) => LocalStateQueryExtension.UtxosByTxInAsync(_owner, this, txIns, cancellationToken);
+    public Task<UtxoByAddressResponse> GetUtxosByTxInAsync(List<TransactionInput> txIns, CancellationToken cancellationToken = default) => LocalStateQueryExtensions.UtxosByTxInAsync(_owner, this, txIns, cancellationToken);
 
     /// <summary>Releases the state if the handler still holds it. A closed connection does not make this throw.</summary>
     public ValueTask DisposeAsync() => IsHeld ? _owner.DisposeAsync() : ValueTask.CompletedTask; // relies on the handler's dispose staying a best-effort release

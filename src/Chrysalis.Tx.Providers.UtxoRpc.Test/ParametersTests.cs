@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Google.Protobuf;
 using Utxorpc.V1Beta.Query;
 using Xunit;

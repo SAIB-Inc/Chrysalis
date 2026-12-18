@@ -25,7 +25,7 @@ public class TypedIdSurfaceTests
     private static readonly HashSet<string> AllowedMembers =
     [
         "TransactionTemplateBuilder`1.AddRequiredSigner", // a party name, not an id
-        "MultiAssetExtension.TokenBundleByPolicyId", "MultiAssetExtension.SignedTokenBundleByPolicyId", // a text view keyed by asset-name hex
+        "MultiAssetExtensions.TokenBundleByPolicyId", "MultiAssetExtensions.SignedTokenBundleByPolicyId", // a text view keyed by asset-name hex
         "InputBuilder.PlutusScriptRef" // the one text overload kept for the frozen benchmark line
     ];
 
@@ -77,14 +77,14 @@ public class TypedIdSurfaceTests
     [InlineData("Chrysalis.Tx.Builders.TxBuilder", "AddWithdrawal", "string, ulong, ScriptHash, ICborType", "TxBuilder", true)]
     [InlineData("Chrysalis.Tx.Builders.TxBuilder", "AddRequiredSigner", "KeyHash", "TxBuilder", true)]
     [InlineData("Chrysalis.Tx.Models.MintOptions`1", "Policy", "-", "PolicyId?", true)]
-    [InlineData("Chrysalis.Tx.Extensions.ScriptExtension", "Hash", "Script", "ScriptHash", true)]
-    [InlineData("Chrysalis.Tx.Extensions.ScriptExtension", "Hash", "NativeScript", "ScriptHash", true)]
+    [InlineData("Chrysalis.Tx.Extensions.ScriptExtensions", "Hash", "Script", "ScriptHash", true)]
+    [InlineData("Chrysalis.Tx.Extensions.ScriptExtensions", "Hash", "NativeScript", "ScriptHash", true)]
     [InlineData("Chrysalis.Tx.Extensions.DataLookupTable", "GetScript", "ScriptHash", "ValueTuple<byte[],int>?", true)]
     [InlineData("Chrysalis.Tx.Extensions.DataLookupTable", "GetDatum", "DatumHash", "byte[]", true)]
     [InlineData("Chrysalis.Tx.Models.ICardanoDataProvider", "SubmitTransactionAsync", "Transaction, CancellationToken", "Task<TxId>", true)]
     [InlineData("Chrysalis.Tx.Models.ICardanoDataProvider", "GetUtxoByOutRefAsync", "TxId, ulong, CancellationToken", "Task<ResolvedInput>", true)]
     [InlineData("Chrysalis.Tx.Models.ICardanoDataProvider", "GetTransactionMetadataAsync", "TxId, CancellationToken", "Task<Metadata?>", true)]
-    [InlineData("Chrysalis.Tx.Providers.Blockfrost", "GetScript", "ScriptHash, CancellationToken", "Task<Script>", true)]
+    [InlineData("Chrysalis.Tx.Providers.Blockfrost", "GetScriptAsync", "ScriptHash, CancellationToken", "Task<Script>", true)]
     [InlineData("Chrysalis.Tx.Models.ChainPoint", "BlockHash", "-", "BlockHash", true)]
     [InlineData("Chrysalis.Tx.Providers.ProviderValues", "RequireScriptHash", "Script, ScriptHash, string, string", "Script", true)]
     [InlineData("Chrysalis.Tx.Providers.Kupmios", "GetUtxosByOutRefsAsync", "List<ValueTuple<string,ulong>>, CancellationToken", "Task<List<ResolvedInput>>", false)]

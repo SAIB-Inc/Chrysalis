@@ -94,7 +94,7 @@ public sealed class FundedIntegrationTests
         _ = builder.AddInput(selected).PayLovelace(address, transfer).SetChangeAddress(address);
         addOutputs?.Invoke(builder, address);
         PostMaryTransaction unsigned = await builder.Complete().WaitAsync(cancellationToken);
-        Transaction signed = TransactionExtension.Sign(unsigned, key);
+        Transaction signed = TransactionExtensions.Sign(unsigned, key);
         PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(signed.Value);
         TransactionBody body = transaction.Body;
         ulong fee = body.Fee;

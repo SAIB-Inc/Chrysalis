@@ -4,7 +4,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Providers;
 using Chrysalis.Codec.Types.Cardano.Core;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 
 namespace Chrysalis.Tx.Models;
 

@@ -10,6 +10,7 @@ using Chrysalis.Wallet.CIPs.CIP8.Extensions;
 using Chrysalis.Wallet.CIPs.CIP8.Models;
 using Chrysalis.Wallet.CIPs.CIP8.Signers;
 using Chrysalis.Wallet.Models.Addresses;
+using Chrysalis.Codec;
 using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Models.Keys;
 using Chrysalis.Wallet.Utils;
@@ -99,9 +100,9 @@ public class CIP8Tests
 
         // Derive keys using proper path parsing
         PrivateKey accountKey = rootKey
-            .Derive(PurposeType.Shelley, DerivationType.HARD)
-            .Derive(CoinType.Ada, DerivationType.HARD)
-            .Derive(0, DerivationType.HARD);
+            .Derive(PurposeType.Shelley, DerivationType.Hard)
+            .Derive(CoinType.Ada, DerivationType.Hard)
+            .Derive(0, DerivationType.Hard);
 
         PrivateKey stakeKey = accountKey.Derive(RoleType.Staking).Derive(0);
         PrivateKey paymentKey = accountKey.Derive(RoleType.ExternalChain).Derive(0);
@@ -141,9 +142,9 @@ public class CIP8Tests
 
         // Derive two different payment keys
         PrivateKey accountKey = rootKey
-            .Derive(PurposeType.Shelley, DerivationType.HARD)
-            .Derive(CoinType.Ada, DerivationType.HARD)
-            .Derive(0, DerivationType.HARD);
+            .Derive(PurposeType.Shelley, DerivationType.Hard)
+            .Derive(CoinType.Ada, DerivationType.Hard)
+            .Derive(0, DerivationType.Hard);
 
         PrivateKey paymentKey1 = accountKey.Derive(RoleType.ExternalChain).Derive(0);
         PrivateKey paymentKey2 = accountKey.Derive(RoleType.ExternalChain).Derive(1);
@@ -172,9 +173,9 @@ public class CIP8Tests
         Mnemonic mnemonic = Mnemonic.Generate(English.Words, 24);
         PrivateKey rootKey = mnemonic.GetRootKey();
         PrivateKey accountKey = rootKey
-            .Derive(PurposeType.Shelley, DerivationType.HARD)
-            .Derive(CoinType.Ada, DerivationType.HARD)
-            .Derive(0, DerivationType.HARD);
+            .Derive(PurposeType.Shelley, DerivationType.Hard)
+            .Derive(CoinType.Ada, DerivationType.Hard)
+            .Derive(0, DerivationType.Hard);
         PrivateKey paymentKey = accountKey.Derive(RoleType.ExternalChain).Derive(0);
 
         // Build message
@@ -256,9 +257,9 @@ public class CIP8Tests
         Mnemonic mnemonic = Mnemonic.Generate(English.Words, 24);
         PrivateKey rootKey = mnemonic.GetRootKey();
         PrivateKey accountKey = rootKey
-            .Derive(PurposeType.Shelley, DerivationType.HARD)
-            .Derive(CoinType.Ada, DerivationType.HARD)
-            .Derive(0, DerivationType.HARD);
+            .Derive(PurposeType.Shelley, DerivationType.Hard)
+            .Derive(CoinType.Ada, DerivationType.Hard)
+            .Derive(0, DerivationType.Hard);
         PrivateKey paymentKey = accountKey.Derive(RoleType.ExternalChain).Derive(0);
         PublicKey publicKey = paymentKey.GetPublicKey();
 
@@ -292,9 +293,9 @@ public class CIP8Tests
         Mnemonic mnemonic = Mnemonic.Generate(English.Words, 24);
         PrivateKey rootKey = mnemonic.GetRootKey();
         PrivateKey accountKey = rootKey
-            .Derive(PurposeType.Shelley, DerivationType.HARD)
-            .Derive(CoinType.Ada, DerivationType.HARD)
-            .Derive(0, DerivationType.HARD);
+            .Derive(PurposeType.Shelley, DerivationType.Hard)
+            .Derive(CoinType.Ada, DerivationType.Hard)
+            .Derive(0, DerivationType.Hard);
         PrivateKey paymentKey = accountKey.Derive(RoleType.ExternalChain).Derive(0);
         PublicKey publicKey = paymentKey.GetPublicKey();
 
@@ -331,9 +332,9 @@ public class CIP8Tests
         Mnemonic mnemonic = Mnemonic.Generate(English.Words, 24);
         PrivateKey rootKey = mnemonic.GetRootKey();
         PrivateKey accountKey = rootKey
-            .Derive(PurposeType.Shelley, DerivationType.HARD)
-            .Derive(CoinType.Ada, DerivationType.HARD)
-            .Derive(0, DerivationType.HARD);
+            .Derive(PurposeType.Shelley, DerivationType.Hard)
+            .Derive(CoinType.Ada, DerivationType.Hard)
+            .Derive(0, DerivationType.Hard);
         PrivateKey paymentKey = accountKey.Derive(RoleType.ExternalChain).Derive(0);
         PublicKey publicKey = paymentKey.GetPublicKey();
 
@@ -384,9 +385,9 @@ public class CIP8Tests
 
         // Standard Cardano wallet derivation
         PrivateKey accountKey = rootKey
-            .Derive(PurposeType.Shelley, DerivationType.HARD)
-            .Derive(CoinType.Ada, DerivationType.HARD)
-            .Derive(0, DerivationType.HARD);
+            .Derive(PurposeType.Shelley, DerivationType.Hard)
+            .Derive(CoinType.Ada, DerivationType.Hard)
+            .Derive(0, DerivationType.Hard);
 
         PrivateKey stakeKey = accountKey.Derive(RoleType.Staking).Derive(0);
         PrivateKey paymentKey = accountKey.Derive(RoleType.ExternalChain).Derive(0);

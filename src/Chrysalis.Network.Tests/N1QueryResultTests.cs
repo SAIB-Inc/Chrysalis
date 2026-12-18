@@ -102,7 +102,7 @@ public sealed class N1QueryResultTests
         Assert.Equal(golden, answer.Raw.ToArray());
         if (answer is Tip tip)
         {
-            Assert.Equal(9UL, Assert.IsType<SpecificPoint>(tip.Slot).Slot);
+            Assert.Equal(9UL, Assert.IsType<SpecificPoint>(tip.Point).Slot);
             return;
         }
         ProtocolParams parameters = Assert.IsType<CurrentProtocolParamsResponse>(answer).ProtocolParams;
@@ -124,7 +124,7 @@ public sealed class N1QueryResultTests
     public async Task HelperRefusesAnEraItCannotQuery(string helper, bool unknown)
     {
         // Era 7 is Dijkstra. Era names it, but the helpers read every answer with Conway's types, so all four era-specific helpers refuse it,
-        // with this message, until C8 opens each one with its own decoder; the bound in LocalStateQueryExtension is Era.Conway.
+        // with this message, until C8 opens each one with its own decoder; the bound in LocalStateQueryExtensions is Era.Conway.
         ulong era = unknown ? (ulong)Era.Dijkstra : (ulong)Era.Byron;
         using ProtocolReplay replay = Conversation(helper, (int)era);
         replay.CompleteIncoming();

@@ -8,7 +8,7 @@ namespace Chrysalis.Tx.Extensions;
 /// <summary>
 /// Extension methods for working with Cardano multi-asset values.
 /// </summary>
-public static class MultiAssetExtension
+public static class MultiAssetExtensions
 {
     /// <summary>
     /// Extracts the policy IDs from a multi-asset value as hex strings.

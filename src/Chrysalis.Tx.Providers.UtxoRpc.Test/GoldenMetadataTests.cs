@@ -1,5 +1,5 @@
 using Chrysalis.Codec.Types;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Google.Protobuf;
 using Utxorpc.V1Beta.Query;
 using Xunit;

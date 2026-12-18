@@ -67,13 +67,11 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
         BlockFetch = new(_plexer.SubscribeClient(ProtocolType.BlockFetch));
     }
 
-    /// <summary>
-    /// Creates and connects a new PeerClient instance to a Cardano node over a Unix domain socket.
-    /// </summary>
+    /// <summary>Opens the connection; call <see cref="StartAsync"/> before any mini-protocol.</summary>
     /// <param name="socketPath">The path to the node's Unix domain socket.</param>
     /// <param name="cancellationToken">A token to cancel the connection operation.</param>
     /// <returns>A connected PeerClient instance.</returns>
-    public static async Task<PeerClient> ConnectAsync(string socketPath, CancellationToken cancellationToken = default)
+    public static async Task<PeerClient> OpenAsync(string socketPath, CancellationToken cancellationToken = default)
     {
         UnixBearer? unixBearer = null;
         try
@@ -89,14 +87,12 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Creates and connects a new PeerClient instance to a Cardano node over TCP.
-    /// </summary>
+    /// <summary>Opens the connection over TCP; call <see cref="StartAsync"/> before any mini-protocol.</summary>
     /// <param name="host">The host to connect to.</param>
     /// <param name="port">The port to connect to.</param>
     /// <param name="cancellationToken">A token to cancel the connection operation.</param>
     /// <returns>A connected PeerClient instance.</returns>
-    public static async Task<PeerClient> ConnectAsync(string host, int port, CancellationToken cancellationToken = default)
+    public static async Task<PeerClient> OpenAsync(string host, int port, CancellationToken cancellationToken = default)
     {
         TcpBearer? tcpBearer = null;
         try

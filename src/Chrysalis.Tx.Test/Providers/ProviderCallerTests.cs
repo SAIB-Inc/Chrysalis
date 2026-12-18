@@ -7,7 +7,7 @@ using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Providers;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Xunit;
 
 namespace Chrysalis.Tx.Test.Providers;

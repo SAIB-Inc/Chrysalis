@@ -1,6 +1,6 @@
 // Contains code adapted from CardanoSharp.Wallet (MIT), Copyright (c) 2021 CardanoSharp; changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
 using System.Globalization;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 
 namespace Chrysalis.Tx.Models;
 

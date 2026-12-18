@@ -126,7 +126,7 @@ internal static class Comparison
     // Replay peer, not live-node throughput. Connect/intersect/validation are untimed.
     private static async Task<(TimedWindow Sample, object[] Checks, int WarmupIterations)> ReplayAsync(string socket, byte[][] fixtures, int iterations)
     {
-        using NodeClient client = await NodeClient.ConnectAsync(socket).ConfigureAwait(false);
+        using NodeClient client = await NodeClient.OpenAsync(socket).ConfigureAwait(false);
         await client.StartAsync(1).ConfigureAwait(false);
         BlockWithEra anchorBlock = CborSerializer.Deserialize<BlockWithEra>(fixtures[0]);
         SpecificPoint anchor = new(anchorBlock.Block.Slot, new(anchorBlock.Block.Hash.ToArray()));

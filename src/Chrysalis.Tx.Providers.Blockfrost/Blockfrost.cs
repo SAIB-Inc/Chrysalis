@@ -16,7 +16,7 @@ using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Tx.Utils;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using CborReader = SAIB.Cbor.Serialization.CborReader;
 using ChrysalisWallet = Chrysalis.Wallet.Models.Addresses;
 
@@ -234,7 +234,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     private async Task<Script> GetScriptCachedAsync(ScriptHash scriptHash, CancellationToken cancellationToken)
     {
         if (_scriptCache.TryGetValue(scriptHash, out Script script)) { return script; }
-        script = await GetScript(scriptHash, cancellationToken).ConfigureAwait(false);
+        script = await GetScriptAsync(scriptHash, cancellationToken).ConfigureAwait(false);
         _ = _scriptCache.TryAdd(scriptHash, script);
         return script;
     }
@@ -245,10 +245,10 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// <param name="scriptHash">The script hash.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The script object.</returns>
-    public async Task<Script> GetScript(ScriptHash scriptHash, CancellationToken cancellationToken = default)
+    public async Task<Script> GetScriptAsync(ScriptHash scriptHash, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        const string operation = nameof(GetScript);
+        const string operation = nameof(GetScriptAsync);
         string path = $"scripts/{scriptHash}";
         using JsonDocument descriptor = (await _http.GetJsonAsync<JsonDocument>(path, operation, null, cancellationToken).ConfigureAwait(false))!;
         string? language = ProviderHttp.Map(descriptor.RootElement, element => element.GetProperty("type").GetString(), Provider, operation);

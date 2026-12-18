@@ -1,4 +1,4 @@
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Grpc.Core;
 using Xunit;
 

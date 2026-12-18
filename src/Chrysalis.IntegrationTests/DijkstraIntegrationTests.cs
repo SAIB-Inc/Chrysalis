@@ -44,9 +44,9 @@ public sealed class DijkstraIntegrationTests
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(10));
         CancellationToken ct = deadline.Token;
-        await using PeerClient peer = await PeerClient.ConnectAsync(Env.Required(Relay), Env.NodeToNodePort, ct);
+        await using PeerClient peer = await PeerClient.OpenAsync(Env.Required(Relay), Env.NodeToNodePort, ct);
         await peer.StartAsync(Env.NetworkMagic, cancellationToken: ct);
-        Point from = Assert.IsType<MessageIntersectFound>(await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct)).Tip.Slot;
+        Point from = Assert.IsType<MessageIntersectFound>(await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct)).Tip.Point;
         _ = Assert.IsType<MessageIntersectFound>(await peer.ChainSync.FindIntersectionAsync([from], ct));
         List<ChainPoint> headers = [];
         while (headers.Count < 3)

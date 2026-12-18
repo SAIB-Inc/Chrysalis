@@ -58,7 +58,7 @@ internal static class Program
         {
             Console.WriteLine($"Connecting to {options.Socket} (N2C, magic {options.NetworkMagic})...");
 
-            using NodeClient node = await NodeClient.ConnectAsync(options.Socket, cts.Token).ConfigureAwait(false);
+            using NodeClient node = await NodeClient.OpenAsync(options.Socket, cts.Token).ConfigureAwait(false);
             await node.StartAsync(options.NetworkMagic).ConfigureAwait(false);
 
             Console.WriteLine("Connected.");
@@ -73,7 +73,7 @@ internal static class Program
 
         Console.WriteLine($"Connecting to {options.Host}:{options.Port} (N2N, magic {options.NetworkMagic})...");
 
-        using PeerClient peer = await PeerClient.ConnectAsync(options.Host, options.Port, cts.Token).ConfigureAwait(false);
+        using PeerClient peer = await PeerClient.OpenAsync(options.Host, options.Port, cts.Token).ConfigureAwait(false);
         await peer.StartAsync(options.NetworkMagic, TimeSpan.FromSeconds(options.KeepAliveSeconds)).ConfigureAwait(false);
 
         Console.WriteLine("Connected.");
@@ -120,7 +120,7 @@ internal static class Program
                     atTip = false;
                     totalBlocks++;
                     windowBlocks++;
-                    tipPoint = rollForward.Tip.Slot;
+                    tipPoint = rollForward.Tip.Point;
                     ExtractBlockInfo(rollForward, ref lastEra, ref lastSlot, ref lastBlockNumber);
 
                     if (windowTimer.Elapsed.TotalSeconds >= 3)
@@ -209,7 +209,7 @@ internal static class Program
                 switch (response)
                 {
                     case N2NMessageRollForward rollForward:
-                        tipPoint = rollForward.Tip.Slot;
+                        tipPoint = rollForward.Tip.Point;
                         ExtractHeaderPoint(rollForward, out Point? headerPoint);
                         if (headerPoint is not null)
                         {
@@ -341,7 +341,7 @@ internal static class Program
 
                     if (response is N2NMessageRollForward rollForward)
                     {
-                        tipPoint = rollForward.Tip.Slot;
+                        tipPoint = rollForward.Tip.Point;
                     }
 
                     if (response is N2NMessageRollForward or MessageRollBackward)

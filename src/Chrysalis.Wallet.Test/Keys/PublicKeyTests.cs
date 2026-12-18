@@ -1,5 +1,6 @@
 using Chrysalis.Codec.Types;
 using Chrysalis.Wallet.Models.Addresses;
+using Chrysalis.Codec;
 using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Models.Keys;
 using Chrysalis.Wallet.Utils;
@@ -243,7 +244,7 @@ public class PublicKeyTests
         PublicKey cliPub = new(Convert.FromHexString(WalletCliKeyFileTests.ExtendedPublicKeyHex), Convert.FromHexString(WalletCliKeyFileTests.ExtendedChainCodeHex));
         byte[] message = "wa4-cli-soft-derive"u8.ToArray();
 
-        PrivateKey childPriv = cliPriv.Derive(index, DerivationType.SOFT);
+        PrivateKey childPriv = cliPriv.Derive(index, DerivationType.Soft);
         PublicKey childFromPriv = childPriv.GetPublicKey();
         PublicKey childPub = cliPub.Derive(index);
 

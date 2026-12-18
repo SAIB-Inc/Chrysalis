@@ -52,14 +52,14 @@ IDisposable client;
 
 if (useUnixSocket)
 {
-    NodeClient node = await NodeClient.ConnectAsync(socketPath!, cts.Token).ConfigureAwait(false);
+    NodeClient node = await NodeClient.OpenAsync(socketPath!, cts.Token).ConfigureAwait(false);
     await node.StartAsync(magic).ConfigureAwait(false);
     chainSync = node.ChainSync;
     client = node;
 }
 else
 {
-    PeerClient peer = await PeerClient.ConnectAsync(host, port, cts.Token).ConfigureAwait(false);
+    PeerClient peer = await PeerClient.OpenAsync(host, port, cts.Token).ConfigureAwait(false);
     await peer.StartAsync(magic).ConfigureAwait(false);
     chainSync = peer.ChainSync;
     blockFetch = peer.BlockFetch;

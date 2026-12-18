@@ -245,7 +245,7 @@ public class TxBench
     private ulong SigningDelta(PostMaryTransaction draft)
     {
         List<VKeyWitness> witnesses = [VKeyWitness.Create(core.pub, new byte[64])];
-        if (TransactionExtension.Sign(draft, witnesses) is not PostMaryTransaction signed) { throw new InvalidCastException("Expected a post-Mary transaction."); }
+        if (TransactionExtensions.Sign(draft, witnesses) is not PostMaryTransaction signed) { throw new InvalidCastException("Expected a post-Mary transaction."); }
         return checked((ulong)(signed.Witnesses.Raw.Length - draft.Witnesses.Raw.Length));
     }
 #endif
@@ -256,7 +256,7 @@ public class TxBench
         if (scripted)
         {
             InputBuilder spend = new(input, AlonzoTransactionOutput.Create(addr, Lovelace.Create(10000000), null));
-            _ = b.AddInput(useReference ? spend.PlutusScriptRef(ScriptExtension.HashHex(script), PlutusInt.Create(0), PlutusInt.Create(1))
+            _ = b.AddInput(useReference ? spend.PlutusScriptRef(ScriptExtensions.HashHex(script), PlutusInt.Create(0), PlutusInt.Create(1))
                 : spend.PlutusScript(script, PlutusInt.Create(0), PlutusInt.Create(1)));
         }
         else

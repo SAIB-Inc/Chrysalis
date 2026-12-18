@@ -81,7 +81,7 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
     // The builders run no script without a maximum in the parameters: these carry one, and no cost models, so each row keeps its own reason.
     private TransactionBuilder WithMaximum(TransactionBuilder builder)
     {
-        builder.Pparams = fixture.Pp(fixture.Row("F09")) with { CostModelsForScriptLanguage = null };
+        builder.ProtocolParams = fixture.Pp(fixture.Row("F09")) with { CostModelsForScriptLanguage = null };
         return builder;
     }
 

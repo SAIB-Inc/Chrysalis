@@ -1,5 +1,5 @@
 using Chrysalis.Wallet.Models.Addresses;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Chrysalis.Wallet.Utils;
 
 namespace Chrysalis.Wallet.Test.Addresses;

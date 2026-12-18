@@ -31,7 +31,7 @@ public class X40DeepBlockTests(ITestOutputHelper output)
         FreshLeaf: static leaf => leaf switch
         {
             MetadatumIntUlong value => MetadatumIntUlong.Create(value.Value),
-            MetadataText value => MetadataText.Create(value.Value),
+            MetadatumText value => MetadatumText.Create(value.Value),
             _ => throw new InvalidOperationException($"Unexpected metadata leaf head {leaf.Raw.Span[0]:x2}."),
         });
 
@@ -105,7 +105,7 @@ public class X40DeepBlockTests(ITestOutputHelper output)
                 Phases(ScriptAllWrappers, bytes, block: true, mark);
                 break;
             case "metadata-control":
-                Phases(MetadataLists with { Depth = 3, Leaf = static leaf => leaf is MetadataText { Value: "abc" } }, bytes, block: false, mark);
+                Phases(MetadataLists with { Depth = 3, Leaf = static leaf => leaf is MetadatumText { Value: "abc" } }, bytes, block: false, mark);
                 break;
             case "native-control":
                 Phases(ScriptAllWrappers with { Depth = 3, Leaf = Key(new string('1', 56)) }, bytes, block: false, mark);

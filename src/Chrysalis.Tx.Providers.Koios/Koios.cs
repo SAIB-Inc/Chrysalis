@@ -16,7 +16,7 @@ using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Utils;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using CborReader = SAIB.Cbor.Serialization.CborReader;
 using ChrysalisWallet = Chrysalis.Wallet.Models.Addresses;
 

@@ -323,7 +323,7 @@ public class PreprodFixtureTests
 
     private static void AssertTip(JsonElement expected, Tip tip)
     {
-        SpecificPoint point = Assert.IsType<SpecificPoint>(tip.Slot);
+        SpecificPoint point = Assert.IsType<SpecificPoint>(tip.Point);
         Assert.Equal(expected.GetProperty("tipSlot").GetUInt64(), point.Slot);
         Assert.Equal(expected.GetProperty("tipHash").GetString(), point.Hash.ToString());
         Assert.Equal(expected.GetProperty("tipBlock").GetInt32(), tip.BlockNumber);
@@ -444,7 +444,7 @@ public class PreprodFixtureTests
         {
             case "c1-in-p7-003.cbor":
                 Tip tip = Decode<Tip>(payload);
-                SpecificPoint point = Assert.IsType<SpecificPoint>(tip.Slot);
+                SpecificPoint point = Assert.IsType<SpecificPoint>(tip.Point);
                 Assert.Equal(139040643UL, point.Slot);
                 Assert.Equal("6b39cb68f15c262776b550fb8ac375c2b76e13fad1dfe575d428c8e23c8df515", point.Hash.ToString());
                 break;
