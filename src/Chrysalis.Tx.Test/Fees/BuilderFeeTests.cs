@@ -62,9 +62,9 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         PostMaryTransaction once = Sign(await Transfer(pp, Assert.Single(fixture.Inputs(row)), fixture.Tx(row).Body.Outputs.First().Amount.Lovelace).Complete());
         PostMaryTransaction again = Modern(overload switch
         {
-            "key" => TransactionExtension.Sign(once, SigningKey(1)),
-            "keys" => TransactionExtension.Sign(once, SigningKey(1), SigningKey(1)),
-            _ => TransactionExtension.Sign(once, [.. once.Witnesses.VKeyWitnessSet!.Value])
+            "key" => TransactionExtensions.Sign(once, SigningKey(1)),
+            "keys" => TransactionExtensions.Sign(once, SigningKey(1), SigningKey(1)),
+            _ => TransactionExtensions.Sign(once, [.. once.Witnesses.VKeyWitnessSet!.Value])
         });
         Assert.Single(again.Witnesses.VKeyWitnessSet!.Value);
         Assert.Equal(Hex(once), Hex(again));
@@ -78,7 +78,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
         PostMaryTransaction both = Sign(Low(pp, Utxo(1, 5_000_000), 2_000_000).CalculateFee([], mockWitnessFee: 2).Build(), 2);
         VKeyWitness replacement = VKeyWitness.Create(SigningKey(1).GetPublicKey().Key, new byte[64]);
-        PostMaryTransaction result = Modern(TransactionExtension.Sign(both, [replacement]));
+        PostMaryTransaction result = Modern(TransactionExtensions.Sign(both, [replacement]));
         Assert.Equal([Hex(replacement), Hex(both.Witnesses.VKeyWitnessSet!.Value.Last())], result.Witnesses.VKeyWitnessSet!.Value.Select(Hex));
         Assert.Equal(FeeEngine.MinFee(result, pp), result.Body.Fee);
     }
@@ -1651,7 +1651,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
 
     private static PostMaryTransaction Modern(Transaction value) => Assert.IsType<PostMaryTransaction>(value.Value);
 
-    internal static PostMaryTransaction Sign(PostMaryTransaction tx, int count = 1) => Modern(TransactionExtension.Sign(tx,
+    internal static PostMaryTransaction Sign(PostMaryTransaction tx, int count = 1) => Modern(TransactionExtensions.Sign(tx,
         [.. Enumerable.Range(1, count).Select(SigningKey)]));
     private static PrivateKey SigningKey(int number) => new([.. Enumerable.Repeat((byte)number, 32)], new byte[32]);
     private static BootstrapWitness Bootstrap() => BootstrapWitness.Create(new byte[32], new byte[64], new byte[32], (byte[])[0xa0]);

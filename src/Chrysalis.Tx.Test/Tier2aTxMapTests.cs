@@ -139,14 +139,14 @@ public class Tier2aTxMapTests
         CoinSelectionResult selected = CoinSelectionUtil.Select([colUtxo], [reqVal]);
         Assert.Equal(3UL, selected.AssetsChange[PolicyId.Parse(policyHex)].Value["a"u8.ToArray()]);
 
-        // 7. MultiAssetExtension.TokenBundleByPolicyId on duplicate asset names does not throw and keeps last-wins.
+        // 7. MultiAssetExtensions.TokenBundleByPolicyId on duplicate asset names does not throw and keeps last-wins.
         MultiAssetOutput dupOut = MultiAssetOutput.Read(Convert.FromHexString($"A1581C{policyHex}A2416102416109"));
         MultiAsset dupMint = MultiAssetMint.Read(Convert.FromHexString($"A1581C{policyHex}A2416102416108"));
         TokenBundleOutput bundle = dupOut.Value[PolicyId.Parse(policyHex)];
         Assert.Equal(new KeyValuePair<string, ulong>("61", 9UL), Assert.Single(bundle.ToDict()));
-        Assert.Equal(9UL, MultiAssetExtension.TokenBundleByPolicyId(dupOut, policyHex)!["61"]);
+        Assert.Equal(9UL, MultiAssetExtensions.TokenBundleByPolicyId(dupOut, policyHex)!["61"]);
         Assert.Equal(8UL, dupMint.TokenBundleByPolicyId(policyHex)!["61"]);
-        Assert.Equal([policyHex], MultiAssetExtension.PolicyId(dupOut));
+        Assert.Equal([policyHex], MultiAssetExtensions.PolicyId(dupOut));
     }
 
     [Fact]
@@ -162,10 +162,10 @@ public class Tier2aTxMapTests
         // The last policy replaces the first; within it, the last asset quantity wins.
         MultiAssetMint mint = MultiAssetMint.Read(Convert.FromHexString($"A2581C{PolicyA}A1416101581C{PolicyA}A2416102416124"));
         Assert.Equal(-5L, Assert.Single(mint.SignedTokenBundleByPolicyId(PolicyA)!).Value);
-        _ = Assert.Throws<OverflowException>(() => MultiAssetExtension.TokenBundleByPolicyId(mint, PolicyA));
+        _ = Assert.Throws<OverflowException>(() => MultiAssetExtensions.TokenBundleByPolicyId(mint, PolicyA));
         MultiAssetMint positive = MultiAssetMint.Read(Convert.FromHexString($"A1581C{PolicyA}A2416124416102"));
         Assert.Equal(2L, positive.SignedTokenBundleByPolicyId(PolicyA)!["61"]);
-        Assert.Equal(2UL, MultiAssetExtension.TokenBundleByPolicyId(positive, PolicyA)!["61"]);
+        Assert.Equal(2UL, MultiAssetExtensions.TokenBundleByPolicyId(positive, PolicyA)!["61"]);
         MultiAsset output = MultiAssetOutput.Read(Convert.FromHexString($"A1581C{PolicyA}A141611BFFFFFFFFFFFFFFFF"));
         Assert.Equal(ulong.MaxValue, output.TokenBundleByPolicyId(PolicyA)!["61"]);
     }

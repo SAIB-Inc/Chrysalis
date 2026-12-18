@@ -78,7 +78,7 @@ public class PrivateKeyTests
     public void Derive_SoftDerivation_ProducesValidChildKey()
     {
         PrivateKey rootKey = CreateTestRootKey();
-        PrivateKey childKey = rootKey.Derive(0, DerivationType.SOFT);
+        PrivateKey childKey = rootKey.Derive(0, DerivationType.Soft);
 
         Assert.Equal(64, childKey.Key.Length);
         Assert.False(rootKey.Key.SequenceEqual(childKey.Key));
@@ -88,7 +88,7 @@ public class PrivateKeyTests
     public void Derive_HardDerivation_ProducesValidChildKey()
     {
         PrivateKey rootKey = CreateTestRootKey();
-        PrivateKey childKey = rootKey.Derive(0, DerivationType.HARD);
+        PrivateKey childKey = rootKey.Derive(0, DerivationType.Hard);
 
         Assert.Equal(64, childKey.Key.Length);
         Assert.False(rootKey.Key.SequenceEqual(childKey.Key));
@@ -100,8 +100,8 @@ public class PrivateKeyTests
         PrivateKey rootKey1 = CreateTestRootKey();
         PrivateKey rootKey2 = CreateTestRootKey();
 
-        PrivateKey child1 = rootKey1.Derive(0, DerivationType.HARD);
-        PrivateKey child2 = rootKey2.Derive(0, DerivationType.HARD);
+        PrivateKey child1 = rootKey1.Derive(0, DerivationType.Hard);
+        PrivateKey child2 = rootKey2.Derive(0, DerivationType.Hard);
 
         Assert.True(child1.Key.SequenceEqual(child2.Key));
     }
@@ -111,8 +111,8 @@ public class PrivateKeyTests
     {
         PrivateKey rootKey = CreateTestRootKey();
 
-        PrivateKey child0 = rootKey.Derive(0, DerivationType.HARD);
-        PrivateKey child1 = rootKey.Derive(1, DerivationType.HARD);
+        PrivateKey child0 = rootKey.Derive(0, DerivationType.Hard);
+        PrivateKey child1 = rootKey.Derive(1, DerivationType.Hard);
 
         Assert.False(child0.Key.SequenceEqual(child1.Key));
     }
@@ -123,9 +123,9 @@ public class PrivateKeyTests
         PrivateKey rootKey = CreateTestRootKey();
 
         // Derive m/1852'/1815'/0'/0/0 (typical Cardano payment key path)
-        PrivateKey purposeKey = rootKey.Derive(PurposeType.Shelley, DerivationType.HARD);
-        PrivateKey coinKey = purposeKey.Derive(CoinType.Ada, DerivationType.HARD);
-        PrivateKey accountKey = coinKey.Derive(0, DerivationType.HARD);
+        PrivateKey purposeKey = rootKey.Derive(PurposeType.Shelley, DerivationType.Hard);
+        PrivateKey coinKey = purposeKey.Derive(CoinType.Ada, DerivationType.Hard);
+        PrivateKey accountKey = coinKey.Derive(0, DerivationType.Hard);
         PrivateKey roleKey = accountKey.Derive(RoleType.ExternalChain);
         PrivateKey addressKey = roleKey.Derive(0);
 
@@ -309,8 +309,8 @@ public class PrivateKeyTests
         _ = Assert.Throws<ArgumentNullException>("key", () => new PrivateKey(null!, new byte[32]));
 
     [Theory]
-    [InlineData(DerivationType.SOFT)]
-    [InlineData(DerivationType.HARD)]
+    [InlineData(DerivationType.Soft)]
+    [InlineData(DerivationType.Hard)]
     public void Derive_FromSeedKey_ThrowsTheDocumentedError(DerivationType type)
     {
         PrivateKey key = new(Convert.FromHexString(CliSeed), new byte[32]);
@@ -318,12 +318,12 @@ public class PrivateKeyTests
         Assert.Contains("64-byte Cardano extended key", error.Message, StringComparison.Ordinal);
     }
 
-    // A negative index aliased a hardened one: -1 SOFT was hardened 2^31 - 1, int.MinValue HARD was hardened 0.
+    // A negative index aliased a hardened one: -1 Soft was hardened 2^31 - 1, int.MinValue Hard was hardened 0.
     [Theory]
-    [InlineData(-1, DerivationType.SOFT)]
-    [InlineData(int.MinValue, DerivationType.SOFT)]
-    [InlineData(-1, DerivationType.HARD)]
-    [InlineData(int.MinValue, DerivationType.HARD)]
+    [InlineData(-1, DerivationType.Soft)]
+    [InlineData(int.MinValue, DerivationType.Soft)]
+    [InlineData(-1, DerivationType.Hard)]
+    [InlineData(int.MinValue, DerivationType.Hard)]
     public void Derive_NegativeIndex_Throws(int index, DerivationType type) =>
         _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(index), () => CreateTestRootKey().Derive(index, type));
 
@@ -340,7 +340,7 @@ public class PrivateKeyTests
     public void Derive_LargestSoftIndex_StaysSoft()
     {
         PrivateKey root = CreateTestRootKey();
-        Assert.NotEqual(root.Derive(int.MaxValue, DerivationType.HARD).Key, root.Derive(int.MaxValue, DerivationType.SOFT).Key);
+        Assert.NotEqual(root.Derive(int.MaxValue, DerivationType.Hard).Key, root.Derive(int.MaxValue, DerivationType.Soft).Key);
     }
 
     [Theory]
@@ -405,8 +405,8 @@ public class PrivateKeyTests
         byte[] chaincode = chaincodeLength is int length ? new byte[length] : null!;
         PrivateKey key = new(extendedKey, chaincode);
 
-        _ = Assert.Throws<InvalidOperationException>(() => key.Derive(0, DerivationType.HARD));
-        _ = Assert.Throws<InvalidOperationException>(() => key.Derive(0, DerivationType.SOFT));
+        _ = Assert.Throws<InvalidOperationException>(() => key.Derive(0, DerivationType.Hard));
+        _ = Assert.Throws<InvalidOperationException>(() => key.Derive(0, DerivationType.Soft));
     }
 
     [Theory]

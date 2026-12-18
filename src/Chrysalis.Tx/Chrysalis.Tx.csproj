@@ -11,10 +11,11 @@
 
   <ItemGroup>
     <ProjectReference Include="../Chrysalis.Wallet/Chrysalis.Wallet.csproj" />
-    <ProjectReference Include="../Chrysalis.Codec/Chrysalis.Codec.csproj" />
+    <ProjectReference Include="../Chrysalis.Codec/Chrysalis.Codec.csproj" PrivateAssets="build;contentfiles" />
     <ProjectReference Include="..\Chrysalis.Codec.CodeGen\Chrysalis.Codec.CodeGen.csproj" 
               OutputItemType="Analyzer" 
-              ReferenceOutputAssembly="false" />
+              ReferenceOutputAssembly="false"
+              PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

@@ -5,7 +5,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 [CborSerializable]
 [CborUnion]
-public readonly partial union TransactionMetadatum(MetadatumMap, MetadatumList, MetadatumBytes, MetadataText, MetadatumIntLong, MetadatumIntUlong) : ICborType;
+public readonly partial union TransactionMetadatum(MetadatumMap, MetadatumList, MetadatumBytes, MetadatumText, MetadatumIntLong, MetadatumIntUlong) : ICborType;
 
 [CborSerializable]
 public readonly partial record struct MetadatumMap : ICborType
@@ -26,7 +26,7 @@ public readonly partial record struct MetadatumBytes : ICborType
 }
 
 [CborSerializable]
-public readonly partial record struct MetadataText : ICborType
+public readonly partial record struct MetadatumText : ICborType
 {
     public partial string Value { get; }
 }

@@ -11,7 +11,7 @@ namespace Chrysalis.Tx.Extensions;
 /// <summary>
 /// Extension methods for signing Cardano transactions.
 /// </summary>
-public static class TransactionExtension
+public static class TransactionExtensions
 {
     /// <summary>
     /// Signs a transaction with the given private key.

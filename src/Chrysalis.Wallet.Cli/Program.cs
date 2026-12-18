@@ -5,6 +5,7 @@ using Chrysalis.Wallet.CIPs.CIP8.Extensions;
 using Chrysalis.Wallet.CIPs.CIP8.Models;
 using Chrysalis.Wallet.CIPs.CIP8.Signers;
 using Chrysalis.Wallet.Models.Addresses;
+using Chrysalis.Codec;
 using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Models.Keys;
 

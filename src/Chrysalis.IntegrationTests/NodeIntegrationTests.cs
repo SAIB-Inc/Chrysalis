@@ -83,7 +83,7 @@ public sealed class NodeIntegrationTests
         await using LedgerSnapshot first = await node.LocalStateQuery.AcquireSnapshotAsync(null, deadline.Token);
         JsonElement tip = await OracleCli.QueryJsonAsync("lsq-snapshot-tip", deadline.Token, "tip");
         await using LedgerSnapshot atPoint = await node.LocalStateQuery.AcquireSnapshotAsync(ProtocolOracles.Point(tip), deadline.Token);
-        ProtocolOracles.AssertPoint(tip, (await atPoint.GetTipAsync(deadline.Token)).Slot);
+        ProtocolOracles.AssertPoint(tip, (await atPoint.GetTipAsync(deadline.Token)).Point);
         Assert.Equal(ProtocolOracles.Era(tip), (await atPoint.GetCurrentEraAsync(deadline.Token)).CurrentEra);
         _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => first.GetTipAsync(deadline.Token));
         await using LedgerSnapshot atTip = await node.LocalStateQuery.AcquireSnapshotAsync(null, deadline.Token);
@@ -130,7 +130,7 @@ public sealed class NodeIntegrationTests
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(30));
         using NodeClient node = await NodeConnections.OpenAsync(deadline.Token);
         (JsonElement expected, Tip actual) = await OracleCli.AtStableTipAsync("lsq-tip", async (tip, ct) => (tip, await node.LocalStateQuery.GetTipAsync(ct)), deadline.Token);
-        ProtocolOracles.AssertPoint(expected, actual.Slot);
+        ProtocolOracles.AssertPoint(expected, actual.Point);
     }
 
     /// <summary>Checks the complete current-era helper, not only its inner model.</summary>

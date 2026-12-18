@@ -7,7 +7,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core;
 
 [CborSerializable]
 [CborUnion]
-public readonly partial union AuxiliaryData(PostAlonzoAuxiliaryDataMap, Metadata, ShellyMaAuxiliaryData) : ICborType;
+public readonly partial union AuxiliaryData(PostAlonzoAuxiliaryDataMap, Metadata, ShelleyMaAuxiliaryData) : ICborType;
 
 [CborSerializable]
 [CborMap]
@@ -29,7 +29,7 @@ public readonly partial record struct Metadata : ICborType
 
 [CborSerializable]
 [CborList]
-public readonly partial record struct ShellyMaAuxiliaryData : ICborType
+public readonly partial record struct ShelleyMaAuxiliaryData : ICborType
 {
     [CborOrder(0)] public partial Metadata TransactionMetadata { get; }
     [CborOrder(1)] public partial CborList<NativeScript> AuxiliaryScripts { get; }

@@ -436,7 +436,7 @@ public class BlockfrostTests
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = ScriptHandler("timelock", $$"""{"json":{{example.Json}}}""");
         using Blockfrost provider = new("CANARY-test-project", handler: stub);
-        MultiSigScript actual = Assert.IsType<MultiSigScript>((await provider.GetScript(ScriptHash.Parse(expected.HashHex()), timeout.Token)).Value);
+        MultiSigScript actual = Assert.IsType<MultiSigScript>((await provider.GetScriptAsync(ScriptHash.Parse(expected.HashHex()), timeout.Token)).Value);
         Assert.Equal(CborSerializer.Serialize(example.Script), CborSerializer.Serialize(actual.NativeScript));
     }
 
@@ -453,7 +453,7 @@ public class BlockfrostTests
         using StubHttpHandler stub = ScriptHandler(language, language == "timelock"
             ? $$"""{"json":{{content}}}""" : $$"""{"cbor":"{{content}}"}""");
         using Blockfrost provider = new("CANARY-test-project", handler: stub);
-        ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => provider.GetScript(ScriptHash.Parse(new string('f', 56)), timeout.Token));
+        ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => provider.GetScriptAsync(ScriptHash.Parse(new string('f', 56)), timeout.Token));
         Assert.False(error.IsTransient);
     }
 

@@ -14,7 +14,6 @@ using Chrysalis.Tx.Fees;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Utils;
-using Chrysalis.Wallet.Models.Enums;
 
 namespace Chrysalis.Tx.Builders;
 
@@ -1029,8 +1028,8 @@ public class TxBuilder
             }
             body = ConwayTransactionBody.Read(body.Raw); // a body read from the transaction is a view; the evaluator reads many members, so index it once
             evaluated = ScriptContextBuilder.EvaluateTx(body, witnesses, resolvedInputs,
-                await SlotsFor(body).ConfigureAwait(false), builder.Pparams?.CostModelsForScriptLanguage, TransactionBuilderExtensions.EvaluatorVersion(builder.Pparams),
-                budget: TransactionBuilderExtensions.EvaluatorBudget(builder.Pparams));
+                await SlotsFor(body).ConfigureAwait(false), builder.ProtocolParams?.CostModelsForScriptLanguage, TransactionBuilderExtensions.EvaluatorVersion(builder.ProtocolParams),
+                budget: TransactionBuilderExtensions.EvaluatorBudget(builder.ProtocolParams));
         }
         return TransactionBuilderExtensions.UpdateRedeemersWithEvalResults(builder, evaluated);
     }

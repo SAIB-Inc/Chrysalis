@@ -10,7 +10,7 @@ using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Cli;
 using Chrysalis.Tx.Test.Providers;
 using Chrysalis.Tx.Utils;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Xunit;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
@@ -32,8 +32,8 @@ public sealed class SlotNetworkConfigTests
     {
         SlotNetworkConfig config = SlotUtil.GetSlotNetworkConfig(network);
         DateTimeOffset expected = DateTimeOffset.Parse(time, CultureInfo.InvariantCulture);
-        Assert.Equal(expected.UtcDateTime, SlotUtil.GetUTCTimeFromSlot(config, slot));
-        Assert.Equal(slot, SlotUtil.GetSlotFromUTCTime(config, expected.UtcDateTime));
+        Assert.Equal(expected.UtcDateTime, SlotUtil.GetUtcTimeFromSlot(config, slot));
+        Assert.Equal(slot, SlotUtil.GetSlotFromUtcTime(config, expected.UtcDateTime));
         Assert.Equal(expected.ToUnixTimeSeconds(), SlotUtil.GetPosixTimeSecondsFromSlot(config, slot));
     }
 
@@ -62,23 +62,23 @@ public sealed class SlotNetworkConfigTests
     {
         DateTime start = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         SlotNetworkConfig config = new(start, [new(0, 20_000), new(10, 100)], endSlot: 50);
-        Assert.Equal(start.AddSeconds(180), SlotUtil.GetUTCTimeFromSlot(config, 9));
-        Assert.Equal(start.AddMilliseconds(203_900), SlotUtil.GetUTCTimeFromSlot(config, 49));
-        Assert.Equal(9L, SlotUtil.GetSlotFromUTCTime(config, start.AddMilliseconds(199_999)));
-        Assert.Equal(49L, SlotUtil.GetSlotFromUTCTime(config, start.AddMilliseconds(203_999)));
-        Assert.Throws<SlotConversionException>(() => SlotUtil.GetUTCTimeFromSlot(config, 50));
-        Assert.Throws<SlotConversionException>(() => SlotUtil.GetSlotFromUTCTime(config, start.AddSeconds(204)));
-        Assert.Throws<SlotConversionException>(() => SlotUtil.GetSlotFromUTCTime(config, start.AddMilliseconds(-1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => SlotUtil.GetUTCTimeFromSlot(config, -1));
+        Assert.Equal(start.AddSeconds(180), SlotUtil.GetUtcTimeFromSlot(config, 9));
+        Assert.Equal(start.AddMilliseconds(203_900), SlotUtil.GetUtcTimeFromSlot(config, 49));
+        Assert.Equal(9L, SlotUtil.GetSlotFromUtcTime(config, start.AddMilliseconds(199_999)));
+        Assert.Equal(49L, SlotUtil.GetSlotFromUtcTime(config, start.AddMilliseconds(203_999)));
+        Assert.Throws<SlotConversionException>(() => SlotUtil.GetUtcTimeFromSlot(config, 50));
+        Assert.Throws<SlotConversionException>(() => SlotUtil.GetSlotFromUtcTime(config, start.AddSeconds(204)));
+        Assert.Throws<SlotConversionException>(() => SlotUtil.GetSlotFromUtcTime(config, start.AddMilliseconds(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SlotUtil.GetUtcTimeFromSlot(config, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new SlotNetworkConfig(start, [new(0, 20_000), new(10, 100)], endSlot: 9));
         Assert.Equal(10UL, new SlotNetworkConfig(start, [new(0, 20_000), new(10, 100)], endSlot: 10).EndSlot);
         SlotNetworkConfig overflows = new(start, [new(0, uint.MaxValue)], endSlot: 1_000_000);
-        Assert.Equal("Slot 100000 is out of range.", Assert.Throws<SlotConversionException>(() => SlotUtil.GetUTCTimeFromSlot(overflows, 100_000)).Message);
+        Assert.Equal("Slot 100000 is out of range.", Assert.Throws<SlotConversionException>(() => SlotUtil.GetUtcTimeFromSlot(overflows, 100_000)).Message);
         // A system start one tick past a whole millisecond keeps its tick, and slots convert back to themselves.
         SlotNetworkConfig ticks = new(start.AddTicks(1), [new(0, 1_000)]);
-        Assert.Equal(start.AddTicks(1), SlotUtil.GetUTCTimeFromSlot(ticks, 0));
-        Assert.Equal(0L, SlotUtil.GetSlotFromUTCTime(ticks, SlotUtil.GetUTCTimeFromSlot(ticks, 0)));
-        Assert.Equal(5L, SlotUtil.GetSlotFromUTCTime(ticks, SlotUtil.GetUTCTimeFromSlot(ticks, 5)));
+        Assert.Equal(start.AddTicks(1), SlotUtil.GetUtcTimeFromSlot(ticks, 0));
+        Assert.Equal(0L, SlotUtil.GetSlotFromUtcTime(ticks, SlotUtil.GetUtcTimeFromSlot(ticks, 0)));
+        Assert.Equal(5L, SlotUtil.GetSlotFromUtcTime(ticks, SlotUtil.GetUtcTimeFromSlot(ticks, 5)));
     }
 
     [Theory]

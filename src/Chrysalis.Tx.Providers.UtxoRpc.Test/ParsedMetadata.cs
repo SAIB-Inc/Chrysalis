@@ -33,7 +33,7 @@ internal static class ParsedMetadata
             case Spec.Metadatum.MetadatumOneofCase.Bytes:
                 return actual is MetadatumBytes bytes && expected.Bytes.Span.SequenceEqual(bytes.Value);
             case Spec.Metadatum.MetadatumOneofCase.Text:
-                return actual is MetadataText text && text.Value == expected.Text;
+                return actual is MetadatumText text && text.Value == expected.Text;
             case Spec.Metadatum.MetadatumOneofCase.Array:
                 if (actual is not MetadatumList list || list.Value.Count != expected.Array.Items.Count) { return false; }
                 for (int i = 0; i < list.Value.Count; i++) { if (!Matches(expected.Array.Items[i], list.Value[i])) { return false; } }

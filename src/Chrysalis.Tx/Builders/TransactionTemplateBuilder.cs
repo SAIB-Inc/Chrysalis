@@ -290,7 +290,7 @@ public sealed class TransactionTemplateBuilder<T>
     {
         BuildContext context = new()
         {
-            TxBuilder = TransactionBuilder.Create(run.Pparams ??= await _provider!.GetParametersAsync().ConfigureAwait(false))
+            TxBuilder = TransactionBuilder.Create(run.ProtocolParams ??= await _provider!.GetParametersAsync().ConfigureAwait(false))
         };
 
         Dictionary<string, string> parties = ResolveParties(param);
@@ -874,7 +874,7 @@ public sealed class TransactionTemplateBuilder<T>
                 associations[outputOptions.Id] = outputIndex;
             }
 
-            TransactionOutput output = outputOptions.BuildOutput(parties, context.TxBuilder.Pparams?.AdaPerUTxOByte ?? 4310);
+            TransactionOutput output = outputOptions.BuildOutput(parties, context.TxBuilder.ProtocolParams?.AdaPerUTxOByte ?? 4310);
 
             _ = context.TxBuilder.AddOutput(output);
 
@@ -1009,7 +1009,7 @@ public sealed class TransactionTemplateBuilder<T>
 
     private sealed class BuildRun
     {
-        public ProtocolParams? Pparams { get; set; }
+        public ProtocolParams? ProtocolParams { get; set; }
         public (List<ResolvedInput>, List<ResolvedInput>)? Utxos { get; set; }
         public List<ResolvedInput>? Selected { get; set; }
         public HashSet<ResolvedInput> Reserved { get; } = [];

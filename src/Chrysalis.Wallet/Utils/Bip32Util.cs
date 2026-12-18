@@ -130,7 +130,7 @@ public static class Bip32Util
         Span<byte> zDestination,
         Span<byte> chaincodeDestination)
     {
-        bool isHard = FromIndex(index) == DerivationType.HARD;
+        bool isHard = FromIndex(index) == DerivationType.Hard;
         Span<byte> input = stackalloc byte[69];
         Span<byte> message = input[..(1 + material.Length + 4)];
         Span<byte> iOutput = stackalloc byte[64];
@@ -215,5 +215,5 @@ public static class Bip32Util
     /// </summary>
     /// <param name="index">The derivation index.</param>
     /// <returns>The derivation type based on whether the index is hardened.</returns>
-    public static DerivationType FromIndex(ulong index) => index >= FirstHardenedIndex ? DerivationType.HARD : DerivationType.SOFT;
+    public static DerivationType FromIndex(ulong index) => index >= FirstHardenedIndex ? DerivationType.Hard : DerivationType.Soft;
 }

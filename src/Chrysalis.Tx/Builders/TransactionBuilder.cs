@@ -63,7 +63,7 @@ public class TransactionBuilder
     // ── Properties ──
 
     /// <summary>Gets or sets the protocol parameters used for fee calculation.</summary>
-    public ProtocolParams? Pparams { get; set; }
+    public ProtocolParams? ProtocolParams { get; set; }
 
     /// <summary>Gets or sets the change output for fee adjustment.</summary>
     public TransactionOutput? ChangeOutput
@@ -159,7 +159,7 @@ public class TransactionBuilder
     public TransactionBuilder() { }
 
     /// <summary>Creates a new TransactionBuilder with protocol parameters.</summary>
-    public static TransactionBuilder Create(ProtocolParams pparams) => new() { Pparams = pparams };
+    public static TransactionBuilder Create(ProtocolParams pparams) => new() { ProtocolParams = pparams };
 
     // ── Inputs ──
 
@@ -254,7 +254,7 @@ public class TransactionBuilder
     public TransactionBuilder AddOutput(OutputBuilder output, bool isChange = false)
     {
         ArgumentNullException.ThrowIfNull(output);
-        return AddOutputInternal(output.Build(Pparams?.AdaPerUTxOByte), isChange || output.IsChange);
+        return AddOutputInternal(output.Build(ProtocolParams?.AdaPerUTxOByte), isChange || output.IsChange);
     }
 
     internal TransactionBuilder AddOutputInternal(TransactionOutput output, bool isChange)

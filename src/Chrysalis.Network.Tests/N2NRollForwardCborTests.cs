@@ -82,7 +82,7 @@ public class N2NRollForwardCborTests
             Assert.Equal(2, typed.Idx);
             // The payload's raw bytes route through the era-aware decoder for the chain point.
             Assert.Equal(Convert.ToHexString(payload), Convert.ToHexString(typed.Payload.Raw.ToArray()));
-            Assert.Equal(126025649UL, ((SpecificPoint)typed.Tip.Slot).Slot);
+            Assert.Equal(126025649UL, ((SpecificPoint)typed.Tip.Point).Slot);
         }
     }
 
@@ -116,7 +116,7 @@ public class N2NRollForwardCborTests
         ChainSyncMessage decoded = CborSerializer.Deserialize<ChainSyncMessage>(bytes);
 
         MessageIntersectFound intersect = Assert.IsType<MessageIntersectFound>(decoded);
-        SpecificPoint point = Assert.IsType<SpecificPoint>(intersect.Point), tip = Assert.IsType<SpecificPoint>(intersect.Tip.Slot);
+        SpecificPoint point = Assert.IsType<SpecificPoint>(intersect.Point), tip = Assert.IsType<SpecificPoint>(intersect.Tip.Point);
         Assert.Equal((42UL, PointHash), (point.Slot, point.Hash));
         Assert.Equal((43UL, PointHash, 5), (tip.Slot, tip.Hash, intersect.Tip.BlockNumber));
     }
@@ -131,7 +131,7 @@ public class N2NRollForwardCborTests
 
         Assert.Equal(2, decoded.Idx);
         Assert.Equal(6, decoded.Payload.EraTag);
-        Assert.Equal(126025649UL, ((SpecificPoint)decoded.Tip.Slot).Slot);
+        Assert.Equal(126025649UL, ((SpecificPoint)decoded.Tip.Point).Slot);
         Assert.Equal(Convert.ToHexString(bytes), Convert.ToHexString(CborSerializer.Serialize(decoded)));
     }
 }

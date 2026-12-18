@@ -15,7 +15,7 @@ internal static class NodeConnections
         N2CVersionTable offer = IntegrationEnvironment.CreateN2COffer(IntegrationEnvironment.NetworkMagic,
             Environment.GetEnvironmentVariable(IntegrationEnvironment.ForcedN2CVersion));
         await OracleCli.RecordVersionAsync(cancellationToken);
-        NodeClient client = await NodeClient.ConnectAsync(IntegrationEnvironment.Required(IntegrationEnvironment.Socket), cancellationToken);
+        NodeClient client = await NodeClient.OpenAsync(IntegrationEnvironment.Required(IntegrationEnvironment.Socket), cancellationToken);
         try
         {
             await client.StartAsync(offer, cancellationToken);

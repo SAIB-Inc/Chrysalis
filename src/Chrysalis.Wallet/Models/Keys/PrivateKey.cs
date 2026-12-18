@@ -48,12 +48,12 @@ public class PrivateKey(byte[] key, byte[] chaincode)
     /// <returns>The derived child private key.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is <see langword="null"/> or not 32 bytes.</exception>
-    public PrivateKey Derive(int index, DerivationType type = DerivationType.SOFT)
+    public PrivateKey Derive(int index, DerivationType type = DerivationType.Soft)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
 
         uint derivationIndex = (uint)index;
-        if (type == DerivationType.HARD)
+        if (type == DerivationType.Hard)
         {
             derivationIndex |= Bip32Util.FirstHardenedIndex;
         }
@@ -68,7 +68,7 @@ public class PrivateKey(byte[] key, byte[] chaincode)
     /// <param name="type">The derivation type (hard or soft).</param>
     /// <returns>The derived child private key.</returns>
     /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is <see langword="null"/> or not 32 bytes.</exception>
-    public PrivateKey Derive(PurposeType purpose, DerivationType type = DerivationType.SOFT) => Derive((int)purpose, type);
+    public PrivateKey Derive(PurposeType purpose, DerivationType type = DerivationType.Soft) => Derive((int)purpose, type);
 
     /// <summary>
     /// Derives a child key using a coin type.
@@ -77,7 +77,7 @@ public class PrivateKey(byte[] key, byte[] chaincode)
     /// <param name="type">The derivation type (hard or soft).</param>
     /// <returns>The derived child private key.</returns>
     /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is <see langword="null"/> or not 32 bytes.</exception>
-    public PrivateKey Derive(CoinType coinType, DerivationType type = DerivationType.SOFT) => Derive((int)coinType, type);
+    public PrivateKey Derive(CoinType coinType, DerivationType type = DerivationType.Soft) => Derive((int)coinType, type);
 
     /// <summary>
     /// Derives a child key using a role type.
@@ -86,7 +86,7 @@ public class PrivateKey(byte[] key, byte[] chaincode)
     /// <param name="type">The derivation type (hard or soft).</param>
     /// <returns>The derived child private key.</returns>
     /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is <see langword="null"/> or not 32 bytes.</exception>
-    public PrivateKey Derive(RoleType roleType, DerivationType type = DerivationType.SOFT) => Derive((int)roleType, type);
+    public PrivateKey Derive(RoleType roleType, DerivationType type = DerivationType.Soft) => Derive((int)roleType, type);
 
     /// <summary>
     /// Derives the Cardano account key at path m/1852'/1815'/<paramref name="account"/>'.
@@ -98,9 +98,9 @@ public class PrivateKey(byte[] key, byte[] chaincode)
     public PrivateKey DeriveCardanoAccountKey(int account = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(account);
-        return Derive(PurposeType.Shelley, DerivationType.HARD)
-            .Derive(CoinType.Ada, DerivationType.HARD)
-            .Derive(account, DerivationType.HARD);
+        return Derive(PurposeType.Shelley, DerivationType.Hard)
+            .Derive(CoinType.Ada, DerivationType.Hard)
+            .Derive(account, DerivationType.Hard);
     }
 
     /// <summary>
@@ -142,7 +142,7 @@ public class PrivateKey(byte[] key, byte[] chaincode)
         byte[] cc = new byte[Bip32Util.ChainCodeSize];
         try
         {
-            ReadOnlySpan<byte> material = Bip32Util.FromIndex(index) == DerivationType.HARD ? Key : GetPublicKey().Key;
+            ReadOnlySpan<byte> material = Bip32Util.FromIndex(index) == DerivationType.Hard ? Key : GetPublicKey().Key;
             Bip32Util.DeriveChildHmac(material, Chaincode, index, z, cc);
             Bip32Util.Add28Mul8(Key.AsSpan(0, 32), z[..32], derivedKey.AsSpan(0, 32));
             Bip32Util.Add256Bits(Key.AsSpan(32, 32), z[32..], derivedKey.AsSpan(32, 32));

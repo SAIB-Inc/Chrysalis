@@ -46,7 +46,7 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             Assert.NotNull(largest);
             phase = "build";
             PostMaryTransaction unsigned = await new TxBuilder(provider).AddInput(largest).PayLovelace(wallet, 2_000_000)
-                .AddMetadata(674, MetadataText.Create("UTxO RPC self-transfer")).SetChangeAddress(wallet).Complete();
+                .AddMetadata(674, MetadatumText.Create("UTxO RPC self-transfer")).SetChangeAddress(wallet).Complete();
             hash = Convert.ToHexString(unsigned.Body.Hash.AsSpan());
             fee = unsigned.Body.Fee;
             Assert.True(fee <= 1_000_000, "The fee exceeds 1,000,000 lovelace.");
@@ -66,7 +66,7 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             {
                 PrivateKey key = new(Convert.FromHexString(document.RootElement.GetProperty("Key").GetString()!),
                     Convert.FromHexString(document.RootElement.GetProperty("Chaincode").GetString()!));
-                signed = TransactionExtension.Sign(unsigned, key);
+                signed = TransactionExtensions.Sign(unsigned, key);
             }
             phase = "fee budget";
             await ReserveFeeAsync(ledger, budget, hash, fee);
@@ -86,7 +86,7 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
                 {
                     Assert.True(payment.Output.Address.Span.SequenceEqual(self), "The read-back address differs.");
                     Assert.Equal(2_000_000UL, payment.Output.Amount.Lovelace);
-                    Assert.Equal("UTxO RPC self-transfer", Assert.IsType<MetadataText>(observed.Value[674].Value).Value);
+                    Assert.Equal("UTxO RPC self-transfer", Assert.IsType<MetadatumText>(observed.Value[674].Value).Value);
                     return;
                 }
                 await Task.Delay(TimeSpan.FromSeconds(2), readBack.Token);

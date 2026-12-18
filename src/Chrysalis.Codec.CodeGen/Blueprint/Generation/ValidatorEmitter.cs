@@ -31,6 +31,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine("using Chrysalis.Codec.Types;");
         _ = sb.AppendLine("using Chrysalis.Codec.Types.Cardano.Core.Common;");
         _ = sb.AppendLine("using Chrysalis.Codec.Types.Cardano.Core.Scripts;");
+        _ = sb.AppendLine("using Chrysalis.Codec;");
         _ = sb.AppendLine("using Chrysalis.Wallet.Models.Enums;");
         _ = sb.AppendLine("using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;");
         _ = sb.AppendLine();
@@ -135,10 +136,10 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
             _ = sb.AppendLine($"        Script = {createScript};");
             foreach (string name in names)
             {
-                _ = sb.AppendLine($"        Script = global::Chrysalis.Tx.Extensions.ScriptExtension.ApplyParameters(Script, {name});");
+                _ = sb.AppendLine($"        Script = global::Chrysalis.Tx.Extensions.ScriptExtensions.ApplyParameters(Script, {name});");
             }
 
-            _ = sb.AppendLine("        Hash = global::Chrysalis.Tx.Extensions.ScriptExtension.HashHex(Script);");
+            _ = sb.AppendLine("        Hash = global::Chrysalis.Tx.Extensions.ScriptExtensions.HashHex(Script);");
             _ = sb.AppendLine("    }");
             _ = sb.AppendLine();
             _ = sb.AppendLine("    /// <summary>The compiled Plutus script with the parameters applied, ready for use in transactions.</summary>");

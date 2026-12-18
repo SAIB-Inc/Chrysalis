@@ -82,7 +82,9 @@ def check_graph(consumer, version, archives, problems):
             problems.append(f"{name}: unexpected restored library {key} ({library['type']}); Chrysalis packages must match a local archive at {version}")
     chrysalis = {package_id for package_id in ids if package_id.startswith("Chrysalis")}
     print(f"RESTORED GRAPH {name} {', '.join(sorted(chrysalis))}", flush=True)
-    if name == "Generator" and chrysalis != {"Chrysalis.Codec", "Chrysalis.Codec.CodeGen"}:
+    if "Chrysalis.Codec.CodeGen" in ids:
+        problems.append(f"{name}: unexpected dependency Chrysalis.Codec.CodeGen; the generator ships inside Chrysalis.Codec")
+    if name == "Generator" and chrysalis != {"Chrysalis.Codec"}:
         problems.append(f"{name}: unexpected Chrysalis packages {sorted(chrysalis)}")
     if name == "Umbrella":
         project = ET.parse(ROOT / "src/Chrysalis/Chrysalis.csproj")

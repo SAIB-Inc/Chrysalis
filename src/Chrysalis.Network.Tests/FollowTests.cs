@@ -430,7 +430,7 @@ public sealed class FollowTests
 
     private static string ShowPoint(ChainPoint point) => $"{point.Slot}/{Convert.ToHexStringLower(point.Hash)}";
 
-    private static string ShowTip(Tip tip) => $"{ShowPoint(tip.Slot)}#{tip.BlockNumber}";
+    private static string ShowTip(Tip tip) => $"{ShowPoint(tip.Point)}#{tip.BlockNumber}";
 
     /// <summary>The last 46 bytes of a chain-sync reply: the node's tip.</summary>
     private static byte[] TipOf(byte[] reply) => reply[^46..];

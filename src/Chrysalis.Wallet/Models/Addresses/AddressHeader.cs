@@ -1,3 +1,4 @@
+using Chrysalis.Codec;
 using Chrysalis.Wallet.Models.Enums;
 
 namespace Chrysalis.Wallet.Models.Addresses;

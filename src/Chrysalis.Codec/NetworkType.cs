@@ -1,4 +1,4 @@
-namespace Chrysalis.Wallet.Models.Enums;
+namespace Chrysalis.Codec;
 
 /// <summary>
 /// Represents the type of Cardano network.

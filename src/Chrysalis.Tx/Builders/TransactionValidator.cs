@@ -6,7 +6,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Fees;
-using Chrysalis.Wallet.Models.Enums;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.Tx.Builders;
@@ -54,7 +53,7 @@ public static class TransactionValidator
     // network is the provider's and changeAddress the builder's, for WrongNetwork; Validate has neither.
     internal static IEnumerable<TransactionRuleException> Structure(TransactionBuilder builder, Func<bool> runsPlutusV3, NetworkType? network = null, string? changeAddress = null)
     {
-        ulong? version = builder.Pparams?.ProtocolVersion?.Major;
+        ulong? version = builder.ProtocolParams?.ProtocolVersion?.Major;
         if (SharedInput(builder) is { } shared)
         {
             string text = $"Input {shared.TransactionId}#{shared.Index} is also a reference input; ";
@@ -112,7 +111,7 @@ public static class TransactionValidator
     // A limit the parameters do not hold is not checked.
     internal static IEnumerable<TransactionRuleException> Sizes(TransactionBuilder builder, ulong? ledgerSize)
     {
-        if (builder.Pparams?.MaxValueSize is { } maxValue)
+        if (builder.ProtocolParams?.MaxValueSize is { } maxValue)
         {
             for (int i = 0; i < builder.Outputs.Count; i++)
             {
@@ -126,7 +125,7 @@ public static class TransactionValidator
                 yield return new(TransactionRule.OutputValueTooLarge, $"The collateral return carries a value of {returnedSize} bytes; the protocol allows {maxValue}.");
             }
         }
-        if (ledgerSize is { } signed && builder.Pparams?.MaxTransactionSize is { } maxTransaction && signed > maxTransaction)
+        if (ledgerSize is { } signed && builder.ProtocolParams?.MaxTransactionSize is { } maxTransaction && signed > maxTransaction)
         {
             yield return new(TransactionRule.TransactionTooLarge, $"The transaction is {signed} bytes with its signatures; the protocol allows {maxTransaction}.");
         }
@@ -285,12 +284,12 @@ public static class TransactionValidator
 
     private static void CheckOutputsMinAda(TransactionBuilder builder, List<string> issues)
     {
-        if (builder.Pparams?.AdaPerUTxOByte is null)
+        if (builder.ProtocolParams?.AdaPerUTxOByte is null)
         {
             return;
         }
 
-        ulong adaPerByte = (ulong)builder.Pparams.AdaPerUTxOByte;
+        ulong adaPerByte = (ulong)builder.ProtocolParams.AdaPerUTxOByte;
         for (int i = 0; i < builder.Outputs.Count; i++)
         {
             ulong minLovelace = FeeEngine.MinLovelace(builder.Outputs[i], adaPerByte);

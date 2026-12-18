@@ -313,11 +313,11 @@ public sealed class N5LifecycleTests
         {
             if (kind == "node")
             {
-                await using NodeClient client = await NodeClient.ConnectAsync("127.0.0.1", port, token);
+                await using NodeClient client = await NodeClient.OpenAsync("127.0.0.1", port, token);
             }
             else
             {
-                await using PeerClient client = await PeerClient.ConnectAsync("127.0.0.1", port, token);
+                await using PeerClient client = await PeerClient.OpenAsync("127.0.0.1", port, token);
             }
         }
 

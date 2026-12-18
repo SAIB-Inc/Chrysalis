@@ -15,7 +15,6 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
-using Chrysalis.Wallet.Models.Enums;
 
 namespace Chrysalis.Tx.Providers;
 
@@ -44,16 +43,14 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
 
     private bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
-    private static readonly Dictionary<NetworkType, ulong> Magics = new()
-    {
-        [NetworkType.Mainnet] = (ulong)NetworkProtocolMagic.Mainnet,
-        [NetworkType.Preprod] = (ulong)NetworkProtocolMagic.Preprod,
-        [NetworkType.Preview] = (ulong)NetworkProtocolMagic.Preview,
-    };
-
     /// <summary>Gets Mainnet, Preprod or Preview from the network magic, else Unknown.</summary>
-    public NetworkType NetworkType =>
-        Magics.FirstOrDefault(pair => pair.Value == _networkMagic, new(NetworkType.Unknown, 0)).Key;
+    public NetworkType NetworkType => _networkMagic switch
+    {
+        (ulong)NetworkProtocolMagic.Mainnet => NetworkType.Mainnet,
+        (ulong)NetworkProtocolMagic.Preprod => NetworkType.Preprod,
+        (ulong)NetworkProtocolMagic.Preview => NetworkType.Preview,
+        _ => NetworkType.Unknown
+    };
 
     /// <summary>
     /// Gets or sets how long the node may take to send a reply it owes on connections opened or reused by this provider.
@@ -81,15 +78,6 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
             Volatile.Write(ref _replyTimeLimitTicks, value.Ticks);
         }
     }
-
-    /// <summary>Gets the network magic of Mainnet, Preprod or Preview.</summary>
-    /// <param name="networkType">The network type.</param>
-    /// <returns>The network magic number.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">For any other network.</exception>
-    public static ulong GetNetworkMagic(NetworkType networkType) =>
-        Magics.TryGetValue(networkType, out ulong magic) ? magic
-            : throw new ArgumentOutOfRangeException(nameof(networkType), networkType,
-                "Only Mainnet, Preprod and Preview have a fixed network magic; pass another network's magic to the constructor.");
 
     /// <summary>
     /// Retrieves protocol parameters via local state query.
@@ -268,7 +256,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
         {
             ObjectDisposedException.ThrowIf(IsProviderDisposeError(error, cancellationToken), this);
             Exception failure = ProviderHttp.TransportFailure(Provider, operation, error, cancellationToken);
-            // The state-query helpers' text says what the node answered (LocalStateQueryExtension.cs:189,196); a refused handshake's
+            // The state-query helpers' text says what the node answered (LocalStateQueryExtensions.cs:214,227,234); a refused handshake's
             // says why, and a retry meets the same refusal.
             throw error is HandshakeRefusedException or (InvalidOperationException and not ConnectionClosedException) && failure is ProviderException known
                 ? new ProviderException(known.Message, known.IsTransient && error is not HandshakeRefusedException, ProviderHttp.Redact(error.Message, []))
@@ -304,7 +292,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
             ObjectDisposedException.ThrowIf(IsDisposed, this);
         }
 
-        NodeClient client = await NodeClient.ConnectAsync(_socketPath, cancellationToken).ConfigureAwait(false);
+        NodeClient client = await NodeClient.OpenAsync(_socketPath, cancellationToken).ConfigureAwait(false);
         bool disposed;
         lock (_gate)
         {

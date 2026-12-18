@@ -1,4 +1,4 @@
-namespace Chrysalis.Wallet.Models.Enums;
+namespace Chrysalis.Codec;
 
 /// <summary>
 /// The network magic of each public Cardano network.

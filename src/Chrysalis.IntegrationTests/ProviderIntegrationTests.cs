@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Tx.Providers;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Xunit;
 using Xunit.Sdk;
 using Env = Chrysalis.IntegrationTests.IntegrationEnvironment;

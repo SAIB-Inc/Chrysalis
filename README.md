@@ -50,7 +50,6 @@ dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO R
 |---|---|
 | **Chrysalis** | Umbrella package: one reference for the main libraries |
 | **Chrysalis.Codec** | Attribute-driven CBOR serialization with source-generated encoders/decoders |
-| **Chrysalis.Codec.CodeGen** | Source generator for compile-time CBOR dispatch + CIP-0057 blueprint codegen |
 | **Chrysalis.Network** | Ouroboros N2C/N2N mini-protocols with pipelined ChainSync + BlockFetch |
 | **Chrysalis.Tx** | `TransactionBuilder`, `MintBuilder`, `OutputBuilder`, fee/collateral calculation |
 | **Chrysalis.Tx.Providers.Blockfrost** | Blockfrost data provider for `Chrysalis.Tx` |
@@ -62,7 +61,7 @@ dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO R
 | **Chrysalis.Wallet** | BIP-39 mnemonic, BIP-32 HD key derivation, Bech32 addresses |
 | **Chrysalis.Crypto** | Ed25519 signatures, Blake2b hashing |
 
-These are SAIB's NuGet ids. SAIB also owns the older `Chrysalis.Cbor.CodeGen`, which `Chrysalis.Codec.CodeGen` replaces. `Chrysalis.Cbor` on NuGet belongs to another owner and is not part of Chrysalis.
+These are SAIB's NuGet ids. SAIB also owns the older `Chrysalis.Cbor.CodeGen`, which the generator inside `Chrysalis.Codec` replaces. `Chrysalis.Cbor` on NuGet belongs to another owner and is not part of Chrysalis.
 
 See [Packages](docs/migration/X23.md) for the package and namespace changes.
 
@@ -73,9 +72,9 @@ See [Packages](docs/migration/X23.md) for the package and namespace changes.
 Install the optional package; the existing providers gain no gRPC dependency.
 
 ```csharp
+using Chrysalis.Codec;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Providers;
-using Chrysalis.Wallet.Models.Enums;
 
 using UtxoRpc provider = new(new Uri("http://localhost:50051"), NetworkType.Preprod);
 ICardanoDataProvider data = provider; // Pass data to the transaction builder.
@@ -123,8 +122,6 @@ Drop an Aiken-compiled `plutus.json` into your project and get fully typed, seri
 <!-- .csproj -->
 <ItemGroup>
   <PackageReference Include="Chrysalis.Codec" Version="*-*" />
-  <PackageReference Include="Chrysalis.Codec.CodeGen" Version="*-*"
-                    OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   <AdditionalFiles Include="plutus.json" />
 </ItemGroup>
 ```
@@ -247,7 +244,7 @@ Address address = Address.FromPublicKeys(
 
 ```csharp
 // N2C: local node via Unix socket
-NodeClient node = await NodeClient.ConnectAsync("/ipc/node.socket");
+NodeClient node = await NodeClient.OpenAsync("/ipc/node.socket");
 await node.StartAsync(networkMagic);
 
 var tip = await node.LocalStateQuery.GetTipAsync();
@@ -255,7 +252,7 @@ var utxos = await node.LocalStateQuery.GetUtxosByAddressAsync([addressBytes]);
 await node.LocalTxSubmit.SubmitTxAsync(signedTxBytes);
 
 // N2N: remote node via TCP with pipelined sync
-PeerClient peer = await PeerClient.ConnectAsync("relay.cardano.org", 3001);
+PeerClient peer = await PeerClient.OpenAsync("relay.cardano.org", 3001);
 await peer.StartAsync(networkMagic);
 await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
 ```

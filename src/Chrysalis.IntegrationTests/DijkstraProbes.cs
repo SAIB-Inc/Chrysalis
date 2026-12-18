@@ -172,7 +172,7 @@ internal static class DijkstraProbes
         await FundedIntegrationTests.WithWalletKeyAsync(async (key, token) =>
         {
             Assert.Equal(key.GetPublicKey().ToBlake2b224(), WalletAddress.FromBech32(address).ToBytes().AsSpan(1, 28).ToArray());
-            Transaction signed = TransactionExtension.Sign(unsigned, key);
+            Transaction signed = TransactionExtensions.Sign(unsigned, key);
             byte[] bytes = CborSerializer.Serialize(signed);
             string txid = Convert.ToHexStringLower(Blake2Fast.Blake2b.HashData(32, CborSerializer.Serialize(unsigned.Body)));
             await File.WriteAllTextAsync(Path.Combine(Env.OutputDirectory, "conway.signed.json"), JsonSerializer.Serialize(new { type = "Tx ConwayEra", cborHex = Convert.ToHexStringLower(bytes) }), token);

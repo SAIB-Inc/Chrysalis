@@ -48,7 +48,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
             .Where(static bp => bp != null)!;
 
         IncrementalValueProvider<bool> hasTx = context.CompilationProvider
-            .Select(static (compilation, _) => compilation.GetTypeByMetadataName("Chrysalis.Tx.Extensions.ScriptExtension") is not null);
+            .Select(static (compilation, _) => compilation.GetTypeByMetadataName("Chrysalis.Tx.Extensions.ScriptExtensions") is not null);
 
         context.RegisterSourceOutput(parsed.Combine(hasTx), static (ctx, input) =>
         {

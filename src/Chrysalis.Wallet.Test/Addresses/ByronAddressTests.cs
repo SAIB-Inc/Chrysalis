@@ -1,4 +1,5 @@
 using Chrysalis.Wallet.Models.Addresses;
+using Chrysalis.Codec;
 using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Utils;
 using SimpleBase;

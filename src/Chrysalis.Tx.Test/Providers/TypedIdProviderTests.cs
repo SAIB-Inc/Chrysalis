@@ -2,7 +2,7 @@ using System.Net;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Providers;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Xunit;
 
 namespace Chrysalis.Tx.Test.Providers;

@@ -251,8 +251,8 @@ public sealed class RedeemerPointerTests
     [InlineData(false, false, true, new[] { 674UL })] // a mint redeemer builder adds 674 to a template with no metadata
     public async Task AuxiliaryDataHashCoversTheDataTheHooksAndRedeemerBuildersLeave(bool templateMetadata, bool replace, bool redeemerBuilder, ulong[] labels)
     {
-        static Metadata Label(ulong label) => Metadata.Create(new Dictionary<ulong, TransactionMetadatum> { [label] = MetadataText.Create("msg") });
-        TransactionBuilder Change(TransactionBuilder builder) => replace ? builder.SetMetadata(Label(674)) : builder.AddMetadata(674, MetadataText.Create("msg"));
+        static Metadata Label(ulong label) => Metadata.Create(new Dictionary<ulong, TransactionMetadatum> { [label] = MetadatumText.Create("msg") });
+        TransactionBuilder Change(TransactionBuilder builder) => replace ? builder.SetMetadata(Label(674)) : builder.AddMetadata(674, MetadatumText.Create("msg"));
 
         TransactionTemplateBuilder<int> template = redeemerBuilder
             ? Template().AddMint((options, ignored) =>

@@ -275,7 +275,7 @@ public class TransactionBuilderTests
             .AddInput(MakeInput(0, 0))
             .AddOutput(MakeOutput(4_000_000))
             .SetFee(200_000)
-            .AddMetadata(674, MetadataText.Create("test message"));
+            .AddMetadata(674, MetadatumText.Create("test message"));
 
         PostMaryTransaction tx = builder.Build();
         Assert.NotNull(tx.AuxiliaryData);
@@ -290,8 +290,8 @@ public class TransactionBuilderTests
             .AddInput(MakeInput(0, 0))
             .AddOutput(MakeOutput(4_000_000))
             .SetFee(200_000)
-            .AddMetadata(674, MetadataText.Create("msg"))
-            .AddMetadata(721, MetadataText.Create("nft"));
+            .AddMetadata(674, MetadatumText.Create("msg"))
+            .AddMetadata(721, MetadatumText.Create("nft"));
 
         PostMaryTransaction tx = builder.Build();
         Assert.NotNull(tx.AuxiliaryData);
@@ -303,8 +303,8 @@ public class TransactionBuilderTests
     [InlineData(false, true, new[] { 674UL, 721UL })] // SetAuxiliaryData with a native script, then AddMetadata: the script stays
     public void SetAndAddMetadataFollowTheirDocumentedContracts(bool addFirst, bool auxiliaryData, ulong[] labels)
     {
-        TransactionMetadatum message = MetadataText.Create("msg");
-        Metadata nft = Metadata.Create(new Dictionary<ulong, TransactionMetadatum> { [721] = MetadataText.Create("nft") });
+        TransactionMetadatum message = MetadatumText.Create("msg");
+        Metadata nft = Metadata.Create(new Dictionary<ulong, TransactionMetadatum> { [721] = MetadatumText.Create("nft") });
         TransactionBuilder builder = addFirst ? SimpleBuilder().AddMetadata(674, message) : SimpleBuilder();
         builder = auxiliaryData
             ? builder.SetAuxiliaryData(PostAlonzoAuxiliaryDataMap.Create(

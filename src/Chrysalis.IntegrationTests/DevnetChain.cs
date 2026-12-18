@@ -197,7 +197,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
         RecordRefusal(step, await SubmitAsync(transaction, cancellationToken) ?? throw Fail(step));
 
     // The bytes the node is sent for a transaction: signed by the wallet's key. They stay in memory (plan 5.1 rule 3).
-    internal byte[] SignedBytes(PostMaryTransaction unsigned) => CborSerializer.Serialize(TransactionExtension.Sign(unsigned, key));
+    internal byte[] SignedBytes(PostMaryTransaction unsigned) => CborSerializer.Serialize(TransactionExtensions.Sign(unsigned, key));
 
     // Names the step now under way in the facts, so that a failure inside the key callback, which reaches the report as a type name only, still shows where it happened.
     internal void Stage(int step)

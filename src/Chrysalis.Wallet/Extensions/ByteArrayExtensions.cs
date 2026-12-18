@@ -4,7 +4,7 @@ namespace Chrysalis.Wallet.Extensions;
 /// <summary>
 /// Extension methods for byte array operations.
 /// </summary>
-public static class ByteArrayExtension
+public static class ByteArrayExtensions
 {
     /// <summary>
     /// Concatenates two given byte arrays and returns a new byte array containing all the elements.

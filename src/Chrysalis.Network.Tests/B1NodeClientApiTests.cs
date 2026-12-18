@@ -25,7 +25,7 @@ public sealed class B1NodeClientApiTests
         Task peer = ReplyAsync(port, Convert.FromHexString("83011980148202f4"), proposed, release.Task, deadline.Token);
         try
         {
-            using NodeClient client = await NodeClient.ConnectAsync("127.0.0.1", await port.Task.WaitAsync(deadline.Token), deadline.Token);
+            using NodeClient client = await NodeClient.OpenAsync("127.0.0.1", await port.Task.WaitAsync(deadline.Token), deadline.Token);
             await StartWithNoArgumentsAsync(client).WaitAsync(deadline.Token);
             Assert.Equal(2UL, client.NetworkMagic);
             ProposeVersions proposal = CborSerializer.Deserialize<ProposeVersions>(await proposed.Task.WaitAsync(deadline.Token));
@@ -63,7 +63,7 @@ public sealed class B1NodeClientApiTests
         Task peer = ReplyAsync(port, Convert.FromHexString("830119801482182af4"), proposed, release.Task, deadline.Token);
         try
         {
-            using NodeClient client = await NodeClient.ConnectAsync("127.0.0.1", await port.Task.WaitAsync(deadline.Token), deadline.Token);
+            using NodeClient client = await NodeClient.OpenAsync("127.0.0.1", await port.Task.WaitAsync(deadline.Token), deadline.Token);
             N2CVersionTable offer = new(new Dictionary<N2CVersion, N2CVersionData> { [new N2CVersion(32788)] = new(42, false) });
             Task startup = Assert.IsAssignableFrom<Task>(start.Invoke(client, [offer, deadline.Token]));
             await startup.WaitAsync(deadline.Token);

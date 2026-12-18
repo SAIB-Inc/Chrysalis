@@ -6,7 +6,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Cli;
-using Chrysalis.Wallet.Models.Enums;
 using Xunit;
 
 namespace Chrysalis.Tx.Test;

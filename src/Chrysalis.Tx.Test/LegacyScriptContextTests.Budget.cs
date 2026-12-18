@@ -50,7 +50,7 @@ public sealed partial class LegacyScriptContextTests
     public void AScriptUnderTheMaximumEvaluates()
     {
         TransactionBuilder builder = Mint(Probe(3, "ctx"));
-        builder.Pparams = Parameters;
+        builder.ProtocolParams = Parameters;
         ExUnits units = Assert.Single(Assert.IsType<RedeemerMap>(builder.Evaluate([Funds], SlotNetworkConfig.Preview).BuildWitnessSet().Redeemers?.Value).Value).Value.ExUnits;
         ExUnits maximum = Parameters.MaxTxExUnits!.Value;
         Assert.True(units.Mem > 0 && units.Steps > 0 && units.Mem < maximum.Mem && units.Steps < maximum.Steps);
@@ -80,7 +80,7 @@ public sealed partial class LegacyScriptContextTests
     public void EvaluateStopsAScriptOverTheMaximum(string part)
     {
         TransactionBuilder builder = Mint(Probe(3, "ctx"));
-        builder.Pparams = WithMaximum(part, 1);
+        builder.ProtocolParams = WithMaximum(part, 1);
         _ = Assert.IsType<BudgetExceededException>(Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], SlotNetworkConfig.Preview)).InnerException);
     }
 
@@ -89,7 +89,7 @@ public sealed partial class LegacyScriptContextTests
     public void AScriptThatNeverEndsStopsUnderTheMaximum()
     {
         TransactionBuilder builder = Mint(Omega);
-        builder.Pparams = Parameters;
+        builder.ProtocolParams = Parameters;
         Exception? thrown = null;
         Thread run = new(() => thrown = Record.Exception(() => builder.Evaluate([Funds], SlotNetworkConfig.Preview))) { IsBackground = true };
         run.Start();
@@ -104,7 +104,7 @@ public sealed partial class LegacyScriptContextTests
     public void EvaluationWithoutAMaximumIsRefused(string shape)
     {
         TransactionBuilder builder = Mint(Probe(3, "ctx"));
-        builder.Pparams = shape == "no maximum" ? Parameters with { MaxTxExUnits = null } : null;
+        builder.ProtocolParams = shape == "no maximum" ? Parameters with { MaxTxExUnits = null } : null;
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], SlotNetworkConfig.Preview));
         Assert.Null(error.InnerException);
         Assert.Contains("maximum execution units", error.Message, StringComparison.Ordinal);
@@ -131,7 +131,7 @@ public sealed partial class LegacyScriptContextTests
     public void AMaximumAboveTheLedgersRangeIsRefused(string part)
     {
         TransactionBuilder builder = Mint(Probe(3, "ctx"));
-        builder.Pparams = WithMaximum(part, 1UL << 63);
+        builder.ProtocolParams = WithMaximum(part, 1UL << 63);
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], SlotNetworkConfig.Preview));
         Assert.Null(error.InnerException);
         Assert.Contains("9223372036854775807", error.Message, StringComparison.Ordinal);

@@ -10,7 +10,7 @@ namespace Chrysalis.Tx.Extensions;
 /// <summary>
 /// Extension methods for working with Cardano scripts.
 /// </summary>
-public static class ScriptExtension
+public static class ScriptExtensions
 {
     /// <summary>
     /// Gets the version number of a script (0=MultiSig, 1=PlutusV1, 2=PlutusV2, 3=PlutusV3, 4=PlutusV4).

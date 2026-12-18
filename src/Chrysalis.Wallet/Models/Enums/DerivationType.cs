@@ -8,10 +8,10 @@ public enum DerivationType
     /// <summary>
     /// Hardened derivation, producing keys that cannot be derived from the parent public key.
     /// </summary>
-    HARD,
+    Hard,
 
     /// <summary>
     /// Soft derivation, producing keys that can be derived from the parent public key.
     /// </summary>
-    SOFT
+    Soft
 }

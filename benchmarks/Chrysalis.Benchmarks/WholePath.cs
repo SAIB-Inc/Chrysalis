@@ -29,7 +29,7 @@ internal static class WholePath
         JsonElement first = manifest.RootElement[0];
         RangePoint anchor = new(first.GetProperty("slot").GetUInt64(), first.GetProperty("hash").GetString()!, "");
         using CancellationTokenSource cancellation = new(TimeSpan.FromMinutes(10));
-        using NodeClient client = await NodeClient.ConnectAsync(args[0], cancellation.Token).ConfigureAwait(false);
+        using NodeClient client = await NodeClient.OpenAsync(args[0], cancellation.Token).ConfigureAwait(false);
         await client.StartAsync(1).WaitAsync(TimeSpan.FromSeconds(30), cancellation.Token).ConfigureAwait(false);
         await IntersectAsync(client.ChainSync, anchor, cancellation.Token).ConfigureAwait(false);
         RangePoint[] points = new RangePoint[count];
@@ -60,7 +60,7 @@ internal static class WholePath
         using CancellationTokenSource cancellation = new(TimeSpan.FromMinutes(10));
         if (args[0] == "n2c")
         {
-            using NodeClient client = await NodeClient.ConnectAsync(args[1], cancellation.Token).ConfigureAwait(false);
+            using NodeClient client = await NodeClient.OpenAsync(args[1], cancellation.Token).ConfigureAwait(false);
             await client.StartAsync(1).WaitAsync(TimeSpan.FromSeconds(30), cancellation.Token).ConfigureAwait(false);
             await IntersectAsync(client.ChainSync, range.Anchor, cancellation.Token).ConfigureAwait(false);
             _ = await ReadBlocksAsync(client.ChainSync, digests, cancellation.Token).ConfigureAwait(false);
@@ -77,7 +77,7 @@ internal static class WholePath
         }
         else if (args[0] == "n2n")
         {
-            using PeerClient client = await PeerClient.ConnectAsync(args[1], 3001, cancellation.Token).ConfigureAwait(false);
+            using PeerClient client = await PeerClient.OpenAsync(args[1], 3001, cancellation.Token).ConfigureAwait(false);
             await client.StartAsync(1).WaitAsync(TimeSpan.FromSeconds(30), cancellation.Token).ConfigureAwait(false);
             ChainPoint[] points = new ChainPoint[range.Blocks.Length];
             await IntersectAsync(client.ChainSync, range.Anchor, cancellation.Token).ConfigureAwait(false);

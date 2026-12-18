@@ -3,7 +3,7 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.LocalTxMonitor;
 using Chrysalis.Tx.Providers;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Xunit;
 
 namespace Chrysalis.Tx.Test.Providers;
@@ -148,7 +148,7 @@ public class ProviderContractTests
         4 => b.GetTransactionMetadataAsync(BlockfrostTests.HashId, cancellationToken),
         5 => b.SubmitTransactionAsync(BlockfrostTests.Transaction, cancellationToken),
         6 => b.EvaluateTransactionAsync(BlockfrostTests.Transaction, cancellationToken),
-        7 => b.GetScript(new ScriptHash(new byte[28]), cancellationToken),
+        7 => b.GetScriptAsync(new ScriptHash(new byte[28]), cancellationToken),
         8 => k.GetUtxosAsync([BlockfrostTests.Address], cancellationToken),
         9 => k.GetUtxoByOutRefAsync(BlockfrostTests.HashId, 0, cancellationToken),
         10 => k.GetUtxoByOutRefAsync(TransactionInput.Create(new TxId(new byte[32]), 0), cancellationToken),

@@ -124,7 +124,7 @@ public static class TransactionBuilderExtensions
     internal static FeeDraft PrepareStructure(TransactionBuilder builder, IReadOnlyCollection<ResolvedInput>? resolutions,
         FeeInputs inputs, int minimumKeys)
     {
-        ProtocolParams pp = builder.Pparams ?? throw new InvalidOperationException("Pricing requires protocol parameters.");
+        ProtocolParams pp = builder.ProtocolParams ?? throw new InvalidOperationException("Pricing requires protocol parameters.");
         WitnessRequirements requirements = resolutions is null ? new() : WitnessRequirements.FromBuilder(builder, resolutions);
         ulong referenceSize = resolutions is null ? 0 : FeeEngine.ReferenceScriptSize(builder.Inputs, builder.ReferenceInputs ?? [], resolutions);
         ulong? collateral = builder.CollateralInputs is { Count: > 0 } collateralInputs
@@ -257,8 +257,8 @@ public static class TransactionBuilderExtensions
         // the evaluator falls back to its baked-in latest PlutusV3 model only for a V3 script at version 11, so parameters that name another version must carry the cost models.
         IReadOnlyList<Plutus.VM.Models.EvaluationResult> evalResult =
             ScriptContextBuilder.EvaluateTx(
-                body, witnessSet, utxos, slotConfig, builder.Pparams?.CostModelsForScriptLanguage, EvaluatorVersion(builder.Pparams),
-                budget: builder.Redeemers is { } ? EvaluatorBudget(builder.Pparams) : null);
+                body, witnessSet, utxos, slotConfig, builder.ProtocolParams?.CostModelsForScriptLanguage, EvaluatorVersion(builder.ProtocolParams),
+                budget: builder.Redeemers is { } ? EvaluatorBudget(builder.ProtocolParams) : null);
 
         _ = UpdateRedeemersWithEvalResults(builder, evalResult);
 
@@ -302,7 +302,7 @@ public static class TransactionBuilderExtensions
         {
             return builder;
         }
-        byte[] views = LanguageViews(builder.Pparams?.CostModelsForScriptLanguage, languages);
+        byte[] views = LanguageViews(builder.ProtocolParams?.CostModelsForScriptLanguage, languages);
         return builder.SetScriptDataHashBytes(DataHashUtil.CalculateScriptDataHash(builder.Redeemers ?? RedeemerMap.Create([]), ws.PlutusDataSet, views));
     }
 
@@ -346,7 +346,7 @@ public static class TransactionBuilderExtensions
     public static ulong ComputeScriptExecutionFee(this TransactionBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        return FeeEngine.ScriptFee(builder.Redeemers, builder.Pparams!);
+        return FeeEngine.ScriptFee(builder.Redeemers, builder.ProtocolParams!);
     }
 
     /// <summary>Computes the auxiliary-data hash without building a transaction body.</summary>
@@ -389,9 +389,9 @@ public static class TransactionBuilderExtensions
         TransactionBuilder builder, ulong fee, List<ResolvedInput> collateralCandidates, out bool changed)
     {
         changed = false;
-        ulong totalCollateral = FeeEngine.RequiredCollateral(fee, builder.Pparams!.CollateralPercentage!.Value);
-        ulong cost = builder.Pparams.AdaPerUTxOByte!.Value;
-        int maxCollateralInputs = (int)(builder.Pparams.MaxCollateralInputs ?? 3);
+        ulong totalCollateral = FeeEngine.RequiredCollateral(fee, builder.ProtocolParams!.CollateralPercentage!.Value);
+        ulong cost = builder.ProtocolParams.AdaPerUTxOByte!.Value;
+        int maxCollateralInputs = (int)(builder.ProtocolParams.MaxCollateralInputs ?? 3);
 
         List<ResolvedInput> selected = [];
         foreach (ResolvedInput candidate in collateralCandidates
@@ -546,9 +546,9 @@ public static class TransactionBuilderExtensions
                 }
             }
             ulong keyDeposit = certificate is StakeRegistration or StakeDeregistration
-                ? FeeEngine.Parameter(builder.Pparams?.KeyDeposit, nameof(ProtocolParams.KeyDeposit)) : 0;
+                ? FeeEngine.Parameter(builder.ProtocolParams?.KeyDeposit, nameof(ProtocolParams.KeyDeposit)) : 0;
             ulong poolDeposit = certificate is PoolRegistration
-                ? FeeEngine.Parameter(builder.Pparams?.PoolDeposit, nameof(ProtocolParams.PoolDeposit)) : 0;
+                ? FeeEngine.Parameter(builder.ProtocolParams?.PoolDeposit, nameof(ProtocolParams.PoolDeposit)) : 0;
             coin += (Int128)certificate.GetRefund(keyDeposit, poolDeposit) - certificate.GetDeposit(keyDeposit, poolDeposit);
         }
         return coin;

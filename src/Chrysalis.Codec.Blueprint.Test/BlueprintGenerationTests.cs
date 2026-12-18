@@ -4,7 +4,6 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Tx.Extensions;
-using Chrysalis.Wallet.Models.Enums;
 using Xunit;
 using Acceptance = AikenLang.AcceptanceTest079.Blueprint;
 using BlueprintAddress = CborVectors.CborVectors.Blueprint.Address;

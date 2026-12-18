@@ -54,7 +54,7 @@ public class TransactionValidatorTests
 
     private static readonly byte[] PayAddress = [0x60, .. new byte[28]];
 
-    private static TransactionBuilder WithParameters(Func<ProtocolParams, ProtocolParams> change) => new() { Pparams = change(ProtocolParams.Read(new byte[] { 0x80 })) };
+    private static TransactionBuilder WithParameters(Func<ProtocolParams, ProtocolParams> change) => new() { ProtocolParams = change(ProtocolParams.Read(new byte[] { 0x80 })) };
 
     [Fact]
     public void ReportsAnEmptyInputSet() => Assert.Contains("Transaction has no inputs", TransactionValidator.Validate(CreateBuilder()));

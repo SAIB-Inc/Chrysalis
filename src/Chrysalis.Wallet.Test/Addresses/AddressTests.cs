@@ -1,6 +1,7 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Wallet.Models.Addresses;
+using Chrysalis.Codec;
 using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Models.Keys;
 using Chrysalis.Wallet.Utils;
@@ -77,9 +78,9 @@ public class AddressTests
         Mnemonic mnemonic = Mnemonic.Restore(TestVectors.Bip39ZeroEntropy12, English.Words);
         PrivateKey rootKey = mnemonic.GetRootKey();
         PrivateKey accountKey = rootKey
-            .Derive(PurposeType.Shelley, DerivationType.HARD)
-            .Derive(CoinType.Ada, DerivationType.HARD)
-            .Derive(0, DerivationType.HARD);
+            .Derive(PurposeType.Shelley, DerivationType.Hard)
+            .Derive(CoinType.Ada, DerivationType.Hard)
+            .Derive(0, DerivationType.Hard);
 
         PrivateKey paymentKey = accountKey.Derive(RoleType.ExternalChain).Derive(0);
         PrivateKey stakeKey = accountKey.Derive(RoleType.Staking).Derive(0);

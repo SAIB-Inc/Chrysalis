@@ -13,7 +13,7 @@ using Spec = Utxorpc.V1Beta.Cardano;
 using LedgerMetadata = Chrysalis.Codec.Types.Cardano.Core.Metadata;
 using SubmitChainTx = Utxorpc.V1Beta.Submit.AnyChainTx;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Utxorpc.V1Beta.Query;

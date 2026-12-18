@@ -196,9 +196,9 @@ public class UnionBench
             (actionType, [(typeof(InfoAction), info), (typeof(NoConfidence), noConfidence), (typeof(ParameterChangeAction), paramChange)]),
             (scriptType, [(typeof(MultiSigScript), multiSig), (typeof(PlutusV3Script), plutusV3)]),
             (nativeType, [(typeof(ScriptPubKey), nativeKey), (typeof(InvalidBefore), before), (typeof(ScriptAll), all)]),
-            (metadatumType, [(typeof(MetadatumMap), metaMap), (typeof(MetadatumList), metaList), (typeof(MetadatumBytes), metaBytes), (typeof(MetadataText), metaText), (typeof(MetadatumIntLong), metaNegative), (typeof(MetadatumIntUlong), metaPositive)]),
+            (metadatumType, [(typeof(MetadatumMap), metaMap), (typeof(MetadatumList), metaList), (typeof(MetadatumBytes), metaBytes), (typeof(MetadatumText), metaText), (typeof(MetadatumIntLong), metaNegative), (typeof(MetadatumIntUlong), metaPositive)]),
             (metadatumIntType, [(typeof(MetadatumIntLong), negative), (typeof(MetadatumIntUlong), positive)]),
-            (auxiliaryType, [(typeof(PostAlonzoAuxiliaryDataMap), taggedAux), (typeof(Metadata), metaMap), (typeof(ShellyMaAuxiliaryData), shelleyMa)])
+            (auxiliaryType, [(typeof(PostAlonzoAuxiliaryDataMap), taggedAux), (typeof(Metadata), metaMap), (typeof(ShelleyMaAuxiliaryData), shelleyMa)])
         ]);
         _nestedSecond = BuildNestedAll(
         [

@@ -1,7 +1,7 @@
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
-using Chrysalis.Wallet.Models.Enums;
+using Chrysalis.Codec;
 using Google.Protobuf;
 using Grpc.Core;
 using Utxorpc.V1Beta.Submit;
