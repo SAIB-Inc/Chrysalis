@@ -15,7 +15,6 @@
   <PropertyGroup Condition="'$(PackageId)' != ''">
     <PackageTags>cardano;blockchain;cbor</PackageTags>
     <RepositoryUrl>https://github.com/SAIB-Inc/Chrysalis</RepositoryUrl>
-    <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
   </PropertyGroup>
