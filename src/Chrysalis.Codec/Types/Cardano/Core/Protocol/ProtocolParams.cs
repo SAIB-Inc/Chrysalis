@@ -38,6 +38,29 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Protocol;
 /// <param name="DRepDeposit">The deposit required to register as a delegated representative in lovelace.</param>
 /// <param name="DRepInactivityPeriod">The number of epochs of inactivity after which a DRep is considered inactive.</param>
 /// <param name="MinFeeRefScriptCostPerByte">The minimum fee per byte for reference scripts.</param>
+/// <param name="MaxRefScriptSizePerBlock">Experimental until node 12.0: the maximum total size of reference scripts in one block, in bytes.</param>
+/// <param name="MaxRefScriptSizePerTx">Experimental until node 12.0: the maximum total size of reference scripts in one transaction, in bytes.</param>
+/// <param name="RefScriptCostStride">Experimental until node 12.0: the size in bytes of each step of the reference script fee tiers.</param>
+/// <param name="RefScriptCostMultiplier">Experimental until node 12.0: the factor by which the per-byte reference script fee grows from one step to the next.</param>
+/// <param name="MaxPledgeLeverage">Experimental until node 12.0: the limit on a pool's stake relative to its pledge. Null means no limit, or an era without the parameter.</param>
+/// <param name="MinPoolMargin">Experimental until node 12.0: the minimum margin a stake pool may charge.</param>
+/// <param name="LeiosAnnouncementPeriodLength">Experimental until node 12.0: the length of the Leios announcement period.</param>
+/// <param name="LeiosVotePeriodLength">Experimental until node 12.0: the length of the Leios vote period.</param>
+/// <param name="LeiosDiffusionPeriodLength">Experimental until node 12.0: the length of the Leios diffusion period.</param>
+/// <param name="LeiosCommitteeSize">Experimental until node 12.0: the size of the Leios voting committee.</param>
+/// <param name="LeiosQuorumStakeThreshold">Experimental until node 12.0: the fraction of stake that forms a Leios quorum.</param>
+/// <param name="MaxEndorserBlockReferencesSize">Experimental until node 12.0: the maximum size in bytes of the references of an endorser block.</param>
+/// <param name="MaxEndorserBlockTxsSize">Experimental until node 12.0: the maximum size in bytes of the transactions of an endorser block.</param>
+/// <param name="MaxEndorserBlockExUnits">Experimental until node 12.0: the maximum execution units of an endorser block.</param>
+/// <param name="MaxRefScriptSizePerEndorserBlock">Experimental until node 12.0: the maximum total size of reference scripts in one endorser block, in bytes.</param>
+/// <param name="PerasMinCandidateBlockAge">Experimental until node 12.0: the minimum age of a Peras candidate block.</param>
+/// <param name="PerasHealingFactor">Experimental until node 12.0: the Peras healing factor.</param>
+/// <param name="PerasCertBoost">Experimental until node 12.0: the Peras certificate boost.</param>
+/// <param name="PerasTargetCommitteeSize">Experimental until node 12.0: the target size of the Peras voting committee.</param>
+/// <param name="PerasBootstrapRound">Experimental until node 12.0: the Peras bootstrap round as a list; an empty list means no round, one item is the round.</param>
+/// <param name="PerasQuorumThresholdSafetyMargin">Experimental until node 12.0: the Peras quorum threshold safety margin.</param>
+/// <param name="RefInputsCostPerMultiAssetPolicy">Experimental until node 12.0: the cost per multi-asset policy of reference inputs; read and not used in any fee.</param>
+/// <param name="RefInputsCostPerDatumByte">Experimental until node 12.0: the cost per datum byte of reference inputs; read and not used in any fee.</param>
 [CborSerializable]
 [CborList]
 public partial record ProtocolParams(
@@ -71,5 +94,28 @@ public partial record ProtocolParams(
     [CborOrder(30)] ulong? GovernanceActionDeposit,
     [CborOrder(31)] ulong? DRepDeposit,
     [CborOrder(32)] ulong? DRepInactivityPeriod,
-    [CborOrder(33)] CborRationalNumber? MinFeeRefScriptCostPerByte
+    [CborOrder(33)] CborRationalNumber? MinFeeRefScriptCostPerByte,
+    [CborOrder(34)] ulong? MaxRefScriptSizePerBlock = null,
+    [CborOrder(35)] ulong? MaxRefScriptSizePerTx = null,
+    [CborOrder(36)] ulong? RefScriptCostStride = null,
+    [CborOrder(37)] CborRationalNumber? RefScriptCostMultiplier = null,
+    [CborOrder(38)] CborRationalNumber? MaxPledgeLeverage = null,
+    [CborOrder(39)] CborRationalNumber? MinPoolMargin = null,
+    [CborOrder(40)] ulong? LeiosAnnouncementPeriodLength = null,
+    [CborOrder(41)] ulong? LeiosVotePeriodLength = null,
+    [CborOrder(42)] ulong? LeiosDiffusionPeriodLength = null,
+    [CborOrder(43)] ulong? LeiosCommitteeSize = null,
+    [CborOrder(44)] CborRationalNumber? LeiosQuorumStakeThreshold = null,
+    [CborOrder(45)] ulong? MaxEndorserBlockReferencesSize = null,
+    [CborOrder(46)] ulong? MaxEndorserBlockTxsSize = null,
+    [CborOrder(47)] ExUnits? MaxEndorserBlockExUnits = null,
+    [CborOrder(48)] ulong? MaxRefScriptSizePerEndorserBlock = null,
+    [CborOrder(49)] ulong? PerasMinCandidateBlockAge = null,
+    [CborOrder(50)] CborRationalNumber? PerasHealingFactor = null,
+    [CborOrder(51)] ulong? PerasCertBoost = null,
+    [CborOrder(52)] ulong? PerasTargetCommitteeSize = null,
+    [CborOrder(53)] CborList<ulong>? PerasBootstrapRound = null,
+    [CborOrder(54)] CborRationalNumber? PerasQuorumThresholdSafetyMargin = null,
+    [CborOrder(55)] ulong? RefInputsCostPerMultiAssetPolicy = null,
+    [CborOrder(56)] ulong? RefInputsCostPerDatumByte = null
 ) : CborRecord;

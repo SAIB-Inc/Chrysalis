@@ -467,6 +467,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
 
     [Theory]
     [InlineData("parameter 14")]
+    [InlineData("parameter 35")]
     [InlineData("older form, common parameters")]
     [InlineData("zero denominator in a threshold")]
     [InlineData("zero denominator in a parameter")]
@@ -478,6 +479,14 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
             _ = Assert.IsType<BabbageProtocolParamUpdate>(wire.ProtocolParamUpdate.Value);
             NotSupportedException error = Assert.Throws<NotSupportedException>(() => ViewProposal(Proposal(wire)));
             Assert.Equal("A parameter change holds a protocol parameter Conway does not have (12 to 15).", error.Message);
+        }
+        else if (what == "parameter 35")
+        {
+            // SYNTHETIC: [0, nil, {35: 10}, nil], an update that holds a Dijkstra parameter.
+            ParameterChangeAction wire = CborSerializer.Deserialize<ParameterChangeAction>(Convert.FromHexString("8400F6A118230AF6"));
+            _ = Assert.IsType<DijkstraProtocolParamUpdate>(wire.ProtocolParamUpdate.Value);
+            NotSupportedException error = Assert.Throws<NotSupportedException>(() => ViewProposal(Proposal(wire)));
+            Assert.Equal("A parameter change holds a Dijkstra protocol parameter (34 to 56), which a script context does not carry yet.", error.Message);
         }
         else if (what == "older form, common parameters")
         {

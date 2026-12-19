@@ -771,6 +771,7 @@ public static class ScriptContextBuilder
         BabbageProtocolParamUpdate => CborSerializer.Deserialize<ProtocolParamUpdate>(CborSerializer.Serialize(update)) is ConwayProtocolParamUpdate decoded
             ? ChangedParameters(decoded)
             : throw new NotSupportedException("A parameter change holds a protocol parameter Conway does not have (12 to 15)."),
+        DijkstraProtocolParamUpdate => throw new NotSupportedException("A parameter change holds a Dijkstra protocol parameter (34 to 56), which a script context does not carry yet."),
         null => throw CborUnionWire.Uninitialized(nameof(ProtocolParamUpdate)),
     };
 
