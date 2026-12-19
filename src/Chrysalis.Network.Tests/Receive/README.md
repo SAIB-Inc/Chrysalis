@@ -36,6 +36,8 @@ dropped indices, source frontier, actual slot occupancy, FIFO dequeues, every
 logical call's result/pending/error state, WaitToReadAsync's boolean, and the
 connection end/cause. Admission completeness is independently checked against
 the manifest, not only against the other system.
+Comparison 1 is step-exact until either side stops, then prefix-only per
+protocol, with indices projected to segments that complete a message.
 
 Comparison 2 checks bytes against the manifest. Item expectations are derived
 from the generated cuts, never from a CBOR scanner or MessageAssembler:
@@ -44,7 +46,7 @@ from the generated cuts, never from a CBOR scanner or MessageAssembler:
 |---|---|---|
 | ChannelBuffer | Snapshot message.Raw at return | Same message bytes, call by call |
 | ReadAsync | Manifest segment payload | Messages whose last byte was in that segment |
-| TryRead | Same, including empty items | Same completion projection, including empty items |
+| TryRead | Same, including empty items | Same completion projection; a segment that completes no message yields no item |
 | WaitToReadAsync then TryRead | Notification does not dequeue | Same indices and notification result |
 | ReadAllAsync | One MoveNext per consuming call | Same indices and normalized message stream |
 
@@ -62,6 +64,7 @@ one outstanding call per protocol.
 
 A quiet system has every call completed or actually parked, and either a pending
 bearer read, a genuinely pending write to a 64-item queue, or a completed run.
+The shared reader's stop is its byte budget.
 A completed channel wait whose continuation has not run is not a parked call.
 Likewise a writer's observation window around an already-completed write is not
 a full-queue stop. No elapsed sleep is used to decide progress.
