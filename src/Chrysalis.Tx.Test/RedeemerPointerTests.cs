@@ -412,6 +412,27 @@ public sealed class RedeemerPointerTests
         Assert.Equal(1, read); // Funds (00…) sorts before the anchor (20…)
     }
 
+    /// <summary>A pre-build hook reads the reference inputs of the body the hooks before it left: once an earlier hook has replaced them by "backup", the next hook reads "backup" at its new index and fails with the missing key on the removed "oracle".</summary>
+    [Fact]
+    public async Task ALaterHookReadsTheReferenceInputsOfTheBodyAnEarlierHookLeaves()
+    {
+        ResolvedInput oracle = Utxo(0x40, 5_000_000), backup = Utxo(0x60, 5_000_000);
+        int read = -1;
+        TransactionTemplateBuilder<int> template = Template()
+            .AddReferenceInput((options, _) => { options.Utxo = oracle; options.Id = "oracle"; })
+            .AddReferenceInput((options, _) => { options.Utxo = backup; options.Id = "backup"; })
+            .SetPreBuildHook((builder, _, _) => builder.SetReferenceInputs([backup.Outref]))
+            .SetPreBuildHook((_, mapping, _) =>
+            {
+                read = (int)mapping.GetReferenceInput("backup");
+                _ = mapping.GetReferenceInput("oracle");
+            });
+
+        KeyNotFoundException error = await Assert.ThrowsAsync<KeyNotFoundException>(() => template.Build(eval: false)(0));
+        Assert.Equal("No reference input is associated with the Id \"oracle\".", error.Message);
+        Assert.Equal(0, read); // "backup" (60…) is the only reference input the first hook leaves; before it, "oracle" (40…) sorted first and made it 1
+    }
+
     /// <summary>"fee" is the Id for outputs tied to no input: a redeemer builder reads the index of an output that names it.</summary>
     [Fact]
     public async Task ARedeemerBuilderReadsTheIndexOfAnOutputThatNamesFee()
