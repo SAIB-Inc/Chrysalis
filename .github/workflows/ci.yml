@@ -39,6 +39,7 @@ jobs:
             code:
               - 'src/**'
               - 'benchmarks/**'
+              - 'samples/**'
               - '*.slnx'
               - '.editorconfig'
               - 'Directory.*.props'

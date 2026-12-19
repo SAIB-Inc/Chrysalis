@@ -28,5 +28,9 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/ChainSyncBench/ChainSyncBench.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Crypto/Crypto.csproj" />
+    <Project Path="samples/DatumRecords/DatumRecords.csproj" />
+  </Folder>
 
 </Solution>
