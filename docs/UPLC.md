@@ -1381,7 +1381,7 @@ public sealed record Env(CekValue Head, Env? Tail)
 ```
 +-------------------------------------------+
 |  Chrysalis.Plutus                          |
-|  Target: .NET 10                           |
+|  Target: .NET 11                           |
 +-------------------------------------------+
 |                                            |
 |  BCL (System.*)                            |

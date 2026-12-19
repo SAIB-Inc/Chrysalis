@@ -19,7 +19,7 @@ Please be respectful and constructive in all interactions. We're building softwa
 
 ### Prerequisites
 
-- .NET 10.0 SDK
+- .NET 11.0 SDK
 - Rust toolchain (for Plutus module)
 - Git
 
