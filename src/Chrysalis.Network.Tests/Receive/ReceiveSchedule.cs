@@ -23,6 +23,8 @@ internal sealed class ReceiveSchedule(string name)
     internal List<ReceiveStep> Steps { get; } = [];
     internal List<byte> Wire { get; } = [];
     internal string? DeclaredDifference { get; set; }
+    // Whether the legacy demuxer must stop at 64 queued items in this schedule; null makes no claim.
+    internal bool? OracleStops { get; set; }
 
     internal void Stream(ProtocolType protocol, IReadOnlyList<byte[]> messages, params int[] cuts)
     {
@@ -50,7 +52,7 @@ internal sealed class ReceiveSchedule(string name)
     {
         byte[] frame = new byte[8 + payload.Length];
         BinaryPrimitives.WriteUInt32BigEndian(frame, (uint)Segments.Count);
-        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(4), (ushort)protocol);
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(4), (ushort)((int)protocol | 0x8000)); // A node's replies carry the responder bit.
         BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(6), (ushort)payload.Length);
         payload.CopyTo(frame, 8);
         Wire.AddRange(frame);
@@ -85,6 +87,9 @@ internal sealed class ReceiveSchedule(string name)
     internal byte[] ItemBytes(int segmentIndex, bool wholeMessages) => wholeMessages
         ? [.. Messages.Where(message => message.LastSegment == segmentIndex).SelectMany(message => message.Bytes)]
         : Segments[segmentIndex].Payload;
+
+    // Whether a message ends a segment: a segment that completes none yields no item on the shared-reader demuxer.
+    internal bool Completes(int segmentIndex) => Messages.Any(message => message.LastSegment == segmentIndex);
 
     internal string Manifest() => JsonSerializer.Serialize(new
     {

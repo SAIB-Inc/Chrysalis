@@ -2,6 +2,13 @@ namespace Chrysalis.Network.Tests;
 
 internal sealed class ManualClock : TimeProvider
 {
+    private long _timestamp;
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    public override long GetTimestamp() => Interlocked.Read(ref _timestamp);
+
+    internal void Advance(TimeSpan by) => _ = Interlocked.Add(ref _timestamp, by.Ticks);
+
     internal List<ManualTimer> Timers { get; } = [];
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
