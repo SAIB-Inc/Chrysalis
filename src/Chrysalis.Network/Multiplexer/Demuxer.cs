@@ -6,10 +6,10 @@ using Chrysalis.Network.Core;
 
 namespace Chrysalis.Network.Multiplexer;
 
-/// <summary>Routes one owned item per mux segment to a bounded protocol queue.</summary>
+/// <summary>Routes the messages each mux segment completes to the queue of its protocol and side.</summary>
 /// <remarks>
 /// Gate guards the queues and role: idle/stopped, owned, pending callback, queued callback, ended.
-/// Start queues a callback; a pending read transfers the role to its callback. A full queue leaves
+/// Start queues a callback; a pending read transfers the role to its callback. A queue at its budget leaves
 /// its segment in the bearer, and its next dequeue takes the role before returning. Every turn
 /// yields after 256 KiB plus its current segment. No lock spans a bearer call or continuation.
 /// Only a callback's final act may resume one reader inline, after releasing its buffer and
@@ -17,7 +17,7 @@ namespace Chrysalis.Network.Multiplexer;
 /// End cancels a pending read, never completes the bearer reader, and releases the role before disposal.
 /// Role transitions under Gate (the named constants preserve the original integer representation):
 /// Idle (0): Run queues a callback; a stopped-queue dequeue takes Held; End takes Ended.
-/// Held (1): a turn takes PendingCallback, Idle at a full queue, QueuedCallback at budget, or Ended.
+/// Held (1): a turn takes PendingCallback, Idle at a queue at its byte budget, QueuedCallback after 256 KiB, or Ended.
 /// PendingCallback (2): completion takes Held; End cancels the read and its callback releases to Ended.
 /// QueuedCallback (3): the pool callback takes Held; End can take Ended before it starts.
 /// Ended (4): terminal; no callback can take the role.
@@ -37,10 +37,11 @@ public sealed class Demuxer : IDisposable
     private const int InputBudget = 256 * 1024;
     private readonly IBearer _bearer;
     private readonly Connection _connection;
-    private readonly Dictionary<ProtocolType, ProtocolQueue> _protocolQueues = [];
+    private readonly Dictionary<(ProtocolType, ProtocolMode), ProtocolQueue> _protocolQueues = [];
     private readonly TaskCompletionSource _run = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Action _readCallback;
     private ProtocolQueue? _stopped;
+    private long _stoppedAt;
     private ConfiguredValueTaskAwaitable<ReadResult>.ConfiguredValueTaskAwaiter _pending;
     private CancellationTokenRegistration _runRegistration;
     private CancellationToken _runToken;
@@ -58,6 +59,7 @@ public sealed class Demuxer : IDisposable
         _bearer = bearer;
         _connection = connection;
         _connection.EndRequested = EndRequested;
+        _connection.Overrun = Overrun;
         _readCallback = ReadCompleted;
     }
 
@@ -65,19 +67,23 @@ public sealed class Demuxer : IDisposable
     internal bool ReaderRoleHeld { get { lock (Gate) { return _role == Held && _readerThread == Environment.CurrentManagedThreadId; } } }
     internal bool Stopped { get { lock (Gate) { return _stopped is not null && _role == Idle; } } }
 
+    /// <summary>Subscribes to one protocol as its initiator; the short form of <see cref="Subscribe(ProtocolType, ProtocolMode)"/>.</summary>
+    public ChannelReader<ReadOnlyMemory<byte>> Subscribe(ProtocolType protocol) => Subscribe(protocol, ProtocolMode.Initiator);
+
     /// <summary>
-    /// Subscribes to one protocol. Each segment contributes one item containing the whole messages
-    /// it completed, or empty memory. At 64 queued items, all protocols stall until one is consumed.
+    /// Subscribes to one side of one protocol. Each item holds the whole messages one segment completed.
+    /// When a queue's unread bytes reach its budget, reading stops for every protocol until an item is
+    /// consumed. A segment for a side nobody subscribed ends the connection.
     /// </summary>
-    public ChannelReader<ReadOnlyMemory<byte>> Subscribe(ProtocolType protocol)
+    public ChannelReader<ReadOnlyMemory<byte>> Subscribe(ProtocolType protocol, ProtocolMode mode)
     {
         ProtocolQueue queue;
         ProtocolQueue.Delivery delivery = default;
         lock (Gate)
         {
-            if (_protocolQueues.TryGetValue(protocol, out queue!)) { return queue; }
-            queue = new ProtocolQueue(this, ProtocolLimits.Get(protocol));
-            _protocolQueues.Add(protocol, queue);
+            if (_protocolQueues.TryGetValue((protocol, mode), out queue!)) { return queue; }
+            queue = new ProtocolQueue(this, protocol, mode);
+            _protocolQueues.Add((protocol, mode), queue);
             if (_connection.Ended) { delivery = queue.EndLocked(_connection.Cause); }
         }
         delivery.Complete(false);
@@ -181,15 +187,21 @@ public sealed class Demuxer : IDisposable
                     while (remaining.Length >= 8)
                     {
                         remaining.Slice(0, 8).CopyTo(header);
-                        MuxSegmentCodec.ReadHeader(header, out _, out ProtocolType protocol, out ushort length, out _);
+                        MuxSegmentCodec.ReadHeader(header, out _, out ProtocolType protocol, out ushort length, out bool responder);
                         int size = 8 + length;
                         if (remaining.Length < size) { break; }
+                        // A segment the peer sent as responder is for our initiator side.
+                        ProtocolMode side = responder ? ProtocolMode.Initiator : ProtocolMode.Responder;
                         ProtocolQueue? target;
                         bool full;
                         lock (Gate)
                         {
-                            _ = _protocolQueues.TryGetValue(protocol, out target);
-                            full = target?.Occupancy == 64;
+                            if (!_protocolQueues.TryGetValue((protocol, side), out target))
+                            {
+                                throw new InvalidDataException($"The peer sent a segment for mini-protocol {(int)protocol} to this connection's {side} side, where nothing is subscribed.");
+                            }
+                            full = target.OverBudgetWith(length);
+                            if (full && target.Occupancy == 0) { throw new IngressOverrunException(protocol, side, target.Unread + length, target.Budget); }
                         }
                         if (full)
                         {
@@ -199,18 +211,15 @@ public sealed class Demuxer : IDisposable
                             advanced = true;
                             lock (Gate)
                             {
-                                if (!_connection.Ended && target!.Occupancy == 64) { _stopped = target; _role = Idle; relinquished = true; }
+                                if (!_connection.Ended && target.Occupancy != 0 && target.OverBudgetWith(length)) { _stopped = target; _stoppedAt = _connection.Clock.GetTimestamp(); _role = Idle; relinquished = true; }
                             }
                             break;
                         }
-                        if (target is not null)
-                        {
-                            ReadOnlyMemory<byte> item = target.Assembler.Append(remaining.Slice(8, length));
-                            ProtocolQueue.Delivery delivery;
-                            lock (Gate) { delivery = _connection.Ended ? default : target.EnqueueLocked(item); }
-                            if (callback && inline.Queue is null) { inline = delivery; }
-                            else { delivery.Complete(false); }
-                        }
+                        ReadOnlyMemory<byte> item = target.Assembler.Append(remaining.Slice(8, length));
+                        ProtocolQueue.Delivery delivery;
+                        lock (Gate) { delivery = _connection.Ended ? default : target.EnqueueLocked(item); }
+                        if (callback && inline.Queue is null) { inline = delivery; }
+                        else { delivery.Complete(false); }
                         input += size;
                         remaining = remaining.Slice(size);
                         consumed = remaining.Start;
@@ -254,6 +263,12 @@ public sealed class Demuxer : IDisposable
         }
         // This is the only inline completion. No bearer result, role, or lock remains here.
         inline.Complete(true);
+    }
+
+    // A reply limit that passes at a queue's budget names that queue: nothing else could be received.
+    private IngressOverrunException? Overrun()
+    {
+        lock (Gate) { return _stopped is { } queue ? new(queue.Protocol, queue.Mode, queue.Unread, queue.Budget, _connection.Clock.GetElapsedTime(_stoppedAt)) : null; }
     }
 
     private void EndRequested()

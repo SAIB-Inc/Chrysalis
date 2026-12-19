@@ -29,9 +29,9 @@ allocated at its largest capacity for the connection's lifetime.
 ## Read raw queue items
 
 Search for `Demuxer.Subscribe` and `AgentChannel.ReadSegmentAsync`. On Demuxer/Plexer-backed channels, each call
-still consumes one item per mux segment, but an item now holds all whole CBOR
+consumes one item per mux segment that completes a message; an item holds all whole CBOR
 messages that segment completed, back to back. A segment completing no message
-produces an empty item; the next completing segment's item includes the entire
+yields no item (since NET-1, see NET-1.md); the next completing segment's item includes the entire
 spanning message. Do not interpret an item as the original segment's bytes.
 
 Before:
@@ -54,7 +54,7 @@ The functions in these raw-item examples stand for the consumer's own framing
 and processing. Prefer `ChannelBuffer` when receiving typed protocol messages.
 One protocol permits only one outstanding `ReadAsync` or `WaitToReadAsync`
 across both members; a second now throws `InvalidOperationException`.
-A full 64-item protocol queue still stalls all protocols until it is consumed.
+A queue that reaches its byte budget still stalls all protocols until an item is consumed.
 
 ## Handle connection ends
 

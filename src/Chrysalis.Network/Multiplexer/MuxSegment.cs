@@ -6,7 +6,7 @@ namespace Chrysalis.Network.Multiplexer;
 /// <summary>
 /// Represents the header of a multiplexer segment containing routing and protocol information.
 /// </summary>
-/// <param name="TransmissionTime">The transmission timestamp in milliseconds since session start.</param>
+/// <param name="TransmissionTime">The low 32 bits of the sender's clock in microseconds.</param>
 /// <param name="ProtocolId">The protocol type identifier for routing.</param>
 /// <param name="PayloadLength">The length of the payload in bytes.</param>
 /// <param name="Mode">The mode flag (true for responder, false for initiator).</param>

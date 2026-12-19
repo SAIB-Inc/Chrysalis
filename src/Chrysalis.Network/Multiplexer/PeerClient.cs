@@ -232,7 +232,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     public IAsyncEnumerable<ChainEvent> Follow(Point from, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(from);
-        // 32 requests ahead: their replies fit unread in the 64 items a protocol queue holds while a block range arrives.
+        // 32 requests ahead: their replies fit unread well inside the 462,000 bytes a node-to-node ChainSync queue holds while a block range arrives.
         return new ChainFollower(ChainSync, BlockFetch, from, 32, cancellationToken);
     }
 
@@ -265,7 +265,9 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// </summary>
     /// <returns>
     /// The underlying <see cref="ReplyTimeoutException"/> on a keep-alive reply timeout, the protocol error on a
-    /// keep-alive mismatch or decode failure, or <see langword="null"/> while running or after an external or local close.
+    /// keep-alive mismatch or decode failure, or <see langword="null"/> while running, after an external or local close, or
+    /// when the connection ended for another cause such as an <see cref="IngressOverrunException"/>; that cause is the inner
+    /// exception of the <see cref="ConnectionClosedException"/> the connection's calls throw.
     /// </returns>
     public Exception? GetKeepAliveException() => Plexer.ExtractException(_keepAliveTask);
 
