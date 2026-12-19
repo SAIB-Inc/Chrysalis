@@ -1,11 +1,10 @@
 using System.Threading.Channels;
 using System.Threading.Tasks.Sources;
-using Chrysalis.Network.Core;
 
 namespace Chrysalis.Network.Multiplexer;
 
-/// <summary>A single-consumer queue of the messages each segment completed. Only consuming an item frees its bytes of the budget.</summary>
-internal sealed class ProtocolQueue(Demuxer owner, ProtocolType protocol, ProtocolMode mode) : ChannelReader<ReadOnlyMemory<byte>>,
+/// <summary>A bounded single-consumer segment queue. Only consuming an item frees a slot.</summary>
+internal sealed class ProtocolQueue(Demuxer owner, int? limit) : ChannelReader<ReadOnlyMemory<byte>>,
     IValueTaskSource<ReadOnlyMemory<byte>>, IValueTaskSource<bool>
 {
     // A pending operation is either a read or a notification, never both.
@@ -13,29 +12,22 @@ internal sealed class ProtocolQueue(Demuxer owner, ProtocolType protocol, Protoc
     private const int ReadWaiter = 1;
     private const int NotificationWaiter = 2;
     private const int NonEmptyReadWaiter = 3;
-    // A queued item's cost beyond its bytes: its array's header and padding (32), and two 16-byte slots of a queue that doubles.
-    private const int ItemCost = 64;
     private readonly Demuxer _owner = owner;
-    private readonly Queue<ReadOnlyMemory<byte>> _items = new();
+    private readonly ReadOnlyMemory<byte>[] _items = new ReadOnlyMemory<byte>[64];
     private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    internal MessageAssembler Assembler { get; } = new(ProtocolLimits.Get(protocol));
+    internal MessageAssembler Assembler { get; } = new(limit);
     private ManualResetValueTaskSourceCore<ReadOnlyMemory<byte>> _read;
     private ManualResetValueTaskSourceCore<bool> _wait;
     private CancellationTokenRegistration _registration;
     private CancellationToken _waitToken;
-    private long _queued; // The payload and cost of the queued items.
+    private int _head;
     private int _waiting;
     private int _outstanding;
     private bool _ended;
     private Exception? _cause;
     private int _generation;
     internal bool Waiting { get { lock (_owner.Gate) { return _waiting != NoWaiter; } } }
-    internal ProtocolType Protocol { get; } = protocol;
-    internal ProtocolMode Mode { get; } = mode;
-    internal int Budget { get; } = ProtocolLimits.Budget(protocol);
-    internal int Occupancy => _items.Count; // Caller holds Gate.
-    internal long Unread => _queued + Assembler.Staged; // Items with their cost, plus the message being assembled. Caller holds Gate.
-    internal bool OverBudgetWith(int arriving) => Unread + arriving > Budget; // Caller holds Gate.
+    internal int Occupancy { get; private set; } // Caller holds Gate.
     public override bool CanCount => true;
     public override bool CanPeek => true;
     public override Task Completion => _completion.Task;
@@ -43,7 +35,7 @@ internal sealed class ProtocolQueue(Demuxer owner, ProtocolType protocol, Protoc
 
     public override bool TryPeek(out ReadOnlyMemory<byte> item)
     {
-        lock (_owner.Gate) { item = Occupancy == 0 ? default : _items.Peek(); return Occupancy != 0; }
+        lock (_owner.Gate) { item = Occupancy == 0 ? default : _items[_head]; return Occupancy != 0; }
     }
 
     public override bool TryRead(out ReadOnlyMemory<byte> item) => TryDequeue(skipEmpty: false, out item);
@@ -56,8 +48,10 @@ internal sealed class ProtocolQueue(Demuxer owner, ProtocolType protocol, Protoc
             if (Occupancy == 0) { item = default; return false; }
             do
             {
-                item = _items.Dequeue();
-                _queued -= item.Length + ItemCost;
+                item = _items[_head];
+                _items[_head] = default;
+                _head = (_head + 1) % 64;
+                Occupancy--;
             } while (skipEmpty && item.IsEmpty && Occupancy != 0);
             Drained();
             restart = _owner.RestartLocked(this);
@@ -153,11 +147,9 @@ internal sealed class ProtocolQueue(Demuxer owner, ProtocolType protocol, Protoc
 
     internal Delivery EnqueueLocked(ReadOnlyMemory<byte> item)
     {
-        if (item.IsEmpty) { return default; }
         if (_waiting == ReadWaiter) { return TakeWaiter(item, null); }
         if (_waiting == NonEmptyReadWaiter) { return item.IsEmpty ? default : TakeWaiter(item, null); }
-        _items.Enqueue(item);
-        _queued += item.Length + ItemCost;
+        _items[(_head + Occupancy++) % 64] = item;
         return _waiting == NotificationWaiter ? TakeWaiter(default, null) : default;
     }
 

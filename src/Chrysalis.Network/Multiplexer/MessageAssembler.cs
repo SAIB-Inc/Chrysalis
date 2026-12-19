@@ -9,10 +9,10 @@ internal sealed class MessageAssembler(int? limit = null) : IDisposable
 {
     private CborFrameScanner.State _scanner;
     private byte[]? _staging;
+    private int _staged;
     private Exception? _failure;
 
     internal bool HasPartial => _scanner.BytesScanned != 0;
-    internal int Staged { get; private set; }
 
     internal ReadOnlyMemory<byte> Append(ReadOnlyMemory<byte> input, bool callerOwned = false) =>
         Append(new ReadOnlySequence<byte>(input), callerOwned ? input : (ReadOnlyMemory<byte>?)null);
@@ -44,12 +44,12 @@ internal sealed class MessageAssembler(int? limit = null) : IDisposable
         ReadOnlyMemory<byte> item = default;
         if (completed != 0)
         {
-            if (Staged == 0 && owned is ReadOnlyMemory<byte> caller) { item = caller[..completed]; }
+            if (_staged == 0 && owned is ReadOnlyMemory<byte> caller) { item = caller[..completed]; }
             else
             {
-                byte[] output = GC.AllocateUninitializedArray<byte>(checked(Staged + completed));
-                if (Staged != 0) { _staging.AsSpan(0, Staged).CopyTo(output); }
-                input.Slice(0, completed).CopyTo(output.AsSpan(Staged));
+                byte[] output = GC.AllocateUninitializedArray<byte>(checked(_staged + completed));
+                if (_staged != 0) { _staging.AsSpan(0, _staged).CopyTo(output); }
+                input.Slice(0, completed).CopyTo(output.AsSpan(_staged));
                 item = output;
                 ReleaseStaging();
             }
@@ -57,18 +57,18 @@ internal sealed class MessageAssembler(int? limit = null) : IDisposable
         int tail = checked((int)input.Length - completed);
         if (tail != 0)
         {
-            int required = checked(Staged + tail);
+            int required = checked(_staged + tail);
             if (_staging is null || _staging.Length < required)
             {
                 int capacity = _staging is null ? required : (int)Math.Min(Array.MaxLength, Math.Max(required, _staging.Length * 2L));
                 byte[] grown = ArrayPool<byte>.Shared.Rent(capacity);
-                if (Staged != 0) { _staging.AsSpan(0, Staged).CopyTo(grown); }
+                if (_staged != 0) { _staging.AsSpan(0, _staged).CopyTo(grown); }
                 byte[]? old = _staging;
                 _staging = grown;
                 if (old is not null) { ArrayPool<byte>.Shared.Return(old); }
             }
-            input.Slice(completed).CopyTo(_staging.AsSpan(Staged));
-            Staged = required;
+            input.Slice(completed).CopyTo(_staging.AsSpan(_staged));
+            _staged = required;
         }
         return item;
     }
@@ -92,7 +92,7 @@ internal sealed class MessageAssembler(int? limit = null) : IDisposable
     {
         byte[]? buf = _staging;
         _staging = null;
-        Staged = 0;
+        _staged = 0;
         if (buf is not null) { ArrayPool<byte>.Shared.Return(buf); }
     }
 }

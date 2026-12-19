@@ -38,14 +38,12 @@ public sealed class ReceiveDifferentialTests(ITestOutputHelper output)
         Assert.InRange(count, 1, int.MaxValue);
         int? selected = int.TryParse(Environment.GetEnvironmentVariable("RECV1_SEED"), out int requested) ? requested : null;
         Stopwatch time = Stopwatch.StartNew();
-        int cut = 0;
         for (int iteration = 0; iteration < count; iteration++)
         {
             int seed = selected ?? iteration;
-            try { cut += await CompareAsync(ReceiveSchedules.Random(seed)) ? 1 : 0; }
+            try { await CompareAsync(ReceiveSchedules.Random(seed)); }
             catch { output.WriteLine("Seed {0}, repetition {1}", seed, iteration); throw; }
         }
-        output.WriteLine("{0} seeds compared whole, {1} cut at a stop", count - cut, cut);
         output.WriteLine("{0} schedules, selected seed={1}, {2:F3} seconds", count, selected?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0..N-1", time.Elapsed.TotalSeconds);
     }
 
@@ -141,7 +139,8 @@ public sealed class ReceiveDifferentialTests(ITestOutputHelper output)
     [InlineData(14, (int)ReceiveConsumer.Buffer)]
     [InlineData(15, (int)ReceiveConsumer.Buffer)]
     [InlineData(15, (int)ReceiveConsumer.Read)]
-    public async Task NamedCounterexamplesMatch(int number, int variantValue) => _ = await CompareAsync(ReceiveSchedules.Named(number, (ReceiveConsumer)variantValue));
+    public Task NamedCounterexamplesMatch(int number, int variantValue) =>
+        CompareAsync(ReceiveSchedules.Named(number, (ReceiveConsumer)variantValue));
 
     [Theory]
     [InlineData("ready")]
@@ -220,14 +219,12 @@ public sealed class ReceiveDifferentialTests(ITestOutputHelper output)
     private static void BlockUntilReleased(Task release) =>
         Assert.True(release.Wait(TimeSpan.FromSeconds(10)), "H16 cleanup did not release the blocking handler");
 
-    private async Task<bool> CompareAsync(ReceiveSchedule schedule)
+    private async Task CompareAsync(ReceiveSchedule schedule)
     {
         WriteManifest(schedule);
         await using ReceiveDriver reference = new(schedule, frozen: true);
         await using ReceiveDriver current = new(schedule, frozen: false);
         int delivered = 0;
-        bool oracleStopped = false;
-        bool stopped = false;
         try
         {
             await BothQuietAsync();
@@ -263,26 +260,23 @@ public sealed class ReceiveDifferentialTests(ITestOutputHelper output)
                         reference.Consumers[action.Protocol].ReturnCheckpoints[0], current.Consumers[action.Protocol].ReturnCheckpoints[0]);
                 }
                 await BothQuietAsync();
-                oracleStopped |= reference.Stopped;
-                stopped |= oracleStopped || current.Stopped;
-                Assert.False(stopped && schedule.OracleStops is false, $"{schedule.Name}, step {step}: a demuxer stopped");
-                CompareSnapshots(reference, current, schedule, step, action, stopped);
+                CompareSnapshots(reference, current, schedule, step, action);
                 CheckMessages(reference, schedule);
                 CheckMessages(current, schedule);
                 if (schedule.Name.StartsWith("H3-", StringComparison.Ordinal) && action.Action == ReceiveAction.Deliver)
                 {
                     ReceiveProbe probe = current.Probes[ProtocolType.BlockFetch];
                     bool notification = schedule.Consumers[ProtocolType.BlockFetch] == ReceiveConsumer.Wait;
-                    Assert.Equal(65, probe.Admitted.Count);
+                    Assert.Equal(notification ? 64 : 65, probe.Admitted.Count);
                     Assert.Equal(notification ? 0 : 1, probe.Dequeued.Count);
-                    Assert.Equal(notification ? 65 : 64, probe.Reader.Count);
+                    Assert.Equal(64, probe.Reader.Count);
                 }
             }
-            if (schedule.OracleStops is true) { Assert.True(oracleStopped, $"{schedule.Name}: the legacy demuxer was expected to stop at 64 queued items"); }
             if (schedule.DeclaredDifference is string difference)
             {
                 Assert.True(current.Run.IsFaulted, "The declared connection fault must actually occur: " + difference);
-                Type cause = DeclaredCause(difference);
+                Type cause = difference.StartsWith("EOF", StringComparison.Ordinal) ? typeof(EndOfStreamException)
+                    : difference.StartsWith("Invalid", StringComparison.Ordinal) ? typeof(SAIB.Cbor.CborException) : typeof(InvalidDataException);
                 Assert.Equal(cause, current.Run.Exception!.InnerException!.GetType());
             }
             if (schedule.Name.StartsWith("H13-", StringComparison.Ordinal))
@@ -291,11 +285,11 @@ public sealed class ReceiveDifferentialTests(ITestOutputHelper output)
                 Assert.False(current.Bearer.Spinning);
                 _ = Assert.IsType<EndOfStreamException>(current.Run.Exception?.InnerException);
             }
-            if (schedule.Name.StartsWith("H2-", StringComparison.Ordinal)) { _ = Assert.Single(current.Probes[ProtocolType.BlockFetch].Dequeued); }
+            if (schedule.Name.StartsWith("H2-", StringComparison.Ordinal)) { Assert.Equal(100, current.Probes[ProtocolType.BlockFetch].Dequeued.Count); }
             if (schedule.Name.StartsWith("H10-", StringComparison.Ordinal))
             {
-                Assert.Equal(65, current.Probes[ProtocolType.BlockFetch].Reader.Count);
-                Assert.False(current.Consumers[ProtocolType.KeepAlive].Pending);
+                Assert.Equal(64, current.Probes[ProtocolType.BlockFetch].Reader.Count);
+                Assert.True(current.Consumers[ProtocolType.KeepAlive].Pending);
             }
             if (schedule.DeclaredDifference is not null) { output.WriteLine("{0}: asserted shared-reader difference: {1}", schedule.Name, schedule.DeclaredDifference); }
         }
@@ -305,32 +299,13 @@ public sealed class ReceiveDifferentialTests(ITestOutputHelper output)
             throw;
         }
 
-        return stopped;
-
         Task BothQuietAsync() => Task.WhenAll(reference.QuietAsync(), current.QuietAsync());
     }
 
-    private static Type DeclaredCause(string difference) =>
-        difference.StartsWith("EOF", StringComparison.Ordinal) ? typeof(EndOfStreamException)
-        : difference.StartsWith("Invalid", StringComparison.Ordinal) ? typeof(SAIB.Cbor.CborException)
-        : typeof(InvalidDataException);
-
-    private static void CompareSnapshots(ReceiveDriver reference, ReceiveDriver current, ReceiveSchedule schedule, int step, ReceiveStep action, bool stopped)
+    private static void CompareSnapshots(ReceiveDriver reference, ReceiveDriver current, ReceiveSchedule schedule, int step, ReceiveStep action)
     {
         JsonNode expected = JsonSerializer.SerializeToNode(reference.Snapshot())!;
         JsonNode actual = JsonSerializer.SerializeToNode(current.Snapshot())!;
-        if (stopped)
-        {
-            // The snapshots differ by design once either demuxer has stopped, though each still checks itself; what each side has delivered must agree as a prefix.
-            foreach (ProtocolType protocol in schedule.Consumers.Keys)
-            {
-                int[] legacy = reference.Completing(reference.Probes[protocol].Dequeued);
-                int[] shared = current.Completing(current.Probes[protocol].Dequeued);
-                int common = Math.Min(legacy.Length, shared.Length);
-                Assert.Equal(legacy[..common], shared[..common]);
-            }
-            return;
-        }
         if (schedule.DeclaredDifference is string difference && current.Run.IsFaulted)
         {
             Exception cause = current.Run.Exception!.InnerException!;
@@ -345,13 +320,13 @@ public sealed class ReceiveDifferentialTests(ITestOutputHelper output)
             }
             else
             {
-                Type type = DeclaredCause(difference);
+                Type type = difference.StartsWith("Invalid", StringComparison.Ordinal) ? typeof(SAIB.Cbor.CborException) : typeof(InvalidDataException);
                 Assert.Equal(type, cause.GetType());
                 int rejected = difference.StartsWith("Invalid", StringComparison.Ordinal) ? 0 : schedule.Messages.Single().LastSegment;
                 foreach (ProtocolType protocol in schedule.Consumers.Keys)
                 {
-                    Assert.Equal(reference.Completing(reference.Probes[protocol].Admitted).Where(index => index < rejected), current.Probes[protocol].Admitted);
-                    Assert.Equal(reference.Completing(reference.Probes[protocol].Dequeued).Where(index => index < rejected), current.Probes[protocol].Dequeued);
+                    Assert.Equal(reference.Probes[protocol].Admitted.Where(index => index < rejected), current.Probes[protocol].Admitted);
+                    Assert.Equal(reference.Probes[protocol].Dequeued.Where(index => index < rejected), current.Probes[protocol].Dequeued);
                     Assert.Equal(0, current.Probes[protocol].Reader.Count);
                     Assert.Equal(typeof(ConnectionClosedException).FullName, current.Consumers[protocol].LastOutcome);
                 }

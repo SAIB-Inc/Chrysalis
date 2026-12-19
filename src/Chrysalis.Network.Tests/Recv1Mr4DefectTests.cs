@@ -281,24 +281,6 @@ public sealed class Recv1Mr4DefectTests
         Assert.Null(keepAliveStopped);
     }
 
-    [Fact]
-    public async Task KeepAliveExceptionIsNullAfterAnIngressOverrun()
-    {
-        using SendBearer bearer = new();
-        ManualClock clock = new();
-        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, clock, CancellationToken.None);
-        Task keepAliveTask = (Task)KeepAliveTaskField.GetValue(client)!;
-        // The peer has the request and stays silent, so the loop is inside its round trip when the connection ends.
-        _ = await TriggerKeepAliveAndBuildWrongCookieReplyAsync(bearer, clock.Timers[^1]);
-        // One byte over Handshake's budget, the smallest the client subscribes besides KeepAlive's, with nothing queued.
-        await N5Wire.ReplyAsync(bearer, ProtocolType.Handshake, new byte[5_761]);
-        ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => client.Completion.WaitAsync(N5Wire.Deadline, CancellationToken.None));
-        Assert.Equal(ProtocolType.Handshake, Assert.IsType<IngressOverrunException>(closed.InnerException).Protocol);
-        Assert.Null(await Record.ExceptionAsync(() => keepAliveTask.WaitAsync(N5Wire.Deadline, CancellationToken.None)));
-        Assert.Null(client.GetKeepAliveException());
-        Assert.False(client.IsKeepAliveHealthy());
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

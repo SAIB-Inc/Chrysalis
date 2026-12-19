@@ -48,7 +48,6 @@ internal sealed class ReceiveDriver : IAsyncDisposable
     internal Dictionary<ProtocolType, ReceiveProbe> Probes { get; } = [];
     internal Dictionary<ProtocolType, ReceiveCalls> Consumers { get; } = [];
     internal Task Run { get; private set; }
-    internal bool Stopped => Probes.Values.Any(probe => probe.Stopped);
 
     private void AddConsumer(object demuxer, ChannelReader<ReadOnlyMemory<byte>> reader, ProtocolType protocol, ReceiveConsumer mode, bool frozen)
     {
@@ -60,14 +59,13 @@ internal sealed class ReceiveDriver : IAsyncDisposable
                 (ConcurrentDictionary<ProtocolType, Channel<ReadOnlyMemory<byte>>>)field.GetValue(demuxer)!;
             probe = new(reader, channels[protocol].Writer,
                 [.. _schedule.Segments.Where(segment => segment.Protocol == protocol)],
-                [.. _schedule.Messages.Where(message => message.Protocol == protocol)],
-                dropped: mode == ReceiveConsumer.Buffer ? null : (index => !_schedule.Completes(index)));
+                [.. _schedule.Messages.Where(message => message.Protocol == protocol)]);
             channels[protocol] = probe;
         }
         else
         {
             probe = new(reader, Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Writer,
-                [.. _schedule.Segments.Where(segment => segment.Protocol == protocol && _schedule.Completes(segment.Index))],
+                [.. _schedule.Segments.Where(segment => segment.Protocol == protocol)],
                 [.. _schedule.Messages.Where(message => message.Protocol == protocol)], () => ((Demuxer)demuxer).Stopped);
         }
         Probes.Add(protocol, probe);
@@ -97,13 +95,13 @@ internal sealed class ReceiveDriver : IAsyncDisposable
                 Bearer.Dispose();
             }
             bool stableConsumers = Consumers.Values.All(consumer => consumer.Quiet);
-            bool stableSource = Run.IsCompleted || Bearer.Pending || Stopped;
+            bool stableSource = Run.IsCompleted || Bearer.Pending || Probes.Values.Any(probe => probe.Stopped);
             if (stableConsumers && stableSource)
             {
                 // A completed channel wait must reach the logical caller before a snapshot.
                 await Task.Yield();
                 if (Consumers.Values.All(consumer => consumer.Quiet) &&
-                    (Run.IsCompleted || Bearer.Pending || Stopped)) { return; }
+                    (Run.IsCompleted || Bearer.Pending || Probes.Values.Any(probe => probe.Stopped))) { return; }
             }
             if (deadline.IsCancellationRequested)
             {
@@ -117,43 +115,34 @@ internal sealed class ReceiveDriver : IAsyncDisposable
 
     internal object Snapshot()
     {
-        bool current = _demuxer is Demuxer;
         int progress = _schedule.Segments.Where(segment => segment.WireEnd <= Bearer.Consumed).Select(segment => segment.Index).DefaultIfEmpty(-1).Max();
         foreach (ReceiveProbe probe in Probes.Values)
         {
             progress = Math.Max(progress, probe.Admitted.DefaultIfEmpty(-1).Max());
             if (probe.Writing is int writing) { progress = Math.Max(progress, writing - 1); }
             Assert.Equal(probe.Admitted.Count - probe.Dequeued.Count, probe.Reader.Count);
-            if (!current) { Assert.InRange(probe.Reader.Count, 0, 64); }
+            Assert.InRange(probe.Reader.Count, 0, 64);
             Assert.Equal(probe.Admitted.Take(probe.Dequeued.Count), probe.Dequeued);
-            probe.CheckItems(_schedule, wholeMessages: current);
+            probe.CheckItems(_schedule, wholeMessages: _demuxer is Demuxer);
         }
         int[] admitted = [.. Probes.Values.SelectMany(probe => probe.Admitted).Order()];
-        Assert.Equal(_schedule.Segments.Where(segment => segment.Index <= progress && Consumers.ContainsKey(segment.Protocol) && (!current || _schedule.Completes(segment.Index))).Select(segment => segment.Index), admitted);
+        Assert.Equal(_schedule.Segments.Where(segment => segment.Index <= progress && Consumers.ContainsKey(segment.Protocol)).Select(segment => segment.Index), admitted);
         return new
         {
             Progress = progress,
             Dropped = _schedule.Segments.Where(segment => segment.Index <= progress && !Consumers.ContainsKey(segment.Protocol)).Select(segment => segment.Index).ToArray(),
-            Queues = Probes.Select(pair =>
+            Queues = Probes.Select(pair => new
             {
-                int[] queued = Completing(pair.Value.Admitted);
-                int[] taken = Completing(pair.Value.Dequeued);
-                return new
-                {
-                    Protocol = pair.Key,
-                    Admitted = queued,
-                    Dequeued = taken,
-                    Count = queued.Length - taken.Length,
-                    Calls = Consumers[pair.Key].Snapshot()
-                };
+                Protocol = pair.Key,
+                pair.Value.Admitted,
+                pair.Value.Dequeued,
+                pair.Value.Reader.Count,
+                Calls = Consumers[pair.Key].Snapshot()
             }).ToArray(),
             End = _spin ? "spin" : Run.IsCompleted ? _disposed ? "disposed" : Run.IsFaulted ? "fault" : Run.IsCanceled ? "cancelled" : "clean" : "running",
             Cause = _spin || _disposed ? null : Run.Exception?.InnerException?.GetType().FullName
         };
     }
-
-    // The shared-reader demuxer queues an item only for a segment that completes a message, the legacy one for every segment: compare the completing ones.
-    internal int[] Completing(List<int> segments) => [.. segments.Where(_schedule.Completes)];
 
     internal void Close()
     {
@@ -189,7 +178,6 @@ internal sealed class ReceiveProbe : Channel<ReadOnlyMemory<byte>>
     private readonly ChannelReader<ReadOnlyMemory<byte>> _inner;
     private readonly ProtocolQueue? _prototype;
     private readonly Func<bool>? _stopped;
-    private readonly Func<int, bool>? _dropped;
     private int _nextWrite;
     private int _nextRead;
     private bool _reading;
@@ -218,16 +206,14 @@ internal sealed class ReceiveProbe : Channel<ReadOnlyMemory<byte>>
     internal int? Writing { get; private set; }
     internal int Parked { get { lock (_gate) { return _prototype is not null ? _prototype.Waiting ? 1 : 0 : _reading && !_released && !_ended && !_readToken.IsCancellationRequested ? 1 : 0; } } }
     internal bool Stopped { get { lock (_gate) { return _prototype is not null ? _stopped!() : Writing is not null && !_pendingAdmitted && !_ended && !_writeToken.IsCancellationRequested && _inner.Count == 64; } } }
-    private bool DropsNext => _dropped?.Invoke(_segments[_nextRead].Index) is true;
 
-    internal ReceiveProbe(ChannelReader<ReadOnlyMemory<byte>> reader, ChannelWriter<ReadOnlyMemory<byte>> writer, ReceiveSegment[] segments, ReceiveMessage[] messages, Func<bool>? stopped = null, Func<int, bool>? dropped = null)
+    internal ReceiveProbe(ChannelReader<ReadOnlyMemory<byte>> reader, ChannelWriter<ReadOnlyMemory<byte>> writer, ReceiveSegment[] segments, ReceiveMessage[] messages, Func<bool>? stopped = null)
     {
         _segments = segments;
         _expectedMessages = messages;
         _inner = reader;
         _prototype = reader as ProtocolQueue;
         _stopped = stopped;
-        _dropped = dropped;
         Reader = new ProbeReader(reader, this);
         Writer = new ProbeWriter(writer, this);
     }
@@ -267,10 +253,9 @@ internal sealed class ReceiveProbe : Channel<ReadOnlyMemory<byte>>
         else { Assert.True(_messageBytes <= _itemBytes); }
     }
 
-    private bool Delivers(ReadOnlyMemory<byte> item, bool freedSlot = true)
+    private void Took(ReadOnlyMemory<byte> item, bool freedSlot = true)
     {
-        int index = _segments[_nextRead++].Index;
-        Dequeued.Add(index);
+        Dequeued.Add(_segments[_nextRead++].Index);
         Items.Add(item.ToArray());
         // BoundedChannel transfers its waiting writer's item into the freed slot inside the
         // dequeue, before that writer's continuation runs. Observe admission at that same event.
@@ -279,7 +264,6 @@ internal sealed class ReceiveProbe : Channel<ReadOnlyMemory<byte>>
             Admitted.Add(pending);
             _pendingAdmitted = true;
         }
-        return _dropped?.Invoke(index) is not true;
     }
 
     private sealed class ProbeReader(ChannelReader<ReadOnlyMemory<byte>> inner, ReceiveProbe probe) : ChannelReader<ReadOnlyMemory<byte>>
@@ -293,88 +277,57 @@ internal sealed class ReceiveProbe : Channel<ReadOnlyMemory<byte>>
         {
             lock (probe._gate)
             {
-                while (inner.TryRead(out item))
-                {
-                    if (probe.Delivers(item)) { return true; }
-                }
-                return false;
+                if (!inner.TryRead(out item)) { return false; }
+                probe.Took(item);
+                return true;
             }
         }
         public override ValueTask<ReadOnlyMemory<byte>> ReadAsync(CancellationToken cancellationToken = default)
         {
-            lock (probe._gate) { return ReadNext(cancellationToken); }
-        }
-        // The caller holds the gate. An item the probe drops is taken and not returned.
-        private ValueTask<ReadOnlyMemory<byte>> ReadNext(CancellationToken cancellationToken)
-        {
-            while (true)
+            lock (probe._gate)
             {
                 ValueTask<ReadOnlyMemory<byte>> read = inner.ReadAsync(cancellationToken);
-                if (!read.IsCompletedSuccessfully)
+                if (read.IsCompletedSuccessfully)
                 {
-                    probe._reading = !read.IsCompleted;
-                    probe._released = false;
-                    probe._readToken = cancellationToken;
-                    return FinishReadAsync(read, cancellationToken);
+                    ReadOnlyMemory<byte> item = read.Result;
+                    probe.Took(item);
+                    return ValueTask.FromResult(item);
                 }
-                ReadOnlyMemory<byte> item = read.Result;
-                if (probe.Delivers(item)) { return ValueTask.FromResult(item); }
+                probe._reading = !read.IsCompleted;
+                probe._released = false;
+                probe._readToken = cancellationToken;
+                return FinishReadAsync(read);
             }
         }
-        private async ValueTask<ReadOnlyMemory<byte>> FinishReadAsync(ValueTask<ReadOnlyMemory<byte>> read, CancellationToken cancellationToken)
+        private async ValueTask<ReadOnlyMemory<byte>> FinishReadAsync(ValueTask<ReadOnlyMemory<byte>> read)
         {
             try
             {
                 ReadOnlyMemory<byte> item = await read.ConfigureAwait(false);
-                ValueTask<ReadOnlyMemory<byte>> next;
-                lock (probe._gate)
-                {
-                    // A parked ReadAsync was handed the item directly. Its later continuation
-                    // does not dequeue from the queue and must not admit a now-blocked writer.
-                    if (probe.Delivers(item, freedSlot: false)) { return item; }
-                    next = ReadNext(cancellationToken);
-                }
-                return await next.ConfigureAwait(false);
+                // A parked ReadAsync was handed the item directly. Its later continuation
+                // does not dequeue from the queue and must not admit a now-blocked writer.
+                lock (probe._gate) { probe.Took(item, freedSlot: false); }
+                return item;
             }
             finally { lock (probe._gate) { probe._reading = false; } }
         }
         public override ValueTask<bool> WaitToReadAsync(CancellationToken cancellationToken = default)
         {
-            lock (probe._gate) { return WaitNext(cancellationToken); }
-        }
-        // The caller holds the gate. Leading items the probe drops are taken before an item is announced.
-        private ValueTask<bool> WaitNext(CancellationToken cancellationToken)
-        {
-            while (true)
+            lock (probe._gate)
             {
                 ValueTask<bool> wait = inner.WaitToReadAsync(cancellationToken);
-                if (!wait.IsCompletedSuccessfully)
-                {
-                    probe._reading = !wait.IsCompleted;
-                    probe._released = false;
-                    probe._readToken = cancellationToken;
-                    return FinishWaitAsync(wait, cancellationToken);
-                }
-                bool ready = wait.Result;
-                if (!ready || !DropHead()) { return ValueTask.FromResult(ready); }
+                if (wait.IsCompletedSuccessfully) { return ValueTask.FromResult(wait.Result); }
+                probe._reading = !wait.IsCompleted;
+                probe._released = false;
+                probe._readToken = cancellationToken;
+                return FinishWaitAsync(wait);
             }
         }
-        private async ValueTask<bool> FinishWaitAsync(ValueTask<bool> wait, CancellationToken cancellationToken)
+        private async ValueTask<bool> FinishWaitAsync(ValueTask<bool> wait)
         {
-            try
-            {
-                bool ready = await wait.ConfigureAwait(false);
-                ValueTask<bool> next;
-                lock (probe._gate)
-                {
-                    if (!ready || !DropHead()) { return ready; }
-                    next = WaitNext(cancellationToken);
-                }
-                return await next.ConfigureAwait(false);
-            }
+            try { return await wait.ConfigureAwait(false); }
             finally { lock (probe._gate) { probe._reading = false; } }
         }
-        private bool DropHead() => probe.DropsNext && inner.TryRead(out ReadOnlyMemory<byte> item) && !probe.Delivers(item);
     }
 
     private sealed class ProbeWriter(ChannelWriter<ReadOnlyMemory<byte>> inner, ReceiveProbe probe) : ChannelWriter<ReadOnlyMemory<byte>>

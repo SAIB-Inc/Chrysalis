@@ -150,10 +150,10 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
         using CancellationTokenSource deadline = new(Deadline);
         using TestBearer bearer = new();
         using Demuxer demuxer = new(bearer);
-        ChannelReader<ReadOnlyMemory<byte>> reader = demuxer.Subscribe(ProtocolType.PeerSharing);
-        // More than PeerSharing's 5,760-byte budget holds (89 of these items); each AdvanceTo poisons the borrowed
+        ChannelReader<ReadOnlyMemory<byte>> reader = demuxer.Subscribe(ProtocolType.BlockFetch);
+        // More than the 64-entry bound; each AdvanceTo poisons the borrowed
         // bearer memory, so retained results must be independently owned.
-        byte[] frames = [.. Enumerable.Range(0, 160).SelectMany(index => Frame(ProtocolType.PeerSharing, [(byte)(index % 24)]))];
+        byte[] frames = [.. Enumerable.Range(0, 160).SelectMany(index => Frame(ProtocolType.BlockFetch, [(byte)(index % 24)]))];
         Task run = Task.CompletedTask;
         List<ReadOnlyMemory<byte>> retained = [];
         try
@@ -281,7 +281,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
     private static byte[] Frame(ProtocolType protocol, byte[] payload)
     {
         byte[] frame = new byte[ProtocolConstants.SegmentHeaderSize + payload.Length];
-        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(4), (ushort)((int)protocol | 0x8000));
+        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(4), (ushort)protocol);
         BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(6), checked((ushort)payload.Length));
         payload.CopyTo(frame, ProtocolConstants.SegmentHeaderSize);
         return frame;

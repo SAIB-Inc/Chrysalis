@@ -192,12 +192,13 @@ public sealed class OwnedReceiveTests
     }
 
     [Theory]
-    [InlineData(ProtocolType.Handshake, 5_760, 65_535)]
-    [InlineData(ProtocolType.NodeChainSync, 462_000, 524_280)]
-    [InlineData(ProtocolType.TxSubmission, 721_424, 786_420)]
-    [InlineData(ProtocolType.KeepAlive, 1_408, 65_535)]
-    [InlineData(ProtocolType.PeerSharing, 5_760, 65_535)]
-    public async Task OversizedN2NMessageEndsAtItsBudget(ProtocolType protocol, long budget, long queued)
+    [InlineData(ProtocolType.Handshake)]
+    [InlineData(ProtocolType.NodeChainSync)]
+    [InlineData(ProtocolType.BlockFetch)]
+    [InlineData(ProtocolType.TxSubmission)]
+    [InlineData(ProtocolType.KeepAlive)]
+    [InlineData(ProtocolType.PeerSharing)]
+    public async Task OversizedN2NMessageEndsEveryProtocol(ProtocolType protocol)
     {
         using ScriptedReceiveBearer bearer = new();
         using Demuxer demuxer = new(bearer);
@@ -208,30 +209,8 @@ public sealed class OwnedReceiveTests
         ReceiveSchedule schedule = Frames(protocol, message);
         bearer.Deliver(schedule.Wire.ToArray());
         Task run = demuxer.RunAsync(CancellationToken.None);
-        Exception? fault = await Record.ExceptionAsync(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
-        IngressOverrunException overrun = Assert.IsType<IngressOverrunException>(fault);
-        Assert.Equal(protocol, overrun.Protocol);
-        Assert.Equal(budget, overrun.Budget);
-        Assert.Equal(queued, overrun.Queued);
-        ConnectionClosedException end = await Assert.ThrowsAsync<ConnectionClosedException>(() => target.ReadAsync(CancellationToken.None).AsTask());
-        Assert.Equal(fault!.GetType(), end.InnerException!.GetType());
-        end = await Assert.ThrowsAsync<ConnectionClosedException>(() => other.ReadAsync(CancellationToken.None).AsTask());
-        Assert.Equal(fault.GetType(), end.InnerException!.GetType());
-    }
-
-    [Fact]
-    public async Task OversizedBlockFetchMessageEndsAtItsLimit()
-    {
-        using ScriptedReceiveBearer bearer = new();
-        using Demuxer demuxer = new(bearer);
-        ChannelReader<ReadOnlyMemory<byte>> target = demuxer.Subscribe(ProtocolType.BlockFetch);
-        ChannelReader<ReadOnlyMemory<byte>> other = demuxer.Subscribe(ProtocolType.ClientChainSync);
-        // BlockFetch's budget is above its message limit, so it still ends at the limit.
-        byte[] message = ReceiveVectors.Body(2500000)[..2_500_001];
-        bearer.Deliver(Frames(ProtocolType.BlockFetch, message).Wire.ToArray());
-        Task run = demuxer.RunAsync(CancellationToken.None);
-        Exception? fault = await Record.ExceptionAsync(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
-        _ = Assert.IsType<InvalidDataException>(fault);
+        _ = await Assert.ThrowsAsync<InvalidDataException>(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
+        while (target.TryRead(out ReadOnlyMemory<byte> item)) { Assert.True(item.IsEmpty); }
         ConnectionClosedException end = await Assert.ThrowsAsync<ConnectionClosedException>(() => target.ReadAsync(CancellationToken.None).AsTask());
         _ = Assert.IsType<InvalidDataException>(end.InnerException);
         end = await Assert.ThrowsAsync<ConnectionClosedException>(() => other.ReadAsync(CancellationToken.None).AsTask());

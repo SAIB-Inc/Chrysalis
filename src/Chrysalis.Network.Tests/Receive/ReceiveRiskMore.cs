@@ -107,6 +107,7 @@ public sealed class SharedReaderRiskTests
         if (partial) { _ = await Assert.ThrowsAsync<EndOfStreamException>(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None)); }
         else { await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None); }
         Assert.Equal(ReceiveVectors.Body(), (await queue.ReadAsync(CancellationToken.None)).ToArray());
+        if (partial) { Assert.True((await queue.ReadAsync(CancellationToken.None)).IsEmpty); }
         ConnectionClosedException error = await Assert.ThrowsAsync<ConnectionClosedException>(() => queue.ReadAsync(CancellationToken.None).AsTask());
         if (partial)
         {
@@ -123,16 +124,15 @@ public sealed class SharedReaderRiskTests
     {
         using ScriptedReceiveBearer bearer = new();
         using Demuxer demuxer = new(bearer);
-        ProtocolQueue queue = (ProtocolQueue)demuxer.Subscribe(ProtocolType.PeerSharing);
+        ProtocolQueue queue = (ProtocolQueue)demuxer.Subscribe(ProtocolType.BlockFetch);
         ReceiveSchedule schedule = new("stop");
-        // PeerSharing's budget is 5,760 bytes and each of these items costs 71: 82 are queued, the 83rd stops the demuxer.
-        for (int i = 0; i < 83; i++) { schedule.Segment(ProtocolType.PeerSharing, ReceiveVectors.Body()); }
+        for (int i = 0; i < 65; i++) { schedule.Segment(ProtocolType.BlockFetch, ReceiveVectors.Body()); }
         bearer.Deliver(schedule.Wire.ToArray());
         Task run = demuxer.RunAsync(CancellationToken.None);
         await UntilAsync(() => demuxer.Stopped);
-        Assert.Equal(82, queue.Count);
+        Assert.Equal(64, queue.Count);
         Assert.True(queue.TryRead(out _));
-        Assert.Equal(82, queue.Count);
+        Assert.Equal(64, queue.Count);
         Assert.True(bearer.Pending);
         if (fault) { bearer.Fail(new IOException("scripted read fault")); }
         else { bearer.Deliver([], end: true); }
@@ -147,12 +147,10 @@ public sealed class SharedReaderRiskTests
     {
         using ScriptedReceiveBearer bearer = new();
         using Demuxer demuxer = new(bearer);
-        ChannelReader<ReadOnlyMemory<byte>> queue = demuxer.Subscribe(ProtocolType.PeerSharing);
-        _ = demuxer.Subscribe(ProtocolType.LocalStateQuery);
+        ChannelReader<ReadOnlyMemory<byte>> queue = demuxer.Subscribe(ProtocolType.BlockFetch);
         ReceiveSchedule schedule = new("budget");
-        for (int i = 0; i < (caller ? 83 : 1); i++) { schedule.Segment(ProtocolType.PeerSharing, ReceiveVectors.Body()); }
-        // A protocol without a message limit or a stall: each large segment is one item, the empty ones queue nothing.
-        for (int i = 0; i < 12; i++) { schedule.Segment(ProtocolType.LocalStateQuery, new byte[65535]); schedule.Segment(ProtocolType.LocalStateQuery, []); }
+        for (int i = 0; i < (caller ? 65 : 1); i++) { schedule.Segment(ProtocolType.BlockFetch, ReceiveVectors.Body()); }
+        for (int i = 0; i < 12; i++) { schedule.Segment((ProtocolType)99, new byte[65535]); schedule.Segment((ProtocolType)99, []); }
         long checkpoint = -1;
         Task handler = caller ? Task.CompletedTask : CaptureAsync();
         bearer.Deliver(schedule.Wire.ToArray());
@@ -192,16 +190,16 @@ public sealed class SharedReaderRiskTests
         await cancel.CancelAsync();
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wait);
         Task<bool> next = queue.WaitToReadAsync(CancellationToken.None).AsTask();
-        ReceiveSchedule schedule = new("one item");
-        schedule.Segment(ProtocolType.BlockFetch, ReceiveVectors.Body());
+        ReceiveSchedule schedule = new("empty");
+        schedule.Segment(ProtocolType.BlockFetch, []);
         bearer.Deliver(schedule.Wire.ToArray(), end: true);
         Task run = demuxer.RunAsync(CancellationToken.None);
         Assert.True(await next.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
         Assert.Equal(1, queue.Count);
         Assert.True(queue.TryPeek(out ReadOnlyMemory<byte> peek));
-        Assert.Equal(ReceiveVectors.Body(), peek.ToArray());
-        Assert.True(queue.TryRead(out ReadOnlyMemory<byte> item));
-        Assert.Equal(ReceiveVectors.Body(), item.ToArray());
+        Assert.True(peek.IsEmpty);
+        Assert.True(queue.TryRead(out ReadOnlyMemory<byte> empty));
+        Assert.True(empty.IsEmpty);
         Assert.Equal(0, queue.Count);
         await run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
         Assert.False(await queue.WaitToReadAsync(CancellationToken.None));
@@ -214,10 +212,9 @@ public sealed class SharedReaderRiskTests
     {
         using ScriptedReceiveBearer bearer = new();
         using Demuxer demuxer = new(bearer);
-        _ = demuxer.Subscribe(ProtocolType.LocalStateQuery);
         using CancellationTokenSource token = new();
         ReceiveSchedule schedule = new("ready end");
-        for (int i = 0; i < 20; i++) { schedule.Segment(ProtocolType.LocalStateQuery, new byte[65535]); }
+        for (int i = 0; i < 20; i++) { schedule.Segment((ProtocolType)99, new byte[65535]); }
         bearer.Deliver(schedule.Wire.ToArray());
         bearer.Advanced = _ => { if (cancel) { token.Cancel(); } else { demuxer.Dispose(); } };
         Task run = demuxer.RunAsync(token.Token);
@@ -255,29 +252,28 @@ public sealed class SharedReaderRiskTests
     {
         using ScriptedReceiveBearer bearer = new();
         using Demuxer demuxer = new(bearer);
-        ChannelReader<ReadOnlyMemory<byte>> stalled = demuxer.Subscribe(ProtocolType.PeerSharing);
+        ChannelReader<ReadOnlyMemory<byte>> fetch = demuxer.Subscribe(ProtocolType.BlockFetch);
         ChannelReader<ReadOnlyMemory<byte>> keep = demuxer.Subscribe(ProtocolType.KeepAlive);
         Task alive = ResumeAsync();
         ReceiveSchedule schedule = new("restart");
-        // PeerSharing's budget is 5,760 bytes and each of these items costs 65: 89 are queued, the 90th stops the demuxer.
-        for (int i = 0; i < 91; i++) { schedule.Segment(ProtocolType.PeerSharing, [0]); }
+        for (int i = 0; i < 66; i++) { schedule.Segment(ProtocolType.BlockFetch, [0]); }
         schedule.Segment(ProtocolType.KeepAlive, [0]);
         bearer.Deliver(schedule.Wire.ToArray());
         Task run = demuxer.RunAsync(CancellationToken.None);
         try
         {
             await UntilAsync(() => demuxer.Stopped);
-            Assert.Equal(89, stalled.Count);
-            Assert.Equal(89 * 9, bearer.Consumed);
+            Assert.Equal(64, fetch.Count);
+            Assert.Equal(64 * 9, bearer.Consumed);
             int thread = Environment.CurrentManagedThreadId;
             long before = bearer.ThreadBytes(thread);
-            Assert.True(stalled.TryRead(out _));
+            Assert.True(fetch.TryRead(out _));
             Assert.Equal(9, bearer.ThreadBytes(thread) - before);
-            Assert.Equal(90 * 9, bearer.Consumed);
-            Assert.Equal(89, stalled.Count);
+            Assert.Equal(65 * 9, bearer.Consumed);
+            Assert.Equal(64, fetch.Count);
             Assert.True(demuxer.Stopped);
-            Assert.True(stalled.TryRead(out _));
-            Assert.Equal(89, stalled.Count);
+            Assert.True(fetch.TryRead(out _));
+            Assert.Equal(64, fetch.Count);
             Assert.Equal(schedule.Wire.Count, bearer.Consumed);
             await alive.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             await UntilAsync(() => bearer.Pending);

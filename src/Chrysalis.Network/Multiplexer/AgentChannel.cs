@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Buffers.Binary;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
@@ -68,16 +67,14 @@ public sealed class AgentChannel
         SendAsync(chunk, default, null, cancellationToken);
 
     /// <summary>
-    /// Writes a pre-encoded segment, with its header's transmission time (bytes 0-3) set to the time of the write.
-    /// Caller cancellation is honored up to the write, not during the flush. A buffer shorter than a segment header is written unchanged.
+    /// Writes a pre-encoded segment unchanged. Caller cancellation is honored up to the write, not during the flush.
     /// </summary>
     public Task WriteRawSegmentAsync(ReadOnlyMemory<byte> preEncodedSegment, CancellationToken cancellationToken = default) =>
         SendAsync(default, preEncodedSegment, 1, cancellationToken);
 
     /// <summary>
-    /// Writes N copies of a pre-encoded segment in a single lock acquisition and flush, with each header's
-    /// transmission time (bytes 0-3) set to the time of the write. After the first write, caller cancellation no
-    /// longer interrupts the batch; connection end can stop it. A buffer shorter than a segment header is written unchanged.
+    /// Writes N copies of a pre-encoded segment in a single lock acquisition and flush.
+    /// After the first write, caller cancellation no longer interrupts the batch; connection end can stop it.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The batch exceeds 65,543 bytes including headers (the size of one maximum-size wire segment).
@@ -119,17 +116,10 @@ public sealed class AgentChannel
     {
         if (copies <= 0 || raw.IsEmpty) { return; }
         ReadOnlySpan<byte> segment = raw.Span;
-        uint time = _connection.TransmissionTime;
         for (int i = 0; i < copies; i++)
         {
             _connection.ThrowIfEnded();
-            try
-            {
-                Span<byte> frame = _bearerWriter.GetSpan(segment.Length);
-                segment.CopyTo(frame);
-                if (segment.Length >= ProtocolConstants.SegmentHeaderSize) { BinaryPrimitives.WriteUInt32BigEndian(frame, time); }
-                _bearerWriter.Advance(segment.Length);
-            }
+            try { _bearerWriter.Write(segment); }
             catch (Exception cause) { throw _connection.FailSend(cause); }
         }
     }
@@ -162,7 +152,7 @@ public sealed class AgentChannel
     /// <summary>
     /// Reads the next queue item from this protocol channel.
     /// </summary>
-    /// <remarks>Demuxer/Plexer items contain the whole messages one segment completed.
+    /// <remarks>Demuxer/Plexer items contain the whole messages one segment completed, or empty memory.
     /// Caller-provided readers define their own items and completion exceptions; this method forwards them unchanged.</remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ValueTask<ReadOnlyMemory<byte>> ReadSegmentAsync(CancellationToken cancellationToken = default) => _demuxReader.ReadAsync(cancellationToken);
@@ -173,8 +163,6 @@ public sealed class AgentChannel
     internal void End(Exception cause) => _connection.TryEnd(cause);
 
     internal void ThrowIfEnded() => _connection.ThrowIfEnded();
-    internal TimeProvider Clock { get => _connection.Clock; set => _connection.Clock = value; }
-    internal Exception? Overrun() => _connection.Overrun?.Invoke();
 
     /// <summary>
     /// Gets the protocol ID for this channel.

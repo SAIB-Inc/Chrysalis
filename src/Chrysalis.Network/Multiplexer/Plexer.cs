@@ -56,7 +56,7 @@ public sealed class Plexer : IDisposable
     /// Creates a channel for client-side protocol communication.
     /// </summary>
     /// <param name="protocol">The protocol type to subscribe to.</param>
-    /// <remarks>When this channel's unread bytes reach its budget, every protocol waits until an item is consumed.</remarks>
+    /// <remarks>A full 64-item protocol queue stalls all protocols until an item is consumed.</remarks>
     /// <returns>A bidirectional agent channel for the specified protocol.</returns>
     public AgentChannel SubscribeClient(ProtocolType protocol) => Subscribe(protocol, ProtocolMode.Initiator);
 
@@ -64,12 +64,12 @@ public sealed class Plexer : IDisposable
     /// Creates a channel for server-side protocol communication.
     /// </summary>
     /// <param name="protocol">The protocol type to subscribe to.</param>
-    /// <remarks>When this channel's unread bytes reach its budget, every protocol waits until an item is consumed.</remarks>
+    /// <remarks>A full 64-item protocol queue stalls all protocols until an item is consumed.</remarks>
     /// <returns>A bidirectional agent channel for the specified protocol.</returns>
     public AgentChannel SubscribeServer(ProtocolType protocol) => Subscribe(protocol, ProtocolMode.Responder);
 
     private AgentChannel Subscribe(ProtocolType protocol, ProtocolMode mode) =>
-        new(protocol, _bearer.Writer, _demuxer.Subscribe(protocol, mode), _connection, mode);
+        new(protocol, _bearer.Writer, _demuxer.Subscribe(protocol), _connection, mode);
 
     /// <summary>
     /// Starts reading from the bearer and runs until the connection ends.
