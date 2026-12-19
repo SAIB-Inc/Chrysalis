@@ -406,13 +406,22 @@ public sealed class SharedReaderRiskTests
         byte[] frame = [.. OwnedReceiveTests.Frames(ProtocolType.BlockFetch, [0]).Wire];
         int minFrames = int.MaxValue;
         int maxFrames = 0;
+        int lastRead = -1;
         Task consumer = ConsumeAsync();
         Task run = demuxer.RunAsync(CancellationToken.None);
         try
         {
             await UntilAsync(() => bearer.Pending);
             bearer.Deliver(frame);
-            await consumer.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
+            // Slow is not stuck: fail only if no read completes for 10 s.
+            int seen = -1;
+            while (await Task.WhenAny(consumer, Task.Delay(TimeSpan.FromSeconds(10), CancellationToken.None)) != consumer)
+            {
+                int last = Volatile.Read(ref lastRead);
+                Assert.True(last > seen, $"No read completed for 10 s; the last completed read was index {last} (-1: none yet).");
+                seen = last;
+            }
+            await consumer;
             Assert.InRange(maxFrames - minFrames, 0, 32);
             Assert.InRange(maxFrames, 1, 128);
         }
@@ -428,6 +437,7 @@ public sealed class SharedReaderRiskTests
                 int frames = new StackTrace().FrameCount;
                 minFrames = Math.Min(minFrames, frames);
                 maxFrames = Math.Max(maxFrames, frames);
+                Volatile.Write(ref lastRead, i);
                 if (i < 9_999) { bearer.Deliver(frame); }
             }
         }
