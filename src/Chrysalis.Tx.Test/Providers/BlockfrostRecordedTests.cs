@@ -19,13 +19,14 @@ namespace Chrysalis.Tx.Test.Providers;
 public class BlockfrostRecordedTests
 {
     private const string Canary = "CANARY-g9d4q7mq2s-redacted";
+    private const string Url = "https://cardano-preprod.blockfrost.io/api/v0/";
 
     [Fact]
     public async Task AddressPageMapsEveryOutput()
     {
         Dictionary<string, BlockfrostRecording.Row> rows = BlockfrostRecording.Load();
         using StubHttpHandler stub = BlockfrostRecording.Handler(rows, (BlockfrostRecording.AddressPage, "02.json"));
-        using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
+        using Blockfrost provider = new(Canary, NetworkType.Preprod, Url, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using JsonDocument recording = rows["02.json"].Json();
         List<ResolvedInput> actual = await provider.GetUtxosAsync(BlockfrostRecording.Address, timeout.Token);
@@ -69,7 +70,7 @@ public class BlockfrostRecordedTests
         JsonElement entry = Assert.Single(recording.RootElement.GetProperty("outputs").EnumerateArray(), row => row.GetProperty("output_index").GetUInt64() == 0);
         Assert.Equal(BlockfrostRecording.ReferenceScript, entry.GetProperty("reference_script_hash").GetString());
         using StubHttpHandler stub = BlockfrostRecording.Handler(rows);
-        using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
+        using Blockfrost provider = new(Canary, NetworkType.Preprod, Url, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         ResolvedInput resolved = Assert.IsType<ResolvedInput>(await provider.GetUtxoByOutRefAsync(TxId.Parse(BlockfrostRecording.ReferenceTransaction), 0, timeout.Token));
         ReadOnlyMemory<byte> script = Assert.IsType<ReadOnlyMemory<byte>>(resolved.Output.ScriptRef);
@@ -83,7 +84,7 @@ public class BlockfrostRecordedTests
     {
         Dictionary<string, BlockfrostRecording.Row> rows = BlockfrostRecording.Load();
         using StubHttpHandler stub = BlockfrostRecording.Handler(rows);
-        using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
+        using Blockfrost provider = new(Canary, NetworkType.Preprod, Url, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         string hash = rows["13.json"].Path.Split('/')[1];
         Assert.Null(await provider.GetUtxoByOutRefAsync(TxId.Parse(hash), 1, timeout.Token));
@@ -95,7 +96,7 @@ public class BlockfrostRecordedTests
     {
         Dictionary<string, BlockfrostRecording.Row> rows = BlockfrostRecording.Load();
         using StubHttpHandler stub = BlockfrostRecording.Handler(rows);
-        using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
+        using Blockfrost provider = new(Canary, NetworkType.Preprod, Url, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         const string hash = "1187b83cc346331269832af99b3cd1fe3e6c5c929fe2f31784310f49";
         MultiSigScript script = Assert.IsType<MultiSigScript>((await provider.GetScriptAsync(ScriptHash.Parse(hash), timeout.Token)).Value);
@@ -113,7 +114,7 @@ public class BlockfrostRecordedTests
     {
         Dictionary<string, BlockfrostRecording.Row> rows = BlockfrostRecording.Load();
         using StubHttpHandler stub = BlockfrostRecording.Handler(rows);
-        using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
+        using Blockfrost provider = new(Canary, NetworkType.Preprod, Url, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using JsonDocument recording = rows["21.json"].Json();
         byte[] cbor = Convert.FromHexString(recording.RootElement.GetProperty("cbor").GetString()!);
@@ -164,7 +165,7 @@ public class BlockfrostRecordedTests
     {
         Dictionary<string, BlockfrostRecording.Row> rows = BlockfrostRecording.Load();
         using StubHttpHandler stub = BlockfrostRecording.Handler(rows);
-        using Blockfrost provider = new(Canary, NetworkType.Preprod, handler: stub);
+        using Blockfrost provider = new(Canary, NetworkType.Preprod, Url, handler: stub);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         if (file == "22.json") { Assert.Empty(await provider.GetUtxosAsync(rows[file].Path.Split('/')[1], timeout.Token)); }
         else if (file == "23.json") { Assert.Null(await provider.GetUtxoByOutRefAsync(TxId.Parse(rows[file].Path.Split('/')[1]), 0, timeout.Token)); }

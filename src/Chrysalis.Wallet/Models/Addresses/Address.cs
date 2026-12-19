@@ -23,6 +23,9 @@ public class Address
 
     private readonly byte[] _addressBytes;
 
+    /// <summary>Gets the address bytes without a copy, for the library's own reads; callers must not write to the array.</summary>
+    internal byte[] BytesNoCopy => _addressBytes;
+
     /// <summary>
     /// Gets the address type.
     /// </summary>
@@ -45,7 +48,7 @@ public class Address
 
     /// <summary>
     /// Creates an Address from raw address bytes, validating CIP-0019 lengths or Byron CBOR/CRC-32 structure.
-    /// Byron addresses copy defensively on ingress; Shelley addresses retain legacy caller-array sharing.
+    /// The bytes are copied into an owned array after validation; later changes to the caller's array do not reach the address.
     /// </summary>
     /// <param name="addressBytes">The raw byte representation of the address.</param>
     /// <exception cref="ArgumentNullException"><paramref name="addressBytes"/> is <see langword="null"/>.</exception>
@@ -62,7 +65,7 @@ public class Address
         }
 
         AddressHeader addressHeader = ValidateAndParseShelleyBytes(addressBytes);
-        _addressBytes = addressBytes;
+        _addressBytes = [.. addressBytes];
         Type = addressHeader.Type;
         Network = addressHeader.Network;
     }
@@ -166,11 +169,18 @@ public class Address
         Network = GetByronNetwork(byron);
     }
 
+    private Address(byte[] ownedShelleyBytes, AddressHeader header)
+    {
+        _addressBytes = ownedShelleyBytes;
+        Type = header.Type;
+        Network = header.Network;
+    }
+
     #endregion
 
     #region Public Static Factory Methods
 
-    /// <summary>Creates an <see cref="Address"/> directly from raw address bytes.</summary>
+    /// <summary>Creates an <see cref="Address"/> from raw address bytes, copying into an owned array after validation.</summary>
     /// <param name="addressBytes">The raw byte representation of the address.</param>
     /// <returns>An <see cref="Address"/> instance.</returns>
     /// <exception cref="ArgumentException"><paramref name="addressBytes"/> is empty, fails CIP-0019 validation, or is malformed Byron CBOR.</exception>
@@ -248,7 +258,7 @@ public class Address
         bytes[0] = new AddressHeader(addressType, networkType).ToByte();
         paymentHash.CopyTo(bytes.AsSpan(1));
         _ = addressPointer.TryWriteBytes(bytes.AsSpan(1 + CredentialHashLength), out _);
-        return new Address(bytes) { Network = networkType };
+        return new Address(bytes, ValidateAndParseShelleyBytes(bytes)) { Network = networkType };
     }
 
     /// <summary>
@@ -333,12 +343,12 @@ public class Address
 
         if (addressType == AddressType.Delegation)
         {
-            byte[] stakeHash = HashUtil.Blake2b224(paymentPub.Key);
+            byte[] stakeHash = HashUtil.Blake2b224(paymentPub.Key.Span);
             return new Address(networkType, addressType, [], stakeHash);
         }
 
-        byte[] paymentHash = HashUtil.Blake2b224(paymentPub.Key);
-        byte[]? stakeHash2 = stakePub is not null ? HashUtil.Blake2b224(stakePub.Key) : null;
+        byte[] paymentHash = HashUtil.Blake2b224(paymentPub.Key.Span);
+        byte[]? stakeHash2 = stakePub is not null ? HashUtil.Blake2b224(stakePub.Key.Span) : null;
         return new Address(networkType, addressType, paymentHash, stakeHash2);
     }
 
@@ -403,10 +413,10 @@ public class Address
     #region Public Instance Methods
 
     /// <summary>
-    /// Returns the raw byte representation of the address (defensive copy for Byron; legacy shared array for Shelley).
+    /// Returns a copy of the raw address bytes; changing the copy does not change the address.
     /// </summary>
     /// <returns>The address bytes.</returns>
-    public byte[] ToBytes() => Byron is not null ? [.. _addressBytes] : _addressBytes;
+    public byte[] ToBytes() => [.. _addressBytes];
 
     /// <summary>Encodes the address as a Bech32 string.</summary>
     /// <returns>The Bech32-encoded address string.</returns>
@@ -550,6 +560,7 @@ public class Address
 
     /// <summary>
     /// Parses a header byte into an AddressHeader containing the address type and network type.
+    /// The network nibble is 1 for Mainnet and 0 for every test network, so it reads as <see cref="NetworkType.Testnet"/>.
     /// </summary>
     /// <param name="headerByte">The header byte to parse.</param>
     /// <returns>An AddressHeader representing the parsed type and network.</returns>
@@ -608,7 +619,7 @@ public class Address
                 : throw new ArgumentException(error, nameof(addressBytes));
         }
 
-        return new Address(addressBytes);
+        return new Address(addressBytes, ValidateAndParseShelleyBytes(addressBytes));
     }
 
     private Credential? CreatePlutusStakeCredential() => Type switch

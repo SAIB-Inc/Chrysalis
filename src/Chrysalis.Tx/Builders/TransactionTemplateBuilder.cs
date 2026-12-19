@@ -556,7 +556,7 @@ public sealed class TransactionTemplateBuilder<T>
         }
 
         // Separate change UTxOs for specific processing
-        byte[] changeAddr = WalletAddress.FromBech32(parties["change"]).ToBytes();
+        byte[] changeAddr = WalletAddress.FromBech32(parties["change"]).BytesNoCopy;
         List<ResolvedInput> changeUtxos = [.. allUtxos.Where(utxo => utxo.Output.Address.Span.SequenceEqual(changeAddr))];
         return (changeUtxos, allUtxos);
     }
@@ -659,7 +659,7 @@ public sealed class TransactionTemplateBuilder<T>
             config(withdrawalOptions, param);
 
             string? accountHex = withdrawalOptions.From.Length != 0 && parties.TryGetValue(withdrawalOptions.From, out string? account)
-                ? Convert.ToHexString(WalletAddress.FromBech32(account).ToBytes()) : null;
+                ? Convert.ToHexString(WalletAddress.FromBech32(account).BytesNoCopy) : null;
 
             // An account the template withdrew from and a hook removed has no withdrawal purpose: a redeemer map for it is stale. Name its party.
             if (withdrawalOptions.Redeemer is not null && accountHex is not null && !withdrawalIndices.ContainsKey(accountHex))
@@ -893,7 +893,7 @@ public sealed class TransactionTemplateBuilder<T>
             if (withdrawalOptions.From.Length != 0)
             {
                 WalletAddress withdrawalAddress = WalletAddress.FromBech32(parties[withdrawalOptions.From]);
-                rewards.Add(new RewardAccount(withdrawalAddress.ToBytes()), withdrawalOptions.Amount);
+                rewards.Add(new RewardAccount(withdrawalAddress.BytesNoCopy), withdrawalOptions.Amount);
             }
             // Inline witness script (no reference input) — embed it in the witness set.
             if (withdrawalOptions.Script is { } script)

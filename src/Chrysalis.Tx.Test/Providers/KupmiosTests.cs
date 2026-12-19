@@ -24,7 +24,7 @@ namespace Chrysalis.Tx.Test.Providers;
 #pragma warning disable JSON002 // Test fixtures include JSON fragments or malformed JSON.
 public class KupmiosTests
 {
-    internal static Kupmios Create(StubHttpHandler stub) => new("https://kupo.test/", "https://ogmios.test/", handler: stub);
+    internal static Kupmios Create(StubHttpHandler stub) => new("https://kupo.test/", "https://ogmios.test/", NetworkType.Preprod, handler: stub);
 
     private static readonly Lazy<string> OgmiosParametersJson = new(() =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "providers", "ogmios", "protocol-parameters.json")));
@@ -151,7 +151,7 @@ public class KupmiosTests
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json(status == 500 ? "not JSON"
             : $$"""{"jsonrpc":"2.0","error":{"code":3117,"message":"{{key}}"} }""", (HttpStatusCode)status));
-        using Kupmios provider = new("https://kupo.test/", $"https://ogmios.test/{key}/", handler: stub);
+        using Kupmios provider = new("https://kupo.test/", $"https://ogmios.test/{key}/", NetworkType.Preprod, handler: stub);
         ProviderException error = await Assert.ThrowsAnyAsync<ProviderException>(async () =>
         {
             if (parameters) { _ = await provider.GetParametersAsync(timeout.Token); }
@@ -295,7 +295,7 @@ public class KupmiosTests
         using StubHttpHandler stub = new(request => StubHttpHandler.Json(token,
             request.Method == HttpMethod.Get ? HttpStatusCode.InternalServerError : HttpStatusCode.BadRequest));
         using Kupmios provider = new("https://test:CANARY-kupo-password@CANARY-kupo-host.test/CANARY-kupo-path/?token=CANARY-kupo-query&one=%7E&three=%51%4B%35&slash=%2F",
-            "https://%71%37:CANARY-ogmios-password@CANARY-ogmios-host.test/CANARY-ogmios-path/?token=CANARY-ogmios-query", handler: stub);
+            "https://%71%37:CANARY-ogmios-password@CANARY-ogmios-host.test/CANARY-ogmios-path/?token=CANARY-ogmios-query", NetworkType.Preprod, handler: stub);
         ProviderStatusException kupo = await Assert.ThrowsAsync<ProviderStatusException>(() => provider.GetUtxosAsync([BlockfrostTests.Address], timeout.Token));
         ProviderStatusException ogmios = await Assert.ThrowsAsync<ProviderStatusException>(() => provider.SubmitTransactionAsync(BlockfrostTests.Transaction, timeout.Token));
         ProviderHttpTests.AssertNoCanary(kupo, token);

@@ -27,7 +27,7 @@ public class TypedIdProviderTests
             seenBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);
             return operation is 1 or 2 ? StubHttpHandler.Json("[]") : StubHttpHandler.Json(BlockfrostTests.Absent, HttpStatusCode.NotFound);
         });
-        using Blockfrost blockfrost = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
+        using Blockfrost blockfrost = new("CANARY-test-project", NetworkType.Preprod, url: "https://blockfrost.test/", handler: stub);
         using Koios koios = new(NetworkType.Preprod, url: "https://koios.test/", handler: stub);
         using Kupmios kupmios = KupmiosTests.Create(stub);
         Task call = operation switch
@@ -67,7 +67,7 @@ public class TypedIdProviderTests
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json(provider == 0 ? $"\"{Upper}\"" : $$"""{"jsonrpc":"2.0","result":{"transaction":{"id":"{{Upper}}" } } }"""));
-        using Blockfrost blockfrost = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
+        using Blockfrost blockfrost = new("CANARY-test-project", NetworkType.Preprod, url: "https://blockfrost.test/", handler: stub);
         using Kupmios kupmios = KupmiosTests.Create(stub);
         TxId answered = provider == 0
             ? await blockfrost.SubmitTransactionAsync(BlockfrostTests.Transaction, timeout.Token)

@@ -25,7 +25,7 @@ public sealed class ProviderIntegrationTests
     [Trait("Category", "Integration")]
     public async Task KupmiosParametersMatchCli()
     {
-        using Kupmios provider = new(Env.Required(Env.KupoUrl), Env.Required(Env.OgmiosUrl));
+        using Kupmios provider = new(Env.Required(Env.KupoUrl), Env.Required(Env.OgmiosUrl), NetworkType.Preprod);
         await MatchesCliAsync("kupmios", provider.GetParametersAsync);
     }
 
@@ -54,7 +54,7 @@ public sealed class ProviderIntegrationTests
         try
         {
             Assert.False(string.IsNullOrWhiteSpace(key));
-            using Blockfrost provider = new(key, NetworkType.Preprod);
+            using Blockfrost provider = new(key, NetworkType.Preprod, "https://cardano-preprod.blockfrost.io/api/v0/");
             ProtocolParams actual = await provider.GetParametersAsync().WaitAsync(deadline.Token);
             JsonElement after = await OracleCli.QueryJsonAsync("blockfrost-epoch-after", deadline.Token, "tip");
             Assert.Equal(before.GetProperty("epoch").GetUInt64(), after.GetProperty("epoch").GetUInt64());

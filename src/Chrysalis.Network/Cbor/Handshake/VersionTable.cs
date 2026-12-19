@@ -78,9 +78,9 @@ public static class VersionTables
     /// <summary>
     /// Creates the provisional node-to-client default offer, targeting versions 16 through 23.
     /// </summary>
-    /// <param name="networkMagic">The network magic number (default is 2 for preview testnet).</param>
+    /// <param name="networkMagic">The network magic number.</param>
     /// <returns>A new <see cref="N2CVersionTable"/> with the matrix-qualified provisional versions V16 through V23.</returns>
-    public static N2CVersionTable N2cV10AndAbove(ulong networkMagic = 2) => new(new()
+    public static N2CVersionTable N2cV10AndAbove(ulong networkMagic) => new(new()
         {
             {N2CVersions.V16, new N2CVersionData(networkMagic, false)},
             {N2CVersions.V17, new N2CVersionData(networkMagic, false)},
@@ -102,9 +102,9 @@ public static class VersionTables
     /// the connection to a hot peer and initiate protocols back toward us, stalling the
     /// multiplexer. Keep this <c>true</c> unless responder-side protocols are implemented.
     /// </remarks>
-    /// <param name="networkMagic">The network magic number (default is 2 for preview testnet).</param>
+    /// <param name="networkMagic">The network magic number.</param>
     /// <returns>A new <see cref="N2NVersionTable"/> with versions V11 through V14.</returns>
-    public static N2NVersionTable N2nV11AndAbove(ulong networkMagic = 2) => new(new()
+    public static N2NVersionTable N2nV11AndAbove(ulong networkMagic) => new(new()
         {
             {N2NVersions.V11, new N2NVersionData(networkMagic, true, 0, false)},
             {N2NVersions.V12, new N2NVersionData(networkMagic, true, 0, false)},

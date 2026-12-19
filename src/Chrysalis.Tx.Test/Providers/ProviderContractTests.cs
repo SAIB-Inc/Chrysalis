@@ -28,7 +28,7 @@ public class ProviderContractTests
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json(body));
-        using Blockfrost b = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
+        using Blockfrost b = new("CANARY-test-project", NetworkType.Preprod, url: "https://blockfrost.test/", handler: stub);
         using Kupmios k = KupmiosTests.Create(stub);
         using Koios koios = new(NetworkType.Preprod, url: "https://koios.test/", handler: stub);
         ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => provider switch
@@ -58,8 +58,8 @@ public class ProviderContractTests
             1 => throw new IOException(canary),
             _ => StubHttpHandler.Json("<html>" + canary)
         });
-        using Blockfrost blockfrost = new(canary, handler: stub);
-        using Kupmios kupmios = new($"https://kupo.test/{canary}/", $"https://ogmios.test/{canary}/", handler: stub);
+        using Blockfrost blockfrost = new(canary, NetworkType.Preprod, url: "https://blockfrost.test/", handler: stub);
+        using Kupmios kupmios = new($"https://kupo.test/{canary}/", $"https://ogmios.test/{canary}/", NetworkType.Preprod, handler: stub);
         using Koios koios = new(NetworkType.Preprod, canary, $"https://koios.test/{canary}/", stub);
         async Task Call(CancellationToken ct) => await Invoke(operation, blockfrost, kupmios, koios, ct);
         OperationCanceledException failure = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Call(canceled.Token));
@@ -91,7 +91,7 @@ public class ProviderContractTests
         using CancellationTokenSource canceled = new(TimeSpan.FromSeconds(10));
         await canceled.CancelAsync();
         using StubHttpHandler stub = new(_ => throw new InvalidOperationException("Unexpected request."));
-        using Blockfrost blockfrost = new("CANARY-contract-key", handler: stub);
+        using Blockfrost blockfrost = new("CANARY-contract-key", NetworkType.Preprod, url: "https://blockfrost.test/", handler: stub);
         using Kupmios kupmios = KupmiosTests.Create(stub);
         using Koios koios = new(NetworkType.Preprod, url: "https://koios.test/", handler: stub);
         await Assert.ThrowsAsync<ArgumentNullException>(() => blockfrost.GetUtxosAsync((List<string>)null!, canceled.Token));
@@ -124,7 +124,7 @@ public class ProviderContractTests
         string hash = new(digit, length);
         using StubHttpHandler stub = new(_ => throw new InvalidOperationException("Unexpected request."));
         using Kupmios kupmios = KupmiosTests.Create(stub);
-        await using Ouroboros ouroboros = new("missing-test-node.sock");
+        await using Ouroboros ouroboros = new("missing-test-node.sock", NetworkType.Preprod);
         if (valid)
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ouroboros.GetUtxoByOutRefAsync(TxId.Parse(hash), 0, canceled.Token));

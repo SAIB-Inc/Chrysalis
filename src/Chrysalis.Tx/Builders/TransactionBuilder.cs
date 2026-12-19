@@ -159,7 +159,7 @@ public class TransactionBuilder
     public TransactionBuilder() { }
 
     /// <summary>Creates a new TransactionBuilder with protocol parameters.</summary>
-    public static TransactionBuilder Create(ProtocolParams pparams) => new() { ProtocolParams = pparams };
+    public static TransactionBuilder Create(ProtocolParams protocolParams) => new() { ProtocolParams = protocolParams };
 
     // ── Inputs ──
 

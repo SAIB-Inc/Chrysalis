@@ -8,19 +8,37 @@ namespace Chrysalis.Wallet.Models.Keys;
 /// <summary>
 /// Represents a Cardano Ed25519 public key with an associated chain code.
 /// </summary>
-/// <param name="key">The 32-byte public key bytes.</param>
-/// <param name="chaincode">The 32-byte chain code for extended key derivation, or empty for non-extended keys.</param>
-public class PublicKey(byte[] key, byte[] chaincode)
+public class PublicKey
 {
-    /// <summary>
-    /// Gets or sets the public key bytes.
-    /// </summary>
-    public byte[] Key { get; set; } = key;
+    private readonly byte[] _key;
+    private readonly byte[] _chaincode;
 
     /// <summary>
-    /// Gets or sets the chain code bytes.
+    /// Initializes a public key that holds copies of the given bytes.
     /// </summary>
-    public byte[] Chaincode { get; set; } = chaincode;
+    /// <param name="key">The 32-byte public key bytes.</param>
+    /// <param name="chaincode">The 32-byte chain code for extended key derivation, or empty for non-extended keys.</param>
+    public PublicKey(byte[] key, byte[] chaincode)
+        : this(key, chaincode, copy: true)
+    {
+    }
+
+    /// <summary>Takes the given arrays, copying them only when <paramref name="copy"/> is set; the caller must not change an uncopied array afterwards.</summary>
+    internal PublicKey(byte[] key, byte[] chaincode, bool copy)
+    {
+        _key = copy ? [.. key ?? []] : key;
+        _chaincode = copy ? [.. chaincode ?? []] : chaincode;
+    }
+
+    /// <summary>
+    /// Gets the public key bytes.
+    /// </summary>
+    public ReadOnlyMemory<byte> Key => _key;
+
+    /// <summary>
+    /// Gets the chain code bytes.
+    /// </summary>
+    public ReadOnlyMemory<byte> Chaincode => _chaincode;
 
     /// <summary>
     /// Derives a soft child public key at the specified index using BIP32-Ed25519 V2.
@@ -33,23 +51,23 @@ public class PublicKey(byte[] key, byte[] chaincode)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
 
-        if (Key is null || Key.Length != Ed25519.PublicKeySizeInBytes)
+        if (Key.Length != Ed25519.PublicKeySizeInBytes)
         {
-            throw new InvalidOperationException($"A public key must be {Ed25519.PublicKeySizeInBytes} bytes to derive child keys, not {Key?.Length ?? 0}.");
+            throw new InvalidOperationException($"A public key must be {Ed25519.PublicKeySizeInBytes} bytes to derive child keys, not {Key.Length}.");
         }
 
-        if (Chaincode is null || Chaincode.Length != Bip32Util.ChainCodeSize)
+        if (Chaincode.Length != Bip32Util.ChainCodeSize)
         {
-            throw new InvalidOperationException($"A chain code must be {Bip32Util.ChainCodeSize} bytes to derive child keys, not {Chaincode?.Length ?? 0}.");
+            throw new InvalidOperationException($"A chain code must be {Bip32Util.ChainCodeSize} bytes to derive child keys, not {Chaincode.Length}.");
         }
 
         Span<byte> z = stackalloc byte[64];
         byte[] childChaincode = new byte[Bip32Util.ChainCodeSize];
-        Bip32Util.DeriveChildHmac(Key, Chaincode, (uint)index, z, childChaincode);
+        Bip32Util.DeriveChildHmac(Key.Span, Chaincode.Span, (uint)index, z, childChaincode);
         byte[] zPoint = Bip32Util.PointOfTrunc28Mul8(z[..32]);
         try
         {
-            return new PublicKey(Ed25519.PointAdd(Key, zPoint), childChaincode);
+            return new PublicKey(Ed25519.PointAdd(Key.Span, zPoint), childChaincode, copy: false);
         }
         catch (ArgumentException ex) when (ex.ParamName == "firstPoint")
         {
@@ -107,20 +125,20 @@ public class PublicKey(byte[] key, byte[] chaincode)
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(signature);
 
-        return Ed25519.Verify(signature, message, Key);
+        return Ed25519.Verify(signature, message, Key.Span);
     }
 
     /// <summary>
-    /// Returns the hexadecimal string representation of the public key.
+    /// Returns the lowercase hexadecimal string representation of the public key.
     /// </summary>
     /// <returns>The hex-encoded public key string.</returns>
-    public string ToHex() => Convert.ToHexString(Key);
+    public string ToHex() => Convert.ToHexStringLower(Key.Span);
 
     /// <summary>
     /// Computes the Blake2b-224 hash of the public key bytes.
     /// </summary>
     /// <returns>The 28-byte Blake2b-224 hash.</returns>
-    public byte[] ToBlake2b224() => HashUtil.Blake2b224(Key);
+    public byte[] ToBlake2b224() => HashUtil.Blake2b224(Key.Span);
 
     /// <summary>
     /// Computes the key hash: the Blake2b-224 hash of the public key bytes.
@@ -143,9 +161,9 @@ public class PublicKey(byte[] key, byte[] chaincode)
         }
 
         PublicKey other = (PublicKey)obj;
-        return Key.SequenceEqual(other.Key) && Chaincode.SequenceEqual(other.Chaincode);
+        return Key.Span.SequenceEqual(other.Key.Span) && Chaincode.Span.SequenceEqual(other.Chaincode.Span);
     }
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Convert.ToHexString(Key), Convert.ToHexString(Chaincode));
+    public override int GetHashCode() => HashCode.Combine(Convert.ToHexString(Key.Span), Convert.ToHexString(Chaincode.Span));
 }

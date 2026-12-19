@@ -15,7 +15,7 @@ public class DerivationVectorTests
         JsonElement vector = ReadVectors("icarus.json")[index];
         Mnemonic mnemonic = Mnemonic.Restore(vector.GetProperty("phrase").GetString()!, English.Words);
         PrivateKey key = mnemonic.GetRootKey(vector.GetProperty("password").GetString()!);
-        byte[] actual = [.. key.Key, .. key.Chaincode];
+        byte[] actual = [.. key.Key.Span, .. key.Chaincode.Span];
         Assert.Equal(Convert.FromHexString(vector.GetProperty("expected").GetString()!), actual);
     }
 

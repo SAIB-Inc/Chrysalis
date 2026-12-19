@@ -146,7 +146,7 @@ public record OutputOptions
     {
         ArgumentNullException.ThrowIfNull(parties);
 
-        OutputBuilder output = new(WalletAddress.FromBech32(parties[To]).ToBytes(), Amount ?? Lovelace.Create(1000000));
+        OutputBuilder output = new(WalletAddress.FromBech32(parties[To]).BytesNoCopy, Amount ?? Lovelace.Create(1000000));
         output.SetDatumOption(Datum);
         if (Script is { } script)
         {

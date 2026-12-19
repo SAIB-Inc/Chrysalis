@@ -92,7 +92,7 @@ public class CoseSign1Builder
             if (_address != null)
             {
                 protectedWriter.WriteString(HeaderLabels.Address); // address label
-                protectedWriter.WriteByteString(_address.ToBytes());
+                protectedWriter.WriteByteString(_address.BytesNoCopy);
             }
 
             foreach (KeyValuePair<int, byte[]> header in _protectedHeaders)

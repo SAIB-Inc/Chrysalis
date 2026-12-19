@@ -22,4 +22,8 @@
     <PackageReference Include="SimpleBase" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Chrysalis.Tx" />
+  </ItemGroup>
+
 </Project>

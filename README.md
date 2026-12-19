@@ -244,16 +244,14 @@ Address address = Address.FromPublicKeys(
 
 ```csharp
 // N2C: local node via Unix socket
-NodeClient node = await NodeClient.OpenAsync("/ipc/node.socket");
-await node.StartAsync(networkMagic);
+NodeClient node = await NodeClient.ConnectAsync("/ipc/node.socket", NetworkType.Preprod);
 
 var tip = await node.LocalStateQuery.GetTipAsync();
 var utxos = await node.LocalStateQuery.GetUtxosByAddressAsync([addressBytes]);
 await node.LocalTxSubmit.SubmitTxAsync(signedTxBytes);
 
 // N2N: remote node via TCP with pipelined sync
-PeerClient peer = await PeerClient.OpenAsync("relay.cardano.org", 3001);
-await peer.StartAsync(networkMagic);
+PeerClient peer = await PeerClient.ConnectAsync("relay.cardano.org", 3001, NetworkType.Preprod);
 await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
 ```
 

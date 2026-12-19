@@ -281,13 +281,7 @@ public record Mnemonic
         rootKey[31] &= 0b0001_1111;
         rootKey[31] |= 0b0100_0000;
 
-        byte[] key = new byte[64];
-        byte[] chaincode = new byte[32];
-
-        Array.Copy(rootKey, 0, key, 0, 64);
-        Array.Copy(rootKey, 64, chaincode, 0, 32);
-
-        return new PrivateKey(key, chaincode);
+        return new PrivateKey(rootKey.AsMemory(0, 64), rootKey[64..]);
     }
 
     #endregion

@@ -32,9 +32,9 @@ public class WalletCliKeyFileTests
 
         PrivateKey privateKey = KeyFileReader.ReadSigningKey(json);
 
-        Assert.Equal(Convert.FromHexString(ExtendedPrivateKeyHex), privateKey.Key);
-        Assert.Equal(Convert.FromHexString(ExtendedChainCodeHex), privateKey.Chaincode);
-        Assert.Equal(Convert.FromHexString(ExtendedPublicKeyHex), privateKey.GetPublicKey().Key);
+        Assert.True(privateKey.Key.Span.SequenceEqual(Convert.FromHexString(ExtendedPrivateKeyHex)));
+        Assert.True(privateKey.Chaincode.Span.SequenceEqual(Convert.FromHexString(ExtendedChainCodeHex)));
+        Assert.True(privateKey.GetPublicKey().Key.Span.SequenceEqual(Convert.FromHexString(ExtendedPublicKeyHex)));
     }
 
     [Theory]
@@ -63,10 +63,10 @@ public class WalletCliKeyFileTests
 
         PrivateKey privateKey = KeyFileReader.ReadSigningKey(json);
 
-        Assert.Equal(Convert.FromHexString(PrivateKeyTests.CliSeed), privateKey.Key);
-        Assert.Empty(privateKey.Chaincode);
-        Assert.Empty(privateKey.GetPublicKey().Chaincode);
-        Assert.Equal(Convert.FromHexString(PrivateKeyTests.CliVerificationKey), privateKey.GetPublicKey().Key);
+        Assert.True(privateKey.Key.Span.SequenceEqual(Convert.FromHexString(PrivateKeyTests.CliSeed)));
+        Assert.True(privateKey.Chaincode.IsEmpty);
+        Assert.True(privateKey.GetPublicKey().Chaincode.IsEmpty);
+        Assert.True(privateKey.GetPublicKey().Key.Span.SequenceEqual(Convert.FromHexString(PrivateKeyTests.CliVerificationKey)));
     }
 
     [Theory]
@@ -116,8 +116,8 @@ public class WalletCliKeyFileTests
 
         byte[] expectedKey = Convert.FromHexString(isExtended ? ExtendedPublicKeyHex : PrivateKeyTests.CliVerificationKey);
         byte[] expectedChainCode = isExtended ? Convert.FromHexString(ExtendedChainCodeHex) : [];
-        Assert.Equal(expectedKey, publicKey.Key);
-        Assert.Equal(expectedChainCode, publicKey.Chaincode);
+        Assert.True(publicKey.Key.Span.SequenceEqual(expectedKey));
+        Assert.True(publicKey.Chaincode.Span.SequenceEqual(expectedChainCode));
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public class WalletCliKeyFileTests
 
         PublicKey publicKey = KeyFileReader.ReadVerificationKey(json);
 
-        Assert.Empty(publicKey.Chaincode);
+        Assert.True(publicKey.Chaincode.IsEmpty);
         _ = Assert.Throws<InvalidOperationException>(() => publicKey.Derive(0));
         _ = Assert.Throws<InvalidOperationException>(() => publicKey.DerivePaymentKey());
         _ = Assert.Throws<InvalidOperationException>(() => publicKey.DeriveStakeKey());

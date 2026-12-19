@@ -25,7 +25,7 @@ namespace Chrysalis.Tx.Providers;
 /// </summary>
 /// <param name="socketPath">The path to the Cardano node Unix socket.</param>
 /// <param name="networkMagic">The network magic number.</param>
-public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (ulong)NetworkProtocolMagic.Preview) : ICardanoDataProvider, IDisposable, IAsyncDisposable
+public sealed partial class Ouroboros(string socketPath, ulong networkMagic) : ICardanoDataProvider, IDisposable, IAsyncDisposable
 {
     private static readonly TimeSpan DefaultReplyTimeLimit = TimeSpan.FromSeconds(180);
     private static readonly TimeSpan MaxReplyTimeLimit = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
@@ -37,6 +37,14 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic = (u
     private NodeClient? _idle;
     private int _disposed;
     private long _replyTimeLimitTicks = DefaultReplyTimeLimit.Ticks;
+
+    /// <summary>Initializes a new Ouroboros provider for Mainnet, Preprod or Preview.</summary>
+    /// <param name="socketPath">The path to the Cardano node Unix socket.</param>
+    /// <param name="networkType">The network, whose magic the provider offers to the node.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="networkType"/> is not Mainnet, Preprod or Preview.</exception>
+    public Ouroboros(string socketPath, NetworkType networkType) : this(socketPath, networkType.GetNetworkMagic())
+    {
+    }
 
     // Test seam for Chrysalis.Tx.Test to attach a fake clock before StartAsync without editing Chrysalis.Network.
     internal Action<NodeClient>? OnClientConnected { get; set; }

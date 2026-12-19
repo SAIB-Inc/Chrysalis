@@ -25,7 +25,7 @@ public sealed class BlockfrostGoldenTests
         using JsonDocument expected = JsonDocument.Parse(await File.ReadAllBytesAsync(
             Path.Combine(AppContext.BaseDirectory, "Golden/cardano-node-11.1.3-preprod/protocol-parameters.json"), timeout.Token));
         using StubHttpHandler stub = BlockfrostRecording.Handler(BlockfrostRecording.Load(), ("epochs/latest/parameters", "18.json"));
-        using Blockfrost provider = new("CANARY-blockfrost-golden", NetworkType.Preprod, handler: stub);
+        using Blockfrost provider = new("CANARY-blockfrost-golden", NetworkType.Preprod, url: "https://cardano-preprod.blockfrost.io/api/v0/", handler: stub);
         ProtocolParams parameters = await provider.GetParametersAsync(timeout.Token);
         foreach (JsonProperty property in expected.RootElement.EnumerateObject())
         {
@@ -45,7 +45,7 @@ public sealed class BlockfrostGoldenTests
         Dictionary<string, BlockfrostRecording.Row> rows = BlockfrostRecording.Load();
         Dictionary<string, BlockfrostRecording.Row> paths = rows.Values.ToDictionary(row => row.Path);
         using StubHttpHandler stub = BlockfrostRecording.Handler(rows);
-        using Blockfrost provider = new("CANARY-blockfrost-golden", NetworkType.Preprod, handler: stub);
+        using Blockfrost provider = new("CANARY-blockfrost-golden", NetworkType.Preprod, url: "https://cardano-preprod.blockfrost.io/api/v0/", handler: stub);
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
         using UtxoRpc dolos = new(fake.Endpoint, NetworkType.Preprod);
         List<ResolvedInput> expected = [], actual = [];

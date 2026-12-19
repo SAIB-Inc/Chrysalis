@@ -24,7 +24,7 @@ public class AddressTests
     private const string ExpectedStakeHash = "e557890352095f1cf6fd2b7d1a28e3c3cb029f48cf34ff890a28d176";
 
     // Expected mainnet addresses (network nibble = 1)
-    private const string ExpectedMainnetBase = "addr1qy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7sh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq4afdhv";
+    internal const string ExpectedMainnetBase = "addr1qy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7sh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq4afdhv";
     private const string ExpectedMainnetEnterprise = "addr1vy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7ss7lxrqp";
     private const string ExpectedMainnetStake = "stake1u8j40zgr2gy4788kl54h6x3gu0pukq5lfr8nflufpg5dzaskqlx2l";
 
@@ -130,7 +130,7 @@ public class AddressTests
     {
         (PublicKey paymentPub, _) = CreateTestKeyPair();
 
-        Assert.Equal(ExpectedPaymentHash, Convert.ToHexStringLower(HashUtil.Blake2b224(paymentPub.Key)));
+        Assert.Equal(ExpectedPaymentHash, Convert.ToHexStringLower(HashUtil.Blake2b224(paymentPub.Key.Span)));
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class AddressTests
     {
         (_, PublicKey stakePub) = CreateTestKeyPair();
 
-        Assert.Equal(ExpectedStakeHash, Convert.ToHexStringLower(HashUtil.Blake2b224(stakePub.Key)));
+        Assert.Equal(ExpectedStakeHash, Convert.ToHexStringLower(HashUtil.Blake2b224(stakePub.Key.Span)));
     }
 
     #endregion
@@ -717,8 +717,10 @@ public class AddressTests
         Assert.Equal(NetworkType.Mainnet, fromStackFactory.Network);
 
         byte[] legacyBuf = (byte[])rawBytes.Clone();
-        Assert.Same(legacyBuf, new Address(legacyBuf).ToBytes());
-        Assert.Same(legacyBuf, Address.FromBytes(legacyBuf).ToBytes());
+        Assert.NotSame(legacyBuf, new Address(legacyBuf).ToBytes());
+        Assert.NotSame(legacyBuf, Address.FromBytes(legacyBuf).ToBytes());
+        Assert.Equal(legacyBuf, new Address(legacyBuf).ToBytes());
+        Assert.Equal(legacyBuf, Address.FromBytes(legacyBuf).ToBytes());
 
         byte[] spanBuf = (byte[])rawBytes.Clone();
         Address fromSpan = Address.FromBytes(spanBuf.AsSpan());
@@ -804,7 +806,7 @@ public class AddressTests
     public void HashUtil_SpanOverloads_MatchArrayOverloadsAndRejectNull()
     {
         (PublicKey paymentPub, _) = CreateTestKeyPair();
-        byte[] padded = [0xAA, .. paymentPub.Key, 0x55];
+        byte[] padded = [0xAA, .. paymentPub.Key.Span, 0x55];
         ReadOnlySpan<byte> slice = padded.AsSpan(1, paymentPub.Key.Length);
 
         byte[] h256 = HashUtil.Blake2b256(slice);
@@ -812,12 +814,12 @@ public class AddressTests
         byte[] h160 = HashUtil.Blake2b160(slice);
 
         Assert.Equal(32, h256.Length);
-        Assert.Equal(HashUtil.Blake2b256(paymentPub.Key), h256);
+        Assert.Equal(HashUtil.Blake2b256(paymentPub.Key.Span), h256);
         Assert.Equal(28, h224.Length);
         Assert.Equal(ExpectedPaymentHash, Convert.ToHexStringLower(h224));
-        Assert.Equal(HashUtil.Blake2b224(paymentPub.Key), h224);
+        Assert.Equal(HashUtil.Blake2b224(paymentPub.Key.Span), h224);
         Assert.Equal(20, h160.Length);
-        Assert.Equal(HashUtil.Blake2b160(paymentPub.Key), h160);
+        Assert.Equal(HashUtil.Blake2b160(paymentPub.Key.Span), h160);
 
         byte[] empty = [];
         Assert.Equal(HashUtil.Blake2b256(empty), HashUtil.Blake2b256([]));

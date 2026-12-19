@@ -91,7 +91,7 @@ public sealed class ParityTests
     {
         try
         {
-            return new Blockfrost((await File.ReadAllTextAsync(LiveSettings.Require(LiveSettings.BlockfrostKeyFile))).Trim(), LiveSettings.ReadNetwork());
+            return new Blockfrost((await File.ReadAllTextAsync(LiveSettings.Require(LiveSettings.BlockfrostKeyFile))).Trim(), LiveSettings.ReadNetwork(), "https://cardano-preprod.blockfrost.io/api/v0/");
         }
         catch (Exception) { throw new XunitException("Cannot initialize the Blockfrost reference provider."); }
     }

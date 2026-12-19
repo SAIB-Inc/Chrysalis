@@ -169,7 +169,7 @@ public static class TransactionValidator
             }
         }
         // The change output does not exist yet, so its address is checked as an address.
-        return changeAddress is { } && NetworkOf(WalletAddress.FromBech32(changeAddress).ToBytes()) is { } change && Differs(change) ? Refusal("The change address", change) : null;
+        return changeAddress is { } && NetworkOf(WalletAddress.FromBech32(changeAddress).BytesNoCopy) is { } change && Differs(change) ? Refusal("The change address", change) : null;
 
         bool Differs(int found) => found != (expected ??= found);
 

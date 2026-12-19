@@ -13,32 +13,6 @@ namespace Chrysalis.Network.Tests;
 /// <summary>Startup binding and explicit-offer contracts, exercised against an offline local peer.</summary>
 public sealed class B1NodeClientApiTests
 {
-    /// <summary>Adding the explicit-table overload must not change the binding/default magic of StartAsync().</summary>
-    [Fact]
-    public async Task NoArgumentStartStillBindsTheMagicOnlyOverload()
-    {
-        TaskCompletionSource<int> port = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
-        TaskCompletionSource<byte[]> proposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        // SYNTHETIC from pinned OND CDDL: accept V20/magic 2; the peer offers only V20.
-        Task peer = ReplyAsync(port, Convert.FromHexString("83011980148202f4"), proposed, release.Task, deadline.Token);
-        try
-        {
-            using NodeClient client = await NodeClient.OpenAsync("127.0.0.1", await port.Task.WaitAsync(deadline.Token), deadline.Token);
-            await StartWithNoArgumentsAsync(client).WaitAsync(deadline.Token);
-            Assert.Equal(2UL, client.NetworkMagic);
-            ProposeVersions proposal = CborSerializer.Deserialize<ProposeVersions>(await proposed.Task.WaitAsync(deadline.Token));
-            N2CVersionTable table = Assert.IsType<N2CVersionTable>(proposal.VersionTable);
-            Assert.All(table.Value.Values, data => Assert.Equal(2UL, data.NetworkMagic));
-        }
-        finally
-        {
-            _ = release.TrySetResult();
-            await peer;
-        }
-    }
-
     /// <summary>Negotiated state is exposed without a public setter or an assumed pre-handshake value.</summary>
     [Fact]
     public void NegotiatedVersionHasNoPublicSetter()
@@ -82,10 +56,7 @@ public sealed class B1NodeClientApiTests
         }
     }
 
-    // Deliberately no arguments: NoArgumentStartStillBindsTheMagicOnlyOverload tests how this call binds.
-    private static Task StartWithNoArgumentsAsync(NodeClient client) => client.StartAsync();
-
-    private static async Task ReplyAsync(TaskCompletionSource<int> port, byte[] reply, TaskCompletionSource<byte[]> proposed, Task release, CancellationToken cancellationToken)
+    internal static async Task ReplyAsync(TaskCompletionSource<int> port, byte[] reply, TaskCompletionSource<byte[]> proposed, Task release, CancellationToken cancellationToken)
     {
         using TcpListener listener = new(IPAddress.Loopback, 0);
         listener.Start();

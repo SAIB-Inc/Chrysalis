@@ -2,6 +2,7 @@ using System.Collections;
 using System.Net;
 using System.Text.Json;
 using System.Threading.Channels;
+using Chrysalis.Codec;
 using Chrysalis.Network.Cbor.Handshake;
 using Chrysalis.Tx.Providers;
 using SAIB.Cbor;
@@ -334,7 +335,7 @@ public class ProviderHttpTests
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json("""[{"label":"1","metadata":"bfff"}]"""));
-        using Blockfrost provider = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
+        using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: stub);
         ProviderException error = kind == 4
             ? await Assert.ThrowsAsync<ProviderException>(() => provider.GetTransactionMetadataAsync(BlockfrostTests.HashId, timeout.Token))
             : Assert.Throws<ProviderException>(() => ProviderHttp.Map<int, int>(0, _ => throw kind switch
