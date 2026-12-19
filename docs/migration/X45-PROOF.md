@@ -14,7 +14,9 @@ before, the fresh bytes carried a tag 24 the schema does not have.
 | `Convert.ToHexStringLower(extra.ExtraProof.Value.Span)` | `extra.ExtraProof.ToString()` |
 | `ByronBlockExtraData.Create(version, software, attributes, new CborEncodedValue(proof))` | `ByronBlockExtraData.Create(version, software, attributes, new Hash32(proof))` |
 
-Search pattern: `\.ExtraProof\b`.
+`new Hash32(proof)` throws `ArgumentException` for a proof that is not 32 bytes.
+
+Search patterns: `\.ExtraProof\b` and `ByronBlockExtraData\.Create\(`.
 
 ## Behaviour changes
 
@@ -22,7 +24,7 @@ Search pattern: `\.ExtraProof\b`.
   `D8 18 58 20` and the 32 bytes.
 - Reading `ExtraProof` from a record whose proof is not 32 bytes throws `CborValidationException`.
   Before, any length was returned.
-- The era-less `Block.Read` now needs a byte string at that position to read a Byron main block,
-  where any item matched before.
-- A header read from a block keeps its bytes, as before: only the member's type and fresh
-  values change.
+- The era-less `Block.Read` now needs a byte string at the extra proof's position, the fourth item
+  of the header's extra data, to read a Byron main block, where any item matched before.
+- A header read from a block keeps its bytes when written, as before; only a value built with
+  `Create` is written differently.
