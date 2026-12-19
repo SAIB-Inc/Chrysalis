@@ -2,7 +2,7 @@
 version: 2
 updates:
   - package-ecosystem: nuget
-    # The root holds Chrysalis.slnx: the src projects and benchmarks/ChainSyncBench.
+    # The root holds Chrysalis.slnx: the src projects, benchmarks/ChainSyncBench and the samples.
     directory: /
     schedule:
       interval: weekly
