@@ -377,7 +377,7 @@ public sealed class RedeemerPointerTests
     public async Task ACallbackThatReadsAnInputAHookRemovedFailsWithTheMissingKey(bool inHook)
     {
         ResolvedInput anchor = Utxo(0x20, 20_000_000);
-        ulong Read(InputOutputMapping mapping) => mapping.GetInput("anchor").InputIndex;
+        static ulong Read(InputOutputMapping mapping) => mapping.GetInput("anchor").InputIndex;
         TransactionTemplateBuilder<int> template = Template()
             .AddInput((options, _) => { options.Utxo = anchor; options.Id = "anchor"; })
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); options.AssociatedInputId = "anchor"; options.Id = "paid"; })
