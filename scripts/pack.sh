@@ -4,10 +4,12 @@
 set -euo pipefail
 mkdir -p out
 rm -f out/*.nupkg
+# Drop the Release intermediates: a build without the properties below has no embedded PDB, and pack would reuse it.
+rm -rf src/Chrysalis*/obj/Release
 for proj in src/Chrysalis*/Chrysalis*.csproj; do
   grep -q '<PackageId>' "$proj" || continue
   echo "Packing $proj..."
-  dotnet pack "$proj" -t:Rebuild,Pack -c Release -o out -p:DebugType=embedded ${GITHUB_ACTIONS:+"-p:ContinuousIntegrationBuild=true"} ${1:+"-p:Version=$1"}
+  dotnet pack "$proj" -c Release -o out -p:DebugType=embedded ${GITHUB_ACTIONS:+"-p:ContinuousIntegrationBuild=true"} ${1:+"-p:Version=$1"}
 done
 echo "Packed $(ls out/*.nupkg | wc -l) packages:"
 ls -la out/*.nupkg
