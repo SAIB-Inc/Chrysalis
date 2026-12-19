@@ -330,6 +330,105 @@ public sealed class RedeemerPointerTests
         Assert.Equal(duplicate ? 0 : 1, factoryCalls);
     }
 
+    /// <summary>Two reference input configs that each place a reference input under one nonempty Id fail the build before any redeemer builder runs; an Id that differs by case, or a second config that places no reference input, builds as before, and the Id reads as the first config's reference input.</summary>
+    [Theory]
+    [InlineData("oracle", true)]
+    [InlineData("Oracle", false)] // Ids compare by ordinal: no second binding; the second (40…) sorts before the first (50…), so "oracle" is reference input 1
+    [InlineData("oracle", false, false)] // the second config places no reference input: a repeated label, not a second binding; "oracle" is reference input 0
+    public async Task AReferenceInputIdCannotBeBoundTwice(string secondId, bool duplicate, bool bindSecond = true)
+    {
+        ResolvedInput first = Utxo(0x50, 5_000_000), second = Utxo(0x40, 5_000_000);
+        int oracle = -1;
+        TransactionTemplateBuilder<int> template = Template()
+            .AddReferenceInput((options, _) => { options.Utxo = first; options.Id = "oracle"; })
+            .AddReferenceInput((options, _) => { options.Utxo = bindSecond ? second : null; options.Id = secondId; })
+            .AddMint((options, _) =>
+            {
+                options.Policy = PolicyId.Parse(A);
+                options.Assets["01"] = 1;
+                options.SetRedeemerBuilder((mapping, _, _) => { oracle = (int)mapping.GetReferenceInput("oracle"); return PlutusInt.Create(9); });
+            });
+
+        await StaticMapRow(template, duplicate, "The reference input Id \"oracle\" is used by more than one reference input config; give each reference input its own Id.", (1, 0));
+        Assert.Equal(duplicate ? -1 : bindSecond ? 1 : 0, oracle); // -1: no redeemer builder ran
+    }
+
+    /// <summary>An input config must give the same answer on every call (docs/migration/T4.md). One that places another input under its Id once a hook has swapped the two fails the build with the missing key, as an Id the template never placed does.</summary>
+    [Fact]
+    public async Task AnInputConfigThatChangesItsAnswerAfterAHookFailsWithTheMissingKey()
+    {
+        ResolvedInput first = Utxo(0x20, 20_000_000), second = Utxo(0x30, 20_000_000), placed = first;
+        TransactionTemplateBuilder<int> template = Template(second)
+            .AddInput((options, ignored) =>
+            {
+                options.Utxo = placed;
+                options.Id = "locked";
+                _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(9));
+            })
+            .SetPreBuildHook((builder, _, _) => { placed = second; _ = builder.SetInputs([second.Outref]); });
+
+        _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => template.Build(eval: false)(0));
+    }
+
+    /// <summary>A callback that reads an input a pre-build hook removed fails the build with the missing key, though the output "paid" still names it: the redeemer builder, and a hook after the hook that removed it.</summary>
+    [Theory]
+    [InlineData(false)] // the redeemer builder: the output feed passes on no outputs for the removed input
+    [InlineData(true)] // a later hook: it reads the body the hooks before it left
+    public async Task ACallbackThatReadsAnInputAHookRemovedFailsWithTheMissingKey(bool inHook)
+    {
+        ResolvedInput anchor = Utxo(0x20, 20_000_000);
+        ulong Read(InputOutputMapping mapping) => mapping.GetInput("anchor").InputIndex;
+        TransactionTemplateBuilder<int> template = Template()
+            .AddInput((options, _) => { options.Utxo = anchor; options.Id = "anchor"; })
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); options.AssociatedInputId = "anchor"; options.Id = "paid"; })
+            .AddMint((options, _) =>
+            {
+                options.Policy = PolicyId.Parse(A);
+                options.Assets["01"] = 1;
+                options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create(inHook ? 0 : (int)Read(mapping)));
+            })
+            .SetPreBuildHook((builder, _, _) => builder.SetInputs([Funds.Outref]));
+        if (inHook)
+        {
+            _ = template.SetPreBuildHook((_, mapping, _) => Read(mapping));
+        }
+
+        KeyNotFoundException error = await Assert.ThrowsAsync<KeyNotFoundException>(() => template.Build(eval: false)(0));
+        Assert.Equal("No input is associated with the Id \"anchor\".", error.Message);
+    }
+
+    /// <summary>A pre-build hook reads the indices of the body the hooks before it left: an input an earlier hook adds moves the anchor for the next hook (ledger: scripts read the sorted inputs, Conway/TxInfo.hs:468-469).</summary>
+    [Fact]
+    public async Task ALaterHookReadsTheIndicesOfTheBodyAnEarlierHookLeaves()
+    {
+        ResolvedInput anchor = Utxo(0x20, 20_000_000);
+        int read = -1;
+        TransactionTemplateBuilder<int> template = Template()
+            .AddInput((options, _) => { options.Utxo = anchor; options.Id = "anchor"; })
+            .SetPreBuildHook((builder, _, _) => builder.AddInput(Funds.Outref))
+            .SetPreBuildHook((_, mapping, _) => read = (int)mapping.GetInput("anchor").InputIndex);
+
+        _ = await Build(template);
+        Assert.Equal(1, read); // Funds (00…) sorts before the anchor (20…)
+    }
+
+    /// <summary>"fee" is the Id for outputs tied to no input: a redeemer builder reads the index of an output that names it.</summary>
+    [Fact]
+    public async Task ARedeemerBuilderReadsTheIndexOfAnOutputThatNamesFee()
+    {
+        TransactionTemplateBuilder<int> template = Template()
+            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); options.AssociatedInputId = "fee"; options.Id = "tip"; })
+            .AddMint((options, _) =>
+            {
+                options.Policy = PolicyId.Parse(A);
+                options.Assets["01"] = 1;
+                options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("fee").OutputIndexes["tip"]));
+            });
+
+        Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, 0)] = Data(1) };
+        Assert.Equal(expected, Pointers(await Build(template)));
+    }
+
     /// <summary>A static redeemer map on an input a hook removed fails the build by the input's Id; on an input the hooks leave, its entry is kept (ledger: a redeemer without a Spend purpose is ExtraRedeemers, Alonzo/Rules/Utxow.hs:251-275).</summary>
     [Theory]
     [InlineData(true)] // the hook drops "locked": its map would be a redeemer for a Spend purpose the body lacks
