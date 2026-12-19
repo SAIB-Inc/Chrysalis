@@ -61,7 +61,7 @@ public static class GenericSerializationUtil
     {
         ArgumentNullException.ThrowIfNull(type);
         type = Nullable.GetUnderlyingType(type) ?? type;
-        return type == typeof(bool) || type == typeof(int) || type == typeof(uint) ||
+        return type == typeof(bool) || type == typeof(int) || type == typeof(uint) || type == typeof(ushort) ||
                type == typeof(long) || type == typeof(ulong) || type == typeof(float) ||
                type == typeof(double) || type == typeof(decimal) || type == typeof(string) ||
                type == typeof(byte[]) || type == typeof(ReadOnlyMemory<byte>) ||
