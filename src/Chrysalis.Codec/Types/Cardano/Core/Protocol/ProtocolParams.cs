@@ -38,10 +38,10 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Protocol;
 /// <param name="DRepDeposit">The deposit required to register as a delegated representative in lovelace.</param>
 /// <param name="DRepInactivityPeriod">The number of epochs of inactivity after which a DRep is considered inactive.</param>
 /// <param name="MinFeeRefScriptCostPerByte">The minimum fee per byte for reference scripts.</param>
-/// <param name="MaxRefScriptSizePerBlock">Experimental until node 12.0: the maximum total size of reference scripts in one block, in bytes.</param>
-/// <param name="MaxRefScriptSizePerTx">Experimental until node 12.0: the maximum total size of reference scripts in one transaction, in bytes.</param>
-/// <param name="RefScriptCostStride">Experimental until node 12.0: the size in bytes of each step of the reference script fee tiers.</param>
-/// <param name="RefScriptCostMultiplier">Experimental until node 12.0: the factor by which the per-byte reference script fee grows from one step to the next.</param>
+/// <param name="MaxRefScriptSizePerBlock">Experimental until node 12.0: the maximum total size of reference scripts in one block, in bytes; read and not used by the fee engine or the builder checks.</param>
+/// <param name="MaxRefScriptSizePerTx">Experimental until node 12.0: the maximum total size of reference scripts in one transaction, in bytes; read and not used by the fee engine or the builder checks.</param>
+/// <param name="RefScriptCostStride">Experimental until node 12.0: the size in bytes of each step of the reference script fee tiers; read and not used by the fee engine or the builder checks.</param>
+/// <param name="RefScriptCostMultiplier">Experimental until node 12.0: the factor by which the per-byte reference script fee grows from one step to the next; read and not used by the fee engine or the builder checks.</param>
 /// <param name="MaxPledgeLeverage">Experimental until node 12.0: the limit on a pool's stake relative to its pledge. Null means no limit, or an era without the parameter.</param>
 /// <param name="MinPoolMargin">Experimental until node 12.0: the minimum margin a stake pool may charge.</param>
 /// <param name="LeiosAnnouncementPeriodLength">Experimental until node 12.0: the length of the Leios announcement period.</param>

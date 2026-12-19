@@ -139,13 +139,37 @@ public sealed class DijkstraParameterTests
         Assert.Equal(0UL, parameters.ProtocolVersion?.SequenceNumber);
     }
 
+    // SYNTHETIC: this row proves that each new member is read at the place the code gives it, one place per member after the 31 old ones, in the order of the [CborOrder] values.
+    // That order, the rational of a set key 38 and the one-item list of a set key 53 in an answer are ASSUMED, not taken from a cited source: the golden holds only nil at place 36 and an empty list at place 51, and the schema above is the update map's.
     [Fact]
-    public void NewAnswerPositionsFollowTheSchema()
+    public void ASyntheticAnswerReadsEveryNewMemberAtTheCodesPlace()
     {
         byte[] answer = Checked(SyntheticAnswer(), "e78649060b1b31d0590c2df4ef70219f61f9d72a1a6208b0cacf8e1de9861e11");
         ProtocolParams parameters = ProtocolParams.Read(answer.AsMemory(1), out int consumed);
         Assert.Equal(answer.Length - 1, consumed);
         AssertRows(parameters);
+    }
+
+    // A copy of the Dijkstra golden with its Raw cleared is written afresh: 54 items, nil at place 36, as the node wrote it.
+    [Fact]
+    public void AFreshDijkstraAnswerWritesNilInPlace()
+    {
+        byte[] answer = Checked(Convert.FromHexString(OcGolden), OcSha)[1..];
+        byte[] written = CborSerializer.Serialize(ProtocolParams.Read(answer) with { Raw = default });
+        Assert.Equal(answer, written);
+        ProtocolParams again = ProtocolParams.Read(written);
+        Assert.Null(again.MaxPledgeLeverage);
+        Assert.Equal((0UL, 1UL), Pair(again.MinPoolMargin));
+    }
+
+    // Create with only the last member set writes nil at the 53 places before it, so that the member reads back at its own place.
+    [Fact]
+    public void CreateKeepsPlacesBeforeALateMember()
+    {
+        ProtocolParams created = ProtocolParams.Create(refInputsCostPerDatumByte: 1018UL);
+        Assert.Equal(1018UL, created.RefInputsCostPerDatumByte);
+        Assert.Null(created.MinFeeA);
+        Assert.Null(created.MaxPledgeLeverage);
     }
 
     [Theory]
@@ -158,6 +182,7 @@ public sealed class DijkstraParameterTests
         Assert.Equal(answer.Length - 1, consumed);
         Assert.Equal(major, parameters.ProtocolVersion?.Major);
         Assert.All(Values(parameters), static value => Assert.Null(value));
+        Assert.Equal(answer[1..], CborSerializer.Serialize(parameters with { Raw = default }));
     }
 
     [Fact]

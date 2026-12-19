@@ -1176,6 +1176,14 @@ public class CborTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Create_PersonOptional_WithANullBeforeASetField_RoundTrip()
+    {
+        PersonOptional person = PersonOptional.Create(1, null, 30);
+
+        Assert.Equal((1, null, 30), (person.Id, person.Name, person.Age));
+    }
+
+    [Fact]
     public void PlutusVoid_Serializes_To_D87980()
     {
         PlutusVoid v = new();
