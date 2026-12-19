@@ -44,7 +44,7 @@ public sealed class KupmiosGoldenValueTests
                     }
                 });
                 using StubHttpHandler stub = new(_ => StubHttpHandler.Json(json));
-                using Kupmios provider = new("https://kupo.test/", "https://ogmios.test/", handler: stub);
+                using Kupmios provider = new("https://kupo.test/", "https://ogmios.test/", NetworkType.Preprod, handler: stub);
                 ResolvedInput result = Assert.Single(await provider.GetUtxosAsync([address], timeout.Token));
                 Assert.Equal(Unsigned(output.Coin), result.Output.Amount.Lovelace);
                 Dictionary<string, ulong> actual = result.Output.Amount.MultiAsset().SelectMany(group => group.Value.Value.Select(asset =>

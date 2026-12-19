@@ -300,7 +300,7 @@ public sealed class DevnetIntegrationTests
         string address = Env.Required(Env.Address);
         string paymentKeyHash = Convert.ToHexStringLower(WalletAddress.FromBech32(address).ToBytes().AsSpan(1, 28));
         using HttpClient http = KupoClient();
-        using Kupmios provider = new(Env.Required(Env.KupoUrl), Env.Required(Env.OgmiosUrl));
+        using Kupmios provider = new(Env.Required(Env.KupoUrl), Env.Required(Env.OgmiosUrl), NetworkType.Unknown);
 
         (JsonElement cliUtxos, JsonElement cliOutref, List<ResolvedInput> byAddress, List<ResolvedInput> byKey, ResolvedInput? byOutref) =
             await OracleCli.AtStableTipAsync("kupmios-utxo", async (tip, ct) =>
@@ -330,7 +330,7 @@ public sealed class DevnetIntegrationTests
         Env.RequireDevnet();
         Env.RequireFundedOptIn();
         using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
-        using Kupmios provider = new(Env.Required(Env.KupoUrl), Env.Required(Env.OgmiosUrl));
+        using Kupmios provider = new(Env.Required(Env.KupoUrl), Env.Required(Env.OgmiosUrl), NetworkType.Unknown);
         (FundedIntegrationTests.SelfTransfer transfer, int outputCount, string[] cliArgs) = await SubmitReadBackTransferAsync(provider, deadline.Token);
         List<TransactionInput> refs = [.. Enumerable.Range(0, outputCount).Select(i => TransactionInput.Create(TxId.Parse(transfer.TxId), (ulong)i))];
 
@@ -391,7 +391,7 @@ public sealed class DevnetIntegrationTests
         await OracleCli.RecordVersionAsync(deadline.Token);
         await using Ouroboros provider = new(Env.Required(Env.Socket), Env.NetworkMagic);
         SlotNetworkConfig slots = await provider.GetSlotNetworkConfigAsync(deadline.Token);
-        using Kupmios kupmios = new(Env.Required(Env.KupoUrl), Env.Required(Env.OgmiosUrl));
+        using Kupmios kupmios = new(Env.Required(Env.KupoUrl), Env.Required(Env.OgmiosUrl), NetworkType.Unknown);
         SlotNetworkConfig ogmios = await kupmios.GetSlotNetworkConfigAsync(deadline.Token);
         Assert.Equal(slots.SystemStart, ogmios.SystemStart);
         Assert.Equal(slots.Eras, ogmios.Eras);

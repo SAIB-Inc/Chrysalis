@@ -68,6 +68,13 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
     /// <summary>Gets the Cardano network this provider uses.</summary>
     public NetworkType NetworkType { get; }
 
+    /// <inheritdoc/>
+    public Task<SlotNetworkConfig> GetSlotNetworkConfigAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(SlotNetworkConfig.FromNetworkType(NetworkType));
+    }
+
     /// <summary>Reads the current protocol parameters.</summary>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The parameters reported by the server, with missing message fields left unknown.</returns>

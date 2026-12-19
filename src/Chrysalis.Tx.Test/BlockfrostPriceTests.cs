@@ -1,3 +1,4 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Tx.Providers;
 using Chrysalis.Tx.Test.Providers;
@@ -19,7 +20,7 @@ public class BlockfrostPriceTests
     {
         using StubHttpHandler handler = Price(literal);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        using Blockfrost provider = new("CANARY-price-test-project", handler: handler);
+        using Blockfrost provider = new("CANARY-price-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: handler);
         ProtocolParams parameters = await provider.GetParametersAsync(timeout.Token);
         ExUnitPrices prices = Assert.IsType<ExUnitPrices>(parameters.ExecutionCosts);
         Assert.Equal(expectedNumerator, prices.MemPrice.Numerator);
@@ -33,7 +34,7 @@ public class BlockfrostPriceTests
     {
         using StubHttpHandler handler = Price("0.00000000000000000003");
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        using Blockfrost provider = new("CANARY-price-test-project", handler: handler);
+        using Blockfrost provider = new("CANARY-price-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: handler);
         Assert.False((await Assert.ThrowsAsync<ProviderException>(() => provider.GetParametersAsync(timeout.Token))).IsTransient);
     }
 

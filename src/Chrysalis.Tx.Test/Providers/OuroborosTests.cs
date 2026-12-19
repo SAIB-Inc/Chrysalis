@@ -47,7 +47,7 @@ public class OuroborosTests
         using CancellationTokenSource canceled = new(TimeSpan.FromSeconds(10));
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         await canceled.CancelAsync();
-        await using Ouroboros provider = new("missing-test-node.sock");
+        await using Ouroboros provider = new("missing-test-node.sock", NetworkType.Preview);
         Task Invoke(TxId hash, CancellationToken ct) => metadata
             ? provider.GetTransactionMetadataAsync(hash, ct)
             : provider.GetUtxoByOutRefAsync(hash, 0, ct);
@@ -276,7 +276,7 @@ public class OuroborosTests
             await SendReplyAsync(stream, 0, "8202830219801463626164", ct);
             await DrainToEofAsync(stream, ct);
         }, acceptHandshake: false);
-        await using Ouroboros provider = new(node.SocketPath);
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview);
         string operation = submit ? "SubmitTransactionAsync" : "GetParametersAsync";
         ProviderException failure = await Assert.ThrowsAsync<ProviderException>(() => submit
             ? provider.SubmitTransactionAsync(BlockfrostTests.Transaction, deadline.Token)
@@ -316,7 +316,7 @@ public class OuroborosTests
     public async Task GuardsComeBeforeIo()
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        await using Ouroboros provider = new("missing-test-node.sock");
+        await using Ouroboros provider = new("missing-test-node.sock", NetworkType.Preview);
         await Assert.ThrowsAsync<ArgumentException>(() => provider.SubmitTransactionAsync(default, timeout.Token));
         ArgumentException bodyError = await Assert.ThrowsAsync<ArgumentException>(() =>
             provider.SubmitTransactionAsync(Transaction.Read(Convert.FromHexString("83a3008001800200a0f6"), Era.Allegra), timeout.Token));
@@ -366,7 +366,7 @@ public class OuroborosTests
             "8101"
         ]);
         await using FakeNode node = FakeNode.Start((stream, ct) => ServeRepliesAsync(stream, replies, ct));
-        await using Ouroboros provider = new(node.SocketPath);
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview);
         Assert.NotNull(await provider.GetParametersAsync(deadline.Token));
         Assert.Single(await provider.GetUtxosAsync([BlockfrostTests.Address], deadline.Token));
         ResolvedInput? outref = await provider.GetUtxoByOutRefAsync(TxId.Parse(TxHash), 0, deadline.Token);
@@ -387,7 +387,7 @@ public class OuroborosTests
         string history = file.RootElement.GetProperty("cborHex").GetString() ?? "";
         ConcurrentQueue<string> replies = new(["8101", "8204831907e619012a00", "8101", "8204" + history]);
         await using FakeNode node = FakeNode.Start((stream, ct) => ServeRepliesAsync(stream, replies, ct));
-        await using Ouroboros provider = new(node.SocketPath);
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview);
         SlotNetworkConfig profile = await provider.GetSlotNetworkConfigAsync(deadline.Token);
         Assert.Equal(SlotNetworkConfig.Preview.SystemStart, profile.SystemStart);
         Assert.Equal(74_476_800UL, profile.EndSlot);
@@ -407,7 +407,7 @@ public class OuroborosTests
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         ConcurrentQueue<string> replies = new(["8101", "8204831907e619012a00", "8101", "820480"]);
         await using FakeNode node = FakeNode.Start((stream, ct) => ServeRepliesAsync(stream, replies, ct));
-        await using Ouroboros provider = new(node.SocketPath);
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview);
         ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => provider.GetSlotNetworkConfigAsync(deadline.Token));
         Assert.False(error.IsTransient);
         Assert.Contains("unusable response", error.Message, StringComparison.Ordinal);
@@ -420,7 +420,7 @@ public class OuroborosTests
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         using CancellationTokenSource caller = new();
         await using FakeNode node = FakeNode.Start((_, _) => Task.CompletedTask);
-        await using Ouroboros provider = new(node.SocketPath) { OnClientConnected = _ => CancelSync(caller) };
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview) { OnClientConnected = _ => CancelSync(caller) };
         OperationCanceledException error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.GetParametersAsync(caller.Token));
         Assert.Equal(caller.Token, error.CancellationToken);
         await node.ClosedBeforeHandshake.WaitAsync(deadline.Token);
@@ -433,7 +433,7 @@ public class OuroborosTests
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         await using FakeNode node = FakeNode.Start(async (stream, ct) => _ = await ReadSegmentAsync(stream, ct));
-        await using Ouroboros provider = new(node.SocketPath);
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview);
         ProviderException failure = await Assert.ThrowsAsync<ProviderException>(() => submit
             ? provider.SubmitTransactionAsync(BlockfrostTests.Transaction, deadline.Token)
             : provider.GetParametersAsync(deadline.Token));
@@ -464,7 +464,7 @@ public class OuroborosTests
             if (kind != "peer-close") { await DrainToEofAsync(stream, ct); }
             socket1Closed.TrySetResult();
         });
-        await using Ouroboros provider = new(node.SocketPath);
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview);
         if (kind == "cancel-mid-call")
         {
             using CancellationTokenSource caller = new(TimeSpan.FromSeconds(10));
@@ -497,7 +497,7 @@ public class OuroborosTests
             _ = await ReadSegmentAsync(stream, ct); // Release(5)
             await closeSocket1.Task.WaitAsync(ct);
         });
-        await using Ouroboros provider = new(node.SocketPath);
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview);
         NodeClient? firstClient = null;
         provider.OnClientConnected = client => firstClient ??= client;
         Assert.Single(await provider.GetUtxosAsync([BlockfrostTests.Address], deadline.Token));
@@ -533,7 +533,7 @@ public class OuroborosTests
             await ServeRepliesAsync(stream, followUpReplies, ct);
             oneSocketClosed.TrySetResult();
         });
-        await using Ouroboros provider = new(node.SocketPath);
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview);
         Task<List<ResolvedInput>> call1 = provider.GetUtxosAsync([BlockfrostTests.Address], deadline.Token);
         await call1Entered.Task.WaitAsync(deadline.Token);
         Assert.NotEmpty((await provider.SubmitTransactionAsync(BlockfrostTests.Transaction, deadline.Token)).ToString());
@@ -562,7 +562,7 @@ public class OuroborosTests
             await DrainToEofAsync(stream, ct);
             socketClosed.TrySetResult();
         });
-        await using Ouroboros provider = new(node.SocketPath);
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview);
         _ = await provider.SubmitTransactionAsync(BlockfrostTests.Transaction, deadline.Token);
         Assert.Equal(1, node.Accepts);
         Socket socket = await accepted.Task.WaitAsync(deadline.Token);
@@ -594,7 +594,7 @@ public class OuroborosTests
             await DrainToEofAsync(stream, ct);
             socketClosed.TrySetResult();
         }, acceptHandshake: !isHandshake);
-        await using Ouroboros provider = new(node.SocketPath);
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview);
         if (mode == "cancel-with-dispose")
         {
             using CancellationTokenSource caller = new(TimeSpan.FromSeconds(10));
@@ -643,7 +643,7 @@ public class OuroborosTests
         using CancellationTokenSource canceled = new(TimeSpan.FromSeconds(10));
         await canceled.CancelAsync();
         await using FakeNode node = FakeNode.Start((_, _) => Task.CompletedTask);
-        await using Ouroboros provider = new(node.SocketPath);
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview);
         await provider.DisposeAsync();
         _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => provider.GetParametersAsync(deadline.Token));
         _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => provider.GetUtxosAsync([BlockfrostTests.Address], deadline.Token));
@@ -674,7 +674,7 @@ public class OuroborosTests
             await DrainToEofAsync(stream, ct);
             socket1Closed.TrySetResult();
         });
-        await using Ouroboros provider = new(node.SocketPath) { OnClientConnected = client => AttachClock(client, clock) };
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview) { OnClientConnected = client => AttachClock(client, clock) };
         Assert.Equal(TimeSpan.FromSeconds(180), provider.ReplyTimeLimit);
         Task pending = submit
             ? provider.SubmitTransactionAsync(BlockfrostTests.Transaction, deadline.Token)
@@ -709,7 +709,7 @@ public class OuroborosTests
             query2Received.TrySetResult();
             await DrainToEofAsync(stream, ct);
         });
-        await using Ouroboros provider = new(node.SocketPath)
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview)
         {
             ReplyTimeLimit = infinite ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(300),
             OnClientConnected = client => AttachClock(client, clock)
@@ -759,7 +759,7 @@ public class OuroborosTests
             await SendReplyAsync(stream, 6, "8101", ct);
             await DrainToEofAsync(stream, ct);
         });
-        await using Ouroboros provider = new(node.SocketPath) { OnClientConnected = client => AttachClock(client, clock) };
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview) { OnClientConnected = client => AttachClock(client, clock) };
         _ = await provider.SubmitTransactionAsync(BlockfrostTests.Transaction, deadline.Token);
         Assert.Equal(1, node.Accepts);
         Assert.Equal(TimeSpan.FromSeconds(180), clock.Timers[^1].Due);
@@ -782,7 +782,7 @@ public class OuroborosTests
     [InlineData(uint.MaxValue * TimeSpan.TicksPerMillisecond)]
     public void ReplyTimeLimitValidationRejectsInvalidValues(long ticks)
     {
-        using Ouroboros provider = new("unused.sock");
+        using Ouroboros provider = new("unused.sock", NetworkType.Preview);
         TimeSpan initial = TimeSpan.FromSeconds(42);
         provider.ReplyTimeLimit = initial;
         Assert.Equal("value", Assert.Throws<ArgumentOutOfRangeException>(() => provider.ReplyTimeLimit = new TimeSpan(ticks)).ParamName);
@@ -838,7 +838,7 @@ public class OuroborosTests
             await SendReplyAsync(stream, 6, "8101", ct);
             await afterReply(stream, ct);
         });
-        await using Ouroboros provider = new(node.SocketPath) { OnClientConnected = client => AttachClock(client, clock) };
+        await using Ouroboros provider = new(node.SocketPath, NetworkType.Preview) { OnClientConnected = client => AttachClock(client, clock) };
         Task<TxId> pending = provider.SubmitTransactionAsync(BlockfrostTests.Transaction, submitToken(deadline));
         await requestReceived.Task.WaitAsync(deadline.Token);
         clock.Timers[^1].OnDispose = () => onReplyDisposed(provider);
@@ -891,7 +891,7 @@ public class OuroborosTests
     private static byte[] Fixture(string name) =>
         File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "g1", name));
 
-    // Starts call against a fake node on a fresh Unix socket, accepts its handshake (magic 2, the default), then runs node.
+    // Starts call against a fake node on a fresh Unix socket, accepts its handshake (magic 2, Preview), then runs node.
     private static async Task NodeAsync(Func<Ouroboros, CancellationToken, Task> call, Func<NetworkStream, Task, CancellationToken, Task> node)
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
@@ -902,7 +902,7 @@ public class OuroborosTests
             using Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             listener.Bind(new UnixDomainSocketEndPoint(path));
             listener.Listen(1);
-            await using Ouroboros provider = new(path);
+            await using Ouroboros provider = new(path, NetworkType.Preview);
             Task running = RunCallAsync();
             async Task RunCallAsync() => await call(provider, deadline.Token);
             try

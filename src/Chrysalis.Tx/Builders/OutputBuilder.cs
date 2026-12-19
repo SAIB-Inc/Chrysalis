@@ -33,7 +33,7 @@ public sealed class OutputBuilder
     public OutputBuilder(string bech32Address, OutputValue amount)
     {
         ArgumentException.ThrowIfNullOrEmpty(bech32Address, nameof(bech32Address));
-        _addressBytes = Wallet.Models.Addresses.Address.FromBech32(bech32Address).ToBytes();
+        _addressBytes = Wallet.Models.Addresses.Address.FromBech32(bech32Address).BytesNoCopy;
         Amount = amount;
     }
 

@@ -111,8 +111,8 @@ public class CIP8Tests
         PublicKey paymentPublicKey = paymentKey.GetPublicKey();
 
         // Create address using raw bytes constructor
-        byte[] paymentKeyHash = HashUtil.Blake2b224(paymentPublicKey.Key);
-        byte[] stakeKeyHash = HashUtil.Blake2b224(stakePublicKey.Key);
+        byte[] paymentKeyHash = HashUtil.Blake2b224(paymentPublicKey.Key.Span);
+        byte[] stakeKeyHash = HashUtil.Blake2b224(stakePublicKey.Key.Span);
         Address address = new(NetworkType.Mainnet, AddressType.Base, paymentKeyHash, stakeKeyHash);
 
         // Build and sign message
@@ -433,7 +433,7 @@ public class CIP8Tests
             .Build(signingKey);
 
         Assert.Equal(CvdAttachedHashedHex, Convert.ToHexStringLower(built.ToCbor()));
-        Assert.Equal(CardanoSignerPublicKey, Convert.ToHexStringLower(signingKey.GetPublicKey().Key));
+        Assert.Equal(CardanoSignerPublicKey, Convert.ToHexStringLower(signingKey.GetPublicKey().Key.Span));
     }
 
     [Fact]

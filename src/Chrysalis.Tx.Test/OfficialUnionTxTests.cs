@@ -7,6 +7,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -107,7 +108,7 @@ public sealed class OfficialUnionTxTests
         Assert.Equal("Ouroboros GetUtxosAsync: unusable response: CborValidationException", translated.Message);
 
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json("unexpected request"));
-        using Blockfrost provider = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
+        using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: stub);
         using CancellationTokenSource cancellation = new();
         _ = await Assert.ThrowsAsync<CborValidationException>(() => provider.SubmitTransactionAsync(missing, cancellation.Token));
         Assert.Empty(stub.Requests);

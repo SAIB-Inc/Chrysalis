@@ -44,7 +44,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
     /// <param name="token">Optional Bearer JWT token.</param>
     /// <param name="url">Optional custom Koios API base URL.</param>
     /// <param name="handler">Optional caller-owned HTTP handler.</param>
-    public Koios(NetworkType networkType = NetworkType.Preview, string? token = null, string url = "", HttpMessageHandler? handler = null)
+    public Koios(NetworkType networkType, string? token = null, string url = "", HttpMessageHandler? handler = null)
     {
         Uri configuredUri = BaseUri(networkType, url);
         if (!string.IsNullOrEmpty(token) && token.Any(ch => ch is < '!' or > '~'))
@@ -67,6 +67,13 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
             secrets.Add(token);
         }
         _http = new(_httpClient, Provider, secrets);
+    }
+
+    /// <inheritdoc/>
+    public Task<SlotNetworkConfig> GetSlotNetworkConfigAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(SlotNetworkConfig.FromNetworkType(NetworkType));
     }
 
     private static Uri BaseUri(NetworkType networkType, string url) => !string.IsNullOrEmpty(url)

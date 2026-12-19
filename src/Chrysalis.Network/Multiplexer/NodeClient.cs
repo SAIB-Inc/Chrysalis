@@ -1,3 +1,4 @@
+using Chrysalis.Codec;
 using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.Cbor.Handshake;
 using Chrysalis.Network.Core;
@@ -11,8 +12,8 @@ namespace Chrysalis.Network.Multiplexer;
 /// </summary>
 public sealed class NodeClient : IDisposable, IAsyncDisposable
 {
-    /// <summary>Gets or sets the network magic number used during the handshake (e.g., 764824073 for mainnet).</summary>
-    public ulong NetworkMagic { get; set; } = 2;
+    /// <summary>Gets the network magic number used during the handshake (e.g., 764824073 for mainnet); 0 until the client is started.</summary>
+    public ulong NetworkMagic { get; private set; }
 
     private readonly Plexer _plexer;
     private Task? _plexerTask;
@@ -97,42 +98,104 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
     /// <summary>Opens the connection; call <see cref="StartAsync(ulong, CancellationToken)"/> before any mini-protocol.</summary>
     /// <param name="socketPath">The path to the node's Unix domain socket.</param>
     /// <param name="cancellationToken">A token to cancel the connection operation.</param>
-    /// <returns>A connected NodeClient instance.</returns>
-    /// <exception cref="InvalidOperationException">Thrown if the connection fails.</exception>
-    public static async Task<NodeClient> OpenAsync(string socketPath, CancellationToken cancellationToken = default)
-    {
-        UnixBearer? unixBearer = null;
-        try
-        {
-            unixBearer = await UnixBearer.CreateAsync(socketPath, cancellationToken).ConfigureAwait(false);
-            NodeClient client = CreateFromBearer(unixBearer);
-            unixBearer = null; // Ownership transferred
-            return client;
-        }
-        finally
-        {
-            unixBearer?.Dispose();
-        }
-    }
+    /// <returns>A connected client that has not started.</returns>
+    /// <exception cref="System.Net.Sockets.SocketException">The socket connect to <paramref name="socketPath"/> fails.</exception>
+    public static Task<NodeClient> OpenAsync(string socketPath, CancellationToken cancellationToken = default) =>
+        OpenBearerAsync(() => UnixBearer.CreateAsync(socketPath, cancellationToken));
 
     /// <summary>Opens the connection over TCP; call <see cref="StartAsync(ulong, CancellationToken)"/> before any mini-protocol.</summary>
     /// <param name="host">The host to connect to.</param>
     /// <param name="port">The port to connect to.</param>
     /// <param name="cancellationToken">A token to cancel the connection operation.</param>
-    /// <returns>A connected NodeClient instance.</returns>
-    public static async Task<NodeClient> OpenAsync(string host, int port, CancellationToken cancellationToken = default)
+    /// <returns>A connected client that has not started.</returns>
+    /// <exception cref="System.Net.Sockets.SocketException">The TCP connect fails.</exception>
+    public static Task<NodeClient> OpenAsync(string host, int port, CancellationToken cancellationToken = default) =>
+        OpenBearerAsync(() => TcpBearer.CreateAsync(host, port, cancellationToken));
+
+    /// <summary>
+    /// Opens the connection and starts it on a public network; a private network uses the version-table form,
+    /// or <see cref="OpenAsync(string, CancellationToken)"/> then <see cref="StartAsync(ulong, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="socketPath">The path to the node's Unix domain socket.</param>
+    /// <param name="network">Mainnet, Preprod or Preview.</param>
+    /// <param name="cancellationToken">Cancels the connect and the handshake.</param>
+    /// <returns>The started client. It is disposed if the start fails.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="network"/> is not Mainnet, Preprod or Preview.</exception>
+    /// <exception cref="System.Net.Sockets.SocketException">The socket connect fails.</exception>
+    /// <exception cref="InvalidOperationException">The accept does not match the offer.</exception>
+    /// <exception cref="HandshakeRefusedException">The node supplied a typed refusal.</exception>
+    public static Task<NodeClient> ConnectAsync(string socketPath, NetworkType network, CancellationToken cancellationToken = default) =>
+        ConnectAsync(socketPath, VersionTables.N2cV10AndAbove(network.GetNetworkMagic()), cancellationToken);
+
+    /// <summary>Opens the connection and starts it with an explicit version offer.</summary>
+    /// <param name="socketPath">The path to the node's Unix domain socket.</param>
+    /// <param name="versions">A nonempty, same-network N2C offer with query=false.</param>
+    /// <param name="cancellationToken">Cancels the connect and the handshake.</param>
+    /// <returns>The started client. It is disposed if the start fails.</returns>
+    /// <exception cref="System.Net.Sockets.SocketException">The socket connect fails.</exception>
+    /// <exception cref="ArgumentException">The offer is empty, duplicates a wire version, mixes networks or requests query mode.</exception>
+    /// <exception cref="InvalidOperationException">The accept does not match the offer.</exception>
+    /// <exception cref="HandshakeRefusedException">The node supplied a typed refusal.</exception>
+    public static Task<NodeClient> ConnectAsync(string socketPath, N2CVersionTable versions, CancellationToken cancellationToken = default) =>
+        StartedAsync(versions, () => OpenAsync(socketPath, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// Opens the connection over TCP and starts it on a public network; a private network uses the version-table form,
+    /// or <see cref="OpenAsync(string, int, CancellationToken)"/> then <see cref="StartAsync(ulong, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="host">The host to connect to.</param>
+    /// <param name="port">The port to connect to.</param>
+    /// <param name="network">Mainnet, Preprod or Preview.</param>
+    /// <param name="cancellationToken">Cancels the connect and the handshake.</param>
+    /// <returns>The started client. It is disposed if the start fails.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="network"/> is not Mainnet, Preprod or Preview.</exception>
+    /// <exception cref="System.Net.Sockets.SocketException">The TCP connect fails.</exception>
+    /// <exception cref="InvalidOperationException">The accept does not match the offer.</exception>
+    /// <exception cref="HandshakeRefusedException">The node supplied a typed refusal.</exception>
+    public static Task<NodeClient> ConnectAsync(string host, int port, NetworkType network, CancellationToken cancellationToken = default) =>
+        ConnectAsync(host, port, VersionTables.N2cV10AndAbove(network.GetNetworkMagic()), cancellationToken);
+
+    /// <summary>Opens the connection over TCP and starts it with an explicit version offer.</summary>
+    /// <param name="host">The host to connect to.</param>
+    /// <param name="port">The port to connect to.</param>
+    /// <param name="versions">A nonempty, same-network N2C offer with query=false.</param>
+    /// <param name="cancellationToken">Cancels the connect and the handshake.</param>
+    /// <returns>The started client. It is disposed if the start fails.</returns>
+    /// <exception cref="System.Net.Sockets.SocketException">The TCP connect fails.</exception>
+    /// <exception cref="ArgumentException">The offer is empty, duplicates a wire version, mixes networks or requests query mode.</exception>
+    /// <exception cref="InvalidOperationException">The accept does not match the offer.</exception>
+    /// <exception cref="HandshakeRefusedException">The node supplied a typed refusal.</exception>
+    public static Task<NodeClient> ConnectAsync(string host, int port, N2CVersionTable versions, CancellationToken cancellationToken = default) =>
+        StartedAsync(versions, () => OpenAsync(host, port, cancellationToken), cancellationToken);
+
+    // Owns the bearer from its creation until the client holds it.
+    private static async Task<NodeClient> OpenBearerAsync<TBearer>(Func<Task<TBearer>> create)
+        where TBearer : IBearer
     {
-        TcpBearer? tcpBearer = null;
+        TBearer bearer = await create().ConfigureAwait(false);
         try
         {
-            tcpBearer = await TcpBearer.CreateAsync(host, port, cancellationToken).ConfigureAwait(false);
-            NodeClient client = CreateFromBearer(tcpBearer);
-            tcpBearer = null; // Ownership transferred
+            return CreateFromBearer(bearer);
+        }
+        catch
+        {
+            bearer.Dispose();
+            throw;
+        }
+    }
+
+    private static async Task<NodeClient> StartedAsync(N2CVersionTable versions, Func<Task<NodeClient>> open, CancellationToken cancellationToken)
+    {
+        NodeClient client = await open().ConfigureAwait(false);
+        try
+        {
+            await client.StartAsync(versions, cancellationToken).ConfigureAwait(false);
             return client;
         }
-        finally
+        catch
         {
-            tcpBearer?.Dispose();
+            await client.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
     }
 
@@ -160,7 +223,7 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
     /// <exception cref="ObjectDisposedException">The client has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown if the client is already started.</exception>
     /// <exception cref="HandshakeRefusedException">The node supplied a typed refusal.</exception>
-    public Task StartAsync(ulong networkMagic = 2, CancellationToken cancellationToken = default) => StartAsync(VersionTables.N2cV10AndAbove(networkMagic), cancellationToken);
+    public Task StartAsync(ulong networkMagic, CancellationToken cancellationToken = default) => StartAsync(VersionTables.N2cV10AndAbove(networkMagic), cancellationToken);
 
     /// <summary>Starts this connection with an explicit version offer; one entry forces one version.</summary>
     /// <param name="versions">A nonempty, same-network N2C offer with query=false. Explicit untested versions do not change the default support claim.</param>

@@ -140,11 +140,11 @@ public sealed class B1CarbonTableTests
         {
             if (generic)
             {
-                _ = await handshake.SendAsync<HandshakeMessage>(HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove()), deadline.Token);
+                _ = await handshake.SendAsync<HandshakeMessage>(HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(2)), deadline.Token);
             }
             else
             {
-                _ = await handshake.SendAsync(HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove()), deadline.Token);
+                _ = await handshake.SendAsync(HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(2)), deadline.Token);
             }
         });
         Assert.IsNotType<HandshakeRefusedException>(failure);

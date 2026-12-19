@@ -5,7 +5,7 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Providers;
 
-using Blockfrost provider = new("placeholder", NetworkType.Preprod);
+using Blockfrost provider = new("placeholder", NetworkType.Preprod, "http://localhost:3000/");
 Console.WriteLine($"{provider.GetType().Name}, {nameof(TransactionBuilder)}, {nameof(Koios)}, {nameof(Kupmios)}");
 Note note = new("install check");
 if (CborSerializer.Deserialize<Note>(CborSerializer.Serialize(note)).Text != note.Text)

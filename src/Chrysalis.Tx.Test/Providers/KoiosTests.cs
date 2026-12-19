@@ -12,6 +12,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Extensions;
+using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Providers;
 using Chrysalis.Tx.Providers.UtxoRpcTests;
@@ -543,5 +544,13 @@ public class KoiosTests
         using Koios koios = new(network, url: url, handler: stub);
         _ = await koios.GetParametersAsync(timeout.Token);
         Assert.Equal(expectedUri, seenUri);
+    }
+
+    [Fact]
+    public async Task GetSlotNetworkConfigAsync_OnClassVariable()
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        using Koios koios = new(NetworkType.Preprod);
+        Assert.Same(SlotNetworkConfig.Preprod, await koios.GetSlotNetworkConfigAsync(timeout.Token));
     }
 }

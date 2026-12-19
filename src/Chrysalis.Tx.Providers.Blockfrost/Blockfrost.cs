@@ -59,11 +59,12 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// </summary>
     /// <param name="apiKey">The Blockfrost project API key.</param>
     /// <param name="networkType">The Cardano network type.</param>
-    /// <param name="url">Optional custom API base URL.</param>
+    /// <param name="url">The API base address of Blockfrost or a compatible server; required.</param>
     /// <param name="handler">Optional caller-owned HTTP handler.</param>
-    public Blockfrost(string apiKey, NetworkType networkType = NetworkType.Preview, string url = "", HttpMessageHandler? handler = null)
+    public Blockfrost(string apiKey, NetworkType networkType, string url, HttpMessageHandler? handler = null)
     {
         ArgumentNullException.ThrowIfNull(apiKey);
+        ArgumentException.ThrowIfNullOrEmpty(url);
         NetworkType = networkType;
 
         _handler = handler is null ? new HttpClientHandler
@@ -73,7 +74,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
 
         _httpClient = new HttpClient(handler ?? _handler!, disposeHandler: false)
         {
-            BaseAddress = new Uri(string.IsNullOrEmpty(url) ? GetBaseUrl() : url),
+            BaseAddress = new Uri(url),
             Timeout = TimeSpan.FromSeconds(30)
         };
 
@@ -81,6 +82,13 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
         _httpClient.DefaultRequestHeaders.Add("Project_id", apiKey);
         _httpClient.DefaultRequestHeaders.ConnectionClose = false;
         _http = new(_httpClient, Provider, [apiKey, .. ProviderHttp.SecretsOf(_httpClient.BaseAddress!)]);
+    }
+
+    /// <inheritdoc/>
+    public Task<SlotNetworkConfig> GetSlotNetworkConfigAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(SlotNetworkConfig.FromNetworkType(NetworkType));
     }
 
     /// <summary>
@@ -532,16 +540,6 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
         reader.SkipDataItem();
         return reader.Buffer is [0xff];
     }
-
-    private string GetBaseUrl() => NetworkType switch
-    {
-        NetworkType.Mainnet => "https://cardano-mainnet.blockfrost.io/api/v0/",
-        NetworkType.Preview => "https://cardano-preview.blockfrost.io/api/v0/",
-        NetworkType.Preprod => "https://cardano-preprod.blockfrost.io/api/v0/",
-        NetworkType.Testnet => "https://cardano-testnet.blockfrost.io/api/v0/",
-        NetworkType.Unknown => throw new NotImplementedException(),
-        _ => throw new ArgumentException($"Unsupported network type: {NetworkType}")
-    };
 
     /// <summary>
     /// Gets cache statistics for monitoring.

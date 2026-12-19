@@ -50,7 +50,7 @@ public class ProviderCallerTests
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json(BlockfrostTests.Absent, HttpStatusCode.NotFound));
-        using Blockfrost provider = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
+        using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: stub);
         Assert.Empty(await provider.GetUtxosAsync([BlockfrostTests.Address], timeout.Token));
         Assert.Single(stub.Requests);
     }
@@ -59,7 +59,7 @@ public class ProviderCallerTests
     public async Task CompleteSurfacesParameterErrorWithoutReadingUtxos()
     {
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json("forbidden", HttpStatusCode.Forbidden));
-        using Blockfrost provider = new("CANARY-test-project", url: "https://stub.test/", handler: stub);
+        using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://stub.test/", handler: stub);
         TxBuilder builder = new TxBuilder(provider).SetChangeAddress(BlockfrostTests.Address);
         ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(builder.Complete);
         Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
@@ -93,7 +93,7 @@ public class ProviderCallerTests
         using CancellationTokenSource caller = new(TimeSpan.FromSeconds(10));
         if (cancel) { await caller.CancelAsync(); }
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json("forbidden", HttpStatusCode.Forbidden));
-        using Blockfrost provider = new("CANARY-test-project", url: "https://blockfrost.test/", handler: stub);
+        using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: stub);
         await Assert.ThrowsAnyAsync<ArgumentException>(() => ((ICardanoDataProvider)provider).GetInputsAsync([address!], caller.Token));
         Assert.Empty(stub.Requests);
     }

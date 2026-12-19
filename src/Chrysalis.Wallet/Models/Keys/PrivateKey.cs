@@ -9,19 +9,36 @@ namespace Chrysalis.Wallet.Models.Keys;
 /// <summary>
 /// Represents a Cardano private key with support for BIP-32 hierarchical derivation.
 /// </summary>
-/// <param name="key">A 32-byte Ed25519 seed, or a 64-byte Cardano extended key (scalar followed by prefix).</param>
-/// <param name="chaincode">The 32-byte chain code for key derivation.</param>
-public class PrivateKey(byte[] key, byte[] chaincode)
+public class PrivateKey
 {
+    private readonly byte[] _chaincode;
+
+    /// <summary>
+    /// Initializes a private key that holds copies of the given bytes.
+    /// </summary>
+    /// <param name="key">A 32-byte Ed25519 seed, or a 64-byte Cardano extended key (scalar followed by prefix).</param>
+    /// <param name="chaincode">The 32-byte chain code for key derivation.</param>
+    public PrivateKey(byte[] key, byte[] chaincode)
+        : this(Checked(key).AsSpan().ToArray().AsMemory(), [.. chaincode ?? []])
+    {
+    }
+
+    /// <summary>Takes the given key memory and chain code array without copying them; the caller must not change either afterwards.</summary>
+    internal PrivateKey(ReadOnlyMemory<byte> key, byte[] chaincode)
+    {
+        Key = key;
+        _chaincode = chaincode;
+    }
+
     /// <summary>
     /// Gets the private key bytes.
     /// </summary>
-    public byte[] Key { get; } = Checked(key);
+    public ReadOnlyMemory<byte> Key { get; }
 
     /// <summary>
     /// Gets the chain code bytes used for hierarchical derivation.
     /// </summary>
-    public byte[] Chaincode { get; } = chaincode;
+    public ReadOnlyMemory<byte> Chaincode => _chaincode;
 
     private static byte[] Checked(byte[] key)
     {
@@ -37,8 +54,8 @@ public class PrivateKey(byte[] key, byte[] chaincode)
     /// </summary>
     /// <returns>The derived public key.</returns>
     public PublicKey GetPublicKey() => Key.Length == Ed25519.PrivateKeySeedSizeInBytes
-        ? new(Ed25519.PublicKeyFromSeed(Key), [])
-        : new(Ed25519.PublicKeyFromExtendedKey(Key), Chaincode);
+        ? new(Ed25519.PublicKeyFromSeed(Key.Span), [], copy: false)
+        : new(Ed25519.PublicKeyFromExtendedKey(Key.Span), _chaincode, copy: false);
 
     /// <summary>
     /// Derives a child key at the specified index.
@@ -132,9 +149,9 @@ public class PrivateKey(byte[] key, byte[] chaincode)
             throw new InvalidOperationException("Only a 64-byte Cardano extended key derives child keys; this key is a 32-byte Ed25519 seed.");
         }
 
-        if (Chaincode is null || Chaincode.Length != Bip32Util.ChainCodeSize)
+        if (Chaincode.Length != Bip32Util.ChainCodeSize)
         {
-            throw new InvalidOperationException($"A chain code must be {Bip32Util.ChainCodeSize} bytes to derive child keys, not {Chaincode?.Length ?? 0}.");
+            throw new InvalidOperationException($"A chain code must be {Bip32Util.ChainCodeSize} bytes to derive child keys, not {Chaincode.Length}.");
         }
 
         Span<byte> z = stackalloc byte[64];
@@ -142,11 +159,11 @@ public class PrivateKey(byte[] key, byte[] chaincode)
         byte[] cc = new byte[Bip32Util.ChainCodeSize];
         try
         {
-            ReadOnlySpan<byte> material = Bip32Util.FromIndex(index) == DerivationType.Hard ? Key : GetPublicKey().Key;
-            Bip32Util.DeriveChildHmac(material, Chaincode, index, z, cc);
-            Bip32Util.Add28Mul8(Key.AsSpan(0, 32), z[..32], derivedKey.AsSpan(0, 32));
-            Bip32Util.Add256Bits(Key.AsSpan(32, 32), z[32..], derivedKey.AsSpan(32, 32));
-            return new PrivateKey(derivedKey, cc);
+            ReadOnlySpan<byte> material = Bip32Util.FromIndex(index) == DerivationType.Hard ? Key.Span : GetPublicKey().Key.Span;
+            Bip32Util.DeriveChildHmac(material, Chaincode.Span, index, z, cc);
+            Bip32Util.Add28Mul8(Key.Span[..32], z[..32], derivedKey.AsSpan(0, 32));
+            Bip32Util.Add256Bits(Key.Span[32..], z[32..], derivedKey.AsSpan(32, 32));
+            return new PrivateKey(derivedKey.AsMemory(), cc);
         }
         finally
         {
@@ -165,10 +182,10 @@ public class PrivateKey(byte[] key, byte[] chaincode)
 
         if (Key.Length != Ed25519.PrivateKeySeedSizeInBytes)
         {
-            return Ed25519.SignWithExtendedKey(message, Key);
+            return Ed25519.SignWithExtendedKey(message, Key.Span);
         }
 
-        byte[] seedAndPublicKey = Ed25519.SeedAndPublicKeyFromSeed(Key);
+        byte[] seedAndPublicKey = Ed25519.SeedAndPublicKeyFromSeed(Key.Span);
         try
         {
             return Ed25519.SignWithSeedAndPublicKey(message, seedAndPublicKey);
@@ -188,15 +205,15 @@ public class PrivateKey(byte[] key, byte[] chaincode)
         }
 
         PrivateKey other = (PrivateKey)obj;
-        return Key.SequenceEqual(other.Key) && Chaincode.SequenceEqual(other.Chaincode);
+        return Key.Span.SequenceEqual(other.Key.Span) && Chaincode.Span.SequenceEqual(other.Chaincode.Span);
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
         HashCode hash = new();
-        hash.AddBytes(Key);
-        hash.AddBytes(Chaincode);
+        hash.AddBytes(Key.Span);
+        hash.AddBytes(Chaincode.Span);
         return hash.ToHashCode();
     }
 }

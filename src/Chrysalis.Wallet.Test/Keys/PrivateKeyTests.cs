@@ -56,7 +56,7 @@ public class PrivateKeyTests
         PrivateKey keyWithoutPassword = mnemonic.GetRootKey();
         PrivateKey keyWithPassword = mnemonic.GetRootKey("test-password");
 
-        Assert.False(keyWithoutPassword.Key.SequenceEqual(keyWithPassword.Key));
+        Assert.False(keyWithoutPassword.Key.Span.SequenceEqual(keyWithPassword.Key.Span));
     }
 
     [Fact]
@@ -70,8 +70,8 @@ public class PrivateKeyTests
         PrivateKey key1 = mnemonic1.GetRootKey();
         PrivateKey key2 = mnemonic2.GetRootKey();
 
-        Assert.True(key1.Key.SequenceEqual(key2.Key));
-        Assert.True(key1.Chaincode.SequenceEqual(key2.Chaincode));
+        Assert.True(key1.Key.Span.SequenceEqual(key2.Key.Span));
+        Assert.True(key1.Chaincode.Span.SequenceEqual(key2.Chaincode.Span));
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public class PrivateKeyTests
         PrivateKey childKey = rootKey.Derive(0, DerivationType.Soft);
 
         Assert.Equal(64, childKey.Key.Length);
-        Assert.False(rootKey.Key.SequenceEqual(childKey.Key));
+        Assert.False(rootKey.Key.Span.SequenceEqual(childKey.Key.Span));
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public class PrivateKeyTests
         PrivateKey childKey = rootKey.Derive(0, DerivationType.Hard);
 
         Assert.Equal(64, childKey.Key.Length);
-        Assert.False(rootKey.Key.SequenceEqual(childKey.Key));
+        Assert.False(rootKey.Key.Span.SequenceEqual(childKey.Key.Span));
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public class PrivateKeyTests
         PrivateKey child1 = rootKey1.Derive(0, DerivationType.Hard);
         PrivateKey child2 = rootKey2.Derive(0, DerivationType.Hard);
 
-        Assert.True(child1.Key.SequenceEqual(child2.Key));
+        Assert.True(child1.Key.Span.SequenceEqual(child2.Key.Span));
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public class PrivateKeyTests
         PrivateKey child0 = rootKey.Derive(0, DerivationType.Hard);
         PrivateKey child1 = rootKey.Derive(1, DerivationType.Hard);
 
-        Assert.False(child0.Key.SequenceEqual(child1.Key));
+        Assert.False(child0.Key.Span.SequenceEqual(child1.Key.Span));
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class PrivateKeyTests
         PublicKey publicKey1 = rootKey1.GetPublicKey();
         PublicKey publicKey2 = rootKey2.GetPublicKey();
 
-        Assert.Equal(publicKey1.Key, publicKey2.Key);
+        Assert.True(publicKey1.Key.Span.SequenceEqual(publicKey2.Key.Span));
     }
 
     [Fact]
@@ -244,7 +244,7 @@ public class PrivateKeyTests
         foreach (Ed25519TestVector vector in Ed25519TestVectors.TestCases)
         {
             PrivateKey key = new(vector.Seed, new byte[32]);
-            byte[] publicKey = key.GetPublicKey().Key;
+            byte[] publicKey = key.GetPublicKey().Key.ToArray();
             byte[] signature = key.Sign(vector.Message);
 
             Assert.Equal(vector.PublicKey, publicKey);
@@ -258,7 +258,7 @@ public class PrivateKeyTests
     {
         PrivateKey key = new(Convert.FromHexString(CliSeed), new byte[32]);
 
-        Assert.Equal(CliVerificationKey, Convert.ToHexStringLower(key.GetPublicKey().Key));
+        Assert.Equal(CliVerificationKey, Convert.ToHexStringLower(key.GetPublicKey().Key.Span));
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public class PrivateKeyTests
 
         Assert.Equal(2, witnesses.Length);
         Assert.Contains(witnesses, candidate => Convert.ToHexStringLower(candidate.VKey.Span) == CliVerificationKey);
-        Assert.Contains(witnesses, candidate => candidate.VKey.Span.SequenceEqual(extendedKey.GetPublicKey().Key));
+        Assert.Contains(witnesses, candidate => candidate.VKey.Span.SequenceEqual(extendedKey.GetPublicKey().Key.Span));
         foreach (VKeyWitness witness in witnesses)
         {
             AssertVerifiesTheBody(witness);
@@ -340,7 +340,7 @@ public class PrivateKeyTests
     public void Derive_LargestSoftIndex_StaysSoft()
     {
         PrivateKey root = CreateTestRootKey();
-        Assert.NotEqual(root.Derive(int.MaxValue, DerivationType.Hard).Key, root.Derive(int.MaxValue, DerivationType.Soft).Key);
+        Assert.False(root.Derive(int.MaxValue, DerivationType.Hard).Key.Span.SequenceEqual(root.Derive(int.MaxValue, DerivationType.Soft).Key.Span));
     }
 
     [Theory]
@@ -390,8 +390,8 @@ public class PrivateKeyTests
 
         PrivateKey derived = root.DeriveCardanoAccountKey(account);
 
-        Assert.Equal(expectedRaw[..64], derived.Key);
-        Assert.Equal(expectedRaw[64..], derived.Chaincode);
+        Assert.True(derived.Key.Span.SequenceEqual(expectedRaw.AsSpan(..64)));
+        Assert.True(derived.Chaincode.Span.SequenceEqual(expectedRaw.AsSpan(64..)));
     }
 
     [Theory]
@@ -401,7 +401,7 @@ public class PrivateKeyTests
     [InlineData(33)]
     public void Derive_InvalidChaincode_ThrowsInvalidOperationException(int? chaincodeLength)
     {
-        byte[] extendedKey = CreateTestRootKey().Key;
+        byte[] extendedKey = CreateTestRootKey().Key.ToArray();
         byte[] chaincode = chaincodeLength is int length ? new byte[length] : null!;
         PrivateKey key = new(extendedKey, chaincode);
 

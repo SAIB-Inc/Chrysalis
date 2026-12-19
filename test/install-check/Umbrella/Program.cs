@@ -10,6 +10,7 @@ IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
 {
     ["Provider"] = "Blockfrost",
     ["BlockfrostProjectId"] = "placeholder",
+    ["BlockfrostUrl"] = "http://localhost:3000/",
     ["NetworkType"] = "Preprod",
 }).Build();
 using ServiceProvider services = new ServiceCollection().AddCardanoProvider(configuration).BuildServiceProvider();

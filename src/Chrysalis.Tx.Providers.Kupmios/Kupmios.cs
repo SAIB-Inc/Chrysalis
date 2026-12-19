@@ -45,7 +45,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
     /// <param name="ogmiosEndpoint">The Ogmios API endpoint URL.</param>
     /// <param name="networkType">The Cardano network type.</param>
     /// <param name="handler">Optional caller-owned HTTP handler.</param>
-    public Kupmios(string kupoEndpoint, string ogmiosEndpoint, NetworkType networkType = NetworkType.Preview, HttpMessageHandler? handler = null)
+    public Kupmios(string kupoEndpoint, string ogmiosEndpoint, NetworkType networkType, HttpMessageHandler? handler = null)
     {
         ArgumentNullException.ThrowIfNull(kupoEndpoint);
         ArgumentNullException.ThrowIfNull(ogmiosEndpoint);

@@ -103,11 +103,46 @@ public sealed class ServiceCollectionTests
         _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => ouroboros.GetParametersAsync(TestContext.Current.CancellationToken));
     }
 
+    /// <summary>AddCardanoProvider requires NetworkType at registration; no network is assumed.</summary>
+    [Fact]
+    public void AddCardanoProviderRequiresNetworkType()
+    {
+        IConfiguration configuration = new ConfigurationBuilder().Build();
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCardanoProvider(configuration));
+        Assert.Equal("NetworkType is required.", error.Message);
+    }
+
+    /// <summary>AddCardanoProvider rejects a numeric NetworkType that names no network.</summary>
+    [Fact]
+    public void AddCardanoProviderRejectsUndefinedNetworkType()
+    {
+        IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["NetworkType"] = "7" }).Build();
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddCardanoProvider(configuration));
+        Assert.Equal("NetworkType is not a known network.", error.Message);
+    }
+
+    /// <summary>The Blockfrost provider has no built-in host: a missing BlockfrostUrl throws at first resolution.</summary>
+    [Fact]
+    public void AddCardanoProviderBlockfrostRequiresUrlAtFirstResolve()
+    {
+        IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["NetworkType"] = "Preprod",
+            ["BlockfrostProjectId"] = "CANARY"
+        }).Build();
+        ServiceCollection services = new();
+        _ = services.AddCardanoProvider(configuration);
+        using ServiceProvider container = services.BuildServiceProvider();
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(container.GetRequiredService<ICardanoDataProvider>);
+        Assert.Contains("BlockfrostUrl", error.Message, StringComparison.Ordinal);
+    }
+
     private static IConfiguration Configuration(string endpoint) => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
         ["UtxoRpcEndpoint"] = endpoint,
         ["NetworkType"] = "Preprod",
         ["UtxoRpcHeaders:dmtr-api-key"] = "CANARY",
-        ["BlockfrostProjectId"] = "CANARY"
+        ["BlockfrostProjectId"] = "CANARY",
+        ["BlockfrostUrl"] = "http://127.0.0.1:1/"
     }).Build();
 }

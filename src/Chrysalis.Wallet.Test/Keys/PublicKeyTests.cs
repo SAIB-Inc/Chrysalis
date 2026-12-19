@@ -116,7 +116,17 @@ public class PublicKeyTests
         string hex = publicKey.ToHex();
 
         Assert.Equal(64, hex.Length);
-        Assert.True(hex.All(c => "0123456789ABCDEF".Contains(c, StringComparison.Ordinal)));
+        Assert.True(hex.All(c => "0123456789abcdef".Contains(c, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ToHex_IsLowerCase()
+    {
+        byte[] bytes = new byte[32];
+        bytes.AsSpan().Fill(0xAB);
+        PublicKey publicKey = new(bytes, new byte[32]);
+
+        Assert.Equal(Convert.ToHexStringLower(bytes), publicKey.ToHex());
     }
 
     [Fact]
@@ -203,10 +213,10 @@ public class PublicKeyTests
         PublicKey derived = accPub.DerivePaymentKey(index);
         PublicKey fromPriv = accPriv.DerivePaymentKey(index).GetPublicKey();
 
-        Assert.Equal(expectedXPub.Key, derived.Key);
-        Assert.Equal(expectedXPub.Chaincode, derived.Chaincode);
-        Assert.Equal(fromPriv.Key, derived.Key);
-        Assert.Equal(fromPriv.Chaincode, derived.Chaincode);
+        Assert.True(expectedXPub.Key.Span.SequenceEqual(derived.Key.Span));
+        Assert.True(expectedXPub.Chaincode.Span.SequenceEqual(derived.Chaincode.Span));
+        Assert.True(fromPriv.Key.Span.SequenceEqual(derived.Key.Span));
+        Assert.True(fromPriv.Chaincode.Span.SequenceEqual(derived.Chaincode.Span));
         Assert.Equal(expectedEnterpriseAddress, Address.FromPublicKeys(NetworkType.Testnet, AddressType.EnterprisePayment, derived).ToBech32());
         if (index == 0)
         {
@@ -228,8 +238,8 @@ public class PublicKeyTests
         PublicKey stakePub = stakeAccPriv.GetPublicKey().DeriveStakeKey();
         PublicKey stakeFromPriv = stakeAccPriv.DeriveStakeKey().GetPublicKey();
 
-        Assert.Equal(stakeFromPriv.Key, stakePub.Key);
-        Assert.Equal(stakeFromPriv.Chaincode, stakePub.Chaincode);
+        Assert.True(stakeFromPriv.Key.Span.SequenceEqual(stakePub.Key.Span));
+        Assert.True(stakeFromPriv.Chaincode.Span.SequenceEqual(stakePub.Chaincode.Span));
         Assert.Equal(expectedBaseAddress, Address.FromPublicKeys(NetworkType.Testnet, AddressType.Base, paymentPub, stakePub).ToBech32());
     }
 
@@ -248,8 +258,8 @@ public class PublicKeyTests
         PublicKey childFromPriv = childPriv.GetPublicKey();
         PublicKey childPub = cliPub.Derive(index);
 
-        Assert.Equal(childFromPriv.Key, childPub.Key);
-        Assert.Equal(childFromPriv.Chaincode, childPub.Chaincode);
+        Assert.True(childFromPriv.Key.Span.SequenceEqual(childPub.Key.Span));
+        Assert.True(childFromPriv.Chaincode.Span.SequenceEqual(childPub.Chaincode.Span));
         Assert.Equal(
             Address.FromPublicKeys(NetworkType.Mainnet, AddressType.EnterprisePayment, childFromPriv).ToBech32(),
             Address.FromPublicKeys(NetworkType.Mainnet, AddressType.EnterprisePayment, childPub).ToBech32());
@@ -274,10 +284,10 @@ public class PublicKeyTests
         PrivateKey leafPriv = rolePriv.Derive(0);
         PublicKey leafPub = rolePub.Derive(0);
 
-        Assert.Equal(rolePriv.GetPublicKey().Key, rolePub.Key);
-        Assert.Equal(rolePriv.Chaincode, rolePub.Chaincode);
-        Assert.Equal(leafPriv.GetPublicKey().Key, leafPub.Key);
-        Assert.Equal(leafPriv.Chaincode, leafPub.Chaincode);
+        Assert.True(rolePriv.GetPublicKey().Key.Span.SequenceEqual(rolePub.Key.Span));
+        Assert.True(rolePriv.Chaincode.Span.SequenceEqual(rolePub.Chaincode.Span));
+        Assert.True(leafPriv.GetPublicKey().Key.Span.SequenceEqual(leafPub.Key.Span));
+        Assert.True(leafPriv.Chaincode.Span.SequenceEqual(leafPub.Chaincode.Span));
         Assert.True(leafPub.Verify(message, leafPriv.Sign(message)));
     }
 
@@ -291,8 +301,8 @@ public class PublicKeyTests
         PrivateKey leafPriv = accPriv.Derive(0).Derive(int.MaxValue).Derive(1).Derive(0);
         PublicKey leafPub = accPub.Derive(0).Derive(int.MaxValue).Derive(1).Derive(0);
 
-        Assert.Equal(leafPriv.GetPublicKey().Key, leafPub.Key);
-        Assert.Equal(leafPriv.Chaincode, leafPub.Chaincode);
+        Assert.True(leafPriv.GetPublicKey().Key.Span.SequenceEqual(leafPub.Key.Span));
+        Assert.True(leafPriv.Chaincode.Span.SequenceEqual(leafPub.Chaincode.Span));
         Assert.True(leafPub.Verify(message, leafPriv.Sign(message)));
     }
 
@@ -340,8 +350,8 @@ public class PublicKeyTests
     {
         _ = caseName;
         PublicKey valid = DecodePrivateKey(AccXPrv0).GetPublicKey();
-        byte[] key = keyLength is null ? null! : keyLength == 32 ? valid.Key : new byte[keyLength.Value];
-        byte[] chaincode = chaincodeLength is null ? null! : chaincodeLength == 32 ? valid.Chaincode : new byte[chaincodeLength.Value];
+        byte[] key = keyLength is null ? null! : keyLength == 32 ? valid.Key.ToArray() : new byte[keyLength.Value];
+        byte[] chaincode = chaincodeLength is null ? null! : chaincodeLength == 32 ? valid.Chaincode.ToArray() : new byte[chaincodeLength.Value];
 
         _ = Assert.Throws<InvalidOperationException>(() => new PublicKey(key, chaincode).Derive(0));
     }
@@ -354,7 +364,7 @@ public class PublicKeyTests
     public void Derive_InvalidCurvePointKey_ThrowsInvalidOperationException(string caseName, string invalidPointHex)
     {
         _ = caseName;
-        byte[] chaincode = DecodePrivateKey(AccXPrv0).Chaincode;
+        byte[] chaincode = DecodePrivateKey(AccXPrv0).Chaincode.ToArray();
         PublicKey malformed = new(Convert.FromHexString(invalidPointHex), chaincode);
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => malformed.Derive(0));
@@ -369,8 +379,8 @@ public class PublicKeyTests
         PublicKey fromZeroCc = new PrivateKey(seed, new byte[32]).GetPublicKey();
         PublicKey fromNonZeroCc = new PrivateKey(seed, [.. Enumerable.Repeat((byte)0x5A, 32)]).GetPublicKey();
 
-        Assert.Empty(fromZeroCc.Chaincode);
-        Assert.Empty(fromNonZeroCc.Chaincode);
+        Assert.True(fromZeroCc.Chaincode.IsEmpty);
+        Assert.True(fromNonZeroCc.Chaincode.IsEmpty);
         _ = Assert.Throws<InvalidOperationException>(() => fromZeroCc.Derive(0));
         _ = Assert.Throws<InvalidOperationException>(() => fromNonZeroCc.Derive(0));
     }
@@ -379,17 +389,17 @@ public class PublicKeyTests
     public void Derive_DoesNotMutateParentKeyOrChaincode()
     {
         PublicKey parent = DecodePrivateKey(AccXPrv0).GetPublicKey();
-        byte[] originalKey = [.. parent.Key];
-        byte[] originalChaincode = [.. parent.Chaincode];
+        byte[] originalKey = [.. parent.Key.Span];
+        byte[] originalChaincode = [.. parent.Chaincode.Span];
 
         PublicKey child = parent.Derive(0);
         PublicKey payment = parent.DerivePaymentKey(1);
         PublicKey stake = parent.DeriveStakeKey(0);
 
-        Assert.Equal(originalKey, parent.Key);
-        Assert.Equal(originalChaincode, parent.Chaincode);
-        Assert.NotEqual(originalKey, child.Key);
-        Assert.NotEqual(originalKey, payment.Key);
-        Assert.NotEqual(originalKey, stake.Key);
+        Assert.True(parent.Key.Span.SequenceEqual(originalKey));
+        Assert.True(parent.Chaincode.Span.SequenceEqual(originalChaincode));
+        Assert.False(child.Key.Span.SequenceEqual(originalKey));
+        Assert.False(payment.Key.Span.SequenceEqual(originalKey));
+        Assert.False(stake.Key.Span.SequenceEqual(originalKey));
     }
 }

@@ -1,4 +1,5 @@
 using Chrysalis.Codec;
+using Chrysalis.Tx.Models;
 using Grpc.Core;
 using Xunit;
 
@@ -148,5 +149,14 @@ public sealed class TransportTests(ITestOutputHelper output)
         provider.Dispose();
         provider.Dispose();
         _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => provider.GetParametersAsync(CancellationToken.None));
+    }
+
+    /// <summary>The network's built-in slot configuration is available on the class itself and needs no request.</summary>
+    /// <returns>A task for the slot configuration check.</returns>
+    [Fact]
+    public async Task ReturnsTheBuiltInSlotConfigurationWithoutARequest()
+    {
+        using UtxoRpc provider = new(new Uri("http://127.0.0.1:1"), NetworkType.Preprod);
+        Assert.Same(SlotNetworkConfig.Preprod, await provider.GetSlotNetworkConfigAsync(CancellationToken.None));
     }
 }

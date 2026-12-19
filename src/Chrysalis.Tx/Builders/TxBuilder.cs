@@ -695,7 +695,7 @@ public class TxBuilder
             if (output.Burn)
             {
                 // The burn address is an enterprise address with an all-zero key hash, on the change address's network.
-                output.AddressBytes = [(byte)(0x60 | (Wallet.Models.Addresses.Address.FromBech32(_changeAddress).ToBytes()[0] & 0x0F)), .. new byte[28]];
+                output.AddressBytes = [(byte)(0x60 | (Wallet.Models.Addresses.Address.FromBech32(_changeAddress).BytesNoCopy[0] & 0x0F)), .. new byte[28]];
             }
 
             TransactionOutput built = BuildOutput(output, _pparams);
