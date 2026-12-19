@@ -108,6 +108,7 @@ public sealed partial class CborSerializerCodeGen
                         : $"writer.WriteInt32({propertyName});");
                     break;
                 case "uint":
+                case "ushort":
                     _ = sb.AppendLine(isNullable
                         ? $"writer.WriteUInt32({propertyName}.Value);"
                         : $"writer.WriteUInt32({propertyName});");

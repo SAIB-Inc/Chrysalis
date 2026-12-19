@@ -454,6 +454,9 @@ public sealed partial class CborSerializerCodeGen
                 case "uint":
                     _ = sb.AppendLine($"{propertyName} = reader.ReadUInt32();");
                     break;
+                case "ushort":
+                    _ = sb.AppendLine($"{propertyName} = CborPrimitiveReaders.ReadUInt16(ref reader, data, \"{typePath ?? propertyName}\");");
+                    break;
                 case "long":
                     _ = sb.AppendLine($"{propertyName} = reader.ReadInt64();");
                     break;
@@ -804,7 +807,7 @@ public sealed partial class CborSerializerCodeGen
             (string? condition, string? kind) = cleanType switch
             {
                 "int" or "long" => ($"({buffer}[0] >> 5) is not (0 or 1)", "integer"),
-                "uint" or "ulong" => ($"({buffer}[0] >> 5) != 0", "unsigned integer"),
+                "uint" or "ushort" or "ulong" => ($"({buffer}[0] >> 5) != 0", "unsigned integer"),
                 "string" => ($"({buffer}[0] >> 5) != 3", "text string"),
                 "bool" => ($"{buffer}[0] is not (0xF4 or 0xF5)", "boolean"),
                 "float" => ($"{buffer}[0] != 0xFA", "floating point"),
