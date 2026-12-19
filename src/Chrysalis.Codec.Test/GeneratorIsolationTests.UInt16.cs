@@ -27,10 +27,11 @@ public partial class GeneratorIsolationTests
         return Assert.IsType<CborDecodeException>(failure.InnerException);
     }
 
-    private static void AssertAbove65535(CborDecodeException error)
+    private static void AssertAbove65535(CborDecodeException error, int offset)
     {
         Assert.Equal("unsigned integer at most 65535", error.Expected);
         Assert.Equal("70000", error.Actual);
+        Assert.Equal(offset, error.Offset);
         Assert.EndsWith(": expected unsigned integer at most 65535; actual 70000.", error.Message, StringComparison.Ordinal);
     }
 
@@ -63,7 +64,7 @@ public partial class GeneratorIsolationTests
         Type box = CompileCollectionProbe("UInt16RefusedProbe", UInt16FieldDecl)
             .GetType("UInt16RefusedProbe.UInt16Box", throwOnError: true)!;
 
-        AssertAbove65535(AssertReadDecodeError(box, "811A00011170"));
+        AssertAbove65535(AssertReadDecodeError(box, "811A00011170"), 1);
     }
 
     [Fact]
@@ -78,7 +79,7 @@ public partial class GeneratorIsolationTests
             """).GetType("UInt16ListProbe.UInt16ListBox", throwOnError: true)!;
 
         AssertRoundTrips(box, "820019FFFF", new List<ushort> { 0, ushort.MaxValue });
-        AssertAbove65535(AssertGetterDecodeError(box, Convert.FromHexString("811A00011170")));
+        AssertAbove65535(AssertGetterDecodeError(box, Convert.FromHexString("811A00011170")), 1);
     }
 
     [Fact]
@@ -93,8 +94,8 @@ public partial class GeneratorIsolationTests
             """).GetType("UInt16DictionaryProbe.UInt16DictionaryBox", throwOnError: true)!;
 
         AssertRoundTrips(box, "A10019FFFF", new Dictionary<ushort, ushort> { [0] = ushort.MaxValue });
-        AssertAbove65535(AssertGetterDecodeError(box, Convert.FromHexString("A11A0001117000")));
-        AssertAbove65535(AssertGetterDecodeError(box, Convert.FromHexString("A1001A00011170")));
+        AssertAbove65535(AssertGetterDecodeError(box, Convert.FromHexString("A11A0001117000")), 1);
+        AssertAbove65535(AssertGetterDecodeError(box, Convert.FromHexString("A1001A00011170")), 2);
     }
 
     [Fact]
@@ -111,7 +112,7 @@ public partial class GeneratorIsolationTests
         AssertRoundTrips(box, "00", (ushort)0);
         AssertRoundTrips(box, "19FFFF", ushort.MaxValue);
         CborDecodeException above = AssertGetterDecodeError(box, Convert.FromHexString("1A00011170"));
-        AssertAbove65535(above);
+        AssertAbove65535(above, 0);
         Assert.Contains(".System.UInt16 at byte ", above.Message, StringComparison.Ordinal);
         Assert.Equal("unsigned integer", AssertReadDecodeError(box, "20").Expected);
     }
@@ -157,7 +158,7 @@ public partial class GeneratorIsolationTests
         Assert.Equal(numberCase, PickedCase(union, "8100"));
         Assert.Equal(numberCase, PickedCase(union, "8119FFFF"));
         Assert.Equal(textCase, PickedCase(union, "816161"));
-        _ = AssertReadDecodeError(union, "811A00011170");
+        AssertAbove65535(AssertReadDecodeError(union, "811A00011170"), 1);
     }
 
     [Fact]
@@ -171,7 +172,7 @@ public partial class GeneratorIsolationTests
         AssertRoundTrips(box, "00", (ushort)0);
         AssertRoundTrips(box, "19FFFF", ushort.MaxValue);
         CborDecodeException above = AssertGetterDecodeError(box, Convert.FromHexString("1A00011170"));
-        AssertAbove65535(above);
+        AssertAbove65535(above, 0);
         Assert.Contains(".System.UInt16 at byte ", above.Message, StringComparison.Ordinal);
     }
 
