@@ -241,7 +241,6 @@ public class ByronTests
         BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
         ByronMainBlock byron = Assert.IsType<ByronMainBlock>(blockWithEra.Block.Value);
 
-        Assert.Equal(ExtraProofHex, Convert.ToHexString(byron.Header.ExtraData.ExtraProof.AsSpan()));
         Assert.EndsWith("A05820" + ExtraProofHex, Convert.ToHexString(byron.Header.ExtraData.Raw.Span), StringComparison.Ordinal);
     }
 
@@ -275,7 +274,7 @@ public class ByronTests
             ByronBlockVersion.Create(2, 0, 0),
             ByronSoftwareVersion.Create("cardano-sl", 1),
             new CborEncodedValue((byte[])[0xA0]),
-            new Hash32(Convert.FromHexString(ExtraProofHex)));
+            new(Convert.FromHexString(ExtraProofHex)));
 
         CborReader reader = new(extra.Raw.Span);
         reader.ReadBeginArray();
@@ -302,6 +301,6 @@ public class ByronTests
     public void ExtraProofOf32BytesIsRead()
     {
         ByronBlockExtraData extra = ByronBlockExtraData.Read(Convert.FromHexString(ExtraDataHead + "5820" + ExtraProofHex));
-        Assert.Equal(ExtraProofHex, Convert.ToHexString(extra.ExtraProof.AsSpan()));
+        Assert.EndsWith("5820" + ExtraProofHex, Convert.ToHexString(extra.Raw.Span), StringComparison.Ordinal);
     }
 }

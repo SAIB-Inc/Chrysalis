@@ -50,7 +50,7 @@ public readonly partial record struct ByronBlockExtraData : ICborType
     [CborOrder(0)] public partial ByronBlockVersion BlockVersion { get; }
     [CborOrder(1)] public partial ByronSoftwareVersion SoftwareVersion { get; }
     [CborOrder(2)] public partial CborEncodedValue Attributes { get; }
-    [CborOrder(3)] public partial Hash32 ExtraProof { get; }
+    [CborOrder(3)] public partial CborEncodedValue ExtraProof { get; }
 }
 
 [CborSerializable]
