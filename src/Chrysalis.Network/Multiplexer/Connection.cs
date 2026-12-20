@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipelines;
 using Chrysalis.Network.Core;
 
@@ -8,11 +9,13 @@ internal sealed class Connection(IBearer? bearer, SemaphoreSlim? writeLock = nul
 {
     internal Lock Gate { get; } = new();
     internal SemaphoreSlim WriteLock { get; } = writeLock ?? new(1, 1);
-    private readonly long _startTime = Environment.TickCount64;
-    internal uint TransmissionTime => (uint)Math.Min(Environment.TickCount64 - _startTime, uint.MaxValue);
+    private readonly long _startTime = Stopwatch.GetTimestamp();
+    internal uint TransmissionTime => (uint)(Stopwatch.GetElapsedTime(_startTime).Ticks / TimeSpan.TicksPerMicrosecond); // Wraps about every 71.6 minutes.
 
     internal TaskCompletionSource ReaderReleased { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Action? EndRequested { get; set; }
+    internal Func<Exception?>? Overrun { get; set; } // The demuxer's answer: the overrun that stopped it, if any.
+    internal TimeProvider Clock { get; set; } = TimeProvider.System; // Runs the reply limits and times the demuxer's stops. Tests replace it.
     internal bool Ended => _completion.Task.IsCompleted;
     internal Exception? Cause { get; private set; }
     private int _dispose;

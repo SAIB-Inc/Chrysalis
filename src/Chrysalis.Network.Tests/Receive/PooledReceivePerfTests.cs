@@ -99,8 +99,9 @@ public sealed class PooledReceivePerfTests
         Task run = link.Demuxer.RunAsync(CancellationToken.None);
         if (!parked)
         {
-            await WaitFor(() => link.Demuxer.Stopped);
-            Assert.Equal(64, link.Queue.Count);
+            await SharedReaderRiskTests.UntilAsync(() => link.Bearer.Consumed == schedule.Wire.Count);
+            Assert.False(link.Demuxer.Stopped);
+            Assert.Equal(1, link.Queue.Count);
         }
         Assert.Equal(body, (await (pending ?? link.Receive(CancellationToken.None)).WaitAsync(Timeout, CancellationToken.None)).Raw.ToArray());
         await run.WaitAsync(Timeout, CancellationToken.None);
@@ -111,7 +112,7 @@ public sealed class PooledReceivePerfTests
     [Theory]
     [InlineData(64, 1)]
     [InlineData(8, 8)]
-    public async Task BackpressureCountsSegmentsUntilAConsumerDrains(int messages, int segments)
+    public async Task SmallSegmentsDoNotStopBlockFetchOrTheProtocolBehindIt(int messages, int segments)
     {
         using Link link = new(ProtocolType.BlockFetch);
         ProtocolQueue following = (ProtocolQueue)link.Demuxer.Subscribe(ProtocolType.KeepAlive);
@@ -125,14 +126,15 @@ public sealed class PooledReceivePerfTests
                 schedule.Segment(ProtocolType.BlockFetch, body[start..((j + 1) * body.Length / segments)]);
             }
         }
-        // The 65th segment must target the same queue to enter the stopped role.
+        // A whole message after them for BlockFetch, and one for the protocol behind it.
         schedule.Segment(ProtocolType.BlockFetch, body);
         schedule.Segment(ProtocolType.KeepAlive, body);
         link.Bearer.Deliver(schedule.Wire.ToArray(), end: true);
         Task run = link.Demuxer.RunAsync(CancellationToken.None);
-        await WaitFor(() => link.Demuxer.Stopped);
-        Assert.Equal(64, link.Queue.Count);
-        Assert.Equal(0, following.Count);
+        await WaitFor(() => link.Bearer.Consumed == schedule.Wire.Count);
+        Assert.False(link.Demuxer.Stopped);
+        Assert.Equal(messages + 1, link.Queue.Count);
+        Assert.Equal(1, following.Count);
         for (int i = 0; i <= messages; i++) { Assert.Equal(body, (await link.Receive(CancellationToken.None).WaitAsync(Timeout, CancellationToken.None)).Raw.ToArray()); }
         Assert.Equal(body, (await following.ReadAsync(CancellationToken.None).AsTask().WaitAsync(Timeout, CancellationToken.None)).ToArray());
         await run.WaitAsync(Timeout, CancellationToken.None);

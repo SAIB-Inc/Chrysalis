@@ -8,7 +8,11 @@ internal static class ReceiveSchedules
     private const ProtocolType Chain = ProtocolType.NodeChainSync;
     private const ProtocolType Keep = ProtocolType.KeepAlive;
     private const ProtocolType Local = ProtocolType.ClientChainSync;
-    private static readonly ProtocolType[] Protocols = [Fetch, Chain, Keep, Local];
+    // BlockFetch stays first: the fixed-size streams below go to it. The other budgets are beyond what any seed sends.
+    private static readonly ProtocolType[] Protocols = [Fetch, Local, ProtocolType.LocalStateQuery, ProtocolType.LocalTxSubmission];
+
+    // Nothing subscribes this protocol id: the segment ends the shared-reader connection where the legacy demuxer dropped it.
+    internal const string Unsubscribed = "Unsubscribed protocol: legacy skips the segment; shared-reader connection InvalidDataException";
 
     internal static ReceiveSchedule Random(int seed)
     {
@@ -36,7 +40,8 @@ internal static class ReceiveSchedules
                 length -= size;
             }
             schedule.Stream(protocol, messages, [.. cuts]);
-            if (random.Next(4) == 0) { schedule.Segment((ProtocolType)99, [.. ReceiveVectors.Body()]); }
+            // The draw stays so that every seed keeps its schedule; an id nobody subscribes is covered by H4 and the routing tests.
+            _ = random.Next(4);
         }
         // Across the fixed seed set, force the maximum size as well as the random interior.
         if (seed % 16 == 0)
@@ -98,13 +103,14 @@ internal static class ReceiveSchedules
 
     internal static ReceiveSchedule Named(int number, ReceiveConsumer variant = ReceiveConsumer.Buffer)
     {
-        ReceiveSchedule schedule = new($"H{number}-{variant}");
+        ReceiveSchedule schedule = new($"H{number}-{variant}") { OracleStops = false };
         schedule.Consumers[Fetch] = variant;
         byte[] a = ReceiveVectors.Body();
         byte[] b = ReceiveVectors.Body(23);
         switch (number)
         {
             case 1:
+                schedule.OracleStops = true;
                 schedule.Consumers[Keep] = ReceiveConsumer.Read;
                 schedule.Stream(Fetch, [a, b, a], a.Length + 2, b.Length - 2 + a.Length);
                 AddSingleSegments(schedule, Fetch, 63);
@@ -115,6 +121,7 @@ internal static class ReceiveSchedules
                 schedule.Call(Fetch, 2);
                 break;
             case 2:
+                schedule.OracleStops = true;
                 schedule.Consumers[Fetch] = ReceiveConsumer.Poll;
                 byte[] longMessage = ReceiveVectors.Body(256);
                 schedule.Stream(Fetch, [longMessage], [.. Split(longMessage.Length, 100)]);
@@ -122,6 +129,7 @@ internal static class ReceiveSchedules
                 schedule.Call(Fetch, 102);
                 break;
             case 3:
+                schedule.OracleStops = variant == ReceiveConsumer.Wait;
                 schedule.Consumers[Fetch] = variant;
                 AddSingleSegments(schedule, Fetch, 65);
                 schedule.Call(Fetch); // WaitToReadAsync must not remove the item it announces.
@@ -129,14 +137,17 @@ internal static class ReceiveSchedules
                 schedule.Call(Fetch, 132);
                 break;
             case 4:
+                schedule.OracleStops = true;
                 schedule.Consumers[Fetch] = ReceiveConsumer.Read;
                 AddSingleSegments(schedule, Fetch, 65);
                 for (int i = 0; i < 7; i++) { schedule.Segment((ProtocolType)99, new byte[ushort.MaxValue]); }
+                schedule.DeclaredDifference = Unsubscribed;
                 schedule.DeliverAll();
                 schedule.Call(Fetch); // A separate return checkpoint is recorded by the runner.
                 schedule.Call(Fetch, 65);
                 break;
             case 5:
+                schedule.OracleStops = true;
                 schedule.Consumers[Fetch] = ReceiveConsumer.Read;
                 schedule.Consumers[Chain] = ReceiveConsumer.Buffer;
                 AddSingleSegments(schedule, Fetch, 65);
@@ -148,6 +159,7 @@ internal static class ReceiveSchedules
                 schedule.Call(Fetch, 65);
                 break;
             case 6:
+                schedule.OracleStops = true;
                 schedule.Consumers[Keep] = ReceiveConsumer.Read;
                 for (int i = 0; i < 65; i++) { schedule.Stream(Fetch, [a, b, a], (2 * a.Length) + b.Length); }
                 schedule.Stream(Keep, [a], a.Length);
@@ -170,6 +182,7 @@ internal static class ReceiveSchedules
                 schedule.Call(Chain, 66);
                 break;
             case 8:
+                schedule.OracleStops = true;
                 schedule.Consumers.Clear();
                 schedule.Consumers[Local] = variant;
                 AddSingleSegments(schedule, Local, 4);
@@ -179,17 +192,19 @@ internal static class ReceiveSchedules
                 schedule.Call(Local, 110);
                 break;
             case 9:
+                schedule.OracleStops = true;
                 for (int i = 0; i < 70; i++) { schedule.Stream(Fetch, [a], 0, a.Length, 0); }
                 schedule.DeliverAll();
                 schedule.Call(Fetch, 220);
                 break;
             case 10:
+                schedule.OracleStops = true;
                 schedule.Consumers[Fetch] = ReceiveConsumer.Read;
                 schedule.Consumers[Keep] = ReceiveConsumer.Read;
                 AddSingleSegments(schedule, Fetch, 65);
                 schedule.Stream(Keep, [a], a.Length);
                 schedule.Call(Keep);
-                schedule.DeliverAll(); // No fetch calls: both systems must remain stopped here.
+                schedule.DeliverAll(); // No fetch calls: only the legacy demuxer stays stopped here.
                 schedule.Steps.Add(new(ReceiveAction.End));
                 return schedule;
             case 11:

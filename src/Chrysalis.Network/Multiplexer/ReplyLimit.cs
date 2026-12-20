@@ -14,8 +14,8 @@ internal sealed class ReplyLimit(AgentChannel channel)
     // Kept as ticks, so that a set and a read on two threads never see half a value.
     private long _ticks = TimeSpan.FromSeconds(180).Ticks;
 
-    /// <summary>The clock that runs the timers. Tests replace it.</summary>
-    internal TimeProvider Clock { get; set; } = TimeProvider.System;
+    /// <summary>The connection's clock: it runs the timers and times the demuxer's stops. Tests replace it.</summary>
+    internal TimeProvider Clock { get => channel.Clock; set => channel.Clock = value; }
 
     /// <summary>The limit for node-to-client replies. <see cref="Timeout.InfiniteTimeSpan"/> turns it off.</summary>
     internal TimeSpan Value
@@ -64,7 +64,7 @@ internal sealed class ReplyLimit(AgentChannel channel)
         {
             if (Interlocked.Exchange(ref _settled, 1) == 0)
             {
-                _channel.End(new ReplyTimeoutException(_protocol, _limit));
+                _channel.End(_channel.Overrun() ?? new ReplyTimeoutException(_protocol, _limit));
             }
         }
 
