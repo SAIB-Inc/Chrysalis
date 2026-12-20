@@ -264,7 +264,7 @@ public partial class GeneratorIsolationTests
         foreach (SyntaxTree[] parts in orders)
         {
             GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input.RemoveAllSyntaxTrees().AddSyntaxTrees(parts), out Compilation output, out _, cancellationToken: CancellationToken.None);
-            Assert.Empty(driver.GetRunResult().Diagnostics);
+            Assert.All(driver.GetRunResult().Diagnostics, diagnostic => Assert.Equal("CHCB011", diagnostic.Id));
             Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
             Assert.Equal(original, GeneratedText(driver, "Snapshot.Split"));
         }

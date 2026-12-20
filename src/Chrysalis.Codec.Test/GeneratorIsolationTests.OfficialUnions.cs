@@ -942,53 +942,57 @@ public partial class GeneratorIsolationTests
         Assert.Equal(IncrementalStepRunReason.Cached, SourceReason(afterCaseEdit, "Snapshot.Standalone"));
     }
 
-    [Fact]
-    public void OutOfOrderCborOrderRecordRoundTripsInParameterOrder()
-    {
-        const string source = """
-            global using System;
-            using System.Buffers;
-            using Chrysalis.Codec.Serialization;
-            using Chrysalis.Codec.Serialization.Attributes;
-            using Chrysalis.Codec.Types;
-            namespace Snapshot;
+    public static TheoryData<string> OutOfOrderDeclarations() =>
+    [
+        """
             [CborSerializable, CborList]
             public partial record Swap([CborOrder(1)] int A, [CborOrder(0)] int B) : CborRecord;
-            public static class Probe
+            """,
+        """
+            [CborSerializable, CborList]
+            public readonly partial record struct Swap : ICborType
             {
-                public static (int A, int B, byte[] Wire) RoundTrip(byte[] input)
-                {
-                    Swap model = Swap.Read(input);
-                    Swap fresh = model with { Raw = default };
-                    ArrayBufferWriter<byte> output = new();
-                    Swap.Write(output, fresh);
-                    return (model.A, model.B, output.WrittenSpan.ToArray());
-                }
+                [CborOrder(1)] public partial int Second { get; }
+                [CborOrder(0)] public partial string First { get; }
             }
-            """;
-        CSharpCompilation input = CreateCompilation("SwapProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Assert.Empty(driver.GetRunResult().Diagnostics);
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult result = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+            """,
+        """
+            public class Storage
+            {
+                public ReadOnlyMemory<byte> Raw { get; set; }
+                public bool IsIndefinite { get; set; }
+                public int ConstrIndex { get; set; }
+            }
+            [CborSerializable, CborList]
+            public partial class Swap : Storage
+            {
+                [CborOrder(1)] public int Second { get; }
+                [CborOrder(0)] public string First { get; }
+                public Swap(int second, string first) => (Second, First) = (second, first);
+            }
+            """,
+        """
+            [CborSerializable, CborList]
+            public partial record Late(int A, [CborOrder(0)] int B) : CborRecord;
+            """,
+    ];
 
-        Type probe = Assembly.Load(image.ToArray()).GetType("Snapshot.Probe", throwOnError: true)!;
-        Func<byte[], (int A, int B, byte[] Wire)> roundTrip =
-            probe.GetMethod("RoundTrip")!.CreateDelegate<Func<byte[], (int A, int B, byte[] Wire)>>();
-        byte[] bytes = [0x82, 0x01, 0x02];
-        (int a, int b, byte[] wire) = roundTrip(bytes);
-        Assert.Equal(1, a);
-        Assert.Equal(2, b);
-        Assert.Equal(bytes, wire);
+    [Theory]
+    [MemberData(nameof(OutOfOrderDeclarations))]
+    public void OutOfOrderCborOrderInOneDeclarationIsRefused(string declaration)
+    {
+        GeneratorDriverRunResult result = CreateDriver().RunGenerators(
+            IncrementalCompilation("OutOfOrderProbe", ParseIncremental("Model.cs", "namespace Snapshot;\n" + declaration)),
+            cancellationToken: CancellationToken.None).GetRunResult();
+        _ = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Id == "CHCB011");
     }
 
     [Fact]
-    public void SinglePartOutOfOrderUnionCasesDriveOverlapAndSecondaryProbeDispatch()
+    public void SinglePartUnionCasesDriveOverlapAndSecondaryProbeDispatch()
     {
-        // Single-part types keep declaration order even when [CborOrder] disagrees (PartialWire.cs:36).
-        // TupleShapesOverlap must read that same declaration-order member list: O1 [int, string] overlaps O2 [int, string],
-        // whereas O1 [int, string] does not overlap O3 [string, int] even though O1's [CborOrder] says [string, int].
+        // Single-part types declare their members in [CborOrder] order (CHCB011 refuses anything else).
+        // TupleShapesOverlap must read that member list: O1 [int, string] overlaps O2 [int, string],
+        // whereas O1 [int, string] does not overlap O3 [string, int].
         const string overlapSource = """
             #nullable enable
             global using System;
@@ -1003,8 +1007,8 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList]
             public readonly partial record struct O1 : ICborType
             {
-                [CborOrder(1)] public partial int Second { get; }
-                [CborOrder(0)] public partial string First { get; }
+                [CborOrder(0)] public partial int Second { get; }
+                [CborOrder(1)] public partial string First { get; }
             }
             [CborSerializable, CborList]
             public readonly partial record struct O2 : ICborType
@@ -1035,14 +1039,14 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborList, CborIndex(0)]
             public readonly partial record struct S1 : ICborType
             {
-                [CborOrder(1)] public partial int Tag { get; }
-                [CborOrder(0)] public partial int Num { get; }
+                [CborOrder(0)] public partial int Tag { get; }
+                [CborOrder(1)] public partial int Num { get; }
             }
             [CborSerializable, CborList, CborIndex(0)]
             public readonly partial record struct S2 : ICborType
             {
-                [CborOrder(1)] public partial int Tag { get; }
-                [CborOrder(0)] public partial string Text { get; }
+                [CborOrder(0)] public partial int Tag { get; }
+                [CborOrder(1)] public partial string Text { get; }
             }
             """;
         GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(
