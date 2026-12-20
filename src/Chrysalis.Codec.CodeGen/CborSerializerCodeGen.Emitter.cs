@@ -687,7 +687,6 @@ public sealed partial class CborSerializerCodeGen
                 case "CborAny":
                 case "Chrysalis.Codec.Types.CborAny":
                 case "global::Chrysalis.Codec.Types.CborAny":
-                    _ = sb.AppendLine("{");
                     _ = sb.AppendLine($"int _kPos = {fieldRef}.Length - _r.Buffer.Length;");
                     _ = sb.AppendLine("_r.ReadDataItem();");
                     _ = sb.AppendLine($"int _kEnd = {fieldRef}.Length - _r.Buffer.Length;");
@@ -758,7 +757,6 @@ public sealed partial class CborSerializerCodeGen
                 case "CborAny":
                 case "Chrysalis.Codec.Types.CborAny":
                 case "global::Chrysalis.Codec.Types.CborAny":
-                    _ = sb.AppendLine("{");
                     _ = sb.AppendLine($"int _vPos = {fieldRef}.Length - _r.Buffer.Length;");
                     _ = sb.AppendLine("_r.ReadDataItem();");
                     _ = sb.AppendLine($"int _vEnd = {fieldRef}.Length - _r.Buffer.Length;");
