@@ -1,0 +1,3 @@
+# Generated codecs refuse out-of-order fields, wrong list tags and missing required keys (CG-1)
+
+A type that does not declare its members in `[CborOrder]` order, members without `[CborOrder]` last, in one declaration (or in a class) now fails to build with CHCB011, and a struct with both `[CborHash]` and `[CborSerializable]` or `[PlutusData]` fails with CHCB008 instead of losing all generated code. `Write` or `Create` of a `[CborList]` `[CborIndex(n)]` record class whose first integer is not n now throws `CborValidationException` instead of writing it. A `[CborMap]` record struct, a transaction or a transaction body without a required key now fails at `Read` with "required field" instead of at the getter.

@@ -101,6 +101,7 @@ if (data.Raw.Length > 0)
 output.Write(data.Raw.Span);
 return;
 }
+if (data.Kind != 0) throw CborError.Validation(-1, "Snapshot.TextMessage.Kind", "index 0", "index " + data.Kind.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 int propCount = 0;
 propCount++;
 propCount++;
@@ -131,6 +132,7 @@ public static Snapshot.TextMessage Create(int kind, string @value)
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
+if (kind != 0) throw CborError.Validation(-1, "Snapshot.TextMessage.Kind", "index 0", "index " + kind.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 int propCount = 0;
 propCount++;
 propCount++;

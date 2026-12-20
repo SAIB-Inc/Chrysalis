@@ -108,6 +108,8 @@ break;
 if (mapSize > 0) mapRemaining--;
 }
 if (isIndefiniteMap) { if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.Second", "end of indefinite map"); reader.ReadDataItem(); }
+if (_sf0.IsEmpty) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.Second.Number", "required field", "missing");
+if (_sf1.IsEmpty) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.Second.Text", "required field", "missing");
 bytesConsumed = data.Length - reader.Buffer.Length;
 return new Snapshot.Second
 {
