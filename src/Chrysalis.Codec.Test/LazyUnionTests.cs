@@ -172,15 +172,21 @@ public class LazyUnionTests
         Assert.Equal(Body.Length / 2, seen);
     }
 
-    // An input that is complete CBOR but not an array, and a body with no key 0, are refused at the input's own step of a foreach with CborDecodeException, as LINQ over the same inputs refuses them.
+    // An input that is complete CBOR but not an array is refused at the input's own step of a foreach with CborDecodeException, as LINQ over the same inputs refuses them.
     [Theory]
-    [InlineData("A1008105")]
-    [InlineData("A201800200")]
+    [InlineData("A300810501800200")]
     public void BadInputsAreRefusedAtTheirStepAsLinqRefusesThem(string bad)
     {
         TransactionBody body = BodyOf(bad);
         _ = Assert.ThrowsAny<CborDecodeException>(() => { foreach (TransactionInput input in body.Inputs) { _ = input.Index; } });
         _ = Assert.ThrowsAny<CborDecodeException>(() => body.Inputs.ToList());
+    }
+
+    // A body with no key 0 is refused where the transaction's body is read, before any input is stepped.
+    [Fact]
+    public void ABodyWithNoInputsIsRefusedWhereTheBodyIsRead()
+    {
+        _ = Assert.ThrowsAny<CborDecodeException>(() => BodyOf("A201800200"));
     }
 
     // An era block with a wrong definite item count is refused when the envelope gives its block.

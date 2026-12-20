@@ -225,7 +225,7 @@ public class X7Tests
 
     [Theory]
     [InlineData("84A200800080A0F5F6", 4)]
-    [InlineData("84A0A200800080F5F6", 5)]
+    [InlineData("84A3008001800200A200800080F5F6", 11)]
     public void X7ExplicitEraRejectsDuplicatesBeforeReturning(string hex, int offset)
     {
         CborDecodeException error = Assert.Throws<CborDecodeException>(() => Transaction.Read(Convert.FromHexString(hex), Era.Babbage));
@@ -248,7 +248,7 @@ public class X7Tests
 
     [Fact]
     public void X7EraLessBodyKeySixChoosesAnOlderBody() =>
-        _ = Assert.IsType<AlonzoTransactionBody>(PostMaryTransaction.Read(Convert.FromHexString("84A10682A000A0F5F6")).Body.Value);
+        _ = Assert.IsType<AlonzoTransactionBody>(PostMaryTransaction.Read(Convert.FromHexString("84A40080018002000682A000A0F5F6")).Body.Value);
 
     [Theory]
     [InlineData("A10C00")]
