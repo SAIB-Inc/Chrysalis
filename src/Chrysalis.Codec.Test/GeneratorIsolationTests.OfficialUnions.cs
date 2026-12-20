@@ -1986,6 +1986,14 @@ public partial class GeneratorIsolationTests
                         catch (CborDecodeException ex) when (ex.Expected == "Plutus constructor tag")
                         {
                         }
+                        try
+                        {
+                            _ = MixedConstrUnion.Read(wideWire);
+                            throw new InvalidOperationException("A wide tag must not read through the union.");
+                        }
+                        catch (CborDecodeException ex) when (ex.Expected == "Plutus constructor tag")
+                        {
+                        }
                     }
 
                     byte[] staticWide200 = [0xDB, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0xC8, 0x81, 0x18, 0x2A];

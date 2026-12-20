@@ -237,6 +237,7 @@ public class PlutusConstrTests
     [InlineData("d87f80", 6)]
     [InlineData("d9050080", 7)]
     [InlineData("d9057880", 127)]
+    [InlineData("d86682188080", 128)]
     public void ReadIndexIsTheAlternativeSoARebuildKeepsTheConstructor(string input, int alternative)
     {
         byte[] wire = Convert.FromHexString(input);
@@ -250,13 +251,16 @@ public class PlutusConstrTests
     public void GeneratedConstructorsReadAndWriteTheAlternative()
     {
         AnyAlt read = AnyAlt.Read(Convert.FromHexString("D9050081182A"));
+        AnyAltClass readClass = AnyAltClass.Read(Convert.FromHexString("D9050081182A"));
         MultisigScript signature = MultisigScript.Read(Convert.FromHexString("D879814103"));
         string built = Convert.ToHexString(CborSerializer.Serialize(new AnyAltClass(CborList.Create([42])) { ConstrIndex = 1 }));
-        Assert.Equal((7, "D9050081182A", 0, "D87A81182A"), (read.ConstrIndex, Convert.ToHexString(AnyAlt.Create(read.ConstrIndex, read.Fields).Raw.Span), signature.ConstrIndex, built));
+        string builtWide = Convert.ToHexString(CborSerializer.Serialize(new AnyAltClass(CborList.Create([42])) { ConstrIndex = 128 }));
+        Assert.Equal((7, "D9050081182A", 0, "D87A81182A", 7, "D86682188081182A"), (read.ConstrIndex, Convert.ToHexString(AnyAlt.Create(read.ConstrIndex, read.Fields).Raw.Span), signature.ConstrIndex, built, readClass.ConstrIndex, builtWide));
     }
 
     [Theory]
     [InlineData("D8C881182A", "200")]
+    [InlineData("D9057981182A", "1401")]
     [InlineData("DB000000010000007981182A", "4294967417")]
     public void RuntimeIndexConstructorRefusesANonConstructorTag(string input, string actual)
     {
