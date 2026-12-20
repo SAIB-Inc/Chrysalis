@@ -94,7 +94,7 @@ internal static class ProtocolOracles
             [nameof(ProtocolParams.MinFeeRefScriptCostPerByte)] = Rational(j.GetProperty("minFeeRefScriptCostPerByte"))
         };
         ConstructorInfo constructor = typeof(ProtocolParams).GetConstructors().Single(candidate => candidate.GetParameters().Length > 5);
-        return (ProtocolParams)constructor.Invoke([.. constructor.GetParameters().Select(parameter => values[parameter.Name!])]);
+        return (ProtocolParams)constructor.Invoke([.. constructor.GetParameters().Select(parameter => parameter.HasDefaultValue ? parameter.DefaultValue : values[parameter.Name!])]);
     }
 
     internal static CborRationalNumber Rational(JsonElement value)

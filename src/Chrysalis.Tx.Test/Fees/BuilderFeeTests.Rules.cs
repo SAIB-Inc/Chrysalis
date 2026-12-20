@@ -372,6 +372,15 @@ public sealed partial class BuilderFeeTests
         await Refused(builder.Complete, "Proposal 0 sets the stake pool target to 0; protocol version 11 refuses that.");
     }
 
+    [Fact]
+    public async Task NOptZeroInADijkstraUpdateIsRefused()
+    {
+        // SYNTHETIC: [0, nil, {8: 0, 35: 1}, nil], an update that sets the stake pool target to 0 and holds a Dijkstra parameter.
+        ParameterChangeAction action = CborSerializer.Deserialize<ParameterChangeAction>(Convert.FromHexString("8400F6A20800182301F6"));
+        TxBuilder builder = Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).AddProposal(Proposal(action));
+        await Refused(builder.Complete, "Proposal 0 sets the stake pool target to 0; protocol version 11 refuses that.");
+    }
+
     // Point 33 (known only by reading): the baseline for the check that does not exist yet.
     [Fact]
     public async Task AMinorOver32BitsIsRefused()

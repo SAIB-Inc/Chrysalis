@@ -202,6 +202,7 @@ public static class TransactionValidator
     {
         ConwayProtocolParamUpdate conway => conway.NOpt,
         BabbageProtocolParamUpdate babbage => babbage.NOpt,
+        DijkstraProtocolParamUpdate dijkstra => dijkstra.NOpt,
         _ => null
     };
 

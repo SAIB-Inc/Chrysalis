@@ -8,7 +8,8 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Protocol;
 public partial record CostMdls(
     [CborProperty(0)] CborList<long>? PlutusV1,
     [CborProperty(1)] CborList<long>? PlutusV2,
-    [CborProperty(2)] CborList<long>? PlutusV3
+    [CborProperty(2)] CborList<long>? PlutusV3,
+    [CborProperty(3)] CborList<long>? PlutusV4 = null
 ) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }

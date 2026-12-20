@@ -784,6 +784,7 @@ public class OfficialUnionFirstFamilyTests
         {
             ConwayProtocolParamUpdate c => c.Raw.Length,
             BabbageProtocolParamUpdate b => b.Raw.Length,
+            DijkstraProtocolParamUpdate d => d.Raw.Length,
             null => -1
         };
 
@@ -967,6 +968,7 @@ public class OfficialUnionFirstFamilyTests
                             b.TreasuryGrowthRate, b.ProtocolVersionMajor, b.ProtocolVersionMinor, b.MinPoolCost,
                             b.AdaPerUtxoByte, b.CostModels, b.ExecutionCosts, b.MaxTxExUnits, b.MaxBlockExUnits,
                             b.MaxValueSize, b.CollateralPercentage, b.MaxCollateralInputs),
+                        DijkstraProtocolParamUpdate => throw new InvalidOperationException(),
                         null => throw new InvalidOperationException()
                     };
                     Assert.Equal(pca.ProtocolParamUpdate.Raw.ToArray(), CborSerializer.Serialize(rebuilt));
