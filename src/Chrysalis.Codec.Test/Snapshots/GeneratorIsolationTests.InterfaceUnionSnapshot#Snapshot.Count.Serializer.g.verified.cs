@@ -108,6 +108,7 @@ return;
 }
 global::Snapshot.CountValidator validator = new();
 if (!validator.Validate(data)) throw __CborValidationError(-1);
+if (data.Kind != 0) throw CborError.Validation(-1, "Snapshot.Count.Kind", "index 0", "index " + data.Kind.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 int propCount = 0;
 propCount++;
 propCount++;
@@ -138,6 +139,7 @@ public static Snapshot.Count Create(int kind, int @value)
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
+if (kind != 0) throw CborError.Validation(-1, "Snapshot.Count.Kind", "index 0", "index " + kind.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 int propCount = 0;
 propCount++;
 propCount++;

@@ -39,7 +39,7 @@ public sealed partial class CborSerializerCodeGen
 
     private static readonly DiagnosticDescriptor InvalidHashDeclaration = new(
         "CHCB008", "Invalid hash type declaration",
-        "Hash type '{0}' must be a public top-level readonly partial struct that is not generic, with a [CborHash] size from 1 to 64",
+        "Hash type '{0}' must be a public top-level readonly partial struct that is not generic, with a [CborHash] size from 1 to 64, and without [CborSerializable] or [PlutusData]",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     private static readonly DiagnosticDescriptor InvalidLazyUnion = new(
@@ -50,5 +50,9 @@ public sealed partial class CborSerializerCodeGen
     private static readonly DiagnosticDescriptor InvalidClosedUnionDiscovery = new(
         "CHCB010", "Closed CBOR union discovery failed",
         "Closed union '{0}' cannot be built: {1}",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor OutOfOrderFields = new(
+        "CHCB011", "Out-of-order [CborOrder] fields", "Field '{0}' of '{1}' has [CborOrder({2})] but follows field '{3}', which has {4}; declare the fields of '{1}' in [CborOrder] order, fields without [CborOrder] last",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

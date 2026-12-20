@@ -101,6 +101,7 @@ internal static class TransactionEraReader
             reader.SkipDataItem();
             remaining -= remaining > 0 ? 1 : 0;
         }
+        RequireBodyKeys(seen, data, data.Length - reader.Buffer.Length, nameof(TransactionBody));
         if (remaining < 0 && !reader.Buffer.IsEmpty)
         {
             _ = reader.ReadDataItem();
@@ -113,6 +114,19 @@ internal static class TransactionEraReader
     }
 
     private static bool HasKeyIn(ulong seen, int first, int last) => (seen & (((1UL << (last - first + 1)) - 1) << first)) != 0;
+
+    // A body without its inputs (key 0), outputs (key 1) or fee (key 2) is refused where it is read, at the first one missing, not at its getter.
+    private static void RequireBodyKeys(ulong seen, ReadOnlyMemory<byte> buffer, int offset, string path)
+    {
+        for (int key = 0; key < 3; key++)
+        {
+            if (!HasKeyIn(seen, key, key))
+            {
+                string field = key switch { 0 => "Inputs", 1 => "Outputs", _ => "Fee" };
+                throw CborError.Decode(buffer, offset, $"{path}.{field}", "required field", "missing");
+            }
+        }
+    }
 
     // Returns the number of fields: `expected`, or `alternative` when one is given and found (the Dijkstra submitted forms have 3 or 4).
     private static int ValidateEnvelope(ReadOnlyMemory<byte> data, int expected, int alternative = -1)
@@ -191,6 +205,10 @@ internal static class TransactionEraReader
             seen |= bit;
             reader.SkipDataItem();
             remaining -= remaining > 0 ? 1 : 0;
+        }
+        if (!witnesses)
+        {
+            RequireBodyKeys(seen, transaction, origin + data.Length - reader.Buffer.Length, "Transaction.Body");
         }
         if (remaining < 0 && !reader.Buffer.IsEmpty)
         {
