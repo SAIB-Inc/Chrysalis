@@ -206,4 +206,27 @@ public partial class GeneratorIsolationTests
         object created = extType.GetMethod("Create")!.Invoke(null, [new Dictionary<uint, uint> { [1u] = 2u }])!;
         Assert.Equal(wire, SerializeICbor(extType, created));
     }
+
+    // X45-GEN: CborAny, one whole item, as the key or the value of a pair list.
+    [Theory]
+    [InlineData("CborAny", "int", "A2F6018002")]
+    [InlineData("int", "CborAny", "A201F60280")]
+    [InlineData("CborAny", "CborAny", "A2F6808001")]
+    public void APairListHoldsAnOpaqueKeyOrValue(string key, string value, string hex)
+    {
+        Type box = CompileCollectionProbe("OpaquePairProbe", $$"""
+            [CborSerializable]
+            public readonly partial record struct PairBox : ICborType
+            {
+                public partial List<KeyValuePair<{{key}}, {{value}}>> Value { get; }
+            }
+            """).GetType("OpaquePairProbe.PairBox", throwOnError: true)!;
+        byte[] wire = Convert.FromHexString(hex);
+
+        (object model, int consumed) = ReadBox(box, wire);
+        Assert.Equal(wire.Length, consumed);
+        object pairs = box.GetProperty("Value")!.GetValue(model)!;
+        Assert.Equal(2, ((System.Collections.ICollection)pairs).Count);
+        Assert.Equal(wire, SerializeICbor(box, box.GetMethod("Create")!.Invoke(null, [pairs])!));
+    }
 }
