@@ -408,9 +408,9 @@ public class FreshReencodeTests
         Assert.StartsWith("D8668200", Convert.ToHexString(original.Raw.Span), StringComparison.Ordinal);
         Assert.Equal(original.Raw.ToArray(), CborSerializer.Serialize(original));
         Assert.Equal(wire, CborSerializer.Serialize(block));
-        PlutusConstr fresh = PlutusConstr.Create(ConstructorAlternative(original), original.Fields);
+        PlutusConstr fresh = PlutusConstr.Create(original.ConstrIndex, original.Fields);
         Assert.StartsWith("D879", Convert.ToHexString(fresh.Raw.Span), StringComparison.Ordinal);
-        Assert.Equal(ConstructorAlternative(original), ConstructorAlternative(fresh));
+        Assert.Equal(original.ConstrIndex, fresh.ConstrIndex);
         Assert.Equal(original.Fields.Raw.ToArray(), fresh.Fields.Raw.ToArray());
     }
 
@@ -597,11 +597,8 @@ public class FreshReencodeTests
     }
 
     private static object? Field(ICborType value, ParameterInfo parameter) => parameter.Name == "constrIndex"
-        ? ConstructorAlternative(value)
+        ? value.ConstrIndex
         : FactoryProperty(value.GetType(), parameter.Name!)!.GetValue(value);
-
-    private static int ConstructorAlternative(ICborType value) =>
-        value is PlutusConstr ? CborUnionWire.PeekAlternative(value.Raw, nameof(PlutusConstr)) : value.ConstrIndex;
 
     private static object? Value(object? value) => value switch
     {

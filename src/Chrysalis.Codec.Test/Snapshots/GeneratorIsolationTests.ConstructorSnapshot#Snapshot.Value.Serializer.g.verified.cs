@@ -47,7 +47,7 @@ int _constrIndexStart = data.Length - reader.Buffer.Length;
 if (!reader.TryReadSemanticTag(out ulong _constrIndexRaw))
     throw CborError.Decode(data, _constrIndexStart, "Snapshot.Value", "tag 123");
 bool _indefiniteEnvelope = false;
-int constrIndex = (int)_constrIndexRaw;
+int constrIndex = 2;
 if (_constrIndexRaw == 102) { constrIndex = CborUnionWire.ReadAlternative(ref reader, data, "Snapshot.Value", out _indefiniteEnvelope);
     if (constrIndex != 2) throw CborError.Decode(data, _constrIndexStart, "Snapshot.Value", "constructor 2", constrIndex); }
 else if (_constrIndexRaw != 123) throw CborError.DecodeTag("Snapshot.Value", "tag 123", _constrIndexRaw);
