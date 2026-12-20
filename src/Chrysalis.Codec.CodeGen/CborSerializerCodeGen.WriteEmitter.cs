@@ -30,7 +30,7 @@ public sealed partial class CborSerializerCodeGen
 
         public static string DataMember(SerializablePropertyMetadata prop) => $"data.{prop.PropertyName}";
 
-        public static StringBuilder EmitSerializablePropertyWriter(StringBuilder sb, SerializablePropertyMetadata metadata, string propertyName)
+        public static StringBuilder EmitSerializablePropertyWriter(StringBuilder sb, SerializablePropertyMetadata metadata, string propertyName, int nilPosition = 0)
         {
 
             // Special handling for CborLabel's Value property
@@ -75,6 +75,14 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine("{");
                 _ = EmitPrimitiveOrObjectWriter(sb, metadata, propertyName);
                 _ = sb.AppendLine("}");
+                if (nilPosition > 0)
+                {
+                    // A later member is written, so this one keeps its place as null.
+                    _ = sb.AppendLine($"else if (propCount > {nilPosition})");
+                    _ = sb.AppendLine("{");
+                    _ = sb.AppendLine("writer.WriteNull();");
+                    _ = sb.AppendLine("}");
+                }
             }
             else
             {
@@ -385,10 +393,7 @@ public sealed partial class CborSerializerCodeGen
                 }
             }
 
-            foreach (SerializablePropertyMetadata prop in metadata.Properties)
-            {
-                _ = EmitSerializablePropertyWriter(sb, prop);
-            }
+            _ = EmitFieldWriters(sb, metadata, DataMember);
 
             if (!(metadata.SerializationType == SerializationType.Constr && (metadata.CborIndex is null || metadata.CborIndex < 0)))
             {
@@ -420,6 +425,26 @@ public sealed partial class CborSerializerCodeGen
             return sb;
         }
 
+        // A list is written up to its last member that is set. A member that is left out when null and has a later member is written as null in its place,
+        // so that no later member moves a place. Only a list type that has such a member is emitted this way: every other list, constr and map is emitted as before.
+        public static bool WritesNilInPlace(SerializableTypeMetadata metadata) =>
+            metadata.SerializationType == SerializationType.List
+            && metadata.Properties.Take(metadata.Properties.Count - 1).Any(static property => property.IsOmittedWhenNull);
+
+        public static StringBuilder EmitFieldWriters(StringBuilder sb, SerializableTypeMetadata metadata, Func<SerializablePropertyMetadata, string> value)
+        {
+            bool nilInPlace = WritesNilInPlace(metadata);
+            for (int index = 0; index < metadata.Properties.Count; index++)
+            {
+                SerializablePropertyMetadata prop = metadata.Properties[index];
+                // The place (1 for the first) of a member that is left out when null and is not the last; 0 for every other member.
+                int nilPosition = nilInPlace && prop.IsOmittedWhenNull && index < metadata.Properties.Count - 1 ? index + 1 : 0;
+                _ = EmitSerializablePropertyWriter(sb, prop, value(prop), nilPosition);
+            }
+
+            return sb;
+        }
+
         public static StringBuilder EmitPropertyCountWriter(StringBuilder sb, SerializableTypeMetadata metadata, Func<SerializablePropertyMetadata, string> value)
         {
             // [CborDefinite] List types always write all fields (null for missing)
@@ -427,6 +452,24 @@ public sealed partial class CborSerializerCodeGen
             {
                 int fixedSize = metadata.DefiniteSize ?? metadata.Properties.Count;
                 _ = sb.AppendLine($"int propCount = {fixedSize};");
+                return sb;
+            }
+
+            if (WritesNilInPlace(metadata))
+            {
+                // The count runs to the last member that is set; the members up to the last one that is always written count in any case.
+                int counted = metadata.Properties.Count;
+                while (counted > 0 && metadata.Properties[counted - 1].IsOmittedWhenNull)
+                {
+                    counted--;
+                }
+
+                _ = sb.AppendLine($"int propCount = {counted};");
+                for (int index = counted; index < metadata.Properties.Count; index++)
+                {
+                    _ = sb.AppendLine($"if ({value(metadata.Properties[index])} is not null) propCount = {index + 1};");
+                }
+
                 return sb;
             }
 
