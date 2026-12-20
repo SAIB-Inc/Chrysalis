@@ -401,7 +401,7 @@ public static class ScriptContextBuilder
                 done.RemoveRange(start, converted.Length);
                 VmPlutusData closed = node switch
                 {
-                    PlutusConstr constr => Constr(constr.Raw.IsEmpty ? constr.ConstrIndex : CborUnionWire.PeekAlternative(constr.Raw, nameof(PlutusConstr)), converted),
+                    PlutusConstr constr => Constr(constr.ConstrIndex, converted),
                     PlutusList => List(converted),
                     _ => Map(Enumerable.Range(0, converted.Length / 2)
                         .Select(i => (converted[2 * i], converted[(2 * i) + 1]))),

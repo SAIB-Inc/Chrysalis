@@ -1978,10 +1978,14 @@ public partial class GeneratorIsolationTests
                         [0xDB, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0xC8, 0x81, 0x18, 0x2A]
                     })
                     {
-                        DynConstr dynWide = DynConstr.Read(wideWire);
-                        MixedConstrUnion wideBuilt = new(dynWide);
-                        if (MixedConstrUnion.Read(wideWire) is not DynConstr || !CborSerializer.Serialize(wideBuilt).AsSpan().SequenceEqual(wideWire))
-                            throw new InvalidOperationException("Wide tag dynamic constr round-trip failed.");
+                        try
+                        {
+                            _ = DynConstr.Read(wideWire);
+                            throw new InvalidOperationException("A wide tag must not read as a dynamic constr.");
+                        }
+                        catch (CborDecodeException ex) when (ex.Expected == "Plutus constructor tag")
+                        {
+                        }
                     }
 
                     byte[] staticWide200 = [0xDB, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0xC8, 0x81, 0x18, 0x2A];

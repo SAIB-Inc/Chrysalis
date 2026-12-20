@@ -843,9 +843,9 @@ public sealed partial class CborSerializerCodeGen
                 ? $"    throw CborError.Decode(data, 0, \"{typePath}.constrIndex\", \"semantic tag\");"
                 : $"    throw CborError.Decode(data, _constrIndexStart, \"{typePath}\", \"tag {tag}\");");
             _ = sb.AppendLine("bool _indefiniteEnvelope = false;");
-            _ = sb.AppendLine("int constrIndex = (int)_constrIndexRaw;");
+            _ = sb.AppendLine(runtime ? "int constrIndex = CborUnionWire.CompactAlternative(_constrIndexRaw);" : $"int constrIndex = {alternative};");
             _ = sb.AppendLine($"if (_constrIndexRaw == 102) {{ constrIndex = CborUnionWire.ReadAlternative(ref reader, data, \"{typePath}\", out _indefiniteEnvelope);");
-            if (runtime) { return sb.AppendLine("}"); }
+            if (runtime) { return sb.AppendLine($"}} else if (constrIndex < 0) throw CborError.Decode(data, _constrIndexStart, \"{typePath}\", \"Plutus constructor tag\", _constrIndexRaw);"); }
             _ = sb.AppendLine($"    if (constrIndex != {alternative}) throw CborError.Decode(data, _constrIndexStart, \"{typePath}\", \"constructor {alternative}\", constrIndex); }}");
             return sb.AppendLine($"else if (_constrIndexRaw != {tag}) throw CborError.DecodeTag(\"{typePath}\", \"tag {tag}\", _constrIndexRaw);");
         }
