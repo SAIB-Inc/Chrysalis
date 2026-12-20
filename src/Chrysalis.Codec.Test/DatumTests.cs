@@ -134,6 +134,14 @@ public partial record X46Collections(
 [CborSerializable, CborConstr(1000)] public readonly partial record struct Alt1000 : ICborType;
 [CborSerializable, CborConstr(128)] public partial record Alt128Class : CborRecord;
 
+[CborSerializable, CborConstr]
+public readonly partial record struct AnyAlt : ICborType
+{
+    [CborOrder(0)] public partial CborList<int> Fields { get; }
+}
+
+[CborSerializable, CborConstr] public partial record AnyAltClass([CborOrder(0)] CborList<int> Fields) : CborRecord;
+
 public class PlutusConstrTests
 {
     [Theory]
@@ -222,6 +230,38 @@ public class PlutusConstrTests
         CborDecodeException error = Assert.Throws<CborDecodeException>(() => _ = type == typeof(CborUnionWire) ? (object)CborUnionWire.PeekAlternative(wire, type.Name) : type == typeof(PlutusVoid) ? (ICborType)PlutusVoid.Read(wire) : type == typeof(PlutusConstr) ? PlutusConstr.Read(wire) : Alt128.Read(wire));
         Assert.Contains(type.Name, error.TypePath, StringComparison.Ordinal);
         Assert.Equal((offset, expected, actual), (error.Offset, error.Expected, error.Actual));
+    }
+
+    [Theory]
+    [InlineData("d87980", 0)]
+    [InlineData("d87f80", 6)]
+    [InlineData("d9050080", 7)]
+    [InlineData("d9057880", 127)]
+    public void ReadIndexIsTheAlternativeSoARebuildKeepsTheConstructor(string input, int alternative)
+    {
+        byte[] wire = Convert.FromHexString(input);
+        PlutusConstr read = PlutusConstr.Read(wire);
+        PlutusConstr viaUnion = Assert.IsType<PlutusConstr>(PlutusData.Read(wire).Value);
+        PlutusConstr rebuilt = PlutusConstr.Create(read.ConstrIndex, read.Fields);
+        Assert.Equal((alternative, alternative, alternative, input), (read.ConstrIndex, viaUnion.ConstrIndex, rebuilt.ConstrIndex, Convert.ToHexStringLower(rebuilt.Raw.Span)));
+    }
+
+    [Fact]
+    public void GeneratedConstructorsReadAndWriteTheAlternative()
+    {
+        AnyAlt read = AnyAlt.Read(Convert.FromHexString("D9050081182A"));
+        MultisigScript signature = MultisigScript.Read(Convert.FromHexString("D879814103"));
+        string built = Convert.ToHexString(CborSerializer.Serialize(new AnyAltClass(CborList.Create([42])) { ConstrIndex = 1 }));
+        Assert.Equal((7, "D9050081182A", 0, "D87A81182A"), (read.ConstrIndex, Convert.ToHexString(AnyAlt.Create(read.ConstrIndex, read.Fields).Raw.Span), signature.ConstrIndex, built));
+    }
+
+    [Theory]
+    [InlineData("D8C881182A", "200")]
+    [InlineData("DB000000010000007981182A", "4294967417")]
+    public void RuntimeIndexConstructorRefusesANonConstructorTag(string input, string actual)
+    {
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => _ = AnyAlt.Read(Convert.FromHexString(input)));
+        Assert.Equal((0, "Plutus constructor tag", actual), (error.Offset, error.Expected, error.Actual));
     }
 
     [Fact]
