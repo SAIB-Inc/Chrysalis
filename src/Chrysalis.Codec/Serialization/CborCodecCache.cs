@@ -28,6 +28,7 @@ public static class CborCodecCache
         RegisterStruct(CborPrimitiveReaders.ReadBoolean, CborPrimitiveWriters.WriteBoolean);
         RegisterStruct(CborPrimitiveReaders.ReadInt32, CborPrimitiveWriters.WriteInt32);
         RegisterStruct(CborPrimitiveReaders.ReadUInt32, CborPrimitiveWriters.WriteUInt32);
+        RegisterStruct(CborPrimitiveReaders.ReadUInt16, CborPrimitiveWriters.WriteUInt16);
         RegisterStruct(CborPrimitiveReaders.ReadInt64, CborPrimitiveWriters.WriteInt64);
         RegisterStruct(CborPrimitiveReaders.ReadUInt64, CborPrimitiveWriters.WriteUInt64);
         RegisterStruct(CborPrimitiveReaders.ReadSingle, CborPrimitiveWriters.WriteSingle);
@@ -225,6 +226,19 @@ public static class CborPrimitiveReaders
         catch (Exception e) when (CborError.IsDecodeFailure(e)) { throw CborError.Wrap(e, data, typeof(uint).FullName!, "unsigned integer"); }
     }
 
+    public static ushort ReadUInt16(ReadOnlyMemory<byte> data, out int bytesConsumed)
+    {
+        try { CborReader r = new(data.Span); ushort v = ReadUInt16(ref r, data, typeof(ushort).FullName!); bytesConsumed = data.Length - r.Buffer.Length; return v; }
+        catch (Exception e) when (CborError.IsDecodeFailure(e)) { throw CborError.Wrap(e, data, typeof(ushort).FullName!, "unsigned integer"); }
+    }
+
+    public static ushort ReadUInt16(ref CborReader reader, ReadOnlyMemory<byte> data, string typePath)
+    {
+        int start = data.Length - reader.Buffer.Length;
+        uint value = reader.ReadUInt32();
+        return value <= ushort.MaxValue ? (ushort)value : throw CborError.Decode(data, start, typePath, "unsigned integer at most 65535", value);
+    }
+
     public static long ReadInt64(ReadOnlyMemory<byte> data, out int bytesConsumed)
     {
         try { CborReader r = new(data.Span); long v = r.ReadInt64(); bytesConsumed = data.Length - r.Buffer.Length; return v; }
@@ -324,6 +338,7 @@ internal static class CborPrimitiveWriters
     internal static void WriteBoolean(IBufferWriter<byte> output, bool value) => new CborWriter(output).WriteBoolean(value);
     internal static void WriteInt32(IBufferWriter<byte> output, int value) => new CborWriter(output).WriteInt32(value);
     internal static void WriteUInt32(IBufferWriter<byte> output, uint value) => new CborWriter(output).WriteUInt32(value);
+    internal static void WriteUInt16(IBufferWriter<byte> output, ushort value) => new CborWriter(output).WriteUInt32(value);
     internal static void WriteInt64(IBufferWriter<byte> output, long value) => new CborWriter(output).WriteInt64(value);
     internal static void WriteUInt64(IBufferWriter<byte> output, ulong value) => new CborWriter(output).WriteUInt64(value);
     internal static void WriteSingle(IBufferWriter<byte> output, float value) => new CborWriter(output).WriteSingle(value);

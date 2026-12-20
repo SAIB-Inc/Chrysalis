@@ -458,6 +458,9 @@ public sealed partial class CborSerializerCodeGen
                 case "uint":
                     _ = sb.AppendLine("_list.Add(_r.ReadUInt32());");
                     break;
+                case "ushort":
+                    _ = sb.AppendLine($"_list.Add(CborPrimitiveReaders.ReadUInt16(ref _r, {fieldRef}, \"item\"));");
+                    break;
                 case "long":
                     _ = sb.AppendLine("_list.Add(_r.ReadInt64());");
                     break;
@@ -649,6 +652,9 @@ public sealed partial class CborSerializerCodeGen
                 case "uint":
                     _ = sb.AppendLine("var _key = _r.ReadUInt32();");
                     break;
+                case "ushort":
+                    _ = sb.AppendLine($"var _key = CborPrimitiveReaders.ReadUInt16(ref _r, {fieldRef}, \"entry\");");
+                    break;
                 case "long":
                     _ = sb.AppendLine("var _key = _r.ReadInt64();");
                     break;
@@ -716,6 +722,9 @@ public sealed partial class CborSerializerCodeGen
                     break;
                 case "uint":
                     _ = sb.AppendLine("var _val = _r.ReadUInt32();");
+                    break;
+                case "ushort":
+                    _ = sb.AppendLine($"var _val = CborPrimitiveReaders.ReadUInt16(ref _r, {fieldRef}, \"entry\");");
                     break;
                 case "long":
                     _ = sb.AppendLine("var _val = _r.ReadInt64();");
@@ -787,6 +796,9 @@ public sealed partial class CborSerializerCodeGen
                     break;
                 case "uint":
                     _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadUInt32();");
+                    break;
+                case "ushort":
+                    _ = sb.AppendLine($"return {nullGuard}CborPrimitiveReaders.ReadUInt16({fieldRef}, out _);");
                     break;
                 case "long":
                     _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadInt64();");
@@ -1017,6 +1029,7 @@ public sealed partial class CborSerializerCodeGen
             "long" => true,
             "ulong" => true,
             "uint" => true,
+            "ushort" => true,
             "float" => true,
             "double" => true,
             "decimal" => true,

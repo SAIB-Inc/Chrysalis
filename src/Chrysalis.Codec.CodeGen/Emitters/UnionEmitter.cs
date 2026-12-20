@@ -700,6 +700,7 @@ public sealed partial class CborSerializerCodeGen
                 case "int":
                 case "long":
                 case "uint":
+                case "ushort":
                 case "ulong":
                     return "integer";
                 default:
@@ -838,7 +839,7 @@ public sealed partial class CborSerializerCodeGen
                 {
                     return "signed";
                 }
-                if (propType is "ulong" or "uint")
+                if (propType is "ulong" or "uint" or "ushort")
                 {
                     return "unsigned";
                 }
