@@ -138,7 +138,7 @@ public sealed partial class CborSerializerCodeGen
         public string TypeofType => TypeofTypeFullName ?? StripOuterNullability(NonNullableTypeFullName);
         public string NonNullableTypeFullName => CborList?.Type ?? CborMap?.Type ?? StripOuterNullability(PropertyTypeFullName);
         public bool IsRequired => !IsTypeNullable && !IsNullable;
-        // A C#-nullable field is left out when null, unless it is marked [CborNullable] (then it is written as null); in a list, one before a later field that is written is written as null in its place.
+        // A C#-nullable field is left out when null, unless it is marked [CborNullable] (then it is written as null).
         public bool IsOmittedWhenNull => IsTypeNullable && !IsNullable;
 
 

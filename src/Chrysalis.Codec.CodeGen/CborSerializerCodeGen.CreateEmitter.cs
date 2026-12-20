@@ -107,7 +107,13 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine(metadata.IsIndefinite ? "output.GetSpan(1)[0] = 0xFF; output.Advance(1);" : "writer.WriteEndArray(propCount);");
         }
 
-        private static void EmitCreateFields(StringBuilder sb, SerializableTypeMetadata metadata) => _ = EmitFieldWriters(sb, metadata, CreateArgument);
+        private static void EmitCreateFields(StringBuilder sb, SerializableTypeMetadata metadata)
+        {
+            foreach (SerializablePropertyMetadata prop in metadata.Properties)
+            {
+                _ = EmitSerializablePropertyWriter(sb, prop, CreateArgument(prop));
+            }
+        }
 
         private static void EmitCreateBodyMap(StringBuilder sb, SerializableTypeMetadata metadata)
         {
