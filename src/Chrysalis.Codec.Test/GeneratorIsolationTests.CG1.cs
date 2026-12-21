@@ -6,12 +6,14 @@ namespace Chrysalis.Codec.Test;
 
 public partial class GeneratorIsolationTests
 {
-    [Fact]
-    public void HashAndSerializableOnOneStructIsChcb008()
+    [Theory]
+    [InlineData("CborSerializable")]
+    [InlineData("PlutusData(0)")]
+    public void HashWithSerializableOrPlutusDataOnOneStructIsChcb008(string attribute)
     {
-        GeneratorDriverRunResult result = CreateDriver().RunGenerators(CreateCompilation("HashAndSerializableProbe", IncrementalImports + """
+        GeneratorDriverRunResult result = CreateDriver().RunGenerators(CreateCompilation("HashAndSerializableProbe", IncrementalImports + $"""
             namespace Snapshot;
-            [CborHash(32), CborSerializable] public readonly partial struct Both;
+            [CborHash(32), {attribute}] public readonly partial struct Both;
             [CborSerializable, CborList] public partial record Other([CborOrder(0)] int Value) : CborRecord;
             """), cancellationToken: CancellationToken.None).GetRunResult();
         Assert.Null(result.Results.Single().Exception);
