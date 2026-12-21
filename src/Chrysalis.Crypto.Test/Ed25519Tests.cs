@@ -90,7 +90,7 @@ public sealed class Ed25519Tests
     }
 
     /// <summary>
-    /// GetPublicKey multiplies the base point by its first 32 bytes as they are: the scalar of a
+    /// GetPublicKey multiplies the base point by its first 32 bytes, reduced modulo the group order: the scalar of a
     /// Cardano extended key, or the 32-byte scalar that Bip32Util.PointOfTrunc28Mul8 passes.
     /// A seed's public key comes from PublicKeyFromSeed instead.
     /// This test verifies GetPublicKey produces valid keys that can verify signatures.

@@ -15,6 +15,7 @@ public sealed class Bls12381Tests
         byte[] g2Generator = PointG2.BASE.Compress();
 
         Assert.True(Bls.FinalVerify(Bls.MillerLoop(g1Infinity, g2Generator), Bls.MillerLoop(g1Generator, g2Infinity)));
+        Assert.Equal(Fp12.ToBytes(Fp12.ONE), Bls.MillerLoop(g1Infinity, g2Generator));
     }
 
     [Fact]
