@@ -33,8 +33,6 @@ public partial class GeneratorIsolationTests
                 rows.Add(isStruct, true, 3, true, 2, reverse, 2);
             }
         }
-        // A single declaration keeps wire order even when its annotations disagree.
-        rows.Add(true, false, 1, false, 0, false, 3);
         return rows;
     }
 
@@ -46,7 +44,7 @@ public partial class GeneratorIsolationTests
         string field = isStruct ? "partial " : "";
         bool intFirst = orderVariant == 1;
         int tagOrder = orderVariant == 0 ? 0 : 1;
-        int versionOrder = orderVariant switch { 1 or 3 => 0, 2 => 99, _ => 1 };
+        int versionOrder = orderVariant switch { 1 => 0, 2 => 99, _ => 1 };
         string tag = $"[CborOrder({tagOrder})] public {field}string Tag {{ get; }}";
         string version = $"[CborOrder({versionOrder})] public {field}int Version {{ get; }}";
         string tagParameter = $"[CborOrder({tagOrder})] string Tag";

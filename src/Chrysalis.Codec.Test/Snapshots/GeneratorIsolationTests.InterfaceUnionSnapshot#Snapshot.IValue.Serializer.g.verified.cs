@@ -19,7 +19,7 @@ var reader = new CborReader(data.Span);
 var state = reader.GetCurrentDataItemType();
 Snapshot.IValue _stateResult = state switch
 {
-    CborDataItemType.Signed => (Snapshot.IValue)Snapshot.Number.Read(data, out bytesConsumed),
+    CborDataItemType.Unsigned or CborDataItemType.Signed => (Snapshot.IValue)Snapshot.Number.Read(data, out bytesConsumed),
     CborDataItemType.String => (Snapshot.IValue)Snapshot.Text.Read(data, out bytesConsumed),
     _ => throw CborError.Decode(data, 0, "Snapshot.IValue", "registered union kind", state)
 };

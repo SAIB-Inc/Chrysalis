@@ -75,6 +75,14 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                 output.ReportDiagnostic(Diagnostic.Create(UnchunkedPlutusBytes, location, field));
             }
         });
+
+        // A declaration the generator would have to reorder is refused, not written in a different order from the one its attributes state.
+        context.RegisterSourceOutput(candidates.Where(static candidate => candidate.OutOfOrder is not null), static (output, candidate) =>
+        {
+            OrderInversion inversion = candidate.OutOfOrder!;
+            output.ReportDiagnostic(Diagnostic.Create(OutOfOrderFields, inversion.Location, inversion.Field, candidate.Type.Metadata.FullyQualifiedName,
+                inversion.Order, inversion.Previous, inversion.PreviousOrder));
+        });
     }
 
     /// <summary>
@@ -186,8 +194,15 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             ? metadata.Properties.Where(Parser.HidesUnchunkedBytes)
             : [];
         Location? unionLocation = (isUnion || metadata.UnionError is not null) ? declaration.Identifier.GetLocation() : null;
+        // The first member the parser's stable sort would move: its order is below the one of the member before it, and a member without [CborOrder] sorts last.
+        OrderInversion? outOfOrder = metadata.Properties.Zip(metadata.Properties.Skip(1), static (previous, property) => (Previous: previous, Property: property))
+            .Where(static pair => (pair.Property.Order ?? int.MaxValue) < (pair.Previous.Order ?? int.MaxValue))
+            .Select(pair => new OrderInversion(symbol.GetMembers(pair.Property.PropertyName.Trim()).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
+                pair.Property.PropertyName.Trim(), pair.Property.Order!.Value, pair.Previous.PropertyName.Trim(),
+                pair.Previous.Order is { } order ? $"[CborOrder({order})]" : "no [CborOrder]"))
+            .FirstOrDefault();
         return new(parsed, unionLocation, new(unchunked.Select(property =>
-            (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))));
+            (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder);
     }
 
     private static HashCandidate ParseHash(GeneratorAttributeSyntaxContext context)
@@ -200,6 +215,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         HashModel model = new(ns, symbol.Name, size);
         bool valid = symbol is { TypeKind: TypeKind.Struct, IsReadOnly: true, IsRecord: false, IsRefLikeType: false, IsGenericType: false, ContainingType: null, DeclaredAccessibility: Accessibility.Public }
             && symbol.DeclaringSyntaxReferences.All(reference => ((TypeDeclarationSyntax)reference.GetSyntax()).Modifiers.Any(SyntaxKind.PartialKeyword))
+            && !symbol.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() is Parser.CborSerializable or Parser.PlutusData)
             && size is >= 1 and <= 64;
         if (valid)
         {
@@ -592,7 +608,8 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                 ? UnionEmitter.GetShapeDependencies(model, registry) : default))];
     }
 
-    private sealed record Candidate(ParsedType Type, Location? UnionLocation, EquatableArray<(Location Location, string Field)> UnchunkedBytes);
+    private sealed record Candidate(ParsedType Type, Location? UnionLocation, EquatableArray<(Location Location, string Field)> UnchunkedBytes, OrderInversion? OutOfOrder);
+    private sealed record OrderInversion(Location Location, string Field, int Order, string Previous, string PreviousOrder);
     private sealed record ParsedType(SerializableTypeMetadata Metadata, string SymbolName, string Path, int Start,
         EquatableArray<string> Containers, EquatableArray<string> Ancestors, ClosedCases? Closed);
     private sealed record ClosedCases(bool IsComplete, EquatableArray<string> Keys);
