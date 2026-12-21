@@ -1,5 +1,7 @@
+using System.Globalization;
 using SAIB.Cbor.Serialization;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 
@@ -97,6 +99,44 @@ public class ByronTests
             () => Assert.Equal(7, refusal.Offset));
     }
 
+    // X45-PROOF: the union's shape probe reads the extra proof of a Byron main block as a byte string, where it let any item stand,
+    // so a block whose extra proof is an integer fails the union match instead of matching the Byron case.
+    [Fact]
+    public void BlockUnionRefusesAByronBlockWhoseExtraProofIsNotAByteString()
+    {
+        CborReader reader = new(LoadTestBlock("byron1.block"));
+        reader.ReadBeginArray();
+        _ = reader.ReadSize();
+        _ = reader.ReadUInt64();
+        byte[] body = reader.ReadDataItem().ToArray();
+        CborReader header = new(body);
+        header.ReadBeginArray();
+        _ = header.ReadSize();
+        header.ReadBeginArray();
+        _ = header.ReadSize();
+        header.SkipDataItem();
+        header.SkipDataItem();
+        header.SkipDataItem();
+        header.SkipDataItem();
+        header.ReadBeginArray();
+        _ = header.ReadSize();
+        header.SkipDataItem();
+        header.SkipDataItem();
+        header.SkipDataItem();
+        int proofStart = body.Length - header.Buffer.Length;
+        header.SkipDataItem();
+        int proofEnd = body.Length - header.Buffer.Length;
+        byte[] malformed = [.. body.AsSpan(0, proofStart), 0x00, .. body.AsSpan(proofEnd)];
+
+        _ = Assert.IsType<ByronMainBlock>(Block.Read(body).Value);
+        CborDecodeException refusal = Assert.Throws<CborDecodeException>(() => Block.Read(malformed));
+        Assert.Multiple(
+            () => Assert.Equal("Chrysalis.Codec.Types.Cardano.Core.Block.Chrysalis.Codec.Types.Cardano.Core.Byron.ByronBlockExtraData.ExtraProof", refusal.TypePath),
+            () => Assert.Equal("byte string", refusal.Expected),
+            () => Assert.Equal("unsigned integer", refusal.Actual),
+            () => Assert.Equal(proofStart, refusal.Offset));
+    }
+
     [Theory]
     [InlineData("82F6F6")]
     [InlineData("84F6F6F6F6")]
@@ -184,6 +224,27 @@ public class ByronTests
         Assert.False(byron.Header.ConsensusData.PublicKey.IsEmpty);
     }
 
+    // X45-PROOF: the eight real Byron main blocks hold the extra proof as a bare 32-byte hash, the premise the Hash32 member rests on.
+    [Theory]
+    [InlineData("byron1.block")]
+    [InlineData("byron2.block")]
+    [InlineData("byron3.block")]
+    [InlineData("byron4.block")]
+    [InlineData("byron5.block")]
+    [InlineData("byron6.block")]
+    [InlineData("byron7.block")]
+    [InlineData("byron8.block")]
+    public void ByronMainBlockExtraProofIsABareHash(string filename)
+    {
+        byte[] cborRaw = LoadTestBlock(filename);
+
+        BlockWithEra blockWithEra = CborSerializer.Deserialize<BlockWithEra>(cborRaw);
+        ByronMainBlock byron = Assert.IsType<ByronMainBlock>(blockWithEra.Block.Value);
+
+        Assert.Equal(ExtraProofHex, Convert.ToHexString(byron.Header.ExtraData.ExtraProof.AsSpan()));
+        Assert.EndsWith("A05820" + ExtraProofHex, Convert.ToHexString(byron.Header.ExtraData.Raw.Span), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ByronMainBlockTransactions()
     {
@@ -201,5 +262,46 @@ public class ByronTests
 
         ByronTxOut firstOutput = firstTx.Transaction.Outputs.First();
         Assert.True(firstOutput.Amount > 0);
+    }
+
+    // X45-PROOF: extraProof is `hash`, a bare 32-byte string (byron.cddl:23,30,181), not tag-24 bytes.
+    private const string ExtraDataHead = "8483020000826A63617264616E6F2D736C01A0";
+    private const string ExtraProofHex = "4BA92AA320C60ACC9AD7B9A64F2EDA55C4D2EC28E604FAF186708B4F0C4E8EDF";
+
+    [Fact]
+    public void FreshExtraProofIsABareHash()
+    {
+        ByronBlockExtraData extra = ByronBlockExtraData.Create(
+            ByronBlockVersion.Create(2, 0, 0),
+            ByronSoftwareVersion.Create("cardano-sl", 1),
+            new CborEncodedValue((byte[])[0xA0]),
+            new Hash32(Convert.FromHexString(ExtraProofHex)));
+
+        CborReader reader = new(extra.Raw.Span);
+        reader.ReadBeginArray();
+        _ = reader.ReadSize();
+        reader.SkipDataItem();
+        reader.SkipDataItem();
+        reader.SkipDataItem();
+        Assert.Equal("5820" + ExtraProofHex, Convert.ToHexString(reader.Buffer));
+    }
+
+    [Theory]
+    [InlineData(31)]
+    [InlineData(33)]
+    public void ExtraProofOfAnotherLengthIsRefused(int length)
+    {
+        byte[] wire = [.. Convert.FromHexString(ExtraDataHead), 0x58, (byte)length, .. new byte[length]];
+        CborValidationException refusal = Assert.Throws<CborValidationException>(() => _ = ByronBlockExtraData.Read(wire).ExtraProof);
+        Assert.Contains(nameof(ByronBlockExtraData.ExtraProof), refusal.TypePath, StringComparison.Ordinal);
+        Assert.Equal("32-byte Hash32", refusal.Expected);
+        Assert.Equal(length.ToString(CultureInfo.InvariantCulture), refusal.Actual);
+    }
+
+    [Fact]
+    public void ExtraProofOf32BytesIsRead()
+    {
+        ByronBlockExtraData extra = ByronBlockExtraData.Read(Convert.FromHexString(ExtraDataHead + "5820" + ExtraProofHex));
+        Assert.Equal(ExtraProofHex, Convert.ToHexString(extra.ExtraProof.AsSpan()));
     }
 }
