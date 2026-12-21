@@ -201,7 +201,7 @@ public class LazyUnionTests
             seen += body.Raw.Length;
             _ = Assert.ThrowsAny<CborDecodeException>(() => key switch { 0 => body.Inputs.ToList(), 1 => body.Outputs.ToList(), _ => body.Fee });
         }
-        Assert.Equal(bad.Length / 2, seen);
+        Assert.Equal(Convert.FromHexString(bad).Length, seen);
         _ = Assert.ThrowsAny<CborDecodeException>(() => block.TransactionBodies.ToList());
     }
 
