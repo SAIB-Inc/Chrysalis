@@ -716,7 +716,7 @@ public sealed class CekMachine
 
                 return (0UL, [
                     new VConstant(list.ElementAt(0)),
-                    new VConstant(new ListConstant(list.ItemType, list.Values) { Offset = list.Offset + 1 })], 2);
+                    new VConstant(list with { Offset = list.Offset + 1 })], 2);
 
             default:
                 throw new EvaluationException(

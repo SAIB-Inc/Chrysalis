@@ -105,9 +105,8 @@ internal static class CryptoBuiltins
         Org.BouncyCastle.Math.BigInteger r = new(1, sig[..32].Span.ToArray());
         Org.BouncyCastle.Math.BigInteger s = new(1, sig[32..].Span.ToArray());
 
-        // Validate r, s in [1, n-1]
-        if (r.SignValue <= 0 || r.CompareTo(curve.N) >= 0 ||
-            s.SignValue <= 0 || s.CompareTo(curve.N) >= 0)
+        // parse_compact refuses r or s from n up; a zero half parses, and the verifier gives False.
+        if (r.CompareTo(curve.N) >= 0 || s.CompareTo(curve.N) >= 0)
         {
             throw new EvaluationException(
                 "verifyEcdsaSecp256k1Signature: r or s out of range");

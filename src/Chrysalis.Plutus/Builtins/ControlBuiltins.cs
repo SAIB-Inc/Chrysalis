@@ -14,5 +14,9 @@ internal static class ControlBuiltins
         return args[1];
     }
 
-    internal static CekValue Trace(CekValue[] args) => args[1];
+    internal static CekValue Trace(CekValue[] args)
+    {
+        _ = UnwrapString(args[0]);
+        return args[1];
+    }
 }

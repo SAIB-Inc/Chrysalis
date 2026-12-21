@@ -42,10 +42,20 @@ public sealed record UnitConstant : Constant
 
 public sealed record ListConstant(ConstantType ItemType, ImmutableArray<Constant> Values) : Constant
 {
+    private readonly ImmutableArray<Constant> _items = Values;
     internal int Offset { get; init; }
-    internal int Count => Values.Length - Offset;
-    internal bool IsListEmpty => Offset >= Values.Length;
-    internal Constant ElementAt(int index) => Values[Offset + index];
+    public ImmutableArray<Constant> Values
+    {
+        get => Offset == 0 ? _items : ImmutableArray.Create(_items, Offset, _items.Length - Offset);
+        init
+        {
+            _items = value;
+            Offset = 0;
+        }
+    }
+    internal int Count => _items.Length - Offset;
+    internal bool IsListEmpty => Offset >= _items.Length;
+    internal Constant ElementAt(int index) => _items[Offset + index];
     public override ConstantType ConstantType => new ListType(ItemType);
 }
 
