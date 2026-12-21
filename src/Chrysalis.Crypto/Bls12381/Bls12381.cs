@@ -96,13 +96,6 @@ public static class Bls12381
             return PointG1.Uncompress(bytes);
         }
 
-        if (bytes.Length == 96)
-        {
-            BigInteger x = FpUtils.BytesToNumberBE(bytes.AsSpan(0, 48));
-            BigInteger y = FpUtils.BytesToNumberBE(bytes.AsSpan(48, 48));
-            return PointG1.FromAffine(Fp.Create(x), Fp.Create(y));
-        }
-
         throw new ArgumentException($"Invalid G1 point size: {bytes.Length}");
     }
 
@@ -188,17 +181,6 @@ public static class Bls12381
             return PointG2.Uncompress(bytes);
         }
 
-        if (bytes.Length == 192)
-        {
-            BigInteger xc1 = FpUtils.BytesToNumberBE(bytes.AsSpan(0, 48));
-            BigInteger xc0 = FpUtils.BytesToNumberBE(bytes.AsSpan(48, 48));
-            BigInteger yc1 = FpUtils.BytesToNumberBE(bytes.AsSpan(96, 48));
-            BigInteger yc0 = FpUtils.BytesToNumberBE(bytes.AsSpan(144, 48));
-            Fp2Element x = Fp2.Create(Fp.Create(xc0), Fp.Create(xc1));
-            Fp2Element y = Fp2.Create(Fp.Create(yc0), Fp.Create(yc1));
-            return PointG2.FromAffine(x, y);
-        }
-
         throw new ArgumentException($"Invalid G2 point size: {bytes.Length}");
     }
 
@@ -216,7 +198,7 @@ public static class Bls12381
 
         if (p1.Is0() || p2.Is0())
         {
-            throw new ArgumentException("pairing is not available for ZERO point");
+            return Fp12.ToBytes(Fp12.ONE);
         }
 
         p1.AssertValidity();

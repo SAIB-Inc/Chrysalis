@@ -299,7 +299,7 @@ internal static class HashToCurve
     /// Apply isogeny map: evaluates rational functions xNum/xDen and y*yNum/yDen.
     /// Coefficients are in reverse order (high degree first) for Horner's method.
     /// </summary>
-    private static (BigInteger x, BigInteger y) ApplyIsogenyMapG1(BigInteger x, BigInteger y)
+    internal static (BigInteger x, BigInteger y) ApplyIsogenyMapG1(BigInteger x, BigInteger y)
     {
         BigInteger[][] map = IsogenyCoeffsG1();
         BigInteger[] xn = map[0], xd = map[1], yn = map[2], yd = map[3];
@@ -309,8 +309,8 @@ internal static class HashToCurve
         BigInteger yNum = EvalPoly(yn, x);
         BigInteger yDen = EvalPoly(yd, x);
 
-        BigInteger xDenInv = Fp.Inv(xDen);
-        BigInteger yDenInv = Fp.Inv(yDen);
+        BigInteger xDenInv = Fp.IsZero(xDen) ? BigInteger.Zero : Fp.Inv(xDen);
+        BigInteger yDenInv = Fp.IsZero(yDen) ? BigInteger.Zero : Fp.Inv(yDen);
 
         return (Fp.Mul(xNum, xDenInv), Fp.Mul(y, Fp.Mul(yNum, yDenInv)));
     }
@@ -330,7 +330,7 @@ internal static class HashToCurve
     /// <summary>
     /// Apply isogeny map for G2 over Fp2.
     /// </summary>
-    private static (Fp2Element x, Fp2Element y) ApplyIsogenyMapG2(Fp2Element x, Fp2Element y)
+    internal static (Fp2Element x, Fp2Element y) ApplyIsogenyMapG2(Fp2Element x, Fp2Element y)
     {
         Fp2Element[][] map = IsogenyCoeffsG2();
         Fp2Element[] xn = map[0], xd = map[1], yn = map[2], yd = map[3];
@@ -340,8 +340,8 @@ internal static class HashToCurve
         Fp2Element yNum = EvalPolyFp2(yn, x);
         Fp2Element yDen = EvalPolyFp2(yd, x);
 
-        Fp2Element xDenInv = Fp2.Inv(xDen);
-        Fp2Element yDenInv = Fp2.Inv(yDen);
+        Fp2Element xDenInv = Fp2.IsZero(xDen) ? Fp2.ZERO : Fp2.Inv(xDen);
+        Fp2Element yDenInv = Fp2.IsZero(yDen) ? Fp2.ZERO : Fp2.Inv(yDen);
 
         return (Fp2.Mul(xNum, xDenInv), Fp2.Mul(y, Fp2.Mul(yNum, yDenInv)));
     }

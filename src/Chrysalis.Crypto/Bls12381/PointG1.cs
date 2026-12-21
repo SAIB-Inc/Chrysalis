@@ -293,6 +293,11 @@ internal sealed class PointG1
                 : ZERO;
         }
 
+        if (x >= Fp.P)
+        {
+            throw new ArgumentException("G1 uncompress: x is not below p");
+        }
+
         // y² = x³ + 4
         BigInteger right = Fp.Add(Fp.Pow(x, 3), Fp.Create(B));
         BigInteger y = Fp.Sqrt(right);
