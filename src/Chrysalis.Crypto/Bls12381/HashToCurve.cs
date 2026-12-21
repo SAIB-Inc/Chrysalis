@@ -299,7 +299,7 @@ internal static class HashToCurve
     /// Apply isogeny map: evaluates rational functions xNum/xDen and y*yNum/yDen.
     /// Coefficients are in reverse order (high degree first) for Horner's method.
     /// </summary>
-    private static (BigInteger x, BigInteger y) ApplyIsogenyMapG1(BigInteger x, BigInteger y)
+    internal static (BigInteger x, BigInteger y) ApplyIsogenyMapG1(BigInteger x, BigInteger y)
     {
         BigInteger[][] map = IsogenyCoeffsG1();
         BigInteger[] xn = map[0], xd = map[1], yn = map[2], yd = map[3];
@@ -330,7 +330,7 @@ internal static class HashToCurve
     /// <summary>
     /// Apply isogeny map for G2 over Fp2.
     /// </summary>
-    private static (Fp2Element x, Fp2Element y) ApplyIsogenyMapG2(Fp2Element x, Fp2Element y)
+    internal static (Fp2Element x, Fp2Element y) ApplyIsogenyMapG2(Fp2Element x, Fp2Element y)
     {
         Fp2Element[][] map = IsogenyCoeffsG2();
         Fp2Element[] xn = map[0], xd = map[1], yn = map[2], yd = map[3];

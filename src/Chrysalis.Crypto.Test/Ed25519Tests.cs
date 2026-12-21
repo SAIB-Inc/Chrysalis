@@ -110,6 +110,35 @@ public sealed class Ed25519Tests
         Assert.Equal(pk, Ed25519.GetPublicKey(clampedScalar[..32]));
     }
 
+    /// <summary>
+    /// A scalar the base multiplication cannot recode (the top digit passes 8, from T upward) must give the
+    /// point of its value modulo the subgroup order. The last two rows stay below T and already agree.
+    /// </summary>
+    [Theory]
+    [InlineData("0xff x 32")]
+    [InlineData("T")]
+    [InlineData("0x88 at byte 31")]
+    [InlineData("T - 1")]
+    [InlineData("0x86 at byte 31 over 0xff")]
+    public void GetPublicKey_UnreducedScalar_EqualsReduced(string caseName)
+    {
+        byte[] scalar = UnreducedScalar(caseName);
+
+        Assert.Equal(Ed25519.GetPublicKey(ModL(scalar)), Ed25519.GetPublicKey(scalar));
+    }
+
+    [Fact]
+    public void SignWithExtendedKey_UnreducedScalar_VerifiesUnderItsKey()
+    {
+        byte[] scalar = UnreducedScalar("0xff x 32");
+        byte[] extendedKey = [.. scalar, .. Enumerable.Repeat((byte)0x5A, 32)];
+        byte[] message = [1, 2, 3, 4, 5];
+        byte[] publicKey = Ed25519.PublicKeyFromExtendedKey(extendedKey);
+
+        Assert.True(Ed25519.Verify(Ed25519.SignWithExtendedKey(message, extendedKey), message, publicKey));
+        Assert.Equal(Ed25519.GetPublicKey(ModL(scalar)), publicKey);
+    }
+
     [Fact]
     public void Verify_ModifiedMessage_ReturnsFalse()
     {
@@ -671,6 +700,25 @@ public sealed class Ed25519Tests
         scalar[0] = value;
         return scalar;
     }
+
+    private static byte[] ModL(byte[] scalar)
+    {
+        BigInteger value = new(scalar, isUnsigned: true);
+        byte[] reduced = new byte[32];
+        Assert.True((value % SubgroupOrderL).TryWriteBytes(reduced, out _, isUnsigned: true));
+        return reduced;
+    }
+
+    // T is the least scalar whose recoded top digit is 9: little-endian 0x78, 0x77 x 30, 0x87.
+    private static byte[] UnreducedScalar(string caseName) => caseName switch
+    {
+        "0xff x 32" => [.. Enumerable.Repeat((byte)0xFF, 32)],
+        "T" => [0x78, .. Enumerable.Repeat((byte)0x77, 30), 0x87],
+        "0x88 at byte 31" => [.. new byte[31], 0x88],
+        "T - 1" => [0x77, .. Enumerable.Repeat((byte)0x77, 30), 0x87],
+        "0x86 at byte 31 over 0xff" => [.. Enumerable.Repeat((byte)0xFF, 31), 0x86],
+        _ => throw new ArgumentException("Unknown scalar", nameof(caseName)),
+    };
 
     private static byte[] CreateClampedScalar(byte seedByte)
     {
