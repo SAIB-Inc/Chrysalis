@@ -31,7 +31,7 @@ public sealed partial class CborSerializerCodeGen
             _ = Emitter.EmitTagWriter(sb, metadata.CborTag);
 
             _ = metadata.CborIndex is null or < 0
-                ? sb.AppendLine("writer.WriteSemanticTag((ulong)data.ConstrIndex);")
+                ? sb.AppendLine("CborUnionWire.WriteTag(ref writer, data.ConstrIndex);")
                 : Emitter.EmitConstrTagWriter(sb, metadata.CborIndex.Value);
 
             _ = Emitter.EmitCustomListWriter(sb, metadata);
