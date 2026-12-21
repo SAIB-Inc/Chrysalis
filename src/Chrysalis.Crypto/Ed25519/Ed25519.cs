@@ -177,7 +177,7 @@ public static class Ed25519
     /// Signs a message with a 64-byte Cardano extended key (scalar followed by prefix).
     /// </summary>
     /// <param name="message">The message to sign.</param>
-    /// <param name="extendedKey">The 64-byte extended key.</param>
+    /// <param name="extendedKey">The 64-byte extended key. Its scalar (the first 32 bytes) may be any value; it is reduced modulo the group order.</param>
     /// <returns>The 64-byte signature.</returns>
     public static byte[] SignWithExtendedKey(byte[] message, byte[] extendedKey)
     {
@@ -190,7 +190,7 @@ public static class Ed25519
     /// Signs a message with a 64-byte Cardano extended key (scalar followed by prefix).
     /// </summary>
     /// <param name="message">The message to sign.</param>
-    /// <param name="extendedKey">The 64-byte extended key.</param>
+    /// <param name="extendedKey">The 64-byte extended key. Its scalar (the first 32 bytes) may be any value; it is reduced modulo the group order.</param>
     /// <returns>The 64-byte signature.</returns>
     [OverloadResolutionPriority(-1)]
     public static byte[] SignWithExtendedKey(ReadOnlySpan<byte> message, ReadOnlySpan<byte> extendedKey)
@@ -204,7 +204,7 @@ public static class Ed25519
     /// <summary>
     /// Returns the public key of a 64-byte Cardano extended key (scalar followed by prefix).
     /// </summary>
-    /// <param name="extendedKey">The 64-byte extended key.</param>
+    /// <param name="extendedKey">The 64-byte extended key. Its scalar (the first 32 bytes) may be any value; it is reduced modulo the group order.</param>
     /// <returns>The 32-byte public key.</returns>
     public static byte[] PublicKeyFromExtendedKey(byte[] extendedKey)
     {
@@ -215,7 +215,7 @@ public static class Ed25519
     /// <summary>
     /// Returns the public key of a 64-byte Cardano extended key (scalar followed by prefix).
     /// </summary>
-    /// <param name="extendedKey">The 64-byte extended key.</param>
+    /// <param name="extendedKey">The 64-byte extended key. Its scalar (the first 32 bytes) may be any value; it is reduced modulo the group order.</param>
     /// <returns>The 32-byte public key.</returns>
     public static byte[] PublicKeyFromExtendedKey(ReadOnlySpan<byte> extendedKey)
     {
@@ -266,7 +266,7 @@ public static class Ed25519
     /// or a 32-byte scalar such as the one Bip32Util.PointOfTrunc28Mul8 passes.
     /// Not for a seed: use <see cref="PublicKeyFromSeed(byte[])"/>.
     /// </summary>
-    /// <param name="expandedPrivateKey">A 32-byte scalar or a 64-byte extended key.</param>
+    /// <param name="expandedPrivateKey">A 32-byte scalar or a 64-byte extended key. The scalar may be any value; it is reduced modulo the group order.</param>
     /// <returns>The 32-byte public key.</returns>
     public static byte[] GetPublicKey(byte[] expandedPrivateKey)
     {
@@ -279,7 +279,7 @@ public static class Ed25519
     /// or a 32-byte scalar such as the one Bip32Util.PointOfTrunc28Mul8 passes.
     /// Not for a seed: use <see cref="PublicKeyFromSeed(byte[])"/>.
     /// </summary>
-    /// <param name="expandedPrivateKey">A 32-byte scalar or a 64-byte extended key.</param>
+    /// <param name="expandedPrivateKey">A 32-byte scalar or a 64-byte extended key. The scalar may be any value; it is reduced modulo the group order.</param>
     /// <returns>The 32-byte public key.</returns>
     public static byte[] GetPublicKey(ReadOnlySpan<byte> expandedPrivateKey)
     {

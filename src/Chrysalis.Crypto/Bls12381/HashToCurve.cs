@@ -309,8 +309,8 @@ internal static class HashToCurve
         BigInteger yNum = EvalPoly(yn, x);
         BigInteger yDen = EvalPoly(yd, x);
 
-        BigInteger xDenInv = Fp.Inv(xDen);
-        BigInteger yDenInv = Fp.Inv(yDen);
+        BigInteger xDenInv = Fp.IsZero(xDen) ? BigInteger.Zero : Fp.Inv(xDen);
+        BigInteger yDenInv = Fp.IsZero(yDen) ? BigInteger.Zero : Fp.Inv(yDen);
 
         return (Fp.Mul(xNum, xDenInv), Fp.Mul(y, Fp.Mul(yNum, yDenInv)));
     }
@@ -340,8 +340,8 @@ internal static class HashToCurve
         Fp2Element yNum = EvalPolyFp2(yn, x);
         Fp2Element yDen = EvalPolyFp2(yd, x);
 
-        Fp2Element xDenInv = Fp2.Inv(xDen);
-        Fp2Element yDenInv = Fp2.Inv(yDen);
+        Fp2Element xDenInv = Fp2.IsZero(xDen) ? Fp2.ZERO : Fp2.Inv(xDen);
+        Fp2Element yDenInv = Fp2.IsZero(yDen) ? Fp2.ZERO : Fp2.Inv(yDen);
 
         return (Fp2.Mul(xNum, xDenInv), Fp2.Mul(y, Fp2.Mul(yNum, yDenInv)));
     }
