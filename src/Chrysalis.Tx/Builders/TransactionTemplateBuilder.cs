@@ -373,19 +373,14 @@ public sealed class TransactionTemplateBuilder<T>
             .ThenBy(e => e.Index)];
         _ = context.TxBuilder.SetInputs(sortedInputs);
 
-        List<TransactionInput> sortedRefInputs = [];
         if (context.TxBuilder.ReferenceInputs != null)
         {
-            sortedRefInputs = [.. context.TxBuilder.ReferenceInputs
+            List<TransactionInput> sortedRefInputs = [.. context.TxBuilder.ReferenceInputs
                 .OrderBy(e => e.TransactionId)
                 .ThenBy(e => e.Index)];
 
             _ = context.TxBuilder.SetReferenceInputs(sortedRefInputs);
         }
-
-        Dictionary<string, int> inputIdToOrderedIndex = GetInputIdToOrderedIndex(context.InputsById, CreateInputLookup(sortedInputs));
-        Dictionary<string, (ulong inputIndex, Dictionary<string, int> outputIndices)> stringIndexedAssociations = GetIndexedAssociations(context.AssociationsByInputId, inputIdToOrderedIndex);
-        Dictionary<string, ulong> refInputIdToOrderedIndex = GetRefInputIdToOrderedIndex(context.ReferenceInputsById, sortedRefInputs);
 
         if (_requiredSigners.Count > 0)
         {
@@ -413,6 +408,10 @@ public sealed class TransactionTemplateBuilder<T>
 
         foreach (PreBuildHook<T> hook in _preBuildHooks)
         {
+            // Each hook reads the body the hooks before it left.
+            Dictionary<string, int> inputIdToOrderedIndex = GetInputIdToOrderedIndex(context.InputsById, CreateInputLookup([.. context.TxBuilder.Inputs.Order(TxBuilder.InputComparer)]));
+            Dictionary<string, (ulong inputIndex, Dictionary<string, int> outputIndices)> stringIndexedAssociations = GetIndexedAssociations(context.AssociationsByInputId, inputIdToOrderedIndex);
+            Dictionary<string, ulong> refInputIdToOrderedIndex = GetRefInputIdToOrderedIndex(context.ReferenceInputsById, [.. (context.TxBuilder.ReferenceInputs ?? []).Order(TxBuilder.InputComparer)]);
             InputOutputMapping mapping = new();
 
             foreach ((string inputId, int index) in inputIdToOrderedIndex)
@@ -604,7 +603,8 @@ public sealed class TransactionTemplateBuilder<T>
             mapping.AddReferenceInput(refInputId, refInputIndex);
         }
 
-        foreach ((string inputId, Dictionary<string, int> outputsDict) in buildContext.AssociationsByInputId)
+        // An Id whose input a hook removed passes on no outputs; "fee" names outputs tied to no input.
+        foreach ((string inputId, Dictionary<string, int> outputsDict) in buildContext.AssociationsByInputId.Where(association => association.Key == "fee" || inputIdToIndex.ContainsKey(association.Key)))
         {
             foreach ((string outputId, int outputIndex) in outputsDict)
             {
@@ -631,12 +631,6 @@ public sealed class TransactionTemplateBuilder<T>
             {
                 if (inputOptions.Id is not null)
                 {
-                    // ProcessInputs refuses a second config bound to one Id, so this is reached only when a config answers differently on its second call.
-                    if (inputOptions.Id.Length > 0 && (inputOptions.UtxoRef ?? inputOptions.Utxo?.Outref) is not null && !inputIdToIndex.ContainsKey(inputOptions.Id))
-                    {
-                        throw new InvalidOperationException($"The input Id \"{inputOptions.Id}\" is used by more than one input config, and a pre-build hook removed the input it names; give each input its own Id.");
-                    }
-
                     ulong inputIndex = (ulong)inputIdToIndex[inputOptions.Id];
                     Redeemer<ICborType> redeemerObj = inputOptions.RedeemerBuilder(mapping, param, buildContext.TxBuilder);
 
@@ -817,9 +811,9 @@ public sealed class TransactionTemplateBuilder<T>
 
             if (referenceInputOptions.UtxoRef is not null)
             {
-                if (!string.IsNullOrEmpty(referenceInputOptions.Id))
+                if (!string.IsNullOrEmpty(referenceInputOptions.Id) && !context.ReferenceInputsById.TryAdd(referenceInputOptions.Id, referenceInputOptions.UtxoRef.Value))
                 {
-                    context.ReferenceInputsById[referenceInputOptions.Id] = referenceInputOptions.UtxoRef.Value;
+                    throw new InvalidOperationException($"The reference input Id \"{referenceInputOptions.Id}\" is used by more than one reference input config; give each reference input its own Id.");
                 }
                 if (referenceInputOptions.From is not null)
                 {
