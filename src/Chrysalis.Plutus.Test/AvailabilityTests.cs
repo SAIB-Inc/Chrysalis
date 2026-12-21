@@ -119,16 +119,22 @@ public sealed class AvailabilityTests
     }
 
     [Theory]
-    [InlineData("FEFFFFFF07", int.MaxValue - 1)]
-    [InlineData("FFFFFFFF07", int.MaxValue)]
-    [InlineData("8080808008", int.MaxValue)] // int.MaxValue + 1
-    [InlineData("8180808010", int.MaxValue)] // 2^32 + 1
-    public void FlatNaturalSaturatesOnlyBeyondInt32Max(string natural, int expected)
+    [InlineData("FEFFFFFF07", int.MaxValue - 1, false)]
+    [InlineData("FFFFFFFF07", int.MaxValue, false)]
+    [InlineData("8080808008", int.MaxValue, true)] // int.MaxValue + 1
+    [InlineData("8180808010", int.MaxValue, true)] // 2^32 + 1
+    public void FlatNaturalSaturatesOnlyBeyondInt32Max(string natural, int expected, bool variableRefused)
     {
         Program<DeBruijn> versioned = FlatDecoder.DecodeProgram(Convert.FromHexString($"01{natural}002499"));
         Assert.Equal(expected, versioned.Version.Minor);
 
-        Program<DeBruijn> variable = FlatDecoder.DecodeProgram(Convert.FromHexString($"0101002320{natural}4981"));
+        byte[] variableBytes = Convert.FromHexString($"0101002320{natural}4981");
+        if (variableRefused)
+        {
+            _ = Assert.Throws<InvalidOperationException>(() => FlatDecoder.DecodeProgram(variableBytes));
+            return;
+        }
+        Program<DeBruijn> variable = FlatDecoder.DecodeProgram(variableBytes);
         LambdaTerm<DeBruijn> outer = Assert.IsType<LambdaTerm<DeBruijn>>(variable.Term);
         ApplyTerm<DeBruijn> apply = Assert.IsType<ApplyTerm<DeBruijn>>(outer.Body);
         LambdaTerm<DeBruijn> inner = Assert.IsType<LambdaTerm<DeBruijn>>(apply.Function);
