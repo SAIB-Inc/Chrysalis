@@ -1,6 +1,5 @@
 // Contains code adapted from CardanoSharp.Wallet (MIT), Copyright (c) 2021 CardanoSharp; changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
 using System.Buffers.Binary;
-using System.Globalization;
 using System.Security.Cryptography;
 using Chrysalis.Crypto;
 using Chrysalis.Wallet.Models.Enums;
@@ -158,57 +157,6 @@ public static class Bip32Util
     /// <param name="i">The integer value to convert.</param>
     /// <returns>A 4-byte little-endian representation.</returns>
     public static byte[] Le32(ulong i) => [(byte)i, (byte)(i >> 8), (byte)(i >> 16), (byte)(i >> 24)];
-
-    /// <summary>
-    /// Validates whether a string is a canonical BIP-32 derivation path starting with "m/" and one or more non-negative ASCII-digit indices.
-    /// </summary>
-    /// <param name="path">The derivation path string (e.g., "m/1852'/1815'/0'").</param>
-    /// <returns>True if the path is valid; otherwise false.</returns>
-    public static bool IsValidPath(string path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-
-        if (!path.StartsWith("m/", StringComparison.Ordinal) || path.Length == 2)
-        {
-            return false;
-        }
-
-        ReadOnlySpan<char> remaining = path.AsSpan(2);
-        while (true)
-        {
-            int slash = remaining.IndexOf('/');
-            ReadOnlySpan<char> segment = slash < 0 ? remaining : remaining[..slash];
-            if (segment.Length > 0 && segment[^1] == '\'')
-            {
-                segment = segment[..^1];
-            }
-
-            if (segment.Length == 0 || (segment.Length > 1 && segment[0] == '0'))
-            {
-                return false;
-            }
-
-            foreach (char c in segment)
-            {
-                if (c is < '0' or > '9')
-                {
-                    return false;
-                }
-            }
-
-            if (!int.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out _))
-            {
-                return false;
-            }
-
-            if (slash < 0)
-            {
-                return true;
-            }
-
-            remaining = remaining[(slash + 1)..];
-        }
-    }
 
     /// <summary>
     /// Determines the derivation type (hard or soft) from a derivation index.
