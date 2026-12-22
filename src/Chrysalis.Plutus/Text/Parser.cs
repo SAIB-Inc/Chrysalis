@@ -88,11 +88,10 @@ internal sealed class Parser
                 throw new ParseException(
                     $"expected version number, got {_current.Type} at position {_current.Position}");
             }
-            int n = int.Parse(_current.Value, CultureInfo.InvariantCulture);
-            if (n < 0)
+            if (!int.TryParse(_current.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) || n < 0)
             {
                 throw new ParseException(
-                    $"invalid version number {_current.Value} at position {_current.Position}");
+                    $"version number {_current.Value} at position {_current.Position} is outside 0 to 2147483647");
             }
             versionParts[i] = n;
             Advance();
@@ -555,16 +554,7 @@ internal sealed class Parser
                 }
 
             case Bls12381MlResultType:
-                {
-                    if (!Is(TokenType.Point))
-                    {
-                        throw new ParseException(
-                            $"expected point value, got {_current.Type} at position {_current.Position}");
-                    }
-                    byte[] bytes = HexToBytes(_current.Value);
-                    Advance();
-                    return new Bls12381MlResultConstant(bytes);
-                }
+                throw new ParseException($"bls12_381_mlresult constants cannot be written in text, at position {_current.Position}; produce one with (builtin bls12_381_millerLoop)");
 
             case PlutusValueType:
                 return ParseValueConstant();
@@ -679,11 +669,6 @@ internal sealed class Parser
                     $"expected tag number for Constr, got {_current.Type} at position {_current.Position}");
             }
             BigInteger tag = BigInteger.Parse(_current.Value, CultureInfo.InvariantCulture);
-            if (tag < 0)
-            {
-                throw new ParseException(
-                    $"invalid Constr tag {_current.Value} at position {_current.Position}");
-            }
             Advance();
             return new PlutusDataConstr(tag, ParseList(ParsePlutusData));
         }

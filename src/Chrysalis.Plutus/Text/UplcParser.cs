@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Chrysalis.Plutus.Types;
 
 namespace Chrysalis.Plutus.Text;
@@ -13,8 +14,7 @@ public static class UplcParser
     public static Program<Name> Parse(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        Parser parser = new(source);
-        return parser.ParseProgram();
+        return OnLargeStack(() => new Parser(source).ParseProgram());
     }
 
     /// <summary>
@@ -32,8 +32,30 @@ public static class UplcParser
     public static Program<DeBruijn> NameToDeBruijn(Program<Name> program)
     {
         ArgumentNullException.ThrowIfNull(program);
-        DeBruijnConverter converter = new();
-        return converter.Convert(program);
+        return OnLargeStack(() => new DeBruijnConverter().Convert(program));
+    }
+
+    private static T OnLargeStack<T>(Func<T> walk)
+    {
+        T? result = default;
+        ExceptionDispatchInfo? error = null;
+        Thread thread = new(
+            () =>
+            {
+                try
+                {
+                    result = walk();
+                }
+                catch (Exception ex)
+                {
+                    error = ExceptionDispatchInfo.Capture(ex);
+                }
+            },
+            256 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        error?.Throw();
+        return result!;
     }
 
     /// <summary>
