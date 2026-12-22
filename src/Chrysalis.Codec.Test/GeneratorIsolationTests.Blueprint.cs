@@ -299,6 +299,135 @@ public partial class GeneratorIsolationTests
     }
 
     [Fact]
+    public void BlueprintListOfRecordKeepsRecordName()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "list-names" },
+              "definitions": {
+                "ByteArray": { "dataType": "bytes" },
+                "crashr/types/Payout": { "anyOf": [{ "dataType": "constructor", "index": 0, "fields": [{ "title": "payload", "$ref": "#/definitions/ByteArray" }] }] },
+                "List$crashr/types/Payout": { "dataType": "list", "items": { "$ref": "#/definitions/crashr~1types~1Payout" } }
+              }
+            }
+            """;
+        const string consumer = """
+            global using System;
+            using Chrysalis.Codec.Types.Cardano.Core.Common;
+
+            namespace ListNames.Blueprint;
+            public static class Probe
+            {
+                public static string[] RoundTrip()
+                {
+                    Payout p = Payout.Create(PlutusBoundedBytes.Create(new byte[] { 1 }));
+                    return [Convert.ToHexString(Payout.Create(Payout.Read(p.Raw).Payload).Raw.Span)];
+                }
+            }
+            """;
+        string[] expected = ["D8799F4101FF"];
+        Assert.Equal(expected, RunBlueprintProbe("list-names.json", blueprint, consumer, "ListNames.Blueprint.Probe"));
+    }
+
+    [Fact]
+    public void BlueprintUnionConstructorsDifferingOnlyByCaseGetDistinctNames()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "case-ctors" },
+              "definitions": {
+                "ByteArray": { "dataType": "bytes" },
+                "Choice": { "anyOf": [
+                  { "title": "Foo", "dataType": "constructor", "index": 0, "fields": [{ "title": "payload", "$ref": "#/definitions/ByteArray" }] },
+                  { "title": "FOO", "dataType": "constructor", "index": 1, "fields": [{ "title": "payload", "$ref": "#/definitions/ByteArray" }] }
+                ] }
+              }
+            }
+            """;
+        const string consumer = """
+            global using System;
+            using Chrysalis.Codec.Types.Cardano.Core.Common;
+
+            namespace CaseCtors.Blueprint;
+            public static class Probe
+            {
+                public static string[] RoundTrip()
+                {
+                    ChoiceFoo a = ChoiceFoo.Create(PlutusBoundedBytes.Create(new byte[] { 1 }));
+                    ChoiceFOO2 b = ChoiceFOO2.Create(PlutusBoundedBytes.Create(new byte[] { 2 }));
+                    return [Convert.ToHexString(ChoiceFoo.Create(ChoiceFoo.Read(a.Raw).Payload).Raw.Span),
+                        Convert.ToHexString(ChoiceFOO2.Create(ChoiceFOO2.Read(b.Raw).Payload).Raw.Span)];
+                }
+            }
+            """;
+        string[] expected = ["D8799F4101FF", "D87A9F4102FF"];
+        Assert.Equal(expected, RunBlueprintProbe("case-ctors.json", blueprint, consumer, "CaseCtors.Blueprint.Probe"));
+    }
+
+    [Theory]
+    [InlineData("acme/dex-pool", "acme/dex_pool")]
+    [InlineData("acme/dex_pool", "acme/dexpool")]
+    public void BlueprintNamespacesEqualIgnoringCaseReportBothFiles(string first, string second)
+    {
+        GeneratorDriverRunResult result = CreateBlueprintDriver("first.json", AcmeDexBlueprint.Replace("acme/dex", first, StringComparison.Ordinal))
+            .AddAdditionalTexts([new BlueprintText("second.json", AcmeDexBlueprint.Replace("acme/dex", second, StringComparison.Ordinal))])
+            .RunGenerators(CreateCompilation("BlueprintNamespaces", ""), cancellationToken: CancellationToken.None)
+            .GetRunResult();
+        Diagnostic clash = Assert.Single(result.Diagnostics);
+        Assert.Equal("BLUEPRINT005", clash.Id);
+        string message = clash.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains("first.json", message, StringComparison.Ordinal);
+        Assert.Contains("second.json", message, StringComparison.Ordinal);
+        Assert.Empty(Assert.Single(result.Results).GeneratedSources);
+    }
+
+    [Fact]
+    public void BlueprintWithTextAfterTheRootIsRefused()
+    {
+        GeneratorDriverRunResult result = CreateBlueprintDriver("trailing.json", AcmeDexBlueprint + " trailing")
+            .RunGenerators(CreateCompilation("BlueprintTrailing", ""), cancellationToken: CancellationToken.None)
+            .GetRunResult();
+        Diagnostic refused = Assert.Single(result.Diagnostics);
+        Assert.Equal("BLUEPRINT001", refused.Id);
+        Assert.Equal("trailing.json", refused.Location.GetLineSpan().Path);
+    }
+
+    [Fact]
+    public void BlueprintWithShortUnicodeEscapeInTheTextIsRefused()
+    {
+        string blueprint = AcmeDexBlueprint.Replace("\"acme/dex\"", "\"acme/dex\", \"description\": \"\\u41  \"", StringComparison.Ordinal);
+        GeneratorDriverRunResult result = CreateBlueprintDriver("short-escape.json", blueprint)
+            .RunGenerators(CreateCompilation("BlueprintShortEscape", ""), cancellationToken: CancellationToken.None)
+            .GetRunResult();
+        Diagnostic refused = Assert.Single(result.Diagnostics);
+        Assert.Equal("BLUEPRINT001", refused.Id);
+        Assert.Equal("short-escape.json", refused.Location.GetLineSpan().Path);
+    }
+
+    [Fact]
+    public void BlueprintOwnPlutusBoundedBytesDoesNotCaptureBytesFields()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "bytes-names" },
+              "definitions": {
+                "ByteArray": { "dataType": "bytes" },
+                "PlutusBoundedBytes": { "anyOf": [{ "dataType": "constructor", "index": 0, "fields": [] }] },
+                "Holder": { "anyOf": [{ "dataType": "constructor", "index": 0, "fields": [{ "title": "payload", "$ref": "#/definitions/ByteArray" }] }] }
+              }
+            }
+            """;
+        GeneratorDriverRunResult result = CreateBlueprintDriver("bytes-names.json", blueprint)
+            .RunGenerators(CreateCompilation("BlueprintBytesNames", ""), cancellationToken: CancellationToken.None)
+            .GetRunResult();
+        Assert.Empty(result.Diagnostics);
+        string types = Assert.Single(Assert.Single(result.Results).GeneratedSources,
+            static generated => generated.HintName.EndsWith(".Types.g.cs", StringComparison.Ordinal)).SourceText.ToString();
+        Assert.Contains("public partial record PlutusBoundedBytes()", types, StringComparison.Ordinal);
+        Assert.Contains("global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes Payload", types, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BlueprintListOfItselfReportsBlueprint001()
     {
         const string rose = /*lang=json,strict*/ """
