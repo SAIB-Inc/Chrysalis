@@ -52,6 +52,8 @@ internal sealed class ResolvedType
     public ResolvedType? MapKeyType { get; set; }
 
     public ResolvedType? MapValueType { get; set; }
+
+    public ResolvedType? Target { get; set; }
 }
 
 /// <summary>
@@ -75,9 +77,9 @@ internal sealed class ResolvedField
 
     public int Order { get; set; }
 
-    public string CSharpType { get; set; } = "";
+    public ResolvedType Type { get; set; } = new();
 
-    public bool IsNullable { get; set; }
+    public string CSharpType => SchemaResolver.GetCSharpTypeName(Type);
 }
 
 /// <summary>
@@ -92,7 +94,7 @@ internal sealed class SchemaResolver
 
     private readonly Dictionary<string, SchemaNode> _definitions;
     private readonly Dictionary<string, ResolvedType> _resolved = [];
-    private readonly HashSet<string> _inProgress = [];
+    private readonly Dictionary<string, ResolvedType> _inProgress = [];
     private readonly TypeClassifier _classifier;
 
     /// <summary>
@@ -115,7 +117,31 @@ internal sealed class SchemaResolver
             _ = ResolveDefinition(kv.Key);
         }
 
+        HashSet<ResolvedType> path = [];
+        foreach (ResolvedType type in _resolved.Values)
+        {
+            RejectCycle(type, path);
+        }
+
         return _resolved;
+    }
+
+    private static void RejectCycle(ResolvedType? type, HashSet<ResolvedType> path)
+    {
+        type = type?.Target ?? type;
+        if (type is { Category: TypeCategory.Option or TypeCategory.List or TypeCategory.Map })
+        {
+            if (!path.Add(type))
+            {
+                throw new InvalidOperationException($"Definition '{type.DefinitionKey}' is a list, an option or a map of itself, which has no C# type; put a constructor (a schema with fields) between it and itself.");
+            }
+
+            RejectCycle(type.OptionInnerType, path);
+            RejectCycle(type.ListElementType, path);
+            RejectCycle(type.MapKeyType, path);
+            RejectCycle(type.MapValueType, path);
+            _ = path.Remove(type);
+        }
     }
 
     /// <summary>
@@ -133,18 +159,15 @@ internal sealed class SchemaResolver
             return null;
         }
 
-        if (_inProgress.Contains(defKey))
+        if (_inProgress.TryGetValue(defKey, out ResolvedType? inProgress))
         {
-            return new ResolvedType
-            {
-                DefinitionKey = defKey,
-                TypeName = Generation.NamingConventions.TypeNameFromDefinitionKey(defKey, schema),
-                Category = TypeCategory.Ref
-            };
+            return inProgress;
         }
 
-        _ = _inProgress.Add(defKey);
+        ResolvedType stub = new() { DefinitionKey = defKey, Category = TypeCategory.Ref };
+        _inProgress[defKey] = stub;
         ResolvedType resolved = _classifier.Classify(defKey, schema);
+        stub.Target = resolved;
         _resolved[defKey] = resolved;
         _ = _inProgress.Remove(defKey);
 
@@ -168,11 +191,11 @@ internal sealed class SchemaResolver
     }
 
     /// <summary>
-    /// Returns the C# type name for a $ref path.
+    /// Returns the type a $ref path names.
     /// </summary>
-    public string GetCSharpTypeForRef(string? refPath) =>
+    public ResolvedType GetTypeForRef(string? refPath) =>
         ResolveRef(refPath) is { } defKey && ResolveDefinition(defKey) is { } resolved
-            ? GetCSharpTypeName(resolved)
+            ? resolved
             : throw new InvalidOperationException($"$ref '{refPath}' names no definition under #/definitions/; add that definition or correct the reference.");
 
     /// <summary>
@@ -206,8 +229,9 @@ internal sealed class SchemaResolver
                 return "I" + type.TypeName;
             case TypeCategory.SingleConstructor:
             case TypeCategory.Tuple:
-            case TypeCategory.Ref:
                 return type.TypeName;
+            case TypeCategory.Ref:
+                return GetCSharpTypeName(type.Target!);
             default:
                 return SdkPlutusData;
         }
@@ -216,25 +240,30 @@ internal sealed class SchemaResolver
     /// <summary>
     /// Returns the C# type for an inline schema node (field-level).
     /// </summary>
-    public string GetCSharpTypeForSchema(SchemaNode schema)
+    public string GetCSharpTypeForSchema(SchemaNode schema) => GetCSharpTypeName(GetTypeForSchema(schema));
+
+    /// <summary>
+    /// Returns the type of an inline schema node (field-level).
+    /// </summary>
+    public ResolvedType GetTypeForSchema(SchemaNode schema)
     {
         if (schema.Ref != null)
         {
-            return GetCSharpTypeForRef(schema.Ref);
+            return GetTypeForRef(schema.Ref);
         }
 
         if (schema.DataType == "bytes")
         {
-            return SdkPlutusBytes;
+            return new ResolvedType { Category = TypeCategory.PrimitiveBytes };
         }
 
         if (schema.DataType == "integer")
         {
-            return SdkPlutusBigInt;
+            return new ResolvedType { Category = TypeCategory.PrimitiveInteger };
         }
 
         return schema.DataType is null or "list" or "map" or "constructor"
-            ? SdkPlutusData
+            ? new ResolvedType { Category = TypeCategory.PrimitiveData }
             : throw new InvalidOperationException($"A schema has dataType '{schema.DataType}', which is not Plutus data in CIP-57; use bytes, integer, list, map or constructor.");
     }
 }
