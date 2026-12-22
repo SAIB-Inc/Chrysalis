@@ -46,7 +46,7 @@ internal static class TestScripts
     // The ledger's validity range from fromMs (closed) to untilMs (open), in POSIX milliseconds.
     internal static PlutusData Range(long fromMs, long untilMs)
     {
-        static PlutusConstr Constr(int tag, params PlutusData[] fields) => PlutusConstr.Create(tag, CborList.Create(fields));
+        static PlutusConstr Constr(ulong tag, params PlutusData[] fields) => PlutusConstr.Create(tag, CborList.Create(fields));
         return Constr(0, Constr(0, Constr(1, PlutusInt64.Create(fromMs)), Constr(1)), Constr(0, Constr(1, PlutusInt64.Create(untilMs)), Constr(0)));
     }
 }

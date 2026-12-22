@@ -42,7 +42,7 @@ public readonly partial union ZeroProgressManualUnion(ZeroProgressManualCase) : 
 public readonly record struct ZeroProgressManualCase : ICborType
 {
     public ReadOnlyMemory<byte> Raw => default;
-    public int ConstrIndex => 0;
+    public ulong ConstrIndex => 0;
     public bool IsIndefinite => false;
     public static ZeroProgressManualCase Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
     {
@@ -258,7 +258,7 @@ public class OfficialUnionFirstFamilyTests
         Assert.True(def.Equals(default));
         Assert.Equal(expectedToString, def.ToString());
         Assert.True(isNullPattern(def));
-        Assert.Equal(-1, def.ConstrIndex);
+        Assert.Equal(0UL, def.ConstrIndex);
         Assert.False(def.IsIndefinite);
 
         ArrayBufferWriter<byte> writer = new();
@@ -268,12 +268,12 @@ public class OfficialUnionFirstFamilyTests
         _ = Assert.Throws<CborValidationException>(() => CborSerializer.GetEncodedLength(def));
     }
 
-    // Constructors check nothing, and a union holding stored bytes serializes through its Raw, so the union's own Write checks are observed on Write itself.
+    // A union's constructor checks nothing, and a union holding stored bytes serializes through its Raw, so the union's own Write checks are observed on Write itself.
     private static void AssertWriteRefused(Action<IBufferWriter<byte>> write) =>
         _ = Assert.Throws<CborValidationException>(() => write(new ArrayBufferWriter<byte>()));
 
     [Fact]
-    public void ConstructorsCheckNothingAndWriteRefusesWhatCannotBeWritten()
+    public void UnionConstructorsCheckNothingAndWriteRefusesWhatCannotBeWritten()
     {
         // The implicit union conversion and the nullable union conversion work cleanly.
         Abstain preparedAbstain = Abstain.Create(2);
@@ -286,7 +286,7 @@ public class OfficialUnionFirstFamilyTests
         DRep indefDRep = new(Abstain.Read(Convert.FromHexString("9F02FF")));
         Assert.True(indefDRep is Abstain);
 
-        // Uninitialized required-field structs and wrong tags build; Write refuses them with CborValidationException, with one error for a union that holds no case and one whose case holds no bytes.
+        // Uninitialized required-field structs build and Write refuses them with CborValidationException, with one error for a union that holds no case and one whose case holds no bytes; a wrong tag is refused by Create.
         CborValidationException noCase = Assert.Throws<CborValidationException>(() => DRep.Write(new ArrayBufferWriter<byte>(), default));
         CborValidationException noBytes = Assert.Throws<CborValidationException>(() => DRep.Write(new ArrayBufferWriter<byte>(), new DRep(default(Abstain))));
         Assert.Equal((noCase.Expected, noCase.Actual), (noBytes.Expected, noBytes.Actual));

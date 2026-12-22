@@ -10,6 +10,9 @@ using Chrysalis.Codec.Serialization;
 namespace Snapshot;
 public partial record ClassValue
 {
+/// <inheritdoc/>
+public override ulong ConstrIndex => 2;
+
 /// <summary>
 /// Deserializes a <see cref="ClassValue"/> instance from CBOR-encoded bytes and reports bytes consumed.
 /// </summary>
@@ -20,7 +23,7 @@ int _constrIndexStart = data.Length - reader.Buffer.Length;
 if (!reader.TryReadSemanticTag(out ulong _constrIndexRaw))
     throw CborError.Decode(data, _constrIndexStart, "Snapshot.ClassValue", "tag 123");
 bool _indefiniteEnvelope = false;
-int constrIndex = 2;
+ulong constrIndex = 2;
 if (_constrIndexRaw == 102) { constrIndex = CborUnionWire.ReadAlternative(ref reader, data, "Snapshot.ClassValue", out _indefiniteEnvelope);
     if (constrIndex != 2) throw CborError.Decode(data, _constrIndexStart, "Snapshot.ClassValue", "constructor 2", constrIndex); }
 else if (_constrIndexRaw != 123) throw CborError.DecodeTag("Snapshot.ClassValue", "tag 123", _constrIndexRaw);
@@ -62,7 +65,6 @@ if (isIndefiniteArray)
 {
     result.IsIndefinite = true;
 }
-result.ConstrIndex = constrIndex;
 bytesConsumed = data.Length - reader.Buffer.Length;
 result.Raw = data[..bytesConsumed];
 return result;

@@ -36,7 +36,7 @@ public class TransactionBuilderTests
     {
         byte[] bytes = new byte[32];
         bytes[0] = 0xAA;
-        return PlutusV3Script.Create(24, bytes);
+        return PlutusV3Script.Create(3, bytes);
     }
 
     private static StakeRegistration MakeCertificate() =>

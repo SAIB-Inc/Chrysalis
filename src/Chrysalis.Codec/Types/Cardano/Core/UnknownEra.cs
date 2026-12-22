@@ -28,7 +28,7 @@ public readonly record struct UnknownEra(
     private const string EnvelopeShapeError = "An era envelope must contain exactly a tag and a body.";
 
     /// <inheritdoc />
-    public int ConstrIndex => 0;
+    public ulong ConstrIndex => 0;
     /// <inheritdoc />
     public bool IsIndefinite
     {

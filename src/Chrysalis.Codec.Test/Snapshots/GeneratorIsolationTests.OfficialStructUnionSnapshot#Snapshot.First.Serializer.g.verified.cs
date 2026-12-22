@@ -14,12 +14,11 @@ internal ReadOnlyMemory<byte> _raw { get; init; }
 internal ReadOnlyMemory<byte> _field0 { get; init; }
 internal ReadOnlyMemory<byte> _field1 { get; init; }
 internal bool _isIndefinite { get; init; }
-internal int _constrIndex { get; init; }
 
 /// <inheritdoc/>
 public ReadOnlyMemory<byte> Raw => _raw;
 /// <inheritdoc/>
-public int ConstrIndex => _constrIndex;
+public ulong ConstrIndex => 0;
 /// <inheritdoc/>
 public bool IsIndefinite => _isIndefinite;
 
@@ -95,6 +94,7 @@ return Read(data, out _);
 public static new void Write(IBufferWriter<byte> output, Snapshot.First data)
 {
 var writer = new CborWriter(output);
+if (data.Tag != 0) throw CborError.Validation(-1, "Snapshot.First.Tag", "index 0", "index " + data.Tag.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 if (data.Raw.Length > 0)
 {
 output.Write(data.Raw.Span);
@@ -130,6 +130,7 @@ public static Snapshot.First Create(int tag, int @value)
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
+if (tag != 0) throw CborError.Validation(-1, "Snapshot.First.Tag", "index 0", "index " + tag.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 int propCount = 0;
 propCount++;
 propCount++;

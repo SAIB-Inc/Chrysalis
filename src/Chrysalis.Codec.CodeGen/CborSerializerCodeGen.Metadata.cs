@@ -22,6 +22,14 @@ public sealed partial class CborSerializerCodeGen
         Invalid
     }
 
+    // The ConstrIndex property a type has, its own or the nearest base's: a base's virtual one the generated part overrides, a settable one, or a get-only one.
+    internal enum ConstrIndexKind
+    {
+        Override,
+        Assign,
+        Constant
+    }
+
     internal sealed record StructUnionCaseRef(
         string? LocalSymbolKey,
         string BoundTypeFullName,
@@ -61,6 +69,7 @@ public sealed partial class CborSerializerCodeGen
         public bool IsValueType { get; init; }
         public bool HasStructRawImplementation { get; init; }
         public bool IsAbstract { get; init; }
+        public ConstrIndexKind ConstrIndexProperty { get; init; }
         public bool HasSerializableReadWrite { get; init; }
         public bool IsAccessibleConcrete { get; init; }
         public string? GlobalFullyQualifiedName { get; init; }

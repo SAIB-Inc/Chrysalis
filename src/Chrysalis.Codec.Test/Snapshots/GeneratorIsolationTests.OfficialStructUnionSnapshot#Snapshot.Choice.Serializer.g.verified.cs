@@ -28,7 +28,7 @@ return value switch
 }
 }
 /// <inheritdoc/>
-int global::Chrysalis.Codec.Serialization.ICborType.ConstrIndex => Value is global::Chrysalis.Codec.Serialization.ICborType c ? c.ConstrIndex : -1;
+ulong global::Chrysalis.Codec.Serialization.ICborType.ConstrIndex => Value is global::Chrysalis.Codec.Serialization.ICborType c ? c.ConstrIndex : 0;
 /// <inheritdoc/>
 bool global::Chrysalis.Codec.Serialization.ICborType.IsIndefinite => Value is global::Chrysalis.Codec.Serialization.ICborType c && c.IsIndefinite;
 
