@@ -328,6 +328,16 @@ public sealed partial class CborSerializerCodeGen
             // Handle indefinite break byte
             _ = EmitBreak(sb, "isIndefiniteMap", metadata.FullyQualifiedName, "map");
 
+            // A required key that never arrived is refused here, as the eager reader refuses it, not at the first getter.
+            for (int i = 0; i < fieldCount; i++)
+            {
+                SerializablePropertyMetadata prop = metadata.Properties[i];
+                if (prop.IsRequired)
+                {
+                    _ = sb.AppendLine($"if (_sf{i}.IsEmpty) throw CborError.Decode(data, data.Length - reader.Buffer.Length, \"{metadata.FullyQualifiedName}.{prop.PropertyName}\", \"required field\", \"missing\");");
+                }
+            }
+
             // Calculate bytesConsumed and build result
             _ = sb.AppendLine("bytesConsumed = data.Length - reader.Buffer.Length;");
             _ = sb.AppendLine($"return new {metadata.FullyQualifiedName}");

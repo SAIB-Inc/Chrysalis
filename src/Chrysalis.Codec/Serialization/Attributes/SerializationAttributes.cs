@@ -164,6 +164,8 @@ public sealed class CborIndexAttribute(int index) : Attribute
 
 /// <summary>
 /// Specifies the serialization order for a property or parameter within an array-encoded type.
+/// Declare members in [CborOrder] order, members without [CborOrder] last, in one declaration or in a class (CHCB011 refuses otherwise);
+/// a record split across partial declarations is written in that order.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false, AllowMultiple = false)]
 public sealed class CborOrderAttribute(int order) : Attribute

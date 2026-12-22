@@ -150,11 +150,11 @@ public class MaxDepthIsolation;
 public sealed class MaxDepthTests : IDisposable
 {
     private static readonly byte[] Deep = X39PlutusDataDepthTests.Nest("81", "", "00", 10_000);
-    private static readonly byte[] DeepTransaction = [0x84, 0xA0, 0xA1, 0x04, 0x81, .. Deep, 0xF5, 0xF6];
+    private static readonly byte[] DeepTransaction = [0x84, 0xA3, 0x00, 0x80, 0x01, 0x80, 0x02, 0x00, 0xA1, 0x04, 0x81, .. Deep, 0xF5, 0xF6];
 
     [Theory]
     [InlineData("PlutusData", 10_000, "unsigned integer")]
-    [InlineData("Transaction", 10_002, "array")]
+    [InlineData("Transaction", 10_008, "array")]
     [InlineData("Chain", 15_000, "semantic tag")]
     public void MaxDepthRefusesADeeperItemCleanly(string row, int offset, string actual)
     {

@@ -14,3 +14,4 @@ CHCB007 | Chrysalis.Codec | Error | Invalid official union case type
 CHCB008 | Chrysalis.Codec | Error | Invalid hash type declaration
 CHCB009 | Chrysalis.Codec | Error | Invalid lazy union
 CHCB010 | Chrysalis.Codec | Error | Closed CBOR union discovery failed
+CHCB011 | Chrysalis.Codec | Error | Out-of-order [CborOrder] fields

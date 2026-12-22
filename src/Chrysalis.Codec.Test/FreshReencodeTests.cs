@@ -372,7 +372,7 @@ public class FreshReencodeTests
         Assert.Equal(6, later.Offset); // SAIB's cursor is just past the wrong item's head at byte 5.
         Assert.Equal("byte string", later.Actual);
         CborDecodeException direct = Assert.Throws<CborDecodeException>(() => Transaction.Read(TransactionWithWitnesses(scalar), Era.Conway));
-        Assert.Equal(3, direct.Offset); // The same item starts at byte 2 of the transaction.
+        Assert.Equal(9, direct.Offset); // The same item starts at byte 8 of the transaction.
         Assert.Equal("byte string", direct.Actual);
     }
 
@@ -383,7 +383,7 @@ public class FreshReencodeTests
         _ = Transaction.Read(TransactionWithWitnesses([0xA1, 0x00, 0x80]), Era.Babbage);
     }
 
-    private static byte[] TransactionWithWitnesses(ReadOnlySpan<byte> witness) => [0x84, 0xA0, .. witness, 0xF5, 0xF6];
+    private static byte[] TransactionWithWitnesses(ReadOnlySpan<byte> witness) => [0x84, 0xA3, 0x00, 0x80, 0x01, 0x80, 0x02, 0x00, .. witness, 0xF5, 0xF6];
 
     private static void AssertEmptyConwayWitnessRejected(ReadOnlySpan<byte> witness)
     {

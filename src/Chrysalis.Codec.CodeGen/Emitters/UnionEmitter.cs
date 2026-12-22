@@ -380,7 +380,7 @@ public sealed partial class CborSerializerCodeGen
                 group.Add(child);
             }
 
-            if (metadata.IsStructUnion && probeGroups.TryGetValue("signed", out List<SerializableTypeMetadata>? signedGroup) && !probeGroups.ContainsKey("unsigned"))
+            if (probeGroups.TryGetValue("signed", out List<SerializableTypeMetadata>? signedGroup) && !probeGroups.ContainsKey("unsigned"))
             {
                 _ = probeGroups.Remove("signed");
                 probeGroups["integer"] = signedGroup;
@@ -607,7 +607,11 @@ public sealed partial class CborSerializerCodeGen
             if (metadata.IsStructUnion)
             {
                 _ = sb.AppendLine("int _prSize = _pr.ReadSize();");
-                _ = sb.AppendLine($"if (_prSize != -1 && _prSize <= {depth}) throw CborError.Decode(_d, 0, \"{metadata.FullyQualifiedName}\", \"more than {depth} items\", _prSize);");
+                List<SerializableTypeMetadata> omitted = [.. members.Where(m => m.Properties[depth].IsOmittedWhenNull)];
+                // The one member whose field at the separating depth may be left out is the only case a count that stops short of that field can mean.
+                string shortCount = omitted.Count == 1 ? $"return {WithCountCheck(metadata, omitted[0], "_prSize", "_d", "_bc")};"
+                    : $"throw CborError.Decode(_d, 0, \"{metadata.FullyQualifiedName}\", \"more than {depth} items\", _prSize);";
+                _ = sb.AppendLine($"if (_prSize != -1 && _prSize <= {depth}) {shortCount}");
             }
             else
             {

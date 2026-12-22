@@ -172,15 +172,37 @@ public class LazyUnionTests
         Assert.Equal(Body.Length / 2, seen);
     }
 
-    // An input that is complete CBOR but not an array, and a body with no key 0, are refused at the input's own step of a foreach with CborDecodeException, as LINQ over the same inputs refuses them.
+    // An input that is complete CBOR but not an array is refused at the input's own step of a foreach with CborDecodeException, as LINQ over the same inputs refuses them.
     [Theory]
-    [InlineData("A1008105")]
-    [InlineData("A201800200")]
+    [InlineData("A300810501800200")]
     public void BadInputsAreRefusedAtTheirStepAsLinqRefusesThem(string bad)
     {
         TransactionBody body = BodyOf(bad);
         _ = Assert.ThrowsAny<CborDecodeException>(() => { foreach (TransactionInput input in body.Inputs) { _ = input.Index; } });
         _ = Assert.ThrowsAny<CborDecodeException>(() => body.Inputs.ToList());
+    }
+
+    // A body with no key 0 is refused where the transaction's body is read, before any input is stepped.
+    [Fact]
+    public void ABodyWithNoInputsIsRefusedWhereTheBodyIsRead() =>
+        _ = Assert.ThrowsAny<CborDecodeException>(() => BodyOf("A201800200"));
+
+    // A body without key 0, 1 or 2 is not checked as foreach steps over a Conway block's bodies: the view is yielded and its getter refuses it with CborDecodeException, and LINQ over the same bodies refuses it at the step.
+    [Theory]
+    [InlineData("A201800200", 0)]
+    [InlineData("A200800200", 1)]
+    [InlineData("A200800180", 2)]
+    public void ABodyWithARequiredKeyMissingIsAViewRefusedAtItsGetterAndByLinqAtTheStep(string bad, int key)
+    {
+        Block block = CborSerializer.Deserialize<BlockWithEra>(Convert.FromHexString($"8207{ConwayBlockHex($"81{bad}")}")).Block;
+        int seen = 0;
+        foreach (TransactionBody body in block.TransactionBodies)
+        {
+            seen += body.Raw.Length;
+            _ = Assert.ThrowsAny<CborDecodeException>(() => key switch { 0 => body.Inputs.ToList(), 1 => body.Outputs.ToList(), _ => body.Fee });
+        }
+        Assert.Equal(Convert.FromHexString(bad).Length, seen);
+        _ = Assert.ThrowsAny<CborDecodeException>(() => block.TransactionBodies.ToList());
     }
 
     // An era block with a wrong definite item count is refused when the envelope gives its block.

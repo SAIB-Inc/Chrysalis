@@ -414,6 +414,19 @@ public sealed partial class CborSerializerCodeGen
             return sb;
         }
 
+        // A [CborList] [CborIndex(n)] record class writes its first member as the index: any other value is refused, never written.
+        public static StringBuilder EmitIndexCheck(StringBuilder sb, SerializableTypeMetadata metadata, Func<SerializablePropertyMetadata, string> value)
+        {
+            if (metadata.SerializationType == SerializationType.List && metadata.CborIndex is >= 0 && !metadata.IsRecordStruct
+                && metadata.Properties.Count > 0 && metadata.Properties[0].PropertyTypeFullName is "int" or "long" or "uint" or "ulong")
+            {
+                SerializablePropertyMetadata first = metadata.Properties[0];
+                _ = sb.AppendLine($"if ({value(first)} != {metadata.CborIndex}) throw CborError.Validation(-1, \"{metadata.FullyQualifiedName}.{first.PropertyName}\", \"index {metadata.CborIndex}\", \"index \" + {value(first)}.ToString(global::System.Globalization.CultureInfo.InvariantCulture));");
+            }
+
+            return sb;
+        }
+
         public static StringBuilder EmitPreservedRawWriter(StringBuilder sb)
         {
             // V2: Raw is non-nullable ReadOnlyMemory<byte>, check Length > 0

@@ -94,6 +94,7 @@ public sealed partial class CborSerializerCodeGen
 
         private static void EmitCreateBodyList(StringBuilder sb, SerializableTypeMetadata metadata)
         {
+            _ = EmitIndexCheck(sb, metadata, CreateArgument);
             _ = EmitTagWriter(sb, metadata.CborTag);
             EmitCreateArray(sb, metadata);
         }

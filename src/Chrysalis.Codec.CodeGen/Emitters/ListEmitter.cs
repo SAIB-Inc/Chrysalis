@@ -27,6 +27,7 @@ public sealed partial class CborSerializerCodeGen
         {
             _ = Emitter.EmitPreservedRawWriter(sb);
             _ = Emitter.EmitWriterValidation(sb, metadata);
+            _ = Emitter.EmitIndexCheck(sb, metadata, Emitter.DataMember);
             _ = Emitter.EmitTagWriter(sb, metadata.CborTag);
             _ = Emitter.EmitCustomListWriter(sb, metadata);
             return sb;
