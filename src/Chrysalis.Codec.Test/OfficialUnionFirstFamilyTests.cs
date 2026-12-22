@@ -338,6 +338,13 @@ public class OfficialUnionFirstFamilyTests
             Assert.True(ppu is BabbageProtocolParamUpdate);
             Assert.Equal(raw, CborSerializer.Serialize(ppu));
         }
+
+        // Key 14 is the [major, minor] protocol_version pair of every era: the update reads both parts and Create writes the pair.
+        byte[] versionWire = Convert.FromHexString("A10E820900");
+        BabbageProtocolParamUpdate versionUpdate = BabbageProtocolParamUpdate.Read(versionWire);
+        Assert.Equal(9UL, versionUpdate.ProtocolVersionMajor);
+        Assert.Equal(0UL, versionUpdate.ProtocolVersionMinor);
+        Assert.Equal(versionWire, BabbageProtocolParamUpdate.Create(protocolVersionMajor: 9, protocolVersionMinor: 0).Raw.ToArray());
     }
 
     // Dispatch adds no check of its own: the union reads as the case's own reader reads (both throw, the union a CborDecodeException, or the union holds the same case type with the same Raw).
@@ -585,8 +592,9 @@ public class OfficialUnionFirstFamilyTests
         CheckVectors(PlutusBool.Read, PlutusBool.Write, [("D87980", typeof(PlutusFalse)), ("D87A80", typeof(PlutusTrue))]);
         CheckVectors(CborPrimitive.Read, CborPrimitive.Write,
             [("182A", typeof(CborInt)), ("1A80000000", typeof(CborLong)), ("1BFFFFFFFFFFFFFFFF", typeof(CborULong)),
-             ("6161", typeof(CborString)), ("4101", typeof(CborBytes)), ("F5", typeof(CborBool)),
+             ("6161", typeof(CborString)), ("4101", typeof(CborBytes)), ("F5", typeof(CborBool)), ("F6", typeof(CborNull)),
              ("FB3FF8000000000000", typeof(CborDouble)), ("8101", typeof(CborArray)), ("A10102", typeof(CborMap))]);
+        Assert.Equal(new byte[] { 0xF6 }, CborSerializer.Serialize<CborPrimitive>(new CborNull()));
         CheckVectors(PlutusCredential.Read, PlutusCredential.Write, [(PlutusCredentialWire, typeof(VerificationKey)), ("D87A9F581C" + Hash28Hex + "FF", typeof(PlutusScript))]);
         CheckVectors(Referenced<PlutusCredential>.Read, Referenced<PlutusCredential>.Write,
             [("D87981" + PlutusCredentialWire, typeof(Inline<PlutusCredential>)), (PointerWire, typeof(PointerRef<PlutusCredential>))]);
@@ -624,7 +632,7 @@ public class OfficialUnionFirstFamilyTests
         byte[] foreign = [0x41, 0];
         Assert.Equal(nameof(PlutusData), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusData.Read("`"u8.ToArray())).TypePath));
         Assert.Equal(nameof(PlutusBigInt), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusBigInt.Read(foreign)).TypePath));
-        Assert.Equal(nameof(CborPrimitive), UnionPathComponent(Assert.Throws<CborDecodeException>(() => CborPrimitive.Read(new byte[] { 0xF6 })).TypePath));
+        Assert.Equal(nameof(CborPrimitive), UnionPathComponent(Assert.Throws<CborDecodeException>(() => CborPrimitive.Read(new byte[] { 0xC0 })).TypePath));
         Assert.Equal(nameof(PlutusBool), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusBool.Read(foreign)).TypePath));
         Assert.Equal(nameof(Chrysalis.Codec.Types.Plutus.Address.Credential), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusCredential.Read(foreign)).TypePath));
         Assert.Equal(nameof(Referenced<>), UnionPathComponent(Assert.Throws<CborDecodeException>(() => Referenced<PlutusCredential>.Read(foreign)).TypePath));
