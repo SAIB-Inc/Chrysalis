@@ -633,7 +633,7 @@ public class TxBuilder
                 InputBuilderResult result;
                 if (isReference)
                 {
-                    // Script is in a reference input — don't add to witness set
+                    // Script is a reference script, in a reference input or the spent output itself — don't add to witness set
                     result = new InputBuilder(input.Utxo.Outref, input.Utxo.Output)
                         .PlutusScriptRef(script.Hash(), redeemer, input.Datum);
                 }
@@ -1052,19 +1052,13 @@ public class TxBuilder
     {
         ScriptHash scriptHash = new(ExtractScriptHash(utxo.Output));
 
-        // 1. Check reference inputs for matching script (preferred — avoids witness bloat)
-        if (ResolveScriptFromReferenceInputs(scriptHash) is { } referenced)
+        // 1. A reference input or the spent output itself holds the script: the ledger counts both as reference scripts, so it stays out of the witness set
+        if ((ResolveScriptFromReferenceInputs(scriptHash) ?? ResolveScriptFromOutputs([utxo], scriptHash)) is { } referenced)
         {
             return (referenced, true);
         }
 
-        // 2. Check UTxO output for inline script reference
-        if (ResolveScriptFromOutputs([utxo], scriptHash) is { } inlined)
-        {
-            return (inlined, false);
-        }
-
-        // 3. Check provided scripts
+        // 2. Check provided scripts
         foreach (Script provided in _providedScripts)
         {
             if (provided.Hash() == scriptHash)
