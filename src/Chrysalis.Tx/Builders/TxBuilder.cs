@@ -521,7 +521,7 @@ public class TxBuilder
     /// A draft input is resolved from this builder's own UTxOs or else fetched once from the provider; one the provider does not know is refused.
     /// The draft's change mark, fee, collateral total and collateral return are replaced; its collateral inputs become the collateral pool. The draft's protocol parameters, when set, price the whole call.
     /// </summary>
-    /// <param name="draft">The draft to complete. It may not carry a signature, may not have its redeemers set by index, and sets collateral only when a script runs.</param>
+    /// <param name="draft">The draft to complete. It may not carry a signature, may not have its redeemers set by index, may not name an input or reference input that this builder names too, and sets collateral only when a script runs.</param>
     /// <param name="cancellationToken">Cancels the provider calls the completion makes; an external evaluator gets it too.</param>
     /// <exception cref="SlotConversionException">A script runs on a transaction with a validity bound and the provider has no <see cref="SlotNetworkConfig"/> for its network, or the bound is outside it.</exception>
     public async Task<Transaction> CompleteAsync(TransactionBuilder draft, CancellationToken cancellationToken = default)
@@ -532,7 +532,9 @@ public class TxBuilder
             throw new InvalidOperationException("Change address is required. Call SetChangeAddress() before CompleteAsync().");
         }
 
-        draft.RejectSignatures();
+        draft.RejectSignatures("The draft carries a signature; sign the transaction that CompleteAsync returns.");
+        RejectShared(draft.Inputs, [.. _explicitInputs.Select(input => input.Utxo.Outref)]);
+        RejectShared(draft.ReferenceInputs, [.. _referenceInputs.Select(input => input.Outref)]);
         if (draft.RedeemersSetByIndex)
         {
             throw new InvalidOperationException("Set the draft's redeemers by target (AddInput with an InputBuilderResult, or AddMint, AddCertificate, AddWithdrawal with a script); index-keyed redeemers cannot survive coin selection.");
@@ -540,7 +542,7 @@ public class TxBuilder
 
         bool runsScript = draft.Redeemers is { } || draft.RedeemerSet.HasRedeemers || _explicitInputs.Any(input => input.Redeemer is { }) || _mintDirectives.Any(mint => mint.Redeemer is { })
             || _certificateDirectives.Any(cert => cert.Redeemer is { }) || _withdrawalDirectives.Any(wd => wd.Redeemer is { });
-        if (draft.CollateralInputs is { Count: > 0 } && !runsScript)
+        if (!runsScript && (draft.CollateralInputs is { Count: > 0 } || draft.TotalCollateral is { } || draft.CollateralReturn is { }))
         {
             throw new InvalidOperationException("The draft sets collateral but runs no script.");
         }
@@ -751,7 +753,6 @@ public class TxBuilder
             _ = builder.AddOutput(built);
         }
 
-        builder.RejectSignatures();
         builder.IntegrateWithdrawals();
         List<ResolvedInput> spending = [.. _explicitInputs.Select(input => input.Utxo), .. draftInputs];
         List<ResolvedInput> referenceInputs = [.. _referenceInputs, .. draftReferences];
@@ -770,6 +771,18 @@ public class TxBuilder
         List<ResolvedInput> collateralPool = draftCollateral.Count > 0 ? draftCollateral : _collateralPool ?? [.. pool];
         return await Balance(builder, _changeAddress, spending, referenceInputs, collateralPool, scripts, pool, inPlace: true, evaluate: true, cancellationToken: cancellationToken)
             .ConfigureAwait(false) ?? throw new InvalidOperationException("Fee structure did not settle.");
+    }
+
+    // An input that the draft and this builder both name would stand in the body twice.
+    private static void RejectShared(IReadOnlyList<TransactionInput>? drafted, List<TransactionInput> own)
+    {
+        foreach (TransactionInput input in drafted ?? [])
+        {
+            if (own.Exists(other => InputComparer.Compare(other, input) == 0))
+            {
+                throw new InvalidOperationException($"The draft and the builder both name {input.TransactionId}#{input.Index}; name it once.");
+            }
+        }
     }
 
     private async Task<List<ResolvedInput>> ResolveDraft(IReadOnlyList<TransactionInput>? references, CancellationToken cancellationToken)

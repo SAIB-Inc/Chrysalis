@@ -793,11 +793,11 @@ public class TransactionBuilder
     internal VotingProcedures? Votes { get; private set; }
     internal bool RedeemersSetByIndex { get; private set; }
 
-    internal void RejectSignatures()
+    internal void RejectSignatures(string message = "sign after the fee is set")
     {
         if (_vkeyWitnesses is { Count: > 0 } || _bootstrapWitnesses is { Count: > 0 })
         {
-            throw new InvalidOperationException("The draft carries a signature; sign the transaction that CompleteAsync returns.");
+            throw new InvalidOperationException(message);
         }
     }
 

@@ -30,6 +30,11 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     private static readonly byte[] OwnAddress = [0x60, .. new byte[28]];
     private static readonly byte[] OtherAddress = [0x60, .. Enumerable.Repeat((byte)2, 28)];
 
+    // An evaluator that charges every redeemer nothing.
+    private static readonly Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<EvaluationResult>>> NoUnits = (candidate, _, _) =>
+        Task.FromResult<IReadOnlyList<EvaluationResult>>([.. TransactionBuilderExtensions.RedeemerUnits(Assert.IsType<PostAlonzoTransactionWitnessSet>(candidate.Witnesses.Value).Redeemers)
+            .Select(unit => new EvaluationResult(unit.Tag, unit.Index, new(0, 0)))]);
+
     // A validity start of slot zero is a start: the body carries it.
     [Fact]
     public async Task Template_WritesAValidityStartOfZero()
@@ -66,9 +71,18 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     [Fact]
     public async Task TxBuilder_AddsAStakeVoteRegDelegCertificate()
     {
-        Certificate certificate = StakeVoteRegDelegCert.Create(13, Credential.Create(0, new Hash28(new byte[28])), new PoolId(new byte[28]), Abstain.Create(2), 2_000_000);
-        Transaction transaction = await Medium(Funds(30_000_000)).AddCertificate(certificate).CompleteAsync(TestContext.Current.CancellationToken);
+        Transaction transaction = await Medium(Funds(30_000_000)).AddCertificate(StakeCertificate).CompleteAsync(TestContext.Current.CancellationToken);
         Assert.Equal(1, Body(transaction).Certificates?.Count);
+    }
+
+    [Fact]
+    public async Task TxBuilder_AddCertificateTakesATypedRedeemer()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F09"));
+        List<ResolvedInput> funds = [Funds(30_000_000), Funds(20_000_000, 2)];
+        Transaction transaction = await new TxBuilder(new CliSnapshotProvider(pp, funds)).SetChangeAddress(Own).AddUnspentOutputs(funds)
+            .AddCertificate(StakeCertificate, TestScripts.ValidityRange, TypedRedeemer).UseEvaluator(NoUnits).CompleteAsync(TestContext.Current.CancellationToken);
+        AssertTyped(2, Assert.Single(RedeemersOf(transaction).Value));
     }
 
     // A draft script spend keeps its redeemer when selection adds an input that sorts before it; the draft's own collateral holds a token, is the one used, and its return carries the token.
@@ -85,12 +99,11 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         TransactionBuilder draft = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
             .AddOutput(Other, Lovelace.Create(20_000_000)).AddCollateral(collateral.Outref);
         Transaction transaction = await new TxBuilder(new CliSnapshotProvider(pp, [funds, locked, collateral])).SetChangeAddress(Own).AddUnspentOutputs([funds])
-            .UseEvaluator((candidate, _, _) => Task.FromResult<IReadOnlyList<EvaluationResult>>([.. TransactionBuilderExtensions.RedeemerUnits(
-                Assert.IsType<PostAlonzoTransactionWitnessSet>(candidate.Witnesses.Value).Redeemers).Select(unit => new EvaluationResult(unit.Tag, unit.Index, new(0, 0)))]))
+            .UseEvaluator(NoUnits)
             .CompleteAsync(draft, TestContext.Current.CancellationToken);
         ConwayTransactionBody body = Body(transaction);
         Assert.Equal(2, body.Inputs.Count);
-        KeyValuePair<RedeemerKey, RedeemerValue> spend = Assert.Single(Assert.IsType<RedeemerMap>(transaction.Witnesses.Redeemers?.Value).Value);
+        KeyValuePair<RedeemerKey, RedeemerValue> spend = Assert.Single(RedeemersOf(transaction).Value);
         Assert.Equal((0, 1UL), (spend.Key.Tag, spend.Key.Index));
         Assert.Equal(CborSerializer.Serialize(PlutusInt.Create(42)), CborSerializer.Serialize(spend.Value.Data));
         Assert.Equal(collateral.Outref.TransactionId, Assert.Single(body.Collateral!.Value).TransactionId);
@@ -115,13 +128,35 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         Assert.StartsWith("Set the draft's redeemers by target", refusal.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task CompleteAsync_RefusesADraftThatSetsCollateralAndRunsNoScript()
+    [Theory]
+    [InlineData("input")]
+    [InlineData("total")]
+    [InlineData("return")]
+    public async Task CompleteAsync_RefusesADraftThatSetsCollateralAndRunsNoScript(string part)
     {
         ResolvedInput funds = Funds(30_000_000);
-        TransactionBuilder draft = Draft().AddCollateral(funds.Outref);
+        TransactionBuilder draft = part switch
+        {
+            "input" => Draft().AddCollateral(funds.Outref),
+            "total" => Draft().SetTotalCollateral(1_000_000),
+            _ => Draft().SetCollateralReturn(funds.Output)
+        };
         InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => Medium(funds).CompleteAsync(draft, TestContext.Current.CancellationToken));
         Assert.Equal("The draft sets collateral but runs no script.", refusal.Message);
+    }
+
+    // Named by both, an input or a reference input would stand in the body twice.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompleteAsync_RefusesAnInputThatTheBuilderNamesToo(bool reference)
+    {
+        ResolvedInput funds = Funds(30_000_000);
+        TransactionBuilder draft = reference ? new TransactionBuilder().AddReferenceInput(funds.Outref) : Draft();
+        TxBuilder builder = Medium(Funds(20_000_000, 2));
+        _ = reference ? builder.AddReferenceInput(funds) : builder.AddInput(funds);
+        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => builder.CompleteAsync(draft, TestContext.Current.CancellationToken));
+        Assert.Equal($"The draft and the builder both name {funds.Outref.TransactionId}#0; name it once.", refusal.Message);
     }
 
     // A draft the low builder priced with CalculateFee, and one it also evaluated, are accepted: their redeemers were written by target, not by index.
@@ -140,7 +175,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         }
 
         Transaction transaction = await Medium(funds, Funds(20_000_000, 2)).CompleteAsync(draft, TestContext.Current.CancellationToken);
-        KeyValuePair<RedeemerKey, RedeemerValue> minted = Assert.Single(Assert.IsType<RedeemerMap>(transaction.Witnesses.Redeemers?.Value).Value);
+        KeyValuePair<RedeemerKey, RedeemerValue> minted = Assert.Single(RedeemersOf(transaction).Value);
         Assert.Equal((1, 0UL), (minted.Key.Tag, minted.Key.Index));
     }
 
@@ -159,17 +194,17 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         Assert.Empty(stub.Requests);
     }
 
-    // The template's fee carries the padding and holds the minimum, and the coin selector is accepted by the template.
+    // The template's fee carries the padding and holds the minimum, each on its own, and the template accepts the coin selector.
     [Fact]
     public async Task Template_PricesAtLeastItsPaddingAndMinimumFee()
     {
         ResolvedInput funds = Funds(30_000_000);
-        TransactionTemplate<int> plain = Template(funds).Build();
-        TransactionTemplate<int> padded = Template(funds).UseCoinSelector(CoinSelectionStrategy.RandomImprove).SetFeePadding(1000).SetMinimumFee(300_000).Build();
-        ulong unpadded = Body(await plain(0, TestContext.Current.CancellationToken)).Fee;
-        ulong fee = Body(await padded(0, TestContext.Current.CancellationToken)).Fee;
-        Assert.True(fee >= 300_000UL);
-        Assert.True(fee >= unpadded + 1000);
+        ulong plain = await Fee(Template(funds));
+        Assert.True(plain < 300_000UL);
+        Assert.True(await Fee(Template(funds).UseCoinSelector(CoinSelectionStrategy.RandomImprove).SetFeePadding(1000)) >= plain + 1000);
+        Assert.True(await Fee(Template(funds).SetMinimumFee(300_000)) >= 300_000UL);
+
+        static async Task<ulong> Fee(TransactionTemplateBuilder<int> builder) => Body(await builder.Build()(0, TestContext.Current.CancellationToken)).Fee;
     }
 
     [Fact]
@@ -181,6 +216,16 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         Assert.True(low.RedeemerSet.HasRedeemers);
     }
 
+    [Fact]
+    public void LowBuilder_AddCertificateAndAddWithdrawalTakeATypedRedeemer()
+    {
+        Script script = TestScripts.ValidityRange;
+        Transaction transaction = Draft().AddOutput(Own, Lovelace.Create(5_000_000)).SetFee(200_000)
+            .AddCertificate(StakeCertificate, script, TypedRedeemer).AddWithdrawal($"f0{script.HashHex()}", 0, script, TypedRedeemer).Build();
+        AssertTyped(2, Assert.Single(RedeemersOf(transaction).Value, entry => entry.Key.Tag == 2));
+        AssertTyped(3, Assert.Single(RedeemersOf(transaction).Value, entry => entry.Key.Tag == 3));
+    }
+
     // The typed redeemer of a mint of several assets reaches the body as the Plutus data it converts to.
     [Fact]
     public void LowBuilder_AddMintOfSeveralAssetsTakesATypedRedeemer()
@@ -189,7 +234,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         Credential redeemer = Credential.Create(0, new Hash28(new byte[28]));
         MultiAssetMint mint = MintBuilder.Create().AddToken(PolicyId.Parse(script.HashHex()), "00", 1).AddToken(PolicyId.Parse(script.HashHex()), "01", 5).Build();
         Transaction transaction = Draft().AddOutput(Own, Lovelace.Create(5_000_000)).SetFee(200_000).AddMint(mint, script, redeemer).Build();
-        KeyValuePair<RedeemerKey, RedeemerValue> minted = Assert.Single(Assert.IsType<RedeemerMap>(transaction.Witnesses.Redeemers?.Value).Value);
+        KeyValuePair<RedeemerKey, RedeemerValue> minted = Assert.Single(RedeemersOf(transaction).Value);
         Assert.Equal(TxBuilder.ToPlutusData(redeemer).Raw.ToArray(), minted.Value.Data.Raw.ToArray());
     }
 
@@ -244,13 +289,13 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         _ = Assert.Single(body.Outputs, output => output.Address.Span.SequenceEqual(OwnAddress));
     }
 
-    // A draft input is not selected again, and a draft without protocol parameters is priced with the provider's.
+    // A draft input is not selected again, though it is the largest of the pool, and a draft without protocol parameters is priced with the provider's.
     [Fact]
     public async Task CompleteAsync_SelectsOnlyFromOutsideTheDraftInputs()
     {
-        ResolvedInput small = Funds(8_000_000);
-        ResolvedInput large = Funds(30_000_000, 2);
-        TransactionBuilder draft = new TransactionBuilder().AddInput(small.Outref).AddOutput(Other, Lovelace.Create(20_000_000));
+        ResolvedInput large = Funds(30_000_000);
+        ResolvedInput small = Funds(10_000_000, 2);
+        TransactionBuilder draft = new TransactionBuilder().AddInput(large.Outref).AddOutput(Other, Lovelace.Create(35_000_000));
         ConwayTransactionBody body = Body(await Medium(small, large).CompleteAsync(draft, TestContext.Current.CancellationToken));
         Assert.Equal(2, body.Inputs.Count);
         Assert.Equal(2, body.Inputs.Select(input => input.TransactionId.ToString()).Distinct().Count());
@@ -266,6 +311,19 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     private TxBuilder Medium(params ResolvedInput[] utxos) => new TxBuilder(new CliSnapshotProvider(fixture.Pp(fixture.Row("F01")), [.. utxos])).SetChangeAddress(Own).AddUnspentOutputs(utxos);
 
     private static TransactionBuilder Draft() => new TransactionBuilder().AddInput(Funds(30_000_000).Outref);
+
+    private static Certificate StakeCertificate =>
+        StakeVoteRegDelegCert.Create(13, Credential.Create(0, new Hash28(new byte[28])), new PoolId(new byte[28]), Abstain.Create(2), 2_000_000);
+
+    private static Credential TypedRedeemer => Credential.Create(0, new Hash28(new byte[28]));
+
+    private static RedeemerMap RedeemersOf(Transaction transaction) => Assert.IsType<RedeemerMap>(transaction.Witnesses.Redeemers?.Value);
+
+    private static void AssertTyped(int tag, KeyValuePair<RedeemerKey, RedeemerValue> entry)
+    {
+        Assert.Equal((tag, 0UL), (entry.Key.Tag, entry.Key.Index));
+        Assert.Equal(TxBuilder.ToPlutusData(TypedRedeemer).Raw.ToArray(), entry.Value.Data.Raw.ToArray());
+    }
 
     private TransactionTemplateBuilder<int> Template(ResolvedInput funds) => TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(fixture.Pp(fixture.Row("F01")), [funds]))
         .SetChangeAddress(Own).AddStaticParty("payee", Other).AddInput((options, _) => options.Utxo = funds)

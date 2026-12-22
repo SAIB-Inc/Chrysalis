@@ -589,7 +589,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         _ = bootstrap ? low.AddBootstrapWitness(Bootstrap()) : low.AddVKeyWitness(VKeyWitness.Create(new byte[32], new byte[64]));
         byte[] before = CborSerializer.Serialize(low.Build());
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => low.CalculateFee([]));
-        Assert.Equal("The draft carries a signature; sign the transaction that CompleteAsync returns.", error.Message);
+        Assert.Equal("sign after the fee is set", error.Message);
         Assert.Equal(before, CborSerializer.Serialize(low.Build()));
     }
 
