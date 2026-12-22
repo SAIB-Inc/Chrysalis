@@ -12,7 +12,7 @@ internal static class MetadataConverter
     /// <summary>
     /// Emits CBOR serializers for all resolved blueprint types.
     /// </summary>
-    public static void EmitSerializers(SourceProductionContext context, string ns, string safeTitle, Dictionary<string, ResolvedType> resolvedTypes)
+    public static void EmitSerializers(SourceProductionContext context, string ns, Dictionary<string, ResolvedType> resolvedTypes)
     {
         HashSet<string> emittedLocalTypes = [with(StringComparer.Ordinal)];
         Dictionary<string, RegistrationEntry> registrations = [with(StringComparer.Ordinal)];
@@ -44,7 +44,7 @@ internal static class MetadataConverter
         }
         if (registrations.Count > 0)
         {
-            Emitter.EmitRegistrationSource(context, $"{safeTitle}.BlueprintRegistration.g.cs", "ChrysalisBlueprintRegistration", new(registrations.Values.OrderBy(static e => e.FullyQualifiedName, StringComparer.Ordinal)));
+            Emitter.EmitRegistrationSource(context, $"{ns}.BlueprintRegistration.g.cs", "ChrysalisBlueprintRegistration", new(registrations.Values.OrderBy(static e => e.FullyQualifiedName, StringComparer.Ordinal)));
         }
     }
 
