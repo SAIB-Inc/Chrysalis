@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Reflection;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
@@ -60,11 +61,8 @@ public class BlueprintGenerationTests
     [Fact]
     public void PoolActionHasCasesWithoutFields()
     {
-        Shape.IPoolAction pause = new Shape.Pause();
-        Shape.IPoolAction resume = new Shape.Resume();
-
-        Assert.NotNull(pause);
-        Assert.NotNull(resume);
+        Assert.Equal("D87980", Convert.ToHexString(CborSerializer.Serialize<Shape.IPoolAction>(new Shape.Pause())));
+        Assert.Equal("D87A80", Convert.ToHexString(CborSerializer.Serialize<Shape.IPoolAction>(new Shape.Resume())));
     }
 
     /// <summary>
@@ -371,16 +369,45 @@ public class Aiken079BlueprintTests
 public class CrashrBlueprintTests
 {
     /// <summary>
-    /// Verifies Credential union and Address type are generated.
+    /// Verifies that a nested blueprint map keeps every pair in order, one key twice included, and that a freshly built value writes the same bytes.
     /// </summary>
     [Fact]
-    public void AddressAndCredentialAreGenerated()
+    public void PayoutAmountKeepsEveryPairInOrder()
     {
-        CrashrIo.Marketplace.Blueprint.ICredential vk = new CrashrIo.Marketplace.Blueprint.VerificationKeyCredential(Field0: default!);
-        CrashrIo.Marketplace.Blueprint.Address addr = new(PaymentCredential: vk, StakeCredential: None<CrashrIo.Marketplace.Blueprint.IReferenced>.Create());
+        // Hand-made expected bytes, not Aiken output: a Payout of an Address (key credential, no stake) and an amount that holds the key AA twice.
+        byte[] expected = Convert.FromHexString("D8799FD8799FD8799F581C" + new string('1', 56) + "FFD87A80FFA241AAA141BB0141AAA141CC02FF");
+        Type? definition = typeof(PlutusMap).Assembly.GetType("Chrysalis.Codec.Types.Cardano.Core.Common.PlutusMap`2");
+        Assert.NotNull(definition);
+        Type inner = definition!.MakeGenericType(typeof(PlutusBoundedBytes), typeof(PlutusBigInt));
+        Type outer = definition.MakeGenericType(typeof(PlutusBoundedBytes), inner);
 
-        Assert.NotNull(addr);
+        CrashrIo.Marketplace.Blueprint.Payout payout = CrashrIo.Marketplace.Blueprint.Payout.Read(expected);
+        Assert.IsType(outer, payout.Amount);
+        dynamic pairs = ((dynamic)payout.Amount).Value;
+        Assert.Equal(2, (int)pairs.Count);
+        Assert.Equal("41AA", Hex(pairs[0].Key));
+        Assert.Equal("41BB", Hex(pairs[0].Value.Value[0].Key));
+        Assert.Equal("01", Hex(pairs[0].Value.Value[0].Value));
+        Assert.Equal("41AA", Hex(pairs[1].Key));
+        Assert.Equal("41CC", Hex(pairs[1].Value.Value[0].Key));
+        Assert.Equal("02", Hex(pairs[1].Value.Value[0].Value));
+
+        List<KeyValuePair<PlutusBoundedBytes, PlutusBigInt>> first = [new(Bytes("BB"), PlutusInt.Create(1))];
+        List<KeyValuePair<PlutusBoundedBytes, PlutusBigInt>> second = [new(Bytes("CC"), PlutusInt.Create(2))];
+        Type pair = typeof(KeyValuePair<,>).MakeGenericType(typeof(PlutusBoundedBytes), inner);
+        IList amount = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(pair))!;
+        _ = amount.Add(Activator.CreateInstance(pair, Bytes("AA"), Build(inner, first)));
+        _ = amount.Add(Activator.CreateInstance(pair, Bytes("AA"), Build(inner, second)));
+        CrashrIo.Marketplace.Blueprint.Payout fresh = (CrashrIo.Marketplace.Blueprint.Payout)Activator.CreateInstance(
+            typeof(CrashrIo.Marketplace.Blueprint.Payout), payout.Address, Build(outer, amount))!;
+        Assert.Equal(expected, CborSerializer.Serialize(fresh));
     }
+
+    private static string Hex(dynamic item) => Convert.ToHexString(CborSerializer.Serialize(item));
+
+    private static PlutusBoundedBytes Bytes(string hex) => PlutusBoundedBytes.Create(Convert.FromHexString(hex));
+
+    private static object Build(Type map, object pairs) => map.GetMethod("Create", [pairs.GetType()])!.Invoke(null, [pairs])!;
 
     /// <summary>
     /// Verifies crashr validator is generated.
