@@ -1474,7 +1474,7 @@ public static class ScriptContextBuilder
                 if (ex is Plutus.Cek.EvaluationException { Traces.Count: > 0 } failed)
                 {
                     string recent = string.Join(", ", failed.Traces.TakeLast(3));
-                    string escaped = string.Concat(recent.Select(c => char.IsControl(c) ? string.Create(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}") : new string(c, 1)));
+                    string escaped = string.Concat(recent.Select(c => char.IsControl(c) || c is '\u2028' or '\u2029' ? string.Create(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}") : new string(c, 1)));
                     traces = $"; traces: {ProviderException.Short(escaped)}";
                 }
 

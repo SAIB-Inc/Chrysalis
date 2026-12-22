@@ -87,17 +87,18 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
         Assert.Contains(script.HashHex(), failure.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    // Four traces, the third with a line break, the last 220 characters long: the message keeps the last three on one line, within the bound.
+    // Four traces, the third with a line break and a line separator, the last 220 characters long: the message keeps the last three on one line, within the bound.
     [Fact]
     public void FailedScript_MessageKeepsTheLastTracesOnOneBoundedLine()
     {
         const string marker = "; traces: ";
         string longest = $"[(lam piece [(builtin appendString) piece piece]) (con string \"{new string('c', 110)}\")]";
-        string program = Traced("(con string \"dropped\")", Traced("(con string \"first\")", Traced("(con string \"line one\\nline two\")", Traced(longest, "(error)"))));
+        string program = Traced("(con string \"dropped\")", Traced("(con string \"first\")", Traced("(con string \"line one\\nline\\u2028two\")", Traced(longest, "(error)"))));
         TransactionBuilder builder = WithMaximum(Mint(3, program));
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], null));
         Assert.Contains(marker, failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("\n", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u2028", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("dropped", failure.Message, StringComparison.Ordinal);
         Assert.True(failure.Message.Length - failure.Message.IndexOf(marker, StringComparison.Ordinal) - marker.Length <= 203);
     }
