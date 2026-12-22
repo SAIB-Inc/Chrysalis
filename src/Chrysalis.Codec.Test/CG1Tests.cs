@@ -1,6 +1,8 @@
+using System.Buffers;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.LocalTxSubmit;
 
@@ -27,6 +29,23 @@ public class CG1Tests
         Assert.Equal("required field", refused.Expected);
         Assert.EndsWith(".Fee", refused.TypePath, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void WrongIndexIsRefusedAtCreateOfAListStruct()
+    {
+        Credential credential = Credential.Read(Convert.FromHexString("8200581C" + new string('0', 56)));
+        _ = Assert.Throws<CborValidationException>(() => StakeRegistration.Create(1, credential));
+    }
+
+    [Fact]
+    public void WrongIndexIsRefusedAtWriteOfAHeldListStruct()
+    {
+        StakeRegistration held = StakeRegistration.Read(Convert.FromHexString("82018200581C" + new string('0', 56)));
+        _ = Assert.Throws<CborValidationException>(() => StakeRegistration.Write(new ArrayBufferWriter<byte>(), held));
+    }
+
+    [Fact]
+    public void AClassUnionRefusesAnArrayThatEndsBeforeTheItemThatSeparatesItsCases() => _ = Assert.Throws<CborDecodeException>(() => ProbeResponse.Read(Convert.FromHexString("8102")));
 
     private static object ReadWithoutFee(string route) => route switch
     {

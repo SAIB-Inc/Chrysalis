@@ -208,6 +208,27 @@ public partial class GeneratorIsolationTests
     public void LazyUnionHintedMemberIsWrappedWithoutReadingTheCase(string method) =>
         Assert.Equal("True|1", LazyRun(LazyRows.Value.Assembly, "Probe", method, "8201" + "A200010002"));
 
+    // A member that may be null and carries a hint reads a nil slice as null, whichever case the hint names.
+    [Fact]
+    public void LazyHintedMemberThatMayBeNullReadsNilAsNull()
+    {
+        Assembly assembly = LazyCompile("LazyNilHint", LazyHeader + """
+            #nullable enable
+            [CborSerializable, CborList] public readonly partial record struct Holder : ICborType
+            {
+                [CborOrder(0)] public partial int Kind { get; }
+                [CborOrder(1), CborUnionHint(nameof(Kind), 0, typeof(Number))] public partial IValue? Item { get; }
+            }
+            [CborSerializable, CborUnion] public partial interface IValue : ICborType;
+            [CborSerializable] public readonly partial record struct Number : IValue { public partial int Item { get; } }
+            public static class Probe
+            {
+                public static string Item(string hex) => Holder.Read(Convert.FromHexString(hex)).Item is null ? "null" : "value";
+            }
+            """).Assembly;
+        Assert.Equal("null|null", LazyRun(assembly, "Probe", "Item", "8200F6") + "|" + LazyRun(assembly, "Probe", "Item", "8201F6"));
+    }
+
     // The write check repeats the call UnionEmitter makes for a keyword union; this row fails when the two texts drift apart.
     [Fact]
     public void LazyWriteChecksEachCaseAsAKeywordUnionDoes()

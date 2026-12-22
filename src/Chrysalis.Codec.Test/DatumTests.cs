@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -245,6 +246,28 @@ public class PlutusConstrTests
         PlutusConstr viaUnion = Assert.IsType<PlutusConstr>(PlutusData.Read(wire).Value);
         PlutusConstr rebuilt = PlutusConstr.Create(read.ConstrIndex, read.Fields);
         Assert.Equal((alternative, alternative, alternative, input), (read.ConstrIndex, viaUnion.ConstrIndex, rebuilt.ConstrIndex, Convert.ToHexStringLower(rebuilt.Raw.Span)));
+    }
+
+    [Theory]
+    [InlineData("PlutusConstr", "D866821A8000000080", "2147483648")]
+    [InlineData("PlutusData", "D866821A8000000080", "2147483648")]
+    [InlineData("AnyAltClass", "D866821A8000000080", "2147483648")]
+    [InlineData("PlutusConstr", "D866821BFFFFFFFFFFFFFFFF80", "18446744073709551615")]
+    [InlineData("PlutusData", "D866821BFFFFFFFFFFFFFFFF80", "18446744073709551615")]
+    [InlineData("AnyAltClass", "D866821BFFFFFFFFFFFFFFFF80", "18446744073709551615")]
+    public void WideAlternativeReadsAndRebuildsTheSameBytes(string reader, string input, string alternative)
+    {
+        byte[] wire = Convert.FromHexString(input);
+        (string index, string bytes) = reader switch
+        {
+            "PlutusConstr" => Rebuilt(PlutusConstr.Read(wire)),
+            "PlutusData" => Described(PlutusData.Read(wire)),
+            _ => Described(AnyAltClass.Read(wire))
+        };
+        Assert.Equal((alternative, input), (index, bytes));
+
+        static (string Index, string Bytes) Described(ICborType value) => (value.ConstrIndex.ToString(CultureInfo.InvariantCulture), Convert.ToHexString(value.Raw.Span));
+        static (string Index, string Bytes) Rebuilt(PlutusConstr read) => Described(PlutusConstr.Create(read.ConstrIndex, read.Fields));
     }
 
     [Fact]

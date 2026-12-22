@@ -233,4 +233,16 @@ public partial class GeneratorIsolationTests
         Assert.Equal(2, ((System.Collections.ICollection)pairs).Count);
         Assert.Equal(wire, SerializeICbor(box, box.GetMethod("Create")!.Invoke(null, [pairs])!));
     }
+
+    // A lone break byte is no item: a record class's opaque map value refuses it, as the runtime codec does.
+    [Fact]
+    public void AClassMapRefusesALoneBreakAsAnOpaqueValue()
+    {
+        Type box = CompileCollectionProbe("OpaqueClassProbe", """
+            [CborSerializable, CborMap]
+            public partial record ClassBox([CborProperty(1)] CborAny Value) : CborRecord;
+            """).GetType("OpaqueClassProbe.ClassBox", throwOnError: true)!;
+        TargetInvocationException refused = Assert.Throws<TargetInvocationException>(() => ReadBox(box, Convert.FromHexString("A101FF")));
+        _ = Assert.IsType<CborDecodeException>(refused.InnerException);
+    }
 }
