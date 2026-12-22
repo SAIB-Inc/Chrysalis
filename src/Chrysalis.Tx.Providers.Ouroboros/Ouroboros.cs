@@ -191,9 +191,9 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic) : I
     public Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default)
     {
         if (tx is not PostMaryTransaction postMaryTx) { throw new ArgumentException("Expected a post-Mary transaction.", nameof(tx)); }
-        // The body decodes on each read (CborSerializerCodeGen.Emitter.cs:228-231), so read it once.
+        // The body decodes on each read (TransactionEraReader.ReadBody), so read it once.
         TransactionBody body = postMaryTx.Body;
-        // The era of the transaction's encoding, not the ledger's (B5); the node re-reads it in the ledger's era.
+        // The era of the transaction's encoding, not the ledger's; the node re-reads it in the ledger's era.
         Era era = body switch
         {
             ConwayTransactionBody => Era.Conway,
@@ -264,7 +264,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic) : I
         {
             ObjectDisposedException.ThrowIf(IsProviderDisposeError(error, cancellationToken), this);
             Exception failure = ProviderHttp.TransportFailure(Provider, operation, error, cancellationToken);
-            // The state-query helpers' text says what the node answered (LocalStateQueryExtensions.cs:214,227,234); a refused handshake's
+            // The state-query helpers' text says what the node answered (LocalStateQueryExtensions.DecodeResult, LedgerEra and EraMismatch); a refused handshake's
             // says why, and a retry meets the same refusal.
             throw error is HandshakeRefusedException or (InvalidOperationException and not ConnectionClosedException) && failure is ProviderException known
                 ? new ProviderException(known.Message, known.IsTransient && error is not HandshakeRefusedException, ProviderHttp.Redact(error.Message, []))

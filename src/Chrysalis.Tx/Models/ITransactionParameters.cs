@@ -6,7 +6,7 @@ namespace Chrysalis.Tx.Models;
 public interface ITransactionParameters
 {
     /// <summary>
-    /// Gets or sets the party identifier to address mapping with change designation.
+    /// Gets the party identifier to address mapping with change designation.
     /// </summary>
     Dictionary<string, (string address, bool isChange)> Parties { get; }
 }
