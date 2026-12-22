@@ -194,9 +194,9 @@ var signature = privateKey.Sign(sigBytes);
 Implemented by `CoseMessageExtensions.ToCip8Format` and `CoseMessageExtensions.FromCip8Format`
 (`src/Chrysalis.Wallet/CIPs/CIP8/Extensions/CoseMessageExtensions.cs`).
 
-- Wire framing: `cms_<base64url>_<checksum>` (canonical unpadded ASCII Base64Url).
-- Checksum: 32-bit FNV-1a over the ASCII string `prefix + base64url`, written in native byte order
-  (little-endian on x64/arm64) and Base64Url-encoded (6 characters).
+- Wire framing: `cms_<base64url><checksum>` (canonical unpadded ASCII Base64Url, the 6-character checksum last, no separator).
+- Checksum: 32-bit FNV-1a over the COSE bytes (the decoded data, not the text), written big-endian (network
+  byte order) and Base64Url-encoded (6 characters).
 - `FromCip8Format` validates ASCII and canonical unpadded Base64Url before verifying the checksum.
 
 ## 7. Verification Process
@@ -250,11 +250,11 @@ Our implementation has been verified against:
 ### 9.1 Signing Messages
 
 ```bash
-dotnet run sign --skey payment.skey --vkey payment.vkey --payload message.txt
+dotnet run sign --skey payment.skey --address addr1... --payload message.txt
 
 # Output:
-# Address: addr1vyyl69u8el0mwfjzdytxpmcwlstnpkchts5x2k3r768ds5qge6cps
-# CIP-8 Format: cms_<base64url>_<checksum>
+# Address: addr1... (the address given, bound into the protected header)
+# CIP-8 Format: cms_<base64url><checksum>
 # CBOR Hex: 84582aa20127...
 ```
 

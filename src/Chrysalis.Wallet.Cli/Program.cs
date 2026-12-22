@@ -5,8 +5,6 @@ using Chrysalis.Wallet.CIPs.CIP8.Extensions;
 using Chrysalis.Wallet.CIPs.CIP8.Models;
 using Chrysalis.Wallet.CIPs.CIP8.Signers;
 using Chrysalis.Wallet.Models.Addresses;
-using Chrysalis.Codec;
-using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Models.Keys;
 
 if (args.Length == 0)
@@ -45,7 +43,7 @@ static void ShowHelp()
     Console.WriteLine("Chrysalis Wallet CLI - Sign and verify messages using CIP-8");
     Console.WriteLine();
     Console.WriteLine("Usage:");
-    Console.WriteLine("  dotnet run sign --skey <file> --vkey <file> --payload <file> [options]");
+    Console.WriteLine("  dotnet run sign --skey <file> --address <bech32> --payload <file> [options]");
     Console.WriteLine("  dotnet run verify --signature <sig> --vkey <file> [options]");
     Console.WriteLine();
     Console.WriteLine("Commands:");
@@ -54,7 +52,7 @@ static void ShowHelp()
     Console.WriteLine();
     Console.WriteLine("Sign options:");
     Console.WriteLine("  --skey <file>           Path to payment signing key file (required)");
-    Console.WriteLine("  --vkey <file>           Path to payment verification key file (required)");
+    Console.WriteLine("  --address <bech32>      Address the message is signed for; must be paid to the --skey key (required)");
     Console.WriteLine("  --payload <file>        Path to payload file to sign (required)");
     Console.WriteLine("  --external-aad <text>   Optional external additional authenticated data");
     Console.WriteLine("  --detached              Create detached signature (payload not included)");
@@ -71,7 +69,7 @@ static void ShowHelp()
 static async Task<int> HandleSign(string[] args)
 {
     string? skeyPath = null;
-    string? vkeyPath = null;
+    string? address = null;
     string? payloadPath = null;
     string? externalAad = null;
     string? outputPath = null;
@@ -89,10 +87,10 @@ static async Task<int> HandleSign(string[] args)
                 }
 
                 break;
-            case "--vkey":
+            case "--address":
                 if (i + 1 < args.Length)
                 {
-                    vkeyPath = args[++i];
+                    address = args[++i];
                 }
 
                 break;
@@ -128,14 +126,14 @@ static async Task<int> HandleSign(string[] args)
         }
     }
 
-    if (skeyPath == null || vkeyPath == null || payloadPath == null)
+    if (skeyPath == null || address == null || payloadPath == null)
     {
         Console.WriteLine("Error: Missing required arguments");
-        Console.WriteLine("Required: --skey <file> --vkey <file> --payload <file>");
+        Console.WriteLine("Required: --skey <file> --address <bech32> --payload <file>");
         return 1;
     }
 
-    await SignMessage(skeyPath, vkeyPath, payloadPath, externalAad, detached, hashPayload, outputPath).ConfigureAwait(false);
+    await SignMessage(skeyPath, address, payloadPath, externalAad, detached, hashPayload, outputPath).ConfigureAwait(false);
     return 0;
 }
 
@@ -193,13 +191,12 @@ static async Task<int> HandleVerify(string[] args)
     return await VerifySignature(signatureInput, vkeyPath, payloadPath, externalAad).ConfigureAwait(false);
 }
 
-static async Task SignMessage(string skeyPath, string vkeyPath, string payloadPath, string? externalAad, bool detached, bool hashPayload, string? outputPath)
+static async Task SignMessage(string skeyPath, string bech32, string payloadPath, string? externalAad, bool detached, bool hashPayload, string? outputPath)
 {
     string skeyJson = await File.ReadAllTextAsync(skeyPath).ConfigureAwait(false);
     PrivateKey privateKey = KeyFileReader.ReadSigningKey(skeyJson);
 
-    string vkeyJson = await File.ReadAllTextAsync(vkeyPath).ConfigureAwait(false);
-    PublicKey publicKey = KeyFileReader.ReadVerificationKey(vkeyJson);
+    PublicKey publicKey = privateKey.GetPublicKey();
 
     Console.WriteLine($"Decoded signing key length: {privateKey.Key.Length} bytes");
     Console.WriteLine($"Decoded public key length: {publicKey.Key.Length} bytes");
@@ -208,9 +205,12 @@ static async Task SignMessage(string skeyPath, string vkeyPath, string payloadPa
     byte[] payloadBytes = await File.ReadAllBytesAsync(payloadPath).ConfigureAwait(false);
     Console.WriteLine($"Payload size: {payloadBytes.Length} bytes");
 
-    // Derive the address from the public key for address binding
-    // For payment keys, we typically create an enterprise address (no staking part)
-    Address address = Address.FromPublicKeys(NetworkType.Mainnet, AddressType.EnterprisePayment, publicKey);
+    Address address = Address.FromBech32(bech32);
+    if (!publicKey.ToBlake2b224().AsSpan().SequenceEqual(address.GetPaymentKeyHash()))
+    {
+        throw new InvalidOperationException("Refused to sign: --address <addr> is not paid to the --skey key; give the address of the key you sign with.");
+    }
+
     Console.WriteLine($"Address: {address.ToBech32()}");
 
     // Build the COSE_Sign1 message
