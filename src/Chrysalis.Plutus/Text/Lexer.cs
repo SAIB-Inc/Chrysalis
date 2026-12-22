@@ -53,7 +53,7 @@ internal sealed class Lexer
                 {
                     if (IsAtEnd)
                     {
-                        throw new ParseException($"unterminated {{- comment at position {commentStart}: close it with -}}");
+                        throw new ParseException($"unterminated {{- comment at position {commentStart}: close it with -}}", commentStart);
                     }
                     if (Peek() == '{' && PeekNext() == '-')
                     {
@@ -87,7 +87,7 @@ internal sealed class Lexer
 
         if (IsAtEnd)
         {
-            return new Token(TokenType.Eof, "", position);
+            return new Token(TokenType.Eof, "end of input", position);
         }
 
         char c = Advance();
@@ -132,7 +132,7 @@ internal sealed class Lexer
                     }
                     if (_pos == nameStart || Peek() != '`')
                     {
-                        throw new ParseException($"unterminated quoted name at position {position}: write at least one name character and close it with a backtick");
+                        throw new ParseException($"unterminated quoted name at position {position}: write at least one name character and close it with a backtick", position);
                     }
                     string quoted = _source[nameStart.._pos];
                     _ = Advance();
@@ -142,7 +142,7 @@ internal sealed class Lexer
                 if (c is '-' or '+')
                 {
                     SkipWhitespaceAndComments();
-                    return IsDigit(Peek()) ? ReadNumber(position, c) : throw new ParseException($"expected digits after '{c}' at position {position}: write -5 or - 5");
+                    return IsDigit(Peek()) ? ReadNumber(position, c) : throw new ParseException($"expected digits after '{c}' at position {position}: write -5 or - 5", position);
                 }
                 if (IsDigit(c))
                 {
@@ -152,34 +152,18 @@ internal sealed class Lexer
                 {
                     return ReadIdentifier(position);
                 }
-                throw new ParseException($"unexpected character '{c}' at position {position}");
+                throw new ParseException($"unexpected character '{c}' at position {position}", position);
         }
     }
 
     private Token ReadNumber(int position, char first)
     {
-        Span<char> buf = stackalloc char[128];
-        int len = 0;
-        buf[len++] = first;
-        while (!IsAtEnd && IsDigit(Peek()))
+        int start = _pos;
+        while (IsDigit(Peek()))
         {
-            if (len < buf.Length)
-            {
-                buf[len++] = Advance();
-            }
-            else
-            {
-                // Fallback for very large numbers
-                string prefix = new(buf[..len]);
-                System.Text.StringBuilder sb = new(prefix);
-                while (!IsAtEnd && IsDigit(Peek()))
-                {
-                    _ = sb.Append(Advance());
-                }
-                return new Token(TokenType.Number, sb.ToString(), position);
-            }
+            _ = Advance();
         }
-        return new Token(TokenType.Number, new string(buf[..len]), position);
+        return new Token(TokenType.Number, first + _source[start.._pos], position);
     }
 
     private Token ReadIdentifier(int position)
@@ -201,13 +185,13 @@ internal sealed class Lexer
             char ch = Peek();
             if (!IsHexDigit(ch))
             {
-                throw new ParseException($"invalid bytestring character '{ch}' at position {_pos}");
+                throw new ParseException($"invalid bytestring character '{ch}' at position {_pos}", _pos);
             }
             _ = Advance();
         }
         string hex = _source[start.._pos];
         return hex.Length % 2 != 0
-            ? throw new ParseException($"bytestring #{hex} has odd length at position {position}")
+            ? throw new ParseException($"bytestring #{hex} has odd length at position {position}", position)
             : new Token(TokenType.ByteString, hex, position);
     }
 
@@ -219,7 +203,7 @@ internal sealed class Lexer
             char ch = Peek();
             if (!IsHexDigit(ch))
             {
-                throw new ParseException($"invalid hex character '{ch}' at position {_pos}");
+                throw new ParseException($"invalid hex character '{ch}' at position {_pos}", _pos);
             }
             _ = Advance();
         }
@@ -239,7 +223,7 @@ internal sealed class Lexer
                 _ = Advance();
                 if (IsAtEnd)
                 {
-                    throw new ParseException($"unterminated string escape at position {_pos}");
+                    throw new ParseException($"unterminated string escape at position {_pos}", _pos);
                 }
                 char escChar = Advance();
                 int code = -1;
@@ -273,7 +257,7 @@ internal sealed class Lexer
                     }
                     if (value > 0x10FFFF)
                     {
-                        throw new ParseException($"escape value {value} at position {start} is over 0x10FFFF: use a value from 0 to 0x10FFFF");
+                        throw new ParseException($"escape value {value} at position {start} is over 0x10FFFF: use a value from 0 to 0x10FFFF", start);
                     }
                     code = _pos > digitsStart ? (int)value : -1;
                 }
@@ -296,7 +280,7 @@ internal sealed class Lexer
                 }
                 if (code < 0)
                 {
-                    throw new ParseException($@"invalid escape \{escChar} at position {start}: use a Haskell escape such as \n, \', \^A, \SOH, \65, \x41 or \o101");
+                    throw new ParseException($@"invalid escape \{escChar} at position {start}: use a Haskell escape such as \n, \', \^A, \SOH, \65, \x41 or \o101", start);
                 }
                 _ = result.Append(code is >= 0xD800 and <= 0xDFFF ? "\uFFFD" : char.ConvertFromUtf32(code));
             }
@@ -312,7 +296,7 @@ internal sealed class Lexer
 
         if (IsAtEnd)
         {
-            throw new ParseException($"unterminated string at position {position}");
+            throw new ParseException($"unterminated string at position {position}", position);
         }
 
         _ = Advance(); // closing quote

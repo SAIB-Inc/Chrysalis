@@ -77,6 +77,21 @@ public sealed class ParserTests
     public void MlResultLiteralsAreRefused() => _ = Assert.Throws<ParseException>(() => UplcParser.Parse("(program 1.0.0 (con bls12_381_mlresult 0x))"));
 
     [Fact]
+    public void ParseErrorsNameTheTokenText()
+    {
+        ParseException error = Assert.Throws<ParseException>(() => UplcParser.Parse("(program 1.0.0 (lam 5 x))"));
+        Assert.Contains("'5'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParseExceptionNamesThePosition() => Assert.Equal(20, Assert.Throws<ParseException>(() => UplcParser.Parse("(program 1.0.0 (lam 5 x))")).Position);
+
+    private sealed record ForeignData : PlutusData;
+
+    [Fact]
+    public void PrintingUnknownDataThrows() => _ = Assert.Throws<InvalidOperationException>(() => PrettyPrinter.Print(new ConstTerm<DeBruijn>(new DataConstant(new ForeignData()))));
+
+    [Fact]
     public Task DeepDelayTextParses() => ChildProcess.RunAsync(typeof(ParserTests), nameof(DeepDelayChild));
 
     [Fact(Explicit = true)]

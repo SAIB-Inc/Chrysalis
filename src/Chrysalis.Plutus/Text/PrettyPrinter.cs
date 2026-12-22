@@ -8,17 +8,25 @@ namespace Chrysalis.Plutus.Text;
 /// Pretty-prints UPLC terms and programs to text format.
 /// Ported from blaze-plutus pretty.ts.
 /// </summary>
-internal static class PrettyPrinter
+public static class PrettyPrinter
 {
-    internal static string Print(Term<DeBruijn> term)
+    /// <summary>
+    /// Pretty-prints a DeBruijn-indexed term to UPLC text format.
+    /// </summary>
+    public static string Print(Term<DeBruijn> term)
     {
+        ArgumentNullException.ThrowIfNull(term);
         StringBuilder sb = new();
         PrintTerm(sb, term);
         return sb.ToString();
     }
 
-    internal static string Print(Program<DeBruijn> program)
+    /// <summary>
+    /// Pretty-prints a DeBruijn-indexed program to UPLC text format.
+    /// </summary>
+    public static string Print(Program<DeBruijn> program)
     {
+        ArgumentNullException.ThrowIfNull(program);
         StringBuilder sb = new();
         _ = sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"(program {program.Version} ");
         PrintTerm(sb, program.Term);
@@ -101,7 +109,7 @@ internal static class PrettyPrinter
                 _ = sb.Append("(error)");
                 break;
             default:
-                break;
+                throw new InvalidOperationException($"UPLC text: cannot print {term.GetType().Name}.");
         }
     }
 
@@ -231,7 +239,7 @@ internal static class PrettyPrinter
                 _ = sb.Append(']');
                 break;
             default:
-                break;
+                throw new InvalidOperationException($"UPLC text: cannot print {constant.GetType().Name}.");
         }
     }
 
@@ -279,7 +287,7 @@ internal static class PrettyPrinter
                 _ = sb.Append(')');
                 break;
             default:
-                break;
+                throw new InvalidOperationException($"UPLC text: cannot print {type.GetType().Name}.");
         }
     }
 
@@ -345,17 +353,11 @@ internal static class PrettyPrinter
                 _ = sb.Append(']');
                 break;
             default:
-                break;
+                throw new InvalidOperationException($"UPLC text: cannot print {data.GetType().Name}.");
         }
     }
 
-    private static void AppendHex(StringBuilder sb, ReadOnlySpan<byte> bytes)
-    {
-        foreach (byte b in bytes)
-        {
-            _ = sb.Append(b.ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
-        }
-    }
+    private static void AppendHex(StringBuilder sb, ReadOnlySpan<byte> bytes) => _ = sb.Append(Convert.ToHexStringLower(bytes));
 
     private static void AppendEscaped(StringBuilder sb, string s)
     {
