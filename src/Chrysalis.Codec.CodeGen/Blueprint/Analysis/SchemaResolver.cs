@@ -7,34 +7,26 @@ namespace Chrysalis.Codec.CodeGen.Blueprint.Analysis;
 /// </summary>
 internal enum TypeCategory
 {
-    /// <summary>Byte string primitive.</summary>
     PrimitiveBytes,
 
-    /// <summary>Integer primitive.</summary>
     PrimitiveInteger,
 
-    /// <summary>Boolean primitive.</summary>
     PrimitiveBool,
 
-    /// <summary>Opaque Plutus data.</summary>
     PrimitiveData,
 
-    /// <summary>Single-constructor record type.</summary>
     SingleConstructor,
 
-    /// <summary>Multi-constructor union type.</summary>
     Union,
 
-    /// <summary>Option type (Some/None).</summary>
     Option,
 
-    /// <summary>Fixed-length tuple (CBOR list with typed items).</summary>
     Tuple,
 
-    /// <summary>Homogeneous list.</summary>
     List,
 
-    /// <summary>Forward reference placeholder.</summary>
+    Map,
+
     Ref
 }
 
@@ -43,29 +35,25 @@ internal enum TypeCategory
 /// </summary>
 internal sealed class ResolvedType
 {
-    /// <summary>Original definition key from the blueprint.</summary>
     public string DefinitionKey { get; set; } = "";
 
-    /// <summary>Generated C# type name.</summary>
     public string TypeName { get; set; } = "";
 
-    /// <summary>Classification of this type.</summary>
     public TypeCategory Category { get; set; }
 
-    /// <summary>Original schema node.</summary>
-    public SchemaNode? Schema { get; set; }
-
-    /// <summary>Constructors (for single-constructor and union types).</summary>
     public List<ResolvedConstructor>? Constructors { get; set; }
 
-    /// <summary>Fields for tuple types.</summary>
     public List<ResolvedField>? TupleFields { get; set; }
 
-    /// <summary>Element type for list types.</summary>
     public ResolvedType? ListElementType { get; set; }
 
-    /// <summary>Inner type for Option types.</summary>
     public ResolvedType? OptionInnerType { get; set; }
+
+    public ResolvedType? MapKeyType { get; set; }
+
+    public ResolvedType? MapValueType { get; set; }
+
+    public ResolvedType? Target { get; set; }
 }
 
 /// <summary>
@@ -73,13 +61,10 @@ internal sealed class ResolvedType
 /// </summary>
 internal sealed class ResolvedConstructor
 {
-    /// <summary>C# name for this constructor.</summary>
     public string Name { get; set; } = "";
 
-    /// <summary>Plutus constructor index.</summary>
     public int Index { get; set; }
 
-    /// <summary>Constructor fields.</summary>
     public List<ResolvedField> Fields { get; set; } = [];
 }
 
@@ -88,17 +73,13 @@ internal sealed class ResolvedConstructor
 /// </summary>
 internal sealed class ResolvedField
 {
-    /// <summary>C# property name.</summary>
     public string Name { get; set; } = "";
 
-    /// <summary>Field order for CBOR serialization.</summary>
     public int Order { get; set; }
 
-    /// <summary>Fully qualified C# type name.</summary>
-    public string CSharpType { get; set; } = "";
+    public ResolvedType Type { get; set; } = new();
 
-    /// <summary>Whether this field should be nullable.</summary>
-    public bool IsNullable { get; set; }
+    public string CSharpType => SchemaResolver.GetCSharpTypeName(Type);
 }
 
 /// <summary>
@@ -109,10 +90,11 @@ internal sealed class SchemaResolver
     // Qualify SDK leaves at their origin; a bare name may refer to a blueprint-local record.
     internal const string SdkPlutusData = "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData";
     private const string SdkPlutusBigInt = "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBigInt";
+    private const string SdkPlutusBytes = "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes";
 
     private readonly Dictionary<string, SchemaNode> _definitions;
     private readonly Dictionary<string, ResolvedType> _resolved = [];
-    private readonly HashSet<string> _inProgress = [];
+    private readonly Dictionary<string, ResolvedType> _inProgress = [];
     private readonly TypeClassifier _classifier;
 
     /// <summary>
@@ -135,7 +117,31 @@ internal sealed class SchemaResolver
             _ = ResolveDefinition(kv.Key);
         }
 
+        HashSet<ResolvedType> path = [];
+        foreach (ResolvedType type in _resolved.Values)
+        {
+            RejectCycle(type, path);
+        }
+
         return _resolved;
+    }
+
+    private static void RejectCycle(ResolvedType? type, HashSet<ResolvedType> path)
+    {
+        type = type?.Target ?? type;
+        if (type is { Category: TypeCategory.Option or TypeCategory.List or TypeCategory.Map })
+        {
+            if (!path.Add(type))
+            {
+                throw new InvalidOperationException($"Definition '{type.DefinitionKey}' is a list, an option or a map of itself, which has no C# type; put a constructor (a schema with fields) between it and itself.");
+            }
+
+            RejectCycle(type.OptionInnerType, path);
+            RejectCycle(type.ListElementType, path);
+            RejectCycle(type.MapKeyType, path);
+            RejectCycle(type.MapValueType, path);
+            _ = path.Remove(type);
+        }
     }
 
     /// <summary>
@@ -153,19 +159,15 @@ internal sealed class SchemaResolver
             return null;
         }
 
-        if (_inProgress.Contains(defKey))
+        if (_inProgress.TryGetValue(defKey, out ResolvedType? inProgress))
         {
-            return new ResolvedType
-            {
-                DefinitionKey = defKey,
-                TypeName = Generation.NamingConventions.TypeNameFromDefinitionKey(defKey, schema),
-                Category = TypeCategory.Ref,
-                Schema = schema
-            };
+            return inProgress;
         }
 
-        _ = _inProgress.Add(defKey);
+        ResolvedType stub = new() { DefinitionKey = defKey, Category = TypeCategory.Ref };
+        _inProgress[defKey] = stub;
         ResolvedType resolved = _classifier.Classify(defKey, schema);
+        stub.Target = resolved;
         _resolved[defKey] = resolved;
         _ = _inProgress.Remove(defKey);
 
@@ -189,24 +191,12 @@ internal sealed class SchemaResolver
     }
 
     /// <summary>
-    /// Returns the C# type name for a $ref path.
+    /// Returns the type a $ref path names.
     /// </summary>
-    public string GetCSharpTypeForRef(string? refPath)
-    {
-        string? defKey = ResolveRef(refPath);
-        if (defKey == null)
-        {
-            return SdkPlutusData;
-        }
-
-        ResolvedType? resolved = ResolveDefinition(defKey);
-        if (resolved == null)
-        {
-            return SdkPlutusData;
-        }
-
-        return GetCSharpTypeName(resolved);
-    }
+    public ResolvedType GetTypeForRef(string? refPath) =>
+        ResolveRef(refPath) is { } defKey && ResolveDefinition(defKey) is { } resolved
+            ? resolved
+            : throw new InvalidOperationException($"$ref '{refPath}' names no definition under #/definitions/; add that definition or correct the reference.");
 
     /// <summary>
     /// Maps a resolved type to its C# type name string.
@@ -216,7 +206,7 @@ internal sealed class SchemaResolver
         switch (type.Category)
         {
             case TypeCategory.PrimitiveBytes:
-                return "PlutusBoundedBytes";
+                return SdkPlutusBytes;
             case TypeCategory.PrimitiveInteger:
                 return SdkPlutusBigInt;
             case TypeCategory.PrimitiveBool:
@@ -227,18 +217,21 @@ internal sealed class SchemaResolver
                 string inner = type.OptionInnerType != null
                     ? GetCSharpTypeName(type.OptionInnerType)
                     : SdkPlutusData;
-                return $"CborOption<{inner}>";
+                return $"global::Chrysalis.Codec.Types.CborOption<{inner}>";
             case TypeCategory.List:
                 string elem = type.ListElementType != null
                     ? GetCSharpTypeName(type.ListElementType)
                     : SdkPlutusData;
-                return $"CborList<{elem}>";
+                return $"global::Chrysalis.Codec.Types.CborList<{elem}>";
+            case TypeCategory.Map:
+                return $"global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusMap<{GetCSharpTypeName(type.MapKeyType!)}, {GetCSharpTypeName(type.MapValueType!)}>";
             case TypeCategory.Union:
                 return "I" + type.TypeName;
             case TypeCategory.SingleConstructor:
             case TypeCategory.Tuple:
-            case TypeCategory.Ref:
                 return type.TypeName;
+            case TypeCategory.Ref:
+                return GetCSharpTypeName(type.Target!);
             default:
                 return SdkPlutusData;
         }
@@ -247,23 +240,30 @@ internal sealed class SchemaResolver
     /// <summary>
     /// Returns the C# type for an inline schema node (field-level).
     /// </summary>
-    public string GetCSharpTypeForSchema(SchemaNode schema)
+    public string GetCSharpTypeForSchema(SchemaNode schema) => GetCSharpTypeName(GetTypeForSchema(schema));
+
+    /// <summary>
+    /// Returns the type of an inline schema node (field-level).
+    /// </summary>
+    public ResolvedType GetTypeForSchema(SchemaNode schema)
     {
         if (schema.Ref != null)
         {
-            return GetCSharpTypeForRef(schema.Ref);
+            return GetTypeForRef(schema.Ref);
         }
 
         if (schema.DataType == "bytes")
         {
-            return "PlutusBoundedBytes";
+            return new ResolvedType { Category = TypeCategory.PrimitiveBytes };
         }
 
         if (schema.DataType == "integer")
         {
-            return SdkPlutusBigInt;
+            return new ResolvedType { Category = TypeCategory.PrimitiveInteger };
         }
 
-        return SdkPlutusData;
+        return schema.DataType is null or "list" or "map" or "constructor"
+            ? new ResolvedType { Category = TypeCategory.PrimitiveData }
+            : throw new InvalidOperationException($"A schema has dataType '{schema.DataType}', which is not Plutus data in CIP-57; use bytes, integer, list, map or constructor.");
     }
 }

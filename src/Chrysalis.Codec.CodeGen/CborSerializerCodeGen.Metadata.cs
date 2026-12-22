@@ -120,7 +120,6 @@ public sealed partial class CborSerializerCodeGen
         string? PropertyKeyString,
         int? PropertyKeyInt,
         bool IsOpenGeneric,
-        bool IsPropertyTypeUnion = false,
         bool IsListItemTypeUnion = false,
         bool IsMapKeyTypeUnion = false,
         bool IsMapValueTypeUnion = false,

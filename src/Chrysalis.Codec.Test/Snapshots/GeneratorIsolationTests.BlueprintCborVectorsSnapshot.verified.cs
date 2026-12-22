@@ -18,14 +18,14 @@ public partial interface ICredential : ICborType;
 [CborConstr(0)]
 [CborIndefinite]
 public partial record VerificationKeyCredential(
-    [CborOrder(0)] PlutusBoundedBytes Field0
+    [CborOrder(0)] global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes Field0
 ) : CborRecord, ICredential;
 
 [CborSerializable]
 [CborConstr(1)]
 [CborIndefinite]
 public partial record ScriptCredential(
-    [CborOrder(0)] PlutusBoundedBytes Field0
+    [CborOrder(0)] global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes Field0
 ) : CborRecord, ICredential;
 
 [CborSerializable]
@@ -33,7 +33,7 @@ public partial record ScriptCredential(
 [CborIndefinite]
 public partial record Address(
     [CborOrder(0)] ICredential PaymentCredential,
-    [CborOrder(1)] CborOption<ICredential> StakeCredential
+    [CborOrder(1)] global::Chrysalis.Codec.Types.CborOption<ICredential> StakeCredential
 ) : CborRecord;
 
 [CborSerializable]
@@ -42,7 +42,7 @@ public partial record Address(
 public partial record SimpleDatum(
     [CborOrder(0)] Address Owner,
     [CborOrder(1)] global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBigInt Amount,
-    [CborOrder(2)] PlutusBoundedBytes Tag,
+    [CborOrder(2)] global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes Tag,
     [CborOrder(3)] global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBool Active
 ) : CborRecord;
 
