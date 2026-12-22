@@ -92,9 +92,9 @@ public sealed class GovernanceScriptRcTests(GovernanceSetUp setUp) : IClassFixtu
     private static async Task<PostMaryTransaction> ScriptStepAsync(DevnetChain chain, int step, ResolvedInput fuel, ulong deposit, Script script, int tag, PlutusData redeemer,
         Func<TransactionBuilder, TransactionBuilder> add, CancellationToken cancellationToken)
     {
-        PostMaryTransaction Build(ExUnits units) => add(TransactionBuilder.Create(chain.Parameters).AddInput(fuel.Outref).AddCollateral(fuel.Outref).SetFee(Fee).AddPlutusScript(script)
+        PostMaryTransaction Build(ExUnits units) => Assert.IsType<PostMaryTransaction>(add(TransactionBuilder.Create(chain.Parameters).AddInput(fuel.Outref).AddCollateral(fuel.Outref).SetFee(Fee).AddPlutusScript(script)
             .AddOutput(chain.Address, Lovelace.FromAmount(fuel.Output.Amount.Lovelace - Fee - deposit)).SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(tag, 0, redeemer, units)])))
-            .ComputeAndSetScriptDataHash([script]).Build();
+            .ComputeAndSetScriptDataHash([script]).Build().Value);
         chain.Stage(step);
         PostMaryTransaction draft = Build(ExUnits.Create(0, 0));
         EvaluationResult measured = Assert.Single(ScriptContextBuilder.EvaluateTx(Assert.IsType<ConwayTransactionBody>(draft.Body.Value), Assert.IsType<PostAlonzoTransactionWitnessSet>(draft.Witnesses.Value),

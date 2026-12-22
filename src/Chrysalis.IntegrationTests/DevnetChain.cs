@@ -170,7 +170,8 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
         Facts.Set("step", step);
         Facts.Write();
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(Parameters, [Funds])).AddInput(Funds).SetChangeAddress(Address);
-        return await configure(builder).Complete().WaitAsync(cancellationToken);
+        Transaction built = await configure(builder).CompleteAsync(cancellationToken);
+        return Assert.IsType<PostMaryTransaction>(built.Value);
     }
 
     // Signs and submits a transaction the node must accept; with fromFunds its main change is the new funds. Returns its id.
@@ -252,7 +253,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
     internal static ExUnits Less(ExUnits units, bool memory) => ExUnits.Create(memory ? units.Mem - 1 : units.Mem, memory ? units.Steps : units.Steps - 1);
 
     // An evaluator for TxBuilder.UseEvaluator that gives the units Chrysalis measures at the node's cost models and protocol version, one unit less (D10 step 2).
-    internal Func<PostMaryTransaction, IReadOnlyList<ResolvedInput>, Task<IReadOnlyList<EvaluationResult>>> LessEvaluator(bool memory) => (transaction, inputs) =>
+    internal Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<EvaluationResult>>> LessEvaluator(bool memory) => (transaction, inputs, _) =>
         Task.FromResult<IReadOnlyList<EvaluationResult>>([.. ScriptContextBuilder.EvaluateTx(Assert.IsType<ConwayTransactionBody>(transaction.Body.Value), Assert.IsType<PostAlonzoTransactionWitnessSet>(transaction.Witnesses.Value),
             inputs, null, parameters.CostModelsForScriptLanguage, (int)parameters.ProtocolVersion!.Value.Major)
             .Select(result => new EvaluationResult(result.RedeemerTag, result.Index, new ExUnitsResult(memory ? result.ExUnits.Mem - 1 : result.ExUnits.Mem, memory ? result.ExUnits.Steps : result.ExUnits.Steps - 1)))]);

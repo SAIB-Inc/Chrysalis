@@ -596,7 +596,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
             _ = builder.AddInput(spend, redeemer).AddReferenceInput(reference)
                 .ProvideScript(PlutusV2Script.Create(2, Assert.Single(witnesses.PlutusV2Scripts!.Value)));
         }
-        PostMaryTransaction tx = await builder.Complete();
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await builder.CompleteAsync(TestContext.Current.CancellationToken)).Value);
         RedeemerInfo actual = Assert.Single(ScriptContextBuilder.ExtractRedeemers(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers));
         Assert.Equal((declared.ExUnitsMem, declared.ExUnitsSteps), (actual.ExUnitsMem, actual.ExUnitsSteps));
     }

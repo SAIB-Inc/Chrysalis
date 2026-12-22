@@ -71,7 +71,7 @@ public sealed class TxBuilderLedgerRcTests
         await StepAsync(2, b => b.AddRegisterDRep(credential, drepDeposit), body => body.Certificates?.Any(c => c is RegDrepCert drep && drep.Coin == drepDeposit) == true);
         await StepAsync(3, b => b.AddVoteDelegation(credential, Abstain.Create(2)), body => body.Certificates?.Any(c => c is VoteDelegCert) == true);
         // D6: the account holds nothing on a devnet that lives one call; the step proves acceptance and the vote-delegation rule, not a withdrawn amount.
-        await StepAsync(4, b => b.AddWithdrawal(Convert.ToHexStringLower(account.Value.Span), 0), body => body.Withdrawals() is { Count: 1 } withdrawals && withdrawals.Values.Single() == 0);
+        await StepAsync(4, b => b.AddWithdrawal(Convert.ToHexStringLower(account.Value.Span), 0), body => body.Withdrawals is { Count: 1 } withdrawals && withdrawals.Single().Value == 0);
         await StepAsync(5, b => b.AddProposal(ProposalProcedure.Create(proposalDeposit, account, InfoAction.Create(6), Anchor.Create("https://example.invalid", new Hash32(new byte[32])))),
             body => body.ProposalProcedures?.Any(p => p.GovAction is InfoAction && p.Deposit == proposalDeposit) == true);
         await StepAsync(6, b => b.AddRegisterPool(Pool(poolCost)), body => body.Certificates?.Any(c => c is PoolRegistration pool && pool.Cost == poolCost) == true);
@@ -129,9 +129,9 @@ public sealed class TxBuilderLedgerRcTests
         const ulong fee = 400_000;
         // The change is the whole input less the fee: the key deposit that the registration owes is not taken out of it.
         byte[] scriptHash = [.. Enumerable.Repeat((byte)0x5c, 28)];
-        PostMaryTransaction transaction = TransactionBuilder.Create(chain.Parameters).AddInput(chain.Funds.Outref)
+        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(TransactionBuilder.Create(chain.Parameters).AddInput(chain.Funds.Outref)
             .AddOutput(chain.Address, Lovelace.FromAmount(chain.Funds.Output.Amount.Lovelace - fee))
-            .AddCertificate(StakeRegistration.Create(0, Credential.Create(1, new Hash28(scriptHash)))).SetFee(fee).Build();
+            .AddCertificate(StakeRegistration.Create(0, Credential.Create(1, new Hash28(scriptHash)))).SetFee(fee).Build().Value);
         int[] path = await chain.RefuseAsync(1, transaction, cancellationToken);
         chain.Require(1, path is [1, 0, 6]);
         chain.Finish();

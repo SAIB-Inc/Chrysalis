@@ -52,31 +52,47 @@ public sealed class WitnessRequirements
 
     internal static WitnessRequirements FromBuilder(TransactionBuilder builder, IReadOnlyCollection<ResolvedInput> utxos)
     {
+        (WitnessRequirements result, List<NativeScript> required) = Collect(builder.Inputs, builder.CollateralInputs ?? [], builder.ReferenceInputs ?? [], builder.CurrentWithdrawals?.Value,
+            builder.CertificatesList ?? [], builder.Votes?.Value.Keys.AsEnumerable() ?? [], builder.RequiredSigners ?? [], builder.Mint?.Value,
+            builder.ProposalProcedures ?? CborList.Create<ProposalProcedure>([]), builder.NativeScripts ?? [], utxos);
+        foreach (NativeScript script in required)
+        {
+            AddNativeKeys(script, result.VKeyHashes);
+        }
+        return result;
+    }
+
+    // The walk of the credentials a transaction's parts require, for a builder and for a built transaction; it returns the native scripts it found required and adds none of their keys, as which of them a caller needs differs.
+    internal static (WitnessRequirements Requirements, List<NativeScript> Required) Collect(
+        IEnumerable<TransactionInput> inputs, IEnumerable<TransactionInput> collateral, IEnumerable<TransactionInput> referenceInputs, CborMap<RewardAccount, ulong>? withdrawals,
+        IEnumerable<Certificate> certificates, IEnumerable<Voter> voters, IEnumerable<KeyHash> requiredSigners, CborMap<PolicyId, TokenBundleMint>? mint,
+        IEnumerable<ProposalProcedure> proposals, IEnumerable<NativeScript> witnessScripts, IReadOnlyCollection<ResolvedInput> utxos)
+    {
         WitnessRequirements result = new();
         HashSet<string> byronRoots = [];
-        List<NativeScript> nativeScripts = [.. builder.NativeScripts ?? []];
-        foreach (TransactionInput input in builder.Inputs)
+        List<NativeScript> nativeScripts = [.. witnessScripts];
+        foreach (TransactionInput input in inputs)
         {
             ResolvedInput resolved = TransactionBuilderExtensions.Resolve(input, utxos);
             AddPayment(resolved);
             AddScriptRef(resolved);
         }
-        foreach (TransactionInput input in builder.CollateralInputs ?? [])
+        foreach (TransactionInput input in collateral)
         {
             AddPayment(TransactionBuilderExtensions.Resolve(input, utxos));
         }
-        foreach (TransactionInput input in builder.ReferenceInputs ?? [])
+        foreach (TransactionInput input in referenceInputs)
         {
             AddScriptRef(TransactionBuilderExtensions.Resolve(input, utxos));
         }
-        if (builder.CurrentWithdrawals is { } withdrawals)
+        if (withdrawals is { } accounts)
         {
-            foreach ((RewardAccount account, _) in withdrawals.Value)
+            foreach ((RewardAccount account, _) in accounts)
             {
                 AddCredential((account.Value.Span[0] & 0x10) != 0, account.Value.Span.Slice(1, 28));
             }
         }
-        foreach (Certificate certificate in builder.CertificatesList ?? [])
+        foreach (Certificate certificate in certificates)
         {
             if (certificate is PoolRegistration registration)
             {
@@ -95,22 +111,22 @@ public sealed class WitnessRequirements
                 AddCredential(credential.Type == 1, credential.Hash.AsSpan());
             }
         }
-        foreach (Voter voter in builder.Votes?.Value.Keys.AsEnumerable() ?? [])
+        foreach (Voter voter in voters)
         {
             AddCredential(voter.Tag is 1 or 3, voter.Hash.AsSpan());
         }
-        foreach (KeyHash key in builder.RequiredSigners ?? [])
+        foreach (KeyHash key in requiredSigners)
         {
             AddCredential(false, key.AsSpan());
         }
-        if (builder.Mint is { } mint)
+        if (mint is { } minted)
         {
-            foreach ((PolicyId policy, _) in mint.Value)
+            foreach ((PolicyId policy, _) in minted)
             {
                 AddCredential(true, policy.AsSpan());
             }
         }
-        foreach (ProposalProcedure proposal in builder.ProposalProcedures ?? CborList.Create<ProposalProcedure>([]))
+        foreach (ProposalProcedure proposal in proposals)
         {
             ScriptHash? policy = proposal.GovAction.PolicyHash;
             if (policy is { } hash)
@@ -118,14 +134,7 @@ public sealed class WitnessRequirements
                 AddCredential(true, hash.AsSpan());
             }
         }
-        foreach (NativeScript script in nativeScripts)
-        {
-            if (result.ScriptHashes.Contains(script.Hash()))
-            {
-                AddNativeKeys(script);
-            }
-        }
-        return result;
+        return (result, [.. nativeScripts.Where(script => result.ScriptHashes.Contains(script.Hash()))]);
 
         void AddCredential(bool script, ReadOnlySpan<byte> hash) => _ = script ? result.ScriptHashes.Add(new ScriptHash(hash)) : result.VKeyHashes.Add(new KeyHash(hash));
         void AddPayment(ResolvedInput resolved)
@@ -164,17 +173,18 @@ public sealed class WitnessRequirements
                 nativeScripts.Add(native.NativeScript);
             }
         }
-        void AddNativeKeys(NativeScript script)
+    }
+
+    private static void AddNativeKeys(NativeScript script, HashSet<KeyHash> keys)
+    {
+        if (script is ScriptPubKey key)
         {
-            if (script is ScriptPubKey key)
-            {
-                AddCredential(false, key.KeyHash.AsSpan());
-                return;
-            }
-            foreach (NativeScript child in script.Scripts)
-            {
-                AddNativeKeys(child);
-            }
+            _ = keys.Add(key.KeyHash);
+            return;
+        }
+        foreach (NativeScript child in script.Scripts)
+        {
+            AddNativeKeys(child, keys);
         }
     }
 

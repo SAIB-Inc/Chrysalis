@@ -97,6 +97,34 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
+        /// Gets the withdrawals from the transaction body, if any.
+        /// </summary>
+        /// <value>The withdrawals by reward account, read in place, or null.</value>
+        public CborMap<RewardAccount, ulong>? Withdrawals => self switch
+        {
+            AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Withdrawals?.Value,
+            BabbageTransactionBody babbageTxBody => babbageTxBody.Withdrawals?.Value,
+            ConwayTransactionBody conwayTxBody => conwayTxBody.Withdrawals?.Value,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Withdrawals?.Value,
+            ByronTx => null,
+            null => UnionRefusal.Default<CborMap<RewardAccount, ulong>?>(nameof(TransactionBody))
+        };
+
+        /// <summary>
+        /// Gets the mint field from the transaction body, if any.
+        /// </summary>
+        /// <value>The minted and burned tokens by policy, read in place, or null.</value>
+        public CborMap<PolicyId, TokenBundleMint>? Mint => self switch
+        {
+            AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Mint?.Value,
+            BabbageTransactionBody babbageTxBody => babbageTxBody.Mint?.Value,
+            ConwayTransactionBody conwayTxBody => conwayTxBody.Mint?.Value,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Mint?.Value,
+            ByronTx => null,
+            null => UnionRefusal.Default<CborMap<PolicyId, TokenBundleMint>?>(nameof(TransactionBody))
+        };
+
+        /// <summary>
         /// Gets the auxiliary data hash from the transaction body, if set.
         /// </summary>
         /// <value>The auxiliary data hash, or null.</value>
@@ -264,17 +292,6 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the required top-level guards (key 24) of a Dijkstra body. Experimental until node 12.0.
-        /// </summary>
-        /// <value>The guards with their datums, or null (always null for the other eras). Each access builds a new dictionary (it allocates).</value>
-        public Dictionary<Credential, RequiredGuardDatum>? RequiredTopLevelGuards => self switch
-        {
-            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.RequiredTopLevelGuards,
-            ConwayTransactionBody or BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
-            null => UnionRefusal.Default<Dictionary<Credential, RequiredGuardDatum>?>(nameof(TransactionBody))
-        };
-
-        /// <summary>
         /// Gets the direct deposits (key 25) of a Dijkstra body. Experimental until node 12.0.
         /// </summary>
         /// <value>The deposits by reward account, or null (always null for the other eras).</value>
@@ -324,50 +341,27 @@ public static class TransactionBodyExtensions
     }
 
     /// <summary>
-    /// Gets the withdrawals from the transaction body, if any.
-    /// </summary>
-    /// <param name="self">The transaction body instance.</param>
-    /// <returns>The withdrawals dictionary, or null.</returns>
-    public static Dictionary<RewardAccount, ulong>? Withdrawals(this TransactionBody self) => self switch
-    {
-        AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Withdrawals?.Value.ToDictionary(),
-        BabbageTransactionBody babbageTxBody => babbageTxBody.Withdrawals?.Value.ToDictionary(),
-        ConwayTransactionBody conwayTxBody => conwayTxBody.Withdrawals?.Value.ToDictionary(),
-        DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Withdrawals?.Value.ToDictionary(),
-        ByronTx => null,
-        null => throw CborUnionWire.Uninitialized(nameof(TransactionBody))
-    };
-
-    /// <summary>
-    /// Gets the mint field from the transaction body, if any.
-    /// </summary>
-    /// <param name="self">The transaction body instance.</param>
-    /// <returns>The mint dictionary, or null.</returns>
-    public static Dictionary<string, TokenBundleMint>? Mint(this TransactionBody self)
-    {
-        MultiAssetMint? raw = self switch
-        {
-            AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Mint,
-            BabbageTransactionBody babbageTxBody => babbageTxBody.Mint,
-            ConwayTransactionBody conwayTxBody => conwayTxBody.Mint,
-            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Mint,
-            ByronTx => null,
-            null => throw CborUnionWire.Uninitialized(nameof(TransactionBody))
-        };
-        if (raw is not { } mint) { return null; }
-        return mint.Value.ToHexKeyDictionary();
-    }
-
-    /// <summary>
     /// Gets the voting procedures from the transaction body, if any.
     /// </summary>
     /// <param name="self">The transaction body instance.</param>
     /// <returns>The voting procedures dictionary, or null.</returns>
-    public static Dictionary<Voter, GovActionIdVotingProcedure>? VotingProcedures(this TransactionBody self) => self switch
+    public static IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? GetVotingProcedures(this TransactionBody self) => self switch
     {
         ConwayTransactionBody conwayTxBody => conwayTxBody.VotingProcedures?.Value,
         DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.VotingProcedures?.Value,
         BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
+        null => throw CborUnionWire.Uninitialized(nameof(TransactionBody))
+    };
+
+    /// <summary>
+    /// Gets the required top-level guards (key 24) of a Dijkstra body. Experimental until node 12.0.
+    /// </summary>
+    /// <param name="self">The transaction body instance.</param>
+    /// <returns>The guards with their datums, or null (always null for the other eras). Each call builds a new dictionary (it allocates).</returns>
+    public static IReadOnlyDictionary<Credential, RequiredGuardDatum>? GetRequiredTopLevelGuards(this TransactionBody self) => self switch
+    {
+        DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.RequiredTopLevelGuards,
+        ConwayTransactionBody or BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
         null => throw CborUnionWire.Uninitialized(nameof(TransactionBody))
     };
 }

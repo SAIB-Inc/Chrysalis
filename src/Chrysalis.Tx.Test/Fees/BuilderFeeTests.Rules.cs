@@ -52,7 +52,7 @@ public sealed partial class BuilderFeeTests
     }
 
     // Answers every redeemer it is given with that redeemer's own tag and index (`Result` answers (0, 0) only).
-    private static Task<IReadOnlyList<EvaluationResult>> Answers(PostMaryTransaction tx, ExUnits units) => Task.FromResult<IReadOnlyList<EvaluationResult>>(
+    private static Task<IReadOnlyList<EvaluationResult>> Answers(Transaction tx, ExUnits units) => Task.FromResult<IReadOnlyList<EvaluationResult>>(
         [.. ScriptContextBuilder.ExtractRedeemers(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers)
             .Select(redeemer => new EvaluationResult(redeemer.Tag, redeemer.Index, new(units.Mem, units.Steps)))]);
 
@@ -69,9 +69,9 @@ public sealed partial class BuilderFeeTests
             "v2" => (LanguageSpend(pp, [2]).AddReferenceInput(first), first.Outref),
             "v3" => (LanguageSpend(pp, [3]).AddReferenceInput(first), first.Outref),
             "unused-v3" => (LanguageSpend(pp, [2], first: CliProgram(3)).AddReferenceInput(first), first.Outref),
-            "v3-ref" => (ScriptSpend(pp, input, collateral, script, (_, _) => Result(units.Mem, units.Steps)).AddReferenceInput(carrier).AddReferenceInput(input), input.Outref),
+            "v3-ref" => (ScriptSpend(pp, input, collateral, script, (_, _, _) => Result(units.Mem, units.Steps)).AddReferenceInput(carrier).AddReferenceInput(input), input.Outref),
             "v3-mint" => (Transfer(pp, funds, 2_000_000).AddReferenceInput(funds).ProvideCollateral([collateral])
-                .AddMint(PolicyId.Parse(CliProgram(3).HashHex()), new() { ["00"] = 1 }, CliProgram(3), PlutusInt.Create(0)).UseEvaluator((tx, _) => Answers(tx, units)), funds.Outref),
+                .AddMint(PolicyId.Parse(CliProgram(3).HashHex()), new() { ["00"] = 1 }, CliProgram(3), PlutusInt.Create(0)).UseEvaluator((tx, _, _) => Answers(tx, units)), funds.Outref),
             _ => throw new ArgumentOutOfRangeException(nameof(shape))
         };
     }
@@ -95,7 +95,7 @@ public sealed partial class BuilderFeeTests
     // The signed transaction as the ledger measures it: [body, witnesses, auxiliary data], that is the whole less the one is_valid byte.
     private async Task<(PostMaryTransaction Tx, ulong Size)> Measured()
     {
-        PostMaryTransaction tx = await Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).Complete();
+        PostMaryTransaction tx = Modern(await Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).CompleteAsync(TestContext.Current.CancellationToken));
         return (tx, (ulong)CborSerializer.Serialize(Sign(tx)).Length - 1);
     }
 
@@ -128,7 +128,7 @@ public sealed partial class BuilderFeeTests
     {
         (_, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
         ResolvedInput other = Utxo(0x50, 5_000_000);
-        PostMaryTransaction tx = await ScriptSpend(Parameters(major), input, collateral, script, (_, _) => Result(units.Mem, units.Steps)).AddReferenceInput(other).Complete();
+        PostMaryTransaction tx = Modern(await ScriptSpend(Parameters(major), input, collateral, script, (_, _, _) => Result(units.Mem, units.Steps)).AddReferenceInput(other).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Contains(tx.Body.Inputs, spent => SameOutref(spent, input.Outref));
         Assert.True(SameOutref(other.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ReferenceInputs!.Value)));
     }
@@ -142,7 +142,7 @@ public sealed partial class BuilderFeeTests
     public async Task AnOverlapWithoutPlutusV3Builds(ulong? major, string shape)
     {
         (TxBuilder builder, TransactionInput overlap) = Overlap(Parameters(major), shape);
-        PostMaryTransaction tx = await builder.Complete();
+        PostMaryTransaction tx = Modern(await builder.CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Contains(tx.Body.Inputs, spent => SameOutref(spent, overlap));
         Assert.True(SameOutref(overlap, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ReferenceInputs!.Value)));
     }
@@ -158,8 +158,8 @@ public sealed partial class BuilderFeeTests
         ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.FromAmount(2_000_000)).WithScriptRef(script).Build());
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(v2, PlutusInt.Create(42)))
             .AddReferenceInput(locked.Outref).AddReferenceInput(carrier.Outref).AddOutput(Recipient, Lovelace.FromAmount(2_000_000));
-        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [locked, collateral, carrier])).UseEvaluator((_, _) => Result(units.Mem, units.Steps))
-            .Finalize(builder, Recipient, [locked], [locked, collateral, carrier], [collateral], []) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
+        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [locked, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
+            .Finalize(builder, Recipient, [locked], [locked, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
         Assert.True(SameOutref(locked.Outref, Assert.Single(tx.Body.Inputs)));
         Assert.True(SameOutref(locked.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ReferenceInputs!.Value, reference => SameOutref(reference, locked.Outref))));
     }
@@ -170,8 +170,8 @@ public sealed partial class BuilderFeeTests
     {
         ProtocolParams pp = Parameters(11);
         (_, ResolvedInput spend, ResolvedInput carrier) = NativeScriptInput(0x40);
-        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [spend, carrier])).AddInput(spend).AddReferenceInput(carrier)
-            .PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).Complete();
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, [spend, carrier])).AddInput(spend).AddReferenceInput(carrier)
+            .PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).CompleteAsync(TestContext.Current.CancellationToken));
         AssertNoCollateralNoScriptData(tx);
         ulong referenceSize = FeeEngine.ReferenceScriptSize([spend.Outref], [carrier.Outref], [spend, carrier]);
         Assert.Equal(FeeEngine.MinFee(Sign(tx, 2), pp, referenceScriptSize: referenceSize), tx.Body.Fee);
@@ -183,8 +183,8 @@ public sealed partial class BuilderFeeTests
         ProtocolParams pp = Parameters(11);
         (_, ResolvedInput spend, ResolvedInput carrier) = NativeScriptInput(0x40);
         ResolvedInput collateral = Utxo(3, 10_000_000);
-        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [spend, carrier, collateral])).AddInput(spend).AddReferenceInput(carrier)
-            .PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).ProvideCollateral([collateral]).Complete();
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, [spend, carrier, collateral])).AddInput(spend).AddReferenceInput(carrier)
+            .PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).ProvideCollateral([collateral]).CompleteAsync(TestContext.Current.CancellationToken));
         AssertNoCollateralNoScriptData(tx);
     }
 
@@ -196,7 +196,7 @@ public sealed partial class BuilderFeeTests
         ResolvedInput collateral = Utxo(3, 10_000_000);
         TransactionBuilder b = Low(pp, spend, 2_000_000).AddReferenceInput(carrier.Outref).AddCollateral(collateral.Outref);
         _ = b.CalculateFee([], resolvedInputs: [spend, carrier, collateral]);
-        PostMaryTransaction tx = b.Build();
+        PostMaryTransaction tx = Modern(b.Build());
         Assert.True(SameOutref(collateral.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
         Assert.DoesNotContain(TransactionValidator.Validate(b), issue => issue.Contains("collateral", StringComparison.OrdinalIgnoreCase));
     }
@@ -208,14 +208,14 @@ public sealed partial class BuilderFeeTests
         (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, _, ExUnits units) = ScriptVector();
         (_, ResolvedInput native, ResolvedInput carrier) = NativeScriptInput(0x40);
         int calls = 0;
-        PostMaryTransaction tx = await V3Spend(pp, collateral, native, carrier).ProvideCollateral([collateral]).AddInput(native).AddReferenceInput(carrier)
-            .UseEvaluator((_, _) => { calls++; return Result(units.Mem, units.Steps); }).Complete();
+        PostMaryTransaction tx = Modern(await V3Spend(pp, collateral, native, carrier).ProvideCollateral([collateral]).AddInput(native).AddReferenceInput(carrier)
+            .UseEvaluator((_, _, _) => { calls++; return Result(units.Mem, units.Steps); }).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.True(SameOutref(collateral.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
         _ = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value);
         Assert.Equal(2, calls);
         Assert.Equal(2, tx.Body.Inputs.Count(spent => SameOutref(spent, input.Outref) || SameOutref(spent, native.Outref)));
-        TxBuilder bare = V3Spend(pp, native, carrier).AddInput(native).AddReferenceInput(carrier).UseEvaluator((_, _) => Result(units.Mem, units.Steps));
-        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(bare.Complete);
+        TxBuilder bare = V3Spend(pp, native, carrier).AddInput(native).AddReferenceInput(carrier).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps));
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => bare.CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal("Insufficient collateral funds.", error.Message);
     }
 
@@ -236,7 +236,7 @@ public sealed partial class BuilderFeeTests
     public async Task AnAssetNameOf32BytesBuilds()
     {
         (TxBuilder builder, _) = NativeMint(new string('a', 64));
-        PostMaryTransaction tx = await builder.Complete();
+        PostMaryTransaction tx = Modern(await builder.CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal(32, Assert.Single(Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Mint!.Value.Value).Value.Value).Key.Length);
     }
 
@@ -245,7 +245,7 @@ public sealed partial class BuilderFeeTests
     {
         OutputValue value = Policies(30).WithLovelace(ValueCoin);
         Assert.Equal((int)CanonicalValue, CborSerializer.Serialize(value).Length);
-        PostMaryTransaction tx = await ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue }).Complete();
+        PostMaryTransaction tx = Modern(await ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue }).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs.First().Amount.ToAssetList().Order());
     }
 
@@ -261,7 +261,7 @@ public sealed partial class BuilderFeeTests
         Assert.True((ulong)bytes.Count > CanonicalValue);
         OutputValue value = CborSerializer.Deserialize<OutputValue>(bytes.ToArray());
         Assert.Equal(Policies(30).WithLovelace(ValueCoin).ToAssetList().Order(), value.ToAssetList().Order());
-        PostMaryTransaction tx = await ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue }, value).Complete();
+        PostMaryTransaction tx = Modern(await ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue }, value).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs.First().Amount.ToAssetList().Order());
     }
 
@@ -269,23 +269,23 @@ public sealed partial class BuilderFeeTests
     public async Task ATransactionAtTheSizeLimitBuilds()
     {
         (PostMaryTransaction tx, ulong size) = await Measured();
-        PostMaryTransaction limited = await Transfer(Parameters(11) with { MaxTransactionSize = size }, Utxo(1, 30_000_000), 2_000_000).Complete();
+        PostMaryTransaction limited = Modern(await Transfer(Parameters(11) with { MaxTransactionSize = size }, Utxo(1, 30_000_000), 2_000_000).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal(Hex(tx), Hex(limited));
     }
 
     [Fact]
     public async Task NOptZeroBuildsBeforeVersion11()
     {
-        PostMaryTransaction tx = await Transfer(Parameters(10), Utxo(1, 30_000_000), 2_000_000)
-            .AddProposal(Proposal(ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(nOpt: 0), null, null))).Complete();
+        PostMaryTransaction tx = Modern(await Transfer(Parameters(10), Utxo(1, 30_000_000), 2_000_000)
+            .AddProposal(Proposal(ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(nOpt: 0), null, null))).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ProposalProcedures!.Value);
     }
 
     [Fact]
     public async Task AMinorOf32BitsBuilds()
     {
-        PostMaryTransaction tx = await Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
-            .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, uint.MaxValue), null))).Complete();
+        PostMaryTransaction tx = Modern(await Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
+            .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, uint.MaxValue), null))).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ProposalProcedures!.Value);
     }
 
@@ -294,7 +294,7 @@ public sealed partial class BuilderFeeTests
     public async Task TheBuiltInEvaluatorRunsAtVersion10()
     {
         (_, _, ResolvedInput collateral, _, _) = ScriptVector();
-        PostMaryTransaction tx = await V3Spend(Parameters(10), collateral).ProvideCollateral([collateral]).Complete();
+        PostMaryTransaction tx = Modern(await V3Spend(Parameters(10), collateral).ProvideCollateral([collateral]).CompleteAsync(TestContext.Current.CancellationToken));
         RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value).Value;
         Assert.True(redeemer.ExUnits.Mem > 0 && redeemer.ExUnits.Steps > 0);
     }
@@ -314,7 +314,7 @@ public sealed partial class BuilderFeeTests
     public async Task AnInputThatIsAlsoReferencedIsRefused(ulong? major, string shape)
     {
         (TxBuilder builder, TransactionInput overlap) = Overlap(Parameters(major), shape);
-        await Refused(builder.Complete, OutrefText(overlap), major is 10 ? "protocol version 10" : "Plutus V3");
+        await Refused(() => builder.CompleteAsync(TestContext.Current.CancellationToken), OutrefText(overlap), major is 10 ? "protocol version 10" : "Plutus V3");
     }
 
     [Fact]
@@ -346,18 +346,18 @@ public sealed partial class BuilderFeeTests
             ResolvedInput holder = new(Utxo(1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, token.WithLovelace(30_000_000)));
             builder = new TxBuilder(new CliSnapshotProvider(Parameters(11), [holder])).AddInput(holder).SetChangeAddress(Recipient).PayAssets(Recipient, token);
         }
-        await Refused(builder.Complete, $"Asset name {name} of policy {policy} is 33 bytes; the ledger allows 32.");
+        await Refused(() => builder.CompleteAsync(TestContext.Current.CancellationToken), $"Asset name {name} of policy {policy} is 33 bytes; the ledger allows 32.");
     }
 
     [Fact]
-    public Task AnOutputValueOverTheLimitIsRefused() => Refused(ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue - 1 }).Complete,
+    public Task AnOutputValueOverTheLimitIsRefused() => Refused(() => ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue - 1 }).CompleteAsync(TestContext.Current.CancellationToken),
         $"Output 0 carries a value of {CanonicalValue} bytes; the protocol allows {CanonicalValue - 1}.");
 
     [Fact]
     public async Task ATransactionOverTheSizeLimitIsRefused()
     {
         (_, ulong size) = await Measured();
-        await Refused(Transfer(Parameters(11) with { MaxTransactionSize = size - 1 }, Utxo(1, 30_000_000), 2_000_000).Complete,
+        await Refused(() => Transfer(Parameters(11) with { MaxTransactionSize = size - 1 }, Utxo(1, 30_000_000), 2_000_000).CompleteAsync(TestContext.Current.CancellationToken),
             $"The transaction is {size} bytes with its signatures; the protocol allows {size - 1}.");
     }
 
@@ -369,7 +369,7 @@ public sealed partial class BuilderFeeTests
     {
         ProtocolParamUpdate zero = update == "conway" ? ConwayProtocolParamUpdate.Create(nOpt: 0) : BabbageProtocolParamUpdate.Create(nOpt: 0);
         TxBuilder builder = Transfer(Parameters(major), Utxo(1, 30_000_000), 2_000_000).AddProposal(Proposal(ParameterChangeAction.Create(0, zero, null, null)));
-        await Refused(builder.Complete, "Proposal 0 sets the stake pool target to 0; protocol version 11 refuses that.");
+        await Refused(() => builder.CompleteAsync(TestContext.Current.CancellationToken), "Proposal 0 sets the stake pool target to 0; protocol version 11 refuses that.");
     }
 
     [Fact]
@@ -378,7 +378,7 @@ public sealed partial class BuilderFeeTests
         // SYNTHETIC: [0, nil, {8: 0, 35: 1}, nil], an update that sets the stake pool target to 0 and holds a Dijkstra parameter.
         ParameterChangeAction action = CborSerializer.Deserialize<ParameterChangeAction>(Convert.FromHexString("8400F6A20800182301F6"));
         TxBuilder builder = Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).AddProposal(Proposal(action));
-        await Refused(builder.Complete, "Proposal 0 sets the stake pool target to 0; protocol version 11 refuses that.");
+        await Refused(() => builder.CompleteAsync(TestContext.Current.CancellationToken), "Proposal 0 sets the stake pool target to 0; protocol version 11 refuses that.");
     }
 
     // Point 33 (known only by reading): the baseline for the check that does not exist yet.
@@ -387,7 +387,7 @@ public sealed partial class BuilderFeeTests
     {
         TxBuilder builder = Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
             .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, 1UL << 32), null)));
-        await Refused(builder.Complete, "Proposal 0 names protocol version 11.4294967296; the minor version must fit in 32 bits.");
+        await Refused(() => builder.CompleteAsync(TestContext.Current.CancellationToken), "Proposal 0 names protocol version 11.4294967296; the minor version must fit in 32 bits.");
     }
 
     // Version 13 is above what the evaluator supports: the build stops with its error (before, the builders evaluated at 11 whatever the parameters said).
@@ -399,7 +399,7 @@ public sealed partial class BuilderFeeTests
         (_, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, _) = ScriptVector();
         if (path == "complete")
         {
-            InvalidOperationException error = await Assert.ThrowsAnyAsync<InvalidOperationException>(V3Spend(Parameters(13), collateral).ProvideCollateral([collateral]).Complete);
+            InvalidOperationException error = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => V3Spend(Parameters(13), collateral).ProvideCollateral([collateral]).CompleteAsync(TestContext.Current.CancellationToken));
             _ = Assert.IsType<NotSupportedException>(error.InnerException);
         }
         else
@@ -419,7 +419,7 @@ public sealed partial class BuilderFeeTests
         (_, _, ResolvedInput collateral, _, _) = ScriptVector();
         ExUnits maximum = Parameters(11).MaxTxExUnits!.Value;
         ProtocolParams pp = Parameters(11) with { MaxTxExUnits = part == "memory" ? ExUnits.Create(1, maximum.Steps) : ExUnits.Create(maximum.Mem, 1) };
-        InvalidOperationException error = await Assert.ThrowsAnyAsync<InvalidOperationException>(V3Spend(pp, collateral).ProvideCollateral([collateral]).Complete);
+        InvalidOperationException error = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => V3Spend(pp, collateral).ProvideCollateral([collateral]).CompleteAsync(TestContext.Current.CancellationToken));
         _ = Assert.IsType<BudgetExceededException>(error.InnerException);
     }
 
@@ -428,7 +428,7 @@ public sealed partial class BuilderFeeTests
     {
         (_, _, ResolvedInput collateral, _, _) = ScriptVector();
         InvalidOperationException error = await Assert.ThrowsAnyAsync<InvalidOperationException>(
-            V3Spend(Parameters(11) with { MaxTxExUnits = null }, collateral).ProvideCollateral([collateral]).Complete);
+            () => V3Spend(Parameters(11) with { MaxTxExUnits = null }, collateral).ProvideCollateral([collateral]).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Null(error.InnerException);
         Assert.Contains("maximum execution units", error.Message, StringComparison.Ordinal);
     }
@@ -440,7 +440,7 @@ public sealed partial class BuilderFeeTests
     {
         (_, _, ResolvedInput collateral, _, ExUnits units) = ScriptVector();
         Assert.Equal((500UL, 64_100UL), (units.Mem, units.Steps));
-        PostMaryTransaction tx = await V3Spend(Parameters(11) with { MaxTxExUnits = units }, collateral).ProvideCollateral([collateral]).Complete();
+        PostMaryTransaction tx = Modern(await V3Spend(Parameters(11) with { MaxTxExUnits = units }, collateral).ProvideCollateral([collateral]).CompleteAsync(TestContext.Current.CancellationToken));
         RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value).Value;
         Assert.Equal((units.Mem, units.Steps), (redeemer.ExUnits.Mem, redeemer.ExUnits.Steps));
     }
@@ -468,6 +468,6 @@ public sealed partial class BuilderFeeTests
                 .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, 1UL << 32), null))),
             TransactionRule.None or TransactionRule.ScriptTrailingBytes or TransactionRule.WrongNetwork or _ => throw new ArgumentOutOfRangeException(nameof(rule))
         };
-        Assert.Equal(rule, (await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete)).Rule);
+        Assert.Equal(rule, (await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken))).Rule);
     }
 }

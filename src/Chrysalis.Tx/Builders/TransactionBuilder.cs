@@ -747,7 +747,9 @@ public class TransactionBuilder
 
     /// <summary>Builds and returns the complete transaction.</summary>
     /// <exception cref="NotSupportedException">A Plutus V4 script was added: the Conway witness set holds Plutus V1 to V3 scripts only.</exception>
-    public PostMaryTransaction Build() => PostMaryTransaction.Create(BuildBody(), BuildWitnessSet(), true, BuildAuxiliaryData() is { } aux ? aux : null);
+    public Transaction Build() => BuildPostMary();
+
+    internal PostMaryTransaction BuildPostMary() => PostMaryTransaction.Create(BuildBody(), BuildWitnessSet(), true, BuildAuxiliaryData() is { } aux ? aux : null);
 
     internal IReadOnlyList<TransactionInput>? CollateralInputs => _collateral;
     internal IReadOnlyList<NativeScript>? NativeScripts => _nativeScripts;
@@ -778,7 +780,7 @@ public class TransactionBuilder
         try
         {
             TransactionBuilderExtensions.AddPlaceholders(this, requirements, minimumKeys);
-            signed = Build();
+            signed = BuildPostMary();
         }
         finally
         {
