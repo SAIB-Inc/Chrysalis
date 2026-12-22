@@ -20,6 +20,13 @@ public sealed class TraceTests
     }
 
     [Fact]
+    public void ScriptThatReturnsANonUnitValue_CarriesItsTraces()
+    {
+        EvaluationException failure = Assert.ThrowsAny<EvaluationException>(() => Evaluate($"[{Trace} (con string \"x\") (con integer 1)]"));
+        Assert.Equal(["x"], failure.Traces);
+    }
+
+    [Fact]
     public void FailedScriptWithoutATrace_CarriesNone()
     {
         EvaluationException failure = Assert.ThrowsAny<EvaluationException>(() => Evaluate("(error)"));
