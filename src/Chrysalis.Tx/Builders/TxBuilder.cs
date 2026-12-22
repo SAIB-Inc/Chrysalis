@@ -1,7 +1,6 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
-using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -1064,22 +1063,15 @@ public class TxBuilder
         ScriptHash scriptHash = new(ExtractScriptHash(utxo.Output));
 
         // 1. Check reference inputs for matching script (preferred — avoids witness bloat)
-        foreach (ResolvedInput refInput in _referenceInputs)
+        if (ResolveScriptFromReferenceInputs(scriptHash) is { } referenced)
         {
-            if (refInput.Output is PostAlonzoTransactionOutput { ScriptRef: { } scriptRef })
-            {
-                Script refScript = scriptRef.Deserialize<Script>();
-                if (refScript.Hash() == scriptHash)
-                {
-                    return (refScript, true);
-                }
-            }
+            return (referenced, true);
         }
 
         // 2. Check UTxO output for inline script reference
-        if (utxo.Output is PostAlonzoTransactionOutput { ScriptRef: { } inlineRef })
+        if (ResolveScriptFromOutputs([utxo], scriptHash) is { } inlined)
         {
-            return (inlineRef.Deserialize<Script>(), false);
+            return (inlined, false);
         }
 
         // 3. Check provided scripts
@@ -1143,7 +1135,7 @@ public class TxBuilder
     }
 
     /// <summary>
-    /// Builds a complete redeemer map from ALL directive lists (spend, mint, withdrawal, cert),
+    /// Builds a complete redeemer map from the mint and withdrawal directives (the redeemers of the spend and certificate directives are already in the builder's RedeemerSet)
     /// and from the builder's own RedeemerSet, each by its target in the body as it stands: a directive wins over the set on a shared target.
     /// </summary>
     private void ReindexRedeemers(TransactionBuilder builder, List<TransactionInput>? previous)
@@ -1152,69 +1144,35 @@ public class TxBuilder
         RedeemerMap? old = builder.Redeemers is RedeemerMap map ? map : null;
         ExUnits placeholderExUnits = ExUnits.Create(14_000_000, 10_000_000_000);
         Dictionary<RedeemerKey, RedeemerValue> redeemerMap = [with(RedeemerKeyComparer)];
+        RedeemerBuilder directives = new();
 
-        // ── Tag 0: Spend redeemers (sorted by tx_hash + index) ──
-        foreach (InputDirective directive in _explicitInputs)
-        {
-            if (directive.Redeemer is not { } redeemer)
-            {
-                continue;
-            }
-
-            int sortedIndex = sorted.BinarySearch(directive.Utxo.Outref, InputComparer);
-            if (sortedIndex >= 0)
-            {
-                int oldIndex = previous?.BinarySearch(directive.Utxo.Outref, InputComparer) ?? sortedIndex;
-                redeemerMap[RedeemerKey.Create(0, (ulong)sortedIndex)] =
-                    RedeemerValue.Create(redeemer, KeepUnits(0, oldIndex));
-            }
-        }
-
-        // ── Tag 1: Mint redeemers (the policy's place in the mint, in byte order) ──
-        Dictionary<string, int> mintIndices = RedeemerIndices(
-            builder.Mint is { } minted ? minted.Value.Select(kv => kv.Key) : [], Comparer<PolicyId>.Default, static policy => policy.ToString());
         foreach (MintDirective mint in _mintDirectives)
         {
-            if (mint.Redeemer is { } redeemer && mintIndices.TryGetValue(mint.Policy.ToString(), out int mintIndex))
+            if (mint.Redeemer is { } redeemer)
             {
-                redeemerMap[RedeemerKey.Create(1, (ulong)mintIndex)] =
-                    RedeemerValue.Create(redeemer, KeepUnits(1, mintIndex));
+                _ = directives.AddMint(mint.Policy, redeemer);
             }
         }
 
-        // ── Tag 2: Certificate redeemers (by position in cert list) ──
-        int certificateOffset = (builder.CertificatesList?.Count ?? 0) - _certificateDirectives.Count;
-        for (int i = 0; i < _certificateDirectives.Count; i++)
-        {
-            CertificateDirective cert = _certificateDirectives[i];
-            if (cert.Redeemer is { } redeemer)
-            {
-                redeemerMap[RedeemerKey.Create(2, (ulong)(i + certificateOffset))] =
-                    RedeemerValue.Create(redeemer, KeepUnits(2, i + certificateOffset));
-            }
-        }
-
-        // ── Tag 3: Withdrawal redeemers (the account's place in the ledger's order) ──
-        Dictionary<string, int> withdrawalIndices = RedeemerIndices(
-            builder.CurrentWithdrawals is { } withdrawn ? withdrawn.Value.Select(kv => kv.Key.Value) : [],
-            RewardAccountComparer.Instance, static account => Convert.ToHexString(account.Span));
         foreach (WithdrawalDirective wd in _withdrawalDirectives)
         {
-            if (wd.Redeemer is { } redeemer && withdrawalIndices.TryGetValue(wd.RewardAddressHex, out int wdIndex))
+            if (wd.Redeemer is { } redeemer)
             {
-                redeemerMap[RedeemerKey.Create(3, (ulong)wdIndex)] =
-                    RedeemerValue.Create(redeemer, KeepUnits(3, wdIndex));
+                _ = directives.AddReward(wd.RewardAddressHex, redeemer);
             }
         }
 
-        // ── The builder's own redeemers (a draft's spends, mints, certificates and withdrawals), by target ──
-        if (builder.RedeemerSet.Build(builder) is RedeemerMap targeted)
+        RedeemerBuilder[] sources = [builder.RedeemerSet, directives];
+        foreach (RedeemerBuilder source in sources)
         {
-            foreach ((RedeemerKey key, RedeemerValue value) in targeted.Value)
+            if (source.Build(builder) is RedeemerMap targeted)
             {
-                int index = (int)key.Index;
-                int oldIndex = key.Tag == 0 && previous is { } before ? before.BinarySearch(sorted[index], InputComparer) : index;
-                _ = redeemerMap.TryAdd(key, RedeemerValue.Create(value.Data, KeepUnits(key.Tag, oldIndex)));
+                foreach ((RedeemerKey key, RedeemerValue value) in targeted.Value)
+                {
+                    int index = (int)key.Index;
+                    int oldIndex = key.Tag == (int)RedeemerTag.Spend && previous is { } before ? before.BinarySearch(sorted[index], InputComparer) : index;
+                    redeemerMap[key] = RedeemerValue.Create(value.Data, KeepUnits(key.Tag, oldIndex));
+                }
             }
         }
 
@@ -1239,35 +1197,25 @@ public class TxBuilder
         }
     }
 
-    private Script? ResolveScriptFromReferenceInputs(ScriptHash scriptHash)
+    private Script? ResolveScriptFromReferenceInputs(ScriptHash scriptHash) => ResolveScriptFromOutputs(_referenceInputs, scriptHash);
+
+    private static Script? ResolveScriptFromOutputs(IEnumerable<ResolvedInput> holders, ScriptHash scriptHash)
     {
-        foreach (ResolvedInput refInput in _referenceInputs)
+        foreach (ResolvedInput holder in holders)
         {
-            if (refInput.Output is PostAlonzoTransactionOutput { ScriptRef: { } scriptRef })
+            if (holder.Output is PostAlonzoTransactionOutput { ScriptRef: { } scriptRef })
             {
-                Script refScript = CborSerializer.Deserialize<Script>(scriptRef.GetValue());
-                if (refScript.Hash() == scriptHash)
+                Script script = scriptRef.Deserialize<Script>();
+                if (script.Hash() == scriptHash)
                 {
-                    return refScript;
+                    return script;
                 }
             }
         }
         return null;
     }
 
-    private static byte[] ExtractScriptHash(TransactionOutput output)
-    {
-        ReadOnlyMemory<byte> addressBytes = output switch
-        {
-            AlonzoTransactionOutput alonzo => alonzo.Address.Value,
-            PostAlonzoTransactionOutput postAlonzo => postAlonzo.Address.Value,
-            ByronTxOut => throw new InvalidOperationException("Unsupported output type"),
-            null => throw CborUnionWire.Uninitialized(nameof(TransactionOutput))
-        };
-
-        // Payment credential is bytes 1..29 of the address
-        return addressBytes.Slice(1, 28).ToArray();
-    }
+    private static byte[] ExtractScriptHash(TransactionOutput output) => output.Address.Slice(1, 28).ToArray();
 
     // ── Output Building ──
 

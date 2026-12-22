@@ -10,6 +10,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
+using Chrysalis.Tx.Models;
 using Chrysalis.Wallet.Utils;
 using Xunit;
 
@@ -170,7 +171,7 @@ public class TransactionBuilderTests
     {
         TransactionBuilder builder = SimpleBuilder()
             .AddInput(new InputBuilder(MakeInput(1, 0), MakeOutput(10_000_000)).PlutusScriptInlineDatum(MakeScript(), PlutusInt.Create(42)));
-        _ = builder.RedeemerSet.UpdateExUnits(0, 1, ExUnits.Create(1, 1)).UpdateExUnits(0, 0, ExUnits.Create(1000, 2000));
+        _ = builder.RedeemerSet.UpdateExUnits(RedeemerTag.Spend, 1, ExUnits.Create(1, 1)).UpdateExUnits(RedeemerTag.Spend, 0, ExUnits.Create(1000, 2000));
 
         ExUnits units = OnlyRedeemer(builder).Value.ExUnits;
         Assert.Equal((1000UL, 2000UL), (units.Mem, units.Steps));

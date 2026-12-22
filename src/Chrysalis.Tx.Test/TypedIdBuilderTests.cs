@@ -81,15 +81,18 @@ public sealed class TypedIdBuilderTests
     public void RedeemerOrderAmongGivenKeysIsKept()
     {
         RedeemerBuilder builder = new();
+        TransactionBuilder body = new();
         (byte Id, ulong Index, int Data)[] spends = [(0x0A, 10, 4), (0x0A, 2, 3), (0x01, 7, 2), (0x01, 0, 1)];
         foreach ((byte id, ulong index, int data) in spends)
         {
             _ = builder.AddSpend(new InputBuilderResult(Input(id, index), Output(0), new() { RedeemerData = PlutusInt.Create(data) }));
+            _ = body.AddInput(Input(id, index));
         }
 
         _ = builder.AddMint(PolicyId.Parse(new string('C', 56)), PlutusInt.Create(13)).AddMint(PolicyId.Parse(new string('b', 56)), PlutusInt.Create(12)).AddMint(PolicyId.Parse(new string('A', 56)), PlutusInt.Create(11));
+        _ = body.AddMint(PolicyId.Parse(new string('C', 56)), "00", 1).AddMint(PolicyId.Parse(new string('b', 56)), "00", 1).AddMint(PolicyId.Parse(new string('A', 56)), "00", 1);
 
-        RedeemerMap map = Assert.IsType<RedeemerMap>(builder.Build().Value);
+        RedeemerMap map = Assert.IsType<RedeemerMap>(builder.Build(body)?.Value);
         Dictionary<(int Tag, ulong Index), string> actual = map.Value.ToDictionary(entry => (entry.Key.Tag, entry.Key.Index), entry => Convert.ToHexString(CborSerializer.Serialize(entry.Value.Data)));
         Dictionary<(int Tag, ulong Index), string> expected = new()
         {

@@ -11,4 +11,4 @@
 
 ## Unchanged
 
-- `RedeemerBuilder.Build()` called on its own, which counts only the keys the builder holds, and `RedeemerBuilder.UpdateExUnits`, whose index counts the same way (its documentation now says so); redeemers set with `SetRedeemers`, and every redeemer `TxBuilder` builds; the redeemer map of a transaction in which every `RedeemerSet` entry has its item in the body and already pointed at it, and the bytes of `DeployScript` outputs on mainnet.
+- Redeemers set with `SetRedeemers`, and every redeemer `TxBuilder` builds; the redeemer map of a transaction in which every `RedeemerSet` entry has its item in the body and already pointed at it, and the bytes of `DeployScript` outputs on mainnet.

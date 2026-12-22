@@ -4,6 +4,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Extensions;
+using Chrysalis.Tx.Models;
 
 namespace Chrysalis.Tx.Builders;
 
@@ -11,7 +12,7 @@ namespace Chrysalis.Tx.Builders;
 /// Builds redeemers with deferred index computation.
 /// Redeemers are stored untagged. When <see cref="TransactionBuilder"/> builds its redeemers from this set, each points at
 /// its input's, policy's, reward account's or certificate's place in the body, in the ledger's order, and one whose item
-/// the body lacks is left out; <see cref="Build()"/> on its own counts only the keys held here.
+/// the body lacks is left out.
 /// </summary>
 public sealed class RedeemerBuilder
 {
@@ -79,66 +80,20 @@ public sealed class RedeemerBuilder
     /// It is not the ledger index an evaluator reports for a transaction <see cref="TransactionBuilder"/> built, which
     /// counts every input, policy, reward account or certificate of the body.
     /// </summary>
-    public RedeemerBuilder UpdateExUnits(int tag, int index, ExUnits exUnits)
+    internal RedeemerBuilder UpdateExUnits(RedeemerTag tag, int index, ExUnits exUnits)
     {
         IEnumerable<UntaggedRedeemer> redeemers = tag switch
         {
-            0 => _spend.Values,
-            1 => _mint.Values,
-            2 => _cert.OfType<UntaggedRedeemer>(),
-            3 => _reward.Values,
-            _ => []
+            RedeemerTag.Spend => _spend.Values,
+            RedeemerTag.Mint => _mint.Values,
+            RedeemerTag.Cert => _cert.OfType<UntaggedRedeemer>(),
+            RedeemerTag.Reward => _reward.Values,
+            RedeemerTag.Vote or RedeemerTag.Propose or _ => []
         };
 
         UntaggedRedeemer? target = redeemers.ElementAtOrDefault(index);
         target?.SetExUnits(exUnits);
         return this;
-    }
-
-    /// <summary>
-    /// Builds the final Redeemers with indices counted only among the keys held here, in sorted key order
-    /// (certificates by position): inputs, policies and reward accounts without a redeemer are not counted.
-    /// </summary>
-    public Redeemers Build()
-    {
-        List<RedeemerEntry> entries = [];
-
-        ulong idx = 0;
-        foreach (UntaggedRedeemer redeemer in _spend.Values)
-        {
-            entries.Add(RedeemerEntry.Create(0, idx++, redeemer.Data, redeemer.ExUnits ?? DefaultExUnits()));
-        }
-
-        idx = 0;
-        foreach (UntaggedRedeemer redeemer in _mint.Values)
-        {
-            entries.Add(RedeemerEntry.Create(1, idx++, redeemer.Data, redeemer.ExUnits ?? DefaultExUnits()));
-        }
-
-        idx = 0;
-        foreach (UntaggedRedeemer redeemer in _reward.Values)
-        {
-            entries.Add(RedeemerEntry.Create(3, idx++, redeemer.Data, redeemer.ExUnits ?? DefaultExUnits()));
-        }
-
-        idx = 0;
-        foreach (UntaggedRedeemer? redeemer in _cert)
-        {
-            if (redeemer is not null)
-            {
-                entries.Add(RedeemerEntry.Create(2, idx, redeemer.Data, redeemer.ExUnits ?? DefaultExUnits()));
-            }
-
-            idx++;
-        }
-
-        // Conway uses RedeemerMap {[tag, index] => [data, exunits]}
-        Dictionary<RedeemerKey, RedeemerValue> map = [];
-        foreach (RedeemerEntry entry in entries)
-        {
-            map[RedeemerKey.Create(entry.Tag, entry.Index)] = RedeemerValue.Create(entry.Data, entry.ExUnits);
-        }
-        return RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(map));
     }
 
     /// <summary>
@@ -157,22 +112,22 @@ public sealed class RedeemerBuilder
 
         foreach (((TxId id, ulong index), UntaggedRedeemer redeemer) in _spend)
         {
-            Add(0, inputs.BinarySearch(TransactionInput.Create(id, index), TxBuilder.InputComparer), redeemer);
+            Add((int)RedeemerTag.Spend, inputs.BinarySearch(TransactionInput.Create(id, index), TxBuilder.InputComparer), redeemer);
         }
 
         foreach ((PolicyId policy, UntaggedRedeemer redeemer) in _mint)
         {
-            Add(1, policies.GetValueOrDefault(policy.ToString(), -1), redeemer);
+            Add((int)RedeemerTag.Mint, policies.GetValueOrDefault(policy.ToString(), -1), redeemer);
         }
 
         foreach ((string account, UntaggedRedeemer redeemer) in _reward)
         {
-            Add(3, accounts.GetValueOrDefault(account, -1), redeemer);
+            Add((int)RedeemerTag.Reward, accounts.GetValueOrDefault(account, -1), redeemer);
         }
 
         for (int position = 0; position < Math.Min(_cert.Count, builder.CertificatesList?.Count ?? 0); position++)
         {
-            Add(2, position, _cert[position]);
+            Add((int)RedeemerTag.Cert, position, _cert[position]);
         }
 
         return map.Count > 0 ? RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(map)) : null;

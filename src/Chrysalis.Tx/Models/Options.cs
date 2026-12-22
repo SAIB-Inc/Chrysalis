@@ -76,12 +76,7 @@ public record InputOptions<T>
     {
         ArgumentNullException.ThrowIfNull(factory);
 
-        RedeemerBuilder = (mapping, context, transactionBuilder) =>
-        {
-            TData data = factory(context);
-            return new Redeemer<ICborType>(tag, 0, data, ExUnits.Create(14_000_000, 10_000_000_000));
-        };
-        return this;
+        return SetRedeemerBuilder((_, context, _) => factory(context), tag);
     }
 }
 
@@ -204,12 +199,7 @@ public record MintOptions<T>
     {
         ArgumentNullException.ThrowIfNull(factory);
 
-        RedeemerBuilder = (mapping, context, transactionBuilder) =>
-        {
-            TData data = factory(context);
-            return new Redeemer<ICborType>(RedeemerTag.Mint, 0, data, ExUnits.Create(98397, 25938682));
-        };
-        return this;
+        return SetRedeemerBuilder((_, context, _) => factory(context));
     }
 
     /// <summary>Gets or sets the identifier for this mint configuration.</summary>
@@ -276,12 +266,7 @@ public record WithdrawalOptions<T>
     {
         ArgumentNullException.ThrowIfNull(factory);
 
-        RedeemerBuilder = (mapping, context, transactionBuilder) =>
-        {
-            TData data = factory(context);
-            return new Redeemer<ICborType>(RedeemerTag.Reward, 0, data, ExUnits.Create(1648071, 497378507));
-        };
-        return this;
+        return SetRedeemerBuilder((_, context, _) => factory(context));
     }
 }
 
