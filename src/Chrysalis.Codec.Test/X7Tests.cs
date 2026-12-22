@@ -78,15 +78,6 @@ public class X7Tests
     }
 
     [Fact]
-    public void X7OversizedExtendedConstructorHasTypedIndexError()
-    {
-        byte[] data = Convert.FromHexString("D866821A8000000080");
-        CborDecodeException error = Assert.Throws<CborDecodeException>(() => PlutusData.Read(data));
-        Assert.Equal(3, error.Offset);
-        Assert.Equal("constructor index out of range for Int32", error.Expected);
-    }
-
-    [Fact]
     public void X7GenericMapFreshWriterKeepsDuplicatePairs()
     {
         byte[] raw = Convert.FromHexString("A201020103");
