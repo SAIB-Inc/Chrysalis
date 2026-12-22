@@ -81,7 +81,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
     public async Task<ProtocolParams> GetParametersAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ReadParamsResponse response = await UnaryAsync(_methods.ReadParams, new ReadParamsRequest(), cancellationToken);
+        ReadParamsResponse response = await UnaryAsync(_methods.ReadParams, new ReadParamsRequest(), cancellationToken).ConfigureAwait(false);
         try
         {
             return UtxoRpcParameters.Map(response.Values?.Cardano
@@ -120,7 +120,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
 
         cancellationToken.ThrowIfCancellationRequested();
         if (addresses.Count == 0) { return []; }
-        if (addresses.Count == 1) { return await SearchAsync(addresses[0], cancellationToken); }
+        if (addresses.Count == 1) { return await SearchAsync(addresses[0], cancellationToken).ConfigureAwait(false); }
         ResolvedInputSet merged = new(nameof(UtxoRpc), _methods.SearchUtxos.Name);
         Task<List<ResolvedInput>>[] batch = new Task<List<ResolvedInput>>[Math.Min(5, addresses.Count)];
         for (int start = 0; start < addresses.Count; start += batch.Length)
@@ -128,7 +128,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             int size = Math.Min(batch.Length, addresses.Count - start);
             for (int i = 0; i < size; i++) { batch[i] = SearchAsync(addresses[start + i], cancellationToken); }
-            List<ResolvedInput>[] answers = await ProviderHttp.AwaitBatchAsync(Task.WhenAll(batch.AsSpan(0, size)), cancellationToken);
+            List<ResolvedInput>[] answers = await ProviderHttp.AwaitBatchAsync(Task.WhenAll(batch.AsSpan(0, size)), cancellationToken).ConfigureAwait(false);
             for (int i = 0; i < answers.Length; i++)
             {
                 string request = (start + i).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -149,7 +149,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
         HashSet<string> cursors = [with(StringComparer.Ordinal)];
         while (true)
         {
-            LeanUtxosResponse response = await UnaryAsync(_methods.SearchUtxos, request, cancellationToken);
+            LeanUtxosResponse response = await UnaryAsync(_methods.SearchUtxos, request, cancellationToken).ConfigureAwait(false);
             try
             {
                 bool more = response.HasNextToken && response.NextToken.Length != 0;
@@ -198,7 +198,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
         LeanUtxosResponse response;
         try
         {
-            response = await UnaryAsync(_methods.ReadUtxos, new ReadUtxosRequest { Keys = { new TxoRef { Hash = hash, Index = (uint)index } } }, cancellationToken);
+            response = await UnaryAsync(_methods.ReadUtxos, new ReadUtxosRequest { Keys = { new TxoRef { Hash = hash, Index = (uint)index } } }, cancellationToken).ConfigureAwait(false);
         }
         catch (UtxoRpcException exception) when (exception.StatusCode == StatusCode.NotFound)
         {
@@ -236,7 +236,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
         LeanReadTxResponse response;
         try
         {
-            response = await UnaryAsync(_methods.ReadTx, new ReadTxRequest { Hash = hash }, cancellationToken);
+            response = await UnaryAsync(_methods.ReadTx, new ReadTxRequest { Hash = hash }, cancellationToken).ConfigureAwait(false);
         }
         catch (UtxoRpcException exception) when (exception.StatusCode == StatusCode.NotFound)
         {
@@ -264,7 +264,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
         SubmitTxResponse response = await UnaryAsync(_methods.SubmitTx, new SubmitTxRequest
         {
             Tx = new SubmitChainTx { Raw = UnsafeByteOperations.UnsafeWrap(CborSerializer.SerializeToMemory(tx)) }
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
         try
         {
             if (response.Ref.Length != 32) { throw new InvalidDataException("The submitted transaction ref must be 32 bytes."); }
@@ -291,12 +291,12 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
                 _methods.WaitForTx, null, new CallOptions(_headers, cancellationToken: cancellationToken),
                 new WaitForTxRequest { Ref = { hash } });
             bool first = true;
-            while (await call.ResponseStream.MoveNext(cancellationToken))
+            while (await call.ResponseStream.MoveNext(cancellationToken).ConfigureAwait(false))
             {
                 WaitForTxResponse message = call.ResponseStream.Current;
                 if (!message.Ref.Equals(hash)) { continue; }
                 if (message.Stage == Stage.Confirmed) { return; }
-                if (first && message.Stage == Stage.Unspecified && await IsOnChainAsync(hash, cancellationToken)) { return; }
+                if (first && message.Stage == Stage.Unspecified && await IsOnChainAsync(hash, cancellationToken).ConfigureAwait(false)) { return; }
                 first = false;
             }
 
@@ -316,7 +316,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
     {
         try
         {
-            LeanReadTxResponse response = await UnaryAsync(_methods.ReadTx, new ReadTxRequest { Hash = hash }, cancellationToken);
+            LeanReadTxResponse response = await UnaryAsync(_methods.ReadTx, new ReadTxRequest { Hash = hash }, cancellationToken).ConfigureAwait(false);
             if (response.Tx is null || response.Tx.NativeBytes.IsEmpty)
             {
                 throw Unusable(_methods.ReadTx, new InvalidDataException("tx.native_bytes is missing."));
@@ -344,7 +344,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
         {
             using AsyncUnaryCall<TResponse> call = _invoker.AsyncUnaryCall(method, null,
                 new CallOptions(_headers, DateTime.UtcNow + _timeout, cancellationToken), request);
-            TResponse response = await call.ResponseAsync;
+            TResponse response = await call.ResponseAsync.ConfigureAwait(false);
             return response;
         }
         catch (RpcException exception)
@@ -354,8 +354,8 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Exception translated = ProviderHttp.TransportFailure(nameof(UtxoRpc), method.Name, exception, cancellationToken);
-            throw ReferenceEquals(method, _methods.SubmitTx) && translated is ProviderException { IsTransient: true }
-                ? new ProviderException($"{translated.Message}; the transaction may have been accepted", isTransient: true)
+            throw ReferenceEquals(method, _methods.SubmitTx) && translated is ProviderException { IsTransient: true } transient
+                ? ProviderHttp.MayHaveBeenAccepted(transient)
                 : translated;
         }
     }
