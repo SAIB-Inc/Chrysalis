@@ -36,7 +36,7 @@ A command-line tool is available at `Chrysalis.Wallet.Cli` for signing and verif
 # Sign a message
 dotnet run --project src/Chrysalis.Wallet.Cli sign \
     --skey payment.skey \
-    --vkey payment.vkey \
+    --address addr1... \
     --payload message.txt
 
 # Verify a signature

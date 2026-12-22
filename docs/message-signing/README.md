@@ -62,12 +62,12 @@ var cip8Format = signedMessage.ToCip8Format();
 # Sign a message
 dotnet run --project src/Chrysalis.Wallet.Cli sign \
     --skey payment.skey \
-    --vkey payment.vkey \
+    --address addr1... \
     --payload message.txt
 
 # Output:
-# Address: addr1vyyl69u8el0mwfjzdytxpmcwlstnpkchts5x2k3r768ds5qge6cps
-# CIP-8 Format: cms_<base64url>_<checksum>
+# Address: addr1... (the address given, bound into the protected header)
+# CIP-8 Format: cms_<base64url><checksum>
 # CBOR Hex: 84582aa20127...
 ```
 

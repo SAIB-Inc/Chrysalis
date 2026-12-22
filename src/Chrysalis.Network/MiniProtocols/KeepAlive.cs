@@ -24,7 +24,7 @@ public enum KeepAliveState
 public sealed class KeepAliveClient(AgentChannel channel) : IMiniProtocol
 {
     private readonly ChannelBuffer _buffer = new(channel);
-    private uint _pendingCookie;
+    private ushort _pendingCookie;
 
     /// <summary>Gets the current state of the KeepAlive protocol.</summary>
     public KeepAliveState State { get; private set; } = KeepAliveState.Client;
@@ -42,7 +42,7 @@ public sealed class KeepAliveClient(AgentChannel channel) : IMiniProtocol
     public async Task SendKeepAliveRequestAsync(CancellationToken cancellationToken)
     {
         EnsureAgency();
-        uint cookie = GenerateCookie();
+        ushort cookie = GenerateCookie();
         await _buffer.SendFullMessageAsync(KeepAliveMessages.KeepAlive(cookie), cancellationToken).ConfigureAwait(false);
         _pendingCookie = cookie;
         State = KeepAliveState.Server;
@@ -62,8 +62,6 @@ public sealed class KeepAliveClient(AgentChannel channel) : IMiniProtocol
         {
             throw new InvalidOperationException($"Invalid keepalive response: {message}");
         }
-
-        EnsureCookieInRange(response.Cookie);
 
         if (response.Cookie != _pendingCookie)
         {
@@ -110,15 +108,7 @@ public sealed class KeepAliveClient(AgentChannel channel) : IMiniProtocol
         }
     }
 
-    private static uint GenerateCookie() => (uint)RandomNumberGenerator.GetInt32(0, ushort.MaxValue + 1);
-
-    private static void EnsureCookieInRange(uint cookie)
-    {
-        if (cookie > ushort.MaxValue)
-        {
-            throw new InvalidOperationException($"Keepalive cookie out of range: {cookie}");
-        }
-    }
+    private static ushort GenerateCookie() => (ushort)RandomNumberGenerator.GetInt32(0, ushort.MaxValue + 1);
 }
 
 /// <summary>
@@ -128,7 +118,7 @@ public sealed class KeepAliveClient(AgentChannel channel) : IMiniProtocol
 public sealed class KeepAliveServer(AgentChannel channel) : IMiniProtocol
 {
     private readonly ChannelBuffer _buffer = new(channel);
-    private uint _pendingCookie;
+    private ushort _pendingCookie;
 
     /// <summary>Gets the current state of the KeepAlive protocol.</summary>
     public KeepAliveState State { get; private set; } = KeepAliveState.Client;
@@ -152,7 +142,6 @@ public sealed class KeepAliveServer(AgentChannel channel) : IMiniProtocol
         switch (message)
         {
             case MessageKeepAlive keepAlive:
-                EnsureCookieInRange(keepAlive.Cookie);
                 _pendingCookie = keepAlive.Cookie;
                 State = KeepAliveState.Server;
                 break;
@@ -202,14 +191,6 @@ public sealed class KeepAliveServer(AgentChannel channel) : IMiniProtocol
         if (State != KeepAliveState.Client)
         {
             throw new InvalidOperationException($"Cannot receive keepalive request in state {State}");
-        }
-    }
-
-    private static void EnsureCookieInRange(uint cookie)
-    {
-        if (cookie > ushort.MaxValue)
-        {
-            throw new InvalidOperationException($"Keepalive cookie out of range: {cookie}");
         }
     }
 }

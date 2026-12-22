@@ -14,6 +14,7 @@ using Xunit;
 namespace Chrysalis.IntegrationTests;
 
 /// <summary>Offline attribution contracts for each independently pinned CLI producer.</summary>
+[Trait("Needs", "Nothing")]
 public sealed class B1GoldenProvenanceTests
 {
     /// <summary>Every node's license and notice paths are Golden-relative and name retained bytes with verified digests.</summary>

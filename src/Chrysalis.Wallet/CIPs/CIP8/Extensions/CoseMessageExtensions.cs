@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Text;
 using Chrysalis.Codec.Serialization;
@@ -35,15 +36,14 @@ public static class CoseMessageExtensions
         };
 
         byte[] cbor = message.ToCbor();
-        int totalLength = prefix.Length + Base64Url.GetEncodedLength(cbor.Length) + 1 + EncodedChecksumLength;
+        int totalLength = prefix.Length + Base64Url.GetEncodedLength(cbor.Length) + EncodedChecksumLength;
         return string.Create(totalLength, (prefix, cbor), static (span, state) =>
         {
             state.prefix.AsSpan().CopyTo(span);
-            int separatorIndex = state.prefix.Length + Base64Url.EncodeToChars(state.cbor, span[state.prefix.Length..]);
+            int checksumIndex = state.prefix.Length + Base64Url.EncodeToChars(state.cbor, span[state.prefix.Length..]);
             Span<byte> checksumBytes = stackalloc byte[ChecksumByteLength];
-            _ = BitConverter.TryWriteBytes(checksumBytes, CalculateFnv32a(span[..separatorIndex]));
-            span[separatorIndex] = '_';
-            _ = Base64Url.EncodeToChars(checksumBytes, span[(separatorIndex + 1)..]);
+            BinaryPrimitives.WriteUInt32BigEndian(checksumBytes, CalculateFnv32a(state.cbor));
+            _ = Base64Url.EncodeToChars(checksumBytes, span[checksumIndex..]);
         });
     }
 
@@ -62,15 +62,15 @@ public static class CoseMessageExtensions
         }
 
         int firstUnderscore = span.IndexOf('_');
-        int separatorIndex = span.Length - EncodedChecksumLength - 1;
-        if (firstUnderscore == -1 || separatorIndex <= firstUnderscore + 1 || span[separatorIndex] != '_')
+        int checksumIndex = span.Length - EncodedChecksumLength;
+        if (firstUnderscore == -1 || checksumIndex <= firstUnderscore + 1)
         {
-            throw new FormatException("Invalid CIP-8 format. Expected format: prefix_data_checksum");
+            throw new FormatException("Invalid CIP-8 format. Expected format: cms_, Base64Url data, 6-character checksum");
         }
 
         ReadOnlySpan<char> prefix = span[..(firstUnderscore + 1)];
-        ReadOnlySpan<char> data = span[(firstUnderscore + 1)..separatorIndex];
-        ReadOnlySpan<char> checksum = span[(separatorIndex + 1)..];
+        ReadOnlySpan<char> data = span[(firstUnderscore + 1)..checksumIndex];
+        ReadOnlySpan<char> checksum = span[checksumIndex..];
         if (!TryValidateCanonicalBase64Url(data, out int decodedLength) ||
             !TryValidateCanonicalBase64Url(checksum, out int checksumDecodedLength) ||
             checksumDecodedLength != ChecksumByteLength)
@@ -78,8 +78,14 @@ public static class CoseMessageExtensions
             throw new FormatException("Invalid CIP-8 format. Expected canonical unpadded Base64Url characters.");
         }
 
+        byte[] cbor = new byte[decodedLength];
+        if (!Base64Url.TryDecodeFromChars(data, cbor, out int written) || written != decodedLength)
+        {
+            throw new FormatException("Invalid CIP-8 format. Invalid Base64Url payload.");
+        }
+
         Span<byte> expectedChecksum = stackalloc byte[ChecksumByteLength];
-        _ = BitConverter.TryWriteBytes(expectedChecksum, CalculateFnv32a(span[..separatorIndex]));
+        BinaryPrimitives.WriteUInt32BigEndian(expectedChecksum, CalculateFnv32a(cbor));
         Span<byte> actualChecksum = stackalloc byte[ChecksumByteLength];
         if (!Base64Url.TryDecodeFromChars(checksum, actualChecksum, out int actualChecksumLength) ||
             actualChecksumLength != ChecksumByteLength ||
@@ -91,12 +97,6 @@ public static class CoseMessageExtensions
         if (!prefix.SequenceEqual(Cip8Prefix))
         {
             throw new NotSupportedException($"Unknown CIP-8 prefix: {prefix}");
-        }
-
-        byte[] cbor = new byte[decodedLength];
-        if (!Base64Url.TryDecodeFromChars(data, cbor, out int written) || written != decodedLength)
-        {
-            throw new FormatException("Invalid CIP-8 format. Invalid Base64Url payload.");
         }
 
         return CborSerializer.Deserialize<CoseSign1>(cbor);
@@ -220,12 +220,12 @@ public static class CoseMessageExtensions
         return Base64Url.IsValid(text, out decodedLength);
     }
 
-    private static uint CalculateFnv32a(ReadOnlySpan<char> data)
+    private static uint CalculateFnv32a(ReadOnlySpan<byte> data)
     {
         uint hash = 0x811c9dc5;
-        foreach (char c in data)
+        foreach (byte b in data)
         {
-            hash ^= (byte)c;
+            hash ^= b;
             hash *= 0x01000193;
         }
         return hash;

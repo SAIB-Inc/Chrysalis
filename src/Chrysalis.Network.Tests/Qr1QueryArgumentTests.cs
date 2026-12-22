@@ -20,8 +20,8 @@ public sealed class Qr1QueryArgumentTests
     [InlineData("811822", "833d7bfe8e02a697332622b3b32f9e06609d71a18839b615084b19fc2fcb9d3e", typeof(BaseQuery), false)] // Known-answer Pallas [34]
     [InlineData("82182200", "245c1068db190f29a065a5db9f005cbf07aa3c425603fae8392834ebd982375c", typeof(GlobalQuery), true)] // Known-answer Pallas [34,0]
     [InlineData("82182201", "859da9b6e28079bd7bd460229144753adbff8f9069570707d9c53d317437fbca", typeof(GlobalQuery), true)] // Known-answer Pallas [34,1]
-    [InlineData("82182480", "f38018b1b9e3ff734059d6155b8dc32d65d71e9123df3ef76b958b9048c77c59", typeof(UtxoByAddressQuery), false)] // Known-answer Pallas tag 36 None
-    [InlineData("821827d9010280", "947739f212dd4f693af6b3c2bdfddcb52462db09f8fef0eb97ee43cc1039af23", typeof(UtxoByAddressQuery), false)] // Known-answer Pallas tag 39 empty
+    [InlineData("82182480", "f38018b1b9e3ff734059d6155b8dc32d65d71e9123df3ef76b958b9048c77c59", typeof(GlobalQuery), false)] // Known-answer Pallas tag 36 None
+    [InlineData("821827d9010280", "947739f212dd4f693af6b3c2bdfddcb52462db09f8fef0eb97ee43cc1039af23", typeof(GlobalQuery), false)] // Known-answer Pallas tag 39 empty
     [InlineData("82008200820682182200", "233297438c8fd4585d756ab824ad678ab74cf14cb7697bc3760ec89754153231", typeof(BaseQuery), false)] // Derived Conway All
     [InlineData("82008200820682182201", "8b2b738b7b8ecb1818f81ce78ea3c292d750254271697c44896f3bcfe941b95a", typeof(BaseQuery), false)] // Derived Conway Big
     [InlineData("820082008206811822", "692487e5d8df5ee7ba28064ad6817f1ba3acf971e0be555465a961f8b84238ad", typeof(BaseQuery), false)] // Derived Conway [34]
@@ -29,7 +29,7 @@ public sealed class Qr1QueryArgumentTests
     [InlineData("8301810006", "fa10f10387c36d300f41aa2abbc3a4bc98f3c6089894c37138147caabbe7ac98", typeof(GlobalQuery), true)] // Derived QueryAnytime
     [InlineData("82008301810006", "2d511477bd2bb4939cc83ec4eefde5e7efe7b25cc0e19e145bd9087589ef71b6", typeof(BaseQuery), false)] // Derived LedgerQuery Anytime
     [InlineData("82182481d9010281581c" + PoolHash, "b68e8f7b15dde0e1bac88c4a332e16941de7e450004655d12f0bf106baa3ac62", typeof(GlobalQuery), true)] // Derived tag 36 Some
-    [InlineData("8211d9010281581c" + PoolHash, "43ec0ad3b6334ab34c155135f1ef00b082691b17f0002e59459a2d7589442a1f", typeof(UtxoByAddressQuery), false)] // Derived tag 17 plain pool set
+    [InlineData("8211d9010281581c" + PoolHash, "43ec0ad3b6334ab34c155135f1ef00b082691b17f0002e59459a2d7589442a1f", typeof(GlobalQuery), false)] // Derived tag 17 plain pool set
     [InlineData("821381d9010281581c" + PoolHash, "c53ced475a05b0fbd88d22db279d673c8e34326b86708dca2b16e9445c905d2b", typeof(GlobalQuery), true)] // Derived tag 19 Maybe pool set
     [InlineData("820982182200", "619075b85071e079547f4ae98c63badaacc2b281964f872c203e6369dfc46498", typeof(BaseQuery), false)] // Derived tag 9 GetCBOR
     public void UpstreamQueryVectorsRoundTripWithoutArgumentLoss(string hex, string sha256, Type expectedType, bool checkDirectGlobal)
@@ -89,9 +89,9 @@ public sealed class Qr1QueryArgumentTests
         Assert.Equal(3, truncatedConsumed);
         Assert.Equal(Hex("811822"), CborSerializer.Serialize(truncated with { Raw = default }));
         GlobalQuery prefix = QueryCase<GlobalQuery>(X33UnionDispatchTests.ReadWithoutDecodeThrows(QueryReq.Read, Hex("9f0100ff"), out int consumed));
-        Assert.Equal(2, consumed);
+        Assert.Equal(4, consumed);
         Assert.True(prefix.IsIndefinite);
-        Assert.Equal(Hex("9f01ff"), CborSerializer.Serialize(prefix with { Raw = default }));
+        Assert.Equal(Hex("9f0100ff"), CborSerializer.Serialize(prefix with { Raw = default }));
 
         foreach (string hex in new[] { "8218229f0001ff", "82069f0102ff" }) // Synthetic: opaque indefinite arguments.
         {
@@ -100,6 +100,23 @@ public sealed class Qr1QueryArgumentTests
             Assert.Equal(bytes, CborSerializer.Serialize(X33UnionDispatchTests.CheckRead<GlobalQuery, GlobalQuery>(GlobalQuery.Read, bytes) with { Raw = default }));
         }
         foreach (string invalid in new[] { "", "F5", "80", "8120" }) { _ = Assert.ThrowsAny<CborDecodeException>(() => GlobalQuery.Read(Hex(invalid), out _)); }
+    }
+
+    [Fact]
+    public void AListArgumentUnderSelector10IsOneGlobalQuery()
+    {
+        GlobalQuery query = QueryCase<GlobalQuery>(ReadWithoutDecodeThrows(QueryReq.Read, Hex("820A818200581C" + new string('0', 56)), out int consumed));
+        Assert.Equal(10UL, query.Query);
+        Assert.Equal(35, consumed);
+    }
+
+    [Fact]
+    public void AnIndefiniteQueryWithAnArgumentIsReadWhole()
+    {
+        byte[] bytes = Hex("9f0100ff");
+        GlobalQuery query = GlobalQuery.Read(bytes, out int consumed);
+        Assert.Equal(4, consumed);
+        Assert.Equal(bytes, CborSerializer.Serialize(query with { Raw = default }));
     }
 
     [Fact]

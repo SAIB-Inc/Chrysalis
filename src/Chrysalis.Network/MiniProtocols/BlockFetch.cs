@@ -28,6 +28,7 @@ public enum BlockFetchState
 public class BlockFetch(AgentChannel channel) : IMiniProtocol
 {
     private readonly ChannelBuffer _buffer = new(channel);
+    private bool _held;
 
     /// <summary>
     /// Gets the current state of the protocol.
@@ -52,6 +53,16 @@ public class BlockFetch(AgentChannel channel) : IMiniProtocol
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     public async Task RequestRangeAsync(Point from, Point to, CancellationToken cancellationToken)
     {
+        if (State == BlockFetchState.Busy)
+        {
+            throw new InvalidOperationException("BlockFetch cannot request a range: the previous range has not been received. Receive it first.");
+        }
+
+        if (State == BlockFetchState.Streaming)
+        {
+            throw new InvalidOperationException("BlockFetch cannot request a range: the previous range was not read to its end. Finish reading it if its loop is still open; otherwise dispose the client and connect again.");
+        }
+
         if (State != BlockFetchState.Idle)
         {
             throw new InvalidOperationException($"Cannot request range in state {State}");
@@ -65,6 +76,7 @@ public class BlockFetch(AgentChannel channel) : IMiniProtocol
     /// <summary>
     /// Receives blocks after a RequestRange has been sent, deserializing each as <typeparamref name="T"/>.
     /// Transitions: Busy → Streaming → Idle (or Busy → Idle if NoBlocks).
+    /// Leaving the loop early, by a break or by an exception in its body, reads and discards the rest of the range first; cancel the token to leave without reading.
     /// </summary>
     /// <typeparam name="T">The CBOR type to deserialize each block body as.</typeparam>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
@@ -72,56 +84,15 @@ public class BlockFetch(AgentChannel channel) : IMiniProtocol
     public async IAsyncEnumerable<T> ReceiveBlocksAsync<T>(
         [EnumeratorCancellation] CancellationToken cancellationToken) where T : ICborType
     {
-        if (State != BlockFetchState.Busy)
+        await foreach (BlockFetchMessage message in ReceiveBlockMessagesAsync(cancellationToken).ConfigureAwait(false))
         {
-            throw new InvalidOperationException($"Cannot receive blocks in state {State}");
-        }
-
-        BlockFetchMessage response = await _buffer
-            .ReceiveFullMessageAsync<BlockFetchMessage>(cancellationToken)
-            .ConfigureAwait(false);
-
-        switch (response)
-        {
-            case NoBlocks:
-                State = BlockFetchState.Idle;
-                yield break;
-
-            case StartBatch:
-                State = BlockFetchState.Streaming;
-                break;
-
-            default:
-                throw new InvalidOperationException(
-                    $"Unexpected message in Busy state: {response.GetType().Name}");
-        }
-
-        while (true)
-        {
-            BlockFetchMessage blockMsg = await _buffer
-                .ReceiveFullMessageAsync<BlockFetchMessage>(cancellationToken)
-                .ConfigureAwait(false);
-
-            switch (blockMsg)
-            {
-                case BlockBody block:
-                    yield return block.Body.Deserialize<T>();
-                    break;
-
-                case BatchDone:
-                    State = BlockFetchState.Idle;
-                    yield break;
-
-                default:
-                    throw new InvalidOperationException(
-                        $"Unexpected message in Streaming state: {blockMsg.GetType().Name}");
-            }
+            yield return ((BlockBody)message).Body.Deserialize<T>();
         }
     }
 
     /// <summary>
     /// Receives raw block messages after a RequestRange, yielding each BlockBody without deserializing.
-    /// Always drains through BatchDone so the state returns to Idle even if the caller stops early.
+    /// Leaving the loop early, by a break or by an exception in its body, reads and discards the rest of the range first; cancel the token to leave without reading.
     /// </summary>
     public async IAsyncEnumerable<BlockFetchMessage> ReceiveBlockMessagesAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -150,31 +121,39 @@ public class BlockFetch(AgentChannel channel) : IMiniProtocol
                     $"Unexpected message in Busy state: {response.GetType().Name}");
         }
 
-        while (true)
+        try
         {
-            BlockFetchMessage blockMsg = await _buffer
-                .ReceiveFullMessageAsync<BlockFetchMessage>(cancellationToken)
-                .ConfigureAwait(false);
-
-            switch (blockMsg)
+            while (await ReceiveBlockAsync(cancellationToken).ConfigureAwait(false) is BlockBody block)
             {
-                case BlockBody:
-                    yield return blockMsg;
-                    break;
-
-                case BatchDone:
-                    State = BlockFetchState.Idle;
-                    yield break;
-
-                default:
-                    throw new InvalidOperationException(
-                        $"Unexpected message in Streaming state: {blockMsg.GetType().Name}");
+                _held = true;
+                yield return block;
+                _held = false;
+            }
+        }
+        finally
+        {
+            while (_held && !cancellationToken.IsCancellationRequested)
+            {
+                _held = await ReceiveBlockAsync(cancellationToken).ConfigureAwait(false) is not null;
             }
         }
     }
 
+    private async ValueTask<BlockBody?> ReceiveBlockAsync(CancellationToken cancellationToken)
+    {
+        BlockFetchMessage message = await _buffer.ReceiveFullMessageAsync<BlockFetchMessage>(cancellationToken).ConfigureAwait(false);
+        if (message is BatchDone)
+        {
+            State = BlockFetchState.Idle;
+            return null;
+        }
+
+        return message as BlockBody ?? throw new InvalidOperationException($"Unexpected message in Streaming state: {message.GetType().Name}");
+    }
+
     /// <summary>
     /// Fetches all blocks in a range. Combines RequestRange + ReceiveBlocks.
+    /// Leaving the loop early, by a break or by an exception in its body, reads and discards the rest of the range first; cancel the token to leave without reading.
     /// </summary>
     /// <typeparam name="T">The CBOR type to deserialize each block body as.</typeparam>
     /// <param name="from">The start point (inclusive).</param>

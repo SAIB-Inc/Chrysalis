@@ -126,7 +126,7 @@ internal static class HarnessChecks
             MessageKeepAlive first = CborSerializer.Deserialize<MessageKeepAlive>(request.Payload.ToArray());
             Console.WriteLine("Fake relay: first block consumed; 80 BlockFetch frames precede the keep-alive reply.");
             for (int i = 0; i < 80; i++) { await SendAsync(ProtocolType.BlockFetch, rest.AsMemory(i * 1024, 1024)).ConfigureAwait(false); }
-            await ReplyAsync(first.Cookie).ConfigureAwait(false);
+            await ReplyAsync(first).ConfigureAwait(false);
             for (int offset = 80 * 1024; offset < rest.Length; offset += 1024)
             {
                 await SendAsync(ProtocolType.BlockFetch, rest.AsMemory(offset, Math.Min(1024, rest.Length - offset))).ConfigureAwait(false);
@@ -135,11 +135,11 @@ internal static class HarnessChecks
             {
                 request = await ReadRequestAsync(bearer.Output, cancellation.Token).ConfigureAwait(false);
                 MessageKeepAlive ping = CborSerializer.Deserialize<MessageKeepAlive>(request.Payload.ToArray());
-                await ReplyAsync(ping.Cookie).ConfigureAwait(false);
+                await ReplyAsync(ping).ConfigureAwait(false);
             }
         }
 
-        Task ReplyAsync(uint cookie) => SendAsync(ProtocolType.KeepAlive, CborSerializer.Serialize(new MessageKeepAliveResponse(1, cookie)));
+        Task ReplyAsync(MessageKeepAlive received) => SendAsync(ProtocolType.KeepAlive, CborSerializer.Serialize(new MessageKeepAliveResponse(1, received.Cookie)));
 
         async Task SendAsync(ProtocolType protocol, ReadOnlyMemory<byte> payload)
         {

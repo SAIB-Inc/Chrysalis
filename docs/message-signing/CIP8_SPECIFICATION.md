@@ -341,26 +341,26 @@ public static class CoseMessageExtensions
             _ => throw new NotSupportedException()
         };
         
-        // Calculate FNV32a checksum
-        var checksum = CalculateFnv32a($"{prefix}{base64url}");
+        // Calculate FNV32a checksum over the COSE bytes, big-endian
+        var checksum = CalculateFnv32a(cbor);
         var checksumBase64 = Base64UrlEncode(checksum);
         
-        return $"{prefix}{base64url}_{checksumBase64}";
+        return $"{prefix}{base64url}{checksumBase64}";
     }
     
     // Parse from CIP-8 format
     public static ICoseMessage FromCip8Format(string cip8Message)
     {
         // Validate format and checksum
-        var parts = cip8Message.Split('_');
-        if (parts.Length != 3) throw new FormatException("Invalid CIP-8 format");
+        var prefixLength = cip8Message.IndexOf('_') + 1;
+        if (prefixLength == 0 || cip8Message.Length < prefixLength + 6) throw new FormatException("Invalid CIP-8 format");
         
-        var prefix = $"{parts[0]}_";
-        var data = parts[1];
-        var checksum = parts[2];
+        var prefix = cip8Message[..prefixLength];
+        var data = cip8Message[prefixLength..^6];
+        var checksum = cip8Message[^6..];
         
         // Verify checksum
-        var expectedChecksum = CalculateFnv32a($"{prefix}{data}");
+        var expectedChecksum = CalculateFnv32a(Base64UrlDecode(data));
         var actualChecksum = Base64UrlDecode(checksum);
         if (!expectedChecksum.SequenceEqual(actualChecksum))
             throw new InvalidOperationException("Invalid checksum");

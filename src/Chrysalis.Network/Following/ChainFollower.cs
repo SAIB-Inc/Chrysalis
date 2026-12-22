@@ -50,11 +50,8 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
         }
         // The compiler's rule for an [EnumeratorCancellation] token, as BlockFetch.ReceiveBlocksAsync follows it:
         // a token given to WithCancellation cancels the follow as well as the one given to Follow.
-        if (cancellationToken.CanBeCanceled && cancellationToken != _token)
-        {
-            _linked = _token.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(_token, cancellationToken) : null;
-            _token = _linked?.Token ?? cancellationToken;
-        }
+        _linked = CancellationTokenSource.CreateLinkedTokenSource(_token, cancellationToken);
+        _token = _linked.Token;
 
         return this;
     }
@@ -74,27 +71,24 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
     }
 
     /// <summary>Leaves the handler to the next follow only when the node owes this one nothing. Safe to call twice.</summary>
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_turn is { } turn && _owed == 0 && chain.State == ChainSyncState.Idle && fetch?.State is null or BlockFetchState.Idle)
         {
             turn.Dispose();
         }
         _turn = null;
-        _linked?.Dispose();
+        if (_linked is not null)
+        {
+            await _linked.CancelAsync().ConfigureAwait(false);
+            _linked.Dispose();
+            _linked = null;
+        }
         if (_blocks is not null)
         {
-            try
-            {
-                return _blocks.DisposeAsync();
-            }
-            finally
-            {
-                _blocks = null;
-            }
+            await _blocks.DisposeAsync().ConfigureAwait(false);
+            _blocks = null;
         }
-
-        return default;
     }
 
     private void Resume()
