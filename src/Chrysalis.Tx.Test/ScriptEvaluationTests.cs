@@ -93,7 +93,7 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
     {
         const string marker = "; traces: ";
         string longest = $"[(lam piece [(builtin appendString) piece piece]) (con string \"{new string('c', 110)}\")]";
-        string program = Traced("(con string \"dropped\")", Traced("(con string \"first\")", Traced("(con string \"line one\\nline\\u2028two\")", Traced(longest, "(error)"))));
+        string program = Traced("(con string \"dropped\")", Traced("(con string \"first\")", Traced("(con string \"line one\\nline\u2028two\")", Traced(longest, "(error)"))));
         TransactionBuilder builder = WithMaximum(Mint(3, program));
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], null));
         Assert.Contains(marker, failure.Message, StringComparison.Ordinal);
