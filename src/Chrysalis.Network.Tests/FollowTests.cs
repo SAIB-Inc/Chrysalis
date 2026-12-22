@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Chrysalis.Codec;
@@ -12,6 +13,7 @@ using Chrysalis.Network.Core;
 using Chrysalis.Network.Following;
 using Chrysalis.Network.Multiplexer;
 using Xunit;
+using BlockWithEra = Chrysalis.Codec.Types.Cardano.Core.BlockWithEra;
 using ProtocolType = Chrysalis.Network.Core.ProtocolType;
 
 namespace Chrysalis.Network.Tests;
@@ -284,6 +286,119 @@ public sealed class FollowTests
         Assert.Equal(expected, Sent(bearer));
     }
 
+    [Theory]
+    [InlineData("messages")]
+    [InlineData("blocks")]
+    public async Task ARangeLeftEarlyIsDrainedAndTheNextRangeIsFetched(string loop)
+    {
+        Wire wire = Wire.Load();
+        using SendBearer bearer = new();
+        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await FeedAsync(bearer, ProtocolType.BlockFetch, StartBatch, wire.BodyA, wire.BodyB, BatchDone, StartBatch, wire.BodyB, BatchDone);
+
+        await using (IAsyncEnumerator<string> early = ReadRangeAsync(client, loop, CancellationToken.None).GetAsyncEnumerator(CancellationToken.None))
+        {
+            Assert.True(await early.MoveNextAsync());
+        }
+
+        List<string> second = [];
+        await foreach (string block in ReadRangeAsync(client, loop, CancellationToken.None))
+        {
+            second.Add(block);
+        }
+        Assert.Equal([wire.PointB], second);
+    }
+
+    [Theory]
+    [InlineData("messages")]
+    [InlineData("blocks")]
+    public async Task ARangeCancelledMidwayIsNotReadAgainAndRefusesTheNextRange(string loop)
+    {
+        Wire wire = Wire.Load();
+        using SendBearer bearer = new();
+        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await FeedAsync(bearer, ProtocolType.BlockFetch, StartBatch, wire.BodyA, wire.BodyB, BatchDone);
+        using CancellationTokenSource cancel = new();
+
+        await using (IAsyncEnumerator<string> midway = ReadRangeAsync(client, loop, cancel.Token).GetAsyncEnumerator(CancellationToken.None))
+        {
+            Assert.True(await midway.MoveNextAsync());
+            await cancel.CancelAsync();
+        }
+
+        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => client.BlockFetch.RequestRangeAsync(Anchor, Anchor, CancellationToken.None));
+        Assert.Contains("BlockFetch", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AFollowLeftBetweenTheBlocksOfARangeDoesNotReadTheRest()
+    {
+        Wire wire = Wire.Load();
+        using SendBearer bearer = new();
+        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await FeedAsync(bearer, client.ChainSync.Protocol, wire.Found, wire.Rollback, wire.HeaderA, wire.HeaderB);
+        await FeedAsync(bearer, ProtocolType.BlockFetch, StartBatch, wire.BodyA, wire.BodyB, BatchDone);
+        await using ChainFollower follow = new(client.ChainSync, client.BlockFetch, Anchor, 2, CancellationToken.None);
+
+        await using (IAsyncEnumerator<ChainEvent> inside = follow.GetAsyncEnumerator(CancellationToken.None))
+        {
+            _ = Assert.IsType<RollBackward>(await NextAsync(inside));
+            Assert.StartsWith($"forward {wire.PointA} ", DescribeEvent(await NextAsync(inside)), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(MiniProtocols.BlockFetchState.Streaming, client.BlockFetch.State);
+    }
+
+    [Theory]
+    [InlineData("FindIntersection")]
+    [InlineData("NextRequest")]
+    [InlineData("Done")]
+    public async Task APipelinedReplyOwedRefusesTheCall(string call)
+    {
+        Wire wire = Wire.Load();
+        using SendBearer bearer = new();
+        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await client.ChainSync.SendNextRequestBatchAsync(2, CancellationToken.None);
+        await FeedAsync(bearer, client.ChainSync.Protocol, wire.HeaderA);
+        bearer.Output.Clear();
+        Task Call() => call switch
+        {
+            "FindIntersection" => client.ChainSync.FindIntersectionAsync([Anchor], CancellationToken.None),
+            "NextRequest" => client.ChainSync.NextRequestAsync(CancellationToken.None),
+            _ => client.ChainSync.DoneAsync(CancellationToken.None)
+        };
+
+        _ = await Assert.ThrowsAsync<InvalidOperationException>(Call);
+        Assert.Empty(bearer.Output.Bytes);
+    }
+
+    [Fact]
+    public async Task AFindIntersectionAnsweredByARollIsRefused()
+    {
+        Wire wire = Wire.Load();
+        using SendBearer bearer = new();
+        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await FeedAsync(bearer, client.ChainSync.Protocol, wire.HeaderA);
+
+        _ = await Assert.ThrowsAsync<InvalidOperationException>(() => client.ChainSync.FindIntersectionAsync([Anchor], CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task OwedRepliesReceivedFreeFindIntersection()
+    {
+        Wire wire = Wire.Load();
+        using SendBearer bearer = new();
+        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await client.ChainSync.SendNextRequestBatchAsync(2, CancellationToken.None);
+        await FeedAsync(bearer, client.ChainSync.Protocol, AwaitReply, wire.HeaderA, wire.HeaderB, wire.Found);
+        for (int count = 0; count < 3; count++)
+        {
+            _ = await client.ChainSync.ReceiveNextResponseAsync(CancellationToken.None);
+        }
+
+        _ = Assert.IsType<MessageIntersectFound>(await client.ChainSync.FindIntersectionAsync([Anchor], CancellationToken.None));
+    }
+
     [Fact]
     [Trait("Category", "Integration")]
     [Trait("Corpus", "FollowReplay")]
@@ -393,6 +508,25 @@ public sealed class FollowTests
         return events.Current;
     }
 
+    private static async IAsyncEnumerable<string> ReadRangeAsync(PeerClient client, string loop, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (loop == "messages")
+        {
+            await client.BlockFetch.RequestRangeAsync(Anchor, Anchor, cancellationToken);
+            await foreach (BlockFetchMessage message in client.BlockFetch.ReceiveBlockMessagesAsync(cancellationToken))
+            {
+                yield return ShowBlock(CborSerializer.Deserialize<BlockWithEra>(Assert.IsType<BlockBody>(message).Body.Value));
+            }
+        }
+        else
+        {
+            await foreach (BlockWithEra block in client.BlockFetch.FetchRangeAsync<BlockWithEra>(Anchor, Anchor, cancellationToken))
+            {
+                yield return ShowBlock(block);
+            }
+        }
+    }
+
     /// <summary>What the client wrote on the chain-sync and block-fetch protocols, in order, one line per segment.</summary>
     private static List<string> Sent(SendBearer bearer) =>
         [.. N15SegmentTests.Frames(bearer.Output.Bytes)
@@ -431,6 +565,8 @@ public sealed class FollowTests
     private static string ShowPoint(ChainPoint point) => $"{point.Slot}/{Convert.ToHexStringLower(point.Hash)}";
 
     private static string ShowTip(Tip tip) => $"{ShowPoint(tip.Point)}#{tip.BlockNumber}";
+
+    private static string ShowBlock(BlockWithEra block) => $"{block.Block.Slot}/{Convert.ToHexStringLower(block.Block.Hash.ToArray())}";
 
     /// <summary>The last 46 bytes of a chain-sync reply: the node's tip.</summary>
     private static byte[] TipOf(byte[] reply) => reply[^46..];

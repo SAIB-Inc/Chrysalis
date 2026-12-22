@@ -36,6 +36,13 @@ public sealed class N5ReplyLimitTests
         }
     }
 
+    internal static async Task AcquireMonitorAsync(NodeClient client, SendBearer bearer)
+    {
+        Task acquire = client.LocalTxMonitor.AcquireAsync(CancellationToken.None);
+        await N5Wire.ReplyAsync(bearer, ProtocolType.LocalTxMonitor, MonitorAcquired);
+        await acquire.WaitAsync(N5Wire.Deadline, CancellationToken.None);
+    }
+
     internal static Task Request(NodeClient client, string call, CancellationToken token) => call switch
     {
         "monitor acquire" => client.LocalTxMonitor.AcquireAsync(token),
@@ -74,6 +81,10 @@ public sealed class N5ReplyLimitTests
             Task acquire = client.LocalStateQuery.AcquireAsync(null, CancellationToken.None);
             await N5Wire.ReplyAsync(bearer, ProtocolType.LocalStateQuery, QueryAcquired);
             await acquire.WaitAsync(N5Wire.Deadline, CancellationToken.None);
+        }
+        else if (call is "monitor next-tx" or "monitor has-tx" or "monitor sizes" or "monitor measures")
+        {
+            await AcquireMonitorAsync(client, bearer);
         }
         Task pending = RunRequestAsync();
         ProtocolType protocol = call.Split(' ')[0] switch
@@ -135,6 +146,7 @@ public sealed class N5ReplyLimitTests
         using SendBearer bearer = new();
         ManualClock clock = new();
         await using NodeClient client = await StartedNodeAsync(bearer, clock, CancellationToken.None);
+        await AcquireMonitorAsync(client, bearer);
         using CancellationTokenSource cancel = new();
 
         Task sizes = client.LocalTxMonitor.GetSizesAsync(cancel.Token);
@@ -183,6 +195,7 @@ public sealed class N5ReplyLimitTests
         using SendBearer bearer = new();
         ManualClock clock = new();
         await using NodeClient client = await StartedNodeAsync(bearer, clock, CancellationToken.None);
+        await AcquireMonitorAsync(client, bearer);
         int before = clock.Timers.Count;
         client.ReplyTimeLimit = Timeout.InfiniteTimeSpan;
 

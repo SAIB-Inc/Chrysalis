@@ -63,13 +63,19 @@ public class LocalTxMonitor : IMiniProtocol
 
     /// <summary>
     /// Releases the acquired mempool snapshot. The node sends no reply, so this returns once the release is sent;
-    /// a new snapshot can then be acquired on the same connection.
+    /// a new snapshot can then be acquired on the same connection. When no snapshot is acquired it sends nothing.
     /// </summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>A task that completes when the release is sent.</returns>
     /// <exception cref="OperationCanceledException">The token is already cancelled; nothing is sent.</exception>
     public async Task ReleaseAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!_acquired)
+        {
+            return;
+        }
+
         await _channelBuffer.SendFullMessageAsync(LocalTxMonitorMessages.Release(), cancellationToken).ConfigureAwait(false);
         _acquired = false;
     }
@@ -79,8 +85,10 @@ public class LocalTxMonitor : IMiniProtocol
     /// </summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The response message containing the next transaction or an empty response if no more transactions.</returns>
+    /// <exception cref="InvalidOperationException">No mempool snapshot is acquired; nothing is sent.</exception>
     public async Task<LocalTxMonitorMessage> NextTxAsync(CancellationToken cancellationToken)
     {
+        EnsureAcquired(nameof(NextTxAsync));
         NextTx nextTx = LocalTxMonitorMessages.NextTx();
         using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalTxMonitor);
@@ -96,6 +104,7 @@ public class LocalTxMonitor : IMiniProtocol
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The node's <see cref="ReplyHasTx"/>.</returns>
     /// <exception cref="ArgumentException">Thrown before anything is sent when <paramref name="txId"/> is not 64 hexadecimal digits.</exception>
+    /// <exception cref="InvalidOperationException">No mempool snapshot is acquired; nothing is sent.</exception>
     public Task<LocalTxMonitorMessage> HasTxAsync(string txId, CancellationToken cancellationToken) =>
         HasTxAsync(LocalTxMonitorMessages.ConwayTxId(txId), cancellationToken);
 
@@ -106,8 +115,10 @@ public class LocalTxMonitor : IMiniProtocol
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The node's <see cref="ReplyHasTx"/>.</returns>
     /// <exception cref="ArgumentException">Thrown before anything is sent when the id is not 32 bytes.</exception>
+    /// <exception cref="InvalidOperationException">No mempool snapshot is acquired; nothing is sent.</exception>
     public async Task<LocalTxMonitorMessage> HasTxAsync(EraTxId txId, CancellationToken cancellationToken)
     {
+        EnsureAcquired(nameof(HasTxAsync));
         HasTx hasTx = LocalTxMonitorMessages.HasTx(txId);
         using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalTxMonitor);
@@ -121,8 +132,10 @@ public class LocalTxMonitor : IMiniProtocol
     /// </summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The response message containing mempool size data.</returns>
+    /// <exception cref="InvalidOperationException">No mempool snapshot is acquired; nothing is sent.</exception>
     public async Task<LocalTxMonitorMessage> GetSizesAsync(CancellationToken cancellationToken)
     {
+        EnsureAcquired(nameof(GetSizesAsync));
         GetSizes getSizes = LocalTxMonitorMessages.DefaultGetSizes;
         using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalTxMonitor);
@@ -136,14 +149,24 @@ public class LocalTxMonitor : IMiniProtocol
     /// </summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The response message containing mempool measures.</returns>
+    /// <exception cref="InvalidOperationException">No mempool snapshot is acquired; nothing is sent.</exception>
     public async Task<LocalTxMonitorMessage> GetMeasuresAsync(CancellationToken cancellationToken)
     {
         _versions?.EnsureMinimum(32788, nameof(GetMeasuresAsync));
+        EnsureAcquired(nameof(GetMeasuresAsync));
         GetMeasures getMeasures = LocalTxMonitorMessages.DefaultGetMeasures;
         using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalTxMonitor);
         await _channelBuffer.SendFullMessageAsync(getMeasures, cancellationToken).ConfigureAwait(false);
         _owed.Sent();
         return _owed.Read(await _channelBuffer.ReceiveFullMessageAsync<LocalTxMonitorMessage>(cancellationToken).ConfigureAwait(false));
+    }
+
+    private void EnsureAcquired(string call)
+    {
+        if (!_acquired)
+        {
+            throw new InvalidOperationException($"LocalTxMonitor cannot run {call} without an acquired mempool snapshot. Call AcquireAsync first.");
+        }
     }
 }

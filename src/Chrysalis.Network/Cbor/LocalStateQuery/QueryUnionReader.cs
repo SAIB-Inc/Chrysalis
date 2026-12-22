@@ -58,25 +58,18 @@ internal static class QueryUnionReader
         {
             return false;
         }
-        if (count is 2 or -1)
+        if (argument is 6 or 15 && count is 2 or -1
+            && (!framed || count > 0 || (rest.Length > 0 && rest[^1] == 0xFF))
+            && TryCollection(framed && count < 0 ? rest[..^1] : rest, argument == 6, framed, !framed && count < 0))
         {
-            if ((!framed || count > 0 || (rest.Length > 0 && rest[^1] == 0xFF))
-                && TryCollection(framed && count < 0 ? rest[..^1] : rest, framed, !framed && count < 0, out bool isAddressList))
-            {
-                result = isAddressList ? UtxoByAddressQuery.Read(data, out consumed) : UtxoByTxInQuery.Read(data, out consumed);
-                return true;
-            }
-            ReadOnlySpan<byte> elements = rest;
-            if (count < 0 && offset == 0 && end == Unscanned
-                && TryArray(ref elements, out int elementCount) && elementCount != 0
-                && !elements.IsEmpty && elements[0] >> 5 == 4
-                && CborFrameScanner.GetFrameLength(rest) is > 0 and int argumentLength
-                && argumentLength < rest.Length && rest[argumentLength] == 0xFF)
-            {
-                consumed = prefix + argumentLength + 1;
-                result = new GlobalQuery(argument, data[..consumed], data.Slice(prefix, argumentLength), 1, true);
-                return true;
-            }
+            result = argument == 6 ? UtxoByAddressQuery.Read(data, out consumed) : UtxoByTxInQuery.Read(data, out consumed);
+            return true;
+        }
+
+        if (end == Unscanned && count < 0)
+        {
+            result = GlobalQuery.Read(data, out consumed);
+            return true;
         }
 
         if (framed && count > 1)
@@ -112,21 +105,13 @@ internal static class QueryUnionReader
         return true;
     }
 
-    private static bool TryCollection(ReadOnlySpan<byte> data, bool requireExactEnd, bool expectOuterBreak, out bool isAddressList)
+    private static bool TryCollection(ReadOnlySpan<byte> data, bool addresses, bool requireExactEnd, bool expectOuterBreak)
     {
-        isAddressList = true; // Both readers accept empty lists; address wins.
         if (!TryArray(ref data, out int count)) { return false; }
-        if (count > 0 || (count < 0 && !data.IsEmpty && data[0] != 0xFF))
+        while (count > 0 || (count < 0 && !data.IsEmpty && data[0] != 0xFF))
         {
-            ReadOnlySpan<byte> first = data;
-            if (!NetworkUnionPrefix.TrySkipTag(ref first) || first.IsEmpty || first[0] >> 5 is not (2 or 4)) { return false; }
-            isAddressList = first[0] >> 5 == 2;
-            do
-            {
-                if (!(isAddressList ? TryAddress(ref data) : TryTxIn(ref data))) { return false; }
-                if (count > 0) { count--; }
-            }
-            while (count > 0 || (count < 0 && !data.IsEmpty && data[0] != 0xFF));
+            if (!(addresses ? TryAddress(ref data) : TryTxIn(ref data))) { return false; }
+            if (count > 0) { count--; }
         }
         if (count < 0 && !TryBreak(ref data)) { return false; }
         return expectOuterBreak ? !data.IsEmpty && data[0] == 0xFF : !requireExactEnd || data.IsEmpty;
