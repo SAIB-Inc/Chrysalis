@@ -12,7 +12,6 @@ internal sealed class ProtocolQueue(Demuxer owner, ProtocolType protocol, Protoc
     private const int NoWaiter = 0;
     private const int ReadWaiter = 1;
     private const int NotificationWaiter = 2;
-    private const int NonEmptyReadWaiter = 3;
     // A queued item's cost beyond its bytes: its array's header and padding (32), and two 16-byte slots of a queue that doubles.
     private const int ItemCost = 64;
     private readonly Demuxer _owner = owner;
@@ -46,39 +45,30 @@ internal sealed class ProtocolQueue(Demuxer owner, ProtocolType protocol, Protoc
         lock (_owner.Gate) { item = Occupancy == 0 ? default : _items.Peek(); return Occupancy != 0; }
     }
 
-    public override bool TryRead(out ReadOnlyMemory<byte> item) => TryDequeue(skipEmpty: false, out item);
+    public override bool TryRead(out ReadOnlyMemory<byte> item) => TryDequeue(out item);
 
-    private bool TryDequeue(bool skipEmpty, out ReadOnlyMemory<byte> item)
+    private bool TryDequeue(out ReadOnlyMemory<byte> item)
     {
         bool restart;
         lock (_owner.Gate)
         {
             if (Occupancy == 0) { item = default; return false; }
-            do
-            {
-                item = _items.Dequeue();
-                _queued -= item.Length + ItemCost;
-            } while (skipEmpty && item.IsEmpty && Occupancy != 0);
+            item = _items.Dequeue();
+            _queued -= item.Length + ItemCost;
             Drained();
             restart = _owner.RestartLocked(this);
         }
         if (restart) { _owner.CallerTurn(); }
-        return !skipEmpty || !item.IsEmpty;
+        return true;
     }
 
-    public override ValueTask<ReadOnlyMemory<byte>> ReadAsync(CancellationToken cancellationToken = default) =>
-        ReadCoreAsync(skipEmpty: false, cancellationToken);
-
-    internal ValueTask<ReadOnlyMemory<byte>> ReadNonEmptyAsync(CancellationToken cancellationToken = default) =>
-        ReadCoreAsync(skipEmpty: true, cancellationToken);
-
-    private ValueTask<ReadOnlyMemory<byte>> ReadCoreAsync(bool skipEmpty, CancellationToken cancellationToken)
+    public override ValueTask<ReadOnlyMemory<byte>> ReadAsync(CancellationToken cancellationToken = default)
     {
         while (true)
         {
             if (cancellationToken.IsCancellationRequested) { return ValueTask.FromCanceled<ReadOnlyMemory<byte>>(cancellationToken); }
             lock (_owner.Gate) { RejectConcurrent(); }
-            if (TryDequeue(skipEmpty, out ReadOnlyMemory<byte> item)) { return ValueTask.FromResult(item); }
+            if (TryDequeue(out ReadOnlyMemory<byte> item)) { return ValueTask.FromResult(item); }
             int generation;
             short version;
             lock (_owner.Gate)
@@ -89,7 +79,7 @@ internal sealed class ProtocolQueue(Demuxer owner, ProtocolType protocol, Protoc
                 if (_ended) { return ValueTask.FromException<ReadOnlyMemory<byte>>(new ConnectionClosedException(_cause)); }
                 _read.Reset();
                 _read.RunContinuationsAsynchronously = true;
-                _waiting = _outstanding = skipEmpty ? NonEmptyReadWaiter : ReadWaiter;
+                _waiting = _outstanding = ReadWaiter;
                 _waitToken = cancellationToken;
                 generation = ++_generation;
                 version = _read.Version;
@@ -155,7 +145,6 @@ internal sealed class ProtocolQueue(Demuxer owner, ProtocolType protocol, Protoc
     {
         if (item.IsEmpty) { return default; }
         if (_waiting == ReadWaiter) { return TakeWaiter(item, null); }
-        if (_waiting == NonEmptyReadWaiter) { return item.IsEmpty ? default : TakeWaiter(item, null); }
         _items.Enqueue(item);
         _queued += item.Length + ItemCost;
         return _waiting == NotificationWaiter ? TakeWaiter(default, null) : default;
@@ -179,7 +168,7 @@ internal sealed class ProtocolQueue(Demuxer owner, ProtocolType protocol, Protoc
 
     private Delivery TakeWaiter(ReadOnlyMemory<byte> item, Exception? error)
     {
-        Delivery delivery = new(this, _waiting == NonEmptyReadWaiter ? ReadWaiter : _waiting, item, error, _registration, !_ended || Occupancy != 0);
+        Delivery delivery = new(this, _waiting, item, error, _registration, !_ended || Occupancy != 0);
         _waiting = NoWaiter;
         _registration = default;
         _waitToken = default;

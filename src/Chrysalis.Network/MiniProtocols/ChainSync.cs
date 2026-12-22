@@ -170,7 +170,6 @@ public class ChainSync
     /// Sends a single MsgRequestNext without waiting for a response.
     /// For use in pipelined sync. Until every reply is received with <see cref="ReceiveNextResponseAsync"/>, <see cref="FindIntersectionAsync"/>, <see cref="NextRequestAsync"/> and <see cref="DoneAsync"/> are refused.
     /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public async Task SendNextRequestAsync(CancellationToken cancellationToken)
     {
         await _buffer.SendPreEncodedSegmentAsync(_preEncodedNextRequest, cancellationToken).ConfigureAwait(false);
