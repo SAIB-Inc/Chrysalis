@@ -33,7 +33,8 @@ internal static class LedgerParameters
         {
             ["PlutusV1"] = p.CostModelsForScriptLanguage?.PlutusV1?.ToArray(),
             ["PlutusV2"] = p.CostModelsForScriptLanguage?.PlutusV2?.ToArray(),
-            ["PlutusV3"] = p.CostModelsForScriptLanguage?.PlutusV3?.ToArray()
+            ["PlutusV3"] = p.CostModelsForScriptLanguage?.PlutusV3?.ToArray(),
+            ["PlutusV4"] = p.CostModelsForScriptLanguage?.PlutusV4?.ToArray()
         },
         ["executionUnitPrices"] = new Dictionary<string, object?> { ["priceMemory"] = p.ExecutionCosts?.MemPrice, ["priceSteps"] = p.ExecutionCosts?.StepPrice },
         ["maxTxExecutionUnits"] = new Dictionary<string, object?> { ["memory"] = p.MaxTxExUnits?.Mem, ["steps"] = p.MaxTxExUnits?.Steps },
@@ -68,11 +69,40 @@ internal static class LedgerParameters
         ["govActionDeposit"] = p.GovernanceActionDeposit,
         ["dRepDeposit"] = p.DRepDeposit,
         ["dRepActivity"] = p.DRepInactivityPeriod,
-        ["minFeeRefScriptCostPerByte"] = p.MinFeeRefScriptCostPerByte
+        ["minFeeRefScriptCostPerByte"] = p.MinFeeRefScriptCostPerByte,
+        ["maxRefScriptSizePerBlock"] = p.MaxRefScriptSizePerBlock,
+        ["maxRefScriptSizePerTx"] = p.MaxRefScriptSizePerTx,
+        ["refScriptCostStride"] = p.RefScriptCostStride,
+        ["refScriptCostMultiplier"] = p.RefScriptCostMultiplier,
+        ["maxPledgeLeverage"] = p.MaxPledgeLeverage,
+        ["minPoolMargin"] = p.MinPoolMargin,
+        ["leiosAnnouncementPeriodLength"] = p.LeiosAnnouncementPeriodLength,
+        ["leiosVotePeriodLength"] = p.LeiosVotePeriodLength,
+        ["leiosDiffusionPeriodLength"] = p.LeiosDiffusionPeriodLength,
+        ["leiosCommitteeSize"] = p.LeiosCommitteeSize,
+        ["leiosQuorumStakeThreshold"] = p.LeiosQuorumStakeThreshold,
+        ["maxEndorserBlockReferencesSize"] = p.MaxEndorserBlockReferencesSize,
+        ["maxEndorserBlockTxsSize"] = p.MaxEndorserBlockTxsSize,
+        ["maxEndorserBlockExecutionUnits"] = new Dictionary<string, object?> { ["memory"] = p.MaxEndorserBlockExUnits?.Mem, ["steps"] = p.MaxEndorserBlockExUnits?.Steps },
+        ["maxRefScriptSizePerEndorserBlock"] = p.MaxRefScriptSizePerEndorserBlock,
+        ["perasMinCandidateBlockAge"] = p.PerasMinCandidateBlockAge,
+        ["perasHealingFactor"] = p.PerasHealingFactor,
+        ["perasCertBoost"] = p.PerasCertBoost,
+        ["perasTargetCommitteeSize"] = p.PerasTargetCommitteeSize,
+        ["perasBootstrapRound"] = p.PerasBootstrapRound?.ToArray() is [ulong round] ? round : null,
+        ["perasQuorumThresholdSafetyMargin"] = p.PerasQuorumThresholdSafetyMargin,
+        ["refInputsCostPerMultiAssetPolicy"] = p.RefInputsCostPerMultiAssetPolicy,
+        ["refInputsCostPerDatumByte"] = p.RefInputsCostPerDatumByte
     };
 
     private static void Equal(JsonElement expected, object? actual)
     {
+        if (expected.ValueKind == JsonValueKind.Null)
+        {
+            Assert.Null(actual);
+            return;
+        }
+
         Assert.NotNull(actual);
         if (expected.ValueKind == JsonValueKind.Object)
         {

@@ -99,7 +99,7 @@ public sealed class Recv1Mr4DefectTests
             Assert.Null(escaped);
             ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => pending.WaitAsync(N5Wire.Deadline, CancellationToken.None));
             ReplyTimeoutException timeout = Assert.IsType<ReplyTimeoutException>(closed.InnerException);
-            Assert.Same(timeout, client.GetPlexerException());
+            Assert.Same(timeout, client.ConnectionException);
             await client.DisposeAsync();
             Assert.True(bearer.IsDisposed);
         }
@@ -175,13 +175,13 @@ public sealed class Recv1Mr4DefectTests
         {
             await using NodeClient client = NodeClient.CreateFromBearer(bearer);
             client.Replies.Clock = clock;
-            await AssertStartAfterDisposeAsync(bearer, clock, client, () => client.StartAsync(2, CancellationToken.None), client.IsPlexerHealthy, client.GetPlexerException);
+            await AssertStartAfterDisposeAsync(bearer, clock, client, () => client.StartAsync(2, CancellationToken.None), () => client.IsConnected, () => client.ConnectionException);
         }
         else
         {
             await using PeerClient client = PeerClient.CreateFromBearer(bearer);
             client.Replies.Clock = clock;
-            await AssertStartAfterDisposeAsync(bearer, clock, client, () => client.StartAsync(42, TimeSpan.FromHours(1), CancellationToken.None), client.IsPlexerHealthy, client.GetPlexerException);
+            await AssertStartAfterDisposeAsync(bearer, clock, client, () => client.StartAsync(42, TimeSpan.FromHours(1), CancellationToken.None), () => client.IsConnected, () => client.ConnectionException);
         }
     }
 
@@ -196,9 +196,9 @@ public sealed class Recv1Mr4DefectTests
         await N5Wire.ReplyAsync(bearer, ProtocolType.KeepAlive, badReply);
         _ = await Record.ExceptionAsync(() => keepAliveTask.WaitAsync(N5Wire.Deadline, CancellationToken.None));
 
-        InvalidOperationException err = Assert.IsType<InvalidOperationException>(client.GetKeepAliveException());
-        Assert.False(client.IsPlexerHealthy());
-        Assert.Same(err, client.GetPlexerException());
+        InvalidOperationException err = Assert.IsType<InvalidOperationException>(client.KeepAliveException);
+        Assert.False(client.IsConnected);
+        Assert.Same(err, client.ConnectionException);
         ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => client.ChainSync.DoneAsync(CancellationToken.None));
         Assert.Same(err, closed.InnerException);
     }
@@ -260,7 +260,7 @@ public sealed class Recv1Mr4DefectTests
         ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => client.ChainSync.NextRequestAsync(CancellationToken.None).WaitAsync(N5Wire.Deadline, CancellationToken.None));
         Assert.Null(closed.InnerException);
         await client.DisposeAsync();
-        ConnectionClosedException ex = Assert.IsType<ConnectionClosedException>(client.GetPlexerException());
+        ConnectionClosedException ex = Assert.IsType<ConnectionClosedException>(client.ConnectionException);
         Assert.Null(ex.InnerException);
     }
 
@@ -277,8 +277,8 @@ public sealed class Recv1Mr4DefectTests
         clock.Timers[^1].Fire();
         Exception? keepAliveStopped = await Record.ExceptionAsync(() => keepAliveTask.WaitAsync(N5Wire.Deadline, CancellationToken.None));
         await client.DisposeAsync();
-        Assert.False(client.IsKeepAliveHealthy());
-        Assert.Null(client.GetKeepAliveException());
+        Assert.False(client.IsKeepAliveRunning);
+        Assert.Null(client.KeepAliveException);
         Assert.Null(keepAliveStopped);
     }
 
@@ -296,8 +296,8 @@ public sealed class Recv1Mr4DefectTests
         ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => client.Completion.WaitAsync(N5Wire.Deadline, CancellationToken.None));
         Assert.Equal(ProtocolType.Handshake, Assert.IsType<IngressOverrunException>(closed.InnerException).Protocol);
         Assert.Null(await Record.ExceptionAsync(() => keepAliveTask.WaitAsync(N5Wire.Deadline, CancellationToken.None)));
-        Assert.Null(client.GetKeepAliveException());
-        Assert.False(client.IsKeepAliveHealthy());
+        Assert.Null(client.KeepAliveException);
+        Assert.False(client.IsKeepAliveRunning);
     }
 
     [Theory]
@@ -551,7 +551,7 @@ public sealed class Recv1Mr4DefectTests
         Assert.True(error is not ConnectionClosedException, $"the helper threw {error.GetType().Name}: {error.Message}");
         ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => client.Completion.WaitAsync(N5Wire.Deadline, CancellationToken.None));
         Assert.Same(error, closed.InnerException);
-        Assert.Same(error, client.GetPlexerException());
+        Assert.Same(error, client.ConnectionException);
     }
 
     [Fact]

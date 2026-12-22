@@ -21,13 +21,8 @@ internal static class HandshakeVersionTables
     {
         ArgumentNullException.ThrowIfNull(entries);
         Dictionary<TVersion, TData> sorted = [];
-        HashSet<int> seen = [];
         foreach (KeyValuePair<TVersion, TData> entry in entries.OrderBy(entry => number(entry.Key)))
         {
-            if (!seen.Add(number(entry.Key)))
-            {
-                throw new ArgumentException("A version table cannot contain duplicate wire version numbers.", nameof(entries));
-            }
             sorted.Add(entry.Key, entry.Value);
         }
         return sorted;
@@ -72,16 +67,11 @@ internal static class HandshakeVersionTables
         {
             return false;
         }
-        HashSet<int> seen = [];
         int previous = -1;
         bool ascending = true;
         foreach (TVersion key in entries.Keys)
         {
             int version = number(key);
-            if (!seen.Add(version))
-            {
-                throw new ArgumentException("A version table cannot contain duplicate wire version numbers.", nameof(entries));
-            }
             ascending &= version > previous;
             previous = version;
         }

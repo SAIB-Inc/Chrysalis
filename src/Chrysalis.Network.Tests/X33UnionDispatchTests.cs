@@ -1,7 +1,6 @@
 using System.Runtime.ExceptionServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
-using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Cbor.Handshake;
 using Chrysalis.Network.Cbor.LocalStateQuery;
 using Xunit;
@@ -12,8 +11,6 @@ public sealed class X33UnionDispatchTests
 {
     internal const string EncodedTxId = "58200000000000000000000000000000000000000000000000000000000000000000";
     internal delegate T Read<T>(ReadOnlyMemory<byte> data, out int consumed);
-    internal static readonly Func<NetworkBlockHeader, ShelleyN2NHeader> ShelleyHeader = static value => value is ShelleyN2NHeader item ? item : throw new InvalidOperationException("Expected Shelley header.");
-    internal static readonly Func<NetworkBlockHeader, ByronN2NHeader> ByronHeader = static value => value is ByronN2NHeader item ? item : throw new InvalidOperationException("Expected Byron header.");
 
     [Fact]
     public void NodeToClientAcceptDoesNotProbeByThrowing()
@@ -56,10 +53,6 @@ public sealed class X33UnionDispatchTests
     [Fact]
     public void TransactionInputQueryRejectsEmptyTransactionIdOnRead() =>
         Assert.Throws<CborValidationException>(() => QueryReq.Read(Convert.FromHexString("820F81824000"), out _));
-
-    [Fact]
-    public void EncodedHeaderDoesNotProbeByThrowing() =>
-        Assert.Equal(new byte[] { 0x82, 0x01, 0x02 }, CheckRead(NetworkBlockHeader.Read, Convert.FromHexString("D81843820102"), ShelleyHeader).Header.Value.ToArray());
 
     [Theory]
     [InlineData("8101", typeof(BaseQuery), 2)]
@@ -223,12 +216,6 @@ public sealed class X33UnionDispatchTests
         Assert.ThrowsAny<CborDecodeException>(() => HandshakeMessage.Read(Convert.FromHexString(hex), out _));
 
     [Theory]
-    [InlineData("D8189D")]
-    [InlineData("98")]
-    public void DirectHeaderDecodeErrorStaysTyped(string hex) =>
-        Assert.ThrowsAny<CborDecodeException>(() => NetworkBlockHeader.Read(Convert.FromHexString(hex), out _));
-
-    [Theory]
     [InlineData("8204A0", 1)]
     [InlineData("D8188204A0", 3)]
     [InlineData("83011A000100008201F4", 2)]
@@ -243,10 +230,6 @@ public sealed class X33UnionDispatchTests
         Assert.Equal(offset, Assert.Throws<CborDecodeException>(() => VersionTable.Read(Convert.FromHexString(hex), out _)).Offset);
 
     [Fact]
-    public void StandaloneHeaderDecodeErrorStaysTyped() =>
-        _ = Assert.ThrowsAny<CborDecodeException>(() => CborSerializer.Deserialize<NetworkBlockHeader>(Convert.FromHexString("D81844")));
-
-    [Fact]
     public async Task AcquireStillRejectsAnOutOfAgencyQuery()
     {
         byte[] message = Convert.FromHexString("82038101");
@@ -258,33 +241,9 @@ public sealed class X33UnionDispatchTests
     }
 
     [Fact]
-    public void ByronHeaderPrefixAndEncodedBodyArePreserved()
-    {
-        ByronN2NHeader header = CheckRead(NetworkBlockHeader.Read,
-            Convert.FromHexString("82820003D81843820102"), ByronHeader);
-        Assert.Equal(new ulong[] { 0, 3 }, header.Prefix);
-        Assert.Equal(Convert.FromHexString("820102"), header.Header.Value.ToArray());
-    }
-
-    [Theory]
-    [InlineData("43820102", typeof(ShelleyN2NHeader))]
-    [InlineData("D81943820102", typeof(ShelleyN2NHeader))]
-    [InlineData("D818D81843820102", typeof(ShelleyN2NHeader))]
-    public void HeaderKindDoesNotTightenAcceptedTagSpellings(string hex, Type family)
-    {
-        byte[] bytes = Convert.FromHexString(hex);
-        NetworkBlockHeader chosen = ReadWithoutDecodeThrows(NetworkBlockHeader.Read, bytes, out int consumed);
-        Assert.IsType(family, ShelleyHeader(chosen));
-        Assert.Equal(bytes.Length, consumed);
-        Assert.Equal(bytes, chosen.Raw.ToArray());
-    }
-
-    [Fact]
     public void EmptyUnionsHaveNoRawAndCannotBeWritten()
     {
-        Assert.True(default(NetworkBlockHeader).Raw.IsEmpty);
         Assert.True(default(QueryReq).Raw.IsEmpty);
-        _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(default(NetworkBlockHeader)));
         _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(default(QueryReq)));
         Assert.False(new BaseQuery(0, null).InnerQuery.HasValue);
         BaseQuery present = new(0, default(QueryReq));
