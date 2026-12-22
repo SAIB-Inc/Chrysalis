@@ -53,22 +53,4 @@ public record SigStructure(
         writer.WriteByteString(data.Payload);
         writer.WriteEndArray(size);
     }
-
-    /// <summary>
-    /// Reads a SigStructure from CBOR byte data.
-    /// </summary>
-    public static SigStructure Read(ReadOnlyMemory<byte> data)
-    {
-        CborReader reader = new(data.Span);
-        reader.ReadBeginArray();
-        _ = reader.ReadSize();
-
-        string context = reader.ReadString()!;
-        byte[] bodyProtected = reader.ReadByteString().ToArray();
-        byte[] signProtected = reader.ReadByteString().ToArray();
-        byte[] externalAad = reader.ReadByteString().ToArray();
-        byte[] payload = reader.ReadByteString().ToArray();
-
-        return new SigStructure(context, bodyProtected, signProtected, externalAad, payload);
-    }
 }

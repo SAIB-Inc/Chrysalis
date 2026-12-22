@@ -16,7 +16,6 @@ public class CoseSign1Builder
 {
     private byte[] _payload = [];
     private byte[]? _externalAad;
-    private readonly Dictionary<int, byte[]> _protectedHeaders = [];
     private bool _isPayloadExternal;
     private bool _hashPayload;
     private Address? _address;
@@ -58,10 +57,10 @@ public class CoseSign1Builder
         return this;
     }
 
-    /// <summary>Sets the signing algorithm identifier.</summary>
+    /// <summary>Accepts only EdDSA (-8), the algorithm every message is signed with; any other value throws.</summary>
     public CoseSign1Builder WithAlgorithm(int algorithmId = AlgorithmId.EdDSA)
     {
-        _ = algorithmId;
+        ArgumentOutOfRangeException.ThrowIfNotEqual(algorithmId, AlgorithmId.EdDSA);
         return this;
     }
 
@@ -79,36 +78,22 @@ public class CoseSign1Builder
 
         byte[] payload = _hashPayload ? HashUtil.Blake2b224(_payload) : _payload;
 
-        byte[] protectedHeaderBytes;
-        if (_address != null || _protectedHeaders.Count > 0)
+        ArrayBufferWriter<byte> output = new();
+        CborWriter protectedWriter = new(output);
+        int mapSize = _address != null ? 2 : 1;
+        protectedWriter.WriteBeginMap(mapSize);
+
+        protectedWriter.WriteInt32(HeaderLabels.Algorithm);
+        protectedWriter.WriteInt32(AlgorithmId.EdDSA);
+
+        if (_address != null)
         {
-            ArrayBufferWriter<byte> output = new();
-            CborWriter protectedWriter = new(output);
-            protectedWriter.WriteBeginMap(_address != null ? _protectedHeaders.Count + 2 : _protectedHeaders.Count + 1);
-
-            protectedWriter.WriteInt32(HeaderLabels.Algorithm); // algorithm label
-            protectedWriter.WriteInt32(AlgorithmId.EdDSA); // EdDSA
-
-            if (_address != null)
-            {
-                protectedWriter.WriteString(HeaderLabels.Address); // address label
-                protectedWriter.WriteByteString(_address.BytesNoCopy);
-            }
-
-            foreach (KeyValuePair<int, byte[]> header in _protectedHeaders)
-            {
-                protectedWriter.WriteInt32(header.Key);
-                protectedWriter.WriteByteString(header.Value);
-            }
-
-            int mapSize = _address != null ? _protectedHeaders.Count + 2 : _protectedHeaders.Count + 1;
-            protectedWriter.WriteEndMap(mapSize);
-            protectedHeaderBytes = output.WrittenSpan.ToArray();
+            protectedWriter.WriteString(HeaderLabels.Address);
+            protectedWriter.WriteByteString(_address.BytesNoCopy);
         }
-        else
-        {
-            protectedHeaderBytes = [];
-        }
+
+        protectedWriter.WriteEndMap(mapSize);
+        byte[] protectedHeaderBytes = output.WrittenSpan.ToArray();
 
         CborMap unprotectedHeaders = CborMap.Create([new(CborString.Create(HeaderLabels.Hashed), CborBool.Create(_hashPayload))]);
 
