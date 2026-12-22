@@ -23,14 +23,14 @@ public readonly partial struct Transaction : ICborType
         {
             if (TryGetValue(out PostMaryTransaction postMary)) { return postMary.AuxiliaryData; }
             if (TryGetValue(out AllegraTransaction allegra)) { return allegra.AuxiliaryData; }
-            if (TryGetValue(out ShelleyTransaction shelley)) { return shelley.Metadata is { } metadata ? (AuxiliaryData)metadata : null; }
+            if (TryGetValue(out ShelleyTransaction shelley)) { return shelley.Metadata is { } metadata ? metadata : null; }
             if (TryGetValue(out DijkstraTransaction dijkstra)) { return dijkstra.AuxiliaryData; }
-            return TryGetValue(out DijkstraLegacyTransaction legacy) ? legacy.AuxiliaryData : throw CborUnionWire.Uninitialized(nameof(Transaction));
+            return TryGetValue(out DijkstraLegacyTransaction legacy) ? legacy.AuxiliaryData : UnionRefusal.Default<AuxiliaryData?>(nameof(Transaction));
         }
     }
 
     /// <summary>Gets the size of the transaction in bytes.</summary>
-    public int Size => HasValue ? Raw.Length : throw CborUnionWire.Uninitialized(nameof(Transaction));
+    public int Size => HasValue ? Raw.Length : UnionRefusal.Default<int>(nameof(Transaction));
 
     /// <summary>Gets the transaction id. Hashes the body (Blake2b-256) on every read; allocates nothing; store it if you need it twice.</summary>
     public TxId Id => Body.Hash;
