@@ -801,17 +801,7 @@ public class TxBuilder
 
     private static List<Script> CollectScripts(TransactionBuilder builder, IEnumerable<ResolvedInput> inputs)
     {
-        List<Script> scripts = [];
-        foreach ((ReadOnlyMemory<byte> data, int version) in builder.PlutusScripts)
-        {
-            scripts.Add(version switch
-            {
-                1 => PlutusV1Script.Create(1, data),
-                2 => PlutusV2Script.Create(2, data),
-                3 => PlutusV3Script.Create(3, data),
-                _ => throw new NotSupportedException($"Unsupported Plutus version {version}.")
-            });
-        }
+        List<Script> scripts = [.. builder.PlutusScripts];
         foreach (ResolvedInput input in inputs)
         {
             if (input.Output is PostAlonzoTransactionOutput { ScriptRef: { } reference } && reference.Deserialize<Script>() is var script && script.Version() > 0)

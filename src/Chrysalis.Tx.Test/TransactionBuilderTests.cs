@@ -208,6 +208,23 @@ public class TransactionBuilderTests
         Assert.True(builder.RedeemerSet.HasRedeemers);
     }
 
+    [Fact]
+    public void AddMintTwiceUnderOnePolicySumsTheSharedAssetAndKeepsTheOthers()
+    {
+        string policyHex = new('A', 56);
+        PolicyId policy = PolicyId.Parse(policyHex);
+        TransactionBuilder builder = new();
+
+        _ = builder.AddMint(MintBuilder.Create().AddToken(policy, "0A", 3).AddToken(policy, "0B", 4).Build())
+            .AddMint(MintBuilder.Create().AddToken(policy, "0B", 2).AddToken(policy, "0C", 5).Build());
+
+        Dictionary<string, long> assets = builder.Mint!.Value.SignedTokenBundleByPolicyId(policyHex)!;
+        Assert.Equal(3, assets.Count);
+        Assert.Equal(3L, assets["0A"]);
+        Assert.Equal(6L, assets["0B"]);
+        Assert.Equal(5L, assets["0C"]);
+    }
+
     // ── AddCertificate with script ──
 
     [Fact]

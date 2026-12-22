@@ -36,6 +36,64 @@ public sealed class RedeemerPointerTests
         TransactionInput.Create(TxId.Parse(BlockfrostTests.Hash), 0),
         PostAlonzoTransactionOutput.Create(new Address(WalletAddress.FromBech32(BlockfrostTests.Address).ToBytes()), Lovelace.Create(1_000_000_000)));
 
+    /// <summary>A certificate without a redeemer needs no script run, so the transaction has no collateral and no redeemers.</summary>
+    [Fact]
+    public async Task CertificateWithoutARedeemerBuildsWithoutCollateralOrRedeemers()
+    {
+        PostMaryTransaction tx = await Build(Template().AddCertificate((options, _) => options.Certificate = Delegation(new byte[28], 0)));
+
+        Assert.Null(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral);
+        Assert.Null(tx.Witnesses.Redeemers);
+    }
+
+    /// <summary>A certificate with a redeemer runs a script, so the transaction has that redeemer and its collateral is the ADA-only UTxO the coin selection left, not the token-bearing input it selected.</summary>
+    [Fact]
+    public async Task CertificateWithARedeemerBuildsWithAnAdaOnlyCollateralAndTheRedeemer()
+    {
+        ResolvedInput tokens = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(Funds.Output.Address), LovelaceWithMultiAsset.Create(20_000_000, TestScripts.OneToken(A))));
+        TransactionTemplateBuilder<int> template = Template(tokens)
+            .AddOutput((options, _, _) =>
+            {
+                options.To = "change";
+                options.Amount = LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(A));
+            })
+            .AddCertificate((options, _) =>
+            {
+                options.Certificate = Delegation(ScriptHash);
+                options.RedeemerData = PlutusInt.Create(3);
+            });
+        PostMaryTransaction tx = await Build(template);
+
+        TransactionInput collateral = Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value);
+        Assert.Equal(Funds.Outref.TransactionId, collateral.TransactionId);
+        RedeemerKey redeemer = Assert.Single(Assert.IsType<RedeemerMap>(tx.Witnesses.Redeemers?.Value).Value).Key;
+        Assert.Equal((2, 0UL), (redeemer.Tag, redeemer.Index));
+    }
+
+    /// <summary>A party flagged as the change address receives the change, whether the builder or the parameters give it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APartyFlaggedAsChangeReceivesTheChange(bool byParameters)
+    {
+        string account = "60" + N;
+        string owner = Bech32(account);
+        ResolvedInput wallet = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(Convert.FromHexString(account)), Lovelace.Create(20_000_000)));
+        TransactionTemplateBuilder<ChangeParameters> template = TransactionTemplateBuilder.Create<ChangeParameters>(Provider(wallet));
+        ChangeParameters parameters = new([]);
+        if (byParameters)
+        {
+            parameters.Parties["owner"] = (owner, true);
+        }
+        else
+        {
+            _ = template.AddStaticParty("owner", owner, isChange: true);
+        }
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template.Build(eval: false)(parameters, TestContext.Current.CancellationToken)).Value);
+
+        Assert.Equal(WalletAddress.FromBech32(owner).ToBytes(), Assert.Single(tx.Body.Outputs).Address.ToArray());
+    }
+
     /// <summary>A certificate is kept alongside a mint redeemer, at its body index.</summary>
     [Fact]
     public async Task CertificateRedeemerIsKeptBesideAMintRedeemer()
@@ -559,7 +617,9 @@ public sealed class RedeemerPointerTests
         }
     };
 
-    private static StakeDelegation Delegation(byte[] script) => StakeDelegation.Create(2, Credential.Create(1, new Hash28(script)), new PoolId(PoolHash));
+    private static StakeDelegation Delegation(byte[] hash, int credential = 1) => StakeDelegation.Create(2, Credential.Create(credential, new Hash28(hash)), new PoolId(PoolHash));
+
+    private sealed record ChangeParameters(Dictionary<string, (string address, bool isChange)> Parties) : ITransactionParameters;
 
     private static ResolvedInput Utxo(byte id, ulong lovelace) => new(TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), 0),
         PostAlonzoTransactionOutput.Create(new Address(Funds.Output.Address), Lovelace.Create(lovelace)));

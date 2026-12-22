@@ -5,6 +5,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Fees;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
@@ -40,7 +41,7 @@ public static class TransactionValidator
         {
             issues.Add("Transaction has no inputs");
         }
-        issues.AddRange(Structure(builder, () => (builder.Redeemers is { } || builder.RedeemerSet.HasRedeemers) && builder.PlutusScripts.Any(script => script.Version == 3))
+        issues.AddRange(Structure(builder, () => (builder.Redeemers is { } || builder.RedeemerSet.HasRedeemers) && builder.PlutusScripts.Any(script => script.Version() == 3))
             .Select(finding => finding.Message));
         issues.AddRange(Sizes(builder, null).Select(finding => finding.Message));
 

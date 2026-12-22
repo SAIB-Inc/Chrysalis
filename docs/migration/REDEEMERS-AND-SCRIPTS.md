@@ -18,3 +18,7 @@ Its `int tag` parameter is now a `RedeemerTag`. The index still counts only the 
 ## A spent output's own reference script
 
 `TxBuilder` used the reference script of a spent script output without checking its hash, so an output that carried a different script put that script in the witness set and left the script it needed out. It now looks for the script by its hash in the reference inputs, then in the spent output, then in the scripts you provided with `ProvideScript`, and uses the first that matches.
+
+## The change address
+
+A party flagged `isChange` now receives the change, whatever its name; before, only the party named "change" did, so drop the flag from any party that must not receive it.
