@@ -11,12 +11,13 @@ namespace Chrysalis.Codec.CodeGen.Blueprint.Generation;
 /// <remarks>
 /// Initializes a new instance of the <see cref="ValidatorEmitter"/> class.
 /// </remarks>
-internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaResolver resolver, bool hasTx)
+internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaResolver resolver, bool hasTx, bool hasWallet)
 {
     private readonly string _namespace = ns;
     private readonly string _plutusVersion = plutusVersion;
     private readonly SchemaResolver _resolver = resolver;
     private readonly bool _hasTx = hasTx;
+    private readonly bool _hasWallet = hasWallet;
 
     /// <summary>
     /// Generates all validator wrappers as a single source file.
@@ -32,8 +33,12 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine("using Chrysalis.Codec.Types.Cardano.Core.Common;");
         _ = sb.AppendLine("using Chrysalis.Codec.Types.Cardano.Core.Scripts;");
         _ = sb.AppendLine("using Chrysalis.Codec;");
-        _ = sb.AppendLine("using Chrysalis.Wallet.Models.Enums;");
-        _ = sb.AppendLine("using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;");
+        if (_hasWallet)
+        {
+            _ = sb.AppendLine("using Chrysalis.Wallet.Models.Enums;");
+            _ = sb.AppendLine("using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;");
+        }
+
         _ = sb.AppendLine();
         _ = sb.AppendLine($"namespace {_namespace};");
         _ = sb.AppendLine();
@@ -78,8 +83,12 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine($"    public static global::Chrysalis.Codec.Types.Cardano.Core.Scripts.Script Script => _script is null ? _script = {createScript} : _script;");
         _ = sb.AppendLine();
 
-        // Address helpers
-        EmitAddressMembers(sb, "static ");
+        if (_hasWallet)
+        {
+            // Address helpers
+            EmitAddressMembers(sb, "static ");
+        }
+
         _ = sb.AppendLine("}");
         _ = sb.AppendLine();
     }

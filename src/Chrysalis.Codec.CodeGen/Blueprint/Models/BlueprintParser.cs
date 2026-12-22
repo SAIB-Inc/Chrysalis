@@ -121,7 +121,7 @@ internal static class BlueprintParser
         {
             string key = ParseString(json, ref pos);
             SkipWhitespace(json, ref pos);
-            if (json[pos] != ':')
+            if (pos >= json.Length || json[pos] != ':')
             {
                 throw new FormatException($"Expected ':' at position {pos}");
             }
