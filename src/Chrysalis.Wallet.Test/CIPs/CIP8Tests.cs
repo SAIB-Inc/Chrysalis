@@ -626,7 +626,7 @@ public class CIP8Tests
     [InlineData(AlgorithmId.ChaCha20Poly1305)]
     [InlineData(-7)]
     public void WithAlgorithm_OtherThanEdDsa_Throws(int algorithmId) =>
-        _ = Assert.Throws<ArgumentOutOfRangeException>("algorithmId", () => new CoseSign1Builder().WithAlgorithm(algorithmId));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(algorithmId), () => new CoseSign1Builder().WithAlgorithm(algorithmId));
 
     /// <summary>
     /// The CIP-8 reference implementation's own test vector (Emurgo/message-signing, rust/src/lib.rs).
