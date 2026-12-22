@@ -41,6 +41,7 @@ public static class CborCodecCache
         Register(CborPrimitiveReaders.ReadCborAny, CborPrimitiveWriters.WriteCborAny);
         RegisterStruct(CborPrimitiveReaders.ReadCborLabel, CborPrimitiveWriters.WriteCborLabel);
         RegisterStruct(Address.Read, Address.Write);
+        RegisterStruct(CborNull.Read, CborNull.Write);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -364,7 +365,6 @@ internal static class CborPrimitiveWriters
         CborWriter writer = new(output);
         switch (value.Value)
         {
-            case int i: writer.WriteInt32(i); break;
             case long l: writer.WriteInt64(l); break;
             case string s: writer.WriteString(s); break;
             default: throw new CborValidationException(-1, "CborLabel", "integer or text string", value.Value?.GetType().FullName ?? "null");

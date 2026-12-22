@@ -61,7 +61,7 @@ public class ProviderCallerTests
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json("forbidden", HttpStatusCode.Forbidden));
         using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://stub.test/", handler: stub);
         TxBuilder builder = new TxBuilder(provider).SetChangeAddress(BlockfrostTests.Address);
-        ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(builder.Complete);
+        ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
         Assert.Equal((HttpMethod.Get, "/epochs/latest/parameters"), Assert.Single(stub.Requests));
     }

@@ -80,15 +80,15 @@ public sealed class OfficialUnionTxTests
         Transaction shelley = Transaction.Read(Convert.FromHexString("83A3008001800200A0F6"), Era.Shelley);
         _ = Assert.Throws<CborValidationException>(() => missing.Sign(key));
         _ = Assert.Throws<CborValidationException>(() => missing.Sign(keys));
-        _ = Assert.Throws<CborValidationException>(() => missing.Sign(Array.Empty<PrivateKey>()));
-        _ = Assert.Throws<CborValidationException>(() => missing.Sign(witnesses));
-        string[] refusals = [Assert.Throws<InvalidOperationException>(() => shelley.Sign(key)).Message, Assert.Throws<InvalidOperationException>(() => shelley.Sign(keys)).Message, Assert.Throws<InvalidOperationException>(() => shelley.Sign(witnesses)).Message];
+        _ = Assert.Throws<CborValidationException>(() => missing.Sign([]));
+        _ = Assert.Throws<CborValidationException>(() => missing.AddWitnesses(witnesses));
+        string[] refusals = [Assert.Throws<InvalidOperationException>(() => shelley.Sign(key)).Message, Assert.Throws<InvalidOperationException>(() => shelley.Sign(keys)).Message, Assert.Throws<InvalidOperationException>(() => shelley.AddWitnesses(witnesses)).Message];
         Assert.All(refusals, text =>
         {
             Assert.StartsWith("Transaction type not supported: ", text, StringComparison.Ordinal);
             Assert.Contains("Shelley", text, StringComparison.Ordinal);
         });
-        Assert.Equal(shelley, shelley.Sign(Array.Empty<PrivateKey>()));
+        Assert.Equal(shelley, shelley.Sign([]));
 
         ProtocolParams pp = CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1);
         _ = Assert.Throws<ArgumentException>("tx", () => FeeEngine.MinFee(missing, pp));
@@ -100,7 +100,7 @@ public sealed class OfficialUnionTxTests
         TxBuilder high = new TxBuilder(new CliSnapshotProvider(pp, [Funds])).AddInput(Funds)
             .SetChangeAddress(CliSnapshotProvider.Bech32(Funds.Output));
         _ = high.AddOutput(default);
-        _ = await Assert.ThrowsAsync<CborValidationException>(high.Complete);
+        _ = await Assert.ThrowsAsync<CborValidationException>(() => high.CompleteAsync(TestContext.Current.CancellationToken));
 
         _ = Assert.Throws<CborValidationException>(() => ProviderValues.CheckedOutput(default));
         ProviderException translated = Assert.Throws<ProviderException>(() => ProviderHttp.Map(
@@ -180,12 +180,12 @@ public sealed class OfficialUnionTxTests
 
         foreach ((DRep drep, string label, long[] expectedTags) in cases)
         {
-            PostMaryTransaction built = await new TxBuilder(new CliSnapshotProvider(pp, [Funds]))
+            Transaction built = await new TxBuilder(new CliSnapshotProvider(pp, [Funds]))
                 .AddInput(Funds)
                 .AddVoteDelegation(delegator, drep)
                 .PayLovelace(changeAddr, 2_000_000)
                 .SetChangeAddress(changeAddr)
-                .Complete();
+                .CompleteAsync(TestContext.Current.CancellationToken);
             ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(built.Body.Value);
             VoteDelegCert cert = Assert.IsType<VoteDelegCert>(Assert.Single(body.Certificates!.Value).Value);
             Assert.Equal(drep.Raw.ToArray(), cert.DRep.Raw.ToArray());
@@ -241,7 +241,7 @@ public sealed class OfficialUnionTxTests
         TargetInvocationException tie = Assert.Throws<TargetInvocationException>(() => drepToPlutus.Invoke(null, [default(DRep)]));
         _ = Assert.IsType<CborValidationException>(tie.InnerException);
         _ = await Assert.ThrowsAsync<CborValidationException>(() => new TxBuilder(new CliSnapshotProvider(pp, [Funds]))
-            .AddInput(Funds).DeployScript(default).SetChangeAddress(changeAddr).Complete());
+            .AddInput(Funds).DeployScript(default).SetChangeAddress(changeAddr).CompleteAsync(TestContext.Current.CancellationToken));
         _ = Assert.Throws<CborValidationException>(() => ScriptExtensions.Version(default));
     }
 

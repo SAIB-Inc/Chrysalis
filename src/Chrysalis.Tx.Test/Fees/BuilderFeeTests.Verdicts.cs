@@ -40,7 +40,7 @@ public sealed partial class BuilderFeeTests
     {
         using JsonDocument file = LoadVerdicts();
         string verdict = file.RootElement.GetProperty("v" + major).GetProperty(shape + "_v" + major + "_verdict").GetString()!;
-        Func<Task<PostMaryTransaction>> complete = VerdictShape(shape, major);
+        Func<Task<Transaction>> complete = VerdictShape(shape, major);
         if (verdict == "Accepted")
         {
             Assert.NotEmpty((await complete()).Body.Inputs);
@@ -91,24 +91,24 @@ public sealed partial class BuilderFeeTests
     }
 
     // The shape of T8 section 12 as T8's own builders make it, at one protocol version, ready to complete.
-    private Func<Task<PostMaryTransaction>> VerdictShape(string shape, ulong major)
+    private Func<Task<Transaction>> VerdictShape(string shape, ulong major)
     {
         ProtocolParams pp = Parameters(major);
         (_, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
         (_, ResolvedInput native, ResolvedInput carrier) = NativeScriptInput(0x40);
         return shape switch
         {
-            "e3a" => Overlap(pp, "key").Builder.Complete,
-            "e3b" => Overlap(pp, "v2").Builder.Complete,
-            "e3c" => Overlap(pp, "v3").Builder.Complete,
-            "e3d" => ScriptSpend(pp, input, collateral, script, (_, _) => Result(units.Mem, units.Steps)).AddReferenceInput(Utxo(0x50, 5_000_000)).Complete,
-            "e10a" => new TxBuilder(new CliSnapshotProvider(pp, [native, carrier])).AddInput(native).AddReferenceInput(carrier).PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).Complete,
-            "e10b" => new TxBuilder(new CliSnapshotProvider(pp, [native, carrier, collateral])).AddInput(native).AddReferenceInput(carrier).PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient)
-                .ProvideCollateral([collateral]).Complete,
-            "e10c" => V3Spend(pp, collateral, native, carrier).ProvideCollateral([collateral]).AddInput(native).AddReferenceInput(carrier).UseEvaluator((_, _) => Result(units.Mem, units.Steps)).Complete,
-            "e10d" => V3Spend(pp, native, carrier).AddInput(native).AddReferenceInput(carrier).UseEvaluator((_, _) => Result(units.Mem, units.Steps)).Complete,
-            "trail3" => TailSpend(pp, 3).Complete,
-            "trail2" => TailSpend(pp, 2).Complete,
+            "e3a" => () => Overlap(pp, "key").Builder.CompleteAsync(TestContext.Current.CancellationToken),
+            "e3b" => () => Overlap(pp, "v2").Builder.CompleteAsync(TestContext.Current.CancellationToken),
+            "e3c" => () => Overlap(pp, "v3").Builder.CompleteAsync(TestContext.Current.CancellationToken),
+            "e3d" => () => ScriptSpend(pp, input, collateral, script, (_, _, _) => Result(units.Mem, units.Steps)).AddReferenceInput(Utxo(0x50, 5_000_000)).CompleteAsync(TestContext.Current.CancellationToken),
+            "e10a" => () => new TxBuilder(new CliSnapshotProvider(pp, [native, carrier])).AddInput(native).AddReferenceInput(carrier).PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).CompleteAsync(TestContext.Current.CancellationToken),
+            "e10b" => () => new TxBuilder(new CliSnapshotProvider(pp, [native, carrier, collateral])).AddInput(native).AddReferenceInput(carrier).PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient)
+                .ProvideCollateral([collateral]).CompleteAsync(TestContext.Current.CancellationToken),
+            "e10c" => () => V3Spend(pp, collateral, native, carrier).ProvideCollateral([collateral]).AddInput(native).AddReferenceInput(carrier).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps)).CompleteAsync(TestContext.Current.CancellationToken),
+            "e10d" => () => V3Spend(pp, native, carrier).AddInput(native).AddReferenceInput(carrier).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps)).CompleteAsync(TestContext.Current.CancellationToken),
+            "trail3" => () => TailSpend(pp, 3).CompleteAsync(TestContext.Current.CancellationToken),
+            "trail2" => () => TailSpend(pp, 2).CompleteAsync(TestContext.Current.CancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(shape))
         };
     }

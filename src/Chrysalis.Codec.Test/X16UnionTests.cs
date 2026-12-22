@@ -221,7 +221,7 @@ public class X16UnionTests
         Assert.Equal(typeof(BlockHeaderBody).FullName, header.TypePath);
         CborDecodeException transaction = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<Transaction>(new byte[] { 0x80 }));
         Assert.Equal(typeof(Transaction).FullName, transaction.TypePath);
-        Assert.Equal("explicit transaction era", transaction.Expected);
+        Assert.Equal("registered union shape", transaction.Expected);
         byte[] block = Convert.FromHexString($"8582{BabbageHeaderWire}408080A080");
         CborDecodeException ambiguous = Assert.Throws<CborDecodeException>(() => Block.Read(block));
         Assert.Equal(typeof(Block).FullName, ambiguous.TypePath);
@@ -287,8 +287,8 @@ public class X16UnionTests
         Assert.Equal(0UL, header.OperationalCertKesPeriod);
         Assert.Empty(header.OperationalCertSigma.ToArray());
         _ = Assert.Throws<NotSupportedException>(() => _ = header.VrfResult);
-        _ = Assert.Throws<NotSupportedException>(() => _ = header.OperationalCert);
-        _ = Assert.Throws<NotSupportedException>(() => _ = header.ProtocolVersion);
+        Assert.Equal("845820" + Hash32 + "000040", Convert.ToHexString(header.OperationalCert.Raw.Span));
+        Assert.Equal("820900", Convert.ToHexString(header.ProtocolVersion.Raw.Span));
     }
 
     [Fact]

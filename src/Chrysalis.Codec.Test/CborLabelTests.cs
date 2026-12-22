@@ -1,4 +1,5 @@
 using System.Buffers;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using SAIB.Cbor.Serialization;
 
@@ -48,7 +49,7 @@ public class CborLabelTests
     public void CborLabel_IntConstructor_Works()
     {
         CborLabel label = new(42);
-        Assert.Equal(42, label.Value);
+        Assert.Equal(CborSerializer.Deserialize<CborLabel>(new byte[] { 0x18, 0x2A }), label);
     }
 
     [Fact]
@@ -72,7 +73,7 @@ public class CborLabelTests
     public void CborLabel_ImplicitConversion_Int_Works()
     {
         CborLabel label = 42;
-        Assert.Equal(42, label.Value);
+        Assert.Equal(42L, label.Value);
     }
 
     [Fact]
@@ -141,7 +142,7 @@ public class CborLabelTests
         CborLabel longLabel = new(42L);
         CborLabel stringLabel = new("test");
 
-        Assert.Equal(42, intLabel.Value);
+        Assert.Equal(42L, intLabel.Value);
         Assert.Equal(42L, longLabel.Value);
         Assert.Equal("test", stringLabel.Value);
     }

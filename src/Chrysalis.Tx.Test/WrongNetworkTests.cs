@@ -33,7 +33,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         ResolvedInput funds = Funds(own);
         TxBuilder builder = new TxBuilder(Provider(mainnetProvider ? NetworkType.Mainnet : NetworkType.Preprod, funds)).SetChangeAddress(Bech32(own))
             .AddUnspentOutputs([funds]).PayLovelace(Bech32(other), Payment);
-        _ = await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete);
+        _ = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
     }
 
     // T4a, the template, which reaches the same check through its own finalizer.
@@ -57,7 +57,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         ResolvedInput funds = Funds(TestnetHeader);
         TxBuilder builder = new TxBuilder(Provider(NetworkType.Preprod, funds)).SetChangeAddress(Bech32(MainnetHeader))
             .AddUnspentOutputs([funds]).PayLovelace(Bech32(TestnetHeader), Payment);
-        _ = await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete);
+        _ = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         ResolvedInput funds = Funds(TestnetHeader);
         TxBuilder builder = new TxBuilder(Provider(NetworkType.Preprod, funds)).SetChangeAddress(Bech32(TestnetHeader))
             .AddUnspentOutputs([funds]).AddWithdrawal("e1" + new string('3', 56), 2_000_000).PayLovelace(Bech32(TestnetHeader), Payment);
-        _ = await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete);
+        _ = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
     }
 
     // T4a, Validate: it has no provider, so it holds the outputs to the body's own network id, and reports the one disagreement once.
@@ -85,7 +85,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         ResolvedInput funds = Funds(TestnetHeader);
         TxBuilder builder = new TxBuilder(Provider(NetworkType.Unknown, funds)).SetChangeAddress(Bech32(TestnetHeader)).SetNetworkId(0)
             .AddUnspentOutputs([funds]).PayLovelace(Bech32(MainnetHeader), Payment);
-        _ = await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete);
+        _ = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -96,7 +96,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         ResolvedInput funds = Funds(TestnetHeader);
         TxBuilder builder = new TxBuilder(Provider(NetworkType.Unknown, funds)).SetChangeAddress(Bech32(header))
             .AddUnspentOutputs([funds]).PayLovelace(Bech32(header), Payment);
-        _ = await builder.Complete();
+        _ = await builder.CompleteAsync(TestContext.Current.CancellationToken);
     }
 
     // T6: a Byron output has no network to compare, so it adds no finding beside a Shelley output of the body's own network, or beside one with no body id.
@@ -146,7 +146,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         ResolvedInput funds = Funds(TestnetHeader);
         TxBuilder builder = new TxBuilder(Provider(NetworkType.Preprod, funds)).SetChangeAddress(Bech32(TestnetHeader))
             .AddUnspentOutputs([funds]).PayLovelace(Bech32(MainnetHeader), Payment);
-        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(builder.Complete);
+        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal(TransactionRule.WrongNetwork, refusal.Rule);
     }
 

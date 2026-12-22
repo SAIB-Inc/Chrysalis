@@ -346,7 +346,7 @@ public class ReadApiValueTests(ITestOutputHelper output)
         }
     }
 
-    // What is absent or refused stays so.
+    // What is absent or refused stays so; an Alonzo-shaped header answers OperationalCert and ProtocolVersion from its own fields.
     [Fact]
     public void AbsentAndDefaultAnswersAreKept()
     {
@@ -358,8 +358,12 @@ public class ReadApiValueTests(ITestOutputHelper output)
         _ = Assert.Throws<NotSupportedException>(() => Facade.Header(boundary));
         BlockHeaderBody alonzoShaped = ReadApiFixtures.CaseHeader(ReadApiFixtures.Load("alonzo.block")).HeaderBody;
         _ = Assert.Throws<NotSupportedException>(() => Facade.VrfResult(alonzoShaped));
-        _ = Assert.Throws<NotSupportedException>(() => Facade.OperationalCertOf(alonzoShaped));
-        _ = Assert.Throws<NotSupportedException>(() => Facade.ProtocolVersionOf(alonzoShaped));
+        AlonzoHeaderBody alonzoFields = Assert.IsType<AlonzoHeaderBody>(alonzoShaped.Value);
+        OperationalCert alonzoCert = Facade.OperationalCertOf(alonzoShaped);
+        Assert.Equal((Convert.ToHexString(alonzoFields.OperationalCertHotVkey.Span), alonzoFields.OperationalCertSequenceNumber, alonzoFields.OperationalCertKesPeriod, Convert.ToHexString(alonzoFields.OperationalCertSigma.Span)),
+            (Convert.ToHexString(alonzoCert.HotVkey.Span), alonzoCert.SequenceNumber, alonzoCert.KesPeriod, Convert.ToHexString(alonzoCert.Sigma.Span)));
+        ProtocolVersion alonzoVersion = Facade.ProtocolVersionOf(alonzoShaped);
+        Assert.Equal((alonzoFields.ProtocolMajor, alonzoFields.ProtocolMinor), (alonzoVersion.Major, alonzoVersion.SequenceNumber));
         Assert.Equal(0UL, Facade.Height(boundary));
         Assert.Equal(0UL, Facade.Fee(ReadApiFixtures.CaseBodies(byronMain)[0]));
         Assert.True(Facade.Fee(ReadApiFixtures.CaseBodies(conway)[0]) > 0);

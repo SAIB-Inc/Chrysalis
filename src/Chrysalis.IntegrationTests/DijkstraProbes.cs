@@ -162,7 +162,7 @@ internal static class DijkstraProbes
         TxBuilder builder = new(new CliSnapshotProvider(ProtocolOracles.Parameters(parameters), [selected]));
         const ulong transfer = 2_000_000;
         _ = builder.AddInput(selected).PayLovelace(address, transfer).SetChangeAddress(address);
-        PostMaryTransaction unsigned = await builder.Complete().WaitAsync(ct);
+        PostMaryTransaction unsigned = Assert.IsType<PostMaryTransaction>((await builder.CompleteAsync(ct)).Value);
         _ = Assert.IsType<ConwayTransactionBody>(unsigned.Body.Value);
         ulong fee = unsigned.Body.Fee;
         Assert.InRange(fee, 1UL, 500_000UL);

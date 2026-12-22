@@ -35,7 +35,7 @@ public sealed class CliBalanceGoldenTests(BuilderFeeFixture fixture) : IClassFix
         ResolvedInput input = new(TransactionInput.Create(new TxId(new byte[32]), Fact(facts, row + "_input_index")),
             PostAlonzoTransactionOutput.Create(new Address(Wallet), Lovelace.Create(Fact(facts, row + "_input_lovelace"))));
         string address = WalletAddress.FromBytes(Wallet).ToBech32();
-        PostMaryTransaction built = await new TxBuilder(new CliSnapshotProvider(pp, [input])).AddInput(input).PayLovelace(address, 2_000_000).SetChangeAddress(address).Complete();
+        PostMaryTransaction built = Assert.IsType<PostMaryTransaction>((await new TxBuilder(new CliSnapshotProvider(pp, [input])).AddInput(input).PayLovelace(address, 2_000_000).SetChangeAddress(address).CompleteAsync(TestContext.Current.CancellationToken)).Value);
         ulong fee = built.Body.Fee, change = built.Body.Outputs.Last().Amount.Lovelace, cliFee = Fact(facts, row + "_cli_fee"), cliChange = Fact(facts, row + "_cli_change");
         // The shape, the recorded builder numbers, and the fee priced for the recorded number of key witnesses.
         Assert.Equal(Fact(facts, row + "_inputs"), (ulong)built.Body.Inputs.Count());

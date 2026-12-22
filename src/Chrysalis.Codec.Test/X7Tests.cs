@@ -158,13 +158,13 @@ public class X7Tests
     }
 
     [Fact]
-    public void X7EraSelectionDoesNotGuessTheTransactionShape()
+    public void X7ConwayReadsTheSameWithAndWithoutItsEra()
     {
         byte[] data = ReadGolden("ledger-conway");
         PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>(Transaction.Read(data, Era.Conway).Value);
         X7ConwayProjection.Check(tx, data, CliGolden("ledger-conway").GetProperty("stdout"));
-        CborDecodeException missingEra = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<Transaction>(data));
-        Assert.Equal("explicit transaction era", missingEra.Expected);
+        PostMaryTransaction inferred = Assert.IsType<PostMaryTransaction>(CborSerializer.Deserialize<Transaction>(data).Value);
+        X7ConwayProjection.Check(inferred, data, CliGolden("ledger-conway").GetProperty("stdout"));
     }
 
     [Fact]
@@ -250,10 +250,18 @@ public class X7Tests
     public void X7EraLessBodyKeySixChoosesAnOlderBody() =>
         _ = Assert.IsType<AlonzoTransactionBody>(PostMaryTransaction.Read(Convert.FromHexString("84A40080018002000682A000A0F5F6")).Body.Value);
 
+    [Fact]
+    public void X7EraLessBodyRefusesAMissingBreak()
+    {
+        byte[] raw = Convert.FromHexString("BF008001800200");
+        _ = Assert.Throws<CborDecodeException>(() => TransactionBody.Read(raw));
+        _ = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<TransactionBody>(raw));
+    }
+
     [Theory]
     [InlineData("A10C00")]
     [InlineData("A10D00")]
-    [InlineData("A10E00")]
+    [InlineData("A10E820900")]
     [InlineData("A10F00")]
     public void X7ProtocolUpdateReadsOldKey(string hex) =>
         Assert.True(ProtocolParamUpdate.Read(Convert.FromHexString(hex)) is BabbageProtocolParamUpdate);

@@ -101,6 +101,7 @@ public static class ValueExtensions
     /// <param name="assetNameHex">The hex-encoded asset name.</param>
     /// <param name="amount">The token quantity.</param>
     /// <returns>A new value containing the original lovelace plus all tokens.</returns>
+    /// <exception cref="OverflowException">A token sum exceeds ulong.MaxValue.</exception>
     public static OutputValue WithToken(this OutputValue self, string policyIdHex, string assetNameHex, ulong amount)
     {
         ArgumentNullException.ThrowIfNull(policyIdHex);
@@ -111,6 +112,7 @@ public static class ValueExtensions
     /// <summary>
     /// Adds a token to the value using raw byte arrays for policy ID and asset name.
     /// </summary>
+    /// <exception cref="OverflowException">A token sum exceeds ulong.MaxValue.</exception>
     public static OutputValue WithToken(this OutputValue self, byte[] policyId, byte[] assetName, ulong amount)
     {
         ArgumentNullException.ThrowIfNull(policyId);
@@ -130,7 +132,7 @@ public static class ValueExtensions
         }
 
         bundle[nameKey] = bundle.TryGetValue(nameKey, out ulong existingAmount)
-            ? existingAmount + amount
+            ? checked(existingAmount + amount)
             : amount;
 
         return LovelaceWithMultiAsset.Create(lovelace, BuildMultiAsset(byPolicy));
@@ -206,9 +208,10 @@ public static class ValueExtensions
     /// <param name="self">The first value.</param>
     /// <param name="other">The value to merge in.</param>
     /// <returns>A new value containing the combined lovelace and all tokens from both values.</returns>
+    /// <exception cref="OverflowException">A lovelace or token sum exceeds ulong.MaxValue.</exception>
     public static OutputValue Merge(this OutputValue self, OutputValue other)
     {
-        ulong lovelace = self.Lovelace + other.Lovelace;
+        ulong lovelace = checked(self.Lovelace + other.Lovelace);
         Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];
 
         CollectTokens(self, byPolicy);
@@ -218,8 +221,8 @@ public static class ValueExtensions
     }
 
     /// <summary>
-    /// Subtracts another value's lovelace and tokens from this value.
-    /// Tokens that reach zero are removed. Returns lovelace-only if no tokens remain.
+    /// Subtracts another value's lovelace and tokens from this value, each clamped at zero; a token this value does not hold is ignored.
+    /// Tokens that reach zero are removed; lovelace alone is returned if no tokens remain.
     /// </summary>
     /// <param name="self">The value to subtract from.</param>
     /// <param name="other">The value to subtract.</param>
@@ -310,7 +313,7 @@ public static class ValueExtensions
                 foreach (KeyValuePair<ReadOnlyMemory<byte>, ulong> token in policyEntry.Value.Value)
                 {
                     bundle[token.Key] = bundle.TryGetValue(token.Key, out ulong existing)
-                        ? existing + token.Value
+                        ? checked(existing + token.Value)
                         : token.Value;
                 }
             }

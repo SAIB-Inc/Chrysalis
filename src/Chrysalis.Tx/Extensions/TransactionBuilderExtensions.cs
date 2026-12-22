@@ -116,7 +116,7 @@ public static class TransactionBuilderExtensions
         {
             _ = builder.SetTotalCollateral(solved.TotalCollateral).SetCollateralReturn(ChangeCoin(returned, solved.CollateralReturn));
         }
-        result = builder.Build();
+        result = builder.BuildPostMary();
         FeeSolver.Check(result, solved);
         return solved;
     }

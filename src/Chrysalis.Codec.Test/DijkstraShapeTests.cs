@@ -312,7 +312,7 @@ public class DijkstraShapeTests
         Assert.All(present, static item => Assert.NotNull(item));
         _ = Assert.Single(typed.Inputs);
         Assert.Equal(11, typed.Outputs.Count);
-        Assert.Null(body.RequiredTopLevelGuards);
+        Assert.Null(body.GetRequiredTopLevelGuards());
         Assert.Null(body.StartingAccountBalanceIntervals);
         Assert.Null(body.RequiredSigners);
 
