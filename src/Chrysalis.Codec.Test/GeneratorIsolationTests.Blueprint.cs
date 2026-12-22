@@ -299,6 +299,27 @@ public partial class GeneratorIsolationTests
     }
 
     [Fact]
+    public void BlueprintListOfItselfReportsBlueprint001()
+    {
+        const string rose = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "forest" },
+              "definitions": { "Rose": { "dataType": "list", "items": { "$ref": "#/definitions/Rose" } } }
+            }
+            """;
+        GeneratorDriverRunResult result = CreateBlueprintDriver("first.json", AcmeDexBlueprint)
+            .AddAdditionalTexts([new BlueprintText("second.json", rose)])
+            .RunGenerators(CreateCompilation("BlueprintRose", ""), cancellationToken: CancellationToken.None)
+            .GetRunResult();
+        Diagnostic refused = Assert.Single(result.Diagnostics);
+        Assert.Equal("BLUEPRINT001", refused.Id);
+        Assert.Equal("second.json", refused.Location.GetLineSpan().Path);
+        Assert.Contains("Rose", refused.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        _ = Assert.Single(Assert.Single(result.Results).GeneratedSources,
+            static generated => generated.HintName.EndsWith(".Types.g.cs", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void BlueprintCutShortReportsBlueprint001AndOthersGenerate()
     {
         GeneratorDriverRunResult result = CreateBlueprintDriver("first.json", AcmeDexBlueprint)
