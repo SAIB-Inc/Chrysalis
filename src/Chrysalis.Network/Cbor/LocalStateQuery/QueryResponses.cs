@@ -29,6 +29,7 @@ public partial record UtxoByAddressResponse(
 
 /// <summary>
 /// Represents the response to a current protocol parameters query in the LocalStateQuery mini-protocol.
+/// A Dijkstra node answers with 54 places, a Conway node with 31 and a Babbage node with 22.
 /// </summary>
 /// <param name="ProtocolParams">The current protocol parameters of the Cardano network.</param>
 [CborSerializable]

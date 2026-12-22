@@ -123,9 +123,9 @@ public sealed class N1QueryResultTests
     [InlineData("input", true)]
     public async Task HelperRefusesAnEraItCannotQuery(string helper, bool unknown)
     {
-        // Era 7 is Dijkstra. Era names it, but the helpers read every answer with Conway's types, so all four era-specific helpers refuse it,
-        // with this message, until C8 opens each one with its own decoder; the bound in LocalStateQueryExtensions is Era.Conway.
-        ulong era = unknown ? (ulong)Era.Dijkstra : (ulong)Era.Byron;
+        // Era 7 is Dijkstra. The parameters helper reads it with its own decoder, so it opens at 7 and refuses 8, the first era after it;
+        // tip, address and input read every answer with Conway's types and refuse 7 with this message.
+        ulong era = unknown ? (helper == "parameters" ? 8UL : (ulong)Era.Dijkstra) : (ulong)Era.Byron;
         using ProtocolReplay replay = Conversation(helper, (int)era);
         replay.CompleteIncoming();
         await using LocalStateQuery query = new(replay.Channel);
