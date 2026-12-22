@@ -1,9 +1,6 @@
 ﻿// Contains code adapted from Chaos.NaCl (public domain); changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
 namespace Chrysalis.Crypto.Internal.Ed25519Ref10;
 
-/// <summary>
-/// Scalar arithmetic operations for Ed25519.
-/// </summary>
 internal static partial class ScalarOperations
 {
     // L = 2^252 + 27742317777372353535851937790883648493 (little-endian).

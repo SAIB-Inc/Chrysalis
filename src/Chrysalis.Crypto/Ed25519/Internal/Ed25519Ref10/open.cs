@@ -80,10 +80,7 @@ internal static partial class Ed25519Operations
         {
             using IncrementalHash hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
             hasher.AppendData(part1);
-            if (!part2.IsEmpty)
-            {
-                hasher.AppendData(part2);
-            }
+            hasher.AppendData(part2);
 
             hasher.AppendData(message);
             _ = hasher.GetHashAndReset(destination);

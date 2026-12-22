@@ -64,13 +64,13 @@ public class CoreBench
         outputBytes = CborSerializer.Serialize(AlonzoTransactionOutput.Create(Address.Create(address), Lovelace.Create(5000000), null));
         readUnion = typeof(CoreBench).GetMethod(nameof(ReadThroughFacade), BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(UnionBench.ResolveUnion(typeof(AlonzoTransactionOutput), "TransactionOutput")).CreateDelegate<Func<byte[], int>>();
-        msg = payload.AsSpan(0, 32).ToArray(); byte[] seed = RandomNumberGenerator.GetBytes(32); key = Ed25519.ExpandedPrivateKeyFromSeed(seed); CryptographicOperations.ZeroMemory(seed); pub = key.AsSpan(32, 32).ToArray(); sig = Ed25519.Sign(msg, key); if (!Ed25519.Verify(sig, msg, pub))
+        msg = payload.AsSpan(0, 32).ToArray(); byte[] seed = RandomNumberGenerator.GetBytes(32); key = Ed25519.SeedAndPublicKeyFromSeed(seed); CryptographicOperations.ZeroMemory(seed); pub = key.AsSpan(32, 32).ToArray(); sig = Ed25519.SignWithSeedAndPublicKey(msg, key); if (!Ed25519.Verify(sig, msg, pub))
         {
             throw new InvalidOperationException("Generated-key signature failed verification");
         }
 
 #if !CHRYSALIS_PINNED_HARNESS
-        derivePublicKey = new PublicKey(Ed25519.ExpandedPrivateKeyFromSeed(msg)[32..], payload.AsSpan(32, 32).ToArray());
+        derivePublicKey = new PublicKey(Ed25519.SeedAndPublicKeyFromSeed(msg)[32..], payload.AsSpan(32, 32).ToArray());
         derivePublicFn = typeof(PublicKey).GetMethod("Derive", [typeof(int)])?.CreateDelegate<Func<PublicKey, int, PublicKey>>();
 #endif
         small = new(new(0, ProtocolType.NodeChainSync, 32, false), new ReadOnlySequence<byte>(payload.AsMemory(0, 32)));
@@ -128,7 +128,7 @@ public class CoreBench
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public byte[] Blake256() => HashUtil.Blake2b256(payload);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public byte[] Sign() => Ed25519.Sign(msg, key);
+    [Benchmark] public byte[] Sign() => Ed25519.SignWithSeedAndPublicKey(msg, key);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public bool Verify() => Ed25519.Verify(sig, msg, pub);
 #if !CHRYSALIS_PINNED_HARNESS
@@ -275,7 +275,7 @@ public class TxBench
             _ = b.CalculateFee(scripted ? [script] : [], mockWitnessFee: 1);
         }
 
-        ConwayTransactionBody body = b.BuildBody(); byte[] hash = Blake2Fast.Blake2b.HashData(32, body.Raw.Span); byte[] sig = Ed25519.Sign(hash, core.key);
+        ConwayTransactionBody body = b.BuildBody(); byte[] hash = Blake2Fast.Blake2b.HashData(32, body.Raw.Span); byte[] sig = Ed25519.SignWithSeedAndPublicKey(hash, core.key);
         _ = b.AddVKeyWitness(VKeyWitness.Create(core.pub, sig)); return CborSerializer.Serialize(b.Build());
     }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>

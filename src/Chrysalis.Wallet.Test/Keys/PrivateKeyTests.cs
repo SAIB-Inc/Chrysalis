@@ -426,7 +426,7 @@ public class PrivateKeyTests
         byte[] point = Bip32Util.PointOfTrunc28Mul8(z);
 
         Assert.Equal(Ed25519.GetPublicKey(extendedKey), point);
-        Assert.True(Ed25519.Verify(Ed25519.SignCrypto(message, extendedKey), message, point));
+        Assert.True(Ed25519.Verify(Ed25519.SignWithExtendedKey(message, extendedKey), message, point));
     }
 
     private static Transaction CliTransaction() =>

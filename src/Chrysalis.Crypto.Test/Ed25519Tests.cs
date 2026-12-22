@@ -59,10 +59,9 @@ public sealed class Ed25519Tests
     {
         foreach (Ed25519TestVector testCase in Ed25519TestVectors.TestCases)
         {
-            byte[] sig = Ed25519.Sign(testCase.Message, testCase.PrivateKey);
+            byte[] sig = Ed25519.SignWithSeedAndPublicKey(testCase.Message, testCase.PrivateKey);
             Assert.Equal(64, sig.Length);
             Assert.Equal(BitConverter.ToString(testCase.Signature), BitConverter.ToString(sig));
-            Assert.Equal(BitConverter.ToString(testCase.Signature), BitConverter.ToString(Ed25519.SignWithSeedAndPublicKey(testCase.Message, testCase.PrivateKey)));
         }
     }
 
@@ -81,10 +80,9 @@ public sealed class Ed25519Tests
     {
         foreach (Ed25519TestVector testCase in Ed25519TestVectors.TestCases)
         {
-            byte[] expanded = Ed25519.ExpandedPrivateKeyFromSeed(testCase.Seed);
+            byte[] expanded = Ed25519.SeedAndPublicKeyFromSeed(testCase.Seed);
             Assert.Equal(64, expanded.Length);
             Assert.Equal(BitConverter.ToString(testCase.PrivateKey), BitConverter.ToString(expanded));
-            Assert.Equal(BitConverter.ToString(testCase.PrivateKey), BitConverter.ToString(Ed25519.SeedAndPublicKeyFromSeed(testCase.Seed)));
             Assert.Equal(BitConverter.ToString(testCase.PublicKey), BitConverter.ToString(Ed25519.PublicKeyFromSeed(testCase.Seed)));
         }
     }
@@ -104,7 +102,7 @@ public sealed class Ed25519Tests
 
         // Sign with the clamped key and verify with the derived public key
         byte[] message = [1, 2, 3, 4, 5];
-        byte[] sig = Ed25519.SignCrypto(message, clampedScalar);
+        byte[] sig = Ed25519.SignWithExtendedKey(message, clampedScalar);
         Assert.True(Ed25519.Verify(sig, message, pk));
         Assert.Equal(pk, Ed25519.PublicKeyFromExtendedKey(clampedScalar));
         Assert.Equal(pk, Ed25519.GetPublicKey(clampedScalar[..32]));
@@ -143,13 +141,13 @@ public sealed class Ed25519Tests
     public void Verify_ModifiedMessage_ReturnsFalse()
     {
         Ed25519TestVector testCase = Ed25519TestVectors.TestCases[0];
-        byte[] signature = Ed25519.Sign(testCase.Message, testCase.PrivateKey);
+        byte[] signature = Ed25519.SignWithSeedAndPublicKey(testCase.Message, testCase.PrivateKey);
 
         // For empty messages, use a different test case with actual content
         if (testCase.Message.Length == 0)
         {
             testCase = Ed25519TestVectors.TestCases[1];
-            signature = Ed25519.Sign(testCase.Message, testCase.PrivateKey);
+            signature = Ed25519.SignWithSeedAndPublicKey(testCase.Message, testCase.PrivateKey);
         }
 
         Assert.True(Ed25519.Verify(signature, testCase.Message, testCase.PublicKey));
@@ -164,7 +162,7 @@ public sealed class Ed25519Tests
     public void Verify_ModifiedSignature_ReturnsFalse()
     {
         Ed25519TestVector testCase = Ed25519TestVectors.TestCases[1];
-        byte[] signature = Ed25519.Sign(testCase.Message, testCase.PrivateKey);
+        byte[] signature = Ed25519.SignWithSeedAndPublicKey(testCase.Message, testCase.PrivateKey);
         Assert.True(Ed25519.Verify(signature, testCase.Message, testCase.PublicKey));
 
         foreach (byte[] modifiedSignature in WithChangedBit(signature))
@@ -180,7 +178,7 @@ public sealed class Ed25519Tests
     public void MalleabilityAddL_OnceAndTwiceInvalid()
     {
         Ed25519TestVector testCase = Ed25519TestVectors.TestCases[0];
-        byte[] signature = Ed25519.Sign(testCase.Message, testCase.PrivateKey);
+        byte[] signature = Ed25519.SignWithSeedAndPublicKey(testCase.Message, testCase.PrivateKey);
         Assert.True(Ed25519.Verify(signature, testCase.Message, testCase.PublicKey));
 
         byte[] modifiedSignature = AddLToSignature(signature);
@@ -191,23 +189,22 @@ public sealed class Ed25519Tests
     }
 
     /// <summary>
-    /// SignCrypto is Cardano-specific: it signs without re-hashing the nonce, for use with
-    /// BIP32-Ed25519 expanded keys. For standard Ed25519 test vectors, SignCrypto produces
-    /// different signatures than Sign because the nonce derivation differs.
-    /// This test verifies SignCrypto + Verify round-trip works.
+    /// SignWithExtendedKey is Cardano-specific: it signs without re-hashing the nonce, for use with
+    /// BIP32-Ed25519 expanded keys. For standard Ed25519 test vectors, SignWithExtendedKey produces
+    /// different signatures than SignWithSeedAndPublicKey because the nonce derivation differs.
+    /// This test verifies SignWithExtendedKey + Verify round-trip works.
     /// </summary>
     [Fact]
     public void SignCrypto_RoundTrip_VerifiesSuccessfully()
     {
-        // Use a clamped scalar for SignCrypto (the Cardano path)
+        // Use a clamped scalar for SignWithExtendedKey (the Cardano path)
         byte[] clampedScalar = CreateClampedScalar(42);
         byte[] pk = Ed25519.GetPublicKey(clampedScalar);
         byte[] message = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-        byte[] sig = Ed25519.SignCrypto(message, clampedScalar);
+        byte[] sig = Ed25519.SignWithExtendedKey(message, clampedScalar);
 
         Assert.Equal(64, sig.Length);
         Assert.True(Ed25519.Verify(sig, message, pk));
-        Assert.Equal(sig, Ed25519.SignWithExtendedKey(message, clampedScalar));
     }
 
     [Fact]
@@ -216,7 +213,7 @@ public sealed class Ed25519Tests
         byte[] clampedScalar = CreateClampedScalar(99);
         byte[] pk = Ed25519.GetPublicKey(clampedScalar);
         byte[] message = [1, 2, 3, 4, 5];
-        byte[] sig = Ed25519.SignCrypto(message, clampedScalar);
+        byte[] sig = Ed25519.SignWithExtendedKey(message, clampedScalar);
 
         Assert.True(Ed25519.Verify(sig, message, pk));
         Assert.False(Ed25519.Verify(sig, [1, 2, 3, 4, 6], pk));
@@ -232,8 +229,6 @@ public sealed class Ed25519Tests
     {
         byte[] key = new byte[length];
         byte[] message = [1, 2, 3];
-        _ = Assert.Throws<ArgumentException>("expandedPrivateKey", () => Ed25519.Sign(message, key));
-        _ = Assert.Throws<ArgumentException>("expandedPrivateKey", () => Ed25519.SignCrypto(message, key));
         _ = Assert.Throws<ArgumentException>("seedAndPublicKey", () => Ed25519.SignWithSeedAndPublicKey(message, key));
         _ = Assert.Throws<ArgumentException>("extendedKey", () => Ed25519.SignWithExtendedKey(message, key));
         _ = Assert.Throws<ArgumentException>("extendedKey", () => Ed25519.PublicKeyFromExtendedKey(key));
@@ -258,7 +253,6 @@ public sealed class Ed25519Tests
     public void SeedMembers_RejectOtherLengths(int length)
     {
         byte[] key = new byte[length];
-        _ = Assert.Throws<ArgumentException>("privateKeySeed", () => Ed25519.ExpandedPrivateKeyFromSeed(key));
         _ = Assert.Throws<ArgumentException>("seed", () => Ed25519.SeedAndPublicKeyFromSeed(key));
         _ = Assert.Throws<ArgumentException>("seed", () => Ed25519.PublicKeyFromSeed(key));
     }
@@ -267,9 +261,6 @@ public sealed class Ed25519Tests
     public void ExistingMembers_KeepTheirNullErrors()
     {
         byte[] message = [1, 2, 3];
-        _ = Assert.Throws<ArgumentNullException>("expandedPrivateKey", () => Ed25519.Sign(message, null!));
-        _ = Assert.Throws<ArgumentNullException>("expandedPrivateKey", () => Ed25519.SignCrypto(message, null!));
-        _ = Assert.Throws<ArgumentNullException>("privateKeySeed", () => Ed25519.ExpandedPrivateKeyFromSeed(null!));
         _ = Assert.Throws<ArgumentNullException>("expandedPrivateKey", () => Ed25519.GetPublicKey(null!));
 
         byte[] signature = new byte[64];
@@ -385,7 +376,7 @@ public sealed class Ed25519Tests
         byte[] signature = Convert.FromHexString(Rfc8032ShaAbcSignatureHex);
 
         Assert.Equal(publicKey, Ed25519.PublicKeyFromSeed(seed));
-        Assert.Equal(signature, Ed25519.Sign(message, Ed25519.SeedAndPublicKeyFromSeed(seed)));
+        Assert.Equal(signature, Ed25519.SignWithSeedAndPublicKey(message, Ed25519.SeedAndPublicKeyFromSeed(seed)));
         Assert.True(Ed25519.Verify(signature, message, publicKey));
     }
 
@@ -477,10 +468,10 @@ public sealed class Ed25519Tests
     {
         byte[] message = CreateBoundaryMessage(length);
         Ed25519TestVector vector = Ed25519TestVectors.TestCases[0];
-        byte[] signature = Ed25519.Sign(message, vector.PrivateKey);
+        byte[] signature = Ed25519.SignWithSeedAndPublicKey(message, vector.PrivateKey);
         byte[] extendedKey = CreateClampedScalar(vector.Seed);
         byte[] extendedPublicKey = Ed25519.GetPublicKey(extendedKey);
-        byte[] extendedSignature = Ed25519.SignCrypto(message, extendedKey);
+        byte[] extendedSignature = Ed25519.SignWithExtendedKey(message, extendedKey);
 
         Assert.True(Ed25519.Verify(signature, message, vector.PublicKey));
         Assert.True(Ed25519.Verify(extendedSignature, message, extendedPublicKey));
@@ -499,8 +490,8 @@ public sealed class Ed25519Tests
         Ed25519TestVector longest = Ed25519TestVectors.TestCases[1023];
         byte[] stackMessage = CreateBoundaryMessage(960);
         byte[] streamMessage = CreateBoundaryMessage(961);
-        byte[] stackSignature = Ed25519.Sign(stackMessage, first.PrivateKey);
-        byte[] streamSignature = Ed25519.Sign(streamMessage, longest.PrivateKey);
+        byte[] stackSignature = Ed25519.SignWithSeedAndPublicKey(stackMessage, first.PrivateKey);
+        byte[] streamSignature = Ed25519.SignWithSeedAndPublicKey(streamMessage, longest.PrivateKey);
         byte[] changedMessage = (byte[])streamMessage.Clone();
         changedMessage[^1] ^= 0x80;
         byte[] changedSignature = (byte[])stackSignature.Clone();
@@ -627,7 +618,7 @@ public sealed class Ed25519Tests
         Assert.Equal(expectedTwoBase, Ed25519.PointAdd(baseSpan, basePoint));
 
         _ = Assert.Throws<ArgumentException>("firstPoint", () => Ed25519.PointAdd(new byte[1], null!));
-        _ = Assert.Throws<ArgumentException>("signature", () => Ed25519.Verify(new byte[63].AsSpan(), message.AsSpan(), expectedPk.AsSpan()));
+        Assert.Equal("Must be 64 bytes, not 63. (Parameter 'signature')", Assert.Throws<ArgumentException>("signature", () => Ed25519.Verify(new byte[63].AsSpan(), message.AsSpan(), expectedPk.AsSpan())).Message);
         _ = Assert.Throws<ArgumentException>("publicKey", () => Ed25519.Verify(expectedSig.AsSpan(), message.AsSpan(), new byte[31].AsSpan()));
         _ = Assert.Throws<ArgumentException>("seed", () => Ed25519.PublicKeyFromSeed(new byte[31].AsSpan()));
         _ = Assert.Throws<ArgumentException>("seed", () => Ed25519.SeedAndPublicKeyFromSeed(new byte[31].AsSpan()));
