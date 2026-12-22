@@ -12,6 +12,7 @@ public partial class GeneratorIsolationTests
     [InlineData("ShapeLib.Listed", false)]
     [InlineData("ShapeLib.Mapped", false)]
     [InlineData("ShapeLib.Data", false)]
+    [InlineData("ShapeLib.Plain", true)]
     public void ReferencedRecordMembersTellSameIndexCasesApart(string member, bool overlaps)
     {
         CSharpCompilation source = CreateCompilation("ShapeLib", IncrementalImports + """
@@ -41,6 +42,7 @@ public partial class GeneratorIsolationTests
     [Theory]
     [InlineData("Own")]
     [InlineData("Chrysalis.Codec.Types.BlockHash")]
+    [InlineData("byte[]")]
     public void OneValueCaseWrappingAHashHasAProbeKey(string member)
     {
         CSharpCompilation input = CreateCompilation("WrapUser", IncrementalImports + $$"""

@@ -35,7 +35,7 @@ public sealed partial class CborSerializerCodeGen
                 foreach (SerializablePropertyMetadata property in tuple.Properties)
                 {
                     string name = NormalizeTypeName(property.PropertyTypeFullName);
-                    if (!registry.TryGetValue(name, out SerializableTypeMetadata? model) || model is null || ClassifyTypeShape(model) == "unknown"
+                    if (!registry.TryGetValue(name, out SerializableTypeMetadata? model) || model is null || ClassifyTypeShape(model.SerializationType) == "unknown"
                         || dependencies.ContainsKey(name))
                     {
                         continue;
@@ -698,22 +698,23 @@ public sealed partial class CborSerializerCodeGen
             }
 
             return typeRegistry is not null && typeRegistry.TryGetValue(cleanType, out SerializableTypeMetadata? typeMeta) && typeMeta is not null
-                ? ClassifyTypeShape(typeMeta)
-                : "unknown";
+                ? ClassifyTypeShape(typeMeta.SerializationType)
+                : ClassifyTypeShape(prop.TypeSerialization);
         }
 
         /// <summary>
-        /// Maps a record type to the CBOR data-item shape it serializes as, ignoring any semantic
+        /// Maps a type's serialization (null: it declares none) to the CBOR data-item shape it serializes as, ignoring any semantic
         /// tag (which <c>GetCurrentDataItemType</c> skips). Constr types encode as a (possibly
         /// tagged) array.
         /// </summary>
-        private static string ClassifyTypeShape(SerializableTypeMetadata meta) => meta.SerializationType switch
+        private static string ClassifyTypeShape(SerializationType? serialization) => serialization switch
         {
             SerializationType.List => "array",
             SerializationType.Constr => "array",
             SerializationType.Map => "map",
             SerializationType.Container => "unknown",
             SerializationType.Union => "unknown",
+            null => "unknown",
             _ => "unknown"
         };
 
@@ -836,7 +837,7 @@ public sealed partial class CborSerializerCodeGen
                 {
                     return "text";
                 }
-                if (propType is "byte[]" or "ReadOnlyMemory<byte>" or "System.ReadOnlyMemory<byte>" or "global::System.ReadOnlyMemory<byte>")
+                if (child.Properties[0].IsHash || propType is "byte[]" or "ReadOnlyMemory<byte>" or "System.ReadOnlyMemory<byte>" or "global::System.ReadOnlyMemory<byte>")
                 {
                     return "bytes";
                 }
