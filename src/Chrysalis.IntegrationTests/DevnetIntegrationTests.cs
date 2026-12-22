@@ -415,7 +415,7 @@ public sealed class DevnetIntegrationTests
         await FundedIntegrationTests.WithWalletKeyAsync(async (key, ct) => built = await FundedIntegrationTests.BuildSelfTransferAsync(key, collateralInput, 2_000_000,
             (builder, address) => _ = builder.AddMint(PolicyId.Parse(policy), new() { ["00"] = 1 }, TestScripts.ValidityRange, TestScripts.Range(Ms(validFrom), Ms(validUntil)))
                 .PayAssets(address, LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(policy)))
-                .SetValidFrom(validFrom).SetValidUntil(validUntil).ProvideCollateral([collateral]), provider, ct), deadline.Token);
+                .SetValidFrom(validFrom).SetValidTo(validUntil).ProvideCollateral([collateral]), provider, ct), deadline.Token);
         FundedIntegrationTests.SelfTransfer transfer = built ?? throw new InvalidOperationException("The transaction was not built.");
         PostMaryTransaction signed = Assert.IsType<PostMaryTransaction>(transfer.Signed.Value);
         // The token has its own output, so the change stays ADA-only for later funded tests.

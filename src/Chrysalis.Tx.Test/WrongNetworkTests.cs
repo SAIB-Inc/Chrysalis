@@ -78,6 +78,26 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         Assert.Equal(without + 1, with);
     }
 
+    // The body's own network id is held to the provider's network.
+    [Fact]
+    public async Task Complete_RefusesABodyNetworkIdOnTheOtherNetwork()
+    {
+        ResolvedInput funds = Funds(TestnetHeader);
+        TxBuilder builder = new TxBuilder(Provider(NetworkType.Preprod, funds)).SetChangeAddress(Bech32(TestnetHeader)).SetNetworkId(1)
+            .AddUnspentOutputs([funds]).PayLovelace(Bech32(TestnetHeader), Payment);
+        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("The body's network id", refusal.Message);
+    }
+
+    // Validate holds the collateral return to the body's own network id as well.
+    [Fact]
+    public void Validate_ReportsACollateralReturnOnTheOtherNetworkOnce()
+    {
+        int without = TransactionValidator.Validate(Low(0)).Count;
+        TransactionBuilder returning = Low(0).SetCollateralReturn(PostAlonzoTransactionOutput.Create(Address.Create(Shelley(MainnetHeader)), Lovelace.Create(Payment)));
+        Assert.Equal(without + 1, TransactionValidator.Validate(returning).Count);
+    }
+
     // T5: a provider of a network the library does not know holds the body's id, else the outputs and the change address to each other.
     [Fact]
     public async Task UnknownProvider_BodyIdZeroPayingAMainnetAddress_Throws()

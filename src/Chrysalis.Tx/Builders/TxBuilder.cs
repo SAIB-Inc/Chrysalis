@@ -302,6 +302,21 @@ public class TxBuilder
         return this;
     }
 
+    /// <summary>Adds any certificate. A pool registration pays the deposit as <see cref="AddRegisterPool"/> does; <see cref="AddUpdatePool"/> stays the route for a pool that is already registered.</summary>
+    public TxBuilder AddCertificate(Certificate certificate)
+    {
+        _certificateDirectives.Add(new CertificateDirective(certificate));
+        return this;
+    }
+
+    /// <summary>Adds any certificate with a script witness. A pool registration pays the deposit as <see cref="AddRegisterPool"/> does; <see cref="AddUpdatePool"/> stays the route for a pool that is already registered.</summary>
+    public TxBuilder AddCertificate(Certificate certificate, Script script, ICborType redeemer)
+    {
+        ArgumentNullException.ThrowIfNull(redeemer);
+        _certificateDirectives.Add(new CertificateDirective(certificate, script, ToPlutusData(redeemer)));
+        return this;
+    }
+
     // ── Withdrawals ──
 
     /// <summary>Withdraw staking rewards.</summary>
@@ -396,7 +411,7 @@ public class TxBuilder
     }
 
     /// <summary>Set validity end slot (TTL).</summary>
-    public TxBuilder SetValidUntil(ulong slot)
+    public TxBuilder SetValidTo(ulong slot)
     {
         _validUntil = slot;
         return this;
@@ -497,26 +512,59 @@ public class TxBuilder
     /// </summary>
     /// <param name="cancellationToken">Cancels the provider calls the completion makes; an external evaluator gets it too.</param>
     /// <exception cref="SlotConversionException">A script runs on a transaction with a validity bound and the provider has no <see cref="SlotNetworkConfig"/> for its network, or the bound is outside it.</exception>
-    public async Task<Transaction> CompleteAsync(CancellationToken cancellationToken = default)
+    public Task<Transaction> CompleteAsync(CancellationToken cancellationToken = default) =>
+        CompleteAsync(new TransactionBuilder(), cancellationToken);
+
+    /// <summary>
+    /// Completes a transaction that starts from a draft made on the low-level <see cref="TransactionBuilder"/>: the draft's inputs, reference inputs, outputs, mint, certificates, withdrawals, scripts, datums and metadata are kept, this builder's own intents are added on top, and selection, fee, change, collateral and script evaluation run as in <see cref="CompleteAsync(CancellationToken)"/>.
+    /// The draft is consumed: the completion builds on the draft object itself, so do not reuse it.
+    /// A draft input is resolved from this builder's own UTxOs or else fetched once from the provider; one the provider does not know is refused.
+    /// The draft's change mark, fee, collateral total and collateral return are replaced; its collateral inputs become the collateral pool. The draft's protocol parameters, when set, price the whole call.
+    /// </summary>
+    /// <param name="draft">The draft to complete. It may not carry a signature, may not have its redeemers set by index, and sets collateral only when a script runs.</param>
+    /// <param name="cancellationToken">Cancels the provider calls the completion makes; an external evaluator gets it too.</param>
+    /// <exception cref="SlotConversionException">A script runs on a transaction with a validity bound and the provider has no <see cref="SlotNetworkConfig"/> for its network, or the bound is outside it.</exception>
+    public async Task<Transaction> CompleteAsync(TransactionBuilder draft, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(draft);
         if (_changeAddress is null)
         {
             throw new InvalidOperationException("Change address is required. Call SetChangeAddress() before CompleteAsync().");
         }
 
-        _pparams ??= await _provider.GetParametersAsync(cancellationToken).ConfigureAwait(false);
+        draft.RejectSignatures();
+        if (draft.RedeemersSetByIndex)
+        {
+            throw new InvalidOperationException("Set the draft's redeemers by target (AddInput with an InputBuilderResult, or AddMint, AddCertificate, AddWithdrawal with a script); index-keyed redeemers cannot survive coin selection.");
+        }
 
-        TransactionBuilder builder = TransactionBuilder.Create(_pparams);
+        bool runsScript = draft.Redeemers is { } || draft.RedeemerSet.HasRedeemers || _explicitInputs.Any(input => input.Redeemer is { }) || _mintDirectives.Any(mint => mint.Redeemer is { })
+            || _certificateDirectives.Any(cert => cert.Redeemer is { }) || _withdrawalDirectives.Any(wd => wd.Redeemer is { });
+        if (draft.CollateralInputs is { Count: > 0 } && !runsScript)
+        {
+            throw new InvalidOperationException("The draft sets collateral but runs no script.");
+        }
+
+        ProtocolParams pparams = draft.ProtocolParams ?? (_pparams ??= await _provider.GetParametersAsync(cancellationToken).ConfigureAwait(false));
+        TransactionBuilder builder = draft;
+        builder.ProtocolParams = pparams;
+        builder.ChangeOutput = null;
+        builder.ChangeOutputIndex = null;
+        List<ResolvedInput> draftInputs = await ResolveDraft(builder.Inputs, cancellationToken).ConfigureAwait(false);
+        List<ResolvedInput> draftReferences = await ResolveDraft(builder.ReferenceInputs, cancellationToken).ConfigureAwait(false);
+        List<ResolvedInput> draftCollateral = await ResolveDraft(builder.CollateralInputs, cancellationToken).ConfigureAwait(false);
+        List<Script> draftScripts = CollectScripts(builder, draftInputs.Concat(draftReferences));
+        _ = builder.ClearCollateral().ClearCollateralReturn();
 
         // ── Apply configuration ──
         if (_validUntil is not null)
         {
-            _ = builder.SetTtl(_validUntil.Value);
+            _ = builder.SetValidTo(_validUntil.Value);
         }
 
         if (_validFrom is not null)
         {
-            _ = builder.SetValidityIntervalStart(_validFrom.Value);
+            _ = builder.SetValidFrom(_validFrom.Value);
         }
 
         if (_networkId is not null)
@@ -560,7 +608,7 @@ public class TxBuilder
         }
 
         // ── Auxiliary data hash (must be set before fee calculation) ──
-        if (_metadata.Count > 0)
+        if (builder.BuildAuxiliaryData() is { })
         {
             _ = builder.ComputeAndSetAuxDataHash();
         }
@@ -699,25 +747,67 @@ public class TxBuilder
                 output.AddressBytes = [(byte)(0x60 | (Wallet.Models.Addresses.Address.FromBech32(_changeAddress).BytesNoCopy[0] & 0x0F)), .. new byte[28]];
             }
 
-            TransactionOutput built = BuildOutput(output, _pparams);
+            TransactionOutput built = BuildOutput(output, pparams);
             _ = builder.AddOutput(built);
         }
 
         builder.RejectSignatures();
         builder.IntegrateWithdrawals();
-        List<ResolvedInput> spending = [.. _explicitInputs.Select(input => input.Utxo)];
+        List<ResolvedInput> spending = [.. _explicitInputs.Select(input => input.Utxo), .. draftInputs];
+        List<ResolvedInput> referenceInputs = [.. _referenceInputs, .. draftReferences];
         List<ResolvedInput> pool = DistinctInputs(_unspentOutputs.Where(candidate => !spending.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)
-            && !_referenceInputs.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)));
+            && !referenceInputs.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)));
         List<Script> scripts = [.. allScripts.Concat(refScripts).Where(script => script.Version() > 0)];
+        List<Script> unknownScripts = [.. draftScripts.Where(draftScript => !scripts.Any(known => known.Hash() == draftScript.Hash()))];
+        scripts.AddRange(unknownScripts);
         ReindexRedeemers(builder, null);
-        ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. spending, .. _referenceInputs]), Network, _changeAddress));
+        ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. spending, .. referenceInputs]), Network, _changeAddress));
         _ = builder.SetFee(300_000);
         if (builder.Redeemers is { })
         {
-            _ = await EvaluateScripts(builder, builder.BuildPostMary(), DistinctInputs(spending.Concat(_referenceInputs)), cancellationToken).ConfigureAwait(false);
+            _ = await EvaluateScripts(builder, builder.BuildPostMary(), DistinctInputs(spending.Concat(referenceInputs)), cancellationToken).ConfigureAwait(false);
         }
-        return await Balance(builder, _changeAddress, spending, _referenceInputs, _collateralPool ?? [.. pool], scripts, pool, inPlace: true, evaluate: true, cancellationToken: cancellationToken)
+        List<ResolvedInput> collateralPool = draftCollateral.Count > 0 ? draftCollateral : _collateralPool ?? [.. pool];
+        return await Balance(builder, _changeAddress, spending, referenceInputs, collateralPool, scripts, pool, inPlace: true, evaluate: true, cancellationToken: cancellationToken)
             .ConfigureAwait(false) ?? throw new InvalidOperationException("Fee structure did not settle.");
+    }
+
+    private async Task<List<ResolvedInput>> ResolveDraft(IReadOnlyList<TransactionInput>? references, CancellationToken cancellationToken)
+    {
+        List<ResolvedInput> resolved = [];
+        foreach (TransactionInput reference in references ?? [])
+        {
+            List<ResolvedInput> known = [.. _explicitInputs.Select(input => input.Utxo), .. _unspentOutputs, .. _referenceInputs];
+            int at = known.FindIndex(candidate => InputComparer.Compare(candidate.Outref, reference) == 0);
+            resolved.Add(at >= 0
+                ? known[at]
+                : await _provider.GetUtxoByOutRefAsync(reference.TransactionId, reference.Index, cancellationToken).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException($"The draft names {reference.TransactionId}#{reference.Index}, which the provider does not know."));
+        }
+        return resolved;
+    }
+
+    private static List<Script> CollectScripts(TransactionBuilder builder, IEnumerable<ResolvedInput> inputs)
+    {
+        List<Script> scripts = [];
+        foreach ((ReadOnlyMemory<byte> data, int version) in builder.PlutusScripts)
+        {
+            scripts.Add(version switch
+            {
+                1 => PlutusV1Script.Create(1, data),
+                2 => PlutusV2Script.Create(2, data),
+                3 => PlutusV3Script.Create(3, data),
+                _ => throw new NotSupportedException($"Unsupported Plutus version {version}.")
+            });
+        }
+        foreach (ResolvedInput input in inputs)
+        {
+            if (input.Output is PostAlonzoTransactionOutput { ScriptRef: { } reference } && reference.Deserialize<Script>() is var script && script.Version() > 0)
+            {
+                scripts.Add(script);
+            }
+        }
+        return scripts;
     }
 
     internal async Task<PostMaryTransaction?> Finalize(
@@ -728,27 +818,9 @@ public class TxBuilder
         _pparams ??= await _provider.GetParametersAsync(cancellationToken).ConfigureAwait(false);
         builder.IntegrateWithdrawals();
         builder.IntegrateRedeemerSet();
-        List<Script> scripts = [];
-        if (builder.Redeemers is { })
-        {
-            foreach ((ReadOnlyMemory<byte> data, int version) in builder.PlutusScripts)
-            {
-                scripts.Add(version switch
-                {
-                    1 => PlutusV1Script.Create(1, data),
-                    2 => PlutusV2Script.Create(2, data),
-                    3 => PlutusV3Script.Create(3, data),
-                    _ => throw new NotSupportedException($"Unsupported Plutus version {version}.")
-                });
-            }
-            foreach (ResolvedInput input in resolvedInputs.Concat((builder.ReferenceInputs ?? []).Select(reference => TransactionBuilderExtensions.Resolve(reference, allUtxos))))
-            {
-                if (input.Output is PostAlonzoTransactionOutput { ScriptRef: { } reference } && reference.Deserialize<Script>() is var script && script.Version() > 0)
-                {
-                    scripts.Add(script);
-                }
-            }
-        }
+        List<Script> scripts = builder.Redeemers is { }
+            ? CollectScripts(builder, resolvedInputs.Concat((builder.ReferenceInputs ?? []).Select(reference => TransactionBuilderExtensions.Resolve(reference, allUtxos))))
+            : [];
         ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. resolvedInputs, .. allUtxos, .. collateralPool]), Network, changeAddress));
         return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, scripts, spare, inPlace: false, evaluate, cancellationToken).ConfigureAwait(false);
     }
@@ -1058,8 +1130,8 @@ public class TxBuilder
     }
 
     /// <summary>
-    /// Builds a complete redeemer map from ALL directive lists (spend, mint, withdrawal, cert).
-    /// This avoids using RedeemerSet which gets bypassed when SetRedeemers is called directly.
+    /// Builds a complete redeemer map from ALL directive lists (spend, mint, withdrawal, cert),
+    /// and from the builder's own RedeemerSet, each by its target in the body as it stands: a directive wins over the set on a shared target.
     /// </summary>
     private void ReindexRedeemers(TransactionBuilder builder, List<TransactionInput>? previous)
     {
@@ -1098,20 +1170,20 @@ public class TxBuilder
         }
 
         // ── Tag 2: Certificate redeemers (by position in cert list) ──
+        int certificateOffset = (builder.CertificatesList?.Count ?? 0) - _certificateDirectives.Count;
         for (int i = 0; i < _certificateDirectives.Count; i++)
         {
             CertificateDirective cert = _certificateDirectives[i];
             if (cert.Redeemer is { } redeemer)
             {
-                redeemerMap[RedeemerKey.Create(2, (ulong)i)] =
-                    RedeemerValue.Create(redeemer, KeepUnits(2, i));
+                redeemerMap[RedeemerKey.Create(2, (ulong)(i + certificateOffset))] =
+                    RedeemerValue.Create(redeemer, KeepUnits(2, i + certificateOffset));
             }
         }
 
         // ── Tag 3: Withdrawal redeemers (the account's place in the ledger's order) ──
-        // The body gets its withdrawals only when first built, so count the directives' accounts.
         Dictionary<string, int> withdrawalIndices = RedeemerIndices(
-            _withdrawalDirectives.Select(w => (ReadOnlyMemory<byte>)Convert.FromHexString(w.RewardAddressHex)),
+            builder.CurrentWithdrawals is { } withdrawn ? withdrawn.Value.Select(kv => kv.Key.Value) : [],
             RewardAccountComparer.Instance, static account => Convert.ToHexString(account.Span));
         foreach (WithdrawalDirective wd in _withdrawalDirectives)
         {
@@ -1122,9 +1194,20 @@ public class TxBuilder
             }
         }
 
+        // ── The builder's own redeemers (a draft's spends, mints, certificates and withdrawals), by target ──
+        if (builder.RedeemerSet.Build(builder) is RedeemerMap targeted)
+        {
+            foreach ((RedeemerKey key, RedeemerValue value) in targeted.Value)
+            {
+                int index = (int)key.Index;
+                int oldIndex = key.Tag == 0 && previous is { } before ? before.BinarySearch(sorted[index], InputComparer) : index;
+                _ = redeemerMap.TryAdd(key, RedeemerValue.Create(value.Data, KeepUnits(key.Tag, oldIndex)));
+            }
+        }
+
         if (redeemerMap.Count > 0)
         {
-            _ = builder.SetRedeemers(RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(redeemerMap)));
+            _ = builder.WriteRedeemers(RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(redeemerMap)));
         }
 
         ExUnits KeepUnits(int tag, int index)

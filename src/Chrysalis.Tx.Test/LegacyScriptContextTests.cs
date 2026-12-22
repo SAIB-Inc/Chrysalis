@@ -880,7 +880,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         Credential script = Credential.Create(1, new Hash28(scriptReward.Value.Span[1..]));
         ResolvedInput later = new(TransactionInput.Create(TxId.Parse(new string('c', 64)), 1), Funds.Output);
         ResolvedInput reference = new(Reference.Outref, PostAlonzoTransactionOutput.Create(new Address(PayAddress), Funds.Output.Amount, DatumOptionExtensions.InlineDatumFrom(Datum)));
-        TransactionBuilder builder = new TransactionBuilder().AddInput(later.Outref).AddInput(Funds.Outref).SetFee(Fee).SetValidityIntervalStart(2)
+        TransactionBuilder builder = new TransactionBuilder().AddInput(later.Outref).AddInput(Funds.Outref).SetFee(Fee).SetValidFrom(2)
             .AddOutput(PostAlonzoTransactionOutput.Create(new Address(PayAddress), LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(PolicyHex)),
                 DatumHashOption.Create(0, new DatumHash(Convert.FromHexString(DatumOne)))))
             .AddMint(PolicyId.Parse(PolicyHex), "00", 1).AddWithdrawal(Hex(scriptReward.Value), 13).AddWithdrawal(Hex(keyReward.Value), 17)

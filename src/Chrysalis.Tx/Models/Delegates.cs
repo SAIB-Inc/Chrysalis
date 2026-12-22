@@ -59,8 +59,9 @@ public delegate void CertificateConfig<T>(CertificateOptions<T> options, T param
 /// </summary>
 /// <typeparam name="T">The transaction parameter type.</typeparam>
 /// <param name="parameter">The transaction parameters.</param>
+/// <param name="cancellationToken">A token that cancels the build; it reaches every provider call.</param>
 /// <returns>The built transaction.</returns>
-public delegate Task<Transaction> TransactionTemplate<T>(T parameter);
+public delegate Task<Transaction> TransactionTemplate<T>(T parameter, CancellationToken cancellationToken = default);
 
 /// <summary>
 /// Hook invoked before final transaction build for custom modifications.
