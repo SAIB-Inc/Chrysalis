@@ -15,7 +15,7 @@ public partial record GlobalQuery : CborRecord
     private readonly int _argumentCount;
 
     /// <summary>The numeric identifier of the global query type.</summary>
-    public ulong Query { get; init; }
+    public ulong Query { get; init { field = value; Raw = default; } }
 
     /// <summary>Initializes a new <see cref="GlobalQuery"/> with the specified query selector.</summary>
     public GlobalQuery(ulong Query) => this.Query = Query;

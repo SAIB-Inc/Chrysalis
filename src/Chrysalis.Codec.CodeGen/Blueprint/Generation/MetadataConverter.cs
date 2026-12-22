@@ -144,7 +144,10 @@ internal static class MetadataConverter
             PropertyKeyString: null,
             PropertyKeyInt: null,
             IsOpenGeneric: false
-        );
+        )
+        {
+            IsPositionalInit = true
+        };
     }
 
     private static bool TryResolveGlobalRegistrationName(string csharpType, string ns, HashSet<string> emittedLocalTypes, out string globalFqn)
