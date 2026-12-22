@@ -6,13 +6,8 @@ namespace Chrysalis.Codec.CodeGen.Blueprint.Generation;
 /// <summary>
 /// Generates C# source text from resolved blueprint types.
 /// </summary>
-/// <remarks>
-/// Initializes a new instance of the <see cref="CSharpEmitter"/> class.
-/// </remarks>
 internal sealed class CSharpEmitter(string ns)
 {
-    private readonly string _namespace = ns;
-
     /// <summary>
     /// Generates all type definitions as a single source file.
     /// </summary>
@@ -20,7 +15,7 @@ internal sealed class CSharpEmitter(string ns)
     {
         StringBuilder sb = new();
         EmitHeader(sb);
-        _ = sb.AppendLine($"namespace {_namespace};");
+        _ = sb.AppendLine($"namespace {ns};");
         _ = sb.AppendLine();
 
         foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)

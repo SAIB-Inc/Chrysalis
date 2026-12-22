@@ -30,20 +30,6 @@ internal static class NamingConventions
     }
 
     /// <summary>
-    /// Derives a type name from a $ref path by resolving the key and extracting the last segment.
-    /// </summary>
-    public static string TypeNameFromRef(string refPath)
-    {
-        string? defKey = Analysis.SchemaResolver.ResolveRef(refPath);
-        if (defKey == null)
-        {
-            return Analysis.SchemaResolver.SdkPlutusData;
-        }
-
-        return SanitizeIdentifier(ToPascalCase(LastSegment(defKey)));
-    }
-
-    /// <summary>
     /// Extracts the last path segment from a definition key.
     /// </summary>
     public static string LastSegment(string defKey)
@@ -215,45 +201,6 @@ internal static class NamingConventions
         if (IsCSharpKeyword(result))
         {
             result = "@" + result;
-        }
-
-        return result;
-    }
-
-    /// <summary>
-    /// Detects name collisions and resolves them by prefixing with module path.
-    /// </summary>
-    public static Dictionary<string, string> ResolveCollisions(Dictionary<string, string> defKeyToName)
-    {
-        Dictionary<string, List<string>> nameToKeys = [];
-        foreach (KeyValuePair<string, string> kv in defKeyToName)
-        {
-            if (!nameToKeys.TryGetValue(kv.Value, out List<string>? list))
-            {
-                list = [];
-                nameToKeys[kv.Value] = list;
-            }
-
-            list.Add(kv.Key);
-        }
-
-        Dictionary<string, string> result = [with(defKeyToName)];
-        foreach (KeyValuePair<string, List<string>> kv in nameToKeys)
-        {
-            if (kv.Value.Count <= 1)
-            {
-                continue;
-            }
-
-            foreach (string defKey in kv.Value)
-            {
-                int lastSlash = defKey.LastIndexOf('/');
-                if (lastSlash > 0)
-                {
-                    string module = defKey.Substring(0, lastSlash).Replace("/", "");
-                    result[defKey] = ToPascalCase(module) + kv.Key;
-                }
-            }
         }
 
         return result;

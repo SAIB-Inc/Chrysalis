@@ -116,8 +116,6 @@ internal static class MetadataConverter
         string fqn = ResolveFullyQualifiedName(csharpType);
         string typeNs = ExtractNamespace(fqn);
         bool isNullable = field.IsNullable || csharpType.EndsWith("?", StringComparison.Ordinal);
-        string baseType = isNullable && csharpType.EndsWith("?", StringComparison.Ordinal)
-            ? csharpType.TrimEnd('?') : csharpType;
 
         // Use FQN for propertyType so generated serializer code resolves all types
         string propertyType = fqn + (isNullable ? "?" : "");
@@ -148,15 +146,9 @@ internal static class MetadataConverter
             Order: field.Order,
             PropertyKeyString: null,
             PropertyKeyInt: null,
-            IsOpenGeneric: false,
-            IsPropertyTypeUnion: IsUnionType(baseType)
+            IsOpenGeneric: false
         );
     }
-
-    private static bool IsUnionType(string typeName) =>
-        typeName.StartsWith("I", StringComparison.Ordinal) &&
-        typeName.Length > 1 &&
-        char.IsUpper(typeName[1]);
 
     private static bool TryResolveGlobalRegistrationName(string csharpType, string ns, HashSet<string> emittedLocalTypes, out string globalFqn)
     {
@@ -164,19 +156,18 @@ internal static class MetadataConverter
         int genericStart = baseType.IndexOf('<');
         if (genericStart > 0 && baseType.EndsWith(">", StringComparison.Ordinal))
         {
-            string resolvedOuter = ResolveSimpleType(baseType.Substring(0, genericStart));
+            string outer = baseType.Substring(0, genericStart);
             List<string> resolvedArgs = [.. SplitTypeArguments(baseType.Substring(genericStart + 1, baseType.Length - genericStart - 2)).Select(arg => TryResolveGlobalRegistrationName(arg, ns, emittedLocalTypes, out string resolvedArg) ? resolvedArg : "")];
-            if (resolvedOuter.StartsWith("global::", StringComparison.Ordinal) && !resolvedArgs.Contains(""))
+            if (outer.StartsWith("global::", StringComparison.Ordinal) && !resolvedArgs.Contains(""))
             {
-                globalFqn = $"{resolvedOuter}<{string.Join(", ", resolvedArgs)}>";
+                globalFqn = $"{outer}<{string.Join(", ", resolvedArgs)}>";
                 return true;
             }
             globalFqn = string.Empty;
             return false;
         }
-        string resolved = ResolveSimpleType(baseType);
-        if (resolved.StartsWith("global::", StringComparison.Ordinal)) { globalFqn = resolved; return true; }
-        if (emittedLocalTypes.Contains(resolved)) { globalFqn = $"global::{ns}.{resolved}"; return true; }
+        if (baseType.StartsWith("global::", StringComparison.Ordinal)) { globalFqn = baseType; return true; }
+        if (emittedLocalTypes.Contains(baseType)) { globalFqn = $"global::{ns}.{baseType}"; return true; }
         globalFqn = string.Empty;
         return false;
     }
@@ -191,12 +182,11 @@ internal static class MetadataConverter
         {
             string outer = baseType.Substring(0, genericStart);
             string inner = baseType.Substring(genericStart + 1, baseType.Length - genericStart - 2);
-            string resolvedOuter = ResolveSimpleType(outer);
             string resolvedInner = string.Join(", ", SplitTypeArguments(inner).Select(ResolveFullyQualifiedName));
-            return $"{resolvedOuter}<{resolvedInner}>";
+            return $"{outer}<{resolvedInner}>";
         }
 
-        return ResolveSimpleType(baseType);
+        return baseType;
     }
 
     private static string[] SplitTypeArguments(string inner)
@@ -214,15 +204,6 @@ internal static class MetadataConverter
 
         return [inner.Trim()];
     }
-
-    private static string ResolveSimpleType(string typeName) => typeName switch
-    {
-        "PlutusBoundedBytes" => "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes",
-        "PlutusMap" => "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusMap",
-        "CborOption" => "global::Chrysalis.Codec.Types.CborOption",
-        "CborList" => "global::Chrysalis.Codec.Types.CborList",
-        _ => typeName,
-    };
 
     private static string ExtractNamespace(string fqn)
     {

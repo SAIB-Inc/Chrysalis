@@ -8,18 +8,9 @@ namespace Chrysalis.Codec.CodeGen.Blueprint.Generation;
 /// <summary>
 /// Generates validator wrapper classes from blueprint validators.
 /// </summary>
-/// <remarks>
-/// Initializes a new instance of the <see cref="ValidatorEmitter"/> class.
-/// </remarks>
 internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaResolver resolver, bool hasTx, bool hasWallet)
 {
-    private readonly string _namespace = ns;
-    private readonly string _plutusVersion = plutusVersion;
-    private readonly SchemaResolver _resolver = resolver;
-    private readonly bool _hasTx = hasTx;
-    private readonly bool _hasWallet = hasWallet;
-
-    public bool HasScript => _plutusVersion is "v1" or "v2" or "v3";
+    public bool HasScript => plutusVersion is "v1" or "v2" or "v3";
 
     /// <summary>
     /// Generates all validator wrappers as a single source file.
@@ -35,14 +26,14 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine("using Chrysalis.Codec.Types.Cardano.Core.Common;");
         _ = sb.AppendLine("using Chrysalis.Codec.Types.Cardano.Core.Scripts;");
         _ = sb.AppendLine("using Chrysalis.Codec;");
-        if (_hasWallet)
+        if (hasWallet)
         {
             _ = sb.AppendLine("using Chrysalis.Wallet.Models.Enums;");
             _ = sb.AppendLine("using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;");
         }
 
         _ = sb.AppendLine();
-        _ = sb.AppendLine($"namespace {_namespace};");
+        _ = sb.AppendLine($"namespace {ns};");
         _ = sb.AppendLine();
 
         foreach (BlueprintValidator validator in validators)
@@ -61,7 +52,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         }
 
         string className = NamingConventions.ValidatorClassName(validator.Title);
-        string? createScript = HasScript ? $"PlutusV{_plutusVersion[1]}Script.Create({_plutusVersion[1]}, System.Convert.FromHexString(CompiledCode))" : null;
+        string? createScript = HasScript ? $"PlutusV{plutusVersion[1]}Script.Create({plutusVersion[1]}, System.Convert.FromHexString(CompiledCode))" : null;
 
         _ = sb.AppendLine($"/// <summary>");
         _ = sb.AppendLine($"/// Validator: {validator.Title}");
@@ -74,14 +65,14 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
 
         _ = sb.AppendLine($"public static class {className}");
         _ = sb.AppendLine("{");
-        _ = sb.AppendLine($"    /// <summary>Hex-encoded compiled UPLC flat bytes.</summary>");
+        _ = sb.AppendLine($"    /// <summary>CBOR-encoded flat script, as CIP-57 gives it.</summary>");
         _ = sb.AppendLine($"    public const string CompiledCode = \"{validator.CompiledCode}\";");
         _ = sb.AppendLine();
         _ = sb.AppendLine($"    /// <summary>Blake2b-224 script hash (56 hex chars).</summary>");
         _ = sb.AppendLine($"    public const string Hash = \"{validator.Hash}\";");
         _ = sb.AppendLine();
         _ = sb.AppendLine($"    /// <summary>Plutus language version.</summary>");
-        _ = sb.AppendLine($"    public const string PlutusVersion = \"{_plutusVersion}\";");
+        _ = sb.AppendLine($"    public const string PlutusVersion = \"{plutusVersion}\";");
         _ = sb.AppendLine();
 
         // Script property
@@ -93,7 +84,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
             _ = sb.AppendLine();
         }
 
-        if (_hasWallet)
+        if (hasWallet)
         {
             // Address helpers
             EmitAddressMembers(sb, "static ");
@@ -127,20 +118,20 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
     // With Chrysalis.Tx referenced, the constructor applies the parameters; without it, only the code before them is emitted.
     private void EmitValidatorWithParameters(StringBuilder sb, BlueprintValidator validator, List<SchemaNode> parameters, string className, string? createScript)
     {
-        bool applies = _hasTx && createScript != null;
+        bool applies = hasTx && createScript != null;
         List<string> names = NamingConventions.ParameterNames(parameters.Select(static parameter => parameter.Title));
         List<string> titles = [.. parameters.Select((parameter, i) => SecurityElement.Escape(parameter.Title ?? names[i]))];
 
         _ = sb.AppendLine(applies
             ? $"/// <remarks>Takes parameters ({string.Join(", ", titles)}): create an instance with them to get its script, hash and addresses.</remarks>"
-            : $"/// <remarks>Takes parameters ({string.Join(", ", titles)}), which must be applied before it has a script or an address{(_hasTx ? "" : "; reference Chrysalis.Tx (or the Chrysalis package) to generate a constructor that takes them")}.</remarks>");
+            : $"/// <remarks>Takes parameters ({string.Join(", ", titles)}), which must be applied before it has a script or an address{(hasTx ? "" : "; reference Chrysalis.Tx (or the Chrysalis package) to generate a constructor that takes them")}.</remarks>");
         _ = sb.AppendLine($"public {(applies ? "sealed" : "static")} class {className}");
         _ = sb.AppendLine("{");
-        _ = sb.AppendLine("    /// <summary>Hex-encoded compiled UPLC flat bytes, before the parameters are applied.</summary>");
+        _ = sb.AppendLine("    /// <summary>CBOR-encoded flat script, as CIP-57 gives it, before the parameters are applied.</summary>");
         _ = sb.AppendLine($"    public const string CompiledCode = \"{validator.CompiledCode}\";");
         _ = sb.AppendLine();
         _ = sb.AppendLine("    /// <summary>Plutus language version.</summary>");
-        _ = sb.AppendLine($"    public const string PlutusVersion = \"{_plutusVersion}\";");
+        _ = sb.AppendLine($"    public const string PlutusVersion = \"{plutusVersion}\";");
         if (applies)
         {
             _ = sb.AppendLine();
@@ -150,7 +141,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
                 _ = sb.AppendLine($"    /// <param name=\"{names[i].TrimStart('@')}\">The blueprint parameter {titles[i]}.</param>");
             }
 
-            string arguments = string.Join(", ", parameters.Select((parameter, i) => $"{_resolver.GetCSharpTypeForSchema(parameter)} {names[i]}"));
+            string arguments = string.Join(", ", parameters.Select((parameter, i) => $"{resolver.GetCSharpTypeForSchema(parameter)} {names[i]}"));
             _ = sb.AppendLine($"    public {className}({arguments})");
             _ = sb.AppendLine("    {");
             _ = sb.AppendLine($"        Script = {createScript};");
