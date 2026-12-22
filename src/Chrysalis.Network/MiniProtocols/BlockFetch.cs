@@ -51,7 +51,7 @@ public class BlockFetch(AgentChannel channel)
     /// <param name="from">The start point (inclusive).</param>
     /// <param name="to">The end point (inclusive).</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    public async Task RequestRangeAsync(Point from, Point to, CancellationToken cancellationToken)
+    public async Task RequestRangeAsync(Point from, Point to, CancellationToken cancellationToken = default)
     {
         if (State == BlockFetchState.Busy)
         {
@@ -82,7 +82,7 @@ public class BlockFetch(AgentChannel channel)
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>An async enumerable of deserialized block objects.</returns>
     public async IAsyncEnumerable<T> ReceiveBlocksAsync<T>(
-        [EnumeratorCancellation] CancellationToken cancellationToken) where T : ICborType
+        [EnumeratorCancellation] CancellationToken cancellationToken = default) where T : ICborType
     {
         await foreach (BlockFetchMessage message in ReceiveBlockMessagesAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -95,7 +95,7 @@ public class BlockFetch(AgentChannel channel)
     /// Leaving the loop early, by a break or by an exception in its body, reads and discards the rest of the range first; cancel the token to leave without reading.
     /// </summary>
     public async IAsyncEnumerable<BlockFetchMessage> ReceiveBlockMessagesAsync(
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         if (State != BlockFetchState.Busy)
         {
@@ -162,7 +162,7 @@ public class BlockFetch(AgentChannel channel)
     /// <returns>An async enumerable of deserialized block objects.</returns>
     public async IAsyncEnumerable<T> FetchRangeAsync<T>(
         Point from, Point to,
-        [EnumeratorCancellation] CancellationToken cancellationToken) where T : ICborType
+        [EnumeratorCancellation] CancellationToken cancellationToken = default) where T : ICborType
     {
         await RequestRangeAsync(from, to, cancellationToken).ConfigureAwait(false);
         await foreach (T block in ReceiveBlocksAsync<T>(cancellationToken).ConfigureAwait(false))
@@ -178,7 +178,7 @@ public class BlockFetch(AgentChannel channel)
     /// <param name="point">The point identifying the block to fetch.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The deserialized block, or null if the block was not found.</returns>
-    public async Task<T?> FetchSingleAsync<T>(Point point, CancellationToken cancellationToken) where T : ICborType
+    public async Task<T?> FetchSingleAsync<T>(Point point, CancellationToken cancellationToken = default) where T : ICborType
     {
         await RequestRangeAsync(point, point, cancellationToken).ConfigureAwait(false);
 
@@ -194,7 +194,7 @@ public class BlockFetch(AgentChannel channel)
     /// Terminates the BlockFetch protocol.
     /// </summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    public async Task DoneAsync(CancellationToken cancellationToken)
+    public async Task DoneAsync(CancellationToken cancellationToken = default)
     {
         if (State != BlockFetchState.Idle)
         {
