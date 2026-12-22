@@ -93,6 +93,26 @@ public class KupmiosTests
     }
 
     [Fact]
+    public async Task GetUtxosKeepsAtMostFiveRequestsInFlight()
+    {
+        Lock gate = new();
+        int inFlight = 0;
+        int peak = 0;
+        using StubHttpHandler stub = new(async (_, ct) =>
+        {
+            lock (gate) { peak = Math.Max(peak, ++inFlight); }
+            await Task.Delay(100, ct);
+            lock (gate) { inFlight--; }
+            return StubHttpHandler.Json("[]");
+        });
+        using Kupmios provider = Create(stub);
+        List<string> patterns = [.. Enumerable.Range(0, 12).Select(n => string.Create(CultureInfo.InvariantCulture, $"pattern-{n}"))];
+        Assert.Empty(await provider.GetUtxosAsync(patterns, TestContext.Current.CancellationToken));
+        Assert.Equal(12, stub.Requests.Count);
+        Assert.InRange(peak, 1, 5);
+    }
+
+    [Fact]
     public async Task CancelsDuringMatchBodyRead()
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
