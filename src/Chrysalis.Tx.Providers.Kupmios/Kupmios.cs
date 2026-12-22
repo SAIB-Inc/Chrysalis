@@ -29,9 +29,11 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
     private static readonly JsonSerializerOptions KupoJson = new(JsonSerializerDefaults.Web) { AllowDuplicateProperties = false };
     private readonly HttpClient _httpClient;
     private readonly HttpClient _ogmiosClient;
+    private readonly HttpClientHandler? _handler;
     private readonly ProviderHttp _kupo;
     private readonly ProviderHttp _ogmios;
     private const string Provider = nameof(Kupmios);
+    private const int BatchSize = 5;
 
     /// <summary>
     /// Gets the network type for this provider.
@@ -52,8 +54,9 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
 
         Uri kupoUri = new(kupoEndpoint);
         Uri ogmiosUri = new(ogmiosEndpoint);
-        _httpClient = CreateHttpClient(kupoUri, handler);
-        _ogmiosClient = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+        _handler = handler is null ? new HttpClientHandler { CheckCertificateRevocationList = true } : null;
+        _httpClient = CreateHttpClient(kupoUri, handler ?? _handler!);
+        _ogmiosClient = new HttpClient(handler ?? _handler!, disposeHandler: false);
         _ogmiosClient.BaseAddress = ogmiosUri;
         _ogmiosClient.Timeout = TimeSpan.FromSeconds(30);
         NetworkType = networkType;
@@ -75,9 +78,13 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         string[] patterns = [.. address.Distinct(StringComparer.Ordinal)];
         const string operation = nameof(GetUtxosAsync);
-        List<KupoMatch>[] answers = await ProviderHttp.AwaitBatchAsync(
-            Task.WhenAll(patterns.Select(pattern => FetchMatchesAsync(pattern, operation, cancellationToken))),
-            cancellationToken).ConfigureAwait(false);
+        List<List<KupoMatch>> answers = [];
+        foreach (string[] batch in patterns.Chunk(BatchSize))
+        {
+            answers.AddRange(await ProviderHttp.AwaitBatchAsync(
+                Task.WhenAll(batch.Select(pattern => FetchMatchesAsync(pattern, operation, cancellationToken))),
+                cancellationToken).ConfigureAwait(false));
+        }
         ResolvedInputSet merged = new(Provider, operation);
         for (int i = 0; i < patterns.Length; i++)
         {
@@ -168,10 +175,15 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
         ArgumentNullException.ThrowIfNull(outRefs);
         cancellationToken.ThrowIfCancellationRequested();
         TransactionInput[] requests = [.. outRefs.DistinctBy(r => (r.TransactionId, r.Index))];
-        ResolvedInput?[] results = await ProviderHttp.AwaitBatchAsync(
-            Task.WhenAll(requests.Select(r => GetUtxoByOutRefAsync(r.TransactionId, r.Index, cancellationToken))),
-            cancellationToken).ConfigureAwait(false);
-        return [.. results.OfType<ResolvedInput>()];
+        List<ResolvedInput> results = [];
+        foreach (TransactionInput[] batch in requests.Chunk(BatchSize))
+        {
+            ResolvedInput?[] found = await ProviderHttp.AwaitBatchAsync(
+                Task.WhenAll(batch.Select(r => GetUtxoByOutRefAsync(r.TransactionId, r.Index, cancellationToken))),
+                cancellationToken).ConfigureAwait(false);
+            results.AddRange(found.OfType<ResolvedInput>());
+        }
+        return results;
     }
 
     /// <summary>
@@ -341,10 +353,10 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
         throw new NotSupportedException("Kupo does not support metadata lookup by transaction hash.");
     }
 
-    private static HttpClient CreateHttpClient(Uri endpoint, HttpMessageHandler? handler)
+    private static HttpClient CreateHttpClient(Uri endpoint, HttpMessageHandler handler)
     {
         UriBuilder address = new(endpoint) { Path = endpoint.AbsolutePath.TrimEnd('/') + "/" };
-        HttpClient client = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+        HttpClient client = new(handler, disposeHandler: false);
         client.BaseAddress = address.Uri;
         client.Timeout = TimeSpan.FromSeconds(120);
         client.DefaultRequestHeaders.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
@@ -427,5 +439,6 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
     {
         _httpClient.Dispose();
         _ogmiosClient.Dispose();
+        _handler?.Dispose();
     }
 }
