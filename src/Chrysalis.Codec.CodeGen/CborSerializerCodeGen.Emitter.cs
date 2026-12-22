@@ -173,6 +173,7 @@ public sealed partial class CborSerializerCodeGen
             string registrarInterface = implementRegistrar ? " : global::Chrysalis.Codec.Serialization.ICborCodecRegistrar" : "";
             _ = sb.AppendLine($"public {partialKeyword} {metadata.Indentifier}{registrarInterface}");
             _ = sb.AppendLine("{");
+            _ = EmitPositionalInitProperties(sb, metadata);
 
             // For record struct types, emit internal field slices and ICborType implementation
             if (EmitsRecordStructRaw(metadata))
@@ -260,6 +261,39 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("#pragma warning restore CS0109, CS8669");
 
             return new(metadata.FullyQualifiedName, metadata.ToString(), sb.ToString(), diagnostic);
+        }
+
+        // A decoded record class keeps the bytes it was read from, and a `with` copy inherits them. Declaring each positional property here,
+        // in place of the one the compiler would make, lets an assignment drop them. A map keeps the pairs it has no field for.
+        private static StringBuilder EmitPositionalInitProperties(StringBuilder sb, SerializableTypeMetadata metadata)
+        {
+            List<SerializablePropertyMetadata> properties = [.. metadata.Properties.Where(static property => property.IsPositionalInit)];
+            if (properties.Count == 0)
+            {
+                return sb;
+            }
+
+            string drop = metadata.SerializationType is SerializationType.Map
+                ? "global::System.ReadOnlyMemory<byte> previous = Raw; Raw = default; Raw = global::Chrysalis.Codec.Serialization.CborUnknownPairs.Keep(previous, TypeMapping, this, Write);"
+                : "Raw = default;";
+            // The compiler asks no comment of the property it makes, and reads its nullability from the parameter.
+            _ = sb.AppendLine("#pragma warning disable CS1591");
+            _ = sb.AppendLine("#nullable enable");
+            foreach (SerializablePropertyMetadata property in properties)
+            {
+                if (property.Summary is not null)
+                {
+                    _ = sb.AppendLine($"/// <summary>{property.Summary}</summary>");
+                }
+
+                // The full name of a nullable reference type comes without its `?`.
+                string type = property.NonNullableTypeFullName + (property.IsTypeNullable ? "?" : "");
+                _ = sb.AppendLine($"public {type} {property.PropertyName} {{ get; init {{ field = value; {drop} }} }} = {property.PropertyName};");
+            }
+
+            _ = sb.AppendLine("#nullable disable");
+            _ = sb.AppendLine("#pragma warning restore CS1591");
+            return sb.AppendLine();
         }
 
         private static StringBuilder EmitRecordStructFields(StringBuilder sb, SerializableTypeMetadata metadata)

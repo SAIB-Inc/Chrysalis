@@ -10,6 +10,12 @@ using Chrysalis.Codec.Serialization;
 namespace Snapshot;
 public partial record ClassValue
 {
+#pragma warning disable CS1591
+#nullable enable
+public int Number { get; init { field = value; Raw = default; } } = Number;
+#nullable disable
+#pragma warning restore CS1591
+
 /// <inheritdoc/>
 public override ulong ConstrIndex => 2;
 
