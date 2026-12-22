@@ -1,9 +1,6 @@
 ﻿// Contains code adapted from Chaos.NaCl (public domain); changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
 namespace Chrysalis.Crypto.Internal.Ed25519Ref10;
 
-/// <summary>
-/// Group element operations for Ed25519.
-/// </summary>
 internal static partial class GroupOperations
 {
     public static int ge_frombytes_negate_vartime(out GroupElementP3 h, ReadOnlySpan<byte> data, int offset)

@@ -71,10 +71,8 @@ public static class Ed25519
     [OverloadResolutionPriority(-1)]
     public static bool Verify(ReadOnlySpan<byte> signature, ReadOnlySpan<byte> message, ReadOnlySpan<byte> publicKey)
     {
-        if (signature.Length != SignatureSizeInBytes)
-            throw new ArgumentException($"Signature size must be {SignatureSizeInBytes}", nameof(signature));
-        if (publicKey.Length != PublicKeySizeInBytes)
-            throw new ArgumentException($"Public key size must be {PublicKeySizeInBytes}", nameof(publicKey));
+        RequireLength(signature, SignatureSizeInBytes, nameof(signature));
+        RequireLength(publicKey, PublicKeySizeInBytes, nameof(publicKey));
 
         return Ed25519Operations.crypto_sign_verify(signature, message, publicKey);
     }
@@ -132,15 +130,8 @@ public static class Ed25519
         RequireLength(seed, PrivateKeySeedSizeInBytes, nameof(seed));
         Span<byte> publicKey = stackalloc byte[PublicKeySizeInBytes];
         byte[] seedAndPublicKey = new byte[ExpandedPrivateKeySizeInBytes];
-        try
-        {
-            Ed25519Operations.crypto_sign_keypair(publicKey, seedAndPublicKey, seed);
-            return seedAndPublicKey;
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(publicKey);
-        }
+        Ed25519Operations.crypto_sign_keypair(publicKey, seedAndPublicKey, seed);
+        return seedAndPublicKey;
     }
 
     /// <summary>
@@ -221,44 +212,6 @@ public static class Ed25519
     {
         RequireLength(extendedKey, ExpandedPrivateKeySizeInBytes, nameof(extendedKey));
         return GetPublicKey(extendedKey);
-    }
-
-    /// <summary>
-    /// Signs a message with 64 bytes of seed followed by public key; the same as <see cref="SignWithSeedAndPublicKey(byte[], byte[])"/>.
-    /// The public key must be the seed's own, as <see cref="ExpandedPrivateKeyFromSeed"/> returns: a signature under another public key does not verify, and two signatures of one message under two different public keys reveal the secret scalar.
-    /// </summary>
-    /// <param name="message">The message to sign.</param>
-    /// <param name="expandedPrivateKey">The 64-byte seed followed by public key.</param>
-    /// <returns>The 64-byte Ed25519 signature.</returns>
-    public static byte[] Sign(byte[] message, byte[] expandedPrivateKey)
-    {
-        ArgumentNullException.ThrowIfNull(message);
-        RequireLength(expandedPrivateKey, ExpandedPrivateKeySizeInBytes, nameof(expandedPrivateKey));
-        return SignWithSeedAndPublicKey(message, expandedPrivateKey);
-    }
-
-    /// <summary>
-    /// Signs a message with a 64-byte Cardano extended key (scalar followed by prefix); the same as <see cref="SignWithExtendedKey(byte[], byte[])"/>.
-    /// </summary>
-    /// <param name="message">The message to sign.</param>
-    /// <param name="expandedPrivateKey">The 64-byte extended key.</param>
-    /// <returns>The 64-byte Ed25519 signature.</returns>
-    public static byte[] SignCrypto(byte[] message, byte[] expandedPrivateKey)
-    {
-        ArgumentNullException.ThrowIfNull(message);
-        RequireLength(expandedPrivateKey, ExpandedPrivateKeySizeInBytes, nameof(expandedPrivateKey));
-        return SignWithExtendedKey(message, expandedPrivateKey);
-    }
-
-    /// <summary>
-    /// Returns 64 bytes of seed followed by public key; the same as <see cref="SeedAndPublicKeyFromSeed(byte[])"/>.
-    /// </summary>
-    /// <param name="privateKeySeed">The 32-byte seed.</param>
-    /// <returns>The 64-byte seed followed by public key.</returns>
-    public static byte[] ExpandedPrivateKeyFromSeed(byte[] privateKeySeed)
-    {
-        RequireLength(privateKeySeed, PrivateKeySeedSizeInBytes, nameof(privateKeySeed));
-        return SeedAndPublicKeyFromSeed(privateKeySeed);
     }
 
     /// <summary>
