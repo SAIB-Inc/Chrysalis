@@ -47,8 +47,8 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
                 DefinitionKey = defKey,
                 TypeName = typeName,
                 Category = TypeCategory.Map,
-                MapKeyType = new() { TypeName = resolver.GetCSharpTypeForSchema(schema.Keys ?? new()), Category = TypeCategory.Ref },
-                MapValueType = new() { TypeName = resolver.GetCSharpTypeForSchema(schema.Values ?? new()), Category = TypeCategory.Ref }
+                MapKeyType = resolver.GetTypeForSchema(schema.Keys ?? new()),
+                MapValueType = resolver.GetTypeForSchema(schema.Values ?? new())
             };
         }
 
@@ -78,7 +78,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             for (int i = 0; i < schema.Items.Count; i++)
             {
                 SchemaNode item = schema.Items[i];
-                string fieldType = resolver.GetCSharpTypeForSchema(item);
+                ResolvedType fieldType = resolver.GetTypeForSchema(item);
                 string fieldName = item.Title != null
                     ? NamingConventions.ToPascalCase(item.Title)
                     : $"Field{i}";
@@ -87,7 +87,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
                 {
                     Name = fieldName,
                     Order = i,
-                    CSharpType = fieldType
+                    Type = fieldType
                 });
             }
 
@@ -102,19 +102,12 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
 
         if (schema.ItemsSchema != null)
         {
-            string elemType = resolver.GetCSharpTypeForSchema(schema.ItemsSchema);
-            ResolvedType elemResolved = new()
-            {
-                TypeName = elemType,
-                Category = TypeCategory.Ref
-            };
-
             return new ResolvedType
             {
                 DefinitionKey = defKey,
                 TypeName = typeName,
                 Category = TypeCategory.List,
-                ListElementType = elemResolved
+                ListElementType = resolver.GetTypeForSchema(schema.ItemsSchema)
             };
         }
 
@@ -147,12 +140,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             if (someConstructor.Fields != null && someConstructor.Fields.Count == 1)
             {
                 SchemaNode innerField = someConstructor.Fields[0];
-                string innerTypeName = resolver.GetCSharpTypeForSchema(innerField);
-                innerType = new ResolvedType
-                {
-                    TypeName = innerTypeName,
-                    Category = TypeCategory.Ref
-                };
+                innerType = resolver.GetTypeForSchema(innerField);
             }
 
             return new ResolvedType
@@ -228,7 +216,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
         for (int i = 0; i < ctor.Fields.Count; i++)
         {
             SchemaNode field = ctor.Fields[i];
-            string fieldType = resolver.GetCSharpTypeForSchema(field);
+            ResolvedType fieldType = resolver.GetTypeForSchema(field);
 
             string fieldName = field.Title != null
                 ? NamingConventions.ToPascalCase(field.Title)
@@ -238,7 +226,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             {
                 Name = fieldName,
                 Order = i,
-                CSharpType = fieldType
+                Type = fieldType
             });
         }
 

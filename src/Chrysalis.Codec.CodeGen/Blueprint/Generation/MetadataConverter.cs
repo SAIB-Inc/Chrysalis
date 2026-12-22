@@ -115,15 +115,12 @@ internal static class MetadataConverter
         string csharpType = field.CSharpType;
         string fqn = ResolveFullyQualifiedName(csharpType);
         string typeNs = ExtractNamespace(fqn);
-        bool isNullable = field.IsNullable || csharpType.EndsWith("?", StringComparison.Ordinal);
 
-        // Use FQN for propertyType so generated serializer code resolves all types
-        string propertyType = fqn + (isNullable ? "?" : "");
-
+        // Use FQN for the property type so generated serializer code resolves all types
         return new SerializablePropertyMetadata(
             PropertyName: field.Name,
-            PropertyType: propertyType,
-            PropertyTypeFullName: propertyType,
+            PropertyType: fqn,
+            PropertyTypeFullName: fqn,
             PropertyTypeNamespace: typeNs,
             IsList: false,
             IsMap: false,
@@ -139,7 +136,7 @@ internal static class MetadataConverter
             MapValueTypeFullName: null,
             MapKeyTypeNamespace: null,
             MapValueTypeNamespace: null,
-            IsNullable: isNullable,
+            IsNullable: false,
             Size: null,
             IsIndefinite: false,
             IsDefinite: false,

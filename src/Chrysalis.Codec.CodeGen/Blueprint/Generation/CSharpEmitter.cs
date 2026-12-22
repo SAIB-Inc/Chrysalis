@@ -165,9 +165,8 @@ internal sealed class CSharpEmitter(string ns)
         for (int i = 0; i < fields.Count; i++)
         {
             ResolvedField field = fields[i];
-            string nullable = field.IsNullable ? "?" : "";
             string comma = i < fields.Count - 1 ? "," : "";
-            _ = sb.AppendLine($"    [CborOrder({field.Order})] {field.CSharpType}{nullable} {field.Name}{comma}");
+            _ = sb.AppendLine($"    [CborOrder({field.Order})] {field.CSharpType} {field.Name}{comma}");
         }
     }
 }

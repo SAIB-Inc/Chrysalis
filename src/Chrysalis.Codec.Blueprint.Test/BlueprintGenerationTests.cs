@@ -691,11 +691,9 @@ public class BlueprintOptionTests
 }
 
 /// <summary>
-/// Gives a generated Option member as the option itself, whether the member is declared nullable or not.
+/// Gives a generated Option member as the option itself.
 /// </summary>
 internal static class GeneratedOption
 {
     public static CborOption<T> Of<T>(CborOption<T> member) => member;
-
-    public static CborOption<T> Of<T>(CborOption<T>? member) => Assert.NotNull(member);
 }
