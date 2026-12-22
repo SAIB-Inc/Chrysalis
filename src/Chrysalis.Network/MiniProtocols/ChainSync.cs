@@ -91,7 +91,7 @@ public class ChainSync
     /// Finds an intersection point between the local and remote chains.
     /// On a <see cref="NodeClient"/> the reply is under <see cref="NodeClient.ReplyTimeLimit"/>.
     /// </summary>
-    public async Task<ChainSyncMessage> FindIntersectionAsync(IEnumerable<Point> points, CancellationToken cancellationToken)
+    public async Task<ChainSyncMessage> FindIntersectionAsync(IEnumerable<Point> points, CancellationToken cancellationToken = default)
     {
         if (State != ChainSyncState.Idle)
         {
@@ -121,7 +121,7 @@ public class ChainSync
     /// Uses pre-encoded NextRequest for zero-allocation send path.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public async Task<MessageNextResponse?> NextRequestAsync(CancellationToken cancellationToken)
+    public async Task<MessageNextResponse?> NextRequestAsync(CancellationToken cancellationToken = default)
     {
         MessageNextResponse? response = null;
 
@@ -170,7 +170,7 @@ public class ChainSync
     /// Sends a single MsgRequestNext without waiting for a response.
     /// For use in pipelined sync. Until every reply is received with <see cref="ReceiveNextResponseAsync"/>, <see cref="FindIntersectionAsync"/>, <see cref="NextRequestAsync"/> and <see cref="DoneAsync"/> are refused.
     /// </summary>
-    public async Task SendNextRequestAsync(CancellationToken cancellationToken)
+    public async Task SendNextRequestAsync(CancellationToken cancellationToken = default)
     {
         await _buffer.SendPreEncodedSegmentAsync(_preEncodedNextRequest, cancellationToken).ConfigureAwait(false);
         _ = Interlocked.Increment(ref _owed);
@@ -186,7 +186,7 @@ public class ChainSync
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="count"/> exceeds <see cref="MaxNextRequestBatch"/> requests in one batch. No requests are written.
     /// </exception>
-    public async Task SendNextRequestBatchAsync(int count, CancellationToken cancellationToken)
+    public async Task SendNextRequestBatchAsync(int count, CancellationToken cancellationToken = default)
     {
         await _buffer.SendPreEncodedSegmentBatchAsync(_preEncodedNextRequest, count, cancellationToken).ConfigureAwait(false);
         _ = Interlocked.Add(ref _owed, count);
@@ -199,7 +199,7 @@ public class ChainSync
     /// payload shape. Deserialization reports the exact consumed length, keeping the buffer in sync.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task<MessageNextResponse> ReceiveNextResponseAsync(CancellationToken cancellationToken) => ReceiveNextAsync(cancellationToken).AsTask();
+    public Task<MessageNextResponse> ReceiveNextResponseAsync(CancellationToken cancellationToken = default) => ReceiveNextAsync(cancellationToken).AsTask();
 
     /// <summary><see cref="ReceiveNextResponseAsync"/> without the <see cref="Task"/>, for the follower.</summary>
     internal ValueTask<MessageNextResponse> ReceiveNextAsync(CancellationToken cancellationToken)
@@ -232,7 +232,7 @@ public class ChainSync
     /// <summary>
     /// Terminates the Chain-Sync protocol.
     /// </summary>
-    public async Task DoneAsync(CancellationToken cancellationToken)
+    public async Task DoneAsync(CancellationToken cancellationToken = default)
     {
         if (State != ChainSyncState.Idle)
         {

@@ -53,7 +53,7 @@ public class LocalStateQuery : IAsyncDisposable
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The query result from the Cardano node.</returns>
     /// <exception cref="InvalidOperationException">Thrown if no state has been acquired.</exception>
-    public async Task<Result> QueryAsync(QueryReq query, CancellationToken cancellationToken)
+    public async Task<Result> QueryAsync(QueryReq query, CancellationToken cancellationToken = default)
     {
         EnsureBuiltInQueryVersion();
         using OwedReply.Turn turn = _owed.Take();
@@ -98,7 +98,7 @@ public class LocalStateQuery : IAsyncDisposable
     /// <exception cref="ArgumentOutOfRangeException">The minimum is outside the N2C wire family; thrown synchronously.</exception>
     /// <exception cref="InvalidOperationException">No negotiated context is available (synchronously), or no ledger state is acquired (through the returned Task).</exception>
     /// <exception cref="N2CVersionNotSupportedException">The negotiated version is below the requested minimum; thrown synchronously before any query is written.</exception>
-    public Task<Result> QueryAsync(QueryReq query, N2CVersion minimumVersion, CancellationToken cancellationToken)
+    public Task<Result> QueryAsync(QueryReq query, N2CVersion minimumVersion, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(minimumVersion);
         if (_versions is null)
@@ -124,7 +124,7 @@ public class LocalStateQuery : IAsyncDisposable
     /// Thrown if the node fails to acquire state (naming <see cref="AcquireFailurePointTooOld"/> or
     /// <see cref="AcquireFailurePointNotOnChain"/>) or replies with an unexpected message.
     /// </exception>
-    public async Task AcquireAsync(Point? point, CancellationToken cancellationToken)
+    public async Task AcquireAsync(Point? point, CancellationToken cancellationToken = default)
     {
         // The node reads MsgAcquire only when idle and MsgReAcquire only when it holds a state
         // (ouroboros-network 34831d62d6, LocalStateQuery/Codec.hs:152-160,180-188).
@@ -168,7 +168,7 @@ public class LocalStateQuery : IAsyncDisposable
     /// </summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <exception cref="OperationCanceledException">The token is cancelled before the release is sent; <see cref="IsAcquired"/> stays true.</exception>
-    public async Task ReleaseAsync(CancellationToken cancellationToken)
+    public async Task ReleaseAsync(CancellationToken cancellationToken = default)
     {
         if (IsAcquired)
         {

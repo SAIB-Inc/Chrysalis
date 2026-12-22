@@ -39,7 +39,7 @@ public sealed class KeepAliveClient(AgentChannel channel)
     /// Sends a KeepAlive request with a randomly generated cookie to the Cardano node.
     /// </summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    public async Task SendKeepAliveRequestAsync(CancellationToken cancellationToken)
+    public async Task SendKeepAliveRequestAsync(CancellationToken cancellationToken = default)
     {
         EnsureAgency();
         ushort cookie = GenerateCookie();
@@ -53,7 +53,7 @@ public sealed class KeepAliveClient(AgentChannel channel)
     /// </summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <exception cref="InvalidOperationException">Thrown if the response is invalid or the cookie does not match.</exception>
-    public async Task ReceiveKeepAliveResponseAsync(CancellationToken cancellationToken)
+    public async Task ReceiveKeepAliveResponseAsync(CancellationToken cancellationToken = default)
     {
         EnsureAwaitingResponse();
         KeepAliveMessage message = await _buffer.ReceiveFullMessageAsync<KeepAliveMessage>(cancellationToken).ConfigureAwait(false);
@@ -75,7 +75,7 @@ public sealed class KeepAliveClient(AgentChannel channel)
     /// Performs a complete KeepAlive roundtrip: sends a request and waits for the matching response.
     /// </summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    public async Task KeepAliveRoundtripAsync(CancellationToken cancellationToken)
+    public async Task KeepAliveRoundtripAsync(CancellationToken cancellationToken = default)
     {
         await SendKeepAliveRequestAsync(cancellationToken).ConfigureAwait(false);
         await ReceiveKeepAliveResponseAsync(cancellationToken).ConfigureAwait(false);
@@ -85,7 +85,7 @@ public sealed class KeepAliveClient(AgentChannel channel)
     /// Sends a Done message to terminate the KeepAlive protocol.
     /// </summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    public async Task SendDoneAsync(CancellationToken cancellationToken)
+    public async Task SendDoneAsync(CancellationToken cancellationToken = default)
     {
         EnsureAgency();
         await _buffer.SendFullMessageAsync(KeepAliveMessages.Done(), cancellationToken).ConfigureAwait(false);
