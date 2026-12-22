@@ -61,7 +61,7 @@ public sealed class InsufficientFundsTests(BuilderFeeFixture fixture) : IClassFi
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(Parameters(), [small]))
             .SetChangeAddress(CliSnapshotProvider.Bech32(small.Output))
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(20_000_000UL); }).Build();
-        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0, TestContext.Current.CancellationToken));
         Assert.Equal("Insufficient spending funds: short 15000000 lovelace from 1 UTxO.", error.Message);
     }
 
@@ -81,7 +81,7 @@ public sealed class InsufficientFundsTests(BuilderFeeFixture fixture) : IClassFi
                 _ = await TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(address)
                     .AddStaticParty("rewards", WalletAddress.FromBytes(Convert.FromHexString(reward)).ToBech32())
                     .AddWithdrawal((options, _) => { options.From = "rewards"; options.Amount = 20_000_000; })
-                    .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(5_000_000UL); }).Build()(0);
+                    .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(5_000_000UL); }).Build()(0, TestContext.Current.CancellationToken);
                 return;
             }
             _ = await new TxBuilder(provider).SetChangeAddress(address).AddWithdrawal(reward, 20_000_000).PayLovelace(address, 5_000_000).CompleteAsync(TestContext.Current.CancellationToken);
@@ -105,7 +105,7 @@ public sealed class InsufficientFundsTests(BuilderFeeFixture fixture) : IClassFi
             if (template)
             {
                 _ = await TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(address)
-                    .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(20_000_000UL); }).Build()(0);
+                    .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(20_000_000UL); }).Build()(0, TestContext.Current.CancellationToken);
                 return;
             }
             _ = await new TxBuilder(provider).SetChangeAddress(address).AddUnspentOutputs(pool).PayLovelace(address, 20_000_000).CompleteAsync(TestContext.Current.CancellationToken);

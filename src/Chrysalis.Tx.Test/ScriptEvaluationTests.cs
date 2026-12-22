@@ -16,6 +16,9 @@ namespace Chrysalis.Tx.Test;
 
 public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFixture<BuilderFeeFixture>
 {
+    private const string Trace = "(force (builtin trace))";
+    private const string TracedError = $"(force [{Trace} (con string \"x\") (delay (error))])";
+
     private static readonly byte[] AddressBytes = [0x60, .. new byte[28]];
     private static readonly ResolvedInput Funds = new(TransactionInput.Create(new TxId(new byte[32]), 0),
         PostAlonzoTransactionOutput.Create(new Address(AddressBytes), Lovelace.Create(5_000_000)));
@@ -56,7 +59,7 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
     [Fact]
     public void TxInfoTimesAValidityStartBeforeShelleyAsTheLedgerDoes()
     {
-        TransactionBuilder builder = WithMaximum(Mint(3, "(con unit ())")).SetValidityIntervalStart(0).SetTtl(86_500);
+        TransactionBuilder builder = WithMaximum(Mint(3, "(con unit ())")).SetValidFrom(0).SetValidTo(86_500);
         PlutusDataConstr info = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.BuildTxInfoV3(builder.BuildBody(), builder.BuildWitnessSet(), [Funds], SlotNetworkConfig.Preprod));
         PlutusDataConstr range = Assert.IsType<PlutusDataConstr>(info.Fields[7]);
         Assert.Equal(1_654_041_600_000, Bound(range, 0));
@@ -68,11 +71,39 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
     [Fact]
     public void FailedScript_MessageEndsWithItsTraces()
     {
-        TransactionBuilder builder = WithMaximum(Mint(3, "(force [(force (builtin trace)) (con string \"x\") (delay (error))])"));
+        TransactionBuilder builder = WithMaximum(Mint(3, TracedError));
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], null));
         Assert.StartsWith("Script evaluation failed: mint:0", failure.Message, StringComparison.Ordinal);
         Assert.EndsWith("; traces: x", failure.Message, StringComparison.Ordinal);
     }
+
+    // The message names the script by its own hash, the 56 characters the ledger knows it by.
+    [Fact]
+    public void FailedScript_MessageNamesTheScriptByItsHash()
+    {
+        Script script = PlutusV3Script.Create(3, TestScripts.Wrap($"(program 1.0.0 (lam redeemer {TracedError}))"));
+        TransactionBuilder builder = WithMaximum(Mint(3, TracedError));
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], null));
+        Assert.Contains(script.HashHex(), failure.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Four traces, the third with a line break, the last 220 characters long: the message keeps the last three on one line, within the bound.
+    [Fact]
+    public void FailedScript_MessageKeepsTheLastTracesOnOneBoundedLine()
+    {
+        const string marker = "; traces: ";
+        string longest = $"[(lam piece [(builtin appendString) piece piece]) (con string \"{new string('c', 110)}\")]";
+        string program = Traced("(con string \"dropped\")", Traced("(con string \"first\")", Traced("(con string \"line one\\nline two\")", Traced(longest, "(error)"))));
+        TransactionBuilder builder = WithMaximum(Mint(3, program));
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], null));
+        Assert.Contains(marker, failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("dropped", failure.Message, StringComparison.Ordinal);
+        Assert.True(failure.Message.Length - failure.Message.IndexOf(marker, StringComparison.Ordinal) - marker.Length <= 203);
+    }
+
+    // A trace call that says its message and then returns the term it was given.
+    private static string Traced(string message, string rest) => $"(force [{Trace} {message} (delay {rest})])";
 
     // The time of a finite bound: side 0 is the lower bound, side 1 the upper; each is Constr 0 [Constr 1 [time], closed].
     private static long Bound(PlutusDataConstr range, int side) =>

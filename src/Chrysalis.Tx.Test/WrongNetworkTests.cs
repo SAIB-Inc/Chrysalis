@@ -47,7 +47,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(Provider(mainnetProvider ? NetworkType.Mainnet : NetworkType.Preprod, funds))
             .SetChangeAddress(Bech32(own)).AddStaticParty("payee", Bech32(other))
             .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(Payment); }).Build();
-        _ = await Assert.ThrowsAsync<TransactionRuleException>(() => template(0));
+        _ = await Assert.ThrowsAsync<TransactionRuleException>(() => template(0, TestContext.Current.CancellationToken));
     }
 
     // The change address is checked as an address: the change output does not exist when the rule runs.
@@ -76,6 +76,26 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         int without = TransactionValidator.Validate(Low(0)).Count;
         int with = TransactionValidator.Validate(Low(0, Shelley(MainnetHeader))).Count;
         Assert.Equal(without + 1, with);
+    }
+
+    // The body's own network id is held to the provider's network.
+    [Fact]
+    public async Task Complete_RefusesABodyNetworkIdOnTheOtherNetwork()
+    {
+        ResolvedInput funds = Funds(TestnetHeader);
+        TxBuilder builder = new TxBuilder(Provider(NetworkType.Preprod, funds)).SetChangeAddress(Bech32(TestnetHeader)).SetNetworkId(1)
+            .AddUnspentOutputs([funds]).PayLovelace(Bech32(TestnetHeader), Payment);
+        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("The body's network id", refusal.Message, StringComparison.Ordinal);
+    }
+
+    // Validate holds the collateral return to the body's own network id as well.
+    [Fact]
+    public void Validate_ReportsACollateralReturnOnTheOtherNetworkOnce()
+    {
+        int without = TransactionValidator.Validate(Low(0)).Count;
+        TransactionBuilder returning = Low(0).SetCollateralReturn(PostAlonzoTransactionOutput.Create(Address.Create(Shelley(MainnetHeader)), Lovelace.Create(Payment)));
+        Assert.Equal(without + 1, TransactionValidator.Validate(returning).Count);
     }
 
     // T5: a provider of a network the library does not know holds the body's id, else the outputs and the change address to each other.
@@ -157,7 +177,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(Provider(NetworkType.Preprod, funds))
             .SetChangeAddress(Bech32(TestnetHeader)).AddStaticParty("payee", Bech32(MainnetHeader))
             .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(Payment); }).Build();
-        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => template(0));
+        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => template(0, TestContext.Current.CancellationToken));
         Assert.Equal(TransactionRule.WrongNetwork, refusal.Rule);
     }
 }

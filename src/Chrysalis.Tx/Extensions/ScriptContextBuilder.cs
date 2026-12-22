@@ -1,5 +1,6 @@
 // Contains code adapted from Aiken (Apache-2.0); changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Chrysalis.Codec;
@@ -15,6 +16,7 @@ using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
+using Chrysalis.Tx.Providers;
 using Chrysalis.Wallet.Utils;
 using SAIB.Cbor.Serialization;
 using VmPlutusData = Chrysalis.Plutus.Types.PlutusData;
@@ -1245,11 +1247,12 @@ public static class ScriptContextBuilder
         ArgumentNullException.ThrowIfNull(utxos);
         ArgumentNullException.ThrowIfNull(lookupTable);
 
-        return FindScript(redeemer, SortAndResolveInputs(body.Inputs, utxos), SortMint(body.Mint), body.Certificates?.ToList() ?? [],
+        (byte[] scriptBytes, int version, VmPlutusData? datum, _) = FindScript(redeemer, SortAndResolveInputs(body.Inputs, utxos), SortMint(body.Mint), body.Certificates?.ToList() ?? [],
             SortWithdrawals(body.Withdrawals?.Value), SortVoters(body.VotingProcedures), body.ProposalProcedures?.ToList() ?? [], lookupTable);
+        return (scriptBytes, version, datum);
     }
 
-    private static (byte[] ScriptBytes, int Version, VmPlutusData? Datum) FindScript(
+    private static (byte[] ScriptBytes, int Version, VmPlutusData? Datum, ScriptHash Hash) FindScript(
         RedeemerInfo redeemer,
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
         List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
@@ -1275,14 +1278,14 @@ public static class ScriptContextBuilder
                     // Resolve datum
                     VmPlutusData? datum = OutputDatum(output, lookupTable);
 
-                    return (script.Value.scriptBytes, script.Value.version, datum);
+                    return (script.Value.scriptBytes, script.Value.version, datum, new ScriptHash(scriptHash));
                 }
 
             case 1: // Mint
                 {
                     byte[] policyId = Pointed(redeemer, sortedMint).PolicyId.ToArray();
                     (byte[] scriptBytes, int version)? script = lookupTable.GetScript(new ScriptHash(policyId)) ?? throw new InvalidOperationException($"Minting script not found: {Convert.ToHexString(policyId)}");
-                    return (script.Value.scriptBytes, script.Value.version, null);
+                    return (script.Value.scriptBytes, script.Value.version, null, new ScriptHash(policyId));
                 }
 
             case 3: // Reward
@@ -1296,7 +1299,7 @@ public static class ScriptContextBuilder
 
                     byte[] hash = rewardBytes.Slice(1, 28).ToArray();
                     (byte[] scriptBytes, int version)? script = lookupTable.GetScript(new ScriptHash(hash)) ?? throw new InvalidOperationException($"Withdrawal script not found: {Convert.ToHexString(hash)}");
-                    return (script.Value.scriptBytes, script.Value.version, null);
+                    return (script.Value.scriptBytes, script.Value.version, null, new ScriptHash(hash));
                 }
 
             case 2: // Cert
@@ -1304,7 +1307,7 @@ public static class ScriptContextBuilder
                     Certificate cert = Pointed(redeemer, certificates);
                     byte[]? hash = GetCertificateScriptHash(cert) ?? throw new InvalidOperationException("Certificate does not have a script credential");
                     (byte[] scriptBytes, int version)? script = lookupTable.GetScript(new ScriptHash(hash)) ?? throw new InvalidOperationException($"Certificate script not found: {Convert.ToHexString(hash)}");
-                    return (script.Value.scriptBytes, script.Value.version, null);
+                    return (script.Value.scriptBytes, script.Value.version, null, new ScriptHash(hash));
                 }
 
             case 4: // Vote
@@ -1313,7 +1316,7 @@ public static class ScriptContextBuilder
                     if (voter.Tag is not (1 or 3)) { throw new InvalidOperationException("Voter does not have a script credential"); }
                     ScriptHash hash = new(voter.Hash.AsSpan());
                     (byte[] bytes, int version) = lookupTable.GetScript(hash) ?? throw new InvalidOperationException($"Voting script not found: {Convert.ToHexString(hash.AsSpan())}");
-                    return (bytes, version, null);
+                    return (bytes, version, null, hash);
                 }
 
             case 5: // Propose
@@ -1321,7 +1324,7 @@ public static class ScriptContextBuilder
                     ScriptHash policy = Pointed(redeemer, proposals).GovAction.PolicyHash
                         ?? throw new InvalidOperationException("Proposal does not have a policy script");
                     (byte[] bytes, int version) = lookupTable.GetScript(policy) ?? throw new InvalidOperationException($"Proposal script not found: {Convert.ToHexString(policy.AsSpan())}");
-                    return (bytes, version, null);
+                    return (bytes, version, null, policy);
                 }
 
             default:
@@ -1431,7 +1434,7 @@ public static class ScriptContextBuilder
         foreach (RedeemerInfo redeemer in redeemers)
         {
             // Find script
-            (byte[] scriptBytes, int version, VmPlutusData? datum) =
+            (byte[] scriptBytes, int version, VmPlutusData? datum, ScriptHash scriptHash) =
                 FindScript(redeemer, sortedInputs, sortedMint, certificates, sortedWithdrawals, sortedVoters, proposals, lookupTable);
 
             VmPlutusData txInfo = txInfos[version] ??= version == 3
@@ -1465,11 +1468,17 @@ public static class ScriptContextBuilder
             catch (Exception ex)
             {
                 string tag = PurposeNames[redeemer.Tag];
-                string traces = ex is Plutus.Cek.EvaluationException { Traces.Count: > 0 } failed ? $"; traces: {string.Join(", ", failed.Traces)}" : "";
+                string traces = "";
+                if (ex is Plutus.Cek.EvaluationException { Traces.Count: > 0 } failed)
+                {
+                    string recent = string.Join(", ", failed.Traces.TakeLast(3));
+                    string escaped = string.Concat(recent.Select(c => char.IsControl(c) ? string.Create(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}") : new string(c, 1)));
+                    traces = $"; traces: {ProviderException.Short(escaped)}";
+                }
 
                 throw new InvalidOperationException(
                     $"Script evaluation failed: {tag}:{redeemer.Index} " +
-                    $"(script={Convert.ToHexString(HashUtil.Blake2b224(scriptBytes)).ToUpperInvariant()[..16]}...){traces}", ex);
+                    $"(script={Convert.ToHexString(scriptHash.AsSpan())}){traces}", ex);
             }
         }
 

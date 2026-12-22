@@ -324,7 +324,7 @@ public sealed partial class BuilderFeeTests
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(Parameters(10), [input])).SetChangeAddress(Recipient)
             .AddInput((options, _) => options.Utxo = input).AddReferenceInput((options, _) => options.Utxo = input)
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); }).Build();
-        await Refused(() => template(0), OutrefText(input.Outref), "protocol version 10");
+        await Refused(() => template(0, TestContext.Current.CancellationToken), OutrefText(input.Outref), "protocol version 10");
     }
 
     [Theory]

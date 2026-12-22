@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
@@ -58,6 +59,19 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
     }
 
     /// <summary>
+    /// Plutus script input with an explicit datum, taking the redeemer as any typed value.
+    /// </summary>
+    public InputBuilderResult PlutusScript(
+        Script script,
+        ICborType redeemer,
+        PlutusData datum,
+        params KeyHash[] requiredSigners)
+    {
+        ArgumentNullException.ThrowIfNull(redeemer);
+        return PlutusScript(script, TxBuilder.ToPlutusData(redeemer), datum, requiredSigners);
+    }
+
+    /// <summary>
     /// Plutus script input with an inline datum (datum is in the UTxO, not in the witness set).
     /// </summary>
     public InputBuilderResult PlutusScriptInlineDatum(
@@ -70,6 +84,18 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
         reqs.ScriptWitnesses.Add(script);
         AddSigners(reqs, requiredSigners);
         return new(_input, _utxo, reqs);
+    }
+
+    /// <summary>
+    /// Plutus script input with an inline datum, taking the redeemer as any typed value.
+    /// </summary>
+    public InputBuilderResult PlutusScriptInlineDatum(
+        Script script,
+        ICborType redeemer,
+        params KeyHash[] requiredSigners)
+    {
+        ArgumentNullException.ThrowIfNull(redeemer);
+        return PlutusScriptInlineDatum(script, TxBuilder.ToPlutusData(redeemer), requiredSigners);
     }
 
     /// <summary>
@@ -94,10 +120,32 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
     }
 
     /// <summary>
+    /// Plutus script input using a reference script, taking the redeemer as any typed value.
+    /// </summary>
+    public InputBuilderResult PlutusScriptRef(
+        ScriptHash scriptHash,
+        ICborType redeemer,
+        PlutusData? datum = null,
+        params KeyHash[] requiredSigners)
+    {
+        ArgumentNullException.ThrowIfNull(redeemer);
+        return PlutusScriptRef(scriptHash, TxBuilder.ToPlutusData(redeemer), datum, requiredSigners);
+    }
+
+    /// <summary>
     /// Text form of the <see cref="ScriptHash"/> overload, kept for callers that hold the hash as text; use the typed form.
     /// </summary>
     public InputBuilderResult PlutusScriptRef(string scriptHash, PlutusData redeemer, PlutusData? datum = null, params string[] requiredSigners) =>
         PlutusScriptRef(ScriptHash.Parse(scriptHash), redeemer, datum, [.. requiredSigners.Select(KeyHash.Parse)]);
+
+    /// <summary>
+    /// Text form of the <see cref="ScriptHash"/> overload with a typed redeemer; use the typed form.
+    /// </summary>
+    public InputBuilderResult PlutusScriptRef(string scriptHash, ICborType redeemer, PlutusData? datum = null, params string[] requiredSigners)
+    {
+        ArgumentNullException.ThrowIfNull(redeemer);
+        return PlutusScriptRef(scriptHash, TxBuilder.ToPlutusData(redeemer), datum, requiredSigners);
+    }
 
     private static void AddSigners(WitnessRequirements reqs, KeyHash[] signers)
     {
