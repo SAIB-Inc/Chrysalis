@@ -21,12 +21,7 @@ public static class ScriptApplicator
         ArgumentNullException.ThrowIfNull(scriptBytes);
         ArgumentNullException.ThrowIfNull(parameterCbor);
 
-        Program<DeBruijn> program = FlatDecoder.DecodeProgram(scriptBytes);
-        PlutusData vmData = CborReader.DecodePlutusData(parameterCbor);
-        Term<DeBruijn> applied = new ApplyTerm<DeBruijn>(
-            program.Term,
-            new ConstTerm<DeBruijn>(new DataConstant(vmData)));
-        return FlatEncoder.EncodeProgram(new Program<DeBruijn>(program.Version, applied));
+        return ApplyParameters(scriptBytes, [parameterCbor]);
     }
 
     /// <summary>
@@ -40,11 +35,22 @@ public static class ScriptApplicator
         ArgumentNullException.ThrowIfNull(scriptBytes);
         ArgumentNullException.ThrowIfNull(parametersCbor);
 
-        byte[] current = scriptBytes;
-        foreach (byte[] param in parametersCbor)
+        if (parametersCbor.Count == 0)
         {
-            current = ApplyParameter(current, param);
+            return scriptBytes;
         }
-        return current;
+
+        Program<DeBruijn> program = FlatDecoder.DecodeProgram(scriptBytes);
+        Term<DeBruijn> applied = program.Term;
+        foreach (byte[] parameterCbor in parametersCbor)
+        {
+            ArgumentNullException.ThrowIfNull(parameterCbor);
+
+            PlutusData vmData = CborReader.DecodePlutusData(parameterCbor);
+            applied = new ApplyTerm<DeBruijn>(
+                applied,
+                new ConstTerm<DeBruijn>(new DataConstant(vmData)));
+        }
+        return FlatEncoder.EncodeProgram(new Program<DeBruijn>(program.Version, applied));
     }
 }

@@ -8,7 +8,7 @@ using static Chrysalis.Plutus.Builtins.BuiltinHelpers;
 namespace Chrysalis.Plutus.Builtins;
 
 /// <summary>
-/// PlutusV4 value builtins.
+/// Value builtins (batch 6 and batch 7).
 /// Ported from blaze-plutus src/cek/builtins/value.ts.
 /// </summary>
 internal static class ValueBuiltins
@@ -17,7 +17,7 @@ internal static class ValueBuiltins
     {
         if (q < LedgerValue.QuantityMin || q > LedgerValue.QuantityMax)
         {
-            throw new EvaluationException($"quantity out of 128-bit signed range");
+            throw new EvaluationException("quantity out of 128-bit signed range");
         }
     }
 
@@ -312,9 +312,9 @@ internal static class ValueBuiltins
         return new VConstant(new ListConstant(ConstantType.PlutusByteString, ids.MoveToImmutable()));
     }
 
-    internal static CekValue AssetCount(CekValue[] args) => IntegerResult(ExMem.ValueSizeExMem(UnwrapValue(args[0])));
+    internal static CekValue AssetCount(CekValue[] args) => IntegerResult(UnwrapValue(args[0]).Size);
 
-    // Value.hs:466-512: both filters fail on a list of more than this many ids, repeats and over-long ids counted.
+    // plutus 52fc5c0a Value.hs:466-512 (1.71.0.0 differs: 8191 policies in the Value): both filters fail on a list of more than this many ids, repeats and over-long ids counted.
     private const int PolicyFilterMaxIds = 256;
 
     internal static CekValue KeepPolicies(CekValue[] args) => FilterPolicies(args, true, "keepPolicies");
@@ -335,9 +335,7 @@ internal static class ValueBuiltins
         int found = 0;
         for (int i = 0; i < ids.Count; i++)
         {
-            int at = ids.ElementAt(i) is ByteStringConstant id
-                ? FindCurrency(v.Entries, id.Value)
-                : throw new EvaluationException($"{name}: expected a bytestring policy id");
+            int at = FindCurrency(v.Entries, ((ByteStringConstant)ids.ElementAt(i)).Value);
             if (at >= 0)
             {
                 hits[found++] = at;
@@ -384,7 +382,7 @@ internal static class ValueBuiltins
     internal static CekValue ValueData(CekValue[] args)
     {
         LedgerValue v = UnwrapValue(args[0]);
-        if (ExMem.ValueSizeExMem(v) > ValueDataMaxSize)
+        if (v.Size > ValueDataMaxSize)
         {
             throw new EvaluationException($"valueData: maximum input size ({ValueDataMaxSize}) exceeded");
         }

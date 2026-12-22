@@ -41,7 +41,7 @@ internal static class BitwiseBuiltins
 
         if (bsMem.Length == 0)
         {
-            return ByteStringResult([]);
+            return ByteStringResult(ReadOnlyMemory<byte>.Empty);
         }
 
         ReadOnlySpan<byte> bs = bsMem.Span;
@@ -96,7 +96,7 @@ internal static class BitwiseBuiltins
 
         if (bsMem.Length == 0)
         {
-            return ByteStringResult([]);
+            return ByteStringResult(ReadOnlyMemory<byte>.Empty);
         }
 
         ReadOnlySpan<byte> bs = bsMem.Span;
@@ -162,13 +162,7 @@ internal static class BitwiseBuiltins
 
         foreach (Constant c in indices)
         {
-            if (c is not IntegerConstant ic)
-            {
-                throw new EvaluationException(
-                    $"writeBits: expected integer in index list, got {c.GetType().Name}");
-            }
-
-            BigInteger idx = ic.Value;
+            BigInteger idx = ((IntegerConstant)c).Value;
             if (idx < 0 || idx >= totalBits)
             {
                 throw new EvaluationException("writeBits: index out of bounds");
@@ -321,22 +315,7 @@ internal static class BitwiseBuiltins
     internal static CekValue ByteStringToInteger(CekValue[] args)
     {
         bool bigEndian = UnwrapBool(args[0]);
-        ReadOnlyMemory<byte> bsMem = UnwrapByteString(args[1]);
-
-        if (bsMem.Length == 0)
-        {
-            return IntegerResult(0);
-        }
-
-        ReadOnlySpan<byte> bs = bsMem.Span;
-
-        if (bigEndian)
-        {
-            return IntegerResult(new BigInteger(bs, isUnsigned: true, isBigEndian: true));
-        }
-
-        // Little-endian
-        return IntegerResult(new BigInteger(bs, isUnsigned: true, isBigEndian: false));
+        return IntegerResult(new BigInteger(UnwrapByteString(args[1]).Span, isUnsigned: true, isBigEndian: bigEndian));
     }
 
     // --- Private helpers ---

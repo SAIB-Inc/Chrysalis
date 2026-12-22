@@ -235,6 +235,7 @@ public static class Evaluator
     /// Lowest-level API — no Flat decoding or argument application.
     /// Does not check scope; an unbound variable fails with <see cref="EvaluationException"/> when evaluated.
     /// Case on <c>Data.Constr</c> is available, as on plutus's default machine.
+    /// Charges <c>CostModel.Default</c>, the Plutus V3 variant C costs of protocol versions 9 and 10 with the full case arm, so the units differ from <c>EvaluateScript</c> at protocol version 11.
     /// </summary>
     /// <param name="term">The UPLC term to evaluate.</param>
     /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure.</param>

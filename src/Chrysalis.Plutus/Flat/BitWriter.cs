@@ -74,8 +74,6 @@ internal sealed class BitWriter
         PushBit(1);
     }
 
-    internal ReadOnlySpan<byte> WrittenSpan => _buffer.WrittenSpan;
-
     internal byte[] ToArray() => _buffer.WrittenSpan.ToArray();
 
     private void FlushByte()

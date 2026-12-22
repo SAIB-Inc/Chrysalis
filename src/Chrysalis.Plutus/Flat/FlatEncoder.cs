@@ -126,8 +126,6 @@ public static class FlatEncoder
         }
     }
 
-    // --- Type encoding (spec C.3.3) ---
-
     private static void EncodeConstantType(BitWriter writer, ConstantType type)
     {
         EncodeTypeTagList(writer, type);
@@ -203,8 +201,6 @@ public static class FlatEncoder
             pending.Dispose();
         }
     }
-
-    // --- Constant value encoding (spec C.3.4) ---
 
     // Iterative: no list, array or pair nesting depth can overflow the stack.
     private static void EncodeConstantValue(BitWriter writer, Constant value)
@@ -300,22 +296,19 @@ public static class FlatEncoder
         }
     }
 
-    // --- Primitive encoders ---
-
     private static void EncodeNatural(BitWriter writer, int value) => EncodeNaturalCore(writer, (ulong)value);
 
     internal static void EncodeNaturalCore(BitWriter writer, BigInteger value)
     {
-        if (value < 128)
+        while (value >= 128)
         {
-            writer.PushBit(0);
-            writer.PushBits((int)value, 7);
-            return;
+            writer.PushBit(1);
+            writer.PushBits((int)(value & 0x7F), 7);
+            value >>= 7;
         }
 
-        writer.PushBit(1);
-        writer.PushBits((int)(value & 0x7F), 7);
-        EncodeNaturalCore(writer, value >> 7);
+        writer.PushBit(0);
+        writer.PushBits((int)value, 7);
     }
 
     internal static void EncodeInteger(BitWriter writer, BigInteger value)

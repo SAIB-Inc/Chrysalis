@@ -33,7 +33,7 @@ internal static class CostModelLoader
 
         BuiltinCostModel[] c = new BuiltinCostModel[DefaultFunctionExtensions.Count];
 
-        // ===== Integer operations =====
+        // Integer operations
         c[(int)DefaultFunction.AddInteger] = new(
             new MaxSizeCost(G("addInteger-cpu-arguments-intercept"), G("addInteger-cpu-arguments-slope")),
             new MaxSizeCost(G("addInteger-memory-arguments-intercept"), G("addInteger-memory-arguments-slope")));
@@ -67,7 +67,7 @@ internal static class CostModelLoader
             new MinSizeCost(G("lessThanEqualsInteger-cpu-arguments-intercept"), G("lessThanEqualsInteger-cpu-arguments-slope")),
             new ConstantCost(G("lessThanEqualsInteger-memory-arguments")));
 
-        // ===== ByteString operations =====
+        // ByteString operations
         c[(int)DefaultFunction.AppendByteString] = new(
             new AddedSizesCost(G("appendByteString-cpu-arguments-intercept"), G("appendByteString-cpu-arguments-slope")),
             new AddedSizesCost(G("appendByteString-memory-arguments-intercept"), G("appendByteString-memory-arguments-slope")));
@@ -102,7 +102,7 @@ internal static class CostModelLoader
             new MinSizeCost(G("lessThanEqualsByteString-cpu-arguments-intercept"), G("lessThanEqualsByteString-cpu-arguments-slope")),
             new ConstantCost(G("lessThanEqualsByteString-memory-arguments")));
 
-        // ===== Cryptography and hash functions =====
+        // Cryptography and hash functions
         c[(int)DefaultFunction.Sha2_256] = new(
             LinearCost.InX(G("sha2_256-cpu-arguments-intercept"), G("sha2_256-cpu-arguments-slope")),
             new ConstantCost(G("sha2_256-memory-arguments")));
@@ -141,7 +141,7 @@ internal static class CostModelLoader
             LinearCost.InX(G("ripemd_160-cpu-arguments-intercept"), G("ripemd_160-cpu-arguments-slope")),
             new ConstantCost(G("ripemd_160-memory-arguments")));
 
-        // ===== String operations =====
+        // String operations
         c[(int)DefaultFunction.AppendString] = new(
             new AddedSizesCost(G("appendString-cpu-arguments-intercept"), G("appendString-cpu-arguments-slope")),
             new AddedSizesCost(G("appendString-memory-arguments-intercept"), G("appendString-memory-arguments-slope")));
@@ -160,7 +160,7 @@ internal static class CostModelLoader
             LinearCost.InX(G("decodeUtf8-cpu-arguments-intercept"), G("decodeUtf8-cpu-arguments-slope")),
             LinearCost.InX(G("decodeUtf8-memory-arguments-intercept"), G("decodeUtf8-memory-arguments-slope")));
 
-        // ===== Control flow =====
+        // Control flow
         c[(int)DefaultFunction.IfThenElse] = new(
             new ConstantCost(G("ifThenElse-cpu-arguments")), new ConstantCost(G("ifThenElse-memory-arguments")));
         c[(int)DefaultFunction.ChooseUnit] = new(
@@ -168,13 +168,13 @@ internal static class CostModelLoader
         c[(int)DefaultFunction.Trace] = new(
             new ConstantCost(G("trace-cpu-arguments")), new ConstantCost(G("trace-memory-arguments")));
 
-        // ===== Pair operations =====
+        // Pair operations
         c[(int)DefaultFunction.FstPair] = new(
             new ConstantCost(G("fstPair-cpu-arguments")), new ConstantCost(G("fstPair-memory-arguments")));
         c[(int)DefaultFunction.SndPair] = new(
             new ConstantCost(G("sndPair-cpu-arguments")), new ConstantCost(G("sndPair-memory-arguments")));
 
-        // ===== List operations =====
+        // List operations
         c[(int)DefaultFunction.ChooseList] = new(
             new ConstantCost(G("chooseList-cpu-arguments")), new ConstantCost(G("chooseList-memory-arguments")));
         c[(int)DefaultFunction.MkCons] = new(
@@ -186,7 +186,7 @@ internal static class CostModelLoader
         c[(int)DefaultFunction.NullList] = new(
             new ConstantCost(G("nullList-cpu-arguments")), new ConstantCost(G("nullList-memory-arguments")));
 
-        // ===== Data operations =====
+        // Data operations
         c[(int)DefaultFunction.ChooseData] = new(
             new ConstantCost(G("chooseData-cpu-arguments")), new ConstantCost(G("chooseData-memory-arguments")));
         c[(int)DefaultFunction.ConstrData] = new(
@@ -225,7 +225,7 @@ internal static class CostModelLoader
             LinearCost.InX(G("serialiseData-cpu-arguments-intercept"), G("serialiseData-cpu-arguments-slope")),
             LinearCost.InX(G("serialiseData-memory-arguments-intercept"), G("serialiseData-memory-arguments-slope")));
 
-        // ===== BLS12-381 G1 =====
+        // BLS12-381 G1
         c[(int)DefaultFunction.Bls12_381_G1_Add] = new(
             new ConstantCost(G("bls12_381_G1_add-cpu-arguments")), new ConstantCost(G("bls12_381_G1_add-memory-arguments")));
         c[(int)DefaultFunction.Bls12_381_G1_Neg] = new(
@@ -243,7 +243,7 @@ internal static class CostModelLoader
             LinearCost.InX(G("bls12_381_G1_hashToGroup-cpu-arguments-intercept"), G("bls12_381_G1_hashToGroup-cpu-arguments-slope")),
             new ConstantCost(G("bls12_381_G1_hashToGroup-memory-arguments")));
 
-        // ===== BLS12-381 G2 =====
+        // BLS12-381 G2
         c[(int)DefaultFunction.Bls12_381_G2_Add] = new(
             new ConstantCost(G("bls12_381_G2_add-cpu-arguments")), new ConstantCost(G("bls12_381_G2_add-memory-arguments")));
         c[(int)DefaultFunction.Bls12_381_G2_Neg] = new(
@@ -261,7 +261,7 @@ internal static class CostModelLoader
             LinearCost.InX(G("bls12_381_G2_hashToGroup-cpu-arguments-intercept"), G("bls12_381_G2_hashToGroup-cpu-arguments-slope")),
             new ConstantCost(G("bls12_381_G2_hashToGroup-memory-arguments")));
 
-        // ===== BLS12-381 pairing =====
+        // BLS12-381 pairing
         c[(int)DefaultFunction.Bls12_381_MillerLoop] = new(
             new ConstantCost(G("bls12_381_millerLoop-cpu-arguments")), new ConstantCost(G("bls12_381_millerLoop-memory-arguments")));
         c[(int)DefaultFunction.Bls12_381_MulMlResult] = new(
@@ -269,7 +269,7 @@ internal static class CostModelLoader
         c[(int)DefaultFunction.Bls12_381_FinalVerify] = new(
             new ConstantCost(G("bls12_381_finalVerify-cpu-arguments")), new ConstantCost(G("bls12_381_finalVerify-memory-arguments")));
 
-        // ===== Byte/Integer conversion =====
+        // Byte/Integer conversion
         c[(int)DefaultFunction.IntegerToByteString] = new(
             QuadraticCost.InZ(
                 G("integerToByteString-cpu-arguments-c0"), G("integerToByteString-cpu-arguments-c1"),
@@ -284,7 +284,7 @@ internal static class CostModelLoader
             LinearCost.InY(
                 G("byteStringToInteger-memory-arguments-intercept"), G("byteStringToInteger-memory-arguments-slope")));
 
-        // ===== Bitwise operations (present when Count >= 297, guaranteed above) =====
+        // Bitwise operations
         c[(int)DefaultFunction.AndByteString] = new(
             new LinearInYAndZCost(G("andByteString-cpu-arguments-intercept"), G("andByteString-cpu-arguments-slope1"), G("andByteString-cpu-arguments-slope2")),
             new LinearInMaxYZCost(G("andByteString-memory-arguments-intercept"), G("andByteString-memory-arguments-slope")));
@@ -338,7 +338,7 @@ internal static class CostModelLoader
             LinearCost.InX(G("bls12_381_G2_multiScalarMul-cpu-arguments-intercept"), G("bls12_381_G2_multiScalarMul-cpu-arguments-slope")),
             new ConstantCost(G("bls12_381_G2_multiScalarMul-memory-arguments")));
 
-        // InsertCoin's Value size is placed first by ExMem (upstream uses z).
+        // InsertCoin's Value size is placed first by ExMem (upstream uses u, the fourth argument).
         c[(int)DefaultFunction.InsertCoin] = new(
             LinearCost.InX(G("insertCoin-cpu-arguments-intercept"), G("insertCoin-cpu-arguments-slope")),
             LinearCost.InX(G("insertCoin-memory-arguments-intercept"), G("insertCoin-memory-arguments-slope")));
