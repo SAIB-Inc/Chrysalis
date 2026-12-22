@@ -45,8 +45,8 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             }
             Assert.NotNull(largest);
             phase = "build";
-            PostMaryTransaction unsigned = await new TxBuilder(provider).AddInput(largest).PayLovelace(wallet, 2_000_000)
-                .AddMetadata(674, MetadatumText.Create("UTxO RPC self-transfer")).SetChangeAddress(wallet).Complete();
+            PostMaryTransaction unsigned = Assert.IsType<PostMaryTransaction>((await new TxBuilder(provider).AddInput(largest).PayLovelace(wallet, 2_000_000)
+                .AddMetadata(674, MetadatumText.Create("UTxO RPC self-transfer")).SetChangeAddress(wallet).CompleteAsync(TestContext.Current.CancellationToken)).Value);
             hash = Convert.ToHexString(unsigned.Body.Hash.AsSpan());
             fee = unsigned.Body.Fee;
             Assert.True(fee <= 1_000_000, "The fee exceeds 1,000,000 lovelace.");

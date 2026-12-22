@@ -48,6 +48,68 @@ internal static class TransactionEraReader
         }
     }
 
+    // Read(bytes) without an era: three fields are a Dijkstra transaction; four fields are the legacy Dijkstra form when a body key is 23 to 27, a witness key is 8 or an entry
+    // of body key 14 is a credential guard rather than a bare key hash, else Conway; a body key of an earlier era is refused with the hint to name the era.
+    internal static Transaction ReadInferred(ReadOnlyMemory<byte> data, out int consumed)
+    {
+        if (CborSerializer.MaxDepth != 0) { CborSerializer.CheckDepth(data, CborSerializer.MaxDepth, nameof(Transaction)); }
+        CborReader reader = new(data.Span);
+        reader.ReadBeginArray();
+        return Read(data, reader.ReadSize() == 3 ? Era.Dijkstra : InferEnvelopeEra(data, reader), out consumed);
+    }
+
+    private static Era InferEnvelopeEra(ReadOnlyMemory<byte> data, CborReader reader)
+    {
+        bool dijkstra = false;
+        reader.ReadBeginMap();
+        int remaining = reader.ReadSize();
+        while (CborViewWalk.HasNext(reader.Buffer, remaining))
+        {
+            int key = reader.ReadInt32();
+            if (key == 6)
+            {
+                throw CborError.Decode(data, 0, nameof(Transaction), "a Conway or Dijkstra transaction; read an older one by naming its era, as in Transaction.Read(bytes, Era.Mary)", $"body key {key}");
+            }
+            dijkstra |= key is >= 23 and <= 27 || (key == 14 && HasGuard(reader));
+            reader.SkipDataItem();
+            remaining -= remaining > 0 ? 1 : 0;
+        }
+        if (remaining < 0)
+        {
+            _ = reader.ReadDataItem();
+        }
+        reader.ReadBeginMap();
+        remaining = reader.ReadSize();
+        while (CborViewWalk.HasNext(reader.Buffer, remaining))
+        {
+            dijkstra |= reader.ReadInt32() == 8;
+            reader.SkipDataItem();
+            remaining -= remaining > 0 ? 1 : 0;
+        }
+        return dijkstra ? Era.Dijkstra : Era.Conway;
+    }
+
+    // An entry of body key 14 (a list or a tag-258 set) that is not a bare byte string is a credential guard.
+    private static bool HasGuard(CborReader reader)
+    {
+        if (!reader.Buffer.IsEmpty && (reader.Buffer[0] >> 5) == 6)
+        {
+            _ = reader.TryReadSemanticTag(out _);
+        }
+        reader.ReadBeginArray();
+        int remaining = reader.ReadSize();
+        while (CborViewWalk.HasNext(reader.Buffer, remaining))
+        {
+            if ((reader.Buffer[0] >> 5) != 2)
+            {
+                return true;
+            }
+            reader.SkipDataItem();
+            remaining -= remaining > 0 ? 1 : 0;
+        }
+        return false;
+    }
+
     internal static TransactionBody ReadBody(ReadOnlyMemory<byte> data, out int consumed) =>
         ReadBody(data, null, out consumed);
 

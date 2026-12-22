@@ -482,11 +482,11 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// Pass the returned function to <see cref="Builders.TxBuilder.UseEvaluator"/> or
     /// <see cref="Builders.TransactionTemplateBuilder{T}.UseEvaluator"/>.
     /// </summary>
-    public Func<PostMaryTransaction, IReadOnlyList<ResolvedInput>, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>> CreateEvaluator() =>
-        async (tx, _) =>
+    public Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>> CreateEvaluator() =>
+        async (tx, _, cancellationToken) =>
         {
             Dictionary<(int Tag, ulong Index), (ulong Mem, ulong Steps)> results =
-                await EvaluateTransactionAsync(tx).ConfigureAwait(false);
+                await EvaluateTransactionAsync(tx, cancellationToken).ConfigureAwait(false);
 
             return [.. results.Select(kv => new Plutus.VM.Models.EvaluationResult(
                 kv.Key.Tag, kv.Key.Index,

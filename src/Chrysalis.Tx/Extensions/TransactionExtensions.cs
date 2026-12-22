@@ -1,8 +1,11 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using Chrysalis.Tx.Builders;
+using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Wallet.Models.Keys;
 using Chrysalis.Wallet.Utils;
 
@@ -20,22 +23,7 @@ public static class TransactionExtensions
     public static Transaction Sign(this Transaction self, PrivateKey privateKey)
     {
         ArgumentNullException.ThrowIfNull(privateKey);
-
-        PostMaryTransaction tx = self switch
-        {
-            PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw Unsupported(self.Value),
-            null => throw CborUnionWire.Uninitialized(nameof(Transaction))
-        };
-        byte[] txBodyBytes = CborSerializer.Serialize(tx.Body);
-        byte[] signature = privateKey.Sign(HashUtil.Blake2b256(txBodyBytes));
-        VKeyWitness vkeyWitness = VKeyWitness.Create(privateKey.GetPublicKey().Key, signature);
-        List<VKeyWitness> vKeyWitnesses = tx.Witnesses.VKeyWitnessSet is { } existing ?
-            [.. existing] : [];
-
-        AddOrReplace(vKeyWitnesses, vkeyWitness);
-
-        return RebuildWithWitnesses(tx, vKeyWitnesses);
+        return self.AddWitnesses([MakeWitness(BodyHash(self), privateKey)]);
     }
 
     /// <summary>
@@ -47,60 +35,142 @@ public static class TransactionExtensions
     {
         if (self is null) { throw CborUnionWire.Uninitialized(nameof(Transaction)); }
         ArgumentNullException.ThrowIfNull(keys);
-
         if (keys.Length == 0)
         {
             return self;
         }
 
-        if (keys.Length == 1)
-        {
-            return self.Sign(keys[0]);
-        }
-
-        PostMaryTransaction tx = self switch
-        {
-            PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw Unsupported(self.Value),
-            null => throw CborUnionWire.Uninitialized(nameof(Transaction))
-        };
-
-        byte[] txHash = HashUtil.Blake2b256(CborSerializer.Serialize(tx.Body));
-        List<VKeyWitness> vKeyWitnesses = tx.Witnesses.VKeyWitnessSet is { } existing
-            ? [.. existing]
-            : [];
-
-        foreach (PrivateKey key in keys)
-        {
-            byte[] signature = key.Sign(txHash);
-            AddOrReplace(vKeyWitnesses, VKeyWitness.Create(key.GetPublicKey().Key, signature));
-        }
-
-        return RebuildWithWitnesses(tx, vKeyWitnesses);
+        byte[] bodyHash = BodyHash(self);
+        return self.AddWitnesses(keys.Select(key => MakeWitness(bodyHash, key)));
     }
 
     /// <summary>
-    /// Signs a transaction with the given list of VKey witnesses.
+    /// Creates the witness the given private key gives the transaction's body, without adding it: hashes the body (Blake2b-256) on every call.
+    /// </summary>
+    public static VKeyWitness CreateWitness(this Transaction self, PrivateKey privateKey)
+    {
+        ArgumentNullException.ThrowIfNull(privateKey);
+        return MakeWitness(BodyHash(self), privateKey);
+    }
+
+    /// <summary>
+    /// Adds the given VKey witnesses to a transaction; signs nothing.
     /// A witness whose key is already present takes the place of the first such witness and later ones of that key are removed, so signing again with the same key gives identical bytes and the other witnesses keep their order.
     /// </summary>
-    public static Transaction Sign(this Transaction self, List<VKeyWitness> vKeyWitnesses)
+    public static Transaction AddWitnesses(this Transaction self, IEnumerable<VKeyWitness> witnesses)
     {
-        ArgumentNullException.ThrowIfNull(vKeyWitnesses);
+        ArgumentNullException.ThrowIfNull(witnesses);
 
-        PostMaryTransaction tx = self switch
-        {
-            PostMaryTransaction postMaryTransaction => postMaryTransaction,
-            AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw Unsupported(self.Value),
-            null => throw CborUnionWire.Uninitialized(nameof(Transaction))
-        };
+        PostMaryTransaction tx = PostMary(self);
         List<VKeyWitness> vkeyWitnessSet = tx.Witnesses.VKeyWitnessSet is { } existing ?
             [.. existing] : [];
-        foreach (VKeyWitness witness in vKeyWitnesses)
+        foreach (VKeyWitness witness in witnesses)
         {
             AddOrReplace(vkeyWitnessSet, witness);
         }
 
         return RebuildWithWitnesses(tx, vkeyWitnessSet);
+    }
+
+    /// <summary>
+    /// Gets each output of the transaction as the UTxO it creates, the transaction id with the output's index.
+    /// Hashes the body (Blake2b-256) once.
+    /// </summary>
+    public static IReadOnlyList<ResolvedInput> GetOutputUtxos(this Transaction self)
+    {
+        TransactionBody body = self.Body;
+        TxId id = body.Hash;
+        List<ResolvedInput> utxos = [];
+        foreach (TransactionOutput output in body.Outputs)
+        {
+            utxos.Add(new ResolvedInput(TransactionInput.Create(id, (ulong)utxos.Count), output));
+        }
+        return utxos;
+    }
+
+    /// <summary>
+    /// Returns the key hashes the transaction needs and does not yet carry as vkey witnesses: the payment keys of its spent and collateral inputs, its withdrawal, certificate and vote credentials, its required signers,
+    /// and the keys under each native script it runs that its present witnesses do not already satisfy (time locks and guard conditions count as satisfied; under an unsatisfied any or n-of-k branch every unsigned key is listed).
+    /// <paramref name="utxos"/> must hold the resolved output of every input, collateral input and reference input of the transaction; the first one missing throws <see cref="ArgumentException"/> naming its id and index.
+    /// A Byron input throws <see cref="ArgumentException"/>, because its bootstrap witness has no key hash; an empty result means every required key has signed.
+    /// </summary>
+    public static IReadOnlyList<KeyHash> MissingSigners(this Transaction self, IReadOnlyCollection<ResolvedInput> utxos)
+    {
+        ArgumentNullException.ThrowIfNull(utxos);
+
+        TransactionBody body = self.Body;
+        TransactionWitnessSet witnesses = self.Witnesses;
+        foreach (TransactionInput input in body.Inputs.Concat(body.Collateral ?? []).Concat(body.ReferenceInputs ?? []))
+        {
+            if (!utxos.Any(utxo => TxBuilder.InputComparer.Compare(utxo.Outref, input) == 0))
+            {
+                throw new ArgumentException($"No resolved output for input {input.TransactionId}#{input.Index}.", nameof(utxos));
+            }
+        }
+
+        (WitnessRequirements requirements, List<NativeScript> required) = WitnessRequirements.Collect(body.Inputs, body.Collateral ?? [], body.ReferenceInputs ?? [], body.Withdrawals,
+            body.Certificates ?? [], body.GetVotingProcedures()?.Keys ?? [], body.RequiredSigners ?? [], body.Mint, body.ProposalProcedures ?? [], witnesses.NativeScriptSet ?? [], utxos);
+        if (requirements.BootstrapAttributes.Count > 0)
+        {
+            throw new ArgumentException("An input at a Byron address has a bootstrap witness, which has no key hash.", nameof(self));
+        }
+
+        HashSet<KeyHash> signed = [];
+        foreach (VKeyWitness witness in witnesses.VKeyWitnessSet ?? [])
+        {
+            _ = signed.Add(new KeyHash(HashUtil.Blake2b224(witness.VKey.Span)));
+        }
+
+        List<KeyHash> missing = [.. requirements.VKeyHashes.Where(key => !signed.Contains(key))];
+        foreach (NativeScript script in required.Where(candidate => !Satisfied(candidate, signed)))
+        {
+            AddUnsigned(script, signed, missing);
+        }
+        return missing;
+    }
+
+    private static PostMaryTransaction PostMary(Transaction self) => self switch
+    {
+        PostMaryTransaction postMaryTransaction => postMaryTransaction,
+        AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw Unsupported(self.Value),
+        null => throw CborUnionWire.Uninitialized(nameof(Transaction))
+    };
+
+    private static byte[] BodyHash(Transaction self) => HashUtil.Blake2b256(CborSerializer.Serialize(PostMary(self).Body));
+
+    private static VKeyWitness MakeWitness(byte[] bodyHash, PrivateKey key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return VKeyWitness.Create(key.GetPublicKey().Key, key.Sign(bodyHash));
+    }
+
+    private static bool Satisfied(NativeScript script, HashSet<KeyHash> signed) => script switch
+    {
+        ScriptPubKey key => signed.Contains(key.KeyHash),
+        ScriptAll => script.Scripts.All(child => Satisfied(child, signed)),
+        ScriptAny => script.Scripts.Any(child => Satisfied(child, signed)),
+        ScriptNOfK nOfK => script.Scripts.Count(child => Satisfied(child, signed)) >= nOfK.N,
+        _ => true
+    };
+
+    // Under an any or n-of-k script every unsigned key is listed; under an all script only the children it still lacks.
+    private static void AddUnsigned(NativeScript script, HashSet<KeyHash> signed, List<KeyHash> missing)
+    {
+        if (script is ScriptPubKey key)
+        {
+            if (!signed.Contains(key.KeyHash) && !missing.Contains(key.KeyHash))
+            {
+                missing.Add(key.KeyHash);
+            }
+            return;
+        }
+        foreach (NativeScript child in script.Scripts)
+        {
+            if (script is not ScriptAll || !Satisfied(child, signed))
+            {
+                AddUnsigned(child, signed, missing);
+            }
+        }
     }
 
     // The text names the case type, so a caller sees which era it handed in (a union's Value is the case it holds).
