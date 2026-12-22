@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 
@@ -38,7 +39,11 @@ public readonly partial union MetadatumInt(MetadatumIntLong, MetadatumIntUlong) 
 [CborSerializable]
 public readonly partial record struct MetadatumIntLong : ICborType
 {
+    /// <summary>The value as a <see cref="long"/>; it throws below long.MinValue: use <see cref="WideValue"/>.</summary>
     public partial long Value { get; }
+
+    /// <summary>The value as an <see cref="Int128"/>, down to -2^64; it does not throw below long.MinValue.</summary>
+    public Int128 WideValue => Raw.Span is [0x3B, ..] ? -1 - (Int128)BinaryPrimitives.ReadUInt64BigEndian(Raw.Span[1..]) : Value;
 }
 
 [CborSerializable]

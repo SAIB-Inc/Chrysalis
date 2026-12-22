@@ -287,8 +287,8 @@ public class X16UnionTests
         Assert.Equal(0UL, header.OperationalCertKesPeriod);
         Assert.Empty(header.OperationalCertSigma.ToArray());
         _ = Assert.Throws<NotSupportedException>(() => _ = header.VrfResult);
-        _ = Assert.Throws<NotSupportedException>(() => _ = header.OperationalCert);
-        _ = Assert.Throws<NotSupportedException>(() => _ = header.ProtocolVersion);
+        Assert.Equal("845820" + Hash32 + "000040", Convert.ToHexString(header.OperationalCert.Raw.Span));
+        Assert.Equal("820900", Convert.ToHexString(header.ProtocolVersion.Raw.Span));
     }
 
     [Fact]

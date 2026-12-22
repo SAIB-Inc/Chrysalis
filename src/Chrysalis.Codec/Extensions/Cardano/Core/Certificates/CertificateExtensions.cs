@@ -84,6 +84,8 @@ public static class CertificateExtensions
         public PoolId? PoolKeyHash => self switch
         {
             StakeDelegation stakeDelegation => (PoolId?)stakeDelegation.PoolKeyHash,
+            PoolRegistration poolRegistration => poolRegistration.Operator,
+            PoolRegistrationWithBlsKey poolRegistrationWithBlsKey => poolRegistrationWithBlsKey.Operator,
             PoolRetirement poolRetirement => poolRetirement.PoolKeyHash,
             StakeVoteDelegCert stakeVoteDelegCert => stakeVoteDelegCert.PoolKeyHash,
             StakeRegDelegCert stakeRegDelegCert => stakeRegDelegCert.PoolKeyHash,

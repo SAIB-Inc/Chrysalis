@@ -78,7 +78,11 @@ public sealed class CertificateCredentialTests
             () => Assert.Equal((nameof(StakeRegistration), null),
                 (nameof(StakeRegistration), cases[0].Certificate.PoolKeyHash)),
             () => Assert.Equal((nameof(StakeDelegation), Convert.ToHexString(pool.AsSpan())),
-                (nameof(StakeDelegation), Convert.ToHexString(cases[2].Certificate.PoolKeyHash!.Value.AsSpan())))
+                (nameof(StakeDelegation), Convert.ToHexString(cases[2].Certificate.PoolKeyHash!.Value.AsSpan()))),
+            () => Assert.Equal((nameof(PoolRegistration), new string('A', 56)),
+                (nameof(PoolRegistration), cases[3].Certificate.PoolKeyHash is { } registeredPool ? Convert.ToHexString(registeredPool.AsSpan()) : null)),
+            () => Assert.Equal((nameof(PoolRegistrationWithBlsKey), new string('A', 56)),
+                (nameof(PoolRegistrationWithBlsKey), cases[19].Certificate.PoolKeyHash is { } registeredBlsPool ? Convert.ToHexString(registeredBlsPool.AsSpan()) : null))
         ]);
     }
 

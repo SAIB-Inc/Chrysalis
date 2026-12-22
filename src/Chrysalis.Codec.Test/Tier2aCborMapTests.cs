@@ -392,6 +392,18 @@ public class Tier2aCborMapTests
     }
 
     [Fact]
+    public void ValueSumsPastUlongMaxThrow()
+    {
+        OutputValue coin = Lovelace.Create(ulong.MaxValue);
+        OutputValue zero = Lovelace.Create(0);
+        OutputValue token = zero.WithToken(AaPolicy, "00", ulong.MaxValue);
+        Assert.Multiple(
+            () => Assert.Throws<OverflowException>(() => token.WithToken(AaPolicy, "00", 1)),
+            () => Assert.Throws<OverflowException>(() => coin.Merge(Lovelace.Create(1))),
+            () => Assert.Throws<OverflowException>(() => token.Merge(token)));
+    }
+
+    [Fact]
     public void CollisionAndWorkCountsDeterministicAndSeededRegressionThresholds()
     {
         // Empty map initializes counters to 0.

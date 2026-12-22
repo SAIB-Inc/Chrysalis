@@ -86,7 +86,7 @@ internal static class TransactionEraReader
         reader.ReadBeginMap();
         int remaining = reader.ReadSize();
         ulong seen = 0;
-        while (HasPair(reader, remaining))
+        while (CborViewWalk.HasNext(reader.Buffer, remaining))
         {
             int at = data.Length - reader.Buffer.Length;
             int key = reader.ReadInt32();
@@ -102,7 +102,7 @@ internal static class TransactionEraReader
             remaining -= remaining > 0 ? 1 : 0;
         }
         RequireBodyKeys(seen, data, data.Length - reader.Buffer.Length, nameof(TransactionBody));
-        if (remaining < 0 && !reader.Buffer.IsEmpty)
+        if (remaining < 0)
         {
             _ = reader.ReadDataItem();
         }
@@ -181,7 +181,7 @@ internal static class TransactionEraReader
         reader.ReadBeginMap();
         int remaining = reader.ReadSize();
         uint seen = 0;
-        while (HasPair(reader, remaining))
+        while (CborViewWalk.HasNext(reader.Buffer, remaining))
         {
             int at = origin + data.Length - reader.Buffer.Length;
             int key = reader.ReadInt32();
@@ -210,7 +210,7 @@ internal static class TransactionEraReader
         {
             RequireBodyKeys(seen, transaction, origin + data.Length - reader.Buffer.Length, "Transaction.Body");
         }
-        if (remaining < 0 && !reader.Buffer.IsEmpty)
+        if (remaining < 0)
         {
             _ = reader.ReadDataItem();
         }
@@ -228,7 +228,7 @@ internal static class TransactionEraReader
         else if (key == 5 && major == 5) { reader.ReadBeginMap(); }
         else { return false; }
         int count = reader.ReadSize();
-        return HasPair(reader, count);
+        return CborViewWalk.HasNext(reader.Buffer, count);
     }
 
     private static bool IsBodyKey(int key, Era era) => key switch
@@ -243,8 +243,4 @@ internal static class TransactionEraReader
         >= 23 and <= 27 => era >= Era.Dijkstra,
         _ => false
     };
-
-    private static bool HasPair(CborReader reader, int remaining) => remaining >= 0
-        ? remaining > 0
-        : !reader.Buffer.IsEmpty && reader.Buffer[0] != 0xFF;
 }

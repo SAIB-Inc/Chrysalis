@@ -41,7 +41,7 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the transaction fee in lovelace.
+        /// Gets the transaction fee in lovelace. A Byron transaction has no fee field: it gives 0, not its implicit fee (inputs less outputs).
         /// </summary>
         /// <value>The fee amount.</value>
         public ulong Fee => self switch
