@@ -13,10 +13,5 @@ public enum AddressEra
     /// <summary>
     /// The Shelley era address format.
     /// </summary>
-    Shelley,
-
-    /// <summary>
-    /// An unrecognized address era.
-    /// </summary>
-    Unknown
+    Shelley
 }

@@ -162,35 +162,18 @@ public partial record SigStructure(
 public static class AlgorithmId
 {
     public const int EdDSA = -8;           // Pure EdDSA (Cardano's signature algorithm)
-    public const int ChaCha20Poly1305 = 24; // For encryption (future use)
-}
-
-// Key type identifiers
-public static class KeyType
-{
-    public const int OKP = 1;       // Octet Key Pair (for Ed25519)
-    public const int EC2 = 2;       // 2-coordinate Elliptic Curve
-    public const int Symmetric = 4; // Symmetric keys
 }
 
 // Signature contexts for SigStructure
 public static class SigContext
 {
-    public const string Signature = "Signature";
     public const string Signature1 = "Signature1";
-    public const string CounterSignature = "CounterSignature";
 }
 
 // Common COSE header labels
 public static class HeaderLabels
 {
     public const int Algorithm = 1;
-    public const int Criticality = 2;
-    public const int ContentType = 3;
-    public const int KeyId = 4;
-    public const int IV = 5;
-    public const int PartialIV = 6;
-    public const int CounterSignature = 7;
     
     // Custom labels for CIP-8
     public const string Address = "address";

@@ -623,7 +623,7 @@ public class CIP8Tests
     }
 
     [Theory]
-    [InlineData(AlgorithmId.ChaCha20Poly1305)]
+    [InlineData(24)]
     [InlineData(-7)]
     public void WithAlgorithm_OtherThanEdDsa_Throws(int algorithmId) =>
         _ = Assert.Throws<ArgumentOutOfRangeException>(nameof(algorithmId), () => new CoseSign1Builder().WithAlgorithm(algorithmId));

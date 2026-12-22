@@ -454,26 +454,6 @@ public class Address
         : _addressBytes.Length >= 1 + CredentialHashLength ? _addressBytes[1..(1 + CredentialHashLength)] : null;
 
     /// <summary>
-    /// Extracts the payment key hash as a lowercase hex string.
-    /// </summary>
-    /// <returns>The 56-character hex payment key hash, or null if not applicable.</returns>
-    public string? GetPaymentKeyHashHex()
-    {
-        byte[]? hash = GetPaymentKeyHash();
-        return hash is not null ? Convert.ToHexStringLower(hash) : null;
-    }
-
-    /// <summary>
-    /// Extracts the stake key hash as a lowercase hex string.
-    /// </summary>
-    /// <returns>The 56-character hex stake key hash, or null if not applicable.</returns>
-    public string? GetStakeKeyHashHex()
-    {
-        byte[]? hash = GetStakeKeyHash();
-        return hash is not null ? Convert.ToHexStringLower(hash) : null;
-    }
-
-    /// <summary>
     /// Extracts the stake key hash from the address bytes.
     /// </summary>
     /// <returns>The 28-byte stake key hash, or null if not applicable.</returns>

@@ -123,19 +123,6 @@ public static class Bech32Util
         return TryDecodeDataPart(bech32.AsSpan(separatorIndex + 1, dataCharCount), [], writeOutput: false);
     }
 
-    /// <summary>
-    /// Extracts the Human Readable Part from a Bech32 address.
-    /// </summary>
-    /// <param name="address">The Bech32-encoded address string.</param>
-    /// <returns>The human-readable part prefix.</returns>
-    public static string GetHumanReadablePart(string address)
-    {
-        ArgumentNullException.ThrowIfNull(address);
-
-        int pos = address.LastIndexOf(Separator, StringComparison.Ordinal);
-        return pos < 1 ? throw new FormatException("Invalid Bech32 string") : address[..pos];
-    }
-
     private static sbyte[] BuildCharsetRev()
     {
         sbyte[] table = new sbyte[128];
