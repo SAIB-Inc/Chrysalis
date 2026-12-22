@@ -6,13 +6,8 @@ namespace Chrysalis.Codec.CodeGen.Blueprint.Analysis;
 /// <summary>
 /// Classifies a schema node into a C# type category and resolves its fields.
 /// </summary>
-/// <remarks>
-/// Initializes a new instance of the <see cref="TypeClassifier"/> class.
-/// </remarks>
 internal sealed class TypeClassifier(SchemaResolver resolver)
 {
-    private readonly SchemaResolver _resolver = resolver;
-
     /// <summary>
     /// Classifies a definition into a resolved type with category and fields.
     /// </summary>
@@ -26,8 +21,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             {
                 DefinitionKey = defKey,
                 TypeName = typeName,
-                Category = TypeCategory.PrimitiveBytes,
-                Schema = schema
+                Category = TypeCategory.PrimitiveBytes
             };
         }
 
@@ -37,8 +31,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             {
                 DefinitionKey = defKey,
                 TypeName = typeName,
-                Category = TypeCategory.PrimitiveInteger,
-                Schema = schema
+                Category = TypeCategory.PrimitiveInteger
             };
         }
 
@@ -54,9 +47,8 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
                 DefinitionKey = defKey,
                 TypeName = typeName,
                 Category = TypeCategory.Map,
-                Schema = schema,
-                MapKeyType = new() { TypeName = _resolver.GetCSharpTypeForSchema(schema.Keys ?? new()), Category = TypeCategory.Ref },
-                MapValueType = new() { TypeName = _resolver.GetCSharpTypeForSchema(schema.Values ?? new()), Category = TypeCategory.Ref }
+                MapKeyType = new() { TypeName = resolver.GetCSharpTypeForSchema(schema.Keys ?? new()), Category = TypeCategory.Ref },
+                MapValueType = new() { TypeName = resolver.GetCSharpTypeForSchema(schema.Values ?? new()), Category = TypeCategory.Ref }
             };
         }
 
@@ -74,8 +66,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
         {
             DefinitionKey = defKey,
             TypeName = typeName,
-            Category = TypeCategory.PrimitiveData,
-            Schema = schema
+            Category = TypeCategory.PrimitiveData
         };
     }
 
@@ -87,7 +78,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             for (int i = 0; i < schema.Items.Count; i++)
             {
                 SchemaNode item = schema.Items[i];
-                string fieldType = _resolver.GetCSharpTypeForSchema(item);
+                string fieldType = resolver.GetCSharpTypeForSchema(item);
                 string fieldName = item.Title != null
                     ? NamingConventions.ToPascalCase(item.Title)
                     : $"Field{i}";
@@ -105,14 +96,13 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
                 DefinitionKey = defKey,
                 TypeName = typeName,
                 Category = TypeCategory.Tuple,
-                Schema = schema,
                 TupleFields = fields
             };
         }
 
         if (schema.ItemsSchema != null)
         {
-            string elemType = _resolver.GetCSharpTypeForSchema(schema.ItemsSchema);
+            string elemType = resolver.GetCSharpTypeForSchema(schema.ItemsSchema);
             ResolvedType elemResolved = new()
             {
                 TypeName = elemType,
@@ -124,7 +114,6 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
                 DefinitionKey = defKey,
                 TypeName = typeName,
                 Category = TypeCategory.List,
-                Schema = schema,
                 ListElementType = elemResolved
             };
         }
@@ -133,8 +122,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
         {
             DefinitionKey = defKey,
             TypeName = typeName,
-            Category = TypeCategory.List,
-            Schema = schema
+            Category = TypeCategory.List
         };
     }
 
@@ -148,8 +136,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             {
                 DefinitionKey = defKey,
                 TypeName = typeName,
-                Category = TypeCategory.PrimitiveBool,
-                Schema = schema
+                Category = TypeCategory.PrimitiveBool
             };
         }
 
@@ -160,7 +147,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             if (someConstructor.Fields != null && someConstructor.Fields.Count == 1)
             {
                 SchemaNode innerField = someConstructor.Fields[0];
-                string innerTypeName = _resolver.GetCSharpTypeForSchema(innerField);
+                string innerTypeName = resolver.GetCSharpTypeForSchema(innerField);
                 innerType = new ResolvedType
                 {
                     TypeName = innerTypeName,
@@ -173,20 +160,19 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
                 DefinitionKey = defKey,
                 TypeName = typeName,
                 Category = TypeCategory.Option,
-                Schema = schema,
                 OptionInnerType = innerType
             };
         }
 
         if (constructors.Count == 1)
         {
-            return ClassifySingleConstructor(defKey, typeName, schema, constructors[0]);
+            return ClassifySingleConstructor(defKey, typeName, constructors[0]);
         }
 
-        return ClassifyUnion(defKey, typeName, schema, constructors);
+        return ClassifyUnion(defKey, typeName, constructors);
     }
 
-    private ResolvedType ClassifySingleConstructor(string defKey, string typeName, SchemaNode schema, SchemaNode ctor)
+    private ResolvedType ClassifySingleConstructor(string defKey, string typeName, SchemaNode ctor)
     {
         ResolvedConstructor rCtor = new()
         {
@@ -200,12 +186,11 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             DefinitionKey = defKey,
             TypeName = typeName,
             Category = TypeCategory.SingleConstructor,
-            Schema = schema,
             Constructors = [rCtor]
         };
     }
 
-    private ResolvedType ClassifyUnion(string defKey, string typeName, SchemaNode schema, List<SchemaNode> constructors)
+    private ResolvedType ClassifyUnion(string defKey, string typeName, List<SchemaNode> constructors)
     {
         List<ResolvedConstructor> resolvedCtors = [];
 
@@ -228,7 +213,6 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             DefinitionKey = defKey,
             TypeName = typeName,
             Category = TypeCategory.Union,
-            Schema = schema,
             Constructors = resolvedCtors
         };
     }
@@ -244,7 +228,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
         for (int i = 0; i < ctor.Fields.Count; i++)
         {
             SchemaNode field = ctor.Fields[i];
-            string fieldType = _resolver.GetCSharpTypeForSchema(field);
+            string fieldType = resolver.GetCSharpTypeForSchema(field);
 
             string fieldName = field.Title != null
                 ? NamingConventions.ToPascalCase(field.Title)
@@ -262,7 +246,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
     }
 
     private static InvalidOperationException NoIndex(string defKey, SchemaNode ctor) =>
-        new($"Constructor '{ctor.Title}' of definition '{defKey}' has no integer index from 0 to 2147483647, which CIP-57 requires; write \"index\": <n> on it.");
+        new($"Constructor '{ctor.Title}' of definition '{defKey}' has no integer index from 0 to 2147483647, which CIP-57 requires; make it \"dataType\": \"constructor\" with \"index\": <n>.");
 
     private static bool IsBoolPattern(SchemaNode schema)
     {

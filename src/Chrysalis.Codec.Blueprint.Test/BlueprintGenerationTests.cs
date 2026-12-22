@@ -381,7 +381,7 @@ public class CrashrBlueprintTests
         Type inner = definition!.MakeGenericType(typeof(PlutusBoundedBytes), typeof(PlutusBigInt));
         Type outer = definition.MakeGenericType(typeof(PlutusBoundedBytes), inner);
 
-        CrashrIo.Marketplace.Blueprint.CrashrTypesPayout payout = CrashrIo.Marketplace.Blueprint.CrashrTypesPayout.Read(expected);
+        CrashrIo.Marketplace.Blueprint.Payout payout = CrashrIo.Marketplace.Blueprint.Payout.Read(expected);
         Assert.IsType(outer, payout.Amount);
         dynamic pairs = ((dynamic)payout.Amount).Value;
         Assert.Equal(2, (int)pairs.Count);
@@ -398,8 +398,8 @@ public class CrashrBlueprintTests
         IList amount = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(pair))!;
         _ = amount.Add(Activator.CreateInstance(pair, Bytes("AA"), Build(inner, first)));
         _ = amount.Add(Activator.CreateInstance(pair, Bytes("AA"), Build(inner, second)));
-        CrashrIo.Marketplace.Blueprint.CrashrTypesPayout fresh = (CrashrIo.Marketplace.Blueprint.CrashrTypesPayout)Activator.CreateInstance(
-            typeof(CrashrIo.Marketplace.Blueprint.CrashrTypesPayout), payout.Address, Build(outer, amount))!;
+        CrashrIo.Marketplace.Blueprint.Payout fresh = (CrashrIo.Marketplace.Blueprint.Payout)Activator.CreateInstance(
+            typeof(CrashrIo.Marketplace.Blueprint.Payout), payout.Address, Build(outer, amount))!;
         Assert.Equal(expected, CborSerializer.Serialize(fresh));
     }
 
