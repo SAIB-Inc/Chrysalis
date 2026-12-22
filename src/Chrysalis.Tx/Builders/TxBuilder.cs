@@ -21,7 +21,7 @@ namespace Chrysalis.Tx.Builders;
 /// Mid-level fluent transaction builder with automatic balancing.
 /// Sits between the low-level <see cref="TransactionBuilder"/> (manual everything)
 /// and the high-level <see cref="TransactionTemplateBuilder{T}"/> (parametric templates).
-/// Call <see cref="Complete"/> to auto-balance with coin selection, fee calculation,
+/// Call <see cref="CompleteAsync"/> to auto-balance with coin selection, fee calculation,
 /// change output, and collateral handling.
 /// </summary>
 public class TxBuilder
@@ -84,7 +84,7 @@ public class TxBuilder
     private ulong? _minimumFee;
 
     // ── External evaluator ──
-    private Func<PostMaryTransaction, IReadOnlyList<ResolvedInput>, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>>? _evaluator;
+    private Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>>? _evaluator;
 
     // ── Constructor ──
 
@@ -381,7 +381,7 @@ public class TxBuilder
 
     // ── Configuration ──
 
-    /// <summary>Set the change address (required for Complete).</summary>
+    /// <summary>Set the change address (required for CompleteAsync).</summary>
     public TxBuilder SetChangeAddress(string bech32Address)
     {
         _changeAddress = bech32Address;
@@ -480,9 +480,9 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Use an external script evaluator instead of the built-in Plutus VM.</summary>
+    /// <summary>Use an external script evaluator instead of the built-in Plutus VM. It gets the draft transaction, its resolved inputs and the token of <see cref="CompleteAsync"/>.</summary>
     public TxBuilder UseEvaluator(
-        Func<PostMaryTransaction, IReadOnlyList<ResolvedInput>, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>> evaluator)
+        Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>> evaluator)
     {
         _evaluator = evaluator;
         return this;
@@ -495,15 +495,16 @@ public class TxBuilder
     /// calculates fees, builds change output, selects collateral, evaluates scripts.
     /// Returns a balanced, ready-to-sign transaction.
     /// </summary>
+    /// <param name="cancellationToken">Cancels the provider calls the completion makes; an external evaluator gets it too.</param>
     /// <exception cref="SlotConversionException">A script runs on a transaction with a validity bound and the provider has no <see cref="SlotNetworkConfig"/> for its network, or the bound is outside it.</exception>
-    public async Task<PostMaryTransaction> Complete()
+    public async Task<Transaction> CompleteAsync(CancellationToken cancellationToken = default)
     {
         if (_changeAddress is null)
         {
-            throw new InvalidOperationException("Change address is required. Call SetChangeAddress() before Complete().");
+            throw new InvalidOperationException("Change address is required. Call SetChangeAddress() before CompleteAsync().");
         }
 
-        _pparams ??= await _provider.GetParametersAsync().ConfigureAwait(false);
+        _pparams ??= await _provider.GetParametersAsync(cancellationToken).ConfigureAwait(false);
 
         TransactionBuilder builder = TransactionBuilder.Create(_pparams);
 
@@ -713,18 +714,18 @@ public class TxBuilder
         _ = builder.SetFee(300_000);
         if (builder.Redeemers is { })
         {
-            _ = await EvaluateScripts(builder, builder.Build(), DistinctInputs(spending.Concat(_referenceInputs))).ConfigureAwait(false);
+            _ = await EvaluateScripts(builder, builder.BuildPostMary(), DistinctInputs(spending.Concat(_referenceInputs)), cancellationToken).ConfigureAwait(false);
         }
-        return await Balance(builder, _changeAddress, spending, _referenceInputs, _collateralPool ?? [.. pool], scripts, pool, inPlace: true, evaluate: true)
+        return await Balance(builder, _changeAddress, spending, _referenceInputs, _collateralPool ?? [.. pool], scripts, pool, inPlace: true, evaluate: true, cancellationToken: cancellationToken)
             .ConfigureAwait(false) ?? throw new InvalidOperationException("Fee structure did not settle.");
     }
 
     internal async Task<PostMaryTransaction?> Finalize(
         TransactionBuilder builder, string changeAddress, List<ResolvedInput> resolvedInputs, List<ResolvedInput> allUtxos,
-        List<ResolvedInput> collateralPool, List<ResolvedInput> spare, bool evaluate = true)
+        List<ResolvedInput> collateralPool, List<ResolvedInput> spare, bool evaluate = true, CancellationToken cancellationToken = default)
     {
         builder.RejectSignatures();
-        _pparams ??= await _provider.GetParametersAsync().ConfigureAwait(false);
+        _pparams ??= await _provider.GetParametersAsync(cancellationToken).ConfigureAwait(false);
         builder.IntegrateWithdrawals();
         builder.IntegrateRedeemerSet();
         List<Script> scripts = [];
@@ -749,12 +750,12 @@ public class TxBuilder
             }
         }
         ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. resolvedInputs, .. allUtxos, .. collateralPool]), Network, changeAddress));
-        return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, scripts, spare, inPlace: false, evaluate).ConfigureAwait(false);
+        return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, scripts, spare, inPlace: false, evaluate, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<PostMaryTransaction?> Balance(TransactionBuilder builder, string changeAddress,
         List<ResolvedInput> spending, List<ResolvedInput> allUtxos, List<ResolvedInput> collateralPool,
-        List<Script> scripts, List<ResolvedInput> pool, bool inPlace, bool evaluate)
+        List<Script> scripts, List<ResolvedInput> pool, bool inPlace, bool evaluate, CancellationToken cancellationToken)
     {
         EarlierFee = LaterFee = null;
         int structureLimit = pool.Count + collateralPool.Count + 2;
@@ -808,7 +809,7 @@ public class TxBuilder
                 return Sized(result, fee.LedgerSize);
             }
             seen.Add(UnitVector(present));
-            if (!await EvaluateScripts(builder, result, DistinctInputs(spending.Concat(allUtxos))).ConfigureAwait(false))
+            if (!await EvaluateScripts(builder, result, DistinctInputs(spending.Concat(allUtxos)), cancellationToken).ConfigureAwait(false))
             {
                 return Sized(result, fee.LedgerSize);
             }
@@ -1013,12 +1014,12 @@ public class TxBuilder
     /// <summary>
     /// Evaluates scripts using the external evaluator if provided, otherwise the built-in Plutus VM.
     /// </summary>
-    private async Task<bool> EvaluateScripts(TransactionBuilder builder, PostMaryTransaction transaction, List<ResolvedInput> resolvedInputs)
+    private async Task<bool> EvaluateScripts(TransactionBuilder builder, PostMaryTransaction transaction, List<ResolvedInput> resolvedInputs, CancellationToken cancellationToken)
     {
         IReadOnlyList<Plutus.VM.Models.EvaluationResult> evaluated;
         if (_evaluator is { } evaluator)
         {
-            evaluated = await evaluator(transaction, resolvedInputs).ConfigureAwait(false);
+            evaluated = await evaluator(transaction, resolvedInputs, cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -1028,15 +1029,15 @@ public class TxBuilder
             }
             body = ConwayTransactionBody.Read(body.Raw); // a body read from the transaction is a view; the evaluator reads many members, so index it once
             evaluated = ScriptContextBuilder.EvaluateTx(body, witnesses, resolvedInputs,
-                await SlotsFor(body).ConfigureAwait(false), builder.ProtocolParams?.CostModelsForScriptLanguage, TransactionBuilderExtensions.EvaluatorVersion(builder.ProtocolParams),
+                await SlotsFor(body, cancellationToken).ConfigureAwait(false), builder.ProtocolParams?.CostModelsForScriptLanguage, TransactionBuilderExtensions.EvaluatorVersion(builder.ProtocolParams),
                 budget: TransactionBuilderExtensions.EvaluatorBudget(builder.ProtocolParams));
         }
         return TransactionBuilderExtensions.UpdateRedeemersWithEvalResults(builder, evaluated);
     }
 
     // The provider's SlotNetworkConfig, read once per builder, when the transaction has a validity bound.
-    private async Task<SlotNetworkConfig?> SlotsFor(ConwayTransactionBody body) =>
-        body.ValidityIntervalStart is null && body.TimeToLive is null ? null : _slotConfig ??= await _provider.GetSlotNetworkConfigAsync().ConfigureAwait(false);
+    private async Task<SlotNetworkConfig?> SlotsFor(ConwayTransactionBody body, CancellationToken cancellationToken) =>
+        body.ValidityIntervalStart is null && body.TimeToLive is null ? null : _slotConfig ??= await _provider.GetSlotNetworkConfigAsync(cancellationToken).ConfigureAwait(false);
 
     // Reuse the codec's ledger comparer even for newly created redeemer keys.
     internal static readonly IEqualityComparer<RedeemerKey> RedeemerKeyComparer = CborMap<RedeemerKey, RedeemerValue>.KeyComparer;

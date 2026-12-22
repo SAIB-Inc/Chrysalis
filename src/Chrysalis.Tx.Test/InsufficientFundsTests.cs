@@ -26,7 +26,7 @@ public sealed class InsufficientFundsTests(BuilderFeeFixture fixture) : IClassFi
         string address = CliSnapshotProvider.Bech32(small.Output);
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(Parameters(), [small])).SetChangeAddress(address)
             .AddUnspentOutputs([small]).PayLovelace(address, 20_000_000);
-        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(builder.Complete);
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal("Insufficient spending funds: short 15000000 lovelace from 1 UTxO.", error.Message);
     }
 
@@ -38,7 +38,7 @@ public sealed class InsufficientFundsTests(BuilderFeeFixture fixture) : IClassFi
         OutputValue payment = ((OutputValue)Lovelace.Create(3_000_000)).WithToken(Policy, "00", 2);
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(Parameters(), [rich])).SetChangeAddress(address)
             .AddUnspentOutputs([rich]).PayAssets(address, payment);
-        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(builder.Complete);
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal($"Insufficient spending funds: short 1 token: {Policy}.00 2 from 1 UTxO.", error.Message);
     }
 
@@ -50,7 +50,7 @@ public sealed class InsufficientFundsTests(BuilderFeeFixture fixture) : IClassFi
         string address = CliSnapshotProvider.Bech32(only.Output);
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(Parameters(), [only])).AddInput(only).SetChangeAddress(address)
             .PayLovelace(address, 10_000_000);
-        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(builder.Complete);
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Matches(@"^Insufficient spending funds: short [1-9][0-9]* lovelace from 1 UTxO\.$", error.Message);
     }
 
@@ -84,7 +84,7 @@ public sealed class InsufficientFundsTests(BuilderFeeFixture fixture) : IClassFi
                     .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(5_000_000UL); }).Build()(0);
                 return;
             }
-            _ = await new TxBuilder(provider).SetChangeAddress(address).AddWithdrawal(reward, 20_000_000).PayLovelace(address, 5_000_000).Complete();
+            _ = await new TxBuilder(provider).SetChangeAddress(address).AddWithdrawal(reward, 20_000_000).PayLovelace(address, 5_000_000).CompleteAsync(TestContext.Current.CancellationToken);
         }
 
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(Build);
@@ -108,7 +108,7 @@ public sealed class InsufficientFundsTests(BuilderFeeFixture fixture) : IClassFi
                     .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(20_000_000UL); }).Build()(0);
                 return;
             }
-            _ = await new TxBuilder(provider).SetChangeAddress(address).AddUnspentOutputs(pool).PayLovelace(address, 20_000_000).Complete();
+            _ = await new TxBuilder(provider).SetChangeAddress(address).AddUnspentOutputs(pool).PayLovelace(address, 20_000_000).CompleteAsync(TestContext.Current.CancellationToken);
         }
 
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(Build);

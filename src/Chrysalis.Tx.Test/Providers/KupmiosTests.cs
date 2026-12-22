@@ -444,10 +444,10 @@ public class KupmiosTests
         _ = await new TxBuilder(provider).AddUnspentOutputs([SlotNetworkConfigTests.Funds]).ProvideCollateral([SlotNetworkConfigTests.Collateral])
             .SetChangeAddress(BlockfrostTests.Address).SetValidFrom(10).SetValidUntil(20)
             .AddMint(PolicyId.Parse(((Script)TestScripts.ValidityRange).HashHex()), new() { ["00"] = 1 }, TestScripts.ValidityRange, TestScripts.Range(1_767_225_601_000, 1_767_225_602_000))
-            .Complete();
+            .CompleteAsync(TestContext.Current.CancellationToken);
         Assert.Equal(["queryLedgerState/protocolParameters", "queryNetwork/startTime", "queryLedgerState/eraSummaries"], methods);
         _ = await new TxBuilder(provider).AddUnspentOutputs([SlotNetworkConfigTests.Funds]).PayLovelace(BlockfrostTests.Address, 2_000_000)
-            .SetChangeAddress(BlockfrostTests.Address).Complete();
+            .SetChangeAddress(BlockfrostTests.Address).CompleteAsync(TestContext.Current.CancellationToken);
         Assert.Equal(4, methods.Count);
         Assert.Equal("queryLedgerState/protocolParameters", methods.Last());
     }

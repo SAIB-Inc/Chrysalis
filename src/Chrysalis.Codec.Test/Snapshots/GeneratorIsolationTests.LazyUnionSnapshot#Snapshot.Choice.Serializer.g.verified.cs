@@ -108,7 +108,7 @@ public override string ToString() => (_kind & 127) switch
 _ => "Choice(default)"
 };
 
-/// <summary>Copies the bytes once into a new array and returns this union over the copy, which no longer depends on the source buffer.</summary>
+/// <summary>Copies the bytes once into a new array and returns this union over the copy, which no longer depends on the source buffer; call it when the source buffer will be reused or freed, for example a pooled network buffer.</summary>
 public Choice Detach() => new(_raw.ToArray(), (byte)(_kind & 127));
 
 /// <summary>

@@ -218,11 +218,11 @@ public class TxBench
 #if !CHRYSALIS_PINNED_HARNESS
         Address address = Address.Create(core.address);
         AlonzoTransactionOutput change = AlonzoTransactionOutput.Create(address, Lovelace.Create(4_800_000), null);
-        transferDraft = NewBuilder(false).AddOutput(change).Build();
-        scriptDraft = NewBuilder(true).AddOutput(change).Build();
+        transferDraft = NewBuilder(false).AddOutput(change).BuildPostMary();
+        scriptDraft = NewBuilder(true).AddOutput(change).BuildPostMary();
         TransactionInput scriptInput = TransactionInput.Create(new(core.id2), 0);
         PostAlonzoTransactionOutput scriptOutput = PostAlonzoTransactionOutput.Create(address, Lovelace.Create(2_000_000), scriptRef: new CborEncodedValue(script.Raw));
-        referenceDraft = NewBuilder(true, useReference: true).AddReferenceInput(scriptInput).AddOutput(change).Build();
+        referenceDraft = NewBuilder(true, useReference: true).AddReferenceInput(scriptInput).AddOutput(change).BuildPostMary();
         ulong referenceSize = FeeEngine.ReferenceScriptSize([], [scriptInput], [new ResolvedInput(scriptInput, scriptOutput)]);
         transferInputs = new FeeInputs(ChangeIndex: 1, Budget: 5_000_000, SigningDelta: SigningDelta(transferDraft));
         scriptInputs = transferInputs with { CollateralBalance = 5_000_000, SigningDelta = SigningDelta(scriptDraft) };
@@ -245,7 +245,7 @@ public class TxBench
     private ulong SigningDelta(PostMaryTransaction draft)
     {
         List<VKeyWitness> witnesses = [VKeyWitness.Create(core.pub, new byte[64])];
-        if (TransactionExtensions.Sign(draft, witnesses) is not PostMaryTransaction signed) { throw new InvalidCastException("Expected a post-Mary transaction."); }
+        if (TransactionExtensions.AddWitnesses(draft, witnesses) is not PostMaryTransaction signed) { throw new InvalidCastException("Expected a post-Mary transaction."); }
         return checked((ulong)(signed.Witnesses.Raw.Length - draft.Witnesses.Raw.Length));
     }
 #endif

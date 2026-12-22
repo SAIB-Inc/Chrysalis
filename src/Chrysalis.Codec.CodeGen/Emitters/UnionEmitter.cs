@@ -277,15 +277,14 @@ public sealed partial class CborSerializerCodeGen
             "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData" => "PlutusWire.ReadData",
             "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBigInt" => "PlutusWire.ReadInteger",
             "Chrysalis.Codec.Types.Cardano.Core.Transaction.TransactionBody" => "TransactionEraReader.ReadBody",
+            "Chrysalis.Codec.Types.Cardano.Core.Transaction.Transaction" => "TransactionEraReader.ReadInferred",
             "Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.TransactionWitnessSet" => "global::Chrysalis.Codec.Types.Cardano.Core.Transaction.TransactionEraReader.ReadWitnesses",
             "Chrysalis.Codec.Types.Cardano.Core.Protocol.ProtocolParamUpdate" => "ProtocolUpdateWire.Read",
             "Chrysalis.Codec.Types.CborPrimitive" => "PrimitiveWire.Read",
             _ => null
         };
 
-        internal static bool HasBuiltInReader(SerializableTypeMetadata metadata) =>
-            GetBuiltInReaderMethod(metadata) is not null
-            || NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Transaction.Transaction";
+        internal static bool HasBuiltInReader(SerializableTypeMetadata metadata) => GetBuiltInReaderMethod(metadata) is not null;
 
         private static bool EmitBuiltInReader(StringBuilder sb, SerializableTypeMetadata metadata)
         {
@@ -299,12 +298,6 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine("{");
                 _ = sb.AppendLine($"throw CborError.Wrap(error, data, \"{metadata.FullyQualifiedName}\", \"registered union shape\");");
                 _ = sb.AppendLine("}");
-                return true;
-            }
-
-            if (NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Transaction.Transaction")
-            {
-                _ = sb.AppendLine($"throw CborError.Decode(data, 0, \"{metadata.FullyQualifiedName}\", \"explicit transaction era\");");
                 return true;
             }
 

@@ -87,14 +87,14 @@ public sealed class BuilderFollowUpTests
         Script script = TestScripts.ValidityRange;
         ProtocolParams parameters = KoiosTests.Vectors.Value.Parameters(CliVectors.G1) with { KeyDeposit = 2_000_000 };
         CliSnapshotProvider provider = new(parameters, [SlotNetworkConfigTests.Funds, SlotNetworkConfigTests.Collateral]);
-        PostMaryTransaction tx = await new TxBuilder(provider)
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await new TxBuilder(provider)
             .AddInput(SlotNetworkConfigTests.Funds)
             .SetChangeAddress(BlockfrostTests.Address)
             .PayLovelace(BlockfrostTests.Address, 2_000_000)
             .ProvideCollateral([SlotNetworkConfigTests.Collateral])
-            .UseEvaluator((_, _) => Task.FromResult<IReadOnlyList<EvaluationResult>>([new(2, 0, units)]))
+            .UseEvaluator((_, _, _) => Task.FromResult<IReadOnlyList<EvaluationResult>>([new(2, 0, units)]))
             .AddDeregisterStake(Credential.Create(1, new Hash28(script.Hash().AsSpan())), statedDeposit, script, PlutusInt.Create(42))
-            .Complete();
+            .CompleteAsync(TestContext.Current.CancellationToken)).Value);
 
         Certificate certificate = Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Certificates!.Value);
         Assert.Equal(statedDeposit, Assert.IsType<UnRegCert>(certificate.Value).Coin);

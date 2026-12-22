@@ -277,7 +277,7 @@ public class TransactionBuilderTests
             .SetFee(200_000)
             .AddMetadata(674, MetadatumText.Create("test message"));
 
-        PostMaryTransaction tx = builder.Build();
+        Transaction tx = builder.Build();
         Assert.NotNull(tx.AuxiliaryData);
     }
 
@@ -293,7 +293,7 @@ public class TransactionBuilderTests
             .AddMetadata(674, MetadatumText.Create("msg"))
             .AddMetadata(721, MetadatumText.Create("nft"));
 
-        PostMaryTransaction tx = builder.Build();
+        Transaction tx = builder.Build();
         Assert.NotNull(tx.AuxiliaryData);
     }
 
@@ -311,7 +311,7 @@ public class TransactionBuilderTests
                 transactionMetadata: nft, nativeScripts: CborList.Create<NativeScript>([ScriptPubKey.Create(0, new KeyHash(new byte[28]))])))
             : builder.SetMetadata(nft);
 
-        PostMaryTransaction tx = (addFirst ? builder : builder.AddMetadata(674, message)).ComputeAndSetAuxDataHash().Build();
+        Transaction tx = (addFirst ? builder : builder.AddMetadata(674, message)).ComputeAndSetAuxDataHash().Build();
         AuxiliaryData aux = Assert.NotNull(tx.AuxiliaryData);
         Assert.Equal(labels, aux.Metadata?.Value.Keys.Order());
         Assert.Equal(auxiliaryData, aux.NativeScriptSet is not null);
