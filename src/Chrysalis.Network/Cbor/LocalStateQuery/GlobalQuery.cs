@@ -46,10 +46,10 @@ public partial record GlobalQuery : CborRecord
             throw CborError.Decode(data, selectorOffset, nameof(GlobalQuery), "unsigned query selector");
         }
         int prefix = data.Length - rest.Length;
-        if (count > 1 && CborFrameScanner.GetFrameLength(data.Span) is > 0 and int frameLength)
+        if (count != 1 && CborFrameScanner.GetFrameLength(data.Span) is > 0 and int frameLength)
         {
             bytesConsumed = frameLength;
-            return new(query, data[..frameLength], data[prefix..frameLength], count - 1, false);
+            return new(query, data[..frameLength], data[prefix..(count < 0 ? frameLength - 1 : frameLength)], count - 1, count < 0);
         }
         return FromPrefix(query, data, prefix, count < 0, out bytesConsumed);
     }

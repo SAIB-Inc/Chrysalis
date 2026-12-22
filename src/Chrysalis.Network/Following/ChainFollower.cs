@@ -50,11 +50,8 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
         }
         // The compiler's rule for an [EnumeratorCancellation] token, as BlockFetch.ReceiveBlocksAsync follows it:
         // a token given to WithCancellation cancels the follow as well as the one given to Follow.
-        if (cancellationToken.CanBeCanceled && cancellationToken != _token)
-        {
-            _linked = _token.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(_token, cancellationToken) : null;
-            _token = _linked?.Token ?? cancellationToken;
-        }
+        _linked = CancellationTokenSource.CreateLinkedTokenSource(_token, cancellationToken);
+        _token = _linked.Token;
 
         return this;
     }
@@ -81,7 +78,9 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
             turn.Dispose();
         }
         _turn = null;
+        _linked?.Cancel();
         _linked?.Dispose();
+        _linked = null;
         if (_blocks is not null)
         {
             try
