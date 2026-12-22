@@ -33,9 +33,21 @@ internal static partial class Ed25519Operations
     internal static void crypto_get_pubkey(Span<byte> pk, ReadOnlySpan<byte> sk)
     {
         GroupElementP3 A;
+        Span<byte> scalar = stackalloc byte[64];
+        try
+        {
+            // The scalar is any 32 bytes; sc_reduce reads 64, the upper 32 zero, and leaves it modulo L.
+            sk[..32].CopyTo(scalar);
+            scalar[32..].Clear();
+            ScalarOperations.sc_reduce(scalar);
 
-        GroupOperations.ge_scalarmult_base(out A, sk, 0);
-        GroupOperations.ge_p3_tobytes(pk, 0, ref A);
+            GroupOperations.ge_scalarmult_base(out A, scalar, 0);
+            GroupOperations.ge_p3_tobytes(pk, 0, ref A);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(scalar);
+        }
     }
 
     internal static int crypto_point_plus(ReadOnlySpan<byte> p1, ReadOnlySpan<byte> p2, Span<byte> s)

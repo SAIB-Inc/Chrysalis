@@ -353,6 +353,11 @@ internal sealed class PointG2
                 : ZERO;
         }
 
+        if (x_0 >= Fp.P || x_1 >= Fp.P)
+        {
+            throw new ArgumentException("G2 uncompress: x is not below p");
+        }
+
         Fp2Element x = Fp2.Create(Fp.Create(x_0), Fp.Create(x_1));
 
         // y² = x³ + 4(1+u)
