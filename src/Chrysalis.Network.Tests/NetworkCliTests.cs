@@ -18,12 +18,14 @@ public sealed class NetworkCliTests
         Assert.Equal("CHAINSYNC", options.Command);
     }
 
-    /// <summary>A start slot without the hash of its block is refused, not read as the origin.</summary>
-    [Fact]
-    public void TryParseOptions_LoneSlot_IsRefused()
+    /// <summary>A start slot and the hash of its block go together: either one alone is refused, not read as the origin.</summary>
+    [Theory]
+    [InlineData("--slot", "5")]
+    [InlineData("--hash", "0000000000000000000000000000000000000000000000000000000000000000")]
+    public void TryParseOptions_LoneSlotOrHash_IsRefused(string option, string value)
     {
-        Assert.False(Program.TryParseOptions(["blockfetch", "--slot", "5", .. GivenOptions], out _, out string? error));
-        Assert.NotNull(error);
+        Assert.False(Program.TryParseOptions(["blockfetch", option, value, .. GivenOptions], out _, out string? error));
+        Assert.Equal("Options '--slot' and '--hash' go together.", error);
     }
 
     /// <summary>A run parked at the tip, its requests answered by the node's wait, returns 0 once its token is cancelled.</summary>
@@ -40,9 +42,31 @@ public sealed class NetworkCliTests
         await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830580828000"));
         sent = bearer.Output.Bytes.Length;
         await Receive.SharedReaderRiskTests.UntilAsync(() => bearer.Output.Bytes.Length > sent);
+        sent = bearer.Output.Bytes.Length;
+        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830380828000"));
         await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, [0x81, 0x01]);
+
+        // The run tops its requests up only after it has taken the node's wait, so the new request shows it is parked at the tip.
+        await Receive.SharedReaderRiskTests.UntilAsync(() => bearer.Output.Bytes.Length > sent);
         await cancel.CancelAsync();
 
+        Assert.Equal(0, await run.WaitAsync(N5Wire.Deadline, CancellationToken.None));
+    }
+
+    /// <summary>A header that does not decode is skipped: the run asks for the next one and returns 0 once cancelled.</summary>
+    [Fact]
+    public async Task ChainSyncN2N_UndecodableHeader_IsSkipped()
+    {
+        using SendBearer bearer = new();
+        await using PeerClient peer = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830580828000"));
+        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("83028206d8184100828000"));
+        using CancellationTokenSource cancel = new();
+        async Task<int> RunAsync() => await Program.RunChainSyncN2N(peer, 1, true, cancel.Token).ConfigureAwait(false);
+        Task<int> run = RunAsync();
+        await Receive.SharedReaderRiskTests.UntilAsync(() => Sent(bearer).Count >= 3);
+        Assert.Equal(["NodeChainSync", "next", "next"], Sent(bearer));
+        await cancel.CancelAsync();
         Assert.Equal(0, await run.WaitAsync(N5Wire.Deadline, CancellationToken.None));
     }
 

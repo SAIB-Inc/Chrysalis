@@ -57,36 +57,43 @@ internal static class Program
             cts.Cancel();
         };
 
-        if (options.Socket is not null)
+        try
         {
-            Console.WriteLine($"Connecting to {options.Socket} (N2C, magic {options.NetworkMagic})...");
+            if (options.Socket is not null)
+            {
+                Console.WriteLine($"Connecting to {options.Socket} (N2C, magic {options.NetworkMagic})...");
 
-            using NodeClient node = await NodeClient.OpenAsync(options.Socket, cts.Token).ConfigureAwait(false);
-            await node.StartAsync(options.NetworkMagic).ConfigureAwait(false);
+                using NodeClient node = await NodeClient.OpenAsync(options.Socket, cts.Token).ConfigureAwait(false);
+                await node.StartAsync(options.NetworkMagic).ConfigureAwait(false);
+
+                Console.WriteLine("Connected.");
+
+                return options.Command switch
+                {
+                    "CHAINSYNC" => await RunChainSyncN2C(node.ChainSync, cts.Token).ConfigureAwait(false),
+                    "BLOCKFETCH" => throw new InvalidOperationException("BlockFetch is not available over N2C. Use N2N (--tcp-host/--tcp-port) instead."),
+                    _ => throw new InvalidOperationException($"Unknown command: {options.Command}")
+                };
+            }
+
+            Console.WriteLine($"Connecting to {options.Host}:{options.Port} (N2N, magic {options.NetworkMagic})...");
+
+            using PeerClient peer = await PeerClient.OpenAsync(options.Host, options.Port, cts.Token).ConfigureAwait(false);
+            await peer.StartAsync(options.NetworkMagic, TimeSpan.FromSeconds(options.KeepAliveSeconds)).ConfigureAwait(false);
 
             Console.WriteLine("Connected.");
 
             return options.Command switch
             {
-                "CHAINSYNC" => await RunChainSyncN2C(node.ChainSync, cts.Token).ConfigureAwait(false),
-                "BLOCKFETCH" => throw new InvalidOperationException("BlockFetch is not available over N2C. Use N2N (--tcp-host/--tcp-port) instead."),
+                "CHAINSYNC" => await RunChainSyncN2N(peer, options.PipelineDepth, options.HeadersOnly, cts.Token).ConfigureAwait(false),
+                "BLOCKFETCH" => await RunBlockFetch(peer, options, cts.Token).ConfigureAwait(false),
                 _ => throw new InvalidOperationException($"Unknown command: {options.Command}")
             };
         }
-
-        Console.WriteLine($"Connecting to {options.Host}:{options.Port} (N2N, magic {options.NetworkMagic})...");
-
-        using PeerClient peer = await PeerClient.OpenAsync(options.Host, options.Port, cts.Token).ConfigureAwait(false);
-        await peer.StartAsync(options.NetworkMagic, TimeSpan.FromSeconds(options.KeepAliveSeconds)).ConfigureAwait(false);
-
-        Console.WriteLine("Connected.");
-
-        return options.Command switch
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            "CHAINSYNC" => await RunChainSyncN2N(peer, options.PipelineDepth, options.HeadersOnly, cts.Token).ConfigureAwait(false),
-            "BLOCKFETCH" => await RunBlockFetch(peer, options, cts.Token).ConfigureAwait(false),
-            _ => throw new InvalidOperationException($"Unknown command: {options.Command}")
-        };
+            return 0;
+        }
     }
 
     #region ChainSync N2C
@@ -311,7 +318,7 @@ internal static class Program
                                 windowTxs += txCount;
                             }
                         }
-                        catch (CborDecodeException)
+                        catch (Exception error) when (error is CborException or CborDecodeException or OverflowException)
                         {
                             // Skip blocks that fail to deserialize but keep streaming
                             _undecodable++;
@@ -511,7 +518,7 @@ internal static class Program
             ChainPoint cp = header.ExtractPoint();
             point = Point.Specific(cp.Slot, new BlockHash(cp.Hash));
         }
-        catch (Exception error) when (error is CborException or OverflowException)
+        catch (Exception error) when (error is CborException or CborDecodeException or OverflowException)
         {
             // skip unparseable headers
             _undecodable++;
@@ -535,7 +542,7 @@ internal static class Program
             slot = block.Block.Slot;
             blockNumber = block.Block.Height;
         }
-        catch (CborDecodeException)
+        catch (Exception error) when (error is CborException or CborDecodeException or OverflowException)
         {
             // keep previous era value
             _undecodable++;
@@ -693,9 +700,9 @@ internal static class Program
 
         hash = GetValue(map, "hash");
 
-        if (slot is not null && hash is null)
+        if ((slot is null) != (hash is null))
         {
-            error = "Option '--slot' needs '--hash'.";
+            error = "Options '--slot' and '--hash' go together.";
         }
 
         if (!string.IsNullOrWhiteSpace(error))

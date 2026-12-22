@@ -27,4 +27,5 @@ acquired.
 
 `FindIntersectionAsync`, `NextRequestAsync` and `DoneAsync` now throw while
 pipelined replies are owed; receive them first.
-`FindIntersectionAsync` also throws when the node answers with anything but an intersect reply.
+`FindIntersectionAsync` also throws when the node answers with anything but an
+intersect reply.
