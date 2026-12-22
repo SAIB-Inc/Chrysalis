@@ -8,7 +8,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Byron;
 public readonly partial record struct ByronBlockBody : ICborType
 {
     [CborOrder(0)] public partial CborList<ByronTxPayload> TxPayload { get; }
-    [CborOrder(1)] public partial CborEncodedValue SscPayload { get; }
-    [CborOrder(2)] public partial CborEncodedValue DlgPayload { get; }
-    [CborOrder(3)] public partial CborEncodedValue UpdPayload { get; }
+    [CborOrder(1)] public partial ByronSscPayload SscPayload { get; }
+    [CborOrder(2)] public partial CborList<ByronDlg> DlgPayload { get; }
+    [CborOrder(3)] public partial ByronUpdatePayload UpdPayload { get; }
 }

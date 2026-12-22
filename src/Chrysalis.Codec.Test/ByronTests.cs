@@ -3,6 +3,7 @@ using SAIB.Cbor.Serialization;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 
 namespace Chrysalis.Codec.Test;
@@ -99,7 +100,7 @@ public class ByronTests
             () => Assert.Equal(7, refusal.Offset));
     }
 
-    // X45-PROOF: the union's shape probe reads the extra proof of a Byron main block as a byte string, where it let any item stand,
+    // the union's shape probe reads the extra proof of a Byron main block as a byte string, where it let any item stand,
     // so a block whose extra proof is an integer fails the union match instead of matching the Byron case.
     [Fact]
     public void BlockUnionRefusesAByronBlockWhoseExtraProofIsNotAByteString()
@@ -224,7 +225,7 @@ public class ByronTests
         Assert.False(byron.Header.ConsensusData.PublicKey.IsEmpty);
     }
 
-    // X45-PROOF: the eight real Byron main blocks hold the extra proof as a bare 32-byte hash, the premise the Hash32 member rests on.
+    // the eight real Byron main blocks hold the extra proof as a bare 32-byte hash, the premise the Hash32 member rests on.
     [Theory]
     [InlineData("byron1.block")]
     [InlineData("byron2.block")]
@@ -264,7 +265,7 @@ public class ByronTests
         Assert.True(firstOutput.Amount > 0);
     }
 
-    // X45-PROOF: extraProof is `hash`, a bare 32-byte string (byron.cddl:23,30,181), not tag-24 bytes.
+    // extraProof is `hash`, a bare 32-byte string (byron.cddl:23,30,181), not tag-24 bytes.
     private const string ExtraDataHead = "8483020000826A63617264616E6F2D736C01A0";
     private const string ExtraProofHex = "4BA92AA320C60ACC9AD7B9A64F2EDA55C4D2EC28E604FAF186708B4F0C4E8EDF";
 
@@ -274,16 +275,10 @@ public class ByronTests
         ByronBlockExtraData extra = ByronBlockExtraData.Create(
             ByronBlockVersion.Create(2, 0, 0),
             ByronSoftwareVersion.Create("cardano-sl", 1),
-            new CborEncodedValue((byte[])[0xA0]),
+            ByronAttributes.Create([]),
             new Hash32(Convert.FromHexString(ExtraProofHex)));
 
-        CborReader reader = new(extra.Raw.Span);
-        reader.ReadBeginArray();
-        _ = reader.ReadSize();
-        reader.SkipDataItem();
-        reader.SkipDataItem();
-        reader.SkipDataItem();
-        Assert.Equal("5820" + ExtraProofHex, Convert.ToHexString(reader.Buffer));
+        Assert.Equal(ExtraDataHead + "5820" + ExtraProofHex, Convert.ToHexString(extra.Raw.Span));
     }
 
     [Theory]
@@ -343,4 +338,384 @@ public class ByronTests
     private static ByronMainBlock MainBlock(byte[] wire) => Assert.IsType<ByronMainBlock>(BlockWithEra.Read(wire).Block.Value);
 
     private static ByronEbBlock Ebb(byte[] wire) => Assert.IsType<ByronEbBlock>(BlockWithEra.Read(wire).Block.Value);
+
+    [Fact]
+    public void ByronCommitmentsPayloadReadsItsCommitmentAndCertificates()
+    {
+        byte[] wire = LoadTestBlock("byron3.block");
+        ByronSscCommitmentsPayload payload = Assert.IsType<ByronSscCommitmentsPayload>(MainBlock(wire).Body.SscPayload.Value);
+
+        ByronSscSignedCommitment commitment = Assert.Single(payload.Commitments);
+        ByronSscCertificate[] certificates = [.. payload.Certificates];
+        Assert.Equal(wire.AsSpan(663, 64).ToArray(), commitment.PublicKey.ToArray());
+        Assert.Equal(7, certificates.Length);
+        Assert.Equal(155UL, certificates[0].ExpiryEpoch);
+        Assert.Equal(commitment.PublicKey.ToArray(), certificates[1].SigningKey.ToArray());
+    }
+
+    [Fact]
+    public void ByronSharesPayloadHoldsItsShareValueAsAShareMap()
+    {
+        byte[] wire = LoadTestBlock("byron6.block");
+        ByronSscSharesPayload payload = Assert.IsType<ByronSscSharesPayload>(MainBlock(wire).Body.SscPayload.Value);
+
+        KeyValuePair<Hash28, ByronShareMap> share = Assert.Single(payload.Shares);
+        Assert.Equal(wire.AsSpan(960, 134).ToArray(), share.Value.Raw.ToArray());
+    }
+
+    [Fact]
+    public void ByronShareMapReadsItsEntriesInWireOrder()
+    {
+        byte[] first = new byte[28];
+        byte[] second = new byte[28];
+        first.AsSpan().Fill(0x22);
+        second.AsSpan().Fill(0x11);
+        byte[] wire = [0xA2, 0x58, 0x1C, .. first, 0x81, 0x41, 0xAA, 0x58, 0x1C, .. second, 0x80];
+
+        KeyValuePair<Hash28, CborList<ReadOnlyMemory<byte>>>[] entries = [.. ByronShareMap.Read(wire).Value];
+
+        Assert.Equal(2, entries.Length);
+        Assert.Equal(new Hash28(first), entries[0].Key);
+        Assert.Equal(new Hash28(second), entries[1].Key);
+        Assert.Equal(1, entries[0].Value.Count);
+        Assert.Equal(0, entries[1].Value.Count);
+    }
+
+    [Fact]
+    public void ByronOpeningsPayloadBuiltFromPartsIsReadBackAsTheSameCase()
+    {
+        Hash28 key = new(new byte[28]);
+        KeyValuePair<Hash28, ReadOnlyMemory<byte>>[] openings = [new(key, (byte[])[1, 2, 3])];
+        ByronSscOpeningsPayload built = ByronSscOpeningsPayload.Create(
+            1,
+            CborMap<Hash28, ReadOnlyMemory<byte>>.Create(openings, isIndefinite: false),
+            CborList.Create<ByronSscCertificate>([]));
+
+        byte[] written = CborSerializer.Serialize(new ByronSscPayload(built));
+
+        ByronSscOpeningsPayload read = Assert.IsType<ByronSscOpeningsPayload>(ByronSscPayload.Read(written).Value);
+        KeyValuePair<Hash28, ReadOnlyMemory<byte>> opening = Assert.Single(read.Openings);
+        Assert.Equal(key, opening.Key);
+        Assert.Equal<byte>([1, 2, 3], opening.Value.ToArray());
+        Assert.Empty(read.Certificates);
+    }
+
+    [Fact]
+    public void ByronSscProofBuiltWithAnotherVariantThanItsIndexIsRefused()
+    {
+        ByronBlockProof proof = ByronBlockHead.Read(LoadTestBlock("byron1.header")).BodyProof;
+        // Read from its bytes: Create refuses a case of another index itself, so a built case would never reach the check the union makes when it writes.
+        ByronSscCertificatesProof variantZero = ByronSscCertificatesProof.Read(Convert.FromHexString("8200" + ZeroHash));
+
+        CborValidationException refusal = Assert.Throws<CborValidationException>(() => ByronBlockProof.Create(
+            proof.TxProof,
+            new ByronSscProof(variantZero),
+            proof.DlgProof,
+            proof.UpdProof));
+
+        Assert.Equal("index 3", refusal.Expected);
+        Assert.Equal("index 0", refusal.Actual);
+    }
+
+    private const string ZeroHash = "58200000000000000000000000000000000000000000000000000000000000000000";
+
+    [Theory]
+    [InlineData("8304" + ZeroHash + ZeroHash, "registered union index")]
+    [InlineData("8200" + ZeroHash, "3 to 3 items")]
+    [InlineData("8303" + ZeroHash + ZeroHash, "2 to 2 items")]
+    public void ByronSscProofRefusesAnIndexWithoutACaseOrWithAnotherCasesItemCount(string hex, string expected)
+    {
+        byte[] wire = Convert.FromHexString(hex);
+        CborDecodeException refusal = Assert.Throws<CborDecodeException>(() => ByronSscProof.Read(wire));
+        Assert.Equal(expected, refusal.Expected);
+    }
+
+    [Theory]
+    [InlineData("8204D90102" + "80", "registered union index")]
+    [InlineData("8200D90102" + "80", "3 to 3 items")]
+    [InlineData("8303D90102" + "80D90102" + "80", "2 to 2 items")]
+    public void ByronSscPayloadRefusesAnIndexWithoutACaseOrWithAnotherCasesItemCount(string hex, string expected)
+    {
+        byte[] wire = Convert.FromHexString(hex);
+        CborDecodeException refusal = Assert.Throws<CborDecodeException>(() => ByronSscPayload.Read(wire));
+        Assert.Equal(expected, refusal.Expected);
+    }
+
+    [Fact]
+    public void ByronUpdateProposalOfAFixtureReadsItsScriptVersionSlotDurationAndDataKeys()
+    {
+        ByronUpdateProposal proposal = Assert.Single(MainBlock(LoadTestBlock("byron5.block")).Body.UpdPayload.Proposal);
+
+        PlutusUint64 slotDuration = Assert.IsType<PlutusUint64>(Assert.Single(proposal.BlockVersionModifier.SlotDuration).Value);
+        string[] keys = [.. proposal.Data.Select(entry => entry.Key)];
+        string[] expectedKeys = ["macos64", "win64"];
+        Assert.Equal(0UL, Assert.Single(proposal.BlockVersionModifier.ScriptVersion));
+        Assert.Equal(20000UL, slotDuration.Value);
+        Assert.Equal(expectedKeys, keys);
+    }
+
+    [Fact]
+    public void ByronUpdateProposalOfAFixtureCanLeaveEveryModifierMemberOut()
+    {
+        ByronUpdateProposal proposal = Assert.Single(MainBlock(LoadTestBlock("byron8.block")).Body.UpdPayload.Proposal);
+        ByronBlockVersionModifier modifier = proposal.BlockVersionModifier;
+
+        Assert.Multiple(
+            () => AssertEmptyExcept(modifier),
+            () => Assert.Equal("linux", Assert.Single(proposal.Data).Key));
+    }
+
+    [Fact]
+    public void ByronUpdateProposalRebuiltWithAnotherSlotDurationDiffersInThatByteAlone()
+    {
+        byte[] wire = LoadTestBlock("byron5.block");
+        ByronMainBlock block = MainBlock(wire);
+        ByronUpdateProposal proposal = Assert.Single(block.Body.UpdPayload.Proposal);
+        ByronBlockVersionModifier modifier = proposal.BlockVersionModifier;
+        ByronBlockVersionModifier changed = Modifier(modifier, slotDuration: CborList.Create<PlutusBigInt>([new PlutusBigInt(PlutusUint64.Create(20001))]));
+        ByronUpdateProposal rebuilt = ByronUpdateProposal.Create(
+            proposal.BlockVersion, changed, proposal.SoftwareVersion, proposal.Data, proposal.Attributes, proposal.Issuer, proposal.Signature);
+        ByronBlockBody body = ByronBlockBody.Create(
+            block.Body.TxPayload,
+            block.Body.SscPayload,
+            block.Body.DlgPayload,
+            ByronUpdatePayload.Create(CborList.Create([rebuilt]), block.Body.UpdPayload.Votes));
+
+        byte[] fresh = [.. wire.AsSpan(0, 2), .. ByronMainBlock.Create(block.Header, body, block.Extra).Raw.Span];
+
+        Assert.Equal(wire.Length, fresh.Length);
+        int[] differing = [.. Enumerable.Range(0, wire.Length).Where(index => wire[index] != fresh[index])];
+        int[] expectedDiffering = [1034];
+        Assert.Equal(expectedDiffering, differing);
+    }
+
+    [Fact]
+    public void ByronModifierBuiltWithASoftForkRuleAFeePolicyAndAnUnlockEpochIsReadBack()
+    {
+        ByronBlockVersionModifier built = Modifier(
+            softForkRule: CborList.Create([ByronSoftForkRule.Create(1, 2, 3)]),
+            txFeePolicy: CborList.Create([ByronTxFeePolicy.Create(0, new CborEncodedValue((byte[])[1, 2]))]),
+            unlockStakeEpoch: CborList.Create<ulong>([7]));
+
+        ByronBlockVersionModifier read = ByronBlockVersionModifier.Read(built.Raw.ToArray());
+
+        ByronSoftForkRule rule = Assert.Single(read.SoftForkRule);
+        ByronTxFeePolicy policy = Assert.Single(read.TxFeePolicy);
+        Assert.Multiple(
+            () => Assert.Equal(1UL, rule.InitThreshold),
+            () => Assert.Equal(2UL, rule.MinThreshold),
+            () => Assert.Equal(3UL, rule.ThresholdDecrement),
+            () => Assert.Equal(0, policy.Variant),
+            () => Assert.Equal<byte>([1, 2], policy.Data.Value.ToArray()),
+            () => Assert.Equal(7UL, Assert.Single(read.UnlockStakeEpoch)));
+    }
+
+    [Fact]
+    public void ByronModifierSlotDurationHoldsABignumAsABigUint()
+    {
+        string hex = "8E8081C249010000000000000000808080808080808080808080";
+        ByronBlockVersionModifier modifier = ByronBlockVersionModifier.Read(Convert.FromHexString(hex));
+        byte[] bignum = Convert.FromHexString("010000000000000000");
+
+        PlutusBigUint value = Assert.IsType<PlutusBigUint>(Assert.Single(modifier.SlotDuration).Value);
+        ByronBlockVersionModifier built = Modifier(slotDuration: CborList.Create<PlutusBigInt>([new PlutusBigInt(PlutusBigUint.Create(bignum))]));
+        Assert.Multiple(
+            () => Assert.Equal(bignum, value.Value.ToArray()),
+            () => AssertEmptyExcept(modifier, "SlotDuration"),
+            () => Assert.Equal(hex, Convert.ToHexString(built.Raw.Span)));
+    }
+
+    // The modifier of the members a test names; the others are those of basis, or empty lists when there is none.
+    private static ByronBlockVersionModifier Modifier(
+        ByronBlockVersionModifier? basis = null,
+        CborList<PlutusBigInt>? slotDuration = null,
+        CborList<ByronSoftForkRule>? softForkRule = null,
+        CborList<ByronTxFeePolicy>? txFeePolicy = null,
+        CborList<ulong>? unlockStakeEpoch = null)
+    {
+        ByronBlockVersionModifier start = basis ?? ByronBlockVersionModifier.Read(Convert.FromHexString("8E" + string.Concat(Enumerable.Repeat("80", 14))));
+        return ByronBlockVersionModifier.Create(
+            start.ScriptVersion, slotDuration ?? start.SlotDuration, start.MaxBlockSize, start.MaxHeaderSize, start.MaxTxSize, start.MaxProposalSize, start.MpcThreshold,
+            start.HeavyDelegationThreshold, start.UpdateVoteThreshold, start.UpdateProposalThreshold, start.UpdateImplicit,
+            softForkRule ?? start.SoftForkRule, txFeePolicy ?? start.TxFeePolicy, unlockStakeEpoch ?? start.UnlockStakeEpoch);
+    }
+
+    // Every member of the modifier holds no item, except the members named.
+    private static void AssertEmptyExcept(ByronBlockVersionModifier modifier, params string[] filled)
+    {
+        (string Name, int Count)[] members =
+        [
+            ("ScriptVersion", modifier.ScriptVersion.Count), ("SlotDuration", modifier.SlotDuration.Count), ("MaxBlockSize", modifier.MaxBlockSize.Count),
+            ("MaxHeaderSize", modifier.MaxHeaderSize.Count), ("MaxTxSize", modifier.MaxTxSize.Count), ("MaxProposalSize", modifier.MaxProposalSize.Count),
+            ("MpcThreshold", modifier.MpcThreshold.Count), ("HeavyDelegationThreshold", modifier.HeavyDelegationThreshold.Count),
+            ("UpdateVoteThreshold", modifier.UpdateVoteThreshold.Count), ("UpdateProposalThreshold", modifier.UpdateProposalThreshold.Count),
+            ("UpdateImplicit", modifier.UpdateImplicit.Count), ("SoftForkRule", modifier.SoftForkRule.Count), ("TxFeePolicy", modifier.TxFeePolicy.Count),
+            ("UnlockStakeEpoch", modifier.UnlockStakeEpoch.Count),
+        ];
+        string[] actual = [.. members.Where(member => member.Count > 0).Select(member => member.Name)];
+        Assert.Equal(filled, actual);
+    }
+
+    [Fact]
+    public void ByronDelegatedSignatureRebuiltFromItsPartsHasTheSameBytes()
+    {
+        byte[] header = LoadTestBlock("byron1.header");
+        ByronBlockSig signature = ByronBlockHead.Read(header).ConsensusData.Signature;
+        ByronDelegatedSignature delegated = Assert.IsType<ByronDelegatedSignature>(signature.Data.Value);
+        ByronDlg dlg = Assert.IsType<ByronDlg>(delegated.Delegation.Value);
+
+        ByronSignatureData rebuilt = new(ByronDelegatedSignature.Create(
+            new ByronSignatureDelegation(ByronDlg.Create(dlg.Epoch, dlg.Issuer, dlg.Delegate, dlg.Certificate)),
+            delegated.Signature));
+
+        Assert.Equal(2, signature.Variant);
+        Assert.Equal(header.AsSpan(296, 267).ToArray(), rebuilt.Raw.ToArray());
+    }
+
+    [Theory]
+    [InlineData(1, "light")]
+    [InlineData(0, "bytes")]
+    public void ByronBlockSigBuiltFromPartsIsReadBackWithItsVariantAndData(int variant, string kind)
+    {
+        ByronSignatureData data = SignatureData(kind);
+
+        ByronBlockSig read = ByronBlockSig.Read(ByronBlockSig.Create(variant, data).Raw.ToArray());
+
+        Assert.Equal(variant, read.Variant);
+        Assert.Equal(data.Raw.ToArray(), read.Data.Raw.ToArray());
+        Assert.Equal(data.Value?.GetType(), read.Data.Value?.GetType());
+    }
+
+    [Theory]
+    [InlineData(0, "regular")]
+    [InlineData(0, "light")]
+    [InlineData(1, "bytes")]
+    [InlineData(1, "regular")]
+    [InlineData(2, "bytes")]
+    [InlineData(2, "light")]
+    [InlineData(3, "bytes")]
+    public void ByronBlockSigRefusesAVariantThatDoesNotNameItsData(int variant, string kind)
+    {
+        byte[] wire = [0x82, (byte)variant, .. SignatureData(kind).Raw.Span];
+
+        CborValidationException refusal = Assert.Throws<CborValidationException>(() => ByronBlockSig.Read(wire));
+
+        Assert.Equal("validation failed", refusal.Actual);
+        Assert.Contains(nameof(ByronBlockSig), refusal.TypePath, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ByronBlockSigRefusesADataOfThreeItems()
+    {
+        byte[] wire = Convert.FromHexString("820283404040");
+        _ = Assert.Throws<CborDecodeException>(() => ByronBlockSig.Read(wire));
+    }
+
+    private static ByronSignatureData SignatureData(string kind) => kind switch
+    {
+        "bytes" => new ByronSignatureData(CborBytes.Create(new byte[64])),
+        "regular" => new ByronSignatureData(ByronDelegatedSignature.Create(
+            new ByronSignatureDelegation(ByronDlg.Create(0, new byte[64], new byte[64], new byte[64])), new byte[64])),
+        "light" => new ByronSignatureData(ByronDelegatedSignature.Create(
+            new ByronSignatureDelegation(ByronLightDlg.Create(ByronEpochRange.Create(1, 2), new byte[64], new byte[64], new byte[64])), new byte[64])),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    [Fact]
+    public void ByronAttributesOfOneEntryAreReadAndRebuiltToTheSameBytes()
+    {
+        ByronAttributes attributes = ByronAttributes.Read(Convert.FromHexString("A1014102"));
+
+        KeyValuePair<CborAny, CborAny> entry = Assert.Single(attributes.Value);
+        Assert.Equal("01", Convert.ToHexString(entry.Key.Raw.Span));
+        Assert.Equal("4102", Convert.ToHexString(entry.Value.Raw.Span));
+        Assert.Equal("A1014102", Convert.ToHexString(ByronAttributes.Create(attributes.Value).Raw.Span));
+    }
+
+    [Fact]
+    public void ByronAttributesKeepTheirOrderAndAnIndefiniteMarkWhenRebuilt()
+    {
+        byte[] wire = Convert.FromHexString("BFF6F601D81841000102FF");
+        ByronAttributes attributes = ByronAttributes.Read(wire);
+
+        (string Key, string Value)[] entries = [.. attributes.Value.Select(entry => (Convert.ToHexString(entry.Key.Raw.Span), Convert.ToHexString(entry.Value.Raw.Span)))];
+        (string Key, string Value)[] expectedEntries = [("F6", "F6"), ("01", "D8184100"), ("01", "02")];
+        List<KeyValuePair<CborAny, CborAny>> changed = [.. attributes.Value];
+        changed[^1] = new(changed[^1].Key, CborAny.FromRaw((byte[])[0x03]));
+        IndefiniteStateTracker.SetIndefinite(changed);
+        byte[] fresh = ByronAttributes.Create(changed).Raw.ToArray();
+
+        Assert.Equal(expectedEntries, entries);
+        Assert.Equal(wire.Length, fresh.Length);
+        int[] differing = [.. Enumerable.Range(0, wire.Length).Where(index => wire[index] != fresh[index])];
+        int[] expectedDiffering = [9];
+        Assert.Equal(expectedDiffering, differing);
+    }
+
+    [Fact]
+    public void ByronExtraAttributesReadsAListOfOneAttributesMap()
+    {
+        ByronExtraAttributes extra = ByronExtraAttributes.Read(Convert.FromHexString("81A0"));
+        Assert.Empty(extra.Attributes.Value);
+    }
+
+    [Theory]
+    [InlineData("80")]
+    [InlineData("82A0A0")]
+    public void ByronExtraAttributesRefusesAnotherItemCount(string hex)
+    {
+        byte[] wire = Convert.FromHexString(hex);
+        _ = Assert.Throws<CborDecodeException>(() => ByronExtraAttributes.Read(wire));
+    }
+
+    [Fact]
+    public void ByronExtraAttributesRefusesAMapWithTheReadersOwnException()
+    {
+        byte[] wire = Convert.FromHexString("A0");
+        _ = Assert.Throws<SAIB.Cbor.CborException>(() => ByronExtraAttributes.Read(wire));
+    }
+
+    [Fact]
+    public void ByronEbbBodyHoldsItsIdsInWireOrderAsAnIndefiniteList()
+    {
+        byte[] wire = LoadTestBlock("genesis.block");
+        CborList<Hash28> ids = Ebb(wire).Body;
+
+        Hash28[] chosen = [ids.ElementAt(0), ids.ElementAt(1), ids.ElementAt(21598)];
+
+        Assert.Equal(21600, ids.Count);
+        Assert.True(ids.IsIndefinite);
+        Assert.Equal(new Hash28(wire.AsSpan(86, 28)), chosen[0]);
+        Assert.Equal(new Hash28(wire.AsSpan(116, 28)), chosen[1]);
+        Assert.Equal(new Hash28(wire.AsSpan(648026, 28)), chosen[2]);
+        Assert.Equal(3, new HashSet<Hash28>(chosen).Count);
+    }
+
+    [Fact]
+    public void ByronBlockBodyBuiltWithADelegationIsReadBackWithIt()
+    {
+        ByronDlg dlg = ByronDlg.Create(1, (byte[])[1], (byte[])[2], (byte[])[3]);
+        ByronBlockBody built = ByronBlockBody.Create(
+            CborList.Create<ByronTxPayload>([]),
+            new ByronSscPayload(ByronSscCertificatesPayload.Create(3, CborList.Create<ByronSscCertificate>([]))),
+            CborList.Create([dlg]),
+            ByronUpdatePayload.Create(CborList.Create<ByronUpdateProposal>([]), CborList.Create<ByronUpdateVote>([])));
+
+        ByronBlockBody read = ByronBlockBody.Read(built.Raw.ToArray());
+
+        Assert.Equal(dlg.Raw.ToArray(), Assert.Single(read.DlgPayload).Raw.ToArray());
+    }
+
+    [Fact]
+    public void BlockReadRefusesAByronBlockWhoseExtraIsNotOneAttributesMap()
+    {
+        byte[] wire = LoadTestBlock("byron1.block");
+        byte[] inner = wire[2..];
+        byte[] editedInner = [.. inner.AsSpan(0, 632), 0x80];
+        byte[] editedFile = [.. wire.AsSpan(0, 634), 0x80];
+
+        _ = Assert.IsType<ByronMainBlock>(Block.Read(inner).Value);
+        _ = Assert.Throws<CborDecodeException>(() => Block.Read(editedInner));
+        _ = MainBlock(editedFile);
+    }
 }
