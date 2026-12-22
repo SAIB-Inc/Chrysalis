@@ -4,7 +4,9 @@ using Chrysalis.Plutus.Cek;
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.Math.EC;
 using static Chrysalis.Plutus.Builtins.BuiltinHelpers;
+using BcBigInteger = Org.BouncyCastle.Math.BigInteger;
 
 namespace Chrysalis.Plutus.Builtins;
 
@@ -47,6 +49,9 @@ internal static class CryptoBuiltins
         return BoolResult(Ed25519.Verify(sig.Span, msg.Span, pk.Span));
     }
 
+    private static readonly ECDomainParameters Secp256k1 = new(
+        Bip340Schnorr.Curve.Curve, Bip340Schnorr.Curve.G, Bip340Schnorr.Curve.N, Bip340Schnorr.Curve.H);
+
     internal static CekValue VerifyEcdsaSecp256k1Signature(CekValue[] args)
     {
         ReadOnlyMemory<byte> pk = UnwrapByteString(args[0]);
@@ -78,13 +83,10 @@ internal static class CryptoBuiltins
                 "verifyEcdsaSecp256k1Signature: signature must be 64 bytes");
         }
 
-        Org.BouncyCastle.Asn1.X9.X9ECParameters curve =
-            Org.BouncyCastle.Crypto.EC.CustomNamedCurves.GetByName("secp256k1");
-
-        Org.BouncyCastle.Math.EC.ECPoint point;
+        ECPoint point;
         try
         {
-            point = curve.Curve.DecodePoint(pk.Span.ToArray());
+            point = Secp256k1.Curve.DecodePoint(pk.Span.ToArray());
         }
         catch
         {
@@ -92,28 +94,21 @@ internal static class CryptoBuiltins
                 "verifyEcdsaSecp256k1Signature: public key is not on the curve");
         }
 
-        if (!point.IsValid())
-        {
-            throw new EvaluationException(
-                "verifyEcdsaSecp256k1Signature: public key is not on the curve");
-        }
-
-        ECPublicKeyParameters pubKey = new(point,
-            new ECDomainParameters(curve.Curve, curve.G, curve.N, curve.H));
+        ECPublicKeyParameters pubKey = new(point, Secp256k1);
 
         // Extract r, s from raw 64-byte signature
-        Org.BouncyCastle.Math.BigInteger r = new(1, sig[..32].Span.ToArray());
-        Org.BouncyCastle.Math.BigInteger s = new(1, sig[32..].Span.ToArray());
+        BcBigInteger r = new(1, sig[..32].Span.ToArray());
+        BcBigInteger s = new(1, sig[32..].Span.ToArray());
 
         // parse_compact refuses r or s from n up; a zero half parses, and the verifier gives False.
-        if (r.CompareTo(curve.N) >= 0 || s.CompareTo(curve.N) >= 0)
+        if (r.CompareTo(Secp256k1.N) >= 0 || s.CompareTo(Secp256k1.N) >= 0)
         {
             throw new EvaluationException(
                 "verifyEcdsaSecp256k1Signature: r or s out of range");
         }
 
         // BIP-146 low-s check
-        Org.BouncyCastle.Math.BigInteger halfOrder = curve.N.ShiftRight(1);
+        BcBigInteger halfOrder = Secp256k1.N.ShiftRight(1);
         if (s.CompareTo(halfOrder) > 0)
         {
             return BoolResult(false);

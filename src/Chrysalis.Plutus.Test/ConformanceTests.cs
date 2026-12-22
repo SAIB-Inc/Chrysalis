@@ -146,8 +146,8 @@ public sealed class ConformanceTests
         else
         {
             Program<DeBruijn> expectedProg = ReadExpectedProgram(isFlat, expectedText, expectedBytes, textExpectedPath, failures);
-            string actualPretty = UplcParser.PrettyPrint(new Program<DeBruijn>(actualInput!.Version, actualResultTerm!));
-            if (!string.Equals(actualPretty, UplcParser.PrettyPrint(expectedProg), StringComparison.Ordinal))
+            string actualPretty = PrettyPrinter.Print(new Program<DeBruijn>(actualInput!.Version, actualResultTerm!));
+            if (!string.Equals(actualPretty, PrettyPrinter.Print(expectedProg), StringComparison.Ordinal))
             {
                 failures.Add("result");
             }

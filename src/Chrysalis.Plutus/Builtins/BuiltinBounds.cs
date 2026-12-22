@@ -65,7 +65,7 @@ internal static class BuiltinBounds
         else if (func is Bls12_381_G1_ScalarMul or Bls12_381_G2_ScalarMul
             && args[0] is VConstant { Value: IntegerConstant scalar })
         {
-            BlsBuiltins.ValidateMsmScalar(scalar.Value);
+            BlsBuiltins.ValidateScalarBound(scalar.Value);
         }
     }
 

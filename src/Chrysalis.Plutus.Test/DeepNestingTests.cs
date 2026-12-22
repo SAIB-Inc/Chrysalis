@@ -204,6 +204,77 @@ public sealed class DeepNestingTests
         Assert.Equal(0L, bytes);
     }
 
+    [Fact]
+    public Task DeepResultDischargesWithoutRecursion() => ChildProcess.RunAsync(typeof(DeepNestingTests), nameof(DeepResultDischargesChild));
+
+    [Fact(Explicit = true)]
+    [Trait("Category", "Integration")]
+    public void DeepResultDischargesChild() => ChildProcess.OnOneMegabyteStack(static () =>
+    {
+        ConstTerm<DeBruijn> arg = new(new DataConstant(new PlutusDataConstr(0, [])));
+        Term<DeBruijn> script = FlatDecoder.DecodeProgram(BuildDeepScript("v1-return-delay", DeepLevels)).Term;
+        Term<DeBruijn> current = Evaluator.EvaluateTerm(new ApplyTerm<DeBruijn>(new ApplyTerm<DeBruijn>(script, arg), arg)).Result;
+        int depth = 0;
+        while (current is DelayTerm<DeBruijn> delay)
+        {
+            depth++;
+            current = delay.Body;
+        }
+
+        Assert.Equal(DeepLevels, depth);
+        Assert.True(current is ConstTerm<DeBruijn> { Value: UnitConstant }, "Expected the delay chain to end in the unit constant.");
+    });
+
+    [Fact]
+    public Task DeepTermEncodesWithoutRecursion() => ChildProcess.RunAsync(typeof(DeepNestingTests), nameof(DeepTermEncodesChild));
+
+    [Fact(Explicit = true)]
+    [Trait("Category", "Integration")]
+    public void DeepTermEncodesChild() => ChildProcess.OnOneMegabyteStack(static () =>
+    {
+        byte[] bytes = BuildDeepTermChain(32_000);
+        byte[] actual = FlatEncoder.EncodeProgram(FlatDecoder.DecodeProgram(bytes));
+        Assert.True(actual.AsSpan().SequenceEqual(bytes), $"Encoded length {actual.Length}, expected {bytes.Length}.");
+    });
+
+    [Fact]
+    public Task DeepListTypeDecodesWithoutRecursion() => ChildProcess.RunAsync(typeof(DeepNestingTests), nameof(DeepListTypeDecodesChild));
+
+    [Fact(Explicit = true)]
+    [Trait("Category", "Integration")]
+    public void DeepListTypeDecodesChild() => ChildProcess.OnOneMegabyteStack(static () =>
+    {
+        const int levels = 13_000;
+        FlatProbe p = new(1, 1, 0);
+        _ = p.Tag(4);
+        for (int i = 0; i < levels; i++)
+        {
+            _ = p.Bit(1).Tag(7).Bit(1).Tag(5);
+        }
+
+        _ = p.Bit(1).Tag(3).Bit(0);
+        for (int i = 0; i < levels; i++)
+        {
+            _ = p.Bit(1);
+        }
+
+        for (int i = 0; i < levels; i++)
+        {
+            _ = p.Bit(0);
+        }
+
+        byte[] bytes = p.Finish();
+        Program<DeBruijn> program = FlatDecoder.DecodeProgram(bytes);
+        Constant current = Assert.IsType<ConstTerm<DeBruijn>>(program.Term).Value;
+        for (int i = 1; i < levels; i++)
+        {
+            current = Assert.IsType<ListConstant>(current).Values.Single();
+        }
+
+        _ = Assert.IsType<UnitConstant>(Assert.IsType<ListConstant>(current).Values.Single());
+        Assert.True(FlatEncoder.EncodeProgram(program).AsSpan().SequenceEqual(bytes), "Expected the program to encode back to its bytes.");
+    });
+
     private static byte[] BuildDeepTermChain(int levels)
     {
         FlatProbe p = new(1, 1, 0);
@@ -488,7 +559,7 @@ public sealed class DeepNestingTests
             return this;
         }
 
-        private FlatProbe Tag(int tag)
+        internal FlatProbe Tag(int tag)
         {
             _w.PushBits(tag, 4);
             return this;

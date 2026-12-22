@@ -16,7 +16,6 @@ internal sealed class Parser
 {
     private readonly Lexer _lexer;
     private Token _current;
-    private Token _previous;
     private readonly Dictionary<string, int> _interned = [];
     private int _nextUnique;
     private Types.Version _version;
@@ -25,14 +24,9 @@ internal sealed class Parser
     {
         _lexer = new Lexer(source);
         _current = _lexer.NextToken();
-        _previous = _current;
     }
 
-    private void Advance()
-    {
-        _previous = _current;
-        _current = _lexer.NextToken();
-    }
+    private void Advance() => _current = _lexer.NextToken();
 
     private bool Is(TokenType type) => _current.Type == type;
 
@@ -41,7 +35,7 @@ internal sealed class Parser
         if (_current.Type != type)
         {
             throw new ParseException(
-                $"expected {type}, got {_current.Type} at position {_current.Position}");
+                $"expected {type}, got '{_current.Value}' at position {_current.Position}", _current.Position);
         }
         Advance();
     }
@@ -86,13 +80,12 @@ internal sealed class Parser
             if (!Is(TokenType.Number))
             {
                 throw new ParseException(
-                    $"expected version number, got {_current.Type} at position {_current.Position}");
+                    $"expected version number, got '{_current.Value}' at position {_current.Position}", _current.Position);
             }
-            int n = int.Parse(_current.Value, CultureInfo.InvariantCulture);
-            if (n < 0)
+            if (!int.TryParse(_current.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) || n < 0)
             {
                 throw new ParseException(
-                    $"invalid version number {_current.Value} at position {_current.Position}");
+                    $"version number {_current.Value} at position {_current.Position} is outside 0 to 2147483647", _current.Position);
             }
             versionParts[i] = n;
             Advance();
@@ -108,7 +101,7 @@ internal sealed class Parser
 
         return !Is(TokenType.Eof)
             ? throw new ParseException(
-                $"unexpected token {_current.Type} after program at position {_current.Position}")
+                $"unexpected token '{_current.Value}' after program at position {_current.Position}", _current.Position)
             : new Program<Name>(_version, term);
     }
 
@@ -130,7 +123,7 @@ internal sealed class Parser
         return Is(TokenType.LBracket)
             ? ParseApply()
             : throw new ParseException(
-            $"unexpected token {_current.Type} in term at position {_current.Position}");
+            $"unexpected token '{_current.Value}' in term at position {_current.Position}", _current.Position);
     }
 
     private Term<Name> ParseParenTerm()
@@ -171,7 +164,7 @@ internal sealed class Parser
             : Is(TokenType.Case)
             ? ParseCase()
             : throw new ParseException(
-            $"unexpected token {_current.Type} in term at position {_current.Position}");
+            $"unexpected token '{_current.Value}' in term at position {_current.Position}", _current.Position);
     }
 
     private Term<Name> ParseLambda()
@@ -181,7 +174,7 @@ internal sealed class Parser
         if (!Is(TokenType.Identifier))
         {
             throw new ParseException(
-                $"expected identifier, got {_current.Type} at position {_current.Position}");
+                $"expected identifier, got '{_current.Value}' at position {_current.Position}", _current.Position);
         }
         Name name = InternName(_current.Value);
         Advance();
@@ -215,14 +208,14 @@ internal sealed class Parser
         if (!Is(TokenType.Identifier))
         {
             throw new ParseException(
-                $"expected builtin name, got {_current.Type} at position {_current.Position}");
+                $"expected builtin name, got '{_current.Value}' at position {_current.Position}", _current.Position);
         }
 
         string name = _current.Value;
         if (!BuiltinNames.TryParse(name, out DefaultFunction func))
         {
             throw new ParseException(
-                $"unknown builtin function {name} at position {_current.Position}");
+                $"unknown builtin function {name} at position {_current.Position}", _current.Position);
         }
 
         Advance();
@@ -235,7 +228,7 @@ internal sealed class Parser
     {
         if (!_version.SupportsConstrAndCase)
         {
-            throw new ParseException("constr can't be used before 1.1.0");
+            throw new ParseException($"constr can't be used before 1.1.0, at position {_current.Position}", _current.Position);
         }
 
         Expect(TokenType.Constr);
@@ -243,7 +236,7 @@ internal sealed class Parser
         if (!Is(TokenType.Number))
         {
             throw new ParseException(
-                $"expected tag number, got {_current.Type} at position {_current.Position}");
+                $"expected tag number, got '{_current.Value}' at position {_current.Position}", _current.Position);
         }
 
         ulong tag = ParseConstrTag(_current.Value, _current.Position);
@@ -263,7 +256,7 @@ internal sealed class Parser
     {
         if (!_version.SupportsConstrAndCase)
         {
-            throw new ParseException("case can't be used before 1.1.0");
+            throw new ParseException($"case can't be used before 1.1.0, at position {_current.Position}", _current.Position);
         }
 
         Expect(TokenType.Case);
@@ -292,7 +285,7 @@ internal sealed class Parser
         if (terms.Count < 2)
         {
             throw new ParseException(
-                $"application requires at least two terms, got {terms.Count} at position {_current.Position}");
+                $"application requires at least two terms, got {terms.Count} at position {_current.Position}", _current.Position);
         }
 
         Expect(TokenType.RBracket);
@@ -334,7 +327,7 @@ internal sealed class Parser
         if (Is(TokenType.List) || Is(TokenType.Pair) || Is(TokenType.Array))
         {
             throw new ParseException(
-                $"expected left parenthesis for {_current.Type} type at position {_current.Position}");
+                $"expected left parenthesis for {_current.Type} type at position {_current.Position}", _current.Position);
         }
 
         if (Is(TokenType.LParen))
@@ -344,7 +337,7 @@ internal sealed class Parser
             if (!Is(TokenType.RParen))
             {
                 throw new ParseException(
-                    $"expected right parenthesis after type spec, got {_current.Type} at position {_current.Position}");
+                    $"expected right parenthesis after type spec, got '{_current.Value}' at position {_current.Position}", _current.Position);
             }
             Advance();
             return ts;
@@ -358,6 +351,7 @@ internal sealed class Parser
         if (Is(TokenType.Identifier))
         {
             string name = _current.Value;
+            int pos = _current.Position;
             Advance();
             return name switch
             {
@@ -371,7 +365,7 @@ internal sealed class Parser
                 "bls12_381_G2_element" => ConstantType.Bls12381G2Element,
                 "bls12_381_mlresult" => ConstantType.Bls12381MlResult,
                 "value" => ConstantType.PlutusValue,
-                _ => throw new ParseException($"unknown type {name} at position {_previous.Position}"),
+                _ => throw new ParseException($"unknown type {name} at position {pos}", pos),
             };
         }
 
@@ -398,7 +392,7 @@ internal sealed class Parser
         }
 
         throw new ParseException(
-            $"expected type identifier, got {_current.Type} at position {_current.Position}");
+            $"expected type identifier, got '{_current.Value}' at position {_current.Position}", _current.Position);
     }
 
     private Constant ParseConstantValue(ConstantType typeSpec)
@@ -410,7 +404,7 @@ internal sealed class Parser
                     if (!Is(TokenType.Number))
                     {
                         throw new ParseException(
-                            $"expected integer value, got {_current.Type} at position {_current.Position}");
+                            $"expected integer value, got '{_current.Value}' at position {_current.Position}", _current.Position);
                     }
                     BigInteger value = BigInteger.Parse(_current.Value, CultureInfo.InvariantCulture);
                     Advance();
@@ -422,7 +416,7 @@ internal sealed class Parser
                     if (!Is(TokenType.ByteString))
                     {
                         throw new ParseException(
-                            $"expected bytestring value, got {_current.Type} at position {_current.Position}");
+                            $"expected bytestring value, got '{_current.Value}' at position {_current.Position}", _current.Position);
                     }
                     byte[] bytes = HexToBytes(_current.Value);
                     Advance();
@@ -434,7 +428,7 @@ internal sealed class Parser
                     if (!Is(TokenType.String))
                     {
                         throw new ParseException(
-                            $"expected string value, got {_current.Type} at position {_current.Position}");
+                            $"expected string value, got '{_current.Value}' at position {_current.Position}", _current.Position);
                     }
                     string s = _current.Value;
                     Advance();
@@ -454,7 +448,7 @@ internal sealed class Parser
                         return new BoolConstant(false);
                     }
                     throw new ParseException(
-                        $"expected bool value, got {_current.Type} at position {_current.Position}");
+                        $"expected bool value, got '{_current.Value}' at position {_current.Position}", _current.Position);
                 }
 
             case UnitType:
@@ -462,7 +456,7 @@ internal sealed class Parser
                     if (!Is(TokenType.Unit))
                     {
                         throw new ParseException(
-                            $"expected unit value, got {_current.Type} at position {_current.Position}");
+                            $"expected unit value, got '{_current.Value}' at position {_current.Position}", _current.Position);
                     }
                     Advance();
                     return UnitConstant.Instance;
@@ -491,86 +485,39 @@ internal sealed class Parser
                 }
 
             case Bls12381G1Type:
-                {
-                    if (!Is(TokenType.Point))
-                    {
-                        throw new ParseException(
-                            $"expected point value, got {_current.Type} at position {_current.Position}");
-                    }
-                    int pos = _current.Position;
-                    try
-                    {
-                        byte[] bytes = HexToBytes(_current.Value);
-                        Advance();
-                        if (bytes.Length != 48)
-                        {
-                            throw new ParseException(
-                                $"bls12_381_G1_element must be 48 bytes, got {bytes.Length}");
-                        }
-
-                        PointG1 point = PointG1.Uncompress(bytes);
-                        return new Bls12381G1Constant(point.Compress());
-                    }
-                    catch (ParseException)
-                    {
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        throw new ParseException(
-                            $"invalid bls12_381_G1_element at position {pos}: {ex.Message}");
-                    }
-                }
+                return new Bls12381G1Constant(ParsePoint("bls12_381_G1_element", static bytes => PointG1.Uncompress(bytes).Compress()));
 
             case Bls12381G2Type:
-                {
-                    if (!Is(TokenType.Point))
-                    {
-                        throw new ParseException(
-                            $"expected point value, got {_current.Type} at position {_current.Position}");
-                    }
-                    int pos = _current.Position;
-                    try
-                    {
-                        byte[] bytes = HexToBytes(_current.Value);
-                        Advance();
-                        if (bytes.Length != 96)
-                        {
-                            throw new ParseException(
-                                $"bls12_381_G2_element must be 96 bytes, got {bytes.Length}");
-                        }
-
-                        PointG2 point = PointG2.Uncompress(bytes);
-                        return new Bls12381G2Constant(point.Compress());
-                    }
-                    catch (ParseException)
-                    {
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        throw new ParseException(
-                            $"invalid bls12_381_G2_element at position {pos}: {ex.Message}");
-                    }
-                }
+                return new Bls12381G2Constant(ParsePoint("bls12_381_G2_element", static bytes => PointG2.Uncompress(bytes).Compress()));
 
             case Bls12381MlResultType:
-                {
-                    if (!Is(TokenType.Point))
-                    {
-                        throw new ParseException(
-                            $"expected point value, got {_current.Type} at position {_current.Position}");
-                    }
-                    byte[] bytes = HexToBytes(_current.Value);
-                    Advance();
-                    return new Bls12381MlResultConstant(bytes);
-                }
+                throw new ParseException($"bls12_381_mlresult constants cannot be written in text, at position {_current.Position}; produce one with (builtin bls12_381_millerLoop)", _current.Position);
 
             case PlutusValueType:
                 return ParseValueConstant();
 
             default:
-                throw new ParseException($"unsupported constant type {typeSpec}");
+                throw new ParseException($"unsupported constant type {typeSpec} at position {_current.Position}", _current.Position);
+        }
+    }
+
+    private byte[] ParsePoint(string typeName, Func<byte[], byte[]> compress)
+    {
+        if (!Is(TokenType.Point))
+        {
+            throw new ParseException(
+                $"expected point value, got '{_current.Value}' at position {_current.Position}", _current.Position);
+        }
+        int pos = _current.Position;
+        try
+        {
+            byte[] bytes = HexToBytes(_current.Value);
+            Advance();
+            return compress(bytes);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new ParseException($"invalid {typeName} at position {pos}: {ex.Message}", pos);
         }
     }
 
@@ -581,6 +528,7 @@ internal sealed class Parser
     /// </summary>
     private ValueConstant ParseValueConstant()
     {
+        int position = _current.Position;
         LedgerValue value = new(ParseList(() =>
         {
             Expect(TokenType.LParen);
@@ -594,7 +542,7 @@ internal sealed class Parser
                 if (!Is(TokenType.Number))
                 {
                     throw new ParseException(
-                        $"expected integer in inner pair, got {_current.Type} at position {_current.Position}");
+                        $"expected integer in inner pair, got '{_current.Value}' at position {_current.Position}", _current.Position);
                 }
                 BigInteger quantity = BigInteger.Parse(_current.Value, CultureInfo.InvariantCulture);
                 Advance();
@@ -607,7 +555,7 @@ internal sealed class Parser
         string? violation = value.Violation();
         return violation is null
             ? new ValueConstant(value)
-            : throw new ParseException($"invalid value literal: {violation}");
+            : throw new ParseException($"invalid value literal at position {position}: {violation}", position);
     }
 
     private byte[] ParseValueKey()
@@ -615,7 +563,7 @@ internal sealed class Parser
         if (!Is(TokenType.ByteString))
         {
             throw new ParseException(
-                $"expected bytestring key for value, got {_current.Type} at position {_current.Position}");
+                $"expected bytestring key for value, got '{_current.Value}' at position {_current.Position}", _current.Position);
         }
         byte[] key = HexToBytes(_current.Value);
         Advance();
@@ -630,7 +578,7 @@ internal sealed class Parser
             if (!Is(TokenType.Number))
             {
                 throw new ParseException(
-                    $"expected integer value for I, got {_current.Type} at position {_current.Position}");
+                    $"expected integer value for I, got '{_current.Value}' at position {_current.Position}", _current.Position);
             }
             BigInteger value = BigInteger.Parse(_current.Value, CultureInfo.InvariantCulture);
             Advance();
@@ -643,7 +591,7 @@ internal sealed class Parser
             if (!Is(TokenType.ByteString))
             {
                 throw new ParseException(
-                    $"expected bytestring value for B, got {_current.Type} at position {_current.Position}");
+                    $"expected bytestring value for B, got '{_current.Value}' at position {_current.Position}", _current.Position);
             }
             byte[] bytes = HexToBytes(_current.Value);
             Advance();
@@ -676,25 +624,20 @@ internal sealed class Parser
             if (!Is(TokenType.Number))
             {
                 throw new ParseException(
-                    $"expected tag number for Constr, got {_current.Type} at position {_current.Position}");
+                    $"expected tag number for Constr, got '{_current.Value}' at position {_current.Position}", _current.Position);
             }
             BigInteger tag = BigInteger.Parse(_current.Value, CultureInfo.InvariantCulture);
-            if (tag < 0)
-            {
-                throw new ParseException(
-                    $"invalid Constr tag {_current.Value} at position {_current.Position}");
-            }
             Advance();
             return new PlutusDataConstr(tag, ParseList(ParsePlutusData));
         }
 
         throw new ParseException(
-            $"expected PlutusData constructor (I, B, List, Map, Constr), got {_current.Type} at position {_current.Position}");
+            $"expected PlutusData constructor (I, B, List, Map, Constr), got '{_current.Value}' at position {_current.Position}", _current.Position);
     }
 
     private static ulong ParseConstrTag(string value, int position) => !BigInteger.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out BigInteger n)
-            ? throw new ParseException($"invalid constr tag {value} at position {position}")
-            : n < 0 || n > ulong.MaxValue ? throw new ParseException($"invalid constr tag {value} at position {position}") : (ulong)n;
+            ? throw new ParseException($"invalid constr tag {value} at position {position}", position)
+            : n < 0 || n > ulong.MaxValue ? throw new ParseException($"invalid constr tag {value} at position {position}", position) : (ulong)n;
 
     private static byte[] HexToBytes(string hex)
     {
@@ -822,19 +765,9 @@ internal static class BuiltinNames
         ["dropPolicies"] = DefaultFunction.DropPolicies,
     };
 
-    private static readonly Dictionary<DefaultFunction, string> FunctionToName = BuildReverse();
-
-    private static Dictionary<DefaultFunction, string> BuildReverse()
-    {
-        Dictionary<DefaultFunction, string> result = [];
-        foreach (KeyValuePair<string, DefaultFunction> kv in NameToFunction)
-        {
-            result[kv.Value] = kv.Key;
-        }
-        return result;
-    }
+    private static readonly Dictionary<DefaultFunction, string> FunctionToName = NameToFunction.ToDictionary(static kv => kv.Value, static kv => kv.Key);
 
     internal static bool TryParse(string name, out DefaultFunction func) => NameToFunction.TryGetValue(name, out func);
 
-    internal static string GetName(DefaultFunction func) => FunctionToName.TryGetValue(func, out string? name) ? name : func.ToString();
+    internal static string GetName(DefaultFunction func) => FunctionToName[func];
 }

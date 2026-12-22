@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Chrysalis.Plutus.Types;
 
 namespace Chrysalis.Plutus.Text;
@@ -13,8 +14,7 @@ public static class UplcParser
     public static Program<Name> Parse(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        Parser parser = new(source);
-        return parser.ParseProgram();
+        return OnLargeStack(() => new Parser(source).ParseProgram());
     }
 
     /// <summary>
@@ -32,25 +32,29 @@ public static class UplcParser
     public static Program<DeBruijn> NameToDeBruijn(Program<Name> program)
     {
         ArgumentNullException.ThrowIfNull(program);
-        DeBruijnConverter converter = new();
-        return converter.Convert(program);
+        return OnLargeStack(() => new DeBruijnConverter().Convert(program));
     }
 
-    /// <summary>
-    /// Pretty-prints a DeBruijn-indexed term to UPLC text format.
-    /// </summary>
-    public static string PrettyPrint(Term<DeBruijn> term)
+    private static T OnLargeStack<T>(Func<T> walk)
     {
-        ArgumentNullException.ThrowIfNull(term);
-        return PrettyPrinter.Print(term);
-    }
-
-    /// <summary>
-    /// Pretty-prints a DeBruijn-indexed program to UPLC text format.
-    /// </summary>
-    public static string PrettyPrint(Program<DeBruijn> program)
-    {
-        ArgumentNullException.ThrowIfNull(program);
-        return PrettyPrinter.Print(program);
+        T? result = default;
+        ExceptionDispatchInfo? error = null;
+        Thread thread = new(
+            () =>
+            {
+                try
+                {
+                    result = walk();
+                }
+                catch (Exception ex)
+                {
+                    error = ExceptionDispatchInfo.Capture(ex);
+                }
+            },
+            256 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        error?.Throw();
+        return result!;
     }
 }

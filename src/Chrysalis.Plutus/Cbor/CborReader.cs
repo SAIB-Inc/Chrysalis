@@ -214,8 +214,6 @@ public static class CborReader
         return ImmutableCollectionsMarshal.AsImmutableArray(pairs);
     }
 
-    // --- Low-level CBOR primitives ---
-
     private static byte At(ReadOnlySpan<byte> span, int offset) =>
         offset < span.Length ? span[offset] : throw Truncated();
 

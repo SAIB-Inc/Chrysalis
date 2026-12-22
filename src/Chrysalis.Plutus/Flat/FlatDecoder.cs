@@ -2,6 +2,7 @@
 using System.Collections.Immutable;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Chrysalis.Plutus.Types;
 
 namespace Chrysalis.Plutus.Flat;
@@ -258,12 +259,11 @@ public static class FlatDecoder
         return mask;
     }
 
-    // --- Type decoding (spec C.3.3) ---
-
     private static ConstantType DecodeConstantType(BitReader reader, bool limits)
     {
-        // Stack-allocate tag buffer for common cases (most types have 1-4 tags)
-        Span<int> tagBuf = stackalloc int[8];
+        // At most MaxTypeTags tags fit the stack buffer; with limits off a longer type moves to a list
+        Span<int> tagBuf = stackalloc int[MaxTypeTags];
+        List<int>? tagList = null;
         int tagCount = 0;
 
         while (reader.PopBit() == 1)
@@ -272,18 +272,23 @@ public static class FlatDecoder
             {
                 throw new InvalidOperationException($"Flat: constant type exceeds {MaxTypeTags} tags.");
             }
-            if (tagCount >= tagBuf.Length)
+            if (tagList is null && tagCount == MaxTypeTags)
             {
-                // Rare: more than 8 tags, fall back to heap
-                int[] heapBuf = new int[tagCount * 2];
-                tagBuf[..tagCount].CopyTo(heapBuf);
-                tagBuf = heapBuf;
+                tagList = [.. tagBuf];
             }
-            tagBuf[tagCount++] = reader.PopBits(4);
+            if (tagList is null)
+            {
+                tagBuf[tagCount] = reader.PopBits(4);
+            }
+            else
+            {
+                tagList.Add(reader.PopBits(4));
+            }
+            tagCount++;
         }
 
         int index = 0;
-        ConstantType type = ParseType(tagBuf[..tagCount], ref index);
+        ConstantType type = ParseType(tagList is null ? tagBuf[..tagCount] : CollectionsMarshal.AsSpan(tagList), ref index);
         if (index != tagCount)
         {
             throw new InvalidOperationException("Flat: trailing tags in constant type.");
@@ -291,79 +296,182 @@ public static class FlatDecoder
         return type;
     }
 
+    // Iterative: no type nesting depth can overflow the stack.
     private static ConstantType ParseType(ReadOnlySpan<int> tags, ref int index)
     {
-        if (index >= tags.Length)
+        PooledStack<(int Operator, ConstantType? First)> open = default;
+        bool rented = false;
+        try
         {
-            throw new InvalidOperationException("Flat: unexpected end of type tag list.");
-        }
+            while (true)
+            {
+                if (index >= tags.Length)
+                {
+                    throw new InvalidOperationException("Flat: unexpected end of type tag list.");
+                }
 
-        int tag = tags[index++];
-        return tag switch
+                int tag = tags[index++];
+                ConstantType? type = tag switch
+                {
+                    0 => ConstantType.PlutusInteger,
+                    1 => ConstantType.PlutusByteString,
+                    2 => ConstantType.PlutusText,
+                    3 => ConstantType.PlutusUnit,
+                    4 => ConstantType.PlutusBool,
+                    7 => null,
+                    8 => ConstantType.PlutusData,
+                    9 => ConstantType.Bls12381G1Element,
+                    10 => ConstantType.Bls12381G2Element,
+                    11 => ConstantType.Bls12381MlResult,
+                    13 => ConstantType.PlutusValue,
+                    _ => throw new InvalidOperationException($"Flat: unknown type tag {tag}.")
+                };
+                if (type is null)
+                {
+                    if (index >= tags.Length)
+                    {
+                        throw new InvalidOperationException("Flat: unexpected end in type application.");
+                    }
+
+                    int operatorTag = tags[index++];
+                    if (operatorTag is not (5 or 12 or 7))
+                    {
+                        throw new InvalidOperationException($"Flat: unsupported type application operator {operatorTag}.");
+                    }
+
+                    if (operatorTag == 7 && (index >= tags.Length || tags[index++] != 6))
+                    {
+                        throw new InvalidOperationException("Flat: unsupported curried type application.");
+                    }
+
+                    if (!rented)
+                    {
+                        open = new(16);
+                        rented = true;
+                    }
+
+                    open.Push((operatorTag, null));
+                    continue;
+                }
+
+                while (open.Count > 0)
+                {
+                    ref (int Operator, ConstantType? First) top = ref open.Top;
+                    if (top.Operator == 7 && top.First is null)
+                    {
+                        top.First = type;
+                        break;
+                    }
+
+                    type = top.Operator switch
+                    {
+                        5 => new ListType(type),
+                        12 => new ArrayType(type),
+                        _ => new PairType(top.First!, type)
+                    };
+                    _ = open.Pop();
+                }
+
+                if (open.Count == 0)
+                {
+                    return type;
+                }
+            }
+        }
+        finally
         {
-            0 => ConstantType.PlutusInteger,
-            1 => ConstantType.PlutusByteString,
-            2 => ConstantType.PlutusText,
-            3 => ConstantType.PlutusUnit,
-            4 => ConstantType.PlutusBool,
-            7 => ParseTypeApplication(tags, ref index),
-            8 => ConstantType.PlutusData,
-            9 => ConstantType.Bls12381G1Element,
-            10 => ConstantType.Bls12381G2Element,
-            11 => ConstantType.Bls12381MlResult,
-            13 => ConstantType.PlutusValue,
-            _ => throw new InvalidOperationException($"Flat: unknown type tag {tag}.")
-        };
+            open.Dispose();
+        }
     }
 
-    private static ConstantType ParseTypeApplication(ReadOnlySpan<int> tags, ref int index)
+    private record struct OpenValue(ConstantType Type, ImmutableArray<Constant>.Builder? Items, Constant? First);
+
+    // Iterative: no list, array or pair nesting depth can overflow the stack.
+    private static Constant DecodeConstantValue(BitReader reader, ConstantType type)
     {
-        if (index >= tags.Length)
+        PooledStack<OpenValue> open = default;
+        bool rented = false;
+        try
         {
-            throw new InvalidOperationException("Flat: unexpected end in type application.");
+            while (true)
+            {
+                Constant? value = type switch
+                {
+                    IntegerType => new IntegerConstant(DecodeInteger(reader)),
+                    ByteStringType => new ByteStringConstant(DecodeByteString(reader)),
+                    StringType => new StringConstant(DecodeString(reader)),
+                    BoolType => reader.PopBit() == 1 ? BoolConstant.True : BoolConstant.False,
+                    UnitType => UnitConstant.Instance,
+                    DataType => new DataConstant(DecodeData(reader)),
+                    ListType or PairType or ArrayType => null,
+                    PlutusValueType => DecodeValue(reader),
+                    // plutus decodes G1, G2 and Miller-loop values with `fail` (Crypto/BLS12_381/G1.hs:86-97, G2.hs:72-83, Pairing.hs:56-63).
+                    Bls12381G1Type or Bls12381G2Type or Bls12381MlResultType =>
+                        throw new InvalidOperationException($"Flat: {type.GetType().Name} constants cannot be decoded."),
+                    _ => throw new InvalidOperationException($"Flat: unknown constant type {type}.")
+                };
+                if (value is null)
+                {
+                    if (!rented)
+                    {
+                        open = new(16);
+                        rented = true;
+                    }
+
+                    open.Push(new(type, type is PairType ? null : ImmutableArray.CreateBuilder<Constant>(), null));
+                }
+
+                while (true)
+                {
+                    if (value is not null && open.Count == 0)
+                    {
+                        return value;
+                    }
+
+                    ref OpenValue top = ref open.Top;
+                    if (value is not null)
+                    {
+                        if (top.Type is PairType closing && top.First is { } first)
+                        {
+                            _ = open.Pop();
+                            value = new PairConstant(closing.First, closing.Second, first, value);
+                            continue;
+                        }
+
+                        if (top.Items is { } items)
+                        {
+                            items.Add(value);
+                        }
+                        else
+                        {
+                            top.First = value;
+                        }
+                    }
+
+                    if (top.Type is PairType pair)
+                    {
+                        type = top.First is null ? pair.First : pair.Second;
+                        break;
+                    }
+
+                    ConstantType element = top.Type is ListType list ? list.Element : ((ArrayType)top.Type).Element;
+                    if (reader.PopBit() == 1)
+                    {
+                        type = element;
+                        break;
+                    }
+
+                    ImmutableArray<Constant> values = top.Items!.ToImmutable();
+                    value = top.Type is ListType ? new ListConstant(element, values) : new ArrayConstant(element, values);
+                    _ = open.Pop();
+                }
+            }
         }
-
-        int operatorTag = tags[index++];
-        return operatorTag switch
+        finally
         {
-            5 => new ListType(ParseType(tags, ref index)),
-            12 => new ArrayType(ParseType(tags, ref index)),
-            7 => ParsePairType(tags, ref index),
-            _ => throw new InvalidOperationException($"Flat: unsupported type application operator {operatorTag}.")
-        };
-    }
-
-    private static PairType ParsePairType(ReadOnlySpan<int> tags, ref int index)
-    {
-        if (index >= tags.Length || tags[index++] != 6)
-        {
-            throw new InvalidOperationException("Flat: unsupported curried type application.");
+            open.Dispose();
         }
-
-        ConstantType first = ParseType(tags, ref index);
-        ConstantType second = ParseType(tags, ref index);
-        return new PairType(first, second);
     }
-
-    // --- Constant value decoding (spec C.3.4) ---
-
-    private static Constant DecodeConstantValue(BitReader reader, ConstantType type) => type switch
-    {
-        IntegerType => new IntegerConstant(DecodeInteger(reader)),
-        ByteStringType => new ByteStringConstant(DecodeByteString(reader)),
-        StringType => new StringConstant(DecodeString(reader)),
-        BoolType => reader.PopBit() == 1 ? BoolConstant.True : BoolConstant.False,
-        UnitType => UnitConstant.Instance,
-        DataType => new DataConstant(DecodeData(reader)),
-        ListType list => DecodeList(reader, list.Element),
-        PairType pair => DecodePair(reader, pair),
-        ArrayType arr => DecodeArray(reader, arr.Element),
-        PlutusValueType => DecodeValue(reader),
-        // plutus decodes G1, G2 and Miller-loop values with `fail` (Crypto/BLS12_381/G1.hs:86-97, G2.hs:72-83, Pairing.hs:56-63).
-        Bls12381G1Type or Bls12381G2Type or Bls12381MlResultType =>
-            throw new InvalidOperationException($"Flat: {type.GetType().Name} constants cannot be decoded."),
-        _ => throw new InvalidOperationException($"Flat: unknown constant type {type}.")
-    };
 
     // Value.hs:229-240: a list of (currency, list of (token, quantity)) with plutus-flat list bits, checked as plutus's buildValueWith checks it.
     private static ValueConstant DecodeValue(BitReader reader)
@@ -388,111 +496,76 @@ public static class FlatDecoder
             : throw new InvalidOperationException($"Flat: invalid value constant: {violation}.");
     }
 
-    private static ListConstant DecodeList(BitReader reader, ConstantType elementType)
-    {
-        ImmutableArray<Constant>.Builder values = ImmutableArray.CreateBuilder<Constant>();
-        while (reader.PopBit() == 1)
-        {
-            values.Add(DecodeConstantValue(reader, elementType));
-        }
-        return new ListConstant(elementType, values.ToImmutable());
-    }
-
-    private static PairConstant DecodePair(BitReader reader, PairType pairType)
-    {
-        Constant first = DecodeConstantValue(reader, pairType.First);
-        Constant second = DecodeConstantValue(reader, pairType.Second);
-        return new PairConstant(pairType.First, pairType.Second, first, second);
-    }
-
-    private static ArrayConstant DecodeArray(BitReader reader, ConstantType elementType)
-    {
-        ImmutableArray<Constant>.Builder values = ImmutableArray.CreateBuilder<Constant>();
-        while (reader.PopBit() == 1)
-        {
-            values.Add(DecodeConstantValue(reader, elementType));
-        }
-        return new ArrayConstant(elementType, values.ToImmutable());
-    }
-
-    // --- Primitive decoders ---
-
     private static int DecodeNatural(BitReader reader)
     {
-        // Read continuation bit + 7 data bits as single 8-bit read
-        int byte8 = reader.PopBits(8);
-        if ((byte8 >> 7) == 0)
+        if (TryDecodeSmall(reader, out ulong small))
         {
-            return byte8;
+            return small > int.MaxValue ? int.MaxValue : (int)small;
         }
 
-        int result = byte8 & 0x7F;
-        int shift = 7;
-        do
-        {
-            byte8 = reader.PopBits(8);
-            int payload = byte8 & 0x7F;
-            result |= payload > (int.MaxValue >> shift) ? int.MaxValue : payload << shift;
-            shift = Math.Min(shift + 7, 31);
-        } while ((byte8 >> 7) != 0);
-
-        return result;
+        BigInteger natural = DecodeUnsignedTail(reader, small, word64: false);
+        return natural > int.MaxValue ? int.MaxValue : (int)natural;
     }
 
-    private static ulong DecodeWord64(BitReader reader)
-    {
-        int byte8 = reader.PopBits(8);
-        if ((byte8 >> 7) == 0)
-        {
-            return (ulong)byte8;
-        }
-
-        ulong result = (ulong)(byte8 & 0x7F);
-        int shift = 7;
-        do
-        {
-            byte8 = reader.PopBits(8);
-            if (shift == 63 && byte8 > 1)
-            {
-                throw new InvalidOperationException("Flat: unexpected extra byte in unsigned integer.");
-            }
-            result |= (ulong)(byte8 & 0x7F) << shift;
-            shift += 7;
-        } while ((byte8 >> 7) != 0);
-
-        return result;
-    }
+    private static ulong DecodeWord64(BitReader reader) =>
+        TryDecodeSmall(reader, out ulong small) ? small : (ulong)DecodeUnsignedTail(reader, small, word64: true);
 
     private static BigInteger DecodeInteger(BitReader reader)
     {
-        // Fast path: decode natural + zigzag as long (most integers fit in 56 bits)
-        long small = 0;
-        int shift = 0;
-
-        while (shift < 56)
+        if (TryDecodeSmall(reader, out ulong small))
         {
-            int byte8 = reader.PopBits(8);
-            small |= (long)(byte8 & 0x7F) << shift;
-            shift += 7;
-            if ((byte8 >> 7) == 0)
-            {
-                // Zigzag decode on long — avoids BigInteger division
-                return (small & 1) == 0 ? new BigInteger(small >> 1) : new BigInteger(-(small >> 1) - 1);
-            }
+            // Zigzag decode on long: at most 56 bits, so no BigInteger division
+            long value = (long)small;
+            return (value & 1) == 0 ? new BigInteger(value >> 1) : new BigInteger(-(value >> 1) - 1);
         }
 
-        // Slow path: overflow to BigInteger
-        BigInteger result = new(small);
+        // Zigzag decode
+        BigInteger natural = DecodeUnsignedTail(reader, small, word64: false);
+        return natural.IsEven ? natural >> 1 : -((natural + 1) >> 1);
+    }
+
+    // Fast path: the first eight groups fit a ulong (most naturals fit in 56 bits). False when a
+    // ninth group follows: small then holds the eight groups and DecodeUnsignedTail reads on.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryDecodeSmall(BitReader reader, out ulong small)
+    {
+        int byte8 = reader.PopBits(8);
+        small = (ulong)(byte8 & 0x7F);
+        int shift = 7;
+
+        while ((byte8 >> 7) != 0)
+        {
+            if (shift == 56)
+            {
+                return false;
+            }
+            byte8 = reader.PopBits(8);
+            small |= (ulong)(byte8 & 0x7F) << shift;
+            shift += 7;
+        }
+
+        return true;
+    }
+
+    // Slow path: overflow to BigInteger, from the ninth group on
+    private static BigInteger DecodeUnsignedTail(BitReader reader, ulong small, bool word64)
+    {
+        BigInteger result = small;
+        int shift = 56;
         bool cont;
         do
         {
             int byte8 = reader.PopBits(8);
+            if (word64 && shift == 63 && byte8 > 1)
+            {
+                throw new InvalidOperationException("Flat: unexpected extra byte in unsigned integer.");
+            }
             result |= (BigInteger)(byte8 & 0x7F) << shift;
             shift += 7;
             cont = (byte8 >> 7) != 0;
         } while (cont);
 
-        return result % 2 == 0 ? result / 2 : -(result + 1) / 2;
+        return result;
     }
 
     private static ReadOnlyMemory<byte> DecodeByteString(BitReader reader)

@@ -1,4 +1,5 @@
 // Contains code adapted from Blaze (Apache-2.0) and plutuz (MIT), Copyright (c) 2026 UTxO Company; changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
+using System.Diagnostics;
 using System.Numerics;
 using System.Text;
 using Chrysalis.Plutus.Types;
@@ -134,7 +135,7 @@ internal static class ExMem
     internal static long ValueSizeExMem(LedgerValue v) => v.Size;
 
     // floor(log2 n) + 1, and 0 for 0 (ExMemoryUsage.hs).
-    private static int LogSize(int n) => n > 0 ? (int)Math.Floor(Math.Log2(n)) + 1 : 0;
+    private static int LogSize(int n) => n > 0 ? BitOperations.Log2((uint)n) + 1 : 0;
 
     internal static int ValueMaxDepth(LedgerValue v)
     {
@@ -384,6 +385,6 @@ internal static class ExMem
             DefaultFunction.KeepPolicies or DefaultFunction.DropPolicies =>
                 (ListSizeFromArg(args[0]), ValueOuterDepthFromArg(args[1]), 0),
 
-            _ => (0, 0, 0)
+            _ => throw new UnreachableException($"Builtin {func} has no argument sizes.")
         };
 }

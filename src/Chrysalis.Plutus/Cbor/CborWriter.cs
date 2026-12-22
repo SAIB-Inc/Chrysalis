@@ -164,8 +164,6 @@ public static class CborWriter
         }
     }
 
-    // --- Low-level CBOR primitives ---
-
     private static void WriteUnsigned(ArrayBufferWriter<byte> buffer, ulong value, int majorType)
     {
         int mt = majorType << 5;

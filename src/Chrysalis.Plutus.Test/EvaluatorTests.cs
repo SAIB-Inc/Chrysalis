@@ -123,7 +123,7 @@ public class EvaluatorTests
     public void Batch7ReadsSlicedLists(string source, string expected)
     {
         static Program<DeBruijn> Parse(string term) => UplcParser.NameToDeBruijn(UplcParser.Parse($"(program 1.0.0 {term})"));
-        Assert.Equal(UplcParser.PrettyPrint(Parse(expected)), UplcParser.PrettyPrint(Parse(source) with { Term = Evaluator.EvaluateTerm(Parse(source).Term).Result }));
+        Assert.Equal(PrettyPrinter.Print(Parse(expected)), PrettyPrinter.Print(Parse(source) with { Term = Evaluator.EvaluateTerm(Parse(source).Term).Result }));
     }
 
     [Fact]
