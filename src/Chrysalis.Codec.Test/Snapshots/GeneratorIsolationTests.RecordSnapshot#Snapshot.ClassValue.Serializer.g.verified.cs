@@ -10,6 +10,12 @@ using Chrysalis.Codec.Serialization;
 namespace Snapshot;
 public partial record ClassValue
 {
+#pragma warning disable CS1591
+#nullable enable
+public int Item { get; init { field = value; Raw = default; } } = Item;
+#nullable disable
+#pragma warning restore CS1591
+
 /// <summary>
 /// Deserializes a <see cref="ClassValue"/> instance from CBOR-encoded bytes and reports bytes consumed.
 /// </summary>

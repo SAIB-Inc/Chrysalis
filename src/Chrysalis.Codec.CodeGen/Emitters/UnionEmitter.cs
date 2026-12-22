@@ -654,13 +654,13 @@ public sealed partial class CborSerializerCodeGen
         /// <summary>
         /// Maps a property to the CBOR data-item shape it deserializes from. Tag-wrapped values
         /// (e.g. <c>CborEncodedValue</c>) resolve to their inner shape because
-        /// <c>GetCurrentDataItemType</c> skips semantic tags.
+        /// <c>GetCurrentDataItemType</c> skips semantic tags. A <c>[CborHash]</c> type is a byte string.
         /// </summary>
         private string ClassifyPropertyShape(SerializablePropertyMetadata prop)
         {
             string cleanType = NormalizeTypeName(prop.PropertyTypeFullName);
 
-            if (cleanType is "Chrysalis.Codec.Types.CborEncodedValue" or "CborEncodedValue")
+            if (prop.IsHash || cleanType is "Chrysalis.Codec.Types.CborEncodedValue" or "CborEncodedValue")
             {
                 return "bytes";
             }
@@ -706,9 +706,8 @@ public sealed partial class CborSerializerCodeGen
         /// Maps a record type to the CBOR data-item shape it serializes as, ignoring any semantic
         /// tag (which <c>GetCurrentDataItemType</c> skips). Constr types encode as a (possibly
         /// tagged) array.
-        /// A <c>[CborHash]</c> type (<see cref="HashKeyword"/>) is a byte string.
         /// </summary>
-        private static string ClassifyTypeShape(SerializableTypeMetadata meta) => meta.Keyword == HashKeyword ? "bytes" : meta.SerializationType switch
+        private static string ClassifyTypeShape(SerializableTypeMetadata meta) => meta.SerializationType switch
         {
             SerializationType.List => "array",
             SerializationType.Constr => "array",

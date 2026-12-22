@@ -66,8 +66,12 @@ public partial class GeneratorIsolationTests
     // A hash is registered by the assembly that declares it. An assembly that references it reads it as a byte string
     // only when its declaration passes CHCB008's rule as far as metadata shows it, and registers nothing for it either way.
     [Theory]
+    [InlineData("Own", true)]
     [InlineData("HashLib.Valid", true)]
     [InlineData("HashLib.Valid?", true)]
+    [InlineData("HashLib.NotReadOnly", false)]
+    [InlineData("HashLib.NoSize", false)]
+    [InlineData("HashLib.AlsoData", false)]
     public void ReferencedTypeIsAByteStringOnlyAsAValidHash(string member, bool bytes)
     {
         CSharpCompilation library = CreateCompilation("HashLib", """

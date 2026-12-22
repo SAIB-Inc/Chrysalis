@@ -33,8 +33,8 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         IncrementalValueProvider<EquatableArray<HashModel>> hashModels = hashes.Where(static hash => hash.IsValid)
             .Select(static (hash, _) => hash.Model).Collect().Select(static (models, _) => new EquatableArray<HashModel>(models));
 
-        IncrementalValuesProvider<Emitter.GeneratedType> sources = joined.Combine(hashModels)
-            .SelectMany(static (input, _) => CreateEmissionInputs(input.Left, input.Right))
+        IncrementalValuesProvider<Emitter.GeneratedType> sources = joined
+            .SelectMany(static (types, _) => CreateEmissionInputs(types))
             .Select(static (input, _) => Emitter.Generate(input.Metadata, input.ShapeDependencies.Count == 0 ? null
                 : input.ShapeDependencies.ToImmutableDictionary(model => NormalizeTypeName(model.FullyQualifiedName), StringComparer.Ordinal)))
             .WithTrackingName("CborSources");
@@ -209,15 +209,9 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
     {
         TypeDeclarationSyntax declaration = (TypeDeclarationSyntax)context.TargetNode;
         INamedTypeSymbol symbol = (INamedTypeSymbol)context.TargetSymbol;
-        ImmutableArray<TypedConstant> arguments = context.Attributes[0].ConstructorArguments;
-        int size = arguments.Length == 1 && arguments[0].Value is int declared ? declared : 0;
         string? ns = symbol.ContainingNamespace.IsGlobalNamespace ? null : symbol.ContainingNamespace.ToDisplayString();
-        HashModel model = new(ns, symbol.Name, size);
-        bool valid = symbol is { TypeKind: TypeKind.Struct, IsReadOnly: true, IsRecord: false, IsRefLikeType: false, IsGenericType: false, ContainingType: null, DeclaredAccessibility: Accessibility.Public }
-            && symbol.DeclaringSyntaxReferences.All(reference => ((TypeDeclarationSyntax)reference.GetSyntax()).Modifiers.Any(SyntaxKind.PartialKeyword))
-            && !symbol.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() is Parser.CborSerializable or Parser.PlutusData)
-            && size is >= 1 and <= 64;
-        if (valid)
+        HashModel model = new(ns, symbol.Name, Parser.HashSize(symbol));
+        if (model.Size != 0)
         {
             return new(model, true, "", default, default);
         }
@@ -595,14 +589,10 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         }
     }
 
-    // A [CborHash] type has no members and no wire shape of its own; in a union's shape probe it stands as a byte string.
-    internal const string HashKeyword = "hash";
-
-    private static ImmutableArray<EmissionInput> CreateEmissionInputs(EquatableArray<SerializableTypeMetadata> models, EquatableArray<HashModel> hashes)
+    private static ImmutableArray<EmissionInput> CreateEmissionInputs(EquatableArray<SerializableTypeMetadata> models)
     {
-        ImmutableDictionary<string, SerializableTypeMetadata> registry = models.Concat(hashes.Select(static hash => new SerializableTypeMetadata(
-                hash.Name, hash.Name, hash.Namespace, null, hash.FullName, HashKeyword, null, null, false, false, hash.Size, SerializationType.Container, null, false)))
-            .ToImmutableDictionary(model => NormalizeTypeName(model.FullyQualifiedName), StringComparer.Ordinal);
+        ImmutableDictionary<string, SerializableTypeMetadata> registry = models.ToImmutableDictionary(
+            model => NormalizeTypeName(model.FullyQualifiedName), StringComparer.Ordinal);
         return [.. models.Select(model => new EmissionInput(model,
             model.UnionError is null && model.SerializationType == SerializationType.Union && model.UnionReader == UnionReaderKind.Generated
                 ? UnionEmitter.GetShapeDependencies(model, registry) : default))];

@@ -12,6 +12,7 @@ namespace Chrysalis.Codec.Test;
 public class RawCopyTests
 {
     [Theory]
+    [InlineData("1801", null, "1801")] // a plain copy keeps the two-byte 1
     [InlineData("1801", 2L, "02")]
     public void ARecordThatHoldsItsOwnBytesWritesAnEdit(string original, long? value, string expected) => Check<PosixTime>(original, expected, PosixTime.Write,
         decoded => value is { } edit ? decoded with { Value = edit } : decoded with { }, changed => changed.Value);
@@ -33,6 +34,7 @@ public class RawCopyTests
         changed => (changed.Index, changed.Value.Value));
 
     [Theory]
+    [InlineData("A2011801021803", null, "A2011801021803")] // a plain copy
     [InlineData("A2011801021803", 4, "A20104021803")] // the unknown pair follows the field
     [InlineData("A2021803011801", 4, "A20218030104")] // the unknown pair comes first
     [InlineData("BF011801021803FF", 4, "BF0104021803FF")] // an indefinite map stays indefinite
@@ -49,6 +51,7 @@ public class RawCopyTests
         changed => (changed.PlutusV1.HasValue, changed.PlutusV2.HasValue, changed.PlutusV3.HasValue));
 
     [Theory]
+    [InlineData(true, "1803")] // Raw assigned after the field: those bytes are written
     [InlineData(false, "02")] // the field assigned after Raw: the field is written
     public void TheLastAssignmentDecides(bool rawLast, string expected)
     {

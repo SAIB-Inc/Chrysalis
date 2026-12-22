@@ -399,12 +399,17 @@ public sealed partial class CborSerializerCodeGen
                 yield return new SerializablePropertyMetadata(
                     propertyName, propertyType, propertyTypeFullName, propertyTypeNamespace,
                     false, false, null, null, null, false, false, false, null, null, null, null, null, null,
-                    isNullable, size, isIndefinite, isDefinite, order, stringKey, intKey, false);
+                    isNullable, size, isIndefinite, isDefinite, order, stringKey, intKey, false)
+                {
+                    IsHash = HashSize(typeSymbol) != 0
+                };
             }
         }
 
         private static IEnumerable<SerializablePropertyMetadata> GetRecordParameterMetadata(RecordDeclarationSyntax recordDecl, SemanticModel model)
         {
+            bool isClass = !recordDecl.ClassOrStructKeyword.IsKind(SyntaxKind.StructKeyword);
+            string docs = isClass ? model.GetDeclaredSymbol(recordDecl)?.GetDocumentationCommentXml() ?? "" : "";
             foreach (ParameterSyntax param in recordDecl.ParameterList?.Parameters ?? [])
             {
                 IParameterSymbol? paramSymbol = model.GetDeclaredSymbol(param);
@@ -414,8 +419,23 @@ public sealed partial class CborSerializerCodeGen
                     ? (model.GetTypeInfo(param.Type).Type ?? model.GetSymbolInfo(param.Type).Symbol as ITypeSymbol)
                     : paramSymbol?.Type;
                 string propertyType = param.Type?.ToString() ?? throw new ArgumentNullException(nameof(recordDecl), "Parameter type cannot be null");
-                yield return BuildPropertyMetadata(param.Identifier.Text, propertyType, typeSymbol, attrs, false, paramSymbol);
+                yield return BuildPropertyMetadata(param.Identifier.Text, propertyType, typeSymbol, attrs, false, paramSymbol) with
+                {
+                    // Only the property the compiler makes: one declared by hand has its own syntax, and an attribute aimed at the property or its field needs the compiler's.
+                    IsPositionalInit = isClass && propertySymbol is not null && propertySymbol.DeclaringSyntaxReferences.All(static reference => reference.GetSyntax() is ParameterSyntax)
+                        && param.AttributeLists.All(static list => list.Target?.Identifier.IsKind(SyntaxKind.ParamKeyword) != false),
+                    Summary = ParameterSummary(docs, param.Identifier.ValueText)
+                };
             }
+        }
+
+        // The text of a record's <param> comment, on one line: what the compiler documents the positional property with.
+        private static string? ParameterSummary(string docs, string name)
+        {
+            string open = $"<param name=\"{name}\">";
+            int start = docs.IndexOf(open, StringComparison.Ordinal);
+            int end = start < 0 ? -1 : docs.IndexOf("</param>", start, StringComparison.Ordinal);
+            return end < 0 ? null : string.Join(" ", docs.Substring(start + open.Length, end - start - open.Length).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         }
 
         private static IEnumerable<SerializablePropertyMetadata> GetRecordBodyPropertyMetadata(RecordDeclarationSyntax recordDecl, SemanticModel model)
@@ -562,7 +582,8 @@ public sealed partial class CborSerializerCodeGen
                 cborList, isPairList, cborMap)
             {
                 TypeofTypeFullName = typeofTypeFullName,
-                IsLedgerText = isLedgerText
+                IsLedgerText = isLedgerText,
+                IsHash = HashSize(typeSymbol) != 0
             };
 
             return WithUnionHints(hintSymbol, typeSymbol, propMetadata);
@@ -606,6 +627,22 @@ public sealed partial class CborSerializerCodeGen
             }
 
             return ConstrIndexKind.Assign;
+        }
+
+        // The size a type declares with [CborHash], or 0 when it has none or its declaration breaks CHCB008's rule; a nullable hash
+        // answers as the hash. A hash is not also [CborSerializable] or [PlutusData]: one type has one codec.
+        // For a type read from metadata, `partial` and `record struct` cannot be seen and are not checked.
+        public static int HashSize(ITypeSymbol? type)
+        {
+            if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapper)
+            {
+                type = wrapper.TypeArguments[0];
+            }
+            return type is INamedTypeSymbol { TypeKind: TypeKind.Struct, IsReadOnly: true, IsRecord: false, IsRefLikeType: false, IsGenericType: false, ContainingType: null, DeclaredAccessibility: Accessibility.Public } symbol
+                && GetIntArg(FindAttr(symbol.GetAttributes(), CborHash)) is int size and >= 1 and <= 64
+                && symbol.DeclaringSyntaxReferences.All(reference => ((TypeDeclarationSyntax)reference.GetSyntax()).Modifiers.Any(SyntaxKind.PartialKeyword))
+                && !symbol.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() is CborSerializable or PlutusData)
+                    ? size : 0;
         }
 
         private static CborListPropertyMetadata? GetCborListProperty(ITypeSymbol? type)
