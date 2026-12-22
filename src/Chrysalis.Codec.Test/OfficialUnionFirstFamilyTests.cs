@@ -170,6 +170,20 @@ public class OfficialUnionFirstFamilyTests
         Assert.True(MetadatumInt.Read(MetadatumIntWire) is MetadatumIntLong);
         Assert.True(CborSerializer.Deserialize<MetadatumInt>(MetadatumIntWire) is MetadatumIntLong);
         Assert.Equal(MetadatumIntWire, CborSerializer.Serialize(MetadatumInt.Read(MetadatumIntWire)));
+        (string Hex, Int128 Wide)[] wideIntegers =
+        [
+            ("3BFFFFFFFFFFFFFFFF", -(Int128)ulong.MaxValue - 1), ("3B8000000000000000", (Int128)long.MinValue - 1),
+            ("3B7FFFFFFFFFFFFFFF", long.MinValue), ("20", -1)
+        ];
+        foreach ((string hex, Int128 wide) in wideIntegers)
+        {
+            byte[] bytes = Convert.FromHexString(hex);
+            MetadatumIntLong integer = Assert.IsType<MetadatumIntLong>(TransactionMetadatum.Read(bytes).Value);
+            Assert.Equal(wide, integer.WideValue);
+            Assert.Equal(bytes, CborSerializer.Serialize(TransactionMetadatum.Read(bytes)));
+        }
+        MetadatumIntLong fitting = Assert.IsType<MetadatumIntLong>(TransactionMetadatum.Read(Convert.FromHexString("3B7FFFFFFFFFFFFFFF")).Value);
+        Assert.Equal(long.MinValue, fitting.Value);
         Assert.True(AuxiliaryData.Read(AuxiliaryDataWire) is PostAlonzoAuxiliaryDataMap);
         Assert.True(CborSerializer.Deserialize<AuxiliaryData>(AuxiliaryDataWire) is PostAlonzoAuxiliaryDataMap);
         Assert.Equal(AuxiliaryDataWire, CborSerializer.Serialize(AuxiliaryData.Read(AuxiliaryDataWire)));
@@ -331,13 +345,20 @@ public class OfficialUnionFirstFamilyTests
         Assert.True(ProtocolParamUpdate.Read(CborSerializer.Serialize(freshDefaultConway)) is ConwayProtocolParamUpdate);
 
         // Babbage-only keys 12..15 round-trip as BabbageProtocolParamUpdate.
-        foreach (string hex in new[] { "A10C00", "A10D00", "A10E00", "A10F00" })
+        foreach (string hex in new[] { "A10C00", "A10D00", "A10E820900", "A10F00" })
         {
             byte[] raw = Convert.FromHexString(hex);
             ProtocolParamUpdate ppu = ProtocolParamUpdate.Read(raw);
             Assert.True(ppu is BabbageProtocolParamUpdate);
             Assert.Equal(raw, CborSerializer.Serialize(ppu));
         }
+
+        // Key 14 is the [major, minor] protocol_version pair of every era: the update reads both parts and Create writes the pair.
+        byte[] versionWire = Convert.FromHexString("A10E820900");
+        BabbageProtocolParamUpdate versionUpdate = BabbageProtocolParamUpdate.Read(versionWire);
+        Assert.Equal(9UL, versionUpdate.ProtocolVersion?.Major);
+        Assert.Equal(0UL, versionUpdate.ProtocolVersion?.SequenceNumber);
+        Assert.Equal(versionWire, BabbageProtocolParamUpdate.Create(protocolVersion: ProtocolVersion.Create(9, 0)).Raw.ToArray());
     }
 
     // Dispatch adds no check of its own: the union reads as the case's own reader reads (both throw, the union a CborDecodeException, or the union holds the same case type with the same Raw).
@@ -585,8 +606,9 @@ public class OfficialUnionFirstFamilyTests
         CheckVectors(PlutusBool.Read, PlutusBool.Write, [("D87980", typeof(PlutusFalse)), ("D87A80", typeof(PlutusTrue))]);
         CheckVectors(CborPrimitive.Read, CborPrimitive.Write,
             [("182A", typeof(CborInt)), ("1A80000000", typeof(CborLong)), ("1BFFFFFFFFFFFFFFFF", typeof(CborULong)),
-             ("6161", typeof(CborString)), ("4101", typeof(CborBytes)), ("F5", typeof(CborBool)),
+             ("6161", typeof(CborString)), ("4101", typeof(CborBytes)), ("F5", typeof(CborBool)), ("F6", typeof(CborNull)),
              ("FB3FF8000000000000", typeof(CborDouble)), ("8101", typeof(CborArray)), ("A10102", typeof(CborMap))]);
+        Assert.Equal(new byte[] { 0xF6 }, CborSerializer.Serialize<CborPrimitive>(new CborNull()));
         CheckVectors(PlutusCredential.Read, PlutusCredential.Write, [(PlutusCredentialWire, typeof(VerificationKey)), ("D87A9F581C" + Hash28Hex + "FF", typeof(PlutusScript))]);
         CheckVectors(Referenced<PlutusCredential>.Read, Referenced<PlutusCredential>.Write,
             [("D87981" + PlutusCredentialWire, typeof(Inline<PlutusCredential>)), (PointerWire, typeof(PointerRef<PlutusCredential>))]);
@@ -624,7 +646,7 @@ public class OfficialUnionFirstFamilyTests
         byte[] foreign = [0x41, 0];
         Assert.Equal(nameof(PlutusData), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusData.Read("`"u8.ToArray())).TypePath));
         Assert.Equal(nameof(PlutusBigInt), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusBigInt.Read(foreign)).TypePath));
-        Assert.Equal(nameof(CborPrimitive), UnionPathComponent(Assert.Throws<CborDecodeException>(() => CborPrimitive.Read(new byte[] { 0xF6 })).TypePath));
+        Assert.Equal(nameof(CborPrimitive), UnionPathComponent(Assert.Throws<CborDecodeException>(() => CborPrimitive.Read(new byte[] { 0xC0 })).TypePath));
         Assert.Equal(nameof(PlutusBool), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusBool.Read(foreign)).TypePath));
         Assert.Equal(nameof(Chrysalis.Codec.Types.Plutus.Address.Credential), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusCredential.Read(foreign)).TypePath));
         Assert.Equal(nameof(Referenced<>), UnionPathComponent(Assert.Throws<CborDecodeException>(() => Referenced<PlutusCredential>.Read(foreign)).TypePath));
@@ -965,7 +987,7 @@ public class OfficialUnionFirstFamilyTests
                         BabbageProtocolParamUpdate b => BabbageProtocolParamUpdate.Create(
                             b.MinFeeA, b.MinFeeB, b.MaxBlockBodySize, b.MaxTransactionSize, b.MaxBlockHeaderSize,
                             b.KeyDeposit, b.PoolDeposit, b.MaxEpoch, b.NOpt, b.PoolPledgeInfluence, b.ExpansionRate,
-                            b.TreasuryGrowthRate, b.ProtocolVersionMajor, b.ProtocolVersionMinor, b.MinPoolCost,
+                            b.TreasuryGrowthRate, b.ProtocolVersion, b.MinPoolCost,
                             b.AdaPerUtxoByte, b.CostModels, b.ExecutionCosts, b.MaxTxExUnits, b.MaxBlockExUnits,
                             b.MaxValueSize, b.CollateralPercentage, b.MaxCollateralInputs),
                         DijkstraProtocolParamUpdate => throw new InvalidOperationException(),

@@ -1,3 +1,4 @@
+using System.Buffers;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 
@@ -61,10 +62,29 @@ public readonly partial record struct CborDouble : ICborType
     public partial double Value { get; }
 }
 
-[CborSerializable]
-public readonly partial record struct CborNull : ICborType
+public readonly record struct CborNull : ICborType
 {
-    public partial bool IsNull { get; }
+    private static readonly byte[] NullByte = [0xF6];
+
+    public ReadOnlyMemory<byte> Raw => NullByte;
+    public int ConstrIndex => 0;
+    public bool IsIndefinite => false;
+
+    public static CborNull Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
+    {
+        if (data.Span is not [0xF6, ..])
+        {
+            throw CborError.Decode(data, 0, nameof(CborNull), "null (F6)", CborError.Actual(data, 0));
+        }
+        bytesConsumed = 1;
+        return default;
+    }
+
+    public static void Write(IBufferWriter<byte> output, CborNull value)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        output.Write(value.Raw.Span);
+    }
 }
 
 [CborSerializable]
