@@ -310,17 +310,17 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
     /// <summary>
     /// Checks if the plexer is running and its connection has not ended.
     /// </summary>
-    /// <returns><see langword="true"/> once started and while <see cref="Completion"/> is pending; otherwise <see langword="false"/>.</returns>
-    public bool IsPlexerHealthy() => _plexer.IsPlexerHealthy();
+    /// <value><see langword="true"/> once started and while <see cref="Completion"/> is pending; otherwise <see langword="false"/>.</value>
+    public bool IsConnected => _plexer.IsPlexerHealthy();
 
     /// <summary>
     /// Gets the exception that ended the connection, if any.
     /// </summary>
-    /// <returns>
+    /// <value>
     /// The first fault cause, the <see cref="ConnectionClosedException"/> itself on a clean peer close,
     /// or <see langword="null"/> before an end or after a local disposal.
-    /// </returns>
-    public Exception? GetPlexerException() => _plexer.GetPlexerException();
+    /// </value>
+    public Exception? ConnectionException => _plexer.GetPlexerException();
 
     /// <summary>
     /// Disposes the client and releases all resources.

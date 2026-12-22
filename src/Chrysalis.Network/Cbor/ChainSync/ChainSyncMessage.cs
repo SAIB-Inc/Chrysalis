@@ -87,7 +87,7 @@ public partial record MessageRollBackward(
 [CborIndex(4)]
 public partial record MessageFindIntersect(
     [CborOrder(0)] int Idx,
-    [CborOrder(1)] Points Points
+    [CborOrder(1)] List<Point> Points
 ) : ChainSyncMessage;
 
 
@@ -154,7 +154,7 @@ public static class ChainSyncMessages
     /// </summary>
     /// <param name="points">The list of known points on the client's chain.</param>
     /// <returns>A new <see cref="MessageFindIntersect"/> with the correct CBOR index.</returns>
-    public static MessageFindIntersect FindIntersect(Points points) => new(4, points);
+    public static MessageFindIntersect FindIntersect(List<Point> points) => new(4, points);
 
     /// <summary>
     /// Creates a <see cref="MessageDone"/> to signal the end of the ChainSync session.

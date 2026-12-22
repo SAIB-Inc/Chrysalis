@@ -43,10 +43,3 @@ public partial record SpecificPoint(
     [CborOrder(0)] ulong Slot,
     [CborOrder(1)] BlockHash Hash
 ) : Point;
-
-/// <summary>
-/// A CBOR-serializable list of <see cref="Point"/> values, used in ChainSync FindIntersect requests.
-/// </summary>
-/// <param name="Value">The list of chain points.</param>
-[CborSerializable]
-public partial record Points(List<Point> Value) : CborRecord;

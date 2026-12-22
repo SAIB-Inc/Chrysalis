@@ -12,7 +12,6 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Network.Cbor.ChainSync;
-using Chrysalis.Network.Cbor.LocalStateQuery;
 using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Codec.Test;
@@ -106,7 +105,7 @@ public class EraTests
         UnknownEra value = N2NBlockHeader.ReadUnknownEra(raw, point);
         AssertUnknown(value, tag, EraEnvelope.Header, raw);
         Assert.Equal(point, value.Point);
-        Assert.False((object)value is ByronN2NHeader or ShelleyN2NHeader);
+        Assert.False((object)value is N2NBlockHeader);
         Assert.Equal(raw, CborSerializer.Serialize(value));
         _ = Assert.Throws<ArgumentException>(() => N2NBlockHeader.ReadUnknownEra(EnvelopeBytes(7, HeaderBody())));
         byte[] preserved = [.. raw];
@@ -265,7 +264,7 @@ public class EraTests
         byte[] headerBytes = EnvelopeBytes(fixture.GetProperty("headerTag").GetUInt64(), HeaderBody(bytes));
         N2NBlockHeader header = CborSerializer.Deserialize<N2NBlockHeader>(headerBytes);
         Assert.Equal(fixture.GetProperty("headerTag").GetInt32(), header.EraTag);
-        Assert.True(header.Header is ShelleyN2NHeader);
+        Assert.Equal(HeaderBody(bytes).ToArray(), header.Header.Raw.ToArray());
         Assert.Equal(headerBytes, CborSerializer.Serialize(header));
     }
 
@@ -357,8 +356,8 @@ public class EraTests
         byte[] headerBytes = DijkstraGolden($"{height}.header.cbor", headerSha256);
         N2NMessageRollForward forward = Assert.IsType<N2NMessageRollForward>(CborSerializer.Deserialize<MessageNextResponse>(wire));
         Assert.Equal(tag, forward.Payload.EraTag);
-        Assert.True(forward.Payload.Header is ShelleyN2NHeader);
         byte[] payload = forward.Payload.Raw.ToArray();
+        Assert.Equal(payload[2..], forward.Payload.Header.Raw.ToArray());
         Assert.Equal(wire[2..(2 + payload.Length)], payload);
         Assert.Equal(payload, CborSerializer.Serialize(forward.Payload));
         _ = Assert.Throws<ArgumentException>(() => N2NBlockHeader.ReadUnknownEra(payload));
@@ -372,10 +371,9 @@ public class EraTests
         Assert.Equal(hash, Convert.ToHexStringLower(point.Hash));
     }
 
-    // Era is the hard-fork index, and QueryEra is its public twin for query callers: both run from Byron 0 to Dijkstra 7.
+    // Era is the hard-fork index: it runs from Byron 0 to Dijkstra 7.
     [Theory]
     [InlineData(typeof(Era))]
-    [InlineData(typeof(QueryEra))]
     public void EraEnumerationsEndAtDijkstra(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);

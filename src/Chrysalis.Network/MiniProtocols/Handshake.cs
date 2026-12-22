@@ -8,7 +8,7 @@ namespace Chrysalis.Network.MiniProtocols;
 /// <summary>
 /// Implementation of the Ouroboros Handshake mini-protocol for negotiating protocol versions with a Cardano node.
 /// </summary>
-public class Handshake(AgentChannel channel) : IMiniProtocol
+public class Handshake(AgentChannel channel)
 {
     /// <summary>
     /// Gets the protocol type identifier.

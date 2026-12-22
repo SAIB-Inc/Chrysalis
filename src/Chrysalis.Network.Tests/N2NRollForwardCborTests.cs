@@ -50,22 +50,10 @@ public class N2NRollForwardCborTests
         Assert.Equal(shelleyEra ? 6 : 0, decoded.EraTag);
         Assert.Equal(payload, decoded.Raw.ToArray());
         Assert.Equal(payload, CborSerializer.Serialize(decoded));
-        NetworkBlockHeader fresh;
-        if (shelleyEra)
-        {
-            ShelleyN2NHeader shelley = X33UnionDispatchTests.ShelleyHeader(decoded.Header);
-            Assert.Equal(HeaderBytes, shelley.Header.Value.ToArray());
-            fresh = new ShelleyN2NHeader(new CborEncodedValue(shelley.Header.Value));
-        }
-        else
-        {
-            ByronN2NHeader byron = X33UnionDispatchTests.ByronHeader(decoded.Header);
-            Assert.Equal(new ulong[] { 0, 32 }, byron.Prefix);
-            Assert.Equal(HeaderBytes, byron.Header.Value.ToArray());
-            fresh = new ByronN2NHeader(CborList.Create(byron.Prefix), new CborEncodedValue(byron.Header.Value));
-        }
-        Assert.True(fresh.Raw.IsEmpty);
-        Assert.Equal(payload, CborSerializer.Serialize(N2NBlockHeader.Create(decoded.EraTag, fresh)));
+        byte[] header = payload[2..];
+        Assert.Equal(header, decoded.Header.Raw.ToArray());
+        Assert.Equal(HeaderBytes, ChainSyncHeader.Decode(payload).HeaderCbor.ToArray());
+        Assert.Equal(payload, CborSerializer.Serialize(N2NBlockHeader.Create(decoded.EraTag, CborAny.FromRaw(header))));
     }
 
     [Fact]

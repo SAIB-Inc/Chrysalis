@@ -10,7 +10,7 @@ namespace Chrysalis.Network.MiniProtocols;
 /// Allows querying transactions, sizes, and measures from the Cardano node's mempool.
 /// </summary>
 /// <remarks>Only one request may run at a time. If a call fails or is cancelled after its request is sent and the node still owes its reply, the handler refuses further requests: dispose the client and connect again.</remarks>
-public class LocalTxMonitor : IMiniProtocol
+public class LocalTxMonitor
 {
     private readonly ChannelBuffer _channelBuffer;
     private readonly OwedReply _owed;
@@ -36,11 +36,6 @@ public class LocalTxMonitor : IMiniProtocol
         _versions = versions;
         _replies = replies;
     }
-
-    /// <summary>
-    /// Gets whether the protocol is done.
-    /// </summary>
-    public bool IsDone => false;
 
     /// <summary>
     /// Acquires a snapshot of the current mempool state for subsequent queries.
