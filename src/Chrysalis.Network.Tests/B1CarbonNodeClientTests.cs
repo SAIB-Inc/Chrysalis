@@ -117,7 +117,7 @@ public sealed class B1CarbonNodeClientTests
         await using NodeReplay replay = new();
         _ = await Assert.ThrowsAnyAsync<ArgumentException>(() => replay.Client.StartAsync(InvalidOffer(invalid), CancellationToken.None));
         Assert.Null(replay.Client.NegotiatedVersion);
-        Assert.False(replay.Client.IsPlexerHealthy());
+        Assert.False(replay.Client.IsConnected);
         replay.AssertNothingSent();
     }
 

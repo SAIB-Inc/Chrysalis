@@ -112,8 +112,8 @@ public sealed class N5ReplyLimitTests
             _ = await Assert.ThrowsAsync<InvalidOperationException>(() => client.ChainSync.NextRequestAsync(CancellationToken.None));
         }
         await client.DisposeAsync();
-        Assert.False(client.IsPlexerHealthy());
-        Assert.Same(timeout, client.GetPlexerException());
+        Assert.False(client.IsConnected);
+        Assert.Same(timeout, client.ConnectionException);
         Assert.True(client.Completion.IsFaulted);
         Assert.Same(timeout, Assert.IsType<ConnectionClosedException>(client.Completion.Exception!.InnerExceptions[0]).InnerException);
 
@@ -158,7 +158,7 @@ public sealed class N5ReplyLimitTests
         Assert.True(timer.Disposed);
 
         timer.Fire();
-        Assert.True(client.IsPlexerHealthy());
+        Assert.True(client.IsConnected);
         Task<LocalTxSubmissionMessage> next = client.LocalTxSubmit.SubmitTxAsync(Transaction, CancellationToken.None);
         await N5Wire.ReplyAsync(bearer, ProtocolType.LocalTxSubmission, Convert.FromHexString("8101"));
         _ = Assert.IsType<AcceptTx>(await next.WaitAsync(N5Wire.Deadline, CancellationToken.None));
@@ -182,7 +182,7 @@ public sealed class N5ReplyLimitTests
         Assert.True(timer.Disposed);
 
         timer.Fire();
-        Assert.True(client.IsPlexerHealthy());
+        Assert.True(client.IsConnected);
         Task next = client.LocalStateQuery.QueryAsync(RawQueries.GetCurrentEra, CancellationToken.None);
         Assert.False(next.IsCompleted);
         await client.DisposeAsync();

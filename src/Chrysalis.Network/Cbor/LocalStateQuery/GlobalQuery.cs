@@ -7,14 +7,14 @@ using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Network.Cbor.LocalStateQuery;
 
-/// <summary>Represents a global (era-independent) query in the LocalStateQuery mini-protocol.</summary>
+/// <summary>Represents a leaf query in the LocalStateQuery mini-protocol: a numeric selector, read at the level it sits at.</summary>
 [CborSerializable]
 public partial record GlobalQuery : CborRecord
 {
     private readonly ReadOnlyMemory<byte> _arguments;
     private readonly int _argumentCount;
 
-    /// <summary>The numeric identifier of the global query type.</summary>
+    /// <summary>The numeric selector of the query; its meaning depends on the level the query sits at.</summary>
     public ulong Query { get; init; }
 
     /// <summary>Initializes a new <see cref="GlobalQuery"/> with the specified query selector.</summary>

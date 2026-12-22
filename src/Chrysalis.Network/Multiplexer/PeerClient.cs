@@ -239,37 +239,37 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// <summary>
     /// Checks if the plexer is running and its connection has not ended.
     /// </summary>
-    /// <returns><see langword="true"/> once started and while <see cref="Completion"/> is pending; otherwise <see langword="false"/>.</returns>
-    public bool IsPlexerHealthy() => _plexer.IsPlexerHealthy();
+    /// <value><see langword="true"/> once started and while <see cref="Completion"/> is pending; otherwise <see langword="false"/>.</value>
+    public bool IsConnected => _plexer.IsPlexerHealthy();
 
     /// <summary>
     /// Gets the exception that ended the connection, if any.
     /// </summary>
-    /// <returns>
+    /// <value>
     /// The first fault cause, the <see cref="ConnectionClosedException"/> itself on a clean peer close,
     /// or <see langword="null"/> before an end or after a local disposal.
-    /// </returns>
-    public Exception? GetPlexerException() => _plexer.GetPlexerException();
+    /// </value>
+    public Exception? ConnectionException => _plexer.GetPlexerException();
 
     /// <summary>
     /// Checks if the keepalive loop is running on a live connection.
     /// </summary>
-    /// <returns>
+    /// <value>
     /// <see langword="true"/> while the keep-alive loop has not completed and <see cref="Completion"/> is still pending;
     /// otherwise <see langword="false"/> (an idle loop exits quietly at its next tick or on disposal).
-    /// </returns>
-    public bool IsKeepAliveHealthy() => _keepAliveTask is { IsCompleted: false } && !Completion.IsCompleted;
+    /// </value>
+    public bool IsKeepAliveRunning => _keepAliveTask is { IsCompleted: false } && !Completion.IsCompleted;
 
     /// <summary>
     /// Gets the exception that caused the keepalive loop to fail, if any.
     /// </summary>
-    /// <returns>
+    /// <value>
     /// The underlying <see cref="ReplyTimeoutException"/> on a keep-alive reply timeout, the protocol error on a
     /// keep-alive mismatch or decode failure, or <see langword="null"/> while running, after an external or local close, or
     /// when the connection ended for another cause such as an <see cref="IngressOverrunException"/>; that cause is the inner
     /// exception of the <see cref="ConnectionClosedException"/> the connection's calls throw.
-    /// </returns>
-    public Exception? GetKeepAliveException() => Plexer.ExtractException(_keepAliveTask);
+    /// </value>
+    public Exception? KeepAliveException => Plexer.ExtractException(_keepAliveTask);
 
     private async Task RunKeepAliveLoop(TimeSpan interval, CancellationToken cancellationToken)
     {
@@ -293,7 +293,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
         }
         catch (ConnectionClosedException)
         {
-            // Keep-alive's own reply limit ended the connection; stay faulted so GetKeepAliveException reports the ReplyTimeoutException.
+            // Keep-alive's own reply limit ended the connection; stay faulted so KeepAliveException reports the ReplyTimeoutException.
             throw;
         }
         catch (Exception error)

@@ -7,29 +7,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 namespace Chrysalis.Network.Cbor.LocalStateQuery;
 
 /// <summary>
-/// Enumerates the Cardano eras by index; the builders of <see cref="RawQueries"/> take <see cref="Era"/> instead.
-/// </summary>
-public enum QueryEra
-{
-    /// <summary>The Byron era.</summary>
-    Byron = 0,
-    /// <summary>The Shelley era.</summary>
-    Shelley = 1,
-    /// <summary>The Allegra era.</summary>
-    Allegra = 2,
-    /// <summary>The Mary era.</summary>
-    Mary = 3,
-    /// <summary>The Alonzo era.</summary>
-    Alonzo = 4,
-    /// <summary>The Babbage era.</summary>
-    Babbage = 5,
-    /// <summary>The Conway era.</summary>
-    Conway = 6,
-    /// <summary>The Dijkstra era.</summary>
-    Dijkstra = 7,
-}
-
-/// <summary>
 /// Provides pre-built query request objects for common LocalStateQuery mini-protocol queries.
 /// </summary>
 public static class RawQueries
@@ -101,9 +78,9 @@ public readonly partial union QueryReq(BaseQuery, GlobalQuery, UtxoByAddressQuer
 }
 
 /// <summary>
-/// Represents a base query wrapper in the LocalStateQuery mini-protocol that nests an inner query with a numeric selector.
+/// Represents a query as a <c>[selector, inner]</c> pair in the LocalStateQuery mini-protocol: a numeric selector and the query it applies to.
 /// </summary>
-/// <param name="Query">The numeric query selector or era index.</param>
+/// <param name="Query">The numeric selector at this level, such as an era index.</param>
 /// <param name="InnerQuery">The nested inner query, or null for terminal queries.</param>
 [CborSerializable]
 [CborList]

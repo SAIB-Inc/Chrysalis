@@ -8,18 +8,13 @@ namespace Chrysalis.Network.MiniProtocols;
 /// Implementation of the Ouroboros LocalTxSubmit mini-protocol for submitting transactions to the Cardano node.
 /// </summary>
 /// <remarks>Only one request may run at a time. If a call fails or is cancelled after its request is sent and the node still owes its reply, the handler refuses further requests: dispose the client and connect again.</remarks>
-public class LocalTxSubmit(AgentChannel channel) : IMiniProtocol
+public class LocalTxSubmit(AgentChannel channel)
 {
     private readonly ChannelBuffer _channelBuffer = new(channel);
     private readonly OwedReply _owed = new(channel);
     private readonly ReplyLimit? _replies;
 
     internal LocalTxSubmit(AgentChannel channel, ReplyLimit? replies) : this(channel) => _replies = replies;
-
-    /// <summary>
-    /// Gets whether the protocol is done.
-    /// </summary>
-    public bool IsDone => false;
 
     /// <summary>
     /// Submits a transaction to the Cardano node's mempool and waits for the acceptance or rejection response.

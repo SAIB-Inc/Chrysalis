@@ -545,7 +545,7 @@ public sealed class FollowTests
             return $"range {ShowPoint(range.From)} {ShowPoint(range.To)}";
         }
         MessageFindIntersect find = Assert.IsType<MessageFindIntersect>(CborSerializer.Deserialize<ChainSyncMessage>(payload));
-        return $"intersect {string.Join(',', find.Points.Value.Select(ShowPoint))}";
+        return $"intersect {string.Join(',', find.Points.Select(ShowPoint))}";
     }
 
     private static string DescribeEvent(ChainEvent chainEvent) => chainEvent switch

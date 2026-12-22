@@ -253,7 +253,7 @@ public class PreprodFixtureTests
                 break;
             case 4:
                 Chain.MessageFindIntersect intersect = Decode<Chain.MessageFindIntersect>(bytes);
-                AssertPoint(expected, Assert.Single(intersect.Points.Value));
+                AssertPoint(expected, Assert.Single(intersect.Points));
                 break;
             case 5:
                 Chain.MessageIntersectFound found = Decode<Chain.MessageIntersectFound>(bytes);

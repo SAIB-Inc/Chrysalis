@@ -60,15 +60,15 @@ public sealed class ConnectionCompletionTests
         {
             await using NodeClient client = NodeClient.CreateFromBearer(bearer);
             client.Replies.Clock = clock;
-            await AssertClientPendingAsync(bearer, (Plexer)NodePlexerField.GetValue(client)!, client.Completion, client.IsPlexerHealthy, client.GetPlexerException,
+            await AssertClientPendingAsync(bearer, (Plexer)NodePlexerField.GetValue(client)!, client.Completion, () => client.IsConnected, () => client.ConnectionException,
                 () => client.StartAsync(2, CancellationToken.None), "83011980148202f4");
         }
         else
         {
             await using PeerClient client = PeerClient.CreateFromBearer(bearer);
             client.Replies.Clock = clock;
-            await AssertClientPendingAsync(bearer, (Plexer)PeerPlexerField.GetValue(client)!, client.Completion, client.IsPlexerHealthy, client.GetPlexerException,
-                () => client.StartAsync(42, TimeSpan.FromHours(1), CancellationToken.None), "83010e84182af500f4", client.IsKeepAliveHealthy, client.GetKeepAliveException);
+            await AssertClientPendingAsync(bearer, (Plexer)PeerPlexerField.GetValue(client)!, client.Completion, () => client.IsConnected, () => client.ConnectionException,
+                () => client.StartAsync(42, TimeSpan.FromHours(1), CancellationToken.None), "83010e84182af500f4", () => client.IsKeepAliveRunning, () => client.KeepAliveException);
         }
     }
 
@@ -243,13 +243,13 @@ public sealed class ConnectionCompletionTests
         {
             await using NodeClient client = await N5ReplyLimitTests.StartedNodeAsync(bearer, clock, CancellationToken.None);
             await client.DisposeAsync();
-            await AssertLocalEndAsync(client.Completion, client.IsPlexerHealthy, client.GetPlexerException, client.ChainSync);
+            await AssertLocalEndAsync(client.Completion, () => client.IsConnected, () => client.ConnectionException, client.ChainSync);
         }
         else if (kind == "peer-dispose")
         {
             await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, clock, CancellationToken.None);
             await client.DisposeAsync();
-            await AssertLocalEndAsync(client.Completion, client.IsPlexerHealthy, client.GetPlexerException, client.ChainSync, client.IsKeepAliveHealthy, client.GetKeepAliveException);
+            await AssertLocalEndAsync(client.Completion, () => client.IsConnected, () => client.ConnectionException, client.ChainSync, () => client.IsKeepAliveRunning, () => client.KeepAliveException);
         }
         else if (kind == "node-failed-start-refusal")
         {
@@ -258,7 +258,7 @@ public sealed class ConnectionCompletionTests
             Task start = client.StartAsync(2, CancellationToken.None);
             await N5Wire.ReplyAsync(bearer, ProtocolType.Handshake, Convert.FromHexString("8202830219801463626164"));
             _ = await Assert.ThrowsAsync<HandshakeRefusedException>(() => start.WaitAsync(N5Wire.Deadline, CancellationToken.None));
-            await AssertLocalEndAsync(client.Completion, client.IsPlexerHealthy, client.GetPlexerException, client.ChainSync);
+            await AssertLocalEndAsync(client.Completion, () => client.IsConnected, () => client.ConnectionException, client.ChainSync);
         }
         else if (kind == "peer-failed-start-refusal")
         {
@@ -267,19 +267,19 @@ public sealed class ConnectionCompletionTests
             Task start = client.StartAsync(42, TimeSpan.FromHours(1), CancellationToken.None);
             await N5Wire.ReplyAsync(bearer, ProtocolType.Handshake, Convert.FromHexString("8202830219801463626164"));
             _ = await Assert.ThrowsAsync<HandshakeRefusedException>(() => start.WaitAsync(N5Wire.Deadline, CancellationToken.None));
-            await AssertLocalEndAsync(client.Completion, client.IsPlexerHealthy, client.GetPlexerException, client.ChainSync, client.IsKeepAliveHealthy, client.GetKeepAliveException);
+            await AssertLocalEndAsync(client.Completion, () => client.IsConnected, () => client.ConnectionException, client.ChainSync, () => client.IsKeepAliveRunning, () => client.KeepAliveException);
         }
         else if (kind == "node-dispose-before-start")
         {
             await using NodeClient client = NodeClient.CreateFromBearer(bearer);
             await client.DisposeAsync();
-            await AssertLocalEndAsync(client.Completion, client.IsPlexerHealthy, client.GetPlexerException, client.ChainSync);
+            await AssertLocalEndAsync(client.Completion, () => client.IsConnected, () => client.ConnectionException, client.ChainSync);
         }
         else
         {
             await using PeerClient client = PeerClient.CreateFromBearer(bearer);
             await client.DisposeAsync();
-            await AssertLocalEndAsync(client.Completion, client.IsPlexerHealthy, client.GetPlexerException, client.ChainSync, client.IsKeepAliveHealthy, client.GetKeepAliveException);
+            await AssertLocalEndAsync(client.Completion, () => client.IsConnected, () => client.ConnectionException, client.ChainSync, () => client.IsKeepAliveRunning, () => client.KeepAliveException);
         }
     }
 
@@ -299,11 +299,11 @@ public sealed class ConnectionCompletionTests
         {
             await bearer.Input.CompleteAsync();
             _ = await Record.ExceptionAsync(() => client.Completion.WaitAsync(N5Wire.Deadline, CancellationToken.None));
-            Assert.False(client.IsKeepAliveHealthy());
+            Assert.False(client.IsKeepAliveRunning);
             tick.Fire();
             Assert.Null(await Record.ExceptionAsync(() => keepAliveTask.WaitAsync(N5Wire.Deadline, CancellationToken.None)));
-            Assert.Null(client.GetKeepAliveException());
-            ConnectionClosedException plexerClosed = Assert.IsType<ConnectionClosedException>(client.GetPlexerException());
+            Assert.Null(client.KeepAliveException);
+            ConnectionClosedException plexerClosed = Assert.IsType<ConnectionClosedException>(client.ConnectionException);
             Assert.Null(plexerClosed.InnerException);
             return;
         }
@@ -321,9 +321,9 @@ public sealed class ConnectionCompletionTests
             IOException ioe = new("inflight peer read fault");
             await bearer.Input.CompleteAsync(ioe);
             Assert.Null(await Record.ExceptionAsync(() => keepAliveTask.WaitAsync(N5Wire.Deadline, CancellationToken.None)));
-            Assert.False(client.IsKeepAliveHealthy());
-            Assert.Null(client.GetKeepAliveException());
-            Assert.Same(ioe, client.GetPlexerException());
+            Assert.False(client.IsKeepAliveRunning);
+            Assert.Null(client.KeepAliveException);
+            Assert.Same(ioe, client.ConnectionException);
         }
         else
         {
@@ -335,10 +335,10 @@ public sealed class ConnectionCompletionTests
             _ = await Record.ExceptionAsync(() => keepAliveTask.WaitAsync(N5Wire.Deadline, CancellationToken.None));
             ConnectionClosedException completionClosed = await Assert.ThrowsAsync<ConnectionClosedException>(() => client.Completion.WaitAsync(N5Wire.Deadline, CancellationToken.None));
             CborException cborError = Assert.IsType<CborException>(completionClosed.InnerException);
-            Assert.Same(cborError, client.GetPlexerException());
-            _ = Assert.IsType<InvalidOperationException>(client.GetKeepAliveException());
-            Assert.False(client.IsPlexerHealthy());
-            Assert.False(client.IsKeepAliveHealthy());
+            Assert.Same(cborError, client.ConnectionException);
+            _ = Assert.IsType<InvalidOperationException>(client.KeepAliveException);
+            Assert.False(client.IsConnected);
+            Assert.False(client.IsKeepAliveRunning);
         }
     }
 
@@ -420,7 +420,7 @@ public sealed class ConnectionCompletionTests
             Assert.Equal(TimeSpan.FromSeconds(180), timeout.Limit);
             Assert.True(client.Completion.IsFaulted);
             Assert.Same(timeout, Assert.IsType<ConnectionClosedException>(client.Completion.Exception!.InnerExceptions[0]).InnerException);
-            Assert.Same(timeout, client.GetPlexerException());
+            Assert.Same(timeout, client.ConnectionException);
             await client.DisposeAsync();
             Assert.True(bearer.IsDisposed);
         }

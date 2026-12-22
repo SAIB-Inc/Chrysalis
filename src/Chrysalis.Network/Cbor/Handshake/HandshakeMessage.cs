@@ -91,7 +91,6 @@ public static class HandshakeMessages
     public static N2CQueryReply N2CQueryReply(N2CVersionTable versionTable) => new(3, versionTable);
 }
 
-#region ProposeVersions
 /// <summary>
 /// Handshake message proposing a set of supported protocol versions to the remote peer (MsgProposeVersions).
 /// </summary>
@@ -104,10 +103,6 @@ public partial record ProposeVersions(
     [CborOrder(0)] int Idx,
     [CborOrder(1)] VersionTable VersionTable
 ) : HandshakeMessage;
-
-#endregion
-
-#region AcceptVersions
 
 /// <summary>
 /// Handshake response accepting a node-to-node protocol version (MsgAcceptVersion for N2N).
@@ -139,10 +134,6 @@ public partial record N2CAcceptVersion(
     [CborOrder(2)] N2CVersionData VersionData
 ) : HandshakeMessage;
 
-
-#endregion
-
-#region Refuse
 /// <summary>
 /// Handshake response refusing the connection with a specified reason (MsgRefuse).
 /// </summary>
@@ -155,10 +146,6 @@ public partial record Refuse(
     [CborOrder(0)] int Idx,
     [CborOrder(1)] RefuseReason Reason
 ) : HandshakeMessage;
-
-#endregion
-
-#region Query
 
 /// <summary>
 /// Handshake query reply containing the server's supported node-to-node versions (MsgQueryReply for N2N).
@@ -185,6 +172,3 @@ public partial record N2CQueryReply(
     [CborOrder(0)] int Idx,
     [CborOrder(1)] N2CVersionTable VersionTable
 ) : HandshakeMessage;
-
-
-#endregion
