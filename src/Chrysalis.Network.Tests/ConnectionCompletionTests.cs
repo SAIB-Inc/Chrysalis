@@ -402,6 +402,7 @@ public sealed class ConnectionCompletionTests
         using SendBearer bearer = new();
         ManualClock clock = new();
         await using NodeClient client = await N5ReplyLimitTests.StartedNodeAsync(bearer, clock, CancellationToken.None);
+        await N5ReplyLimitTests.AcquireMonitorAsync(client, bearer);
         _ = DirectSendShutdownTests.ParkFlush(bearer.Output);
         Task pending = client.LocalTxMonitor.GetSizesAsync(CancellationToken.None);
         try
