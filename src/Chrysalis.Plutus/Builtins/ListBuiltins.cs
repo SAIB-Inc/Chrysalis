@@ -24,7 +24,7 @@ internal static class ListBuiltins
         ListConstant list = UnwrapListConstant(args[0]);
         return list.IsListEmpty
             ? throw new EvaluationException("tailList: empty list")
-            : new VConstant(new ListConstant(list.ItemType, list.Values) { Offset = list.Offset + 1 });
+            : new VConstant(list with { Offset = list.Offset + 1 });
     }
 
     internal static CekValue MkCons(CekValue[] args)
@@ -55,6 +55,6 @@ internal static class ListBuiltins
         ListConstant list = UnwrapListConstant(args[1]);
 
         int drop = n < 0 ? 0 : n > list.Count ? list.Count : (int)n;
-        return new VConstant(new ListConstant(list.ItemType, list.Values) { Offset = list.Offset + drop });
+        return new VConstant(list with { Offset = list.Offset + drop });
     }
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Chrysalis.Codec.Test;
 using Chrysalis.Plutus.Cek;
 using Chrysalis.Plutus.Flat;
@@ -5,6 +6,7 @@ using Chrysalis.Plutus.Text;
 using Chrysalis.Plutus.Types;
 using Chrysalis.Plutus.VM.EvalTx;
 using Chrysalis.Plutus.VM.Models;
+using Org.BouncyCastle.Crypto.EC;
 using Xunit;
 
 namespace Chrysalis.Plutus.Test;
@@ -264,6 +266,56 @@ public class EvaluatorTests
                 () => Assert.Equal(expected, observed));
         }
     }
+
+    [Theory]
+    [InlineData("1.0.0", "[(force (builtin tailList)) (con (list integer) [1, 2, 3])]", "[2, 3]")]
+    [InlineData("1.0.0", "[(force (builtin dropList)) (con integer 2) (con (list integer) [1, 2, 3])]", "[3]")]
+    [InlineData("1.1.0", "(case (con (list integer) [1, 2, 3]) (lam h (lam t t)))", "[2, 3]")]
+    [InlineData("1.0.0", "[(force (builtin mkCons)) [(force (builtin tailList)) (con (list integer) [1, 2, 3])] (con (list (list integer)) [])]", "[[2, 3]]")]
+    public void ListResultsShowOnlyTheVisibleItems(string version, string term, string visible)
+    {
+        Term<DeBruijn> result = Evaluator.EvaluateTerm(UplcParser.NameToDeBruijn(UplcParser.Parse($"(program {version} {term})")).Term).Result;
+        Assert.Equal(visible, Show(Assert.IsType<ConstTerm<DeBruijn>>(result).Value));
+    }
+
+    [Fact]
+    public void ListWithValuesIsThatList()
+    {
+        ListConstant moved = new(ConstantType.PlutusInteger, [new IntegerConstant(1), new IntegerConstant(2)]) { Offset = 1 };
+        Assert.Equal(new IntegerConstant(5), Assert.Single((moved with { Values = [new IntegerConstant(5)] }).Values));
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    [InlineData(0, 0)]
+    public void EcdsaWithAZeroHalfIsFalse(int r, int s)
+    {
+        byte[] signature = new byte[64];
+        signature[31] = (byte)r;
+        signature[63] = (byte)s;
+        Assert.Equal(BoolConstant.False, Assert.IsType<ConstTerm<DeBruijn>>(VerifyEcdsa(signature)).Value);
+    }
+
+    [Fact]
+    public void EcdsaWithRAtTheCurveOrderStillFails()
+    {
+        byte[] signature = new byte[64];
+        CustomNamedCurves.GetByName("secp256k1").N.ToByteArrayUnsigned().CopyTo(signature, 0);
+        signature[63] = 1;
+        _ = Assert.Throws<EvaluationException>(() => VerifyEcdsa(signature));
+    }
+
+    private static Term<DeBruijn> VerifyEcdsa(byte[] signature)
+    {
+        string key = Convert.ToHexString(CustomNamedCurves.GetByName("secp256k1").G.GetEncoded(true));
+        string program = $"(program 1.0.0 [(builtin verifyEcdsaSecp256k1Signature) (con bytestring #{key}) (con bytestring #{Convert.ToHexString(new byte[32])}) (con bytestring #{Convert.ToHexString(signature)})])";
+        return Evaluator.EvaluateTerm(UplcParser.NameToDeBruijn(UplcParser.Parse(program)).Term).Result;
+    }
+
+    private static string Show(Constant item) => item is ListConstant list
+        ? $"[{string.Join(", ", list.Values.Select(Show))}]"
+        : Assert.IsType<IntegerConstant>(item).Value.ToString(CultureInfo.InvariantCulture);
 
     private static byte[] Encode(Term<DeBruijn> body) => FlatEncoder.EncodeProgram(new(new(1, 0, 0), body));
 }
