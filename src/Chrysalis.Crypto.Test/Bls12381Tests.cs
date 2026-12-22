@@ -83,6 +83,18 @@ public sealed class Bls12381Tests
         Assert.True(PointG2.FromAffine(x, y).Is0());
     }
 
+    [Fact]
+    public void MultiplyUnsafe_G1_MultipleOfN_IsZero()
+    {
+        Assert.True(PointG1.Uncompress(G1Generator).MultiplyUnsafe(PointG1.N).Is0());
+    }
+
+    [Fact]
+    public void MultiplyUnsafe_G2_MultipleOfN_IsZero()
+    {
+        Assert.True(PointG2.Uncompress(G2Generator).MultiplyUnsafe(PointG2.N).Is0());
+    }
+
     // The first of the multiples 1 to 64 of the generator whose x, with p added, still fits under the three flag bits.
     private static byte[] FirstWithRoomForP(Func<int, byte[]> multiple) =>
         Enumerable.Range(1, 64).Select(multiple).First(c => (AddPAt(c, 0)[0] & 0xE0) == (c[0] & 0xE0));
