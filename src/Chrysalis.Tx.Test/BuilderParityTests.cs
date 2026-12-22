@@ -1,10 +1,22 @@
+using Chrysalis.Codec;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Cardano.Core.Governance;
+using Chrysalis.Codec.Types.Cardano.Core.Protocol;
+using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using Chrysalis.Plutus.VM.Models;
 using Chrysalis.Tx.Builders;
+using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
+using Chrysalis.Tx.Providers;
 using Chrysalis.Tx.Test.Fees;
+using Chrysalis.Tx.Test.Providers;
+using Chrysalis.Tx.Utils;
 using Xunit;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
@@ -18,7 +30,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     private static readonly byte[] OwnAddress = [0x60, .. new byte[28]];
     private static readonly byte[] OtherAddress = [0x60, .. Enumerable.Repeat((byte)2, 28)];
 
-    // A validity start of slot zero is a start: the body carries it, as the other builder's SetValidityIntervalStart(0) does.
+    // A validity start of slot zero is a start: the body carries it.
     [Fact]
     public async Task Template_WritesAValidityStartOfZero()
     {
@@ -28,8 +40,237 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
             .SetChangeAddress(WalletAddress.FromBytes(OwnAddress).ToBech32()).AddStaticParty("payee", WalletAddress.FromBytes(OtherAddress).ToBech32())
             .AddInput((options, _) => options.Utxo = funds).SetValidFrom(0)
             .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(5_000_000); }).Build();
-        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0)).Value);
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0, TestContext.Current.CancellationToken)).Value);
         ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(tx.Body.Value);
         Assert.Equal(0UL, body.ValidityIntervalStart);
     }
+
+    // One validity window through each builder: the same body fields, and the low builder reads them back.
+    [Fact]
+    public async Task EveryBuilder_WritesTheSameValidityWindow()
+    {
+        ResolvedInput funds = Funds(30_000_000);
+        TransactionBuilder low = TransactionBuilder.Create(fixture.Pp(fixture.Row("F01"))).AddInput(funds.Outref).SetFee(200_000).SetValidFrom(100).SetValidTo(200);
+        Transaction viaTxBuilder = await Medium(funds).PayLovelace(Other, 5_000_000).SetValidFrom(100).SetValidTo(200).CompleteAsync(TestContext.Current.CancellationToken);
+        TransactionTemplate<int> template = Template(funds).SetValidFrom(100).SetValidTo(200).Build();
+        Transaction viaTemplate = await template(0, TestContext.Current.CancellationToken);
+        Assert.Equal(100UL, low.ValidFrom);
+        Assert.Equal(200UL, low.ValidTo);
+        foreach (Transaction transaction in new[] { low.Build(), viaTxBuilder, viaTemplate })
+        {
+            Assert.Equal(100UL, Body(transaction).ValidityIntervalStart);
+            Assert.Equal(200UL, Body(transaction).TimeToLive);
+        }
+    }
+
+    [Fact]
+    public async Task TxBuilder_AddsAStakeVoteRegDelegCertificate()
+    {
+        Certificate certificate = StakeVoteRegDelegCert.Create(13, Credential.Create(0, new Hash28(new byte[28])), new PoolId(new byte[28]), Abstain.Create(2), 2_000_000);
+        Transaction transaction = await Medium(Funds(30_000_000)).AddCertificate(certificate).CompleteAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, Body(transaction).Certificates?.Count);
+    }
+
+    // A draft script spend keeps its redeemer when selection adds an input that sorts before it; the draft's own collateral holds a token, is the one used, and its return carries the token.
+    [Fact]
+    public async Task CompleteAsync_KeysADraftSpendAfterSelectionAndReturnsTheTokensOfItsCollateral()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F09"));
+        Script script = TestScripts.ValidityRange;
+        ResolvedInput funds = Funds(30_000_000);
+        ResolvedInput locked = new(TransactionInput.Create(new TxId([0x30, .. new byte[31]]), 0),
+            new OutputBuilder([0x70, .. script.Hash().AsSpan()], Lovelace.Create(10_000_000)).WithInlineDatum(PlutusInt.Create(1)).Build());
+        ResolvedInput collateral = new(TransactionInput.Create(new TxId([0x40, .. new byte[31]]), 0),
+            PostAlonzoTransactionOutput.Create(Address.Create(OwnAddress), LovelaceWithMultiAsset.Create(10_000_000, TestScripts.OneToken(new string('a', 56)))));
+        TransactionBuilder draft = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
+            .AddOutput(Other, Lovelace.Create(20_000_000)).AddCollateral(collateral.Outref);
+        Transaction transaction = await new TxBuilder(new CliSnapshotProvider(pp, [funds, locked, collateral])).SetChangeAddress(Own).AddUnspentOutputs([funds])
+            .UseEvaluator((candidate, _, _) => Task.FromResult<IReadOnlyList<EvaluationResult>>([.. TransactionBuilderExtensions.RedeemerUnits(
+                Assert.IsType<PostAlonzoTransactionWitnessSet>(candidate.Witnesses.Value).Redeemers).Select(unit => new EvaluationResult(unit.Tag, unit.Index, new(0, 0)))]))
+            .CompleteAsync(draft, TestContext.Current.CancellationToken);
+        ConwayTransactionBody body = Body(transaction);
+        Assert.Equal(2, body.Inputs.Count);
+        KeyValuePair<RedeemerKey, RedeemerValue> spend = Assert.Single(Assert.IsType<RedeemerMap>(transaction.Witnesses.Redeemers?.Value).Value);
+        Assert.Equal((0, 1UL), (spend.Key.Tag, spend.Key.Index));
+        Assert.Equal(CborSerializer.Serialize(PlutusInt.Create(42)), CborSerializer.Serialize(spend.Value.Data));
+        Assert.Equal(collateral.Outref.TransactionId, Assert.Single(body.Collateral!.Value).TransactionId);
+        TransactionOutput returned = body.CollateralReturn!.Value;
+        Assert.Equal(collateral.Output.Amount.ToAssetList(), returned.Amount.ToAssetList());
+        Assert.Equal(10_000_000UL - body.TotalCollateral!.Value, returned.Amount.Lovelace);
+    }
+
+    [Fact]
+    public async Task CompleteAsync_RefusesADraftWithASignature()
+    {
+        TransactionBuilder draft = Draft().AddVKeyWitness(VKeyWitness.Create(new byte[32], new byte[64]));
+        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => Medium(Funds(30_000_000)).CompleteAsync(draft, TestContext.Current.CancellationToken));
+        Assert.Equal("The draft carries a signature; sign the transaction that CompleteAsync returns.", refusal.Message);
+    }
+
+    [Fact]
+    public async Task CompleteAsync_RefusesADraftWhoseRedeemersAreSetByIndex()
+    {
+        TransactionBuilder draft = Draft().SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(0, 0, PlutusInt.Create(42), ExUnits.Create(1, 2))]));
+        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => Medium(Funds(30_000_000)).CompleteAsync(draft, TestContext.Current.CancellationToken));
+        Assert.StartsWith("Set the draft's redeemers by target", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CompleteAsync_RefusesADraftThatSetsCollateralAndRunsNoScript()
+    {
+        ResolvedInput funds = Funds(30_000_000);
+        TransactionBuilder draft = Draft().AddCollateral(funds.Outref);
+        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => Medium(funds).CompleteAsync(draft, TestContext.Current.CancellationToken));
+        Assert.Equal("The draft sets collateral but runs no script.", refusal.Message);
+    }
+
+    // A draft the low builder priced with CalculateFee, and one it also evaluated, are accepted: their redeemers were written by target, not by index.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompleteAsync_AcceptsADraftPricedAndEvaluatedOnTheLowBuilder(bool evaluated)
+    {
+        ResolvedInput funds = Funds(30_000_000);
+        Script policy = PlutusV3Script.Create(3, TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
+        TransactionBuilder draft = TransactionBuilder.Create(fixture.Pp(fixture.Row("F09"))).AddInput(funds.Outref).AddOutput(Other, Lovelace.Create(5_000_000))
+            .AddMint(PolicyId.Parse(policy.HashHex()), "00", 1, policy, PlutusInt.Create(0)).CalculateFee([policy]);
+        if (evaluated)
+        {
+            _ = draft.Evaluate([funds], null);
+        }
+
+        Transaction transaction = await Medium(funds, Funds(20_000_000, 2)).CompleteAsync(draft, TestContext.Current.CancellationToken);
+        KeyValuePair<RedeemerKey, RedeemerValue> minted = Assert.Single(Assert.IsType<RedeemerMap>(transaction.Witnesses.Redeemers?.Value).Value);
+        Assert.Equal((1, 0UL), (minted.Key.Tag, minted.Key.Index));
+    }
+
+    // The template hands its token to the provider, whose first call refuses a cancelled one before any request is sent.
+    [Fact]
+    public async Task Template_PassesItsTokenToTheProvider()
+    {
+        using CancellationTokenSource cancelled = new();
+        await cancelled.CancelAsync();
+        using StubHttpHandler stub = new(_ => StubHttpHandler.Json("[]"));
+        using Kupmios provider = KupmiosTests.Create(stub);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Own).AddStaticParty("payee", Other)
+            .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(5_000_000); }).Build();
+        OperationCanceledException failure = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => template(0, cancelled.Token));
+        Assert.Equal(cancelled.Token, failure.CancellationToken);
+        Assert.Empty(stub.Requests);
+    }
+
+    // The template's fee carries the padding and holds the minimum, and the coin selector is accepted by the template.
+    [Fact]
+    public async Task Template_PricesAtLeastItsPaddingAndMinimumFee()
+    {
+        ResolvedInput funds = Funds(30_000_000);
+        TransactionTemplate<int> plain = Template(funds).Build();
+        TransactionTemplate<int> padded = Template(funds).UseCoinSelector(CoinSelectionStrategy.RandomImprove).SetFeePadding(1000).SetMinimumFee(300_000).Build();
+        ulong unpadded = Body(await plain(0, TestContext.Current.CancellationToken)).Fee;
+        ulong fee = Body(await padded(0, TestContext.Current.CancellationToken)).Fee;
+        Assert.True(fee >= 300_000UL);
+        Assert.True(fee >= unpadded + 1000);
+    }
+
+    [Fact]
+    public void LowBuilder_AddMintTakesATypedRedeemer()
+    {
+        PolicyId policy = new(new byte[28]);
+        TransactionBuilder low = TransactionBuilder.Create(fixture.Pp(fixture.Row("F01")))
+            .AddMint(policy, "41", 1, PlutusV3Script.Create(3, new byte[] { 1, 2, 3 }), Credential.Create(0, new Hash28(new byte[28])));
+        Assert.True(low.RedeemerSet.HasRedeemers);
+    }
+
+    // The typed redeemer of a mint of several assets reaches the body as the Plutus data it converts to.
+    [Fact]
+    public void LowBuilder_AddMintOfSeveralAssetsTakesATypedRedeemer()
+    {
+        Script script = TestScripts.ValidityRange;
+        Credential redeemer = Credential.Create(0, new Hash28(new byte[28]));
+        MultiAssetMint mint = MintBuilder.Create().AddToken(PolicyId.Parse(script.HashHex()), "00", 1).AddToken(PolicyId.Parse(script.HashHex()), "01", 5).Build();
+        Transaction transaction = Draft().AddOutput(Own, Lovelace.Create(5_000_000)).SetFee(200_000).AddMint(mint, script, redeemer).Build();
+        KeyValuePair<RedeemerKey, RedeemerValue> minted = Assert.Single(Assert.IsType<RedeemerMap>(transaction.Witnesses.Redeemers?.Value).Value);
+        Assert.Equal(TxBuilder.ToPlutusData(redeemer).Raw.ToArray(), minted.Value.Data.Raw.ToArray());
+    }
+
+    // Each script input takes a typed redeemer and keeps the Plutus data it converts to.
+    [Fact]
+    public void InputBuilder_PlutusScriptTakesATypedRedeemer()
+    {
+        ResolvedInput funds = Funds(10_000_000);
+        Credential redeemer = Credential.Create(0, new Hash28(new byte[28]));
+        InputBuilderResult result = new InputBuilder(funds.Outref, funds.Output).PlutusScript(TestScripts.ValidityRange, redeemer, PlutusInt.Create(1));
+        Assert.Equal(TxBuilder.ToPlutusData(redeemer).Raw.ToArray(), Assert.NotNull(result.Requirements.RedeemerData).Raw.ToArray());
+    }
+
+    [Fact]
+    public void InputBuilder_PlutusScriptInlineDatumTakesATypedRedeemer()
+    {
+        ResolvedInput funds = Funds(10_000_000);
+        Credential redeemer = Credential.Create(0, new Hash28(new byte[28]));
+        InputBuilderResult result = new InputBuilder(funds.Outref, funds.Output).PlutusScriptInlineDatum(TestScripts.ValidityRange, redeemer);
+        Assert.Equal(TxBuilder.ToPlutusData(redeemer).Raw.ToArray(), Assert.NotNull(result.Requirements.RedeemerData).Raw.ToArray());
+    }
+
+    [Fact]
+    public void InputBuilder_PlutusScriptRefTakesATypedRedeemer()
+    {
+        ResolvedInput funds = Funds(10_000_000);
+        Script script = TestScripts.ValidityRange;
+        Credential redeemer = Credential.Create(0, new Hash28(new byte[28]));
+        InputBuilderResult result = new InputBuilder(funds.Outref, funds.Output).PlutusScriptRef(script.Hash(), redeemer);
+        Assert.Equal(TxBuilder.ToPlutusData(redeemer).Raw.ToArray(), Assert.NotNull(result.Requirements.RedeemerData).Raw.ToArray());
+    }
+
+    [Fact]
+    public void InputBuilder_PlutusScriptRefByTextTakesATypedRedeemer()
+    {
+        ResolvedInput funds = Funds(10_000_000);
+        Script script = TestScripts.ValidityRange;
+        Credential redeemer = Credential.Create(0, new Hash28(new byte[28]));
+        InputBuilderResult result = new InputBuilder(funds.Outref, funds.Output).PlutusScriptRef(script.HashHex(), redeemer);
+        Assert.Equal(TxBuilder.ToPlutusData(redeemer).Raw.ToArray(), Assert.NotNull(result.Requirements.RedeemerData).Raw.ToArray());
+    }
+
+    // A draft output marked as change stays as written; the change goes to the TxBuilder's own address.
+    [Fact]
+    public async Task CompleteAsync_KeepsADraftChangeMarkedOutputAsWritten()
+    {
+        ResolvedInput funds = Funds(30_000_000);
+        TransactionBuilder draft = new TransactionBuilder().AddInput(funds.Outref).AddOutput(Other, Lovelace.Create(5_000_000), isChange: true);
+        ConwayTransactionBody body = Body(await Medium(funds).CompleteAsync(draft, TestContext.Current.CancellationToken));
+        Assert.Equal(2, body.Outputs.Count);
+        _ = Assert.Single(body.Outputs, output => output.Address.Span.SequenceEqual(OtherAddress) && output.Amount.Lovelace == 5_000_000UL);
+        _ = Assert.Single(body.Outputs, output => output.Address.Span.SequenceEqual(OwnAddress));
+    }
+
+    // A draft input is not selected again, and a draft without protocol parameters is priced with the provider's.
+    [Fact]
+    public async Task CompleteAsync_SelectsOnlyFromOutsideTheDraftInputs()
+    {
+        ResolvedInput small = Funds(8_000_000);
+        ResolvedInput large = Funds(30_000_000, 2);
+        TransactionBuilder draft = new TransactionBuilder().AddInput(small.Outref).AddOutput(Other, Lovelace.Create(20_000_000));
+        ConwayTransactionBody body = Body(await Medium(small, large).CompleteAsync(draft, TestContext.Current.CancellationToken));
+        Assert.Equal(2, body.Inputs.Count);
+        Assert.Equal(2, body.Inputs.Select(input => input.TransactionId.ToString()).Distinct().Count());
+    }
+
+    private static string Own => WalletAddress.FromBytes(OwnAddress).ToBech32();
+
+    private static string Other => WalletAddress.FromBytes(OtherAddress).ToBech32();
+
+    private static ResolvedInput Funds(ulong lovelace, byte id = 1) => new(TransactionInput.Create(new TxId([id, .. new byte[31]]), 0),
+        PostAlonzoTransactionOutput.Create(Address.Create(OwnAddress), Lovelace.Create(lovelace)));
+
+    private TxBuilder Medium(params ResolvedInput[] utxos) => new TxBuilder(new CliSnapshotProvider(fixture.Pp(fixture.Row("F01")), [.. utxos])).SetChangeAddress(Own).AddUnspentOutputs(utxos);
+
+    private static TransactionBuilder Draft() => new TransactionBuilder().AddInput(Funds(30_000_000).Outref);
+
+    private TransactionTemplateBuilder<int> Template(ResolvedInput funds) => TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(fixture.Pp(fixture.Row("F01")), [funds]))
+        .SetChangeAddress(Own).AddStaticParty("payee", Other).AddInput((options, _) => options.Utxo = funds)
+        .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(5_000_000); });
+
+    private static ConwayTransactionBody Body(Transaction transaction) =>
+        Assert.IsType<ConwayTransactionBody>(Assert.IsType<PostMaryTransaction>(transaction.Value).Body.Value);
 }

@@ -68,7 +68,7 @@ public sealed class TypedIdBuilderTests
         {
             options.Policy = PolicyId.Parse(PolicyText);
             options.Assets["01"] = 1;
-        }).Build(eval: false)(0)).Value)))
+        }).Build(eval: false)(0, TestContext.Current.CancellationToken)).Value)))
     ];
 
     [Theory]
@@ -109,15 +109,15 @@ public sealed class TypedIdBuilderTests
     public async Task AMintOptionWithAssetsAndNoPolicyThrowsNamingTheOption()
     {
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Template().AddMint((options, _) => options.Assets["01"] = 1).Build(eval: false)(0));
+            Template().AddMint((options, _) => options.Assets["01"] = 1).Build(eval: false)(0, TestContext.Current.CancellationToken));
         Assert.Equal("A mint option has assets but no policy: set MintOptions.Policy.", error.Message);
     }
 
     [Fact]
     public async Task AMintOptionWithNoAssetsAndNoPolicyBuildsSilently()
     {
-        byte[] plain = Bytes(Assert.IsType<PostMaryTransaction>((await Template().Build(eval: false)(0)).Value));
-        byte[] withOption = Bytes(Assert.IsType<PostMaryTransaction>((await Template().AddMint((_, _) => { }).Build(eval: false)(0)).Value));
+        byte[] plain = Bytes(Assert.IsType<PostMaryTransaction>((await Template().Build(eval: false)(0, TestContext.Current.CancellationToken)).Value));
+        byte[] withOption = Bytes(Assert.IsType<PostMaryTransaction>((await Template().AddMint((_, _) => { }).Build(eval: false)(0, TestContext.Current.CancellationToken)).Value));
         Assert.Equal(plain, withOption);
     }
 

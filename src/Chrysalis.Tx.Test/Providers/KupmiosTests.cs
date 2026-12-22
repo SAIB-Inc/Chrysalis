@@ -442,7 +442,7 @@ public class KupmiosTests
         using Kupmios provider = Create(stub);
         // The policy compares its redeemer with the context's range: slots 10 and 20 are 1 and 2 seconds after the start.
         _ = await new TxBuilder(provider).AddUnspentOutputs([SlotNetworkConfigTests.Funds]).ProvideCollateral([SlotNetworkConfigTests.Collateral])
-            .SetChangeAddress(BlockfrostTests.Address).SetValidFrom(10).SetValidUntil(20)
+            .SetChangeAddress(BlockfrostTests.Address).SetValidFrom(10).SetValidTo(20)
             .AddMint(PolicyId.Parse(((Script)TestScripts.ValidityRange).HashHex()), new() { ["00"] = 1 }, TestScripts.ValidityRange, TestScripts.Range(1_767_225_601_000, 1_767_225_602_000))
             .CompleteAsync(TestContext.Current.CancellationToken);
         Assert.Equal(["queryLedgerState/protocolParameters", "queryNetwork/startTime", "queryLedgerState/eraSummaries"], methods);

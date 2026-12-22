@@ -652,7 +652,7 @@ public static class TransactionBuilderExtensions
         }
         if (changed && updated is { } redeemers)
         {
-            _ = builder.SetRedeemers(redeemers);
+            _ = builder.WriteRedeemers(redeemers);
         }
         return changed;
 

@@ -139,8 +139,7 @@ public static class TransactionValidator
         {
             NetworkType.Mainnet => 1,
             NetworkType.Testnet or NetworkType.Preview or NetworkType.Preprod => 0,
-            NetworkType.Unknown => null,
-            _ => null
+            NetworkType.Unknown or _ => null
         };
         bool provided = expected is not null;
         if (builder.NetworkId is { } named && Differs(named))

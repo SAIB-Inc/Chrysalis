@@ -35,12 +35,12 @@ public sealed class BuilderFollowUpTests
 
         if (needed)
         {
-            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0, TestContext.Current.CancellationToken));
             Assert.StartsWith("Insufficient spending funds: ", error.Message, StringComparison.Ordinal);
             return;
         }
 
-        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0)).Value);
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0, TestContext.Current.CancellationToken)).Value);
         TransactionInput input = Assert.Single(tx.Body.Inputs);
         Assert.Equal((small.Outref.TransactionId.ToString(), small.Outref.Index),
             (input.TransactionId.ToString(), input.Index));
@@ -57,7 +57,7 @@ public sealed class BuilderFollowUpTests
         TransactionTemplateBuilder<int> builder = TransactionTemplateBuilder.Create<int>(provider)
             .SetChangeAddress(CliSnapshotProvider.Bech32(hooked.Output))
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
-            .SetPreBuildHook((transaction, _, _) => transaction.AddInput(hooked.Outref));
+            .AddPreBuildHook((transaction, _, _) => transaction.AddInput(hooked.Outref));
         if (excluded)
         {
             _ = builder.ExcludeUtxo(hooked.Outref);
@@ -66,12 +66,12 @@ public sealed class BuilderFollowUpTests
         string hookedId = hooked.Outref.TransactionId.ToString();
         if (!excluded)
         {
-            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0, TestContext.Current.CancellationToken));
             Assert.Equal($"Duplicate spending input {hookedId}#{hooked.Outref.Index}.", error.Message);
             return;
         }
 
-        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0)).Value);
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0, TestContext.Current.CancellationToken)).Value);
         (string Id, ulong Index)[] expected = [(hookedId, hooked.Outref.Index), (other.Outref.TransactionId.ToString(), other.Outref.Index)];
         Assert.Equal(expected.Order(), tx.Body.Inputs.Select(input => (input.TransactionId.ToString(), input.Index)).Order());
         Assert.Equal(50_000_000UL, tx.Body.Outputs.Aggregate(tx.Body.Fee, (sum, output) => sum + output.Amount.Lovelace));

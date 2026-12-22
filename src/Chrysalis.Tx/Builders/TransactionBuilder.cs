@@ -24,7 +24,6 @@ public class TransactionBuilder
 
     private List<TransactionInput> _inputs = [];
     private List<TransactionOutput> _outputs = [];
-    private ulong? _validityStart;
     private List<Certificate>? _certificates;
     private byte[]? _auxDataHash;
     private byte[]? _scriptDataHash;
@@ -96,8 +95,11 @@ public class TransactionBuilder
     /// <summary>Gets the current fee.</summary>
     public ulong Fee { get; private set; }
 
-    /// <summary>Gets the current time-to-live.</summary>
-    public ulong? TimeToLive { get; private set; }
+    /// <summary>Gets the first slot the transaction is valid in, or null for no lower bound.</summary>
+    public ulong? ValidFrom { get; private set; }
+
+    /// <summary>Gets the last slot the transaction is valid in (its time-to-live), or null for no upper bound.</summary>
+    public ulong? ValidTo { get; private set; }
 
     /// <summary>Gets the current total collateral.</summary>
     public ulong? TotalCollateral { get; private set; }
@@ -285,17 +287,17 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Sets the transaction time-to-live.</summary>
-    public TransactionBuilder SetTtl(ulong ttl)
+    /// <summary>Sets the last slot the transaction is valid in (its time-to-live).</summary>
+    public TransactionBuilder SetValidTo(ulong slot)
     {
-        TimeToLive = ttl;
+        ValidTo = slot;
         return this;
     }
 
-    /// <summary>Sets the validity interval start slot.</summary>
-    public TransactionBuilder SetValidityIntervalStart(ulong validityStart)
+    /// <summary>Sets the first slot the transaction is valid in.</summary>
+    public TransactionBuilder SetValidFrom(ulong slot)
     {
-        _validityStart = validityStart;
+        ValidFrom = slot;
         return this;
     }
 
@@ -317,6 +319,13 @@ public class TransactionBuilder
         _ = RedeemerSet.AddCert(_certificates.Count - 1, redeemer);
         AddSignersInternal(requiredSigners);
         return this;
+    }
+
+    /// <summary>Adds a certificate with a Plutus script witness, taking the redeemer as any typed value.</summary>
+    public TransactionBuilder AddCertificate(Certificate certificate, Script script, ICborType redeemer, params KeyHash[] requiredSigners)
+    {
+        ArgumentNullException.ThrowIfNull(redeemer);
+        return AddCertificate(certificate, script, TxBuilder.ToPlutusData(redeemer), requiredSigners);
     }
 
     /// <summary>Sets the withdrawals (replaces any existing).</summary>
@@ -342,6 +351,13 @@ public class TransactionBuilder
         _ = RedeemerSet.AddReward(rewardAddressHex, redeemer);
         AddSignersInternal(requiredSigners);
         return this;
+    }
+
+    /// <summary>Adds a withdrawal with a Plutus script witness, taking the redeemer as any typed value.</summary>
+    public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount, Script script, ICborType redeemer, params KeyHash[] requiredSigners)
+    {
+        ArgumentNullException.ThrowIfNull(redeemer);
+        return AddWithdrawal(rewardAddressHex, amount, script, TxBuilder.ToPlutusData(redeemer), requiredSigners);
     }
 
     // ── Minting ──
@@ -374,6 +390,13 @@ public class TransactionBuilder
         return this;
     }
 
+    /// <summary>Adds a single token mint/burn with a Plutus script witness, taking the redeemer as any typed value.</summary>
+    public TransactionBuilder AddMint(PolicyId policy, string assetNameHex, long amount, Script script, ICborType redeemer, params KeyHash[] requiredSigners)
+    {
+        ArgumentNullException.ThrowIfNull(redeemer);
+        return AddMint(policy, assetNameHex, amount, script, TxBuilder.ToPlutusData(redeemer), requiredSigners);
+    }
+
     /// <summary>Adds a mint operation with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
     public TransactionBuilder AddMint(MultiAssetMint mint, Script script, PlutusData redeemer, params KeyHash[] requiredSigners)
     {
@@ -384,6 +407,13 @@ public class TransactionBuilder
         _ = RedeemerSet.AddMint(policy, redeemer);
         AddSignersInternal(requiredSigners);
         return this;
+    }
+
+    /// <summary>Adds a mint operation with a Plutus script witness, taking the redeemer as any typed value.</summary>
+    public TransactionBuilder AddMint(MultiAssetMint mint, Script script, ICborType redeemer, params KeyHash[] requiredSigners)
+    {
+        ArgumentNullException.ThrowIfNull(redeemer);
+        return AddMint(mint, script, TxBuilder.ToPlutusData(redeemer), requiredSigners);
     }
 
     /// <summary>Replaces the entire mint operation.</summary>
@@ -656,6 +686,12 @@ public class TransactionBuilder
     /// </summary>
     public TransactionBuilder SetRedeemers(Redeemers redeemers)
     {
+        RedeemersSetByIndex = true;
+        return WriteRedeemers(redeemers);
+    }
+
+    internal TransactionBuilder WriteRedeemers(Redeemers redeemers)
+    {
         Redeemers = redeemers;
         return this;
     }
@@ -697,11 +733,11 @@ public class TransactionBuilder
             inputs: CborList.Create(_inputs, hasSetTag: true),
             outputs: CborList.Create(_outputs),
             fee: Fee,
-            timeToLive: TimeToLive,
+            timeToLive: ValidTo,
             certificates: WrapIfNotNull(_certificates),
             withdrawals: CurrentWithdrawals,
             auxiliaryDataHash: _auxDataHash is { } auxHash ? new Hash32(auxHash) : null,
-            validityIntervalStart: _validityStart,
+            validityIntervalStart: ValidFrom,
             mint: Mint,
             scriptDataHash: _scriptDataHash is { } dataHash ? new Hash32(dataHash) : null,
             collateral: WrapIfNotNull(_collateral),
@@ -755,12 +791,13 @@ public class TransactionBuilder
     internal IReadOnlyList<NativeScript>? NativeScripts => _nativeScripts;
     internal IReadOnlyList<(ReadOnlyMemory<byte> Bytes, int Version)> PlutusScripts => _plutusScripts;
     internal VotingProcedures? Votes { get; private set; }
+    internal bool RedeemersSetByIndex { get; private set; }
 
     internal void RejectSignatures()
     {
         if (_vkeyWitnesses is { Count: > 0 } || _bootstrapWitnesses is { Count: > 0 })
         {
-            throw new InvalidOperationException("sign after the fee is set");
+            throw new InvalidOperationException("The draft carries a signature; sign the transaction that CompleteAsync returns.");
         }
     }
 

@@ -152,8 +152,8 @@ public sealed class OfficialUnionTxTests
                 _ = options.SetRedeemerBuilder(_ => data);
             })
             .Build(eval: false);
-        _ = await Assert.ThrowsAsync<CborValidationException>(() => Template(default(CodecPlutusData))(0));
-        PostMaryTransaction built = Assert.IsType<PostMaryTransaction>((await Template(CborString.Create("not Plutus data"))(0)).Value);
+        _ = await Assert.ThrowsAsync<CborValidationException>(() => Template(default(CodecPlutusData))(0, TestContext.Current.CancellationToken));
+        PostMaryTransaction built = Assert.IsType<PostMaryTransaction>((await Template(CborString.Create("not Plutus data"))(0, TestContext.Current.CancellationToken)).Value);
         Assert.Null(Assert.IsType<PostAlonzoTransactionWitnessSet>(built.Witnesses.Value).Redeemers);
     }
 

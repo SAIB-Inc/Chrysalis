@@ -110,17 +110,16 @@ public static class Evaluator
     internal static EvaluationResult Run(Term<DeBruijn> applied, CostModel model, int plutusVersion, ExBudget? budget, Caser caser = Caser.Full)
     {
         CekMachine machine = new(budget, model, caser);
-        CekValue value;
         try
         {
-            value = machine.RunValue(applied);
+            CekValue value = machine.RunValue(applied);
+            ValidateReturnValue(value, plutusVersion);
         }
         catch (EvaluationException failure)
         {
             failure.Traces = TracesOf(applied, model, budget, caser);
             throw;
         }
-        ValidateReturnValue(value, plutusVersion);
         return new EvaluationResult(RedeemerTag: 0, Index: 0, ExUnits: UsedUnits(budget ?? ExBudget.Unlimited, machine.RemainingBudget));
     }
 

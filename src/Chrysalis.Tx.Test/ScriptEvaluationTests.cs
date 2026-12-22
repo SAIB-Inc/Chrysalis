@@ -59,7 +59,7 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
     [Fact]
     public void TxInfoTimesAValidityStartBeforeShelleyAsTheLedgerDoes()
     {
-        TransactionBuilder builder = WithMaximum(Mint(3, "(con unit ())")).SetValidityIntervalStart(0).SetTtl(86_500);
+        TransactionBuilder builder = WithMaximum(Mint(3, "(con unit ())")).SetValidFrom(0).SetValidTo(86_500);
         PlutusDataConstr info = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.BuildTxInfoV3(builder.BuildBody(), builder.BuildWitnessSet(), [Funds], SlotNetworkConfig.Preprod));
         PlutusDataConstr range = Assert.IsType<PlutusDataConstr>(info.Fields[7]);
         Assert.Equal(1_654_041_600_000, Bound(range, 0));
