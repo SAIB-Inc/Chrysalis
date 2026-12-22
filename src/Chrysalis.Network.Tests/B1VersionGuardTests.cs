@@ -33,8 +33,10 @@ public sealed class B1VersionGuardTests
     public async Task MonitorAllowsSupportedMeasures()
     {
         // SYNTHETIC reply [12,0,{}], used only to test guard/send behavior, not node measure semantics.
-        using ProtocolReplay replay = new(ProtocolType.LocalTxMonitor, Convert.FromHexString("830c00a0"));
+        using ProtocolReplay replay = new(ProtocolType.LocalTxMonitor, PreprodFixtureTests.Wire("c3-in-p9-002.cbor"), Convert.FromHexString("830c00a0"));
         LocalTxMonitor monitor = ExplicitMonitor(replay.Channel, 32788);
+        _ = Assert.IsType<Acquired>(await monitor.AcquireAsync(CancellationToken.None));
+        Assert.Equal(PreprodFixtureTests.Wire("c5-out-p9-002.cbor"), replay.ReadSentPayload());
         _ = Assert.IsType<ReplyGetMeasures>(await monitor.GetMeasuresAsync(CancellationToken.None));
         Assert.Equal(Convert.FromHexString("810b"), replay.ReadSentPayload());
     }
@@ -43,8 +45,10 @@ public sealed class B1VersionGuardTests
     [Fact]
     public async Task StandaloneMonitorWithoutContextBehavesAsBefore()
     {
-        using ProtocolReplay replay = new(ProtocolType.LocalTxMonitor, Convert.FromHexString("830c00a0"));
+        using ProtocolReplay replay = new(ProtocolType.LocalTxMonitor, PreprodFixtureTests.Wire("c3-in-p9-002.cbor"), Convert.FromHexString("830c00a0"));
         LocalTxMonitor monitor = new(replay.Channel);
+        _ = Assert.IsType<Acquired>(await monitor.AcquireAsync(CancellationToken.None));
+        Assert.Equal(PreprodFixtureTests.Wire("c5-out-p9-002.cbor"), replay.ReadSentPayload());
         _ = Assert.IsType<ReplyGetMeasures>(await monitor.GetMeasuresAsync(CancellationToken.None));
         Assert.Equal(Convert.FromHexString("810b"), replay.ReadSentPayload());
     }

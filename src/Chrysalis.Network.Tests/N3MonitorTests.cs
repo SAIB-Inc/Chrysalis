@@ -45,13 +45,45 @@ public sealed class N3MonitorTests
     }
 
     [Fact]
+    public async Task AnUnacquiredReleaseSendsNothing()
+    {
+        using ProtocolReplay replay = new(ProtocolType.LocalTxMonitor);
+        LocalTxMonitor monitor = new(replay.Channel);
+        await monitor.ReleaseAsync(CancellationToken.None);
+        replay.AssertNothingSent("A release with nothing acquired wrote an outgoing frame.");
+    }
+
+    [Theory]
+    [InlineData("NextTx")]
+    [InlineData("HasTx")]
+    [InlineData("GetSizes")]
+    [InlineData("GetMeasures")]
+    public async Task AnUnacquiredMonitorQueryIsRefusedBeforeAnyByte(string call)
+    {
+        using ProtocolReplay replay = new(ProtocolType.LocalTxMonitor, PreprodFixtureTests.Wire("c5-in-p9-003.cbor"));
+        LocalTxMonitor monitor = new(replay.Channel);
+        Task<LocalTxMonitorMessage> Query() => call switch
+        {
+            "NextTx" => monitor.NextTxAsync(CancellationToken.None),
+            "HasTx" => monitor.HasTxAsync(ConwayTxId[8..], CancellationToken.None),
+            "GetSizes" => monitor.GetSizesAsync(CancellationToken.None),
+            _ => monitor.GetMeasuresAsync(CancellationToken.None)
+        };
+        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(Query);
+        Assert.Contains("AcquireAsync", refusal.Message, StringComparison.Ordinal);
+        replay.AssertNothingSent("An unacquired monitor query wrote an outgoing frame.");
+    }
+
+    [Fact]
     public async Task HasTxSendsTheIdAsCardanoCliDoes()
     {
         JsonElement request = PreprodFixtures.Find("messages", "id", "c5-out-p9-003");
         byte[] reply = PreprodFixtureTests.Wire("c5-in-p9-003.cbor");
-        using ProtocolReplay replay = new(ProtocolType.LocalTxMonitor, reply, reply);
+        using ProtocolReplay replay = new(ProtocolType.LocalTxMonitor, PreprodFixtureTests.Wire("c3-in-p9-002.cbor"), reply, reply);
         LocalTxMonitor monitor = new(replay.Channel);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
+        _ = Assert.IsType<Acquired>(await monitor.AcquireAsync(deadline.Token));
+        Assert.Equal(PreprodFixtureTests.Wire("c5-out-p9-002.cbor"), replay.ReadSentPayload());
         string txId = request.GetProperty("txId").GetString()!;
         Assert.False(Assert.IsType<ReplyHasTx>(await monitor.HasTxAsync(txId, deadline.Token)).HasTx);
         Assert.Equal(PreprodFixtureTests.Wire("c5-out-p9-003.cbor"), replay.ReadSentPayload());
@@ -86,9 +118,11 @@ public sealed class N3MonitorTests
     [InlineData("0x3da9a3b38dce0e87ca4a88f3328caac7a970cf9ac40424cde2b675768d11")] // not hexadecimal
     public async Task MalformedIdIsRefusedBeforeAnythingIsSent(string txId)
     {
-        using ProtocolReplay replay = new(ProtocolType.LocalTxMonitor);
+        using ProtocolReplay replay = new(ProtocolType.LocalTxMonitor, PreprodFixtureTests.Wire("c3-in-p9-002.cbor"));
         replay.CompleteIncoming();
         LocalTxMonitor monitor = new(replay.Channel);
+        _ = Assert.IsType<Acquired>(await monitor.AcquireAsync(CancellationToken.None));
+        Assert.Equal(PreprodFixtureTests.Wire("c5-out-p9-002.cbor"), replay.ReadSentPayload());
         _ = await Assert.ThrowsAsync<ArgumentException>(() => monitor.HasTxAsync(txId, CancellationToken.None));
         _ = await Assert.ThrowsAsync<ArgumentException>(() => monitor.HasTxAsync(new EraTxId(6, new byte[txId.Length / 2]), CancellationToken.None));
         replay.AssertNothingSent("A malformed transaction id wrote an outgoing frame.");

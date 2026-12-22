@@ -20,7 +20,7 @@ public closed partial record KeepAliveMessage : CborRecord;
 [CborIndex(0)]
 public partial record MessageKeepAlive(
     [CborOrder(0)] int Idx,
-    [CborOrder(1)] uint Cookie
+    [CborOrder(1)] ushort Cookie
 ) : KeepAliveMessage;
 
 /// <summary>
@@ -33,7 +33,7 @@ public partial record MessageKeepAlive(
 [CborIndex(1)]
 public partial record MessageKeepAliveResponse(
     [CborOrder(0)] int Idx,
-    [CborOrder(1)] uint Cookie
+    [CborOrder(1)] ushort Cookie
 ) : KeepAliveMessage;
 
 /// <summary>
@@ -57,14 +57,14 @@ public static class KeepAliveMessages
     /// </summary>
     /// <param name="cookie">An opaque cookie value the peer must echo back.</param>
     /// <returns>A new <see cref="MessageKeepAlive"/> with the correct CBOR index.</returns>
-    public static MessageKeepAlive KeepAlive(uint cookie) => new(0, cookie);
+    public static MessageKeepAlive KeepAlive(ushort cookie) => new(0, cookie);
 
     /// <summary>
     /// Creates a <see cref="MessageKeepAliveResponse"/> echoing back the received cookie.
     /// </summary>
     /// <param name="cookie">The cookie value from the KeepAlive request to echo back.</param>
     /// <returns>A new <see cref="MessageKeepAliveResponse"/> with the correct CBOR index.</returns>
-    public static MessageKeepAliveResponse KeepAliveResponse(uint cookie) => new(1, cookie);
+    public static MessageKeepAliveResponse KeepAliveResponse(ushort cookie) => new(1, cookie);
 
     /// <summary>
     /// Creates a <see cref="MessageDone"/> to signal the end of the KeepAlive session.

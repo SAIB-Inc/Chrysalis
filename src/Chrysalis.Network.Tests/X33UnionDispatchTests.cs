@@ -75,15 +75,15 @@ public sealed class X33UnionDispatchTests
     [InlineData("82182200", typeof(GlobalQuery), 4)] // Pallas/Consensus: GetLedgerPeerSnapshot(All)
     [InlineData("82008200820682182200", typeof(BaseQuery), 10)] // Conway block-query envelope
     [InlineData("820680", typeof(UtxoByAddressQuery), 3)]
-    [InlineData("820F80", typeof(UtxoByAddressQuery), 3)]
+    [InlineData("820F80", typeof(UtxoByTxInQuery), 3)]
     [InlineData("82069FFF", typeof(UtxoByAddressQuery), 4)]
-    [InlineData("820F9FFF", typeof(UtxoByAddressQuery), 4)]
+    [InlineData("820F9FFF", typeof(UtxoByTxInQuery), 4)]
     [InlineData("9F01FF", typeof(GlobalQuery), 3)]
     [InlineData("9F03F6FF", typeof(BaseQuery), 4)]
     [InlineData("9F03F7FF", typeof(BaseQuery), 4)] // Intentional: X9 omitted the break after undefined.
     [InlineData("8301810100", typeof(GlobalQuery), 5)]
     [InlineData("820681420102", typeof(UtxoByAddressQuery), 6)]
-    [InlineData("820181420102", typeof(UtxoByAddressQuery), 6)]
+    [InlineData("820181420102", typeof(GlobalQuery), 6)]
     [InlineData("820F81825820000000000000000000000000000000000000000000000000000000000000000000", typeof(UtxoByTxInQuery), 39)]
     [InlineData("820F829F" + EncodedTxId + "00FF82" + EncodedTxId + "01", typeof(UtxoByTxInQuery), 76)] // The next TxIn requires advancing past the first TxIn break.
     [InlineData("820F8183000102", typeof(GlobalQuery), 7)] // Lazy TxIn lookalike with unread third element.
@@ -98,7 +98,7 @@ public sealed class X33UnionDispatchTests
     [InlineData("82209F0681420102FF", typeof(BaseQuery), 9)] // Synthetic R2: negative BaseQuery around indefinite UtxoByAddressQuery.
     [InlineData("82209F0F8182" + EncodedTxId + "00FF", typeof(BaseQuery), 42)] // Synthetic R2: negative BaseQuery around indefinite UtxoByTxInQuery.
     [InlineData("82009F068000FF", typeof(GlobalQuery), 7)] // Synthetic R2 control: extra item inside indefinite inner array stays Global.
-    public void LegacyQueryOverlapIsUnchanged(string hex, Type expectedType, int expectedConsumed)
+    public void AListArgumentIsAUtxoQueryOnlyUnderItsSelector(string hex, Type expectedType, int expectedConsumed)
     {
         byte[] bytes = Convert.FromHexString(hex);
         QueryReq chosen = ReadWithoutDecodeThrows(QueryReq.Read, bytes, out int consumed);

@@ -33,6 +33,7 @@ public class ChainSync : IMiniProtocol
     private readonly ChannelBuffer _buffer;
     private readonly ReadOnlyMemory<byte> _preEncodedNextRequest;
     private readonly ReplyLimit? _replies;
+    private int _owed;
 
     /// <summary>The one follow that may drive this handler at a time.</summary>
     internal OwedReply Follows { get; }
@@ -98,6 +99,8 @@ public class ChainSync : IMiniProtocol
             throw new InvalidOperationException($"Cannot find intersection in state {State}");
         }
 
+        EnsureNoneOwed("find an intersection");
+
         Points message = new([.. points]);
         MessageFindIntersect messageCbor = ChainSyncMessages.FindIntersect(message);
         using ReplyLimit.Wait? wait = _replies?.Start(Protocol);
@@ -105,6 +108,11 @@ public class ChainSync : IMiniProtocol
 
         State = ChainSyncState.Intersect;
         ChainSyncMessage response = await _buffer.ReceiveFullMessageAsync<ChainSyncMessage>(cancellationToken).ConfigureAwait(false);
+        if (response is not MessageIntersectResult)
+        {
+            throw new InvalidOperationException($"ChainSync expected an intersection reply but the node sent {response.GetType().Name}.");
+        }
+
         State = ChainSyncState.Idle;
 
         return response;
@@ -118,6 +126,8 @@ public class ChainSync : IMiniProtocol
     public async Task<MessageNextResponse?> NextRequestAsync(CancellationToken cancellationToken)
     {
         MessageNextResponse? response = null;
+
+        EnsureNoneOwed("request the next update");
 
         switch (State)
         {
@@ -160,21 +170,30 @@ public class ChainSync : IMiniProtocol
 
     /// <summary>
     /// Sends a single MsgRequestNext without waiting for a response.
-    /// For use in pipelined sync where the caller manages in-flight count.
+    /// For use in pipelined sync. Until every reply is received with <see cref="ReceiveNextResponseAsync"/>, <see cref="FindIntersectionAsync"/>, <see cref="NextRequestAsync"/> and <see cref="DoneAsync"/> are refused.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task SendNextRequestAsync(CancellationToken cancellationToken) => _buffer.SendPreEncodedSegmentAsync(_preEncodedNextRequest, cancellationToken);
+    public async Task SendNextRequestAsync(CancellationToken cancellationToken)
+    {
+        await _buffer.SendPreEncodedSegmentAsync(_preEncodedNextRequest, cancellationToken).ConfigureAwait(false);
+        _ = Interlocked.Increment(ref _owed);
+    }
 
     /// <summary>The most requests one <see cref="SendNextRequestBatchAsync"/> call sends: one maximum-size wire segment of 10-byte requests.</summary>
     public const int MaxNextRequestBatch = AgentChannel.MaxRawBatchBytes / (ProtocolConstants.SegmentHeaderSize + 2);
 
     /// <summary>
     /// Sends N MsgRequestNext messages in a single batched write for pipelined sync.
+    /// Until every reply is received with <see cref="ReceiveNextResponseAsync"/>, <see cref="FindIntersectionAsync"/>, <see cref="NextRequestAsync"/> and <see cref="DoneAsync"/> are refused.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="count"/> exceeds <see cref="MaxNextRequestBatch"/> requests in one batch. No requests are written.
     /// </exception>
-    public Task SendNextRequestBatchAsync(int count, CancellationToken cancellationToken) => _buffer.SendPreEncodedSegmentBatchAsync(_preEncodedNextRequest, count, cancellationToken);
+    public async Task SendNextRequestBatchAsync(int count, CancellationToken cancellationToken)
+    {
+        await _buffer.SendPreEncodedSegmentBatchAsync(_preEncodedNextRequest, count, cancellationToken).ConfigureAwait(false);
+        _ = Interlocked.Add(ref _owed, count);
+    }
 
     /// <summary>
     /// Receives the next chain-sync response. A single <see cref="MessageNextResponse"/> union serves
@@ -186,7 +205,32 @@ public class ChainSync : IMiniProtocol
     public Task<MessageNextResponse> ReceiveNextResponseAsync(CancellationToken cancellationToken) => ReceiveNextAsync(cancellationToken).AsTask();
 
     /// <summary><see cref="ReceiveNextResponseAsync"/> without the <see cref="Task"/>, for the follower.</summary>
-    internal ValueTask<MessageNextResponse> ReceiveNextAsync(CancellationToken cancellationToken) => _buffer.ReceiveFullMessageAsync<MessageNextResponse>(cancellationToken);
+    internal ValueTask<MessageNextResponse> ReceiveNextAsync(CancellationToken cancellationToken)
+    {
+        ValueTask<MessageNextResponse> reply = _buffer.ReceiveFullMessageAsync<MessageNextResponse>(cancellationToken);
+        return reply.IsCompletedSuccessfully ? new ValueTask<MessageNextResponse>(CountReply(reply.Result)) : ReceiveCountedAsync(reply);
+    }
+
+    private async ValueTask<MessageNextResponse> ReceiveCountedAsync(ValueTask<MessageNextResponse> pending) => CountReply(await pending.ConfigureAwait(false));
+
+    private MessageNextResponse CountReply(MessageNextResponse reply)
+    {
+        if (reply is not MessageAwaitReply)
+        {
+            _ = Interlocked.Decrement(ref _owed);
+        }
+
+        return reply;
+    }
+
+    private void EnsureNoneOwed(string action)
+    {
+        int owed = Volatile.Read(ref _owed);
+        if (owed > 0)
+        {
+            throw new InvalidOperationException($"ChainSync cannot {action} while {owed} pipelined replies are owed. Receive them first.");
+        }
+    }
 
     /// <summary>
     /// Terminates the Chain-Sync protocol.
@@ -197,6 +241,8 @@ public class ChainSync : IMiniProtocol
         {
             throw new InvalidOperationException($"Cannot send done in state {State}");
         }
+
+        EnsureNoneOwed("send Done");
 
         MessageDone doneMessage = ChainSyncMessages.Done();
         await _buffer.SendFullMessageAsync<ChainSyncMessage>(doneMessage, cancellationToken).ConfigureAwait(false);

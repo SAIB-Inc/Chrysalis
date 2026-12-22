@@ -89,6 +89,7 @@ public sealed class Recv1Mr4DefectTests
         using SendBearer bearer = new();
         ManualClock clock = new();
         await using NodeClient client = await N5ReplyLimitTests.StartedNodeAsync(bearer, clock, CancellationToken.None);
+        await N5ReplyLimitTests.AcquireMonitorAsync(client, bearer);
         bearer.Output.OnCancelPendingFlush = static () => throw new IOException("secondary cleanup error");
         Task pending = client.LocalTxMonitor.GetSizesAsync(CancellationToken.None);
         try
@@ -596,7 +597,7 @@ public sealed class Recv1Mr4DefectTests
         await sent.Task.WaitAsync(N5Wire.Deadline, CancellationToken.None);
         MessageKeepAlive request = Assert.IsType<MessageKeepAlive>(
             CborSerializer.Deserialize<KeepAliveMessage>(bearer.Output.Bytes.AsMemory(sentBefore + ProtocolConstants.SegmentHeaderSize)));
-        uint wrongCookie = (request.Cookie + 1u) & 0xFFFFu;
+        ushort wrongCookie = (ushort)(request.Cookie + 1);
         return CborSerializer.Serialize(KeepAliveMessages.KeepAliveResponse(wrongCookie));
     }
 
