@@ -26,7 +26,7 @@ public static class TransactionValidator
     /// It sees only the Plutus scripts of the witness set (so not a V3 script supplied by reference) and does not know the signed size (so it reports no transaction size).
     /// It knows no provider, so it holds the addresses only to the body's network id (or to each other when there is none): <see cref="TransactionRule.WrongNetwork"/> is reported once, for the first address that disagrees.
     /// </summary>
-    public static List<string> Validate(TransactionBuilder builder)
+    internal static List<string> Validate(TransactionBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
@@ -272,10 +272,10 @@ public static class TransactionValidator
 
     private static void CheckDuplicateInputs(TransactionBuilder builder, List<string> issues)
     {
-        HashSet<(TxId, ulong)> seen = [];
+        SortedSet<TransactionInput> seen = [with(TxBuilder.InputComparer)];
         foreach (TransactionInput input in builder.Inputs)
         {
-            if (!seen.Add((input.TransactionId, input.Index)))
+            if (!seen.Add(input))
             {
                 issues.Add($"Duplicate input: {Convert.ToHexString(input.TransactionId.AsSpan())}#{input.Index}");
             }

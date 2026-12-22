@@ -5,6 +5,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Builders;
+using Chrysalis.Tx.Models;
 using Xunit;
 
 namespace Chrysalis.Tx.Test;
@@ -41,6 +42,8 @@ public class RedeemerBuilderTests
     public void SpendRedeemerGetsCorrectIndexFromSortedInputOrder()
     {
         RedeemerBuilder builder = new();
+        TransactionBuilder body = new();
+        _ = body.AddInput(MakeInput(1, 1)).AddInput(MakeInput(1, 0)).AddInput(MakeInput(0, 0));
 
         builder.AddSpend(new InputBuilderResult(MakeInput(1, 1), MakeOutput(), new WitnessRequirements()));
         builder.AddSpend(new InputBuilderResult(MakeInput(1, 0), MakeOutput(), new WitnessRequirements()));
@@ -48,8 +51,7 @@ public class RedeemerBuilderTests
         WitnessRequirements reqs = new() { RedeemerData = MakeRedeemer(42) };
         builder.AddSpend(new InputBuilderResult(MakeInput(0, 0), MakeOutput(), reqs));
 
-        Redeemers redeemers = builder.Build();
-        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers.Value);
+        RedeemerMap map = Assert.IsType<RedeemerMap>(builder.Build(body)?.Value);
 
         Assert.Single(map.Value);
         Assert.True(HasKey(map, 0, 0)); // Spend tag=0, Index=0 (sorts first)
@@ -59,13 +61,14 @@ public class RedeemerBuilderTests
     public void MultipleSpendRedeemersGetSequentialIndices()
     {
         RedeemerBuilder builder = new();
+        TransactionBuilder body = new();
+        _ = body.AddInput(MakeInput(2, 0)).AddInput(MakeInput(1, 0)).AddInput(MakeInput(0, 0));
 
         builder.AddSpend(new InputBuilderResult(MakeInput(2, 0), MakeOutput(), new() { RedeemerData = MakeRedeemer(3) }));
         builder.AddSpend(new InputBuilderResult(MakeInput(1, 0), MakeOutput(), new() { RedeemerData = MakeRedeemer(2) }));
         builder.AddSpend(new InputBuilderResult(MakeInput(0, 0), MakeOutput(), new() { RedeemerData = MakeRedeemer(1) }));
 
-        Redeemers redeemers = builder.Build();
-        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers.Value);
+        RedeemerMap map = Assert.IsType<RedeemerMap>(builder.Build(body)?.Value);
 
         Assert.Equal(3, map.Value.Count);
         Assert.True(HasKey(map, 0, 0));
@@ -77,13 +80,14 @@ public class RedeemerBuilderTests
     public void MintRedeemersGetSortedPolicyIndices()
     {
         RedeemerBuilder builder = new();
+        TransactionBuilder body = new();
+        _ = body.AddMint(PolicyId.Parse(new string('C', 56)), "00", 1).AddMint(PolicyId.Parse(new string('A', 56)), "00", 1).AddMint(PolicyId.Parse(new string('B', 56)), "00", 1);
 
         builder.AddMint(PolicyId.Parse(new string('C', 56)), MakeRedeemer(2));
         builder.AddMint(PolicyId.Parse(new string('A', 56)), MakeRedeemer(1));
         builder.AddMint(PolicyId.Parse(new string('B', 56)), MakeRedeemer(3));
 
-        Redeemers redeemers = builder.Build();
-        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers.Value);
+        RedeemerMap map = Assert.IsType<RedeemerMap>(builder.Build(body)?.Value);
 
         Assert.Equal(3, map.Value.Count);
         Assert.True(HasKey(map, 1, 0));
@@ -95,14 +99,33 @@ public class RedeemerBuilderTests
     public void UpdateExUnitsAppliesCorrectly()
     {
         RedeemerBuilder builder = new();
+        TransactionBuilder body = new();
+        _ = body.AddInput(MakeInput(0, 0));
 
         builder.AddSpend(new InputBuilderResult(MakeInput(0, 0), MakeOutput(), new() { RedeemerData = MakeRedeemer(1) }));
-        builder.UpdateExUnits(0, 0, ExUnits.Create(1000, 2000));
+        builder.UpdateExUnits(RedeemerTag.Spend, 0, ExUnits.Create(1000, 2000));
 
-        Redeemers redeemers = builder.Build();
-        RedeemerMap map = Assert.IsType<RedeemerMap>(redeemers.Value);
+        RedeemerMap map = Assert.IsType<RedeemerMap>(builder.Build(body)?.Value);
 
         RedeemerValue val = GetValue(map, 0, 0);
+        Assert.Equal(1000UL, val.ExUnits.Mem);
+        Assert.Equal(2000UL, val.ExUnits.Steps);
+    }
+
+    [Fact]
+    public void ExUnitsStayOnTheLedgerIndexWhenAnInputHoldsNoRedeemer()
+    {
+        RedeemerBuilder builder = new();
+        TransactionBuilder body = new();
+        _ = body.AddInput(MakeInput(0, 0)).AddInput(MakeInput(1, 0));
+
+        _ = builder.AddSpend(new InputBuilderResult(MakeInput(1, 0), MakeOutput(), new() { RedeemerData = MakeRedeemer(1) }));
+        _ = builder.UpdateExUnits(RedeemerTag.Spend, 0, ExUnits.Create(1000, 2000));
+
+        RedeemerMap map = Assert.IsType<RedeemerMap>(builder.Build(body)?.Value);
+
+        Assert.Single(map.Value);
+        RedeemerValue val = GetValue(map, 0, 1);
         Assert.Equal(1000UL, val.ExUnits.Mem);
         Assert.Equal(2000UL, val.ExUnits.Steps);
     }
