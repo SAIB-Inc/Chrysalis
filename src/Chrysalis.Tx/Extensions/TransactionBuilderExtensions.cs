@@ -414,15 +414,7 @@ public static class TransactionBuilderExtensions
 
             OutputValue returnValue = ValueExtensions.FromPolicyMap(returnLovelace, value.Tokens(1));
 
-            Address returnAddress = selected[0].Output switch
-            {
-                AlonzoTransactionOutput alonzo => alonzo.Address,
-                PostAlonzoTransactionOutput postAlonzo => postAlonzo.Address,
-                ByronTxOut => throw new InvalidOperationException("Invalid transaction output type"),
-                null => throw CborUnionWire.Uninitialized(nameof(TransactionOutput))
-            };
-
-            TransactionOutput returnOutput = new OutputBuilder(returnAddress.Value.ToArray(), returnValue).Build();
+            TransactionOutput returnOutput = new OutputBuilder(selected[0].Output.Address.ToArray(), returnValue).Build();
             if (returnLovelace < FeeEngine.MinLovelace(returnOutput, cost))
             {
                 continue;

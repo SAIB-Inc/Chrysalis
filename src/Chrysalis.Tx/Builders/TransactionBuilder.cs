@@ -7,7 +7,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
-using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Fees;
@@ -43,7 +42,7 @@ public class TransactionBuilder
     private List<VKeyWitness>? _vkeyWitnesses;
     private List<NativeScript>? _nativeScripts;
     private List<BootstrapWitness>? _bootstrapWitnesses;
-    private readonly List<(ReadOnlyMemory<byte> Bytes, int Version)> _plutusScripts = [];
+    private readonly List<Script> _plutusScripts = [];
     private List<PlutusData>? _plutusData;
     private Redeemers _redeemers;
 
@@ -371,7 +370,7 @@ public class TransactionBuilder
             return this;
         }
 
-        Mint = MergeMints(Mint.Value, mint);
+        Mint = MintBuilder.Create().AddMint(Mint.Value).AddMint(mint).Build();
         return this;
     }
 
@@ -626,49 +625,51 @@ public class TransactionBuilder
     /// <summary>Adds a Plutus script, automatically routing by version.</summary>
     public TransactionBuilder AddPlutusScript(Script script)
     {
-        _plutusScripts.Add((script.Bytes(), script.Version()));
+        // A script with no Plutus bytes is refused here, not at Build.
+        _ = script.Bytes();
+        _plutusScripts.Add(script);
         return this;
     }
 
     /// <summary>Adds a Plutus V1 script.</summary>
     public TransactionBuilder AddPlutusV1Script(ReadOnlyMemory<byte> script)
     {
-        _plutusScripts.Add((script, 1));
+        _plutusScripts.Add(PlutusV1Script.Create(1, script));
         return this;
     }
 
     /// <summary>Adds a Plutus V1 script from hex.</summary>
     public TransactionBuilder AddPlutusV1Script(string scriptHex)
     {
-        _plutusScripts.Add((Convert.FromHexString(scriptHex), 1));
+        _plutusScripts.Add(PlutusV1Script.Create(1, Convert.FromHexString(scriptHex)));
         return this;
     }
 
     /// <summary>Adds a Plutus V2 script.</summary>
     public TransactionBuilder AddPlutusV2Script(ReadOnlyMemory<byte> script)
     {
-        _plutusScripts.Add((script, 2));
+        _plutusScripts.Add(PlutusV2Script.Create(2, script));
         return this;
     }
 
     /// <summary>Adds a Plutus V2 script from hex.</summary>
     public TransactionBuilder AddPlutusV2Script(string scriptHex)
     {
-        _plutusScripts.Add((Convert.FromHexString(scriptHex), 2));
+        _plutusScripts.Add(PlutusV2Script.Create(2, Convert.FromHexString(scriptHex)));
         return this;
     }
 
     /// <summary>Adds a Plutus V3 script.</summary>
     public TransactionBuilder AddPlutusV3Script(ReadOnlyMemory<byte> script)
     {
-        _plutusScripts.Add((script, 3));
+        _plutusScripts.Add(PlutusV3Script.Create(3, script));
         return this;
     }
 
     /// <summary>Adds a Plutus V3 script from hex.</summary>
     public TransactionBuilder AddPlutusV3Script(string scriptHex)
     {
-        _plutusScripts.Add((Convert.FromHexString(scriptHex), 3));
+        _plutusScripts.Add(PlutusV3Script.Create(3, Convert.FromHexString(scriptHex)));
         return this;
     }
 
@@ -759,13 +760,14 @@ public class TransactionBuilder
         IntegrateRedeemerSet();
 
         List<ReadOnlyMemory<byte>>? v1 = null, v2 = null, v3 = null;
-        foreach ((ReadOnlyMemory<byte> bytes, int version) in _plutusScripts)
+        foreach (Script script in _plutusScripts)
         {
+            int version = script.Version();
             switch (version)
             {
-                case 1: (v1 ??= []).Add(bytes); break;
-                case 2: (v2 ??= []).Add(bytes); break;
-                case 3: (v3 ??= []).Add(bytes); break;
+                case 1: (v1 ??= []).Add(script.Bytes()); break;
+                case 2: (v2 ??= []).Add(script.Bytes()); break;
+                case 3: (v3 ??= []).Add(script.Bytes()); break;
                 default: throw new NotSupportedException($"Unsupported Plutus version {version}.");
             }
         }
@@ -789,7 +791,7 @@ public class TransactionBuilder
 
     internal IReadOnlyList<TransactionInput>? CollateralInputs => _collateral;
     internal IReadOnlyList<NativeScript>? NativeScripts => _nativeScripts;
-    internal IReadOnlyList<(ReadOnlyMemory<byte> Bytes, int Version)> PlutusScripts => _plutusScripts;
+    internal IReadOnlyList<Script> PlutusScripts => _plutusScripts;
     internal VotingProcedures? Votes { get; private set; }
     internal bool RedeemersSetByIndex { get; private set; }
 
@@ -917,40 +919,5 @@ public class TransactionBuilder
         }
 
         return (utxoRef[..hashIndex], index);
-    }
-
-    private static MultiAssetMint MergeMints(MultiAssetMint existingMint, MultiAssetMint newMint)
-    {
-        Dictionary<PolicyId, TokenBundleMint> result = [];
-
-        foreach (KeyValuePair<PolicyId, TokenBundleMint> entry in existingMint.Value)
-        {
-            result[entry.Key] = entry.Value;
-        }
-
-        foreach (KeyValuePair<PolicyId, TokenBundleMint> entry in newMint.Value)
-        {
-            if (result.TryGetValue(entry.Key, out TokenBundleMint existing))
-            {
-                Dictionary<ReadOnlyMemory<byte>, long> merged = [with(ReadOnlyMemoryComparer.Instance)];
-                foreach (KeyValuePair<ReadOnlyMemory<byte>, long> t in existing.Value)
-                {
-                    merged[t.Key] = t.Value;
-                }
-
-                foreach (KeyValuePair<ReadOnlyMemory<byte>, long> t in entry.Value.Value)
-                {
-                    merged[t.Key] = merged.TryGetValue(t.Key, out long amt) ? amt + t.Value : t.Value;
-                }
-
-                result[entry.Key] = TokenBundleMint.Create(CborMap<ReadOnlyMemory<byte>, long>.Create(merged));
-            }
-            else
-            {
-                result[entry.Key] = entry.Value;
-            }
-        }
-
-        return MultiAssetMint.Create(CborMap<PolicyId, TokenBundleMint>.Create(result));
     }
 }
