@@ -51,7 +51,7 @@ dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO R
 | **Chrysalis** | Umbrella package: one reference for the main libraries |
 | **Chrysalis.Codec** | Attribute-driven CBOR serialization with source-generated encoders/decoders |
 | **Chrysalis.Network** | Ouroboros N2C/N2N mini-protocols with pipelined ChainSync + BlockFetch |
-| **Chrysalis.Tx** | `TransactionBuilder`, `MintBuilder`, `OutputBuilder`, fee/collateral calculation |
+| **Chrysalis.Tx** | Transaction building, fee and collateral calculation, Plutus script evaluation |
 | **Chrysalis.Tx.Providers.Blockfrost** | Blockfrost data provider for `Chrysalis.Tx` |
 | **Chrysalis.Tx.Providers.Koios** | Koios data provider for `Chrysalis.Tx` |
 | **Chrysalis.Tx.Providers.Kupmios** | Kupo/Ogmios data provider for `Chrysalis.Tx` |
