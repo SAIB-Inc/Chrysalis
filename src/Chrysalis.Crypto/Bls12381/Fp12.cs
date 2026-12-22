@@ -17,16 +17,10 @@ internal static class Fp12
 {
     internal static readonly Fp12Element ONE = new(Fp6.ONE, Fp6.ZERO);
 
-    // BLS12-381 seed parameter
-    private static readonly BigInteger BLS_X = BigInteger.Parse(
-        "0d201000000010000",
-        System.Globalization.NumberStyles.HexNumber,
-        System.Globalization.CultureInfo.InvariantCulture);
-
-    private static readonly int BLS_X_LEN = FpUtils.BitLen(BLS_X);
+    private static readonly int BLS_X_LEN = FpUtils.BitLen(PointG1.BLS_X);
 
     // Frobenius coefficients
-    private static readonly Fp2Element[] FROBENIUS_COEFFICIENTS = ComputeFrobeniusCoeffs();
+    private static readonly Fp2Element[] FROBENIUS_COEFFICIENTS = Fp6.ComputeFrobeniusCoeffs(12, 1, 6);
 
     internal static bool Eql(Fp12Element a, Fp12Element b) => Fp6.Eql(a.C0, b.C0) && Fp6.Eql(a.C1, b.C1);
 
@@ -138,7 +132,7 @@ internal static class Fp12
     /// </summary>
     internal static Fp12Element FinalExponentiate(Fp12Element num)
     {
-        BigInteger x = BLS_X;
+        BigInteger x = PointG1.BLS_X;
         // this^(q⁶) / this
         Fp12Element t0 = Div(FrobeniusMap(num, 6), num);
         // t0^(q²) * t0
@@ -162,22 +156,5 @@ internal static class Fp12
     {
         int f6 = Fp.BYTES * 6; // Fp6 byte size = 6 * 48 = 288
         return new(Fp6.FromBytes(bytes[..f6]), Fp6.FromBytes(bytes[f6..]));
-    }
-
-    private static Fp2Element[] ComputeFrobeniusCoeffs()
-    {
-        // calcFrobeniusCoefficients(Fp2, NONRESIDUE, p, 12, 1, 6)[0]
-        BigInteger p = Fp.P;
-        Fp2Element nr = Fp2.NONRESIDUE;
-        BigInteger divisor = 6;
-        BigInteger groupOrder = BigInteger.Pow(p, 2) - 1; // |Fp2*| = p² - 1
-        Fp2Element[] coeffs = new Fp2Element[12];
-        for (int j = 0; j < 12; j++)
-        {
-            BigInteger qPower = BigInteger.Pow(p, j);
-            BigInteger power = FpUtils.PosMod((qPower - 1) / divisor, groupOrder);
-            coeffs[j] = Fp2.Pow(nr, power);
-        }
-        return coeffs;
     }
 }

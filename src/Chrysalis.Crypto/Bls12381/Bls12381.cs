@@ -40,14 +40,7 @@ internal static class Bls12381
     public static byte[] G1ScalarMul(BigInteger scalar, byte[] point)
     {
         ArgumentNullException.ThrowIfNull(point);
-        PointG1 p = UncompressG1(point);
-        if (scalar == 0 || p.Is0())
-        {
-            return PointG1.ZERO.Compress();
-        }
-
-        BigInteger s = FpUtils.PosMod(scalar, PointG1.N);
-        return s == 0 ? PointG1.ZERO.Compress() : p.Multiply(s).Compress();
+        return UncompressG1(point).MultiplyUnsafe(scalar).Compress();
     }
 
     /// <summary>Check equality of two G1 points.</summary>
@@ -104,14 +97,7 @@ internal static class Bls12381
     public static byte[] G2ScalarMul(BigInteger scalar, byte[] point)
     {
         ArgumentNullException.ThrowIfNull(point);
-        PointG2 p = UncompressG2(point);
-        if (scalar == 0 || p.Is0())
-        {
-            return PointG2.ZERO.Compress();
-        }
-
-        BigInteger s = FpUtils.PosMod(scalar, PointG2.N);
-        return s == 0 ? PointG2.ZERO.Compress() : p.Multiply(s).Compress();
+        return UncompressG2(point).MultiplyUnsafe(scalar).Compress();
     }
 
     /// <summary>Check equality of two G2 points.</summary>
@@ -182,9 +168,7 @@ internal static class Bls12381
     {
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(b);
-        Fp12Element fa = Fp12.FinalExponentiate(Fp12.FromBytes(a));
-        Fp12Element fb = Fp12.FinalExponentiate(Fp12.FromBytes(b));
-        return Fp12.Eql(fa, fb);
+        return Fp12.Eql(Fp12.FinalExponentiate(Fp12.Mul(Fp12.Conjugate(Fp12.FromBytes(a)), Fp12.FromBytes(b))), Fp12.ONE);
     }
 
     #endregion

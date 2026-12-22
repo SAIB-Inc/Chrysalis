@@ -95,6 +95,18 @@ public sealed class Bls12381Tests
         Assert.True(PointG2.Uncompress(G2Generator).MultiplyUnsafe(PointG2.N).Is0());
     }
 
+    [Fact]
+    public void ScalarMul_OrderAndTwiceOrder_GiveInfinity()
+    {
+        byte[] g1Infinity = [0xC0, .. new byte[47]];
+        byte[] g2Infinity = [0xC0, .. new byte[95]];
+
+        Assert.Equal(g1Infinity, Bls.G1ScalarMul(PointG1.N, G1Generator));
+        Assert.Equal(g1Infinity, Bls.G1ScalarMul(2 * PointG1.N, G1Generator));
+        Assert.Equal(g2Infinity, Bls.G2ScalarMul(PointG2.N, G2Generator));
+        Assert.Equal(g2Infinity, Bls.G2ScalarMul(2 * PointG2.N, G2Generator));
+    }
+
     // The first of the multiples 1 to 64 of the generator whose x, with p added, still fits under the three flag bits.
     private static byte[] FirstWithRoomForP(Func<int, byte[]> multiple) =>
         Enumerable.Range(1, 64).Select(multiple).First(c => (AddPAt(c, 0)[0] & 0xE0) == (c[0] & 0xE0));

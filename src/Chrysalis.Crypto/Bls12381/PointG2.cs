@@ -22,19 +22,13 @@ internal sealed class PointG2
 
     internal static readonly BigInteger N = PointG1.N; // same scalar field order
 
-    // BLS_X seed
-    private static readonly BigInteger BLS_X = BigInteger.Parse(
-        "0d201000000010000",
-        System.Globalization.NumberStyles.HexNumber,
-        System.Globalization.CultureInfo.InvariantCulture);
-
     // Psi endomorphism constants
     // PSI_X = (1/(u+1))^((p-1)/3) in Fp2
     // PSI_Y = (1/(u+1))^((p-1)/2) in Fp2
-    private static readonly Fp2Element PSI_X = ComputePsiX();
-    private static readonly Fp2Element PSI_Y = ComputePsiY();
+    private static readonly Fp2Element PSI_X = Fp2.Pow(Fp2.Inv(Fp2.NONRESIDUE), (Fp.P - 1) / 3);
+    private static readonly Fp2Element PSI_Y = Fp2.Pow(Fp2.Inv(Fp2.NONRESIDUE), (Fp.P - 1) / 2);
     // PSI2_X = (1/(u+1))^((p²-1)/3) in Fp2
-    private static readonly Fp2Element PSI2_X = ComputePsi2X();
+    private static readonly Fp2Element PSI2_X = Fp2.Pow(Fp2.Inv(Fp2.NONRESIDUE), ((Fp.P * Fp.P) - 1) / 3);
 
     internal static readonly PointG2 ZERO = new(Fp2.ZERO, Fp2.ONE, Fp2.ZERO);
 
@@ -172,7 +166,7 @@ internal sealed class PointG2
         return result;
     }
 
-    internal PointG2 MultiplyUnsafe(BigInteger scalar) => scalar == 0 || Is0() ? ZERO : scalar == 1 ? this : Multiply(FpUtils.PosMod(scalar, N));
+    internal PointG2 MultiplyUnsafe(BigInteger scalar) => scalar % N == 0 || Is0() ? ZERO : scalar == 1 ? this : Multiply(FpUtils.PosMod(scalar, N));
 
     internal AffineG2 ToAffine()
     {
@@ -219,7 +213,7 @@ internal sealed class PointG2
     {
         // ψ(P) == -[x]P
         PointG2 psiP = Psi(this);
-        PointG2 xP = MultiplyUnsafe(BLS_X).Negate();
+        PointG2 xP = MultiplyUnsafe(PointG1.BLS_X).Negate();
         return xP.Equals(psiP);
     }
 
@@ -228,11 +222,6 @@ internal sealed class PointG2
     /// </summary>
     internal static PointG2 Psi(PointG2 p)
     {
-        if (p.Is0())
-        {
-            return ZERO;
-        }
-
         AffineG2 a = p.ToAffine();
         Fp2Element x2 = Fp2.Mul(Fp2.FrobeniusMap(a.X, 1), PSI_X);
         Fp2Element y2 = Fp2.Mul(Fp2.FrobeniusMap(a.Y, 1), PSI_Y);
@@ -244,11 +233,6 @@ internal sealed class PointG2
     /// </summary>
     internal static PointG2 Psi2(PointG2 p)
     {
-        if (p.Is0())
-        {
-            return ZERO;
-        }
-
         AffineG2 a = p.ToAffine();
         return FromAffine(Fp2.Mul(a.X, PSI2_X), Fp2.Neg(a.Y));
     }
@@ -258,7 +242,7 @@ internal sealed class PointG2
     /// </summary>
     internal PointG2 ClearCofactor()
     {
-        BigInteger x = BLS_X;
+        BigInteger x = PointG1.BLS_X;
         PointG2 t1 = MultiplyUnsafe(x).Negate();      // [-x]P
         PointG2 t2 = Psi(this);                        // Ψ(P)
         PointG2 t3 = Double();                          // 2P
@@ -347,15 +331,7 @@ internal sealed class PointG2
         BigInteger Y_bit = y.C1 == BigInteger.Zero
             ? (y.C0 * 2 / Fp.P)
             : (y.C1 * 2 / Fp.P) != BigInteger.Zero ? BigInteger.One : BigInteger.Zero;
-        if (sort && Y_bit > 0)
-        {
-            // sort flag matches — keep y
-        }
-        else if (!sort && Y_bit == 0)
-        {
-            // no sort flag matches — keep y
-        }
-        else
+        if (sort != (Y_bit > 0))
         {
             y = Fp2.Neg(y);
         }
@@ -363,29 +339,5 @@ internal sealed class PointG2
         PointG2 point = FromAffine(x, y);
         point.AssertValidity();
         return point;
-    }
-
-    // Compute PSI_X = (1/(u+1))^((p-1)/3)
-    private static Fp2Element ComputePsiX()
-    {
-        Fp2Element inv_nr = Fp2.Inv(Fp2.NONRESIDUE); // 1/(1+u)
-        BigInteger exp = (Fp.P - 1) / 3;
-        return Fp2.Pow(inv_nr, exp);
-    }
-
-    // Compute PSI_Y = (1/(u+1))^((p-1)/2)
-    private static Fp2Element ComputePsiY()
-    {
-        Fp2Element inv_nr = Fp2.Inv(Fp2.NONRESIDUE);
-        BigInteger exp = (Fp.P - 1) / 2;
-        return Fp2.Pow(inv_nr, exp);
-    }
-
-    // Compute PSI2_X = (1/(u+1))^((p²-1)/3)
-    private static Fp2Element ComputePsi2X()
-    {
-        Fp2Element inv_nr = Fp2.Inv(Fp2.NONRESIDUE);
-        BigInteger exp = ((Fp.P * Fp.P) - 1) / 3;
-        return Fp2.Pow(inv_nr, exp);
     }
 }

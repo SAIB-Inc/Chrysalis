@@ -9,19 +9,11 @@ namespace Chrysalis.Crypto.Bls12381;
 /// </summary>
 internal static class Pairing
 {
-    // BLS_X seed and NAF decomposition
-    private static readonly BigInteger BLS_X = BigInteger.Parse(
-        "0d201000000010000",
-        System.Globalization.NumberStyles.HexNumber,
-        System.Globalization.CultureInfo.InvariantCulture);
-
-    private const bool X_NEGATIVE = true; // BLS12-381 x is negative
-
     // Fp2(1/2)
     private static readonly Fp2Element Fp2div2 = Fp2.Inv(Fp2.MulScalar(Fp2.ONE, 2));
 
     // NAF decomposition of BLS_X
-    private static readonly int[] ATE_NAF = ComputeNAF(BLS_X);
+    private static readonly int[] ATE_NAF = ComputeNAF(PointG1.BLS_X);
 
     /// <summary>
     /// Compute line function coefficients from point doubling on G2.
@@ -146,10 +138,7 @@ internal static class Pairing
             }
         }
 
-        if (X_NEGATIVE)
-        {
-            f12 = Fp12.Conjugate(f12);
-        }
+        f12 = Fp12.Conjugate(f12);
 
         return f12;
     }

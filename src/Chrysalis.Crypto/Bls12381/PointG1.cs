@@ -25,7 +25,7 @@ internal sealed class PointG1
         System.Globalization.CultureInfo.InvariantCulture);
 
     // BLS_X seed
-    private static readonly BigInteger BLS_X = BigInteger.Parse(
+    internal static readonly BigInteger BLS_X = BigInteger.Parse(
         "0d201000000010000",
         System.Globalization.NumberStyles.HexNumber,
         System.Globalization.CultureInfo.InvariantCulture);
@@ -171,7 +171,7 @@ internal sealed class PointG1
         return result;
     }
 
-    internal PointG1 MultiplyUnsafe(BigInteger scalar) => scalar == 0 || Is0() ? ZERO : scalar == 1 ? this : Multiply(FpUtils.PosMod(scalar, N));
+    internal PointG1 MultiplyUnsafe(BigInteger scalar) => scalar % N == 0 || Is0() ? ZERO : scalar == 1 ? this : Multiply(FpUtils.PosMod(scalar, N));
 
     internal AffineG1 ToAffine()
     {

@@ -295,7 +295,7 @@ internal static class HashToCurve
     /// </summary>
     internal static (BigInteger x, BigInteger y) ApplyIsogenyMapG1(BigInteger x, BigInteger y)
     {
-        BigInteger[][] map = IsogenyCoeffsG1();
+        BigInteger[][] map = ISOGENY_G1;
         BigInteger[] xn = map[0], xd = map[1], yn = map[2], yd = map[3];
 
         BigInteger xNum = EvalPoly(xn, x);
@@ -326,7 +326,7 @@ internal static class HashToCurve
     /// </summary>
     internal static (Fp2Element x, Fp2Element y) ApplyIsogenyMapG2(Fp2Element x, Fp2Element y)
     {
-        Fp2Element[][] map = IsogenyCoeffsG2();
+        Fp2Element[][] map = ISOGENY_G2;
         Fp2Element[] xn = map[0], xd = map[1], yn = map[2], yd = map[3];
 
         Fp2Element xNum = EvalPolyFp2(xn, x);
@@ -413,6 +413,9 @@ internal static class HashToCurve
 
     #region Isogeny Map Coefficients
 
+    private static readonly BigInteger[][] ISOGENY_G1 = IsogenyCoeffsG1();
+    private static readonly Fp2Element[][] ISOGENY_G2 = IsogenyCoeffsG2();
+
     // 11-isogeny map coefficients for G1 (Fp)
     // Coefficients stored constant first; EvalPoly reverses them for Horner
     private static BigInteger[][] IsogenyCoeffsG1()
@@ -494,12 +497,9 @@ internal static class HashToCurve
     // 3-isogeny map coefficients for G2 (Fp2)
     private static Fp2Element[][] IsogenyCoeffsG2()
     {
-        static BigInteger H(string hex) => hex is "0x0" or "0" ? BigInteger.Zero :
-            hex is "0x1" or "1" ? BigInteger.One :
-            BigInteger.Parse(
-                hex.StartsWith("0x", StringComparison.Ordinal) ? hex[2..] : hex,
-                System.Globalization.NumberStyles.HexNumber,
-                System.Globalization.CultureInfo.InvariantCulture);
+        static BigInteger H(string hex) => BigInteger.Parse(
+            hex, System.Globalization.NumberStyles.HexNumber,
+            System.Globalization.CultureInfo.InvariantCulture);
 
         static Fp2Element F2(string c0, string c1) => Fp2.Create(Fp.Create(H(c0)), Fp.Create(H(c1)));
 
