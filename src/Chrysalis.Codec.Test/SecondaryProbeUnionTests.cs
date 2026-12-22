@@ -19,7 +19,7 @@ public partial record ProbeHeaderPayload(
 ) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex { get; set; }
     public bool IsIndefinite { get; set; }
 }
 
@@ -28,7 +28,7 @@ public partial record ProbeHeaderPayload(
 public abstract partial record ProbeResponse : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex { get; set; }
     public bool IsIndefinite { get; set; }
 }
 

@@ -101,6 +101,7 @@ private static Exception __CborValidationError(int offset)
 public static new void Write(IBufferWriter<byte> output, Snapshot.Count data)
 {
 var writer = new CborWriter(output);
+if (data.Kind != 0) throw CborError.Validation(-1, "Snapshot.Count.Kind", "index 0", "index " + data.Kind.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 if (data.Raw.Length > 0)
 {
 output.Write(data.Raw.Span);
@@ -108,7 +109,6 @@ return;
 }
 global::Snapshot.CountValidator validator = new();
 if (!validator.Validate(data)) throw __CborValidationError(-1);
-if (data.Kind != 0) throw CborError.Validation(-1, "Snapshot.Count.Kind", "index 0", "index " + data.Kind.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 int propCount = 0;
 propCount++;
 propCount++;

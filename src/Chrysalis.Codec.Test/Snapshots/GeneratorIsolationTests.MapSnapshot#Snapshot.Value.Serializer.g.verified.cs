@@ -14,12 +14,11 @@ internal ReadOnlyMemory<byte> _raw { get; init; }
 internal ReadOnlyMemory<byte> _field0 { get; init; }
 internal ReadOnlyMemory<byte> _field1 { get; init; }
 internal bool _isIndefinite { get; init; }
-internal int _constrIndex { get; init; }
 
 /// <inheritdoc/>
 public ReadOnlyMemory<byte> Raw => _raw;
 /// <inheritdoc/>
-public int ConstrIndex => _constrIndex;
+public ulong ConstrIndex => 0;
 /// <inheritdoc/>
 public bool IsIndefinite => _isIndefinite;
 

@@ -12,7 +12,7 @@ public abstract partial record CborRecord : ICborType
     public ReadOnlyMemory<byte> Raw { get; set; }
 
     /// <inheritdoc />
-    public int ConstrIndex { get; set; }
+    public virtual ulong ConstrIndex => 0;
 
     /// <inheritdoc />
     public bool IsIndefinite { get; set; }

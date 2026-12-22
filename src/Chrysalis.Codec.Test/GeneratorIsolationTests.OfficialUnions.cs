@@ -293,13 +293,13 @@ public partial class GeneratorIsolationTests
             public readonly struct PlainStruct : ICborType
             {
                 public ReadOnlyMemory<byte> Raw => default;
-                public int ConstrIndex => 0;
+                public ulong ConstrIndex => 0;
                 public bool IsIndefinite => false;
             }
             public readonly ref struct RefStructCase : ICborType
             {
                 public ReadOnlyMemory<byte> Raw => default;
-                public int ConstrIndex => 0;
+                public ulong ConstrIndex => 0;
                 public bool IsIndefinite => false;
                 public static RefStructCase Read(ReadOnlyMemory<byte> data, out int bytesConsumed) { _ = data; bytesConsumed = 0; return default; }
                 public static void Write(System.Buffers.IBufferWriter<byte> output, RefStructCase value) { _ = output; _ = value; }
@@ -473,7 +473,7 @@ public partial class GeneratorIsolationTests
             public readonly struct ExtManual : ICborType
             {
                 public ReadOnlyMemory<byte> Raw { get; }
-                public int ConstrIndex => 0;
+                public ulong ConstrIndex => 0;
                 public bool IsIndefinite => false;
                 private ExtManual(ReadOnlyMemory<byte> raw) => Raw = raw;
                 public static ExtManual Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
@@ -789,7 +789,7 @@ public partial class GeneratorIsolationTests
                 /// <summary>Raw bytes.</summary>
                 public global::System.ReadOnlyMemory<byte> Raw { get; }
                 /// <summary>Constr index.</summary>
-                public int ConstrIndex => -1;
+                public ulong ConstrIndex => 0;
                 /// <summary>Indefinite flag.</summary>
                 public bool IsIndefinite => false;
                 private ManualCase(global::System.ReadOnlyMemory<byte> raw) => Raw = raw;
@@ -961,7 +961,7 @@ public partial class GeneratorIsolationTests
             {
                 public ReadOnlyMemory<byte> Raw { get; set; }
                 public bool IsIndefinite { get; set; }
-                public int ConstrIndex { get; set; }
+                public ulong ConstrIndex { get; set; }
             }
             [CborSerializable, CborList]
             public partial class Swap : Storage
@@ -1737,7 +1737,7 @@ public partial class GeneratorIsolationTests
                 private ExtExplicitRawManual(ReadOnlyMemory<byte> raw, byte payload) { _raw = raw; _payload = payload; }
                 public ReadOnlyMemory<byte> Raw => default;
                 ReadOnlyMemory<byte> ICborType.Raw => _raw;
-                int ICborType.ConstrIndex => -1;
+                ulong ICborType.ConstrIndex => 0;
                 bool ICborType.IsIndefinite => false;
                 public byte Payload => _payload;
                 public static ExtExplicitRawManual Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
@@ -1764,7 +1764,7 @@ public partial class GeneratorIsolationTests
             {
                 private readonly ExtExplicitRawManual _value = value;
                 ReadOnlyMemory<byte> IDefaultRaw.Bytes => raw;
-                int ICborType.ConstrIndex => -1;
+                ulong ICborType.ConstrIndex => 0;
                 bool ICborType.IsIndefinite => false;
                 public static ExtDefaultRawManual Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
                 {
@@ -1966,6 +1966,8 @@ public partial class GeneratorIsolationTests
                     if (MixedConstrUnion.Read(extended) is not DynConstr { ConstrIndex: 128 } large || System.Linq.Enumerable.Single(large.Fields) != 42
                         || EagerDynConstr.Read(Convert.FromHexString("D8669F188081182AFF")) is not { ConstrIndex: 128 } eager || System.Linq.Enumerable.Single(eager.Fields) != 42)
                         throw new InvalidOperationException("Dynamic tag 102 must expose alternative 128 and fields [42].");
+                    if (MixedConstrUnion.Read(Convert.FromHexString("D866821A8000000081182A")) is not DynConstr { ConstrIndex: 2147483648 } beyondInt || System.Linq.Enumerable.Single(beyondInt.Fields) != 42)
+                        throw new InvalidOperationException("Dynamic tag 102 must expose alternative 2147483648 and fields [42].");
                     if (!wire.AsSpan().SequenceEqual(new byte[] { 0xD8, 0x7A, 0x81, 0x18, 0x2A }))
                         throw new InvalidOperationException($"Unexpected dynamic constr bytes: {Convert.ToHexString(wire)}.");
 

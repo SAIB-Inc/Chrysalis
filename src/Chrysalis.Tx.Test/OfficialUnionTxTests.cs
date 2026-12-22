@@ -218,12 +218,12 @@ public sealed class OfficialUnionTxTests
         Assert.NotNull(direct);
 
         // A wrongly built case keeps its stored bytes through CborSerializer.Serialize and is refused where its parent writes it.
-        DRep wrong = new(Abstain.Create(3));
-        Assert.Equal(Abstain.Create(3).Raw.ToArray(), CborSerializer.Serialize(wrong));
+        DRep wrong = new(Abstain.Read(Convert.FromHexString("8103")));
+        Assert.Equal(Convert.FromHexString("8103"), CborSerializer.Serialize(wrong));
         _ = Assert.Throws<CborValidationException>(() => new TxBuilder(new CliSnapshotProvider(pp, [Funds])).AddVoteDelegation(delegator, wrong));
 
         Address address = new(AddressBytes);
-        DatumHashOption wrongDatumCase = DatumHashOption.Create(1, new DatumHash(new byte[32]));
+        DatumHashOption wrongDatumCase = DatumHashOption.Read(Convert.FromHexString("82015820" + new string('0', 64)));
         DatumOption wrongDatum = wrongDatumCase;
         Assert.Equal(wrongDatumCase.Raw.ToArray(), CborSerializer.Serialize(wrongDatum));
         _ = Assert.Throws<CborValidationException>(() => PostAlonzoTransactionOutput.Create(address, Lovelace.Create(1), wrongDatum));
@@ -398,7 +398,7 @@ public sealed class OfficialUnionTxTests
     private static class NegativeViolationProbe
     {
         internal static Type BoxViaGetType(DRep drep) => drep.GetType();
-        internal static int BoxViaInterface(bool pickUnion, DRep drep, Abstain fallback) =>
+        internal static ulong BoxViaInterface(bool pickUnion, DRep drep, Abstain fallback) =>
             (pickUnion ? (ICborType)drep : fallback).ConstrIndex;
     }
 

@@ -63,7 +63,7 @@ public class CodecErrorCompatibilityTests
 public sealed record NonPlutusPayload(ReadOnlyMemory<byte> Raw) : ICborType
 {
     /// <inheritdoc />
-    public int ConstrIndex => 0;
+    public ulong ConstrIndex => 0;
 
     /// <inheritdoc />
     public bool IsIndefinite => false;

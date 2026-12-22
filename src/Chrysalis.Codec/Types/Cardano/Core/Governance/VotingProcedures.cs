@@ -7,7 +7,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Governance;
 public partial record VotingProcedures(Dictionary<Voter, GovActionIdVotingProcedure> Value) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex => 0;
     public bool IsIndefinite { get; set; }
 }
 
@@ -15,7 +15,7 @@ public partial record VotingProcedures(Dictionary<Voter, GovActionIdVotingProced
 public partial record GovActionIdVotingProcedure(Dictionary<GovActionId, VotingProcedure> Value) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex => 0;
     public bool IsIndefinite { get; set; }
 }
 
@@ -23,6 +23,6 @@ public partial record GovActionIdVotingProcedure(Dictionary<GovActionId, VotingP
 public partial record VoterChoices(Dictionary<GovActionId, VotingProcedure> Value) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex => 0;
     public bool IsIndefinite { get; set; }
 }

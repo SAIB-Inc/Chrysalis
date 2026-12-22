@@ -111,7 +111,7 @@ public partial record ByronN2NHeader(
     public ReadOnlyMemory<byte> Raw { get; set; }
 
     /// <inheritdoc />
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex => 0;
 
     /// <inheritdoc />
     public bool IsIndefinite { get; set; }
@@ -129,7 +129,7 @@ public partial record ShelleyN2NHeader(
     public ReadOnlyMemory<byte> Raw { get; set; }
 
     /// <inheritdoc />
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex => 0;
 
     /// <inheritdoc />
     public bool IsIndefinite { get; set; }

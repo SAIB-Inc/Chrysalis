@@ -22,7 +22,7 @@ public readonly partial record struct CborList<T> : ICborList<T>, IEnumerable<T>
     public bool IsIndefinite { get; }
     public bool HasSetTag { get; }
     public int Count { get; }
-    int ICborType.ConstrIndex => -1;
+    ulong ICborType.ConstrIndex => 0;
 
     private CborList(ReadOnlyMemory<byte> raw, T[]? items, int count, bool isIndefinite, bool hasSetTag)
     {

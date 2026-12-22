@@ -47,7 +47,7 @@ _ => null
 /// <inheritdoc/>
 public global::System.ReadOnlyMemory<byte> Raw => _raw;
 /// <inheritdoc/>
-int global::Chrysalis.Codec.Serialization.ICborType.ConstrIndex => -1;
+ulong global::Chrysalis.Codec.Serialization.ICborType.ConstrIndex => 0;
 /// <inheritdoc/>
 bool global::Chrysalis.Codec.Serialization.ICborType.IsIndefinite => false;
 

@@ -60,6 +60,13 @@ public sealed partial class CborSerializerCodeGen
         internal static bool EmitsRecordStructRaw(SerializableTypeMetadata metadata) =>
             metadata.IsRecordStruct && metadata.UnionError is null && !IsBuiltInCollectionGeneric(metadata.FullyQualifiedName);
 
+        // A [CborConstr] type with no fixed index reads it from the wire into its own field.
+        internal static bool HasRuntimeConstrIndex(SerializableTypeMetadata metadata) =>
+            metadata.SerializationType == SerializationType.Constr && metadata.CborIndex is null or < 0;
+
+        private static string ConstrIndexExpression(SerializableTypeMetadata metadata) =>
+            HasRuntimeConstrIndex(metadata) ? "_constrIndex" : $"{(metadata.SerializationType == SerializationType.Constr ? metadata.CborIndex ?? 0 : 0)}";
+
         internal static void EmitRegistrationSource(
             SourceProductionContext context,
             string hintName,
@@ -172,6 +179,17 @@ public sealed partial class CborSerializerCodeGen
             {
                 _ = EmitRecordStructFields(sb, metadata);
             }
+            else if (metadata.SerializationType == SerializationType.Constr && metadata.ConstrIndexProperty == ConstrIndexKind.Override)
+            {
+                if (HasRuntimeConstrIndex(metadata))
+                {
+                    _ = sb.AppendLine("internal ulong _constrIndex;");
+                }
+
+                _ = sb.AppendLine("/// <inheritdoc/>");
+                _ = sb.AppendLine($"public override ulong ConstrIndex => {ConstrIndexExpression(metadata)};");
+                _ = sb.AppendLine();
+            }
 
             if (metadata.SerializationType is SerializationType.Map)
             {
@@ -258,7 +276,11 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"internal ReadOnlyMemory<byte> _field{i} {{ get; init; }}");
             }
             _ = sb.AppendLine("internal bool _isIndefinite { get; init; }");
-            _ = sb.AppendLine("internal int _constrIndex { get; init; }");
+            if (HasRuntimeConstrIndex(metadata))
+            {
+                _ = sb.AppendLine("internal ulong _constrIndex { get; init; }");
+            }
+
             if (metadata.IsLazyCase)
             {
                 _ = EmitViewState(sb, metadata);
@@ -270,7 +292,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("/// <inheritdoc/>");
             _ = sb.AppendLine("public ReadOnlyMemory<byte> Raw => _raw;");
             _ = sb.AppendLine("/// <inheritdoc/>");
-            _ = sb.AppendLine("public int ConstrIndex => _constrIndex;");
+            _ = sb.AppendLine($"public ulong ConstrIndex => {ConstrIndexExpression(metadata)};");
             _ = sb.AppendLine("/// <inheritdoc/>");
             _ = sb.AppendLine(metadata.IsLazyCase ? ViewIsIndefinite : "public bool IsIndefinite => _isIndefinite;");
             _ = sb.AppendLine();
@@ -330,6 +352,7 @@ public sealed partial class CborSerializerCodeGen
                 // Union hint dispatch — read discriminant property, switch to concrete type
                 string nonNullType = StripOuterNullability(fqType);
 
+                if (prop.IsTypeNullable) { _ = sb.AppendLine($"if ({fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7) return default({fqType});"); }
                 _ = sb.AppendLine($"return {prop.UnionHintDiscriminantProperty} switch");
                 _ = sb.AppendLine("{");
                 int slot = 0;
@@ -961,7 +984,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("}");
             _ = sb.AppendLine("}");
             _ = sb.AppendLine("/// <inheritdoc/>");
-            _ = sb.AppendLine("int global::Chrysalis.Codec.Serialization.ICborType.ConstrIndex => Value is global::Chrysalis.Codec.Serialization.ICborType c ? c.ConstrIndex : -1;");
+            _ = sb.AppendLine("ulong global::Chrysalis.Codec.Serialization.ICborType.ConstrIndex => Value is global::Chrysalis.Codec.Serialization.ICborType c ? c.ConstrIndex : 0;");
             _ = sb.AppendLine("/// <inheritdoc/>");
             _ = sb.AppendLine("bool global::Chrysalis.Codec.Serialization.ICborType.IsIndefinite => Value is global::Chrysalis.Codec.Serialization.ICborType c && c.IsIndefinite;");
             _ = sb.AppendLine();

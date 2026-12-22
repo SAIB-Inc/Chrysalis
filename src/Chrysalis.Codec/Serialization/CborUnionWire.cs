@@ -21,21 +21,20 @@ public static class CborUnionWire
     public static bool IsConstrTag(ulong tag) => tag == 102 || CompactAlternative(tag) >= 0;
 
     /// <summary>Writes a constructor tag and, for tag 102, its envelope header and alternative.</summary>
-    public static void WriteTag(ref CborWriter writer, int alternative)
+    public static void WriteTag(ref CborWriter writer, ulong alternative)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(alternative);
         if (alternative <= 127)
         {
-            writer.WriteSemanticTag((ulong)(alternative + (alternative < 7 ? 121 : 1273)));
+            writer.WriteSemanticTag(alternative + (alternative < 7 ? 121UL : 1273UL));
             return;
         }
         writer.WriteSemanticTag(102);
         writer.WriteBeginArray(2);
-        writer.WriteUInt64((ulong)alternative);
+        writer.WriteUInt64(alternative);
     }
 
     /// <summary>Reads the header and alternative immediately after tag 102.</summary>
-    public static int ReadAlternative(ref CborReader reader, ReadOnlyMemory<byte> data, string typePath, out bool indefiniteEnvelope)
+    public static ulong ReadAlternative(ref CborReader reader, ReadOnlyMemory<byte> data, string typePath, out bool indefiniteEnvelope)
     {
         int arrayStart = data.Length - reader.Buffer.Length;
         reader.ReadBeginArray();
@@ -45,13 +44,7 @@ public static class CborUnionWire
             throw CborError.Decode(data, arrayStart, typePath, "two-item constructor envelope", size);
         }
         indefiniteEnvelope = size == -1;
-        int offset = data.Length - reader.Buffer.Length;
-        ulong alternative = reader.ReadUInt64();
-        if (alternative > int.MaxValue)
-        {
-            throw CborError.Decode(data, offset, typePath, "constructor index out of range for Int32", alternative);
-        }
-        return (int)alternative;
+        return reader.ReadUInt64();
     }
 
     /// <summary>Consumes the required break of an indefinite tag 102 envelope.</summary>
@@ -65,14 +58,14 @@ public static class CborUnionWire
     }
 
     /// <summary>Reads only the constructor alternative, for dispatch without decoding the fields.</summary>
-    public static int PeekAlternative(ReadOnlyMemory<byte> data, string typePath)
+    public static ulong PeekAlternative(ReadOnlyMemory<byte> data, string typePath)
     {
         CborReader reader = new(data.Span);
         if (!data.IsEmpty && reader.TryReadSemanticTag(out ulong tag))
         {
             if (tag == 102) { return ReadAlternative(ref reader, data, typePath, out _); }
             int alternative = CompactAlternative(tag);
-            if (alternative >= 0) { return alternative; }
+            if (alternative >= 0) { return (ulong)alternative; }
         }
         throw CborError.Decode(data, 0, typePath, "Plutus constructor tag");
     }

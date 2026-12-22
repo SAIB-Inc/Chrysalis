@@ -229,6 +229,26 @@ public partial class GeneratorIsolationTests
         Assert.Equal("null|null", LazyRun(assembly, "Probe", "Item", "8200F6") + "|" + LazyRun(assembly, "Probe", "Item", "8201F6"));
     }
 
+    // A fixed-index constructor class on a base of its own, whose index property has a setter, reads its own index.
+    [Fact]
+    public void AFixedIndexConstructorClassOnItsOwnBaseReadsItsIndex()
+    {
+        Assembly assembly = LazyCompile("LazyOwnBase", LazyHeader + """
+            public abstract record OwnBase : ICborType
+            {
+                public ReadOnlyMemory<byte> Raw { get; set; }
+                public ulong ConstrIndex { get; set; }
+                public bool IsIndefinite { get; set; }
+            }
+            [CborSerializable, CborConstr(3)] public partial record OwnCase([CborOrder(0)] int Value) : OwnBase;
+            public static class Probe
+            {
+                public static string Index(string hex) => OwnCase.Read(Convert.FromHexString(hex)).ConstrIndex.ToString();
+            }
+            """).Assembly;
+        Assert.Equal("3", LazyRun(assembly, "Probe", "Index", "D87C8105"));
+    }
+
     // The write check repeats the call UnionEmitter makes for a keyword union; this row fails when the two texts drift apart.
     [Fact]
     public void LazyWriteChecksEachCaseAsAKeywordUnionDoes()

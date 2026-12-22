@@ -18,7 +18,7 @@ public partial record CborAny : ICborType
     public ReadOnlyMemory<byte> Raw { get; set; }
 
     /// <inheritdoc />
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex => 0;
 
     /// <inheritdoc />
     public bool IsIndefinite { get; set; }

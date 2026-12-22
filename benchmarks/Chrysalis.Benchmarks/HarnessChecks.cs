@@ -355,14 +355,14 @@ internal static class HarnessChecks
     private sealed class LegacyValueList(byte[] bytes) : ILegacyValueList
     {
         public ReadOnlyMemory<byte> Raw { get; } = bytes;
-        public int ConstrIndex => 0;
+        public ulong ConstrIndex => 0;
         public bool IsIndefinite => false;
     }
 
     private sealed class EmptyLegacyValueList : ILegacyValueList
     {
         public ReadOnlyMemory<byte> Raw => default;
-        public int ConstrIndex => 0;
+        public ulong ConstrIndex => 0;
         public bool IsIndefinite => false;
     }
 
