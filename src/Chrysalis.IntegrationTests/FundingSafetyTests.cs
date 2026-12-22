@@ -3,7 +3,7 @@ using Xunit;
 namespace Chrysalis.IntegrationTests;
 
 /// <summary>Offline funding safety regressions; no wallet is read and no transaction is built or submitted.</summary>
-[Trait("Needs", "None")]
+[Trait("Needs", "Nothing")]
 public sealed class FundingSafetyTests
 {
     /// <summary>A configured wallet path is insufficient; only the exact explicit opt-in value enables funding.</summary>

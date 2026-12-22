@@ -13,7 +13,7 @@ using Xunit.Sdk;
 namespace Chrysalis.IntegrationTests;
 
 /// <summary>Offline regressions for reviewed collateral, portability and complete UTxO expectations.</summary>
-[Trait("Needs", "None")]
+[Trait("Needs", "Nothing")]
 public sealed class NarrowSafetyTests
 {
     /// <summary>Collateral identity, not an assumed ADA amount, determines which input is protected.</summary>
