@@ -31,8 +31,7 @@ public sealed class ChannelBufferCancellationTests
     {
         Pipe outgoing = new(new PipeOptions(pauseWriterThreshold: 1, resumeWriterThreshold: 1));
         Channel<ReadOnlyMemory<byte>> incoming = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
-        using SemaphoreSlim writeLock = new(1, 1);
-        AgentChannel channel = new(ProtocolType.BlockFetch, outgoing.Writer, incoming.Reader, writeLock);
+        AgentChannel channel = new(ProtocolType.BlockFetch, outgoing.Writer, incoming.Reader, new Connection(null), ProtocolMode.Initiator);
         ChannelBuffer buffer = new(channel);
         BlockBody message = new(4, new CborEncodedValue(new byte[ProtocolConstants.MaxSegmentPayloadLength + 1]));
         int length = CborSerializer.Serialize(message).Length;
@@ -58,6 +57,22 @@ public sealed class ChannelBufferCancellationTests
             _ = incoming.Writer.TryComplete();
             _ = await Record.ExceptionAsync(() => send.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
         }
+    }
+
+    [Fact]
+    public async Task AReceiveCancelledWhileNothingIsQueuedLosesNothingAndTheNextReceiveCompletesIt()
+    {
+        Channel<ReadOnlyMemory<byte>> incoming = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
+        ChannelBuffer buffer = new(new AgentChannel(ProtocolType.BlockFetch, new Pipe().Writer, incoming.Reader, new Connection(null), ProtocolMode.Initiator));
+        byte[] message = CborSerializer.Serialize(new BlockBody(4, new CborEncodedValue(new byte[256])));
+        using CancellationTokenSource cancel = new();
+        Task<BlockFetchMessage> interrupted = buffer.ReceiveFullMessageAsync<BlockFetchMessage>(cancel.Token).AsTask();
+        Assert.False(interrupted.IsCompleted);
+        await cancel.CancelAsync();
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => interrupted);
+        Assert.True(incoming.Writer.TryWrite(message));
+        BlockFetchMessage next = await buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None).AsTask().WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        Assert.Equal(message, next.Raw.ToArray());
     }
 
     [Fact]

@@ -5,10 +5,10 @@ using Chrysalis.Network.Core;
 namespace Chrysalis.Network.Multiplexer;
 
 /// <summary>The first end, reader release, and serialized bearer disposal. Never completes Reader.</summary>
-internal sealed class Connection(IBearer? bearer, SemaphoreSlim? writeLock = null)
+internal sealed class Connection(IBearer? bearer)
 {
     internal Lock Gate { get; } = new();
-    internal SemaphoreSlim WriteLock { get; } = writeLock ?? new(1, 1);
+    internal SemaphoreSlim WriteLock { get; } = new(1, 1);
     private readonly long _startTime = Stopwatch.GetTimestamp();
     internal uint TransmissionTime => (uint)(Stopwatch.GetElapsedTime(_startTime).Ticks / TimeSpan.TicksPerMicrosecond); // Wraps about every 71.6 minutes.
 

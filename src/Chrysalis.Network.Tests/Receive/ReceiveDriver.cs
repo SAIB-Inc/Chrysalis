@@ -14,7 +14,7 @@ internal sealed class ReceiveDriver : IAsyncDisposable
 {
     private readonly IDisposable _demuxer;
     private readonly CancellationTokenSource _runToken = new();
-    private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private readonly Connection _connection = new(null);
     private readonly ReceiveSchedule _schedule;
     private bool _disposed;
     private bool _spin;
@@ -71,7 +71,7 @@ internal sealed class ReceiveDriver : IAsyncDisposable
                 [.. _schedule.Messages.Where(message => message.Protocol == protocol)], () => ((Demuxer)demuxer).Stopped);
         }
         Probes.Add(protocol, probe);
-        AgentChannel channel = new(protocol, Bearer.Writer, probe.Reader, _sendLock) { WholeMessages = !frozen };
+        AgentChannel channel = new(protocol, Bearer.Writer, probe.Reader, _connection, ProtocolMode.Initiator);
         Consumers.Add(protocol, new ReceiveCalls(mode, probe, channel, frozen, Bearer));
     }
 
@@ -171,7 +171,6 @@ internal sealed class ReceiveDriver : IAsyncDisposable
         _ = await Record.ExceptionAsync(() => Run.WaitAsync(TimeSpan.FromSeconds(10)));
         foreach (ReceiveCalls calls in Consumers.Values) { await calls.DisposeAsync(); }
         _runToken.Dispose();
-        _sendLock.Dispose();
     }
 }
 

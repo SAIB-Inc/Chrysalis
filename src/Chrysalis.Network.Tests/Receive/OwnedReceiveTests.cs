@@ -1,8 +1,6 @@
 using System.Reflection;
 using SAIB.Cbor;
-using System.Runtime.InteropServices;
 using System.Threading.Channels;
-using Chrysalis.Network.Cbor.BlockFetch;
 using Chrysalis.Network.Core;
 using Chrysalis.Network.Multiplexer;
 using Xunit;
@@ -55,99 +53,14 @@ public sealed class OwnedReceiveTests
     }
 
     [Fact]
-    public async Task CallerItemsAreSlicesButSpanningMessagesOwnAnArray()
+    public void FailAfterAClosedPartialReleasesTheStagingAndTheScannerSpill()
     {
-        Channel<ReadOnlyMemory<byte>> input = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
-        System.IO.Pipelines.Pipe unused = new();
-        using SemaphoreSlim gate = new(1);
-        AgentChannel channel = new(ProtocolType.BlockFetch, unused.Writer, input.Reader, gate);
-        ChannelBuffer buffer = new(channel);
-        byte[] a = ReceiveVectors.Body();
-        byte[] b = ReceiveVectors.Body(256);
-        byte[] packed = [.. a, .. a];
-        await input.Writer.WriteAsync(packed, CancellationToken.None);
-        await input.Writer.WriteAsync(b.AsMemory(0, 13), CancellationToken.None);
-        BlockFetchMessage first = await buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None);
-        Assert.True(MemoryMarshal.TryGetArray(first.Raw, out ArraySegment<byte> slice));
-        Assert.Same(packed, slice.Array);
-        _ = await buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None);
-        using CancellationTokenSource cancel = new();
-        Task<BlockFetchMessage> interrupted = buffer.ReceiveFullMessageAsync<BlockFetchMessage>(cancel.Token).AsTask();
-        Assert.False(interrupted.IsCompleted);
-        await cancel.CancelAsync();
-        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => interrupted);
-        await input.Writer.WriteAsync(b.AsMemory(13), CancellationToken.None);
-        input.Writer.Complete();
-        BlockFetchMessage spanning = await buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None);
-        Assert.True(MemoryMarshal.TryGetArray(spanning.Raw, out ArraySegment<byte> owned));
-        Assert.NotSame(b, owned.Array);
-        Assert.Equal(b, spanning.Raw.ToArray());
-        Assert.Equal(a, first.Raw.ToArray());
-        await unused.Writer.CompleteAsync();
-        await unused.Reader.CompleteAsync();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CallerInvalidCborCannotFabricateAMessageAfterTheError(bool closeAfterError)
-    {
-        Channel<ReadOnlyMemory<byte>> input = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
-        System.IO.Pipelines.Pipe unused = new();
-        using SemaphoreSlim gate = new(1);
-        ChannelBuffer buffer = new(new AgentChannel(ProtocolType.BlockFetch, unused.Writer, input.Reader, gate));
-        _ = input.Writer.TryWrite(new byte[] { 0x82, 0x04 });
-        _ = input.Writer.TryWrite(new byte[] { 0xff });
-        if (!closeAfterError) { _ = input.Writer.TryWrite(Convert.FromHexString("D8184100")); }
-        input.Writer.Complete();
-        _ = await Assert.ThrowsAsync<CborException>(() => buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None).AsTask());
-        _ = await Assert.ThrowsAsync<CborException>(() => buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None).AsTask());
-        await unused.Reader.CompleteAsync();
-        await unused.Writer.CompleteAsync();
-    }
-
-    [Fact]
-    public async Task CallerClosedPartialReturnsTheScannerSpill()
-    {
-        Channel<ReadOnlyMemory<byte>> input = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
-        System.IO.Pipelines.Pipe unused = new();
-        using SemaphoreSlim gate = new(1);
-        ChannelBuffer buffer = new(new AgentChannel(ProtocolType.BlockFetch, unused.Writer, input.Reader, gate));
-        _ = input.Writer.TryWrite(Enumerable.Repeat((byte)0x81, 65).ToArray());
-        input.Writer.Complete();
-        _ = await Assert.ThrowsAsync<ChannelClosedException>(() => buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None).AsTask());
-        object assembler = typeof(ChannelBuffer).GetField("_assembler", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(buffer)!;
+        using MessageAssembler assembler = new();
+        Assert.True(assembler.Append(Enumerable.Repeat((byte)0x81, 65).ToArray()).IsEmpty);
+        _ = assembler.Fail(new ChannelClosedException());
         Assert.Null(typeof(MessageAssembler).GetField("_staging", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(assembler));
         object scanner = typeof(MessageAssembler).GetField("_scanner", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(assembler)!;
         Assert.Null(typeof(CborFrameScanner.State).GetField("_spill", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(scanner));
-        await unused.Reader.CompleteAsync();
-        await unused.Writer.CompleteAsync();
-    }
-
-    [Fact]
-    public async Task CallerReadFailurePreservesThePartialScanner()
-    {
-        Channel<ReadOnlyMemory<byte>> input = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
-        System.IO.Pipelines.Pipe unused = new();
-        using SemaphoreSlim gate = new(1);
-        ChannelBuffer buffer = new(new AgentChannel(ProtocolType.BlockFetch, unused.Writer, new FailSecondRead(input.Reader), gate));
-        byte[] message = ReceiveVectors.Body(256);
-        _ = input.Writer.TryWrite(message.AsMemory(0, 13));
-        _ = input.Writer.TryWrite(message.AsMemory(13));
-        input.Writer.Complete();
-        _ = await Assert.ThrowsAsync<IOException>(() => buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None).AsTask());
-        Assert.Equal(message, (await buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None)).Raw.ToArray());
-        await unused.Reader.CompleteAsync();
-        await unused.Writer.CompleteAsync();
-    }
-
-    private sealed class FailSecondRead(ChannelReader<ReadOnlyMemory<byte>> inner) : ChannelReader<ReadOnlyMemory<byte>>
-    {
-        private int _reads;
-        public override bool TryRead(out ReadOnlyMemory<byte> item) => inner.TryRead(out item);
-        public override ValueTask<bool> WaitToReadAsync(CancellationToken cancellationToken = default) => inner.WaitToReadAsync(cancellationToken);
-        public override ValueTask<ReadOnlyMemory<byte>> ReadAsync(CancellationToken cancellationToken = default) => ++_reads == 2
-            ? ValueTask.FromException<ReadOnlyMemory<byte>>(new IOException("scripted caller read fault")) : inner.ReadAsync(cancellationToken);
     }
 
     [Theory]

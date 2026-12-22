@@ -76,8 +76,7 @@ public sealed class N15SegmentTests
     public void UncontendedMuxedSendAllocatesNothing(int length)
     {
         SendWriter writer = new();
-        using SemaphoreSlim gate = new(1, 1);
-        AgentChannel channel = new(ProtocolType.BlockFetch, writer, Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, gate);
+        AgentChannel channel = new(ProtocolType.BlockFetch, writer, Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, new Connection(null), ProtocolMode.Initiator);
         ReadOnlySequence<byte> chunk = new(new byte[length]);
         void Send()
         {

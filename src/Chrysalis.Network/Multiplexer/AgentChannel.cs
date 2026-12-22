@@ -16,31 +16,10 @@ namespace Chrysalis.Network.Multiplexer;
 public sealed class AgentChannel
 {
     internal const int MaxRawBatchBytes = ProtocolConstants.SegmentHeaderSize + ProtocolConstants.MaxSegmentPayloadLength;
-    private static readonly ConditionalWeakTable<SemaphoreSlim, Connection> StandaloneConnections = [];
     private readonly PipeWriter _bearerWriter;
     private readonly ChannelReader<ReadOnlyMemory<byte>> _demuxReader;
     private readonly Connection _connection;
-    internal bool WholeMessages { get; init; }
     internal bool IsResponder { get; }
-
-    /// <summary>
-    /// Creates a channel with a caller-owned writer and reader. Channels for the same bearer must
-    /// share its write lock (and thereby share their send state). The caller owns transport disposal.
-    /// A send fault is permanent for the lock; use a new lock for a new bearer.
-    /// </summary>
-    internal AgentChannel(ProtocolType protocolId, PipeWriter bearerWriter,
-        ChannelReader<ReadOnlyMemory<byte>> demuxReader, SemaphoreSlim bearerWriteLock, ProtocolMode mode = ProtocolMode.Initiator)
-        : this(protocolId, bearerWriter, demuxReader,
-            GetStandaloneConnection(bearerWriter, demuxReader, bearerWriteLock), mode) => WholeMessages = false;
-
-    private static Connection GetStandaloneConnection(PipeWriter bearerWriter,
-        ChannelReader<ReadOnlyMemory<byte>> demuxReader, SemaphoreSlim bearerWriteLock)
-    {
-        ArgumentNullException.ThrowIfNull(bearerWriter);
-        ArgumentNullException.ThrowIfNull(demuxReader);
-        ArgumentNullException.ThrowIfNull(bearerWriteLock);
-        return StandaloneConnections.GetValue(bearerWriteLock, static gate => new Connection(null, gate));
-    }
 
     internal AgentChannel(ProtocolType protocolId, PipeWriter bearerWriter,
         ChannelReader<ReadOnlyMemory<byte>> demuxReader, Connection connection, ProtocolMode mode)
@@ -50,7 +29,6 @@ public sealed class AgentChannel
         _demuxReader = demuxReader;
         _connection = connection;
         IsResponder = mode == ProtocolMode.Responder;
-        WholeMessages = true;
     }
 
     /// <summary>
@@ -160,8 +138,7 @@ public sealed class AgentChannel
     /// <summary>
     /// Reads the next queue item from this protocol channel.
     /// </summary>
-    /// <remarks>Demuxer/Plexer items contain the whole messages one segment completed.
-    /// Caller-provided readers define their own items and completion exceptions; this method forwards them unchanged.</remarks>
+    /// <remarks>Demuxer/Plexer items contain the whole messages one segment completed.</remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ValueTask<ReadOnlyMemory<byte>> ReadSegmentAsync(CancellationToken cancellationToken = default) => _demuxReader.ReadAsync(cancellationToken);
 

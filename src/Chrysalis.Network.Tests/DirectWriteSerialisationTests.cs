@@ -29,28 +29,14 @@ public class DirectWriteSerialisationTests
     }
 
     [Fact]
-    public async Task PublicConstructorChannelsShareTheWritersLock()
-    {
-        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(20));
-        using LoopbackBearer bearer = new();
-        using SemaphoreSlim bearerWriteLock = new(1, 1);
-        AgentChannel[] channels = [.. Enumerable.Range(0, WriterCount).Select(index =>
-            new AgentChannel((ProtocolType)(index + 2), bearer.Writer,
-                Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, bearerWriteLock))];
-        await AssertTrafficAsync(channels, bearer.Outgoing, 50, deadline);
-    }
-
-    [Fact]
     public async Task DifferentWritersCanFlushIndependently()
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         Pipe blocked = new(new PipeOptions(pauseWriterThreshold: 1, resumeWriterThreshold: 1));
         Pipe independent = new();
-        using SemaphoreSlim bearerWriteLock = new(1, 1);
         ChannelReader<ReadOnlyMemory<byte>> reader = Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader;
-        using SemaphoreSlim independentLock = new(1, 1);
-        AgentChannel first = new(ProtocolType.BlockFetch, blocked.Writer, reader, bearerWriteLock);
-        AgentChannel second = new(ProtocolType.KeepAlive, independent.Writer, reader, independentLock);
+        AgentChannel first = new(ProtocolType.BlockFetch, blocked.Writer, reader, new Connection(null), ProtocolMode.Initiator);
+        AgentChannel second = new(ProtocolType.KeepAlive, independent.Writer, reader, new Connection(null), ProtocolMode.Initiator);
         ReadOnlySequence<byte> payload = new(new byte[PayloadLength]);
         Task pending = first.EnqueueChunkAsync(payload, deadline.Token);
         try
@@ -79,9 +65,8 @@ public class DirectWriteSerialisationTests
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         using LoopbackBearer bearer = new();
-        using SemaphoreSlim bearerWriteLock = new(1, 1);
         AgentChannel channel = new(ProtocolType.BlockFetch, bearer.Writer,
-            Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, bearerWriteLock);
+            Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, new Connection(null), ProtocolMode.Initiator);
         // A maximum-sized payload plus its wire header exceeds the default 64 KiB threshold.
         ReadOnlySequence<byte> payload = new(new byte[ushort.MaxValue]);
         Task first = channel.EnqueueChunkAsync(payload, deadline.Token);

@@ -61,10 +61,10 @@ public class DirectSendCancellationTests
     public async Task CancellationInsideCommitStillDeliversWholeFrames(string kind, int copies)
     {
         Pipe bearer = new(new PipeOptions(pauseWriterThreshold: 0));
-        using SemaphoreSlim gate = new(1, 1);
+        Connection connection = new(null);
         using CancellationTokenSource cancel = new();
-        AgentChannel victim = ChannelFor(ProtocolType.BlockFetch, new CancelOnAdvanceWriter(bearer.Writer, cancel), gate);
-        AgentChannel keepAlive = ChannelFor(ProtocolType.KeepAlive, bearer.Writer, gate);
+        AgentChannel victim = ChannelFor(ProtocolType.BlockFetch, new CancelOnAdvanceWriter(bearer.Writer, cancel), connection);
+        AgentChannel keepAlive = ChannelFor(ProtocolType.KeepAlive, bearer.Writer, connection);
         byte[] wire = MuxSegmentCodec.Encode(new MuxSegment(new MuxSegmentHeader(0, ProtocolType.BlockFetch,
             (ushort)VictimPayload.Length, false), new ReadOnlySequence<byte>(VictimPayload))).ToArray();
         try
@@ -97,10 +97,11 @@ public class DirectSendCancellationTests
     [InlineData(true)]
     public async Task RawOrBatchCancellationWhileQueuedDoesNotCommit(bool batch)
     {
-        using SemaphoreSlim gate = new(0, 1);
+        Connection connection = new(null);
+        connection.WriteLock.Wait();
         using CancellationTokenSource cancel = new();
         SendWriter writer = new();
-        AgentChannel channel = ChannelFor(ProtocolType.BlockFetch, writer, gate);
+        AgentChannel channel = ChannelFor(ProtocolType.BlockFetch, writer, connection);
         Task send = batch ? channel.WriteBatchRawSegmentsAsync(VictimPayload, 2, cancel.Token) : channel.WriteRawSegmentAsync(VictimPayload, cancel.Token);
         try
         {
@@ -110,16 +111,16 @@ public class DirectSendCancellationTests
             Assert.Empty(writer.Bytes);
             Assert.Equal(0, writer.Flushes);
         }
-        finally { _ = gate.Release(); }
+        finally { _ = connection.WriteLock.Release(); }
     }
 
     [Fact]
     public async Task MessageWhoseFramedSizeOverflowsThrowsBeforeWriting()
     {
         // int.MaxValue payload bytes take 174,763 segments, whose 1,398,104 header bytes overflow an int.
-        using SemaphoreSlim gate = new(1, 1);
+        Connection connection = new(null);
         SendWriter writer = new();
-        AgentChannel channel = ChannelFor(ProtocolType.BlockFetch, writer, gate);
+        AgentChannel channel = ChannelFor(ProtocolType.BlockFetch, writer, connection);
         _ = await Assert.ThrowsAsync<OverflowException>(() => channel.EnqueueChunkAsync(TwoSegments.OfLength(int.MaxValue), CancellationToken.None));
         Assert.Empty(writer.Bytes);
         await channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(KeepAlivePayload), CancellationToken.None);
@@ -145,16 +146,17 @@ public class DirectSendCancellationTests
         Action? arm, bool cancelAfterHolder)
     {
         Pipe bearer = new(new PipeOptions(pauseWriterThreshold: 0));
-        using SemaphoreSlim bearerWriteLock = new(0, 1);
-        AgentChannel holder = ChannelFor(ProtocolType.NodeChainSync, bearer.Writer, bearerWriteLock);
-        AgentChannel victim = ChannelFor(ProtocolType.BlockFetch, bearer.Writer, bearerWriteLock);
-        AgentChannel keepAlive = ChannelFor(ProtocolType.KeepAlive, bearer.Writer, bearerWriteLock);
+        Connection connection = new(null);
+        connection.WriteLock.Wait();
+        AgentChannel holder = ChannelFor(ProtocolType.NodeChainSync, bearer.Writer, connection);
+        AgentChannel victim = ChannelFor(ProtocolType.BlockFetch, bearer.Writer, connection);
+        AgentChannel keepAlive = ChannelFor(ProtocolType.KeepAlive, bearer.Writer, connection);
         Task first = holder.EnqueueChunkAsync(new ReadOnlySequence<byte>(new byte[65_533]));
         arm?.Invoke();
         Task send = victim.EnqueueChunkAsync(payload, victimCancellation.Token);
         Task cancellation = cancelAfterHolder ? first.ContinueWith(_ => victimCancellation.Cancel(), CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default) : Task.CompletedTask;
-        _ = bearerWriteLock.Release();
+        _ = connection.WriteLock.Release();
         try
         {
             await first.WaitAsync(TimeSpan.FromSeconds(5));
@@ -214,8 +216,8 @@ public class DirectSendCancellationTests
         }
     }
 
-    private static AgentChannel ChannelFor(ProtocolType protocol, PipeWriter writer, SemaphoreSlim gate) => new(
-        protocol, writer, Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, gate);
+    private static AgentChannel ChannelFor(ProtocolType protocol, PipeWriter writer, Connection connection) => new(
+        protocol, writer, Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, connection, ProtocolMode.Initiator);
 
     private static byte[] Joined(List<Frame> frames, ProtocolType protocol) =>
         [.. frames.Where(frame => frame.Protocol == protocol).SelectMany(frame => frame.Payload)];

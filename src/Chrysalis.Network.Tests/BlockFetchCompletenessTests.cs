@@ -134,18 +134,15 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task MalformedDeepIndefiniteItemFailsWithoutRecursion()
+    public void MalformedDeepIndefiniteItemFailsWithoutRecursion()
     {
         // One million levels distinguishes the iterative check from the baseline recursive walk.
         const int depth = 1_000_000;
         byte[] message = new byte[depth + 1];
         message.AsSpan(0, depth).Fill(0x9f);
         message[depth] = 0x1c;
-        using ProtocolReplay replay = new(ProtocolType.BlockFetch, message);
-        ChannelBuffer buffer = new(replay.Channel);
-        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(5));
-        Exception? error = await Record.ExceptionAsync(() => buffer.ReceiveFullMessageAsync<BlockFetchMessage>(deadline.Token).AsTask());
-        _ = Assert.IsType<CborException>(error);
+        using MessageAssembler assembler = new();
+        _ = Assert.Throws<CborException>(() => assembler.Append(message));
     }
 
     [Theory]
@@ -157,27 +154,22 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
     [InlineData("BF00FF")]
     [InlineData("5F6161FF")]
     [InlineData("5F5FFFFF")]
-    public async Task MalformedOrUnrepresentableItemsFailWithoutWaiting(string hex)
+    [InlineData("FF")] // Invalid standalone break, already rejected immediately on the baseline.
+    public void MalformedOrUnrepresentableItemsFailWithoutWaiting(string hex)
     {
-        using ProtocolReplay replay = new(ProtocolType.BlockFetch, Convert.FromHexString(hex));
-        ChannelBuffer buffer = new(replay.Channel);
-        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(1));
-        Exception? error = await Record.ExceptionAsync(() => buffer.ReceiveFullMessageAsync<BlockFetchMessage>(deadline.Token).AsTask());
-        _ = Assert.IsType<CborException>(error);
+        using MessageAssembler assembler = new();
+        _ = Assert.Throws<CborException>(() => assembler.Append(Convert.FromHexString(hex)));
     }
 
-    // Regression guards: both rows already fail fast on baseline 7521d26 by design.
-    [Theory]
-    [InlineData("FF")] // Invalid standalone break, already rejected immediately on the baseline.
-    [InlineData("820400")] // Well-formed CBOR with a semantic byte-string-field error, not malformed CBOR.
-    public async Task BaselineRejectedMalformedAndSemanticInputsStillFailFast(string hex)
+    // Regression guard: already fails fast on baseline 7521d26 by design; well-formed CBOR with a semantic byte-string-field error, not malformed CBOR.
+    [Fact]
+    public async Task BaselineRejectedSemanticInputStillFailsFast()
     {
-        using ProtocolReplay replay = new(ProtocolType.BlockFetch, Convert.FromHexString(hex));
+        using ProtocolReplay replay = new(ProtocolType.BlockFetch, Convert.FromHexString("820400"));
         ChannelBuffer buffer = new(replay.Channel);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(1));
         Exception? error = await Record.ExceptionAsync(() => buffer.ReceiveFullMessageAsync<BlockFetchMessage>(deadline.Token).AsTask());
-        if (hex == "FF") { _ = Assert.IsType<CborException>(error); }
-        else { _ = Assert.IsType<CborDecodeException>(error); }
+        _ = Assert.IsType<CborDecodeException>(error);
     }
 
     // Regression guard: passes on baseline 7521d26 by design; preserves the existing complete-frame semantic error.
