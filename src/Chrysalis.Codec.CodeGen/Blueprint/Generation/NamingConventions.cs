@@ -102,7 +102,7 @@ internal static class NamingConventions
 
         foreach (char c in title)
         {
-            if (c is '.' or '_' or '-' or ' ')
+            if (c is '.' or '_' or '-' or ' ' or '/')
             {
                 capitalizeNext = true;
                 continue;
@@ -119,7 +119,7 @@ internal static class NamingConventions
             }
         }
 
-        return sb.ToString();
+        return SanitizeIdentifier(sb.ToString());
     }
 
     /// <summary>

@@ -21,40 +21,20 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         IncrementalValuesProvider<AdditionalText> blueprintFiles = context.AdditionalTextsProvider
             .Where(static file => file.Path.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
 
-        IncrementalValuesProvider<BlueprintFile> parsed = blueprintFiles
-            .Select(static (file, ct) =>
-            {
-                SourceText? text = file.GetText(ct);
-                if (text == null)
-                {
-                    return null;
-                }
+        IncrementalValuesProvider<(string Path, string Json)> blueprints = blueprintFiles
+            .Select(static (file, ct) => (file.Path, Json: file.GetText(ct)?.ToString() ?? ""))
+            .Where(static blueprint => blueprint.Json.Contains("\"preamble\""));
 
-                string json = text.ToString();
-                if (!json.Contains("\"preamble\""))
-                {
-                    return null;
-                }
+        IncrementalValueProvider<(bool HasTx, bool HasWallet)> references = context.CompilationProvider
+            .Select(static (compilation, _) => (
+                compilation.GetTypeByMetadataName("Chrysalis.Tx.Extensions.ScriptExtensions") is not null,
+                compilation.GetTypeByMetadataName("Chrysalis.Wallet.Models.Addresses.Address") is not null));
 
-                try
-                {
-                    return BlueprintParser.Parse(json);
-                }
-                catch (FormatException)
-                {
-                    return null;
-                }
-            })
-            .Where(static bp => bp != null)!;
-
-        IncrementalValueProvider<bool> hasTx = context.CompilationProvider
-            .Select(static (compilation, _) => compilation.GetTypeByMetadataName("Chrysalis.Tx.Extensions.ScriptExtensions") is not null);
-
-        context.RegisterSourceOutput(parsed.Combine(hasTx), static (ctx, input) =>
+        context.RegisterSourceOutput(blueprints.Combine(references), static (ctx, input) =>
         {
             try
             {
-                GenerateSource(ctx, input.Left, input.Right);
+                GenerateSource(ctx, BlueprintParser.Parse(input.Left.Json), input.Right.HasTx, input.Right.HasWallet);
             }
             catch (Exception ex)
             {
@@ -66,7 +46,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                         "Chrysalis.Blueprint",
                         DiagnosticSeverity.Warning,
                         isEnabledByDefault: true),
-                    Location.None,
+                    Location.Create(input.Left.Path, default, default),
                     ex.Message));
             }
         });
@@ -86,7 +66,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
 
     private static void ResolveTypeCollisions(Dictionary<string, ResolvedType> resolvedTypes)
     {
-        Dictionary<string, List<string>> nameToKeys = [];
+        Dictionary<string, List<string>> nameToKeys = [with(StringComparer.OrdinalIgnoreCase)];
         foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
         {
             string name = kv.Value.TypeName;
@@ -116,7 +96,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         }
 
         // Handle remaining collisions with numeric suffix
-        Dictionary<string, int> seen = [];
+        Dictionary<string, int> seen = [with(StringComparer.OrdinalIgnoreCase)];
         foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
         {
             string name = kv.Value.TypeName;
@@ -135,7 +115,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
     private static void ResolveConstructorCollisions(Dictionary<string, ResolvedType> resolvedTypes)
     {
         // Collect all emitted names: type names, interface names, constructor names
-        Dictionary<string, List<(string DefKey, ResolvedType Parent, ResolvedConstructor Ctor)>> ctorNameToSources = [];
+        Dictionary<string, List<(string DefKey, ResolvedType Parent, ResolvedConstructor Ctor)>> ctorNameToSources = [with(StringComparer.OrdinalIgnoreCase)];
 
         foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
         {
@@ -158,7 +138,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         }
 
         // Also collect all type/interface names to detect ctor-vs-type collisions
-        HashSet<string> emittedTypeNames = [];
+        HashSet<string> emittedTypeNames = [with(StringComparer.OrdinalIgnoreCase)];
         foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
         {
             ResolvedType type = kv.Value;
@@ -256,7 +236,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         return NamingConventions.SanitizeIdentifier(NamingConventions.ToPascalCase(normalized));
     }
 
-    private static void GenerateSource(SourceProductionContext context, BlueprintFile blueprint, bool hasTx)
+    private static void GenerateSource(SourceProductionContext context, BlueprintFile blueprint, bool hasTx, bool hasWallet)
     {
         string ns = NamingConventions.NamespaceFromTitle(blueprint.Preamble?.Title);
         string plutusVersion = blueprint.Preamble?.PlutusVersion ?? "v3";
@@ -273,14 +253,12 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         CSharpEmitter typeEmitter = new(ns);
         string typesSource = typeEmitter.EmitAllTypes(resolvedTypes);
 
-        string safeTitle = NamingConventions.SanitizeIdentifier(
-            NamingConventions.ToPascalCase(blueprint.Preamble?.Title ?? "Blueprint"));
-        context.AddSource($"{safeTitle}.Types.g.cs", SourceText.From(typesSource, System.Text.Encoding.UTF8));
+        context.AddSource($"{ns}.Types.g.cs", SourceText.From(typesSource, System.Text.Encoding.UTF8));
 
         // Emit CBOR serializers for the generated types
         try
         {
-            MetadataConverter.EmitSerializers(context, ns, safeTitle, resolvedTypes);
+            MetadataConverter.EmitSerializers(context, ns, resolvedTypes);
         }
         catch (Exception serEx)
         {
@@ -315,9 +293,9 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                 }
             }
 
-            ValidatorEmitter validatorEmitter = new(ns, plutusVersion, resolver, hasTx);
+            ValidatorEmitter validatorEmitter = new(ns, plutusVersion, resolver, hasTx, hasWallet);
             string validatorsSource = validatorEmitter.EmitAllValidators(blueprint.Validators);
-            context.AddSource($"{safeTitle}.Validators.g.cs", SourceText.From(validatorsSource, System.Text.Encoding.UTF8));
+            context.AddSource($"{ns}.Validators.g.cs", SourceText.From(validatorsSource, System.Text.Encoding.UTF8));
         }
     }
 
@@ -370,6 +348,18 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         Dictionary<string, string> defKeyToFinalType = [];
         foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
         {
+            HashSet<ResolvedType> chain = [];
+            ResolvedType? link = kv.Value;
+            while (link is { Category: TypeCategory.Option or TypeCategory.List })
+            {
+                if (!chain.Add(link))
+                {
+                    throw new InvalidOperationException($"Definition '{link.DefinitionKey}' is a list or an option of itself, which has no C# type; put a constructor (a schema with fields) between it and itself.");
+                }
+
+                link = link.Category == TypeCategory.Option ? link.OptionInnerType : link.ListElementType;
+            }
+
             defKeyToFinalType[kv.Key] = SchemaResolver.GetCSharpTypeName(kv.Value);
         }
 
