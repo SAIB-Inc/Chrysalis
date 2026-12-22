@@ -26,23 +26,11 @@ public static class LocalTxSubmissionMessages
     public static SubmitTx SubmitTx(EraTx eraTx) => new(0, eraTx);
 
     /// <summary>
-    /// Creates an AcceptTx message indicating the submitted transaction was accepted.
-    /// </summary>
-    /// <returns>An <see cref="AcceptTx"/> message.</returns>
-    public static AcceptTx AcceptTx() => new(1);
-
-    /// <summary>
     /// Creates a RejectTx message indicating the submitted transaction was rejected.
     /// </summary>
     /// <param name="rejectReason">The node's reason, the CBOR item exactly as the node sends it.</param>
     /// <returns>A <see cref="RejectTx"/> message.</returns>
     public static RejectTx RejectTx(CborAny rejectReason) => new(2, rejectReason);
-
-    /// <summary>
-    /// Creates a Done message to terminate the LocalTxSubmit protocol session.
-    /// </summary>
-    /// <returns>A <see cref="Done"/> message.</returns>
-    public static Done Done() => new(3);
 }
 
 /// <summary>
@@ -85,12 +73,8 @@ public partial record RejectTx(
     /// <summary>Describes the node's reason as readable text; never throws.</summary>
     /// <returns>
     /// For an era mismatch, the transaction's era and the ledger's; for a ledger rejection, its era index and the
-    /// era's errors in CBOR diagnostic notation (RFC 8949 §8; text strings are JSON-escaped via
-    /// <see cref="System.Text.Json.JsonEncodedText"/> with
-    /// <see cref="System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping"/>, which escapes <c>"</c>,
-    /// <c>\</c>, control characters (U+0000 to U+001F and U+007F to U+009F), non-ASCII spaces, U+2028, U+2029, U+FEFF,
-    /// private-use and unassigned code points, and every character above U+FFFF, as
-    /// a surrogate pair); otherwise the whole reason in that notation. A two-item list that is not an era mismatch, or
+    /// era's errors in CBOR diagnostic notation (RFC 8949 §8; text strings are JSON-escaped); otherwise the whole
+    /// reason in that notation. A two-item list that is not an era mismatch, or
     /// a reason holding a float, another simple value, a negative below -2^63 or indefinite-length text, nested deeper
     /// than 64, or not well-formed, is given whole as hex, h'…'.
     /// </returns>

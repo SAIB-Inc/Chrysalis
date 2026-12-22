@@ -285,7 +285,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic) : I
             if (_idle is NodeClient cached)
             {
                 _idle = null;
-                if (cached.IsPlexerHealthy())
+                if (cached.IsConnected)
                 {
                     cached.ReplyTimeLimit = ReplyTimeLimit;
                     _ = _active.Add(cached);
@@ -334,7 +334,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic) : I
         {
             _ = _active.Remove(client);
             // _disposed == 0 is a defensive guard so a client is never parked during the race window after Dispose releases _gate.
-            if (reusable && _disposed == 0 && _idle is null && client.IsPlexerHealthy())
+            if (reusable && _disposed == 0 && _idle is null && client.IsConnected)
             {
                 _idle = client;
                 toDispose = null;

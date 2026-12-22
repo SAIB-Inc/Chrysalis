@@ -70,7 +70,7 @@ public sealed class NodeIntegrationTests
         Assert.False(node.LocalStateQuery.IsAcquired);
         await node.LocalStateQuery.AcquireAsync(null, deadline.Token);
         await node.LocalStateQuery.ReleaseAsync(deadline.Token);
-        Assert.True(node.IsPlexerHealthy());
+        Assert.True(node.IsConnected);
     }
 
     /// <summary>Runs queries on one acquired state, then re-acquires at the same node's CLI point and at the tip, on one connection.</summary>
@@ -88,7 +88,7 @@ public sealed class NodeIntegrationTests
         _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => first.GetTipAsync(deadline.Token));
         await using LedgerSnapshot atTip = await node.LocalStateQuery.AcquireSnapshotAsync(null, deadline.Token);
         _ = await atTip.GetTipAsync(deadline.Token);
-        Assert.True(node.IsPlexerHealthy());
+        Assert.True(node.IsConnected);
     }
 
     /// <summary>Compares node-to-client chain intersection/rollback with the same node's CLI point.</summary>
@@ -116,7 +116,7 @@ public sealed class NodeIntegrationTests
         JsonElement tip = await OracleCli.QueryJsonAsync("n2c-split-intersect-tip", deadline.Token, "tip");
         BlockHash zero = new(new byte[32]);
         List<Point> points = [.. Enumerable.Range(1, 400).Select(slot => Point.Specific((ulong)slot, zero)), ProtocolOracles.Point(tip)];
-        Assert.True(CborSerializer.Serialize(ChainSyncMessages.FindIntersect(new Points(points))).Length > ProtocolConstants.SendSegmentPayloadLength);
+        Assert.True(CborSerializer.Serialize(ChainSyncMessages.FindIntersect(points)).Length > ProtocolConstants.SendSegmentPayloadLength);
         MessageIntersectFound found = Assert.IsType<MessageIntersectFound>(await node.ChainSync.FindIntersectionAsync(points, deadline.Token));
         ProtocolOracles.AssertPoint(tip, found.Point);
         await node.ChainSync.DoneAsync(deadline.Token);

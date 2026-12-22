@@ -28,7 +28,7 @@ public enum ChainSyncState
 /// <summary>
 /// Implementation of the Ouroboros ChainSync mini-protocol.
 /// </summary>
-public class ChainSync : IMiniProtocol
+public class ChainSync
 {
     private readonly ChannelBuffer _buffer;
     private readonly ReadOnlyMemory<byte> _preEncodedNextRequest;
@@ -101,8 +101,7 @@ public class ChainSync : IMiniProtocol
 
         EnsureNoneOwed("find an intersection");
 
-        Points message = new([.. points]);
-        MessageFindIntersect messageCbor = ChainSyncMessages.FindIntersect(message);
+        MessageFindIntersect messageCbor = ChainSyncMessages.FindIntersect([.. points]);
         using ReplyLimit.Wait? wait = _replies?.Start(Protocol);
         await _buffer.SendFullMessageAsync<ChainSyncMessage>(messageCbor, cancellationToken).ConfigureAwait(false);
 

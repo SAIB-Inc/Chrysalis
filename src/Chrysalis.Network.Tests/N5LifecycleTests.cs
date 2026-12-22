@@ -96,13 +96,13 @@ public sealed class N5LifecycleTests
             await using NodeClient client = NodeClient.CreateFromBearer(bearer);
             client.Replies.Clock = clock;
             client.ReplyTimeLimit = Timeout.InfiniteTimeSpan;
-            await AssertHandshakeTimeoutAsync(bearer, clock, client, client.StartAsync(2, CancellationToken.None), client.Completion, client.IsPlexerHealthy, client.GetPlexerException);
+            await AssertHandshakeTimeoutAsync(bearer, clock, client, client.StartAsync(2, CancellationToken.None), client.Completion, () => client.IsConnected, () => client.ConnectionException);
         }
         else
         {
             await using PeerClient client = PeerClient.CreateFromBearer(bearer);
             client.Replies.Clock = clock;
-            await AssertHandshakeTimeoutAsync(bearer, clock, client, client.StartAsync(42, TimeSpan.FromHours(1), CancellationToken.None), client.Completion, client.IsPlexerHealthy, client.GetPlexerException);
+            await AssertHandshakeTimeoutAsync(bearer, clock, client, client.StartAsync(42, TimeSpan.FromHours(1), CancellationToken.None), client.Completion, () => client.IsConnected, () => client.ConnectionException);
         }
     }
 
@@ -142,7 +142,7 @@ public sealed class N5LifecycleTests
         {
             await using NodeClient client = NodeClient.CreateFromBearer(bearer);
             client.Replies.Clock = new ManualClock();
-            await AssertStartCancelledAsync(bearer, client, client.StartAsync(2, cancel.Token), cancel, client.IsPlexerHealthy);
+            await AssertStartCancelledAsync(bearer, client, client.StartAsync(2, cancel.Token), cancel, () => client.IsConnected);
 
             await using NodeClient second = NodeClient.CreateFromBearer(secondBearer);
             second.Replies.Clock = new ManualClock();
@@ -151,14 +151,14 @@ public sealed class N5LifecycleTests
             Task start = second.StartAsync(2, CancellationToken.None);
             await N5Wire.ReplyAsync(secondBearer, ProtocolType.Handshake, Convert.FromHexString("83011980148202f4"));
             await start.WaitAsync(N5Wire.Deadline, CancellationToken.None);
-            Assert.True(second.IsPlexerHealthy());
+            Assert.True(second.IsConnected);
             Assert.NotNull(second.NegotiatedVersion);
         }
         else
         {
             await using PeerClient client = PeerClient.CreateFromBearer(bearer);
             client.Replies.Clock = new ManualClock();
-            await AssertStartCancelledAsync(bearer, client, client.StartAsync(42, TimeSpan.FromHours(1), cancel.Token), cancel, client.IsPlexerHealthy);
+            await AssertStartCancelledAsync(bearer, client, client.StartAsync(42, TimeSpan.FromHours(1), cancel.Token), cancel, () => client.IsConnected);
 
             await using PeerClient second = PeerClient.CreateFromBearer(secondBearer);
             second.Replies.Clock = new ManualClock();
@@ -167,7 +167,7 @@ public sealed class N5LifecycleTests
             Task start = second.StartAsync(42, TimeSpan.FromHours(1), CancellationToken.None);
             await N5Wire.ReplyAsync(secondBearer, ProtocolType.Handshake, Convert.FromHexString("83010e84182af500f4"));
             await start.WaitAsync(N5Wire.Deadline, CancellationToken.None);
-            Assert.True(second.IsPlexerHealthy());
+            Assert.True(second.IsConnected);
             Assert.NotNull(second.NegotiatedVersion);
         }
     }
@@ -185,12 +185,12 @@ public sealed class N5LifecycleTests
         if (started)
         {
             await startup.CancelAsync();          // cancelling the start token after the start changes nothing
-            Assert.True(client.IsPlexerHealthy());
+            Assert.True(client.IsConnected);
         }
 
         await DisposeWaitsForTheBearerAsync(bearer, client, client.ChainSync);
 
-        Assert.False(client.IsPlexerHealthy());
+        Assert.False(client.IsConnected);
         await client.DisposeAsync();
         Assert.Null(Record.Exception(client.Dispose));
     }
@@ -209,8 +209,8 @@ public sealed class N5LifecycleTests
         {
             await startup.CancelAsync();
             Assert.Equal(14, client.NegotiatedVersion?.Value);
-            Assert.True(client.IsPlexerHealthy());
-            Assert.True(client.IsKeepAliveHealthy());
+            Assert.True(client.IsConnected);
+            Assert.True(client.IsKeepAliveRunning);
         }
         else
         {
@@ -219,8 +219,8 @@ public sealed class N5LifecycleTests
 
         await DisposeWaitsForTheBearerAsync(bearer, client, client.ChainSync);
 
-        Assert.False(client.IsPlexerHealthy());
-        Assert.False(client.IsKeepAliveHealthy());
+        Assert.False(client.IsConnected);
+        Assert.False(client.IsKeepAliveRunning);
         await client.DisposeAsync();
         Assert.Null(Record.Exception(client.Dispose));
     }
@@ -237,8 +237,8 @@ public sealed class N5LifecycleTests
         Assert.True(second.IsFaulted);                      // refused before anything is sent or awaited
         _ = await Assert.ThrowsAsync<InvalidOperationException>(() => second);
         Assert.Equal(sent, bearer.Output.Bytes.Length);     // no second proposal
-        Assert.True(client.IsPlexerHealthy());
-        Assert.True(client.IsKeepAliveHealthy());
+        Assert.True(client.IsConnected);
+        Assert.True(client.IsKeepAliveRunning);
         Task tip = client.ChainSync.NextRequestAsync(CancellationToken.None);
         Assert.False(tip.IsCompleted);                      // the connection is open: on an ended one this call has already failed
         await client.DisposeAsync();
@@ -272,9 +272,9 @@ public sealed class N5LifecycleTests
         Assert.Equal(ProtocolType.KeepAlive, timeout.Protocol);
         Assert.Equal(TimeSpan.FromSeconds(60), timeout.Limit);
         await client.DisposeAsync();
-        Assert.False(client.IsKeepAliveHealthy());
-        Assert.Same(timeout, client.GetKeepAliveException());
-        Assert.Same(timeout, client.GetPlexerException());
+        Assert.False(client.IsKeepAliveRunning);
+        Assert.Same(timeout, client.KeepAliveException);
+        Assert.Same(timeout, client.ConnectionException);
         Assert.True(client.Completion.IsFaulted);
         Assert.Same(timeout, Assert.IsType<ConnectionClosedException>(client.Completion.Exception!.InnerExceptions[0]).InnerException);
     }
@@ -296,7 +296,7 @@ public sealed class N5LifecycleTests
         await start.WaitAsync(N5Wire.Deadline, CancellationToken.None);
 
         await client.DisposeAsync().AsTask().WaitAsync(N5Wire.Deadline, CancellationToken.None);
-        Assert.False(client.IsKeepAliveHealthy());
+        Assert.False(client.IsKeepAliveRunning);
         Assert.Equal(proposalBytes, bearer.Output.Bytes.Length);
     }
 

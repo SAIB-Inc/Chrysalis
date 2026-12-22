@@ -361,7 +361,6 @@ public partial class GeneratorIsolationTests
 
     [Theory]
     [InlineData("Point", "OriginPoint => 0", "SpecificPoint")]
-    [InlineData("NetworkBlockHeader", "null => -1, ShelleyN2NHeader => 0", "ByronN2NHeader")]
     [InlineData("QueryReq", "null => -1, BaseQuery => 0, GlobalQuery => 1, UtxoByAddressQuery => 2", "UtxoByTxInQuery")]
     public void MetadataSwitchesAreExhaustiveOnlyWithAllCases(string type, string arms, string missing)
     {
@@ -395,8 +394,7 @@ public partial class GeneratorIsolationTests
             public static class Consumer
             {
                 public static bool IsIndefinite<T>(T value) where T : ICborType => value.IsIndefinite;
-                public static bool Shelley(N2NBlockHeader header) => header.Header is ShelleyN2NHeader shelley && IsIndefinite(shelley);
-                public static bool Byron(NetworkBlockHeader header) => header is ByronN2NHeader byron && IsIndefinite(byron);
+                public static bool Header(N2NBlockHeader header) => IsIndefinite(header.Header);
                 public static int Selector(QueryReq query) => query is BaseQuery b ? b.Query : -1;
                 public static Point At(ulong slot, string hex) => Point.Specific(slot, BlockHash.Parse(hex));
                 public static Point At(ulong slot, System.ReadOnlyMemory<byte> bytes) => Point.Specific(slot, new BlockHash(bytes.Span));
