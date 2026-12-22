@@ -25,21 +25,16 @@ public static class CoseMessageExtensions
     /// </summary>
     /// <param name="message">The COSE message to convert.</param>
     /// <returns>The CIP-8 formatted string representation.</returns>
-    public static string ToCip8Format(this ICoseMessage message)
+    public static string ToCip8Format(this CoseSign1 message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        string prefix = message switch
-        {
-            CoseSign1 => Cip8Prefix,
-            _ => throw new NotSupportedException($"Message type {message.GetType().Name} is not supported for CIP-8 format")
-        };
 
         byte[] cbor = message.ToCbor();
-        int totalLength = prefix.Length + Base64Url.GetEncodedLength(cbor.Length) + 1 + EncodedChecksumLength;
-        return string.Create(totalLength, (prefix, cbor), static (span, state) =>
+        int totalLength = Cip8Prefix.Length + Base64Url.GetEncodedLength(cbor.Length) + 1 + EncodedChecksumLength;
+        return string.Create(totalLength, cbor, static (span, state) =>
         {
-            state.prefix.AsSpan().CopyTo(span);
-            int separatorIndex = state.prefix.Length + Base64Url.EncodeToChars(state.cbor, span[state.prefix.Length..]);
+            Cip8Prefix.AsSpan().CopyTo(span);
+            int separatorIndex = Cip8Prefix.Length + Base64Url.EncodeToChars(state, span[Cip8Prefix.Length..]);
             Span<byte> checksumBytes = stackalloc byte[ChecksumByteLength];
             _ = BitConverter.TryWriteBytes(checksumBytes, CalculateFnv32a(span[..separatorIndex]));
             span[separatorIndex] = '_';

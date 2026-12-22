@@ -92,17 +92,12 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine($"    /// <summary>Enterprise script address on testnet.</summary>");
         _ = sb.AppendLine($"    public {modifier}WalletAddress TestnetAddress => WalletAddress.FromScriptHash(NetworkType.Testnet, Hash);");
         _ = sb.AppendLine();
-        _ = sb.AppendLine($"    /// <summary>Enterprise script address for the given network.</summary>");
-        _ = sb.AppendLine($"    public {modifier}WalletAddress GetAddress(NetworkType network) => WalletAddress.FromScriptHash(network, Hash);");
-        _ = sb.AppendLine();
-        _ = sb.AppendLine($"    /// <summary>Script address with key-based stake delegation.</summary>");
-        _ = sb.AppendLine($"    public {modifier}WalletAddress GetAddress(NetworkType network, byte[] stakeKeyHash) =>");
-        _ = sb.AppendLine($"        WalletAddress.FromScriptHashWithStake(network, System.Convert.FromHexString(Hash), stakeKeyHash);");
-        _ = sb.AppendLine();
-        _ = sb.AppendLine($"    /// <summary>Script address with script-based stake delegation.</summary>");
-        _ = sb.AppendLine($"    public {modifier}WalletAddress GetAddress(NetworkType network, byte[] stakeScriptHash, bool isStakeScript) =>");
-        _ = sb.AppendLine($"        new WalletAddress(network, isStakeScript ? AddressType.ScriptPaymentWithScriptDelegation : AddressType.ScriptPaymentWithDelegation,");
-        _ = sb.AppendLine($"            System.Convert.FromHexString(Hash), stakeScriptHash);");
+        _ = sb.AppendLine($"    /// <summary>Script address for the given network; a stake credential adds its key or script delegation.</summary>");
+        _ = sb.AppendLine($"    public {modifier}WalletAddress GetAddress(NetworkType network, global::Chrysalis.Codec.Types.Cardano.Core.Transaction.Credential? stake = null) =>");
+        _ = sb.AppendLine($"        stake is {{ }} credential");
+        _ = sb.AppendLine($"            ? new WalletAddress(network, credential.Type == 1 ? AddressType.ScriptPaymentWithScriptDelegation : AddressType.ScriptPaymentWithDelegation,");
+        _ = sb.AppendLine($"                System.Convert.FromHexString(Hash), credential.Hash.ToArray())");
+        _ = sb.AppendLine($"            : WalletAddress.FromScriptHash(network, Hash);");
     }
 
     // With Chrysalis.Tx referenced, the constructor applies the parameters; without it, only the code before them is emitted.

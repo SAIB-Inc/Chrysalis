@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -9,6 +10,7 @@ using SAIB.Cbor;
 namespace Chrysalis.Codec.Serialization;
 
 /// <summary>Failure-only helpers shared by generated codecs and runtime dispatch.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class CborError
 {
     /// <summary>Describes an array whose item count is outside the declared range.</summary>

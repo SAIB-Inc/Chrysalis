@@ -32,8 +32,7 @@ Chrysalis.Wallet/
         │   ├── ProtectedHeaderMap.cs
         │   ├── SigStructure.cs
         │   ├── CoseEnums.cs
-        │   ├── CoseKey.cs
-        │   └── ICoseMessage.cs
+        │   └── CoseKey.cs
         ├── Builders/
         │   ├── CoseSign1Builder.cs
         │   └── CoseSignBuilder.cs
@@ -62,7 +61,7 @@ public partial record CoseSign1(
     [CborOrder(1)] HeaderMap UnprotectedHeaders, // Direct HeaderMap
     [CborOrder(2)] byte[]? Payload,              // null for detached payload
     [CborOrder(3)] byte[] Signature              // Ed25519 signature
-) : CborBase, ICoseMessage;
+) : CborBase;
 ```
 
 #### CoseSign (Multiple Signers)
@@ -74,7 +73,7 @@ public partial record CoseSign(
     [CborOrder(1)] HeaderMap UnprotectedHeaders,  // Direct HeaderMap
     [CborOrder(2)] byte[]? Payload,               // null for detached payload
     [CborOrder(3)] CborList<CoseSignature> Signatures
-) : CborBase, ICoseMessage;
+) : CborBase;
 ```
 
 #### CoseSignature
@@ -328,18 +327,12 @@ public class CoseSign1Builder
 public static class CoseMessageExtensions
 {
     // Convert to CIP-8 format with prefix and checksum
-    public static string ToCip8Format(this ICoseMessage message)
+    public static string ToCip8Format(this CoseSign1 message)
     {
         var cbor = message.ToCbor();
         var base64url = Base64UrlEncode(cbor);
         
-        // Add appropriate prefix based on message type
-        var prefix = message switch
-        {
-            CoseSign1 => "cms_",     // COSE Message Signature1
-            CoseSign => "cms1_",     // COSE Message Signature
-            _ => throw new NotSupportedException()
-        };
+        const string prefix = "cms_"; // COSE_Sign1
         
         // Calculate FNV32a checksum
         var checksum = CalculateFnv32a($"{prefix}{base64url}");
@@ -349,7 +342,7 @@ public static class CoseMessageExtensions
     }
     
     // Parse from CIP-8 format
-    public static ICoseMessage FromCip8Format(string cip8Message)
+    public static CoseSign1 FromCip8Format(string cip8Message)
     {
         // Validate format and checksum
         var parts = cip8Message.Split('_');
@@ -370,7 +363,6 @@ public static class CoseMessageExtensions
         return prefix switch
         {
             "cms_" => CoseSign1.FromCbor(cbor),
-            "cms1_" => CoseSign.FromCbor(cbor),
             _ => throw new NotSupportedException($"Unknown prefix: {prefix}")
         };
     }

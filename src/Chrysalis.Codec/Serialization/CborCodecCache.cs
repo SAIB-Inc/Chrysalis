@@ -19,6 +19,7 @@ public interface ICborCodecRegistrar
 internal delegate object? BoxedReadWithConsumedHandler(ReadOnlyMemory<byte> data, out int bytesConsumed);
 
 /// <summary>Thread-safe registry of typed CBOR readers and writers.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class CborCodecCache
 {
     private static readonly ConcurrentDictionary<Type, BoxedReadWithConsumedHandler> BoxedReaders = [];
@@ -212,6 +213,7 @@ internal static class CborCodecCache<T>
 }
 
 /// <summary>Pre-built reader methods for primitive CBOR types.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class CborPrimitiveReaders
 {
     public static int ReadInt32(ReadOnlyMemory<byte> data, out int bytesConsumed)

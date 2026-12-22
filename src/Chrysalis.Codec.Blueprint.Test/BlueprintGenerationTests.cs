@@ -3,6 +3,7 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
+using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Extensions;
 using Xunit;
 using Acceptance = AikenLang.AcceptanceTest079.Blueprint;
@@ -113,9 +114,19 @@ public class BlueprintGenerationTests
     public void GetAddressWithStakeKeyProducesDelegationAddress()
     {
         byte[] stakeKeyHash = new byte[28];
-        WalletAddress addr = Shape.MarketMarketSpend.GetAddress(NetworkType.Testnet, stakeKeyHash);
+        WalletAddress addr = Shape.MarketMarketSpend.GetAddress(NetworkType.Testnet, Credential.Create(0, new Hash28(stakeKeyHash)));
         string bech32 = addr.ToBech32();
         Assert.StartsWith("addr_test1", bech32, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, "10")]
+    [InlineData(1, "30")]
+    public void GetAddressDelegatesToTheStakeCredentialKind(int kind, string header)
+    {
+        const string stakeHex = "22222222222222222222222222222222222222222222222222222222";
+        byte[] expected = Convert.FromHexString(header + Shape.MarketMarketSpend.Hash + stakeHex);
+        Assert.Equal(expected, Shape.MarketMarketSpend.GetAddress(NetworkType.Testnet, Credential.Create(kind, new Hash28(Convert.FromHexString(stakeHex)))).ToBytes());
     }
 }
 
@@ -262,7 +273,7 @@ public class ShapesBlueprintTests
         Assert.Equal(Shape.MarketMarketSpend.Hash, Shape.MarketMarketSpend.Script.HashHex());
         Assert.Equal(testnetBytes, Shape.MarketMarketSpend.TestnetAddress.ToBytes());
         Assert.Equal(mainnetBytes, Shape.MarketMarketSpend.MainnetAddress.ToBytes());
-        Assert.Equal(delegatedBytes, Shape.MarketMarketSpend.GetAddress(NetworkType.Testnet, stakeKeyHash).ToBytes());
+        Assert.Equal(delegatedBytes, Shape.MarketMarketSpend.GetAddress(NetworkType.Testnet, Credential.Create(0, new Hash28(stakeKeyHash))).ToBytes());
     }
 
     [Fact]

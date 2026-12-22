@@ -8,7 +8,7 @@ namespace Chrysalis.Crypto.Bls12381;
 /// Provides group operations on compressed points, pairing, hash-to-curve,
 /// and Fp12 serialization.
 /// </summary>
-public static class Bls12381
+internal static class Bls12381
 {
     /// <summary>Compressed G1 point size in bytes.</summary>
     public const int G1CompressedSize = 48;

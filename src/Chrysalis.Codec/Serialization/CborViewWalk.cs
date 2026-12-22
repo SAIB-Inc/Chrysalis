@@ -71,6 +71,7 @@ public static class CborViewWalk
 
 /// <summary>Steps over the items of a CBOR list and gives each item's exact bytes, for generated code that lists the cases of a lazy union.</summary>
 /// <remarks>The list may carry tag 258, as <c>CborList</c> accepts; any other tag, or anything that is not an array, is refused. With map items each item's keys are read as it is skipped and a repeated key from 0 to 63 is refused. Every failure is a <see cref="CborDecodeException"/>.</remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public ref struct CborItemCursor
 {
     private readonly ReadOnlyMemory<byte> _list;

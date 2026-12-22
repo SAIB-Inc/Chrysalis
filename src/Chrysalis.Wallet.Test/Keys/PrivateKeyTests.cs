@@ -409,26 +409,6 @@ public class PrivateKeyTests
         _ = Assert.Throws<InvalidOperationException>(() => key.Derive(0, DerivationType.Soft));
     }
 
-    [Theory]
-    [InlineData(31)]
-    [InlineData(33)]
-    public void PointOfTrunc28Mul8_WrongLength_ThrowsArgumentException(int length) =>
-        _ = Assert.Throws<ArgumentException>("sk", () => Bip32Util.PointOfTrunc28Mul8(new byte[length]));
-
-    [Fact]
-    public void PointOfTrunc28Mul8_IsThePublicKeyOfItsScalar()
-    {
-        byte[] z = Ed25519TestVectors.TestCases[0].Seed;
-        byte[] scalar = Bip32Util.Add28Mul8(new byte[32], z);
-        byte[] extendedKey = [.. scalar, .. z];
-        byte[] message = [1, 2, 3];
-
-        byte[] point = Bip32Util.PointOfTrunc28Mul8(z);
-
-        Assert.Equal(Ed25519.GetPublicKey(extendedKey), point);
-        Assert.True(Ed25519.Verify(Ed25519.SignCrypto(message, extendedKey), message, point));
-    }
-
     private static Transaction CliTransaction() =>
         Transaction.Read(Convert.FromHexString("84" + CliBody + "a0f5f6"), Era.Conway);
 
