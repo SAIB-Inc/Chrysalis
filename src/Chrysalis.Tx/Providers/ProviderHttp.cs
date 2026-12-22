@@ -12,7 +12,7 @@ namespace Chrysalis.Tx.Providers;
 /// <param name="provider">The fixed provider name.</param>
 /// <param name="secrets">Configured credentials and their derived pieces.</param>
 /// <param name="jsonOptions">Optional JSON options for successful responses.</param>
-public sealed class ProviderHttp(HttpClient client, string provider, IReadOnlyList<string> secrets, JsonSerializerOptions? jsonOptions = null)
+internal sealed class ProviderHttp(HttpClient client, string provider, IReadOnlyList<string> secrets, JsonSerializerOptions? jsonOptions = null)
 {
     private const int DetailLimit = 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
