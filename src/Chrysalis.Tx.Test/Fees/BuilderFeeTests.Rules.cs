@@ -327,6 +327,18 @@ public sealed partial class BuilderFeeTests
         await Refused(() => template(0, TestContext.Current.CancellationToken), OutrefText(input.Outref), "protocol version 10");
     }
 
+    [Fact]
+    public async Task ASpentOutputCarryingAnotherScriptStillWitnessesItsOwn()
+    {
+        (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
+        byte[] other = [.. script.ScriptBytes.Span, 0x00];
+        TransactionOutput carrying = new OutputBuilder(input.Output.Address.ToArray(), input.Output.Amount).WithInlineDatum(PlutusInt.Create(42))
+            .WithScriptRef(PlutusV3Script.Create(3, other)).Build();
+        PostMaryTransaction tx = Modern(await ScriptSpend(pp, new ResolvedInput(input.Outref, carrying), collateral, script, (_, _, _) => Result(units.Mem, units.Steps))
+            .CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(script.ScriptBytes.ToArray(), Assert.Single(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).PlutusV3Scripts!.Value).ToArray());
+    }
+
     [Theory]
     [InlineData("mint")]
     [InlineData("output")]
