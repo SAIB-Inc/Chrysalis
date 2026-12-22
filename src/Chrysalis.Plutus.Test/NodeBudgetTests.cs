@@ -522,7 +522,7 @@ public sealed partial class NodeBudgetTests
         string source = File.ReadAllText(ConformanceTests.Input("builtin/semantics/dropList/dropList-15", "uplc"));
         Term<DeBruijn> drop = UplcParser.NameToDeBruijn(UplcParser.Parse(source)).Term;
         (Term<DeBruijn> result, ExUnitsResult units) = Evaluator.EvaluateTerm(drop);
-        Assert.Equal("(con (list integer) [])", UplcParser.PrettyPrint(result));
+        Assert.Equal("(con (list integer) [])", PrettyPrinter.Print(result));
         Assert.Equal(new ExUnitsResult(704, long.MaxValue), units);
         _ = Assert.Throws<BudgetExceededException>(() => Evaluator.EvaluateTerm(drop, ExBudget.Unlimited));
         CekMachine enforcing = new(ExBudget.Unlimited);

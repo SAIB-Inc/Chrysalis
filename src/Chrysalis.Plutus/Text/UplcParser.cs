@@ -57,22 +57,4 @@ public static class UplcParser
         error?.Throw();
         return result!;
     }
-
-    /// <summary>
-    /// Pretty-prints a DeBruijn-indexed term to UPLC text format.
-    /// </summary>
-    public static string PrettyPrint(Term<DeBruijn> term)
-    {
-        ArgumentNullException.ThrowIfNull(term);
-        return PrettyPrinter.Print(term);
-    }
-
-    /// <summary>
-    /// Pretty-prints a DeBruijn-indexed program to UPLC text format.
-    /// </summary>
-    public static string PrettyPrint(Program<DeBruijn> program)
-    {
-        ArgumentNullException.ThrowIfNull(program);
-        return PrettyPrinter.Print(program);
-    }
 }
