@@ -9,9 +9,6 @@ internal sealed class SchemaNode
     /// <summary>Human-readable name for this schema node.</summary>
     public string? Title { get; set; }
 
-    /// <summary>Description text from the blueprint.</summary>
-    public string? Description { get; set; }
-
     /// <summary>JSON Pointer reference to another definition (the "$ref" field).</summary>
     public string? Ref { get; set; }
 

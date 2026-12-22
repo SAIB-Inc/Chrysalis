@@ -9,17 +9,23 @@ namespace Chrysalis.Codec.CodeGen.Blueprint.Models;
 /// </summary>
 internal static class BlueprintParser
 {
+    private const int MaxDepth = 64;
+
     /// <summary>
     /// Parses a JSON string into a <see cref="BlueprintFile"/>.
     /// </summary>
     public static BlueprintFile Parse(string json)
     {
         int pos = 0;
-        Dictionary<string, object?> root = ParseObject(json, ref pos);
+        Dictionary<string, object?> root = ParseObject(json, ref pos, 0);
+        SkipWhitespace(json, ref pos);
+        if (pos < json.Length)
+        {
+            throw new FormatException($"Unexpected text after the root object at position {pos}");
+        }
+
         return MapBlueprintFile(root);
     }
-
-    #region JSON Tokenizer
 
     private static void SkipWhitespace(string json, ref int pos)
     {
@@ -59,16 +65,18 @@ internal static class BlueprintParser
                     case 'n': _ = sb.Append('\n'); break;
                     case 'r': _ = sb.Append('\r'); break;
                     case 't': _ = sb.Append('\t'); break;
+                    case 'b': _ = sb.Append('\b'); break;
+                    case 'f': _ = sb.Append('\f'); break;
                     case 'u':
-                        if (pos + 4 <= json.Length)
+                        if (pos + 4 > json.Length || !int.TryParse(json.Substring(pos, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int code))
                         {
-                            string hex = json.Substring(pos, 4);
-                            _ = sb.Append((char)int.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
-                            pos += 4;
+                            throw new FormatException($"Expected four hex digits after \\u at position {pos}");
                         }
 
+                        _ = sb.Append((char)code);
+                        pos += 4;
                         break;
-                    default: _ = sb.Append(esc); break;
+                    default: throw new FormatException($"Unknown escape '\\{esc}' at position {pos - 1}");
                 }
             }
             else
@@ -80,8 +88,13 @@ internal static class BlueprintParser
         throw new FormatException("Unterminated string");
     }
 
-    private static object? ParseValue(string json, ref int pos)
+    private static object? ParseValue(string json, ref int pos, int depth)
     {
+        if (depth > MaxDepth)
+        {
+            throw new FormatException($"JSON nests deeper than {MaxDepth} levels at position {pos}");
+        }
+
         SkipWhitespace(json, ref pos);
         if (pos >= json.Length)
         {
@@ -90,8 +103,8 @@ internal static class BlueprintParser
 
         char c = json[pos];
         if (c == '"') { return ParseString(json, ref pos); }
-        if (c == '{') { return ParseObject(json, ref pos); }
-        if (c == '[') { return ParseArray(json, ref pos); }
+        if (c == '{') { return ParseObject(json, ref pos, depth); }
+        if (c == '[') { return ParseArray(json, ref pos, depth); }
         if (c is 't' or 'f') { return ParseBool(json, ref pos); }
         if (c == 'n') { return ParseNull(json, ref pos); }
         if (c == '-' || char.IsDigit(c)) { return ParseNumber(json, ref pos); }
@@ -99,7 +112,7 @@ internal static class BlueprintParser
         throw new FormatException($"Unexpected character '{c}' at position {pos}");
     }
 
-    private static Dictionary<string, object?> ParseObject(string json, ref int pos)
+    private static Dictionary<string, object?> ParseObject(string json, ref int pos, int depth)
     {
         SkipWhitespace(json, ref pos);
         if (json[pos] != '{')
@@ -127,7 +140,7 @@ internal static class BlueprintParser
             }
 
             pos++;
-            object? value = ParseValue(json, ref pos);
+            object? value = ParseValue(json, ref pos, depth + 1);
             dict[key] = value;
 
             SkipWhitespace(json, ref pos);
@@ -147,7 +160,7 @@ internal static class BlueprintParser
         }
     }
 
-    private static List<object?> ParseArray(string json, ref int pos)
+    private static List<object?> ParseArray(string json, ref int pos, int depth)
     {
         SkipWhitespace(json, ref pos);
         if (json[pos] != '[')
@@ -167,7 +180,7 @@ internal static class BlueprintParser
 
         while (true)
         {
-            object? value = ParseValue(json, ref pos);
+            object? value = ParseValue(json, ref pos, depth + 1);
             list.Add(value);
 
             SkipWhitespace(json, ref pos);
@@ -268,10 +281,6 @@ internal static class BlueprintParser
         throw new FormatException($"Expected 'null' at position {pos}");
     }
 
-    #endregion
-
-    #region JSON to Model Mapping
-
     private static BlueprintFile MapBlueprintFile(Dictionary<string, object?> root)
     {
         BlueprintFile file = new();
@@ -281,19 +290,8 @@ internal static class BlueprintParser
             file.Preamble = new BlueprintPreamble
             {
                 Title = GetString(preamble, "title"),
-                Description = GetString(preamble, "description"),
-                Version = GetString(preamble, "version"),
-                PlutusVersion = GetString(preamble, "plutusVersion"),
-                License = GetString(preamble, "license")
+                PlutusVersion = GetString(preamble, "plutusVersion")
             };
-            if (preamble.TryGetValue("compiler", out object? compObj) && compObj is Dictionary<string, object?> comp)
-            {
-                file.Preamble.Compiler = new BlueprintCompiler
-                {
-                    Name = GetString(comp, "name"),
-                    Version = GetString(comp, "version")
-                };
-            }
         }
 
         if (root.TryGetValue("validators", out object? valsObj) && valsObj is List<object?> vals)
@@ -314,7 +312,7 @@ internal static class BlueprintParser
                 if (kv.Value is Dictionary<string, object?> defDict)
                 {
                     SchemaNode definition = MapSchemaNode(defDict);
-                    file.Definitions[kv.Key] = definition.DataType == "constructor" ? new() { Title = definition.Title, Description = definition.Description, AnyOf = [definition] } : definition;
+                    file.Definitions[kv.Key] = definition.DataType == "constructor" ? new() { Title = definition.Title, AnyOf = [definition] } : definition;
                 }
             }
         }
@@ -330,16 +328,6 @@ internal static class BlueprintParser
             CompiledCode = GetString(dict, "compiledCode"),
             Hash = GetString(dict, "hash")
         };
-
-        if (dict.TryGetValue("datum", out object? datumObj) && datumObj is Dictionary<string, object?> datum)
-        {
-            v.Datum = MapSchemaNode(datum);
-        }
-
-        if (dict.TryGetValue("redeemer", out object? redeemerObj) && redeemerObj is Dictionary<string, object?> redeemer)
-        {
-            v.Redeemer = MapSchemaNode(redeemer);
-        }
 
         if (dict.TryGetValue("parameters", out object? paramsObj) && paramsObj is List<object?> pars)
         {
@@ -365,7 +353,6 @@ internal static class BlueprintParser
         SchemaNode node = new()
         {
             Title = GetStringOrNull(dict, "title"),
-            Description = GetStringOrNull(dict, "description"),
             Ref = GetStringOrNull(dict, "$ref"),
             DataType = GetStringOrNull(dict, "dataType"),
             Keys = dict.TryGetValue("keys", out object? keysObj) && keysObj is Dictionary<string, object?> keys ? MapSchemaNode(keys) : null,
@@ -426,6 +413,4 @@ internal static class BlueprintParser
     private static string GetString(Dictionary<string, object?> dict, string key) => dict.TryGetValue(key, out object? val) && val is string s ? s : "";
 
     private static string? GetStringOrNull(Dictionary<string, object?> dict, string key) => dict.TryGetValue(key, out object? val) && val is string s ? s : null;
-
-    #endregion
 }

@@ -30,24 +30,56 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                 compilation.GetTypeByMetadataName("Chrysalis.Tx.Extensions.ScriptExtensions") is not null,
                 compilation.GetTypeByMetadataName("Chrysalis.Wallet.Models.Addresses.Address") is not null));
 
-        context.RegisterSourceOutput(blueprints.Combine(references), static (ctx, input) =>
+        context.RegisterSourceOutput(blueprints.Collect().Combine(references), static (ctx, input) =>
         {
-            try
+            DiagnosticDescriptor failed = new(
+                "BLUEPRINT001",
+                "Blueprint generation failed",
+                "Failed to generate types from blueprint: {0}",
+                "Chrysalis.Blueprint",
+                DiagnosticSeverity.Warning,
+                isEnabledByDefault: true);
+
+            List<(string Path, BlueprintFile Blueprint)> parsed = [];
+            foreach ((string path, string json) in input.Left)
             {
-                GenerateSource(ctx, BlueprintParser.Parse(input.Left.Json), input.Right.HasTx, input.Right.HasWallet);
+                try
+                {
+                    parsed.Add((path, BlueprintParser.Parse(json)));
+                }
+                catch (Exception ex)
+                {
+                    ctx.ReportDiagnostic(Diagnostic.Create(failed, Location.Create(path, default, default), ex.Message));
+                }
             }
-            catch (Exception ex)
+
+            foreach (IGrouping<string, (string Path, BlueprintFile Blueprint)> sameNamespace in parsed.GroupBy(static file => NamingConventions.NamespaceFromTitle(file.Blueprint.Preamble?.Title), StringComparer.OrdinalIgnoreCase))
             {
-                ctx.ReportDiagnostic(Diagnostic.Create(
-                    new DiagnosticDescriptor(
-                        "BLUEPRINT001",
-                        "Blueprint generation failed",
-                        "Failed to generate types from blueprint: {0}",
-                        "Chrysalis.Blueprint",
-                        DiagnosticSeverity.Warning,
-                        isEnabledByDefault: true),
-                    Location.Create(input.Left.Path, default, default),
-                    ex.Message));
+                (string Path, BlueprintFile Blueprint)[] files = [.. sameNamespace];
+                if (files.Length > 1)
+                {
+                    ctx.ReportDiagnostic(Diagnostic.Create(
+                        new DiagnosticDescriptor(
+                            "BLUEPRINT005",
+                            "Blueprints share a namespace",
+                            "Blueprints {0} give the namespace '{1}' (equal ignoring case), so none of them is generated; give each blueprint a preamble.title of its own",
+                            "Chrysalis.Blueprint",
+                            DiagnosticSeverity.Warning,
+                            isEnabledByDefault: true),
+                        Location.None,
+                        string.Join(", ", files.Select(static file => file.Path)),
+                        sameNamespace.Key));
+                    continue;
+                }
+
+                try
+                {
+                    GenerateSource(ctx, files[0].Blueprint, input.Right.HasTx, input.Right.HasWallet);
+                }
+                catch (Exception ex)
+                {
+                    ctx.ReportDiagnostic(Diagnostic.Create(failed, Location.Create(files[0].Path, default, default), ex.Message));
+                }
             }
         });
     }
@@ -66,8 +98,10 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
 
     private static void ResolveTypeCollisions(Dictionary<string, ResolvedType> resolvedTypes)
     {
+        // Only a type that is written can collide.
+        KeyValuePair<string, ResolvedType>[] emitted = [.. resolvedTypes.Where(static kv => kv.Value.Category is TypeCategory.SingleConstructor or TypeCategory.Tuple or TypeCategory.Union)];
         Dictionary<string, List<string>> nameToKeys = [with(StringComparer.OrdinalIgnoreCase)];
-        foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
+        foreach (KeyValuePair<string, ResolvedType> kv in emitted)
         {
             string name = kv.Value.TypeName;
             if (!nameToKeys.TryGetValue(name, out List<string>? list))
@@ -97,7 +131,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
 
         // Handle remaining collisions with numeric suffix
         Dictionary<string, int> seen = [with(StringComparer.OrdinalIgnoreCase)];
-        foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
+        foreach (KeyValuePair<string, ResolvedType> kv in emitted)
         {
             string name = kv.Value.TypeName;
             if (seen.TryGetValue(name, out int count))
@@ -176,12 +210,12 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
             }
 
             // Prefix colliding constructors with their parent union's TypeName
+            Dictionary<ResolvedType, int> prefixed = [];
             foreach ((string _, ResolvedType parent, ResolvedConstructor ctor) in kv.Value)
             {
-                if (hasCtorCollision || hasTypeCollision)
-                {
-                    ctor.Name = parent.TypeName + ctor.Name;
-                }
+                _ = prefixed.TryGetValue(parent, out int earlier);
+                prefixed[parent] = earlier + 1;
+                ctor.Name = earlier == 0 ? parent.TypeName + ctor.Name : parent.TypeName + ctor.Name + (earlier + 1);
             }
         }
     }
@@ -295,6 +329,8 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
             }
 
             ValidatorEmitter validatorEmitter = new(ns, plutusVersion, resolver, hasTx, hasWallet);
+            string validatorsSource = validatorEmitter.EmitAllValidators(blueprint.Validators);
+
             if (!validatorEmitter.HasScript)
             {
                 context.ReportDiagnostic(Diagnostic.Create(
@@ -310,7 +346,6 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                     plutusVersion));
             }
 
-            string validatorsSource = validatorEmitter.EmitAllValidators(blueprint.Validators);
             context.AddSource($"{ns}.Validators.g.cs", SourceText.From(validatorsSource, System.Text.Encoding.UTF8));
         }
     }

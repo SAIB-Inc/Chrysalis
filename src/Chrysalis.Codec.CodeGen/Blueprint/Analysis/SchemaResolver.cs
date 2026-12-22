@@ -7,36 +7,26 @@ namespace Chrysalis.Codec.CodeGen.Blueprint.Analysis;
 /// </summary>
 internal enum TypeCategory
 {
-    /// <summary>Byte string primitive.</summary>
     PrimitiveBytes,
 
-    /// <summary>Integer primitive.</summary>
     PrimitiveInteger,
 
-    /// <summary>Boolean primitive.</summary>
     PrimitiveBool,
 
-    /// <summary>Opaque Plutus data.</summary>
     PrimitiveData,
 
-    /// <summary>Single-constructor record type.</summary>
     SingleConstructor,
 
-    /// <summary>Multi-constructor union type.</summary>
     Union,
 
-    /// <summary>Option type (Some/None).</summary>
     Option,
 
-    /// <summary>Fixed-length tuple (CBOR list with typed items).</summary>
     Tuple,
 
-    /// <summary>Homogeneous list.</summary>
     List,
 
     Map,
 
-    /// <summary>Forward reference placeholder.</summary>
     Ref
 }
 
@@ -45,28 +35,18 @@ internal enum TypeCategory
 /// </summary>
 internal sealed class ResolvedType
 {
-    /// <summary>Original definition key from the blueprint.</summary>
     public string DefinitionKey { get; set; } = "";
 
-    /// <summary>Generated C# type name.</summary>
     public string TypeName { get; set; } = "";
 
-    /// <summary>Classification of this type.</summary>
     public TypeCategory Category { get; set; }
 
-    /// <summary>Original schema node.</summary>
-    public SchemaNode? Schema { get; set; }
-
-    /// <summary>Constructors (for single-constructor and union types).</summary>
     public List<ResolvedConstructor>? Constructors { get; set; }
 
-    /// <summary>Fields for tuple types.</summary>
     public List<ResolvedField>? TupleFields { get; set; }
 
-    /// <summary>Element type for list types.</summary>
     public ResolvedType? ListElementType { get; set; }
 
-    /// <summary>Inner type for Option types.</summary>
     public ResolvedType? OptionInnerType { get; set; }
 
     public ResolvedType? MapKeyType { get; set; }
@@ -79,13 +59,10 @@ internal sealed class ResolvedType
 /// </summary>
 internal sealed class ResolvedConstructor
 {
-    /// <summary>C# name for this constructor.</summary>
     public string Name { get; set; } = "";
 
-    /// <summary>Plutus constructor index.</summary>
     public int Index { get; set; }
 
-    /// <summary>Constructor fields.</summary>
     public List<ResolvedField> Fields { get; set; } = [];
 }
 
@@ -94,16 +71,12 @@ internal sealed class ResolvedConstructor
 /// </summary>
 internal sealed class ResolvedField
 {
-    /// <summary>C# property name.</summary>
     public string Name { get; set; } = "";
 
-    /// <summary>Field order for CBOR serialization.</summary>
     public int Order { get; set; }
 
-    /// <summary>Fully qualified C# type name.</summary>
     public string CSharpType { get; set; } = "";
 
-    /// <summary>Whether this field should be nullable.</summary>
     public bool IsNullable { get; set; }
 }
 
@@ -115,6 +88,7 @@ internal sealed class SchemaResolver
     // Qualify SDK leaves at their origin; a bare name may refer to a blueprint-local record.
     internal const string SdkPlutusData = "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData";
     private const string SdkPlutusBigInt = "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBigInt";
+    private const string SdkPlutusBytes = "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes";
 
     private readonly Dictionary<string, SchemaNode> _definitions;
     private readonly Dictionary<string, ResolvedType> _resolved = [];
@@ -165,8 +139,7 @@ internal sealed class SchemaResolver
             {
                 DefinitionKey = defKey,
                 TypeName = Generation.NamingConventions.TypeNameFromDefinitionKey(defKey, schema),
-                Category = TypeCategory.Ref,
-                Schema = schema
+                Category = TypeCategory.Ref
             };
         }
 
@@ -210,7 +183,7 @@ internal sealed class SchemaResolver
         switch (type.Category)
         {
             case TypeCategory.PrimitiveBytes:
-                return "PlutusBoundedBytes";
+                return SdkPlutusBytes;
             case TypeCategory.PrimitiveInteger:
                 return SdkPlutusBigInt;
             case TypeCategory.PrimitiveBool:
@@ -221,14 +194,14 @@ internal sealed class SchemaResolver
                 string inner = type.OptionInnerType != null
                     ? GetCSharpTypeName(type.OptionInnerType)
                     : SdkPlutusData;
-                return $"CborOption<{inner}>";
+                return $"global::Chrysalis.Codec.Types.CborOption<{inner}>";
             case TypeCategory.List:
                 string elem = type.ListElementType != null
                     ? GetCSharpTypeName(type.ListElementType)
                     : SdkPlutusData;
-                return $"CborList<{elem}>";
+                return $"global::Chrysalis.Codec.Types.CborList<{elem}>";
             case TypeCategory.Map:
-                return $"PlutusMap<{GetCSharpTypeName(type.MapKeyType!)}, {GetCSharpTypeName(type.MapValueType!)}>";
+                return $"global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusMap<{GetCSharpTypeName(type.MapKeyType!)}, {GetCSharpTypeName(type.MapValueType!)}>";
             case TypeCategory.Union:
                 return "I" + type.TypeName;
             case TypeCategory.SingleConstructor:
@@ -252,7 +225,7 @@ internal sealed class SchemaResolver
 
         if (schema.DataType == "bytes")
         {
-            return "PlutusBoundedBytes";
+            return SdkPlutusBytes;
         }
 
         if (schema.DataType == "integer")
@@ -262,6 +235,6 @@ internal sealed class SchemaResolver
 
         return schema.DataType is null or "list" or "map" or "constructor"
             ? SdkPlutusData
-            : throw new InvalidOperationException($"A field has dataType '{schema.DataType}', which is not Plutus data in CIP-57; use bytes, integer, list, map or constructor.");
+            : throw new InvalidOperationException($"A schema has dataType '{schema.DataType}', which is not Plutus data in CIP-57; use bytes, integer, list, map or constructor.");
     }
 }

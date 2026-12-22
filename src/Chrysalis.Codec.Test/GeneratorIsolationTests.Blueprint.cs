@@ -465,6 +465,8 @@ public partial class GeneratorIsolationTests
     [Theory]
     [InlineData("")]
     [InlineData("\"index\": \"1\", ")]
+    [InlineData("\"index\": -1, ")]
+    [InlineData("\"index\": 2147483648, ")]
     public void BlueprintConstructorWithoutIndexReportsBlueprint001(string index)
     {
         const string choice = /*lang=json,strict*/ """
@@ -665,14 +667,15 @@ public partial class GeneratorIsolationTests
     }
 
     [Theory]
-    [InlineData("compiledCode")]
-    [InlineData("hash")]
-    public void BlueprintValidatorWithoutCompiledCodeOrHashReportsBlueprint001(string missing)
+    [InlineData("compiledCode", "v3")]
+    [InlineData("hash", "v3")]
+    [InlineData("hash", "v9")]
+    public void BlueprintValidatorWithoutCompiledCodeOrHashReportsBlueprint001(string missing, string version)
     {
         string kept = missing == "hash" ? "\"compiledCode\": \"4701000022220011\"" : "\"hash\": \"22222222222222222222222222222222222222222222222222222222\"";
         string blueprint = $$"""
             {
-              "preamble": { "title": "nocode", "plutusVersion": "v3" },
+              "preamble": { "title": "nocode", "plutusVersion": "{{version}}" },
               "validators": [{ "title": "lock.lock.spend", {{kept}} }],
               "definitions": { "ByteArray": { "dataType": "bytes" } }
             }

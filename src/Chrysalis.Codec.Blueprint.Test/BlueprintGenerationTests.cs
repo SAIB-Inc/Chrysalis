@@ -27,14 +27,14 @@ public class BlueprintGenerationTests
     public void TicketHasSevenFields()
     {
         PlutusBoundedBytes bytes = PlutusBoundedBytes.Create(new byte[] { 1 });
-        Shape.IFixturesAddressCredential payment = new Shape.VerificationKey(Field0: bytes);
+        Shape.ICredential payment = new Shape.VerificationKey(Field0: bytes);
         Shape.Address owner = new(Payment: payment, Stake: None<Shape.IReferenced>.Create());
-        Shape.FixturesAddressAsset asset = new(Policy: bytes, Name: bytes);
-        Some<Shape.FixturesAddressAsset> fallback = Some<Shape.FixturesAddressAsset>.Create(asset);
+        Shape.Asset asset = new(Policy: bytes, Name: bytes);
+        Some<Shape.Asset> fallback = Some<Shape.Asset>.Create(asset);
         CborList<Shape.TupleByteArrayInt> routes = CborList.Create<Shape.TupleByteArrayInt>([new(Field0: bytes, Field1: PlutusInt.Create(2))]);
         CborList<CborOption<PlutusBigInt>> limits = CborList.Create<CborOption<PlutusBigInt>>([Some<PlutusBigInt>.Create(PlutusInt.Create(3))]);
         CborList<PlutusBigInt> weights = CborList.Create<PlutusBigInt>([PlutusInt.Create(4)]);
-        CborList<Shape.FixturesAddressAsset> assets = CborList.Create([asset]);
+        CborList<Shape.Asset> assets = CborList.Create([asset]);
         Shape.Ticket ticket = new(Owner: owner, Memo: None<PlutusBoundedBytes>.Create(), Fallback: fallback,
             Routes: routes, Limits: limits, Weights: weights, Assets: assets);
 
@@ -45,9 +45,9 @@ public class BlueprintGenerationTests
         Assert.Equal(limits, ticket.Limits);
         Assert.Equal(weights, ticket.Weights);
         Assert.Equal(assets, ticket.Assets);
-        byte[] fallbackBytes = CborSerializer.Serialize<CborOption<Shape.FixturesAddressAsset>>(fallback);
-        CborOption<Shape.FixturesAddressAsset> roundFallback = CborSerializer.Deserialize<CborOption<Shape.FixturesAddressAsset>>(fallbackBytes);
-        _ = Assert.IsType<Some<Shape.FixturesAddressAsset>>(roundFallback.Value);
+        byte[] fallbackBytes = CborSerializer.Serialize<CborOption<Shape.Asset>>(fallback);
+        CborOption<Shape.Asset> roundFallback = CborSerializer.Deserialize<CborOption<Shape.Asset>>(fallbackBytes);
+        _ = Assert.IsType<Some<Shape.Asset>>(roundFallback.Value);
         Assert.Equal(fallbackBytes, CborSerializer.Serialize(roundFallback));
         byte[] limitsBytes = CborSerializer.Serialize(limits);
         CborList<CborOption<PlutusBigInt>>? roundLimits = CborSerializer.Deserialize<CborList<CborOption<PlutusBigInt>>?>(limitsBytes);
@@ -137,16 +137,16 @@ public class ShapesBlueprintTests
             Shares: PlutusInt.Create(300),
             FeeIn: PlutusInt.Create(3),
             FeeOut: PlutusInt.Create(4),
-            Admin: Some<Shape.IFixturesPolicyPolicy>.Create(new Shape.After(Time: PlutusInt.Create(500))),
+            Admin: Some<Shape.IPolicy>.Create(new Shape.After(Time: PlutusInt.Create(500))),
             OpensAt: PlutusInt.Create(100),
             ProtocolCut: PlutusInt.Create(1));
 
         Assert.Equal(reserves, state.Reserves);
-        CborOption<Shape.IFixturesPolicyPolicy> admin = GeneratedOption.Of(state.Admin);
-        _ = Assert.IsType<Some<Shape.IFixturesPolicyPolicy>>(admin.Value);
+        CborOption<Shape.IPolicy> admin = GeneratedOption.Of(state.Admin);
+        _ = Assert.IsType<Some<Shape.IPolicy>>(admin.Value);
         byte[] adminBytes = CborSerializer.Serialize(admin);
-        CborOption<Shape.IFixturesPolicyPolicy> roundAdmin = CborSerializer.Deserialize<CborOption<Shape.IFixturesPolicyPolicy>>(adminBytes);
-        _ = Assert.IsType<Some<Shape.IFixturesPolicyPolicy>>(roundAdmin.Value);
+        CborOption<Shape.IPolicy> roundAdmin = CborSerializer.Deserialize<CborOption<Shape.IPolicy>>(adminBytes);
+        _ = Assert.IsType<Some<Shape.IPolicy>>(roundAdmin.Value);
         Assert.Equal(adminBytes, CborSerializer.Serialize(roundAdmin));
     }
 
@@ -176,8 +176,8 @@ public class ShapesBlueprintTests
     [Fact]
     public void PolicyRecursiveUnionIsGenerated()
     {
-        Shape.IFixturesPolicyPolicy key = new Shape.FixturesPolicyPolicyKey(Hash: Bytes(0xAB));
-        Shape.IFixturesPolicyPolicy policy = new Shape.All(Policies: CborList.Create([key]));
+        Shape.IPolicy key = new Shape.PolicyKey(Hash: Bytes(0xAB));
+        Shape.IPolicy policy = new Shape.All(Policies: CborList.Create([key]));
 
         // Constructor 1, indefinite fields, a definite one-element list containing constructor 0 and a one-byte hash.
         Assert.Equal("D87A9F81D8799F41ABFFFF", Convert.ToHexString(CborSerializer.Serialize(policy)));
@@ -186,7 +186,7 @@ public class ShapesBlueprintTests
     [Fact]
     public void ConfigHasTwelveFields()
     {
-        Shape.IFixturesAddressCredential payment = new Shape.VerificationKey(Field0: Bytes(0x01));
+        Shape.ICredential payment = new Shape.VerificationKey(Field0: Bytes(0x01));
         Shape.Address treasury = new(Payment: payment,
             Stake: Some<Shape.IReferenced>.Create(new Shape.Inline(Field0: payment)));
         Shape.Address payout = new(Payment: new Shape.Script(Field0: Bytes(0x02)), Stake: None<Shape.IReferenced>.Create());
@@ -268,8 +268,8 @@ public class ShapesBlueprintTests
     {
         Shape.Market market = new(
             Stake: new Shape.Pointer(Slot: PlutusInt.Create(100), Tx: PlutusInt.Create(0), Cert: PlutusInt.Create(1)),
-            Base: new Shape.FixturesAddressAsset(Policy: Bytes(0x01), Name: Bytes(0x02)),
-            Quote: new Shape.FixturesAddressAsset(Policy: Bytes(0x03), Name: Bytes(0x04)),
+            Base: new Shape.Asset(Policy: Bytes(0x01), Name: Bytes(0x02)),
+            Quote: new Shape.Asset(Policy: Bytes(0x03), Name: Bytes(0x04)),
             Supply: PlutusInt.Create(400),
             BaseReserve: PlutusInt.Create(100),
             QuoteReserve: PlutusInt.Create(300),
@@ -290,13 +290,13 @@ public class ShapesBlueprintTests
     public void HopUnionHasThreeVariants()
     {
         Shape.Sibling sibling = new(Nibble: PlutusInt.Create(2), Prefix: Bytes(0xAB), Root: Bytes(0xCD));
-        Shape.IFixturesProofPathHop[] hops =
+        Shape.IHop[] hops =
         [
             new Shape.Wide(Depth: PlutusInt.Create(1), Siblings: Bytes(0x01)),
             new Shape.Narrow(Depth: PlutusInt.Create(2), Sibling: sibling),
             new Shape.Tip(Depth: PlutusInt.Create(3), Key: Bytes(0x02), Value: Bytes(0x03)),
         ];
-        Assert.Collection(hops.Select(hop => CborSerializer.Deserialize<Shape.IFixturesProofPathHop>(CborSerializer.Serialize(hop))),
+        Assert.Collection(hops.Select(hop => CborSerializer.Deserialize<Shape.IHop>(CborSerializer.Serialize(hop))),
             hop => Assert.IsType<Shape.Wide>(hop),
             hop => Assert.IsType<Shape.Narrow>(hop),
             hop => Assert.IsType<Shape.Tip>(hop));
@@ -305,10 +305,10 @@ public class ShapesBlueprintTests
     [Fact]
     public void CollidingConstructorsArePrefixed()
     {
-        Shape.IFixturesPolicyPolicy policy = new Shape.FixturesPolicyPolicyKey(Hash: Bytes(0xAA));
+        Shape.IPolicy policy = new Shape.PolicyKey(Hash: Bytes(0xAA));
         Shape.IAuth auth = new Shape.AuthKey(Hash: Bytes(0xBB));
 
-        Assert.IsType<Shape.FixturesPolicyPolicyKey>(CborSerializer.Deserialize<Shape.IFixturesPolicyPolicy>(CborSerializer.Serialize(policy)));
+        Assert.IsType<Shape.PolicyKey>(CborSerializer.Deserialize<Shape.IPolicy>(CborSerializer.Serialize(policy)));
         Assert.IsType<Shape.AuthKey>(CborSerializer.Deserialize<Shape.IAuth>(CborSerializer.Serialize(auth)));
     }
 }
@@ -381,7 +381,7 @@ public class CrashrBlueprintTests
         Type inner = definition!.MakeGenericType(typeof(PlutusBoundedBytes), typeof(PlutusBigInt));
         Type outer = definition.MakeGenericType(typeof(PlutusBoundedBytes), inner);
 
-        CrashrIo.Marketplace.Blueprint.CrashrTypesPayout payout = CrashrIo.Marketplace.Blueprint.CrashrTypesPayout.Read(expected);
+        CrashrIo.Marketplace.Blueprint.Payout payout = CrashrIo.Marketplace.Blueprint.Payout.Read(expected);
         Assert.IsType(outer, payout.Amount);
         dynamic pairs = ((dynamic)payout.Amount).Value;
         Assert.Equal(2, (int)pairs.Count);
@@ -398,8 +398,8 @@ public class CrashrBlueprintTests
         IList amount = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(pair))!;
         _ = amount.Add(Activator.CreateInstance(pair, Bytes("AA"), Build(inner, first)));
         _ = amount.Add(Activator.CreateInstance(pair, Bytes("AA"), Build(inner, second)));
-        CrashrIo.Marketplace.Blueprint.CrashrTypesPayout fresh = (CrashrIo.Marketplace.Blueprint.CrashrTypesPayout)Activator.CreateInstance(
-            typeof(CrashrIo.Marketplace.Blueprint.CrashrTypesPayout), payout.Address, Build(outer, amount))!;
+        CrashrIo.Marketplace.Blueprint.Payout fresh = (CrashrIo.Marketplace.Blueprint.Payout)Activator.CreateInstance(
+            typeof(CrashrIo.Marketplace.Blueprint.Payout), payout.Address, Build(outer, amount))!;
         Assert.Equal(expected, CborSerializer.Serialize(fresh));
     }
 
@@ -635,9 +635,9 @@ public class BlueprintOptionTests
             (typeof(Shape.Config), "Operators", "operators", typeof(CborOption<CborList<PlutusBoundedBytes>>)),
             (typeof(Shape.Market), "ShareFee", "shareFee", typeof(CborOption<PlutusBigInt>)),
             (typeof(Shape.Ticket), "Memo", "memo", typeof(CborOption<PlutusBoundedBytes>)),
-            (typeof(Shape.Ticket), "Fallback", "fallback", typeof(CborOption<Shape.FixturesAddressAsset>)),
+            (typeof(Shape.Ticket), "Fallback", "fallback", typeof(CborOption<Shape.Asset>)),
             (typeof(Shape.Settle), "Window", "window", typeof(CborOption<Shape.TupleIntInt>)),
-            (typeof(Shape.PoolState), "Admin", "admin", typeof(CborOption<Shape.IFixturesPolicyPolicy>)),
+            (typeof(Shape.PoolState), "Admin", "admin", typeof(CborOption<Shape.IPolicy>)),
             (typeof(Shape.TupleIntOptionIntInt), "Field1", "field1", typeof(CborOption<PlutusBigInt>)),
             (typeof(CrashrIo.Marketplace.Blueprint.Address), "StakeCredential", "stakeCredential", typeof(CborOption<CrashrIo.Marketplace.Blueprint.IReferenced>)),
             (typeof(BlueprintAddress), "StakeCredential", "stakeCredential", typeof(CborOption<BlueprintCredential>)),
