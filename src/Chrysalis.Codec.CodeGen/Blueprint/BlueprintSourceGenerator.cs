@@ -89,7 +89,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         // Phase 1: Resolve type-level name collisions
         ResolveTypeCollisions(resolvedTypes);
 
-        // Phase 2: Resolve constructor name collisions across different unions
+        // Phase 2: Resolve constructor name collisions within one union or across unions
         ResolveConstructorCollisions(resolvedTypes);
 
         // Phase 3: Fix fields where name matches enclosing record name (CS0542)
