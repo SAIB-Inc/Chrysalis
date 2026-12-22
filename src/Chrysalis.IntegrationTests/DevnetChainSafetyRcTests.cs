@@ -13,6 +13,7 @@ using VmList = Chrysalis.Plutus.Types.PlutusDataList;
 namespace Chrysalis.IntegrationTests;
 
 /// <summary>What DevnetChain enforces without a node (plan 5.1 and 5.2): the output it spends, what it leaves at the wallet, and what its facts and refusals may hold.</summary>
+[Trait("Needs", "Nothing")]
 public sealed class DevnetChainSafetyRcTests
 {
     private static readonly byte[] Wallet = [0x60, .. Enumerable.Repeat((byte)7, 28)];

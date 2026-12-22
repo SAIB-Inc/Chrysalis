@@ -6,6 +6,7 @@ using Xunit.Sdk;
 namespace Chrysalis.IntegrationTests;
 
 /// <summary>Offline regressions for non-empty reference data and bounded independent snapshot ordering.</summary>
+[Trait("Needs", "Nothing")]
 public sealed class OracleSafetyTests
 {
     /// <summary>An empty SDK result and empty CLI result cannot bless the address-query decoder.</summary>
