@@ -11,6 +11,7 @@ using System.Text.Json;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Cbor.LocalStateQuery;
 using SAIB.Cbor.Serialization;
@@ -463,5 +464,67 @@ public class EraTests
         byte[] serialized = CborSerializer.Serialize(blockWithEra);
 
         Assert.Equal(Convert.ToHexString(cborRaw), Convert.ToHexString(serialized));
+    }
+
+    // A transaction envelope in hex: [body, witnesses, ...]. The body is {0: [], 1: [], 2: 0}; `extraBodyEntries` follow the three, counted by `extraCount`.
+    private static byte[] TxBytes(string header, string extraBodyEntries, string rest, int extraCount = 0) =>
+        Convert.FromHexString(header + (0xA3 + extraCount).ToString("X2", System.Globalization.CultureInfo.InvariantCulture) + "008001800200" + extraBodyEntries + rest);
+
+    private const string Hash28 = "581C11111111111111111111111111111111111111111111111111111111";
+
+    /// <summary>Read(bytes) gives Conway for a four-field envelope with Conway keys.</summary>
+    [Fact]
+    public void ReadWithoutAnEraGivesConwayForAConwayTransaction()
+    {
+        byte[] bytes = TxBytes("84", "", "A0F5F6");
+        _ = Assert.IsType<PostMaryTransaction>(Transaction.Read(bytes).Value);
+    }
+
+    /// <summary>Read(bytes) gives the Dijkstra case for a three-field envelope.</summary>
+    [Fact]
+    public void ReadWithoutAnEraGivesDijkstraForAThreeFieldEnvelope()
+    {
+        byte[] bytes = TxBytes("83", "", "A0F6");
+        _ = Assert.IsType<DijkstraTransaction>(Transaction.Read(bytes).Value);
+    }
+
+    /// <summary>Read(bytes) gives the legacy Dijkstra case for four fields with body key 24 or witness key 8.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadWithoutAnEraGivesDijkstraForFourFieldsWithADijkstraKey(bool bodyKey)
+    {
+        byte[] bytes = bodyKey ? TxBytes("84", "1818" + "80", "A0F5F6", 1) : TxBytes("84", "", "A10881" + "40" + "F5F6");
+        _ = Assert.IsType<DijkstraLegacyTransaction>(Transaction.Read(bytes).Value);
+    }
+
+    /// <summary>A guard entry under body key 14 makes a four-field envelope the Dijkstra case; Guards returns it and RequiredSigners is null.</summary>
+    [Fact]
+    public void ReadWithoutAnEraGivesDijkstraForACredentialGuardUnderKey14()
+    {
+        byte[] bytes = TxBytes("84", "0E8182" + "00" + Hash28, "A0F5F6", 1);
+        TransactionBody body = Assert.IsType<DijkstraLegacyTransaction>(Transaction.Read(bytes).Value).Body;
+        _ = Assert.NotNull(body.Guards);
+        Assert.Null(body.RequiredSigners);
+    }
+
+    /// <summary>Bare key hashes under body key 14, as a list and as a tag-258 set, are Conway required signers.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadWithoutAnEraGivesConwayForBareKeyHashesUnderKey14(bool set)
+    {
+        byte[] bytes = TxBytes("84", "0E" + (set ? "D90102" : "") + "81" + Hash28, "A0F5F6", 1);
+        PostMaryTransaction conway = Assert.IsType<PostMaryTransaction>(Transaction.Read(bytes).Value);
+        _ = Assert.NotNull(conway.Body.RequiredSigners);
+    }
+
+    /// <summary>A body key of an earlier era is refused with the hint to pass the era.</summary>
+    [Fact]
+    public void ReadWithoutAnEraRefusesABodyKeyOfAnEarlierEraWithTheHint()
+    {
+        byte[] bytes = TxBytes("84", "0680", "A0F5F6", 1);
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => Transaction.Read(bytes));
+        Assert.Contains("Transaction.Read(bytes, Era.Mary)", error.Message, StringComparison.Ordinal);
     }
 }

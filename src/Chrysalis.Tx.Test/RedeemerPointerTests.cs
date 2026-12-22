@@ -450,6 +450,17 @@ public sealed class RedeemerPointerTests
         Assert.Equal(expected, Pointers(await Build(template)));
     }
 
+    /// <summary>"fee" is the template's own Id for outputs tied to no input, so an input config that takes it is refused.</summary>
+    [Fact]
+    public async Task AnInputConfigThatTakesTheIdFeeIsRefused()
+    {
+        TransactionTemplateBuilder<int> template = Template()
+            .AddInput((options, _) => { options.Utxo = Utxo(0x20, 20_000_000); options.Id = "fee"; });
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template.Build(eval: false)(0));
+        Assert.Equal("The input Id \"fee\" is the template's own, for outputs tied to no input; give the input another Id.", error.Message);
+    }
+
     /// <summary>A static redeemer map on an input a hook removed fails the build by the input's Id; on an input the hooks leave, its entry is kept (ledger: a redeemer without a Spend purpose is ExtraRedeemers, Alonzo/Rules/Utxow.hs:251-275).</summary>
     [Theory]
     [InlineData(true)] // the hook drops "locked": its map would be a redeemer for a Spend purpose the body lacks
