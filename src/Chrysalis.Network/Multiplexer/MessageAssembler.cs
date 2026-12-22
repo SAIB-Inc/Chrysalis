@@ -14,12 +14,9 @@ internal sealed class MessageAssembler(int? limit = null) : IDisposable
     internal bool HasPartial => _scanner.BytesScanned != 0;
     internal int Staged { get; private set; }
 
-    internal ReadOnlyMemory<byte> Append(ReadOnlyMemory<byte> input, bool callerOwned = false) =>
-        Append(new ReadOnlySequence<byte>(input), callerOwned ? input : (ReadOnlyMemory<byte>?)null);
+    internal ReadOnlyMemory<byte> Append(ReadOnlyMemory<byte> input) => Append(new ReadOnlySequence<byte>(input));
 
-    internal ReadOnlyMemory<byte> Append(in ReadOnlySequence<byte> input) => Append(input, null);
-
-    private ReadOnlyMemory<byte> Append(in ReadOnlySequence<byte> input, ReadOnlyMemory<byte>? owned)
+    internal ReadOnlyMemory<byte> Append(in ReadOnlySequence<byte> input)
     {
         ThrowIfFailed();
         int offset = 0;
@@ -44,15 +41,11 @@ internal sealed class MessageAssembler(int? limit = null) : IDisposable
         ReadOnlyMemory<byte> item = default;
         if (completed != 0)
         {
-            if (Staged == 0 && owned is ReadOnlyMemory<byte> caller) { item = caller[..completed]; }
-            else
-            {
-                byte[] output = GC.AllocateUninitializedArray<byte>(checked(Staged + completed));
-                if (Staged != 0) { _staging.AsSpan(0, Staged).CopyTo(output); }
-                input.Slice(0, completed).CopyTo(output.AsSpan(Staged));
-                item = output;
-                ReleaseStaging();
-            }
+            byte[] output = GC.AllocateUninitializedArray<byte>(checked(Staged + completed));
+            if (Staged != 0) { _staging.AsSpan(0, Staged).CopyTo(output); }
+            input.Slice(0, completed).CopyTo(output.AsSpan(Staged));
+            item = output;
+            ReleaseStaging();
         }
         int tail = checked((int)input.Length - completed);
         if (tail != 0)

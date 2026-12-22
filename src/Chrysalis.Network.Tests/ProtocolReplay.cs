@@ -12,14 +12,16 @@ internal sealed class ProtocolReplay : IDisposable
 {
     private readonly Pipe _outgoing = new();
     private readonly Channel<ReadOnlyMemory<byte>> _incoming = System.Threading.Channels.Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
-    private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly MessageAssembler _assembler;
 
     internal ProtocolReplay(ProtocolType protocol, params byte[][] segments)
     {
-        Channel = new AgentChannel(protocol, _outgoing.Writer, _incoming.Reader, _writeLock);
+        _assembler = new(ProtocolLimits.Get(protocol));
+        Channel = new AgentChannel(protocol, _outgoing.Writer, _incoming.Reader, new Connection(null), ProtocolMode.Initiator);
         foreach (byte[] segment in segments)
         {
-            Assert.True(_incoming.Writer.TryWrite(segment));
+            ReadOnlyMemory<byte> message = _assembler.Append(segment);
+            if (!message.IsEmpty) { Assert.True(_incoming.Writer.TryWrite(message)); }
         }
     }
 
@@ -72,6 +74,6 @@ internal sealed class ProtocolReplay : IDisposable
         _ = _incoming.Writer.TryComplete();
         _outgoing.Writer.Complete();
         _outgoing.Reader.Complete();
-        _writeLock.Dispose();
+        _assembler.Dispose();
     }
 }
