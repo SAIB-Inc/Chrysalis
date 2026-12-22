@@ -6,7 +6,7 @@ using Chrysalis.Plutus.Types;
 
 namespace Chrysalis.Plutus.Flat;
 
-internal readonly record struct FlatRules(UInt128 Builtins, bool Sop, bool Limits);
+internal readonly record struct FlatRules(UInt128 Builtins, bool Sop, bool Limits, bool ExactIndex);
 
 /// <summary>
 /// Decodes Flat-encoded bytes into a <see cref="Program{TBinder}"/> with DeBruijn indices.
@@ -23,15 +23,15 @@ public static class FlatDecoder
     /// <summary>
     /// Decode a Flat-encoded byte sequence into a UPLC program.
     /// </summary>
-    /// <remarks>Omits the protocol version's tag and field limits, as upstream's plain decoder does; embedded data is still checked.</remarks>
+    /// <remarks>Omits the protocol version's tag and field limits, as upstream's plain decoder does; embedded data is still checked. A variable index above int.MaxValue is refused, as a DeBruijn index holds an int.</remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Program<DeBruijn> DecodeProgram(ReadOnlyMemory<byte> data)
     {
-        Term<DeBruijn> term = DecodeProgramCore(data, KnownBuiltins, limits: false, out Types.Version version);
+        Term<DeBruijn> term = DecodeProgramCore(data, KnownBuiltins, limits: false, out Types.Version version, exactIndex: true);
         return new(version, term);
     }
 
-    internal static Term<DeBruijn> DecodeProgramCore(ReadOnlyMemory<byte> data, UInt128 builtins, bool limits, out Types.Version version)
+    internal static Term<DeBruijn> DecodeProgramCore(ReadOnlyMemory<byte> data, UInt128 builtins, bool limits, out Types.Version version, bool exactIndex = false)
     {
         BitReader reader = new(data);
 
@@ -40,9 +40,10 @@ public static class FlatDecoder
         int patch = DecodeNatural(reader);
 
         version = new(major, minor, patch);
-        FlatRules rules = new(builtins, version.SupportsConstrAndCase, limits);
+        FlatRules rules = new(builtins, version.SupportsConstrAndCase, limits, exactIndex);
         Term<DeBruijn> term = DecodeTerm(reader, in rules);
         reader.SkipPadding();
+        reader.RequireEnd();
 
         return term;
     }
@@ -66,7 +67,7 @@ public static class FlatDecoder
                 switch (tag)
                 {
                     case 0:
-                        leaf = DecodeVar(reader);
+                        leaf = DecodeVar(reader, in rules);
                         break;
                     case 1:
                         open.Push(new(Open.Delay, terms.Count, 0));
@@ -209,9 +210,13 @@ public static class FlatDecoder
         return term;
     }
 
-    private static VarTerm<DeBruijn> DecodeVar(BitReader reader)
+    private static VarTerm<DeBruijn> DecodeVar(BitReader reader, in FlatRules rules)
     {
         ulong index = DecodeWord64(reader);
+        if (rules.ExactIndex && index > int.MaxValue)
+        {
+            throw new InvalidOperationException("Flat: variable index above int.MaxValue; the raw decoder cannot hold it.");
+        }
         return new VarTerm<DeBruijn>(new DeBruijn(index > int.MaxValue ? int.MaxValue : (int)index));
     }
 

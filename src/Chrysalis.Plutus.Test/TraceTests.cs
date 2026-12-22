@@ -26,6 +26,12 @@ public sealed class TraceTests
         Assert.Empty(failure.Traces);
     }
 
+    [Theory]
+    [InlineData("(con integer 0)")]
+    [InlineData("(delay (con unit ()))")]
+    public void TraceRefusesANonStringMessage(string message) =>
+        Assert.ThrowsAny<EvaluationException>(() => Evaluate($"[{Trace} {message} (con unit ())]"));
+
     private static EvaluationResult Evaluate(string term)
     {
         byte[][] none = [];

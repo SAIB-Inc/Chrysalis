@@ -1,5 +1,6 @@
 using Chrysalis.Plutus.Flat;
 using Chrysalis.Plutus.Types;
+using Chrysalis.Plutus.VM.EvalTx;
 using Xunit;
 
 namespace Chrysalis.Plutus.Test;
@@ -45,10 +46,7 @@ public sealed class FlatDecoderTests
         _ = Assert.Throws<InvalidOperationException>(() => FlatDecoder.DecodeProgram(Failure("F-var-11groups-V3")));
         _ = Assert.Throws<InvalidOperationException>(() => FlatDecoder.DecodeProgram(Failure("F-var-10th-group-2-V3")));
         _ = Assert.Throws<InvalidOperationException>(() => FlatDecoder.DecodeProgram(Failure("F-constr-tag-11groups-V3")));
-
-        CaseTerm<DeBruijn> varCase = Assert.IsType<CaseTerm<DeBruijn>>(
-            Assert.IsType<LambdaTerm<DeBruijn>>(FlatDecoder.DecodeProgram(Accepted("F-var-2^64-1-V3")).Term).Body);
-        Assert.Equal(int.MaxValue, Assert.IsType<VarTerm<DeBruijn>>(varCase.Branches[1]).Name.Index);
+        _ = Assert.Throws<InvalidOperationException>(() => FlatDecoder.DecodeProgram(Accepted("F-var-2^64-1-V3")));
 
         CaseTerm<DeBruijn> constrCase = Assert.IsType<CaseTerm<DeBruijn>>(
             Assert.IsType<LambdaTerm<DeBruijn>>(FlatDecoder.DecodeProgram(Accepted("F-constr-tag-2^64-1-untaken-V3")).Term).Body);
@@ -56,6 +54,34 @@ public sealed class FlatDecoderTests
 
         Assert.NotNull(FlatDecoder.DecodeProgram(Failure("P-C2-type-33-tags")));
         Assert.NotNull(FlatDecoder.DecodeProgram(Failure("P-C4-constr-1025-fields")));
+    }
+
+    // The node refuses a script with a byte after its filler, or with a filler that stops inside a byte.
+    [Theory]
+    [InlineData("010100498100")]
+    [InlineData("0101004983")]
+    public void FlatMustEndAfterItsFiller(string hex)
+    {
+        byte[] bytes = Convert.FromHexString(hex);
+        byte[][] none = [];
+        _ = Assert.Throws<InvalidOperationException>(() => FlatDecoder.DecodeProgram(bytes));
+        _ = Assert.Throws<InvalidOperationException>(() => Evaluator.EvaluateScript(bytes, none, 3, 11));
+    }
+
+    [Fact]
+    public void FlatEndingOnItsFillerIsRead()
+    {
+        byte[] bytes = Convert.FromHexString("0101004981");
+        byte[][] none = [];
+        Assert.NotNull(FlatDecoder.DecodeProgram(bytes));
+        Assert.NotNull(Evaluator.EvaluateScript(bytes, none, 3, 11));
+    }
+
+    [Fact]
+    public void ApplyParameterRefusesAnIndexAboveIntMax()
+    {
+        byte[] script = NodeBudgetTests.Fixture.Scripts.Single(row => row.Id == "F-var-2^64-1-V3").Flat;
+        _ = Assert.Throws<InvalidOperationException>(() => ScriptApplicator.ApplyParameter(script, [0x00]));
     }
 
     // Plutus's Flat form for value constants: the suite's own bytes, read and written back unchanged.
