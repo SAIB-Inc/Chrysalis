@@ -627,7 +627,7 @@ public sealed class Ed25519Tests
         Assert.Equal(expectedTwoBase, Ed25519.PointAdd(baseSpan, basePoint));
 
         _ = Assert.Throws<ArgumentException>("firstPoint", () => Ed25519.PointAdd(new byte[1], null!));
-        _ = Assert.Throws<ArgumentException>("signature", () => Ed25519.Verify(new byte[63].AsSpan(), message.AsSpan(), expectedPk.AsSpan()));
+        Assert.Equal("Must be 64 bytes, not 63. (Parameter 'signature')", Assert.Throws<ArgumentException>("signature", () => Ed25519.Verify(new byte[63].AsSpan(), message.AsSpan(), expectedPk.AsSpan())).Message);
         _ = Assert.Throws<ArgumentException>("publicKey", () => Ed25519.Verify(expectedSig.AsSpan(), message.AsSpan(), new byte[31].AsSpan()));
         _ = Assert.Throws<ArgumentException>("seed", () => Ed25519.PublicKeyFromSeed(new byte[31].AsSpan()));
         _ = Assert.Throws<ArgumentException>("seed", () => Ed25519.SeedAndPublicKeyFromSeed(new byte[31].AsSpan()));
