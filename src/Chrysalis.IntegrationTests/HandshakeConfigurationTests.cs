@@ -5,6 +5,7 @@ using Xunit;
 namespace Chrysalis.IntegrationTests;
 
 /// <summary>Offline contracts for the forced-version matrix and independent per-node CLI identity.</summary>
+[Trait("Needs", "None")]
 public sealed class HandshakeConfigurationTests
 {
     /// <summary>A matrix iteration must send only the requested logical N2C version.</summary>

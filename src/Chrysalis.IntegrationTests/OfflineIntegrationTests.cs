@@ -6,10 +6,11 @@ using Xunit;
 
 namespace Chrysalis.IntegrationTests;
 
-/// <summary>Offline model and harness contracts, selected only by the integration category.</summary>
+/// <summary>Offline model and harness contracts; CI runs them by the Needs=None trait.</summary>
+[Trait("Needs", "None")]
 public sealed class OfflineIntegrationTests
 {
-    /// <summary>Checks that every integration fact has its category and known defects are explicit.</summary>
+    /// <summary>Checks that every integration fact has its category, that known defects are explicit, and that a test needs configuration exactly when its class lacks Needs=None.</summary>
     [Fact]
     [Trait("Category", "Integration")]
     public void EveryTestHasTheIntegrationCategory()
@@ -19,6 +20,9 @@ public sealed class OfflineIntegrationTests
             _ = Assert.Single(method.CustomAttributes, attribute => attribute.AttributeType == typeof(TraitAttribute)
                 && (attribute.ConstructorArguments[0].Value as string) == "Category"
                 && (attribute.ConstructorArguments[1].Value as string) == "Integration");
+            bool needsNone = method.DeclaringType!.CustomAttributes.Any(attribute => attribute.AttributeType == typeof(TraitAttribute)
+                && (attribute.ConstructorArguments[0].Value as string) == "Needs" && (attribute.ConstructorArguments[1].Value as string) == "None");
+            Assert.True(needsNone != method.GetCustomAttributes<IntegrationFactAttribute>().Any(), $"{method.DeclaringType}.{method.Name}");
         }
     }
 
