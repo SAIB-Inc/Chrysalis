@@ -84,16 +84,12 @@ public sealed class Bls12381Tests
     }
 
     [Fact]
-    public void MultiplyUnsafe_G1_MultipleOfN_IsZero()
-    {
+    public void MultiplyUnsafe_G1_MultipleOfN_IsZero() =>
         Assert.True(PointG1.Uncompress(G1Generator).MultiplyUnsafe(PointG1.N).Is0());
-    }
 
     [Fact]
-    public void MultiplyUnsafe_G2_MultipleOfN_IsZero()
-    {
+    public void MultiplyUnsafe_G2_MultipleOfN_IsZero() =>
         Assert.True(PointG2.Uncompress(G2Generator).MultiplyUnsafe(PointG2.N).Is0());
-    }
 
     [Fact]
     public void ScalarMul_OrderAndTwiceOrder_GiveInfinity()
