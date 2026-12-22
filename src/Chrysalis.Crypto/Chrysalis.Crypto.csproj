@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>Chrysalis.Crypto</PackageId>
-    <Description>Ed25519 signatures, Blake2b hashing</Description>
+    <Description>Ed25519 signatures and BLS12-381 for Plutus</Description>
     <Authors>Clark Alesna</Authors>
     <Company>SAIB Inc</Company>
   </PropertyGroup>

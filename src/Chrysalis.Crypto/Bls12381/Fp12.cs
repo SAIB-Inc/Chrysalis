@@ -15,7 +15,6 @@ internal readonly record struct Fp12Element(Fp6Element C0, Fp6Element C1);
 /// </summary>
 internal static class Fp12
 {
-    internal static readonly Fp12Element ZERO = new(Fp6.ZERO, Fp6.ZERO);
     internal static readonly Fp12Element ONE = new(Fp6.ONE, Fp6.ZERO);
 
     // BLS12-381 seed parameter
@@ -29,15 +28,7 @@ internal static class Fp12
     // Frobenius coefficients
     private static readonly Fp2Element[] FROBENIUS_COEFFICIENTS = ComputeFrobeniusCoeffs();
 
-    internal static bool IsZero(Fp12Element a) => Fp6.IsZero(a.C0) && Fp6.IsZero(a.C1);
-
     internal static bool Eql(Fp12Element a, Fp12Element b) => Fp6.Eql(a.C0, b.C0) && Fp6.Eql(a.C1, b.C1);
-
-    internal static Fp12Element Neg(Fp12Element a) => new(Fp6.Neg(a.C0), Fp6.Neg(a.C1));
-
-    internal static Fp12Element Add(Fp12Element a, Fp12Element b) => new(Fp6.Add(a.C0, b.C0), Fp6.Add(a.C1, b.C1));
-
-    internal static Fp12Element Sub(Fp12Element a, Fp12Element b) => new(Fp6.Sub(a.C0, b.C0), Fp6.Sub(a.C1, b.C1));
 
     internal static Fp12Element Mul(Fp12Element a, Fp12Element b)
     {
@@ -48,8 +39,6 @@ internal static class Fp12
             Fp6.Sub(Fp6.Mul(Fp6.Add(a.C0, a.C1), Fp6.Add(b.C0, b.C1)), Fp6.Add(t1, t2))
         );
     }
-
-    internal static Fp12Element MulScalar(Fp12Element a, BigInteger s) => new(Fp6.MulScalar(a.C0, s), Fp6.MulScalar(a.C1, s));
 
     internal static Fp12Element Sqr(Fp12Element a)
     {
@@ -71,38 +60,6 @@ internal static class Fp12
     }
 
     internal static Fp12Element Div(Fp12Element a, Fp12Element b) => Mul(a, Inv(b));
-
-    internal static Fp12Element Pow(Fp12Element num, BigInteger power)
-    {
-        if (power < 0)
-        {
-            throw new ArgumentException("negative exponent");
-        }
-
-        if (power == 0)
-        {
-            return ONE;
-        }
-
-        if (power == 1)
-        {
-            return num;
-        }
-
-        Fp12Element p = ONE;
-        Fp12Element d = num;
-        while (power > 0)
-        {
-            if ((power & 1) == 1)
-            {
-                p = Mul(p, d);
-            }
-
-            d = Sqr(d);
-            power >>= 1;
-        }
-        return p;
-    }
 
     internal static Fp12Element Conjugate(Fp12Element a) => new(a.C0, Fp6.Neg(a.C1));
 

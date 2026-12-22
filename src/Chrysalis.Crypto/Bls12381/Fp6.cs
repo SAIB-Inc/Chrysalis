@@ -22,8 +22,6 @@ internal static class Fp6
     private static readonly Fp2Element[] FROBENIUS_COEFFICIENTS_1 = ComputeFrobeniusCoeffs1();
     private static readonly Fp2Element[] FROBENIUS_COEFFICIENTS_2 = ComputeFrobeniusCoeffs2();
 
-    internal static bool IsZero(Fp6Element a) => Fp2.IsZero(a.C0) && Fp2.IsZero(a.C1) && Fp2.IsZero(a.C2);
-
     internal static bool Eql(Fp6Element a, Fp6Element b) => Fp2.Eql(a.C0, b.C0) && Fp2.Eql(a.C1, b.C1) && Fp2.Eql(a.C2, b.C2);
 
     internal static Fp6Element Neg(Fp6Element a) => new(Fp2.Neg(a.C0), Fp2.Neg(a.C1), Fp2.Neg(a.C2));
@@ -31,8 +29,6 @@ internal static class Fp6
     internal static Fp6Element Add(Fp6Element a, Fp6Element b) => new(Fp2.Add(a.C0, b.C0), Fp2.Add(a.C1, b.C1), Fp2.Add(a.C2, b.C2));
 
     internal static Fp6Element Sub(Fp6Element a, Fp6Element b) => new(Fp2.Sub(a.C0, b.C0), Fp2.Sub(a.C1, b.C1), Fp2.Sub(a.C2, b.C2));
-
-    internal static Fp6Element MulScalar(Fp6Element a, BigInteger s) => new(Fp2.MulScalar(a.C0, s), Fp2.MulScalar(a.C1, s), Fp2.MulScalar(a.C2, s));
 
     internal static Fp6Element Mul(Fp6Element a, Fp6Element b)
     {
@@ -49,7 +45,7 @@ internal static class Fp6
                 Fp2.Sub(Fp2.Mul(Fp2.Add(a.C0, a.C1), Fp2.Add(b.C0, b.C1)),
                     Fp2.Add(t0, t1)),
                 Fp2.MulByNonresidue(t2)),
-            // t1 + (c0+c2)*(r0+r2) - t0 + t2  (note: subtracts t2 in original but this is -t0+t2 net)
+            // t1 + (c0+c2)*(r0+r2) - t0 - t2
             Fp2.Sub(Fp2.Add(t1, Fp2.Mul(Fp2.Add(a.C0, a.C2), Fp2.Add(b.C0, b.C2))),
                 Fp2.Add(t0, t2))
         );
@@ -79,40 +75,6 @@ internal static class Fp6
             Fp2.MulByNonresidue(Fp2.Add(Fp2.Mul(a.C2, t1), Fp2.Mul(a.C1, t2))),
             Fp2.Mul(a.C0, t0)));
         return new(Fp2.Mul(t4, t0), Fp2.Mul(t4, t1), Fp2.Mul(t4, t2));
-    }
-
-    internal static Fp6Element Div(Fp6Element a, Fp6Element b) => Mul(a, Inv(b));
-
-    internal static Fp6Element Pow(Fp6Element num, BigInteger power)
-    {
-        if (power < 0)
-        {
-            throw new ArgumentException("negative exponent");
-        }
-
-        if (power == 0)
-        {
-            return ONE;
-        }
-
-        if (power == 1)
-        {
-            return num;
-        }
-
-        Fp6Element p = ONE;
-        Fp6Element d = num;
-        while (power > 0)
-        {
-            if ((power & 1) == 1)
-            {
-                p = Mul(p, d);
-            }
-
-            d = Sqr(d);
-            power >>= 1;
-        }
-        return p;
     }
 
     /// <summary>

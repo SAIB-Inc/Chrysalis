@@ -59,7 +59,7 @@ dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO R
 | **Chrysalis.Tx.Providers.UtxoRpc** | Optional UTxO RPC data provider for `Chrysalis.Tx` (.NET 11) |
 | **Chrysalis.Plutus** | Pure C# UPLC interpreter — 999/999 conformance tests, no native dependencies |
 | **Chrysalis.Wallet** | BIP-39 mnemonic, BIP-32 HD key derivation, Bech32 addresses |
-| **Chrysalis.Crypto** | Ed25519 signatures, Blake2b hashing |
+| **Chrysalis.Crypto** | Ed25519 signatures and BLS12-381 for Plutus |
 
 These are SAIB's NuGet ids. SAIB also owns the older `Chrysalis.Cbor.CodeGen`, which the generator inside `Chrysalis.Codec` replaces. `Chrysalis.Cbor` on NuGet belongs to another owner and is not part of Chrysalis.
 
