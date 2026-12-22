@@ -74,7 +74,7 @@ public sealed class RedeemerPointerTests
                 options.Certificate = Delegation(ScriptHash);
                 options.RedeemerData = PlutusInt.Create(3);
             })
-            .SetPreBuildHook((builder, _, _) =>
+            .AddPreBuildHook((builder, _, _) =>
             {
                 _ = builder.AddCertificate(Delegation(OtherScriptHash));
                 _ = builder.RedeemerSet.AddCert(1, PlutusInt.Create(4));
@@ -96,7 +96,7 @@ public sealed class RedeemerPointerTests
                 options.Certificate = Delegation(ScriptHash);
                 options.RedeemerData = PlutusInt.Create(3);
             })
-            .SetPreBuildHook((builder, _, _) => builder.SetRedeemers(empty ? HookMap() : HookMap((0, 9))));
+            .AddPreBuildHook((builder, _, _) => builder.SetRedeemers(empty ? HookMap() : HookMap((0, 9))));
 
         Dictionary<(int Tag, ulong Index), string> expected = empty ? new() { [(2, 0)] = Data(3) } : new() { [(1, 0)] = Data(9), [(2, 0)] = Data(3) };
         Assert.Equal(expected, Pointers(await Build(template)));
@@ -107,7 +107,7 @@ public sealed class RedeemerPointerTests
     public async Task HookRedeemerListStandsWholeBesideATemplateRedeemer()
     {
         TransactionTemplateBuilder<int> template = Template().AddMint(Mint(B, 2))
-            .SetPreBuildHook((builder, _, _) => builder.SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(1, 0, PlutusInt.Create(9), RedeemerBuilder.DefaultExUnits())])));
+            .AddPreBuildHook((builder, _, _) => builder.SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(1, 0, PlutusInt.Create(9), RedeemerBuilder.DefaultExUnits())])));
 
         RedeemerEntry entry = Assert.Single(Assert.IsType<RedeemerList>((await Build(template)).Witnesses.Redeemers?.Value).Value);
         Assert.Equal((1, 0UL, Data(9)), (entry.Tag, entry.Index, Convert.ToHexString(CborSerializer.Serialize(entry.Data))));
@@ -154,7 +154,7 @@ public sealed class RedeemerPointerTests
     public async Task MintRedeemerFollowsAPolicyAHookAdds(bool earlier, ulong index)
     {
         TransactionTemplateBuilder<int> template = Template().AddMint(Mint(B, 2))
-            .SetPreBuildHook((builder, _, _) => builder.AddMint(PolicyId.Parse(earlier ? A : C), "01", 1));
+            .AddPreBuildHook((builder, _, _) => builder.AddMint(PolicyId.Parse(earlier ? A : C), "01", 1));
 
         Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, index)] = Data(2) };
         Assert.Equal(expected, Pointers(await Build(template)));
@@ -173,7 +173,7 @@ public sealed class RedeemerPointerTests
                 options.From = "script";
                 options.SetRedeemerBuilder(_ => PlutusInt.Create(5));
             })
-            .SetPreBuildHook((builder, _, _) => builder.AddWithdrawal(earlier ? EarlierScriptAccount : KeyAccount, 0));
+            .AddPreBuildHook((builder, _, _) => builder.AddWithdrawal(earlier ? EarlierScriptAccount : KeyAccount, 0));
 
         Dictionary<(int Tag, ulong Index), string> expected = new() { [(3, index)] = Data(5) };
         Assert.Equal(expected, Pointers(await Build(template)));
@@ -187,7 +187,7 @@ public sealed class RedeemerPointerTests
     {
         bool? sawNone = null;
         TransactionTemplateBuilder<int> template = Template().AddMint(Mint(B, 2))
-            .SetPreBuildHook((builder, _, _) =>
+            .AddPreBuildHook((builder, _, _) =>
             {
                 sawNone = builder.Redeemers is null;
                 _ = builder.AddMint(PolicyId.Parse(A), "01", 1).SetRedeemers(shared ? HookMap((0, 9), (1, 8)) : HookMap((0, 9)));
@@ -219,9 +219,9 @@ public sealed class RedeemerPointerTests
         });
         template = reference
             ? template.AddReferenceInput((options, _) => { options.Utxo = oracle; options.Id = "oracle"; })
-                .SetPreBuildHook((builder, _, _) => builder.AddReferenceInput(earlier.Outref))
+                .AddPreBuildHook((builder, _, _) => builder.AddReferenceInput(earlier.Outref))
             : template.AddInput((options, _) => { options.Utxo = anchor; options.Id = "anchor"; })
-                .SetPreBuildHook((builder, _, _) => builder.AddInput(Funds.Outref));
+                .AddPreBuildHook((builder, _, _) => builder.AddInput(Funds.Outref));
 
         Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, 0)] = Data(1) };
         Assert.Equal(expected, Pointers(await Build(template)));
@@ -265,10 +265,10 @@ public sealed class RedeemerPointerTests
                     return PlutusInt.Create(1);
                 });
             })
-            : Template().SetPreBuildHook((builder, _, _) => Change(builder));
+            : Template().AddPreBuildHook((builder, _, _) => Change(builder));
         if (templateMetadata)
         {
-            template = template.AddMetadata(_ => Label(721));
+            template = template.SetMetadata(_ => Label(721));
         }
 
         PostMaryTransaction tx = await Build(template);
@@ -322,7 +322,7 @@ public sealed class RedeemerPointerTests
             });
         if (removeSecond)
         {
-            _ = template.SetPreBuildHook((builder, _, _) => { hookRan = true; _ = builder.SetInputs([first.Outref]); });
+            _ = template.AddPreBuildHook((builder, _, _) => { hookRan = true; _ = builder.SetInputs([first.Outref]); });
         }
 
         await StaticMapRow(template, duplicate, "The input Id \"shared\" is used by more than one input config; give each input its own Id.", (0, 0));
@@ -365,7 +365,7 @@ public sealed class RedeemerPointerTests
                 options.Id = "locked";
                 _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(9));
             })
-            .SetPreBuildHook((builder, _, _) => { placed = second; _ = builder.SetInputs([second.Outref]); });
+            .AddPreBuildHook((builder, _, _) => { placed = second; _ = builder.SetInputs([second.Outref]); });
 
         _ = await Assert.ThrowsAsync<KeyNotFoundException>(() => template.Build(eval: false)(0));
     }
@@ -387,10 +387,10 @@ public sealed class RedeemerPointerTests
                 options.Assets["01"] = 1;
                 options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create(inHook ? 0 : (int)Read(mapping)));
             })
-            .SetPreBuildHook((builder, _, _) => builder.SetInputs([Funds.Outref]));
+            .AddPreBuildHook((builder, _, _) => builder.SetInputs([Funds.Outref]));
         if (inHook)
         {
-            _ = template.SetPreBuildHook((_, mapping, _) => Read(mapping));
+            _ = template.AddPreBuildHook((_, mapping, _) => Read(mapping));
         }
 
         KeyNotFoundException error = await Assert.ThrowsAsync<KeyNotFoundException>(() => template.Build(eval: false)(0));
@@ -405,8 +405,8 @@ public sealed class RedeemerPointerTests
         int read = -1;
         TransactionTemplateBuilder<int> template = Template()
             .AddInput((options, _) => { options.Utxo = anchor; options.Id = "anchor"; })
-            .SetPreBuildHook((builder, _, _) => builder.AddInput(Funds.Outref))
-            .SetPreBuildHook((_, mapping, _) => read = (int)mapping.GetInput("anchor").InputIndex);
+            .AddPreBuildHook((builder, _, _) => builder.AddInput(Funds.Outref))
+            .AddPreBuildHook((_, mapping, _) => read = (int)mapping.GetInput("anchor").InputIndex);
 
         _ = await Build(template);
         Assert.Equal(1, read); // Funds (00…) sorts before the anchor (20…)
@@ -421,8 +421,8 @@ public sealed class RedeemerPointerTests
         TransactionTemplateBuilder<int> template = Template()
             .AddReferenceInput((options, _) => { options.Utxo = oracle; options.Id = "oracle"; })
             .AddReferenceInput((options, _) => { options.Utxo = backup; options.Id = "backup"; })
-            .SetPreBuildHook((builder, _, _) => builder.SetReferenceInputs([backup.Outref]))
-            .SetPreBuildHook((_, mapping, _) =>
+            .AddPreBuildHook((builder, _, _) => builder.SetReferenceInputs([backup.Outref]))
+            .AddPreBuildHook((_, mapping, _) =>
             {
                 read = (int)mapping.GetReferenceInput("backup");
                 _ = mapping.GetReferenceInput("oracle");
@@ -507,7 +507,7 @@ public sealed class RedeemerPointerTests
                 options.Assets["01"] = 1;
                 options.Redeemer = TaggedMap(1, (0, 9));
             })
-            .SetPreBuildHook((builder, _, _) =>
+            .AddPreBuildHook((builder, _, _) =>
             {
                 if (removed) { _ = builder.SetMint(MintBuilder.Create().AddToken(PolicyId.Parse(C), "01", 1).Build()); }
             });
@@ -528,7 +528,7 @@ public sealed class RedeemerPointerTests
                 options.From = "script";
                 options.Redeemer = TaggedMap(3, (0, 9));
             })
-            .SetPreBuildHook((builder, _, _) =>
+            .AddPreBuildHook((builder, _, _) =>
             {
                 if (removed)
                 {
@@ -595,7 +595,7 @@ public sealed class RedeemerPointerTests
                 redeemer(options);
             })
             .AddInput((options, _) => options.Utxo = key)
-            .SetPreBuildHook((builder, _, _) =>
+            .AddPreBuildHook((builder, _, _) =>
             {
                 if (removed) { _ = builder.SetInputs([key.Outref]); }
                 if (list) { _ = builder.SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(1, 0, PlutusInt.Create(9), RedeemerBuilder.DefaultExUnits())])); }

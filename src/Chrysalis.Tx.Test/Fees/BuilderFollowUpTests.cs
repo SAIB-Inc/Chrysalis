@@ -57,7 +57,7 @@ public sealed class BuilderFollowUpTests
         TransactionTemplateBuilder<int> builder = TransactionTemplateBuilder.Create<int>(provider)
             .SetChangeAddress(CliSnapshotProvider.Bech32(hooked.Output))
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
-            .SetPreBuildHook((transaction, _, _) => transaction.AddInput(hooked.Outref));
+            .AddPreBuildHook((transaction, _, _) => transaction.AddInput(hooked.Outref));
         if (excluded)
         {
             _ = builder.ExcludeUtxo(hooked.Outref);

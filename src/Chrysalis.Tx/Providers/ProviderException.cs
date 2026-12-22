@@ -40,7 +40,7 @@ public class ProviderException : Exception
         return $"{message[..^closing.Length]}: {Short(detail)}{closing}";
     }
 
-    private static string Short(string detail)
+    internal static string Short(string detail)
     {
         if (detail.Length <= ReasonLimit) { return detail; }
         // A cut between the halves of a surrogate pair would leave a lone surrogate in the message.

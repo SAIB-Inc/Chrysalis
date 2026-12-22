@@ -109,7 +109,7 @@ public sealed class TxBuilderLedgerRcTests
         int attempts = 0;
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(chain.Address)
             .AddOutput((options, _, _) => { attempts++; options.To = "change"; options.Amount = paid; })
-            .SetPreBuildHook((builder, _, _) =>
+            .AddPreBuildHook((builder, _, _) =>
             {
                 if (attempts == 1)
                 {

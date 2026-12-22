@@ -589,7 +589,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         _ = bootstrap ? low.AddBootstrapWitness(Bootstrap()) : low.AddVKeyWitness(VKeyWitness.Create(new byte[32], new byte[64]));
         byte[] before = CborSerializer.Serialize(low.Build());
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => low.CalculateFee([]));
-        Assert.Equal("sign after the fee is set", error.Message);
+        Assert.Equal("The draft carries a signature; sign the transaction that CompleteAsync returns.", error.Message);
         Assert.Equal(before, CborSerializer.Serialize(low.Build()));
     }
 
@@ -766,7 +766,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
                 _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(42));
             })
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.FromAmount(2_000_000); })
-            .SetPreBuildHook((builder, _, _) => builder.AddPlutusScript(script))
+            .AddPreBuildHook((builder, _, _) => builder.AddPlutusScript(script))
             .UseEvaluator((_, resolved, _) =>
             {
                 _ = resolved.ToDictionary(u => (u.Outref.TransactionId.ToString(), u.Outref.Index));
@@ -855,7 +855,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
                 _ = options.SetRedeemerBuilder(_ => new OutputReference(new TransactionId(new byte[32]), 7));
             })
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.FromAmount(2_000_000); })
-            .SetPreBuildHook((builder, _, _) => builder.AddPlutusScript(script))
+            .AddPreBuildHook((builder, _, _) => builder.AddPlutusScript(script))
             .UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
             .Build();
         PostMaryTransaction tx = Modern(await template(0));
@@ -1130,7 +1130,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
             .AddInput((options, _) => options.Utxo = specified)
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(retry ? 25_000_000UL : 5_000_000UL); })
-            .SetPreBuildHook((builder, _, _) => builder.AddInput(hooked.Outref)).Build();
+            .AddPreBuildHook((builder, _, _) => builder.AddInput(hooked.Outref)).Build();
 
         PostMaryTransaction tx = Modern(await template(0));
         TransactionInput[] expected = retry ? [specified.Outref, hooked.Outref, spare.Outref] : [specified.Outref, hooked.Outref];
@@ -1153,7 +1153,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
             .AddInput((options, _) => options.Utxo = specified)
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(5_000_000); })
-            .SetPreBuildHook((builder, _, _) => builder.AddInput(outref)).Build();
+            .AddPreBuildHook((builder, _, _) => builder.AddInput(outref)).Build();
 
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
         Assert.StartsWith(duplicate ? "Duplicate spending input " : "Unresolved input ", error.Message, StringComparison.Ordinal);
@@ -1171,7 +1171,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             .AddInput((options, _) => options.Utxo = specified)
             .AddInput((options, _) => options.Utxo = specified)
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(5_000_000); })
-            .SetPreBuildHook((builder, _, _) => builder.SetInputs([builder.Inputs[0]])).Build();
+            .AddPreBuildHook((builder, _, _) => builder.SetInputs([builder.Inputs[0]])).Build();
 
         PostMaryTransaction tx = Modern(await template(0));
         Assert.True(SameOutref(specified.Outref, Assert.Single(tx.Body.Inputs)));
@@ -1228,7 +1228,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         int outputs = 0;
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
             .AddOutput((options, _, _) => { outputs++; options.To = "change"; options.Amount = paid; })
-            .SetPreBuildHook((builder, _, _) =>
+            .AddPreBuildHook((builder, _, _) =>
             {
                 if (outputs == 1) { Assert.True(SameOutref(a.Outref, Assert.Single(builder.Inputs))); }
             }).Build();
@@ -1280,7 +1280,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
                 _ = options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("script").InputIndex));
             })
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = paid; })
-            .SetPreBuildHook((builder, mapping, ignored) =>
+            .AddPreBuildHook((builder, mapping, ignored) =>
             {
                 hookIndices.Add(mapping.GetInput("script").InputIndex);
                 _ = builder.AddPlutusScript(script);
@@ -1321,7 +1321,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
                 _ = options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("script").InputIndex));
             })
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
-            .SetPreBuildHook((builder, _, _) => builder.AddInput(added.Outref).AddPlutusScript(script))
+            .AddPreBuildHook((builder, _, _) => builder.AddInput(added.Outref).AddPlutusScript(script))
             .Build(eval: false);
 
         PostMaryTransaction tx = Modern(await template(0));
@@ -1350,7 +1350,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             })
             .AddInput((options, _) => options.Utxo = key)
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
-            .SetPreBuildHook((builder, _, _) => builder.SetInputs([key.Outref]))
+            .AddPreBuildHook((builder, _, _) => builder.SetInputs([key.Outref]))
             .Build(eval: false);
 
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
@@ -1384,7 +1384,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = paid; });
         if (hook)
         {
-            _ = builder.SetPreBuildHook((draft, _, _) => { hooks++; _ = draft.AddReferenceInput(reference.Outref); });
+            _ = builder.AddPreBuildHook((draft, _, _) => { hooks++; _ = draft.AddReferenceInput(reference.Outref); });
         }
         else
         {
@@ -1438,7 +1438,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [Utxo(1, 30_000_000), holder]))
             .SetChangeAddress(Recipient).AddMint((options, _) => { options.Policy = PolicyId.Parse(policy); options.Assets["00"] = -1; })
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
-            .SetPreBuildHook((builder, _, _) => builder.AddNativeScript(script)).Build();
+            .AddPreBuildHook((builder, _, _) => builder.AddNativeScript(script)).Build();
         PostMaryTransaction tx = Modern(await template(0));
         Assert.Contains(tx.Body.Inputs, input => SameOutref(input, holder.Outref));
         Assert.Equal(-1L, Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Mint!.Value.Value.Single().Value.Value.Single().Value);
