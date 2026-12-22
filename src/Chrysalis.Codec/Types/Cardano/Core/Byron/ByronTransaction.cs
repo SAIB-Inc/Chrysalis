@@ -17,7 +17,7 @@ public readonly partial record struct ByronTx : ICborType
 {
     [CborOrder(0)] public partial CborList<ByronTxIn> Inputs { get; }
     [CborOrder(1)] public partial CborList<ByronTxOut> Outputs { get; }
-    [CborOrder(2)] public partial CborEncodedValue Attributes { get; }
+    [CborOrder(2)] public partial ByronAttributes Attributes { get; }
 }
 
 [CborSerializable]

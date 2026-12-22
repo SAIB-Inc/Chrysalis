@@ -41,7 +41,7 @@ public class FreshReencodeTests
         .Where(line => line.StartsWith("# owner\t", StringComparison.Ordinal))
         .Select(line => line[8..]).ToHashSet(StringComparer.Ordinal));
 
-    public static IEnumerable<object[]> LocalRows() => ReplayRows(LocalManifest, LocalInventory, 62, 45);
+    public static IEnumerable<object[]> LocalRows() => ReplayRows(LocalManifest, LocalInventory, 62, 61);
 
     public static IEnumerable<object[]> PallasRows() => ReplayRows(PallasManifest, PallasInventory, 94, 68);
 
@@ -182,15 +182,11 @@ public class FreshReencodeTests
         IEnumerable<string> preprod = PreprodFixtureFolders.SelectMany(folder =>
             Directory.EnumerateFiles(LocalPath($"g1/{folder}"), "*.cbor").Select(path => $"g1/{folder}/{Path.GetFileName(path)}"));
         Assert.All(inTree.Concat(vendored).Concat(preprod), file => Assert.Contains(file, names));
-        foreach (string[] row in local.Where(row => row[3] != "replay" && !UnvendoredByron(row[1])))
+        foreach (string[] row in local.Where(row => row[3] != "replay"))
         {
             _ = Verified(LocalPath(row[1]), row[0]);
         }
     }
-
-    private static bool UnvendoredByron(string file) => file is
-        "X8Sources/consensus/disk-Byron_EBB.cbor" or "X8Sources/consensus/disk-Byron_regular.cbor" or
-        "X8Sources/consensus/n2n-Byron_EBB.cbor" or "X8Sources/consensus/n2n-Byron_regular.cbor";
 
     [Theory]
     [InlineData(true, "Unknown disposition")]

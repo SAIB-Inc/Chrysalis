@@ -22,7 +22,7 @@ public readonly partial record struct ByronEbbHead : ICborType
     [CborOrder(1)] public partial BlockHash PrevBlock { get; }
     [CborOrder(2)] public partial Hash32 BodyProof { get; }
     [CborOrder(3)] public partial ByronEbbCons ConsensusData { get; }
-    [CborOrder(4)] public partial CborEncodedValue ExtraData { get; }
+    [CborOrder(4)] public partial ByronExtraAttributes ExtraData { get; }
 }
 
 [CborSerializable]
@@ -49,7 +49,7 @@ public readonly partial record struct ByronBlockExtraData : ICborType
 {
     [CborOrder(0)] public partial ByronBlockVersion BlockVersion { get; }
     [CborOrder(1)] public partial ByronSoftwareVersion SoftwareVersion { get; }
-    [CborOrder(2)] public partial CborEncodedValue Attributes { get; }
+    [CborOrder(2)] public partial ByronAttributes Attributes { get; }
     [CborOrder(3)] public partial Hash32 ExtraProof { get; }
 }
 
@@ -58,7 +58,7 @@ public readonly partial record struct ByronBlockExtraData : ICborType
 public readonly partial record struct ByronBlockProof : ICborType
 {
     [CborOrder(0)] public partial ByronTxProof TxProof { get; }
-    [CborOrder(1)] public partial CborEncodedValue SscProof { get; }
+    [CborOrder(1)] public partial ByronSscProof SscProof { get; }
     [CborOrder(2)] public partial Hash32 DlgProof { get; }
     [CborOrder(3)] public partial Hash32 UpdProof { get; }
 }
