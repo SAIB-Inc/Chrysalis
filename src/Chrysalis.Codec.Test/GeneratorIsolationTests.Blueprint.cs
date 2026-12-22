@@ -63,6 +63,37 @@ public partial class GeneratorIsolationTests
         Assert.Equal(Convert.FromHexString("D8799FD87980D87A80D87B8005FF"), actual);
     }
 
+    // #262: a record class generated from a blueprint writes an edit, as one declared in source does.
+    [Fact]
+    public void BlueprintRecordWritesAnEdit()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            { "preamble": { "title": "edit" }, "definitions": { "Holder": { "anyOf": [{ "dataType": "constructor", "index": 0, "fields": [{ "title": "opaque" }] }] } } }
+            """;
+        const string consumer = """
+            global using System;
+            using Chrysalis.Codec.Types.Cardano.Core.Common;
+
+            namespace Edit.Blueprint;
+            public static class Probe
+            {
+                public static byte[] Edit()
+                {
+                    System.Buffers.ArrayBufferWriter<byte> output = new();
+                    Holder.Write(output, Holder.Create(PlutusUint64.Create(5)) with { Opaque = PlutusUint64.Create(6) });
+                    return output.WrittenSpan.ToArray();
+                }
+            }
+            """;
+        _ = CreateBlueprintDriver("edit.json", blueprint).RunGeneratorsAndUpdateCompilation(
+            CreateCompilation("BlueprintEdit", consumer), out Compilation output, out _, cancellationToken: CancellationToken.None);
+        using MemoryStream image = new();
+        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        Type probe = Assembly.Load(image.ToArray()).GetType("Edit.Blueprint.Probe", throwOnError: true)!;
+        Assert.Equal(Convert.FromHexString("D8799F06FF"), Assert.IsType<byte[]>(probe.GetMethod("Edit")!.Invoke(null, null)));
+    }
+
     [Fact]
     public void BlueprintValidatorWithParametersWithoutTxWarnsAndKeepsOnlyItsCode()
     {
