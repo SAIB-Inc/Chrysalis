@@ -146,7 +146,7 @@ internal sealed class BitReader
         // The terminating 1-bit has been consumed
     }
 
-    // The node refuses a byte after the filler, and a filler that ends inside a byte.
+    // Run.hs:21-23: the node refuses a byte after the filler, and a filler that ends inside a byte.
     internal void RequireEnd()
     {
         if (_bitsLeft != 0 || _byteIndex != _length)
