@@ -18,6 +18,7 @@ public partial class GeneratorIsolationTests
         [CborSerializable, CborList, CborIndex(1)] public partial record Flag([CborOrder(0)] int Kind, [CborOrder(1)] bool Value) : Message;
         """)]
     [InlineData(LazySample)]
+    [InlineData("[CborHash(32)] public readonly partial struct Own;")]
     public void GeneratedCodeCompilesWithoutImplicitImports(string declarations)
     {
         SyntaxTree tree = ParseIncremental("Model.cs", "namespace ImportsUser;\n" + declarations, includeGlobals: false);

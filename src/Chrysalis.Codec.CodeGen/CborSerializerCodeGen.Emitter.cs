@@ -154,7 +154,10 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("#pragma warning disable CS0109, CS8669");
             _ = sb.AppendLine();
             _ = sb.AppendLine("using SAIB.Cbor.Serialization;");
+            _ = sb.AppendLine("using System;");
             _ = sb.AppendLine("using System.Buffers;");
+            _ = sb.AppendLine("using System.Collections.Generic;");
+            _ = sb.AppendLine("using System.Linq;");
             _ = sb.AppendLine("using Chrysalis.Codec.Types;");
             _ = sb.AppendLine("using Chrysalis.Codec.Serialization;");
             _ = sb.AppendLine();

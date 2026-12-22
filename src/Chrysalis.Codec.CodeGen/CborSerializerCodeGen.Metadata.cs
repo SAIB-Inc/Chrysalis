@@ -158,7 +158,7 @@ public sealed partial class CborSerializerCodeGen
         public string? Summary { get; init; }
         // The property's type is a [CborHash] type, nullable or not: a byte string on the wire.
         public bool IsHash { get; init; }
-        // The wire shape the property's type declares with its own attributes, for a type no model holds (one from a referenced assembly): null when it declares none.
+        // The wire shape the property's type declares with its own attributes, read when no model matches the type's name (one from a referenced assembly, or a closed generic): null when it declares none.
         public SerializationType? TypeSerialization { get; init; }
         public EquatableArray<KeyValuePair<int, string>> UnionHints { get; init; }
         public string? UnionHintDiscriminantProperty { get; init; }
