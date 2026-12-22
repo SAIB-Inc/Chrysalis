@@ -67,7 +67,7 @@ public readonly record struct CborNull : ICborType
     private static readonly byte[] NullByte = [0xF6];
 
     public ReadOnlyMemory<byte> Raw => NullByte;
-    public int ConstrIndex => 0;
+    public ulong ConstrIndex => 0;
     public bool IsIndefinite => false;
 
     public static CborNull Read(ReadOnlyMemory<byte> data, out int bytesConsumed)

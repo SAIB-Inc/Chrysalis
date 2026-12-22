@@ -176,10 +176,6 @@ public sealed partial class CborSerializerCodeGen
             {
                 _ = sb.AppendLine("_constrIndex = constrIndex,");
             }
-            else if (constrIndex.HasValue)
-            {
-                _ = sb.AppendLine($"_constrIndex = {metadata.CborIndex ?? 0},");
-            }
 
             _ = sb.AppendLine("};");
             if (metadata.Validator is not null)
@@ -507,6 +503,7 @@ public sealed partial class CborSerializerCodeGen
                 case "global::Chrysalis.Codec.Types.CborAny":
                     _ = sb.AppendLine("{");
                     _ = sb.AppendLine($"int _pos = data.Length - reader.Buffer.Length;");
+                    _ = sb.AppendLine($"if (!reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw CborError.Decode(data, _pos, \"{typePath ?? propertyName}\", \"valid CBOR data item\", \"unexpected break\");");
                     _ = sb.AppendLine($"reader.ReadDataItem();");
                     _ = sb.AppendLine($"int _end = data.Length - reader.Buffer.Length;");
                     _ = sb.AppendLine($"{propertyName} = new global::Chrysalis.Codec.Types.CborAny(data[_pos.._end]);");
@@ -856,9 +853,18 @@ public sealed partial class CborSerializerCodeGen
                 ? $"    throw CborError.Decode(data, 0, \"{typePath}.constrIndex\", \"semantic tag\");"
                 : $"    throw CborError.Decode(data, _constrIndexStart, \"{typePath}\", \"tag {tag}\");");
             _ = sb.AppendLine("bool _indefiniteEnvelope = false;");
-            _ = sb.AppendLine(runtime ? "int constrIndex = CborUnionWire.CompactAlternative(_constrIndexRaw);" : $"int constrIndex = {alternative};");
+            if (runtime)
+            {
+                _ = sb.AppendLine("int _compactIndex = CborUnionWire.CompactAlternative(_constrIndexRaw);");
+                _ = sb.AppendLine("ulong constrIndex = _compactIndex < 0 ? 0UL : (ulong)_compactIndex;");
+            }
+            else
+            {
+                _ = sb.AppendLine($"ulong constrIndex = {alternative};");
+            }
+
             _ = sb.AppendLine($"if (_constrIndexRaw == 102) {{ constrIndex = CborUnionWire.ReadAlternative(ref reader, data, \"{typePath}\", out _indefiniteEnvelope);");
-            if (runtime) { return sb.AppendLine($"}} else if (constrIndex < 0) throw CborError.Decode(data, _constrIndexStart, \"{typePath}\", \"Plutus constructor tag\", _constrIndexRaw);"); }
+            if (runtime) { return sb.AppendLine($"}} else if (_compactIndex < 0) throw CborError.Decode(data, _constrIndexStart, \"{typePath}\", \"Plutus constructor tag\", _constrIndexRaw);"); }
             _ = sb.AppendLine($"    if (constrIndex != {alternative}) throw CborError.Decode(data, _constrIndexStart, \"{typePath}\", \"constructor {alternative}\", constrIndex); }}");
             return sb.AppendLine($"else if (_constrIndexRaw != {tag}) throw CborError.DecodeTag(\"{typePath}\", \"tag {tag}\", _constrIndexRaw);");
         }
@@ -1086,9 +1092,9 @@ public sealed partial class CborSerializerCodeGen
         {
             _ = EmitSerializableTypeValidatorReader(sb, metadata, resultName);
 
-            if (metadata.SerializationType == SerializationType.Constr)
+            if (metadata.SerializationType == SerializationType.Constr && (HasRuntimeConstrIndex(metadata) || metadata.ConstrIndexProperty == ConstrIndexKind.Assign))
             {
-                _ = sb.AppendLine($"{resultName}.ConstrIndex = constrIndex;");
+                _ = sb.AppendLine($"{resultName}.{(metadata.ConstrIndexProperty == ConstrIndexKind.Override ? "_constrIndex" : "ConstrIndex")} = constrIndex;");
             }
 
             _ = sb.AppendLine($"bytesConsumed = data.Length - reader.Buffer.Length;");

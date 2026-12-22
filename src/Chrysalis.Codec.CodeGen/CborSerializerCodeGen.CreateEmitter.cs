@@ -41,7 +41,7 @@ public sealed partial class CborSerializerCodeGen
             if (metadata.SerializationType == SerializationType.Constr
                 && (metadata.CborIndex is null or < 0))
             {
-                requiredParams.Insert(0, "int constrIndex");
+                requiredParams.Insert(0, "ulong constrIndex");
             }
 
             List<string> allParams = [.. requiredParams, .. optionalParams];

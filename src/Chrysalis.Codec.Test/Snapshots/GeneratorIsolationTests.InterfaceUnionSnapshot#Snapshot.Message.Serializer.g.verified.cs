@@ -19,7 +19,8 @@ Snapshot.Message _ResolveIdx0(ReadOnlyMemory<byte> _d, out int _bc)
 {
 var _pr = new CborReader(_d.Span);
 _pr.ReadBeginArray();
-_pr.ReadSize();
+int _prSize = _pr.ReadSize();
+if (_prSize != -1 && _prSize <= 1) throw CborError.Decode(_d, 0, "Snapshot.Message", "more than 1 items", _prSize);
 _pr.ReadDataItem();
 var _shape = _pr.GetCurrentDataItemType();
 Snapshot.Message _r = _shape switch

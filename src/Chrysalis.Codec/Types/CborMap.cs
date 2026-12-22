@@ -37,7 +37,7 @@ public readonly partial record struct CborMap<TKey, TValue> : IEnumerable<KeyVal
 
     public bool IsIndefinite => (_flags & FlagIndefinite) != 0;
     public bool IsEmpty => Count == 0;
-    int ICborType.ConstrIndex => -1;
+    ulong ICborType.ConstrIndex => 0;
 
     private CborMap(ReadOnlyMemory<byte> raw, object? state, int count, byte flags)
     {

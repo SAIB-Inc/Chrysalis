@@ -86,7 +86,7 @@ internal static class PlutusWire
 
     private static PlutusConstr ReadConstructor(ReadOnlyMemory<byte> data, ref CborReader reader, ulong tag, out int consumed)
     {
-        int index = CborUnionWire.CompactAlternative(tag);
+        ulong index = (ulong)CborUnionWire.CompactAlternative(tag);
         bool indefiniteEnvelope = false;
         if (tag == 102)
         {

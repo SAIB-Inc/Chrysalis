@@ -17,5 +17,4 @@ To read untrusted data of unknown depth with the least cost, decode it as `Plutu
 
 ## CBOR compatibility
 
-- Constructor alternatives above `Int32.MaxValue` are refused.
 - A lazy union's hinted wrap does not count items in an indefinite list case. An extra item in an indefinite era block read through the facade can go unnoticed; reading the case directly with its `Read` method refuses the extra item.

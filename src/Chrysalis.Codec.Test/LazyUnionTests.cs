@@ -215,7 +215,7 @@ public class LazyUnionTests
 
     // ToString names the case and decodes nothing; the unions answer -1 and false through ICborType (the matched case keeps its own values).
     [Fact]
-    public void ToStringNamesTheCaseAndICborTypeAnswersMinusOneAndFalse()
+    public void ToStringNamesTheCaseAndICborTypeAnswersZeroAndFalse()
     {
         Assert.Equal("TransactionBody(ConwayTransactionBody)", BodyOf(Body).ToString());
         Block conwayBlock = ReadApiFixtures.Load("conway.block");
@@ -223,7 +223,7 @@ public class LazyUnionTests
         Assert.Equal("TransactionBody(default)", default(TransactionBody).ToString());
         TransactionBody indefinite = BodyOf("BF008001800200FF");
         Assert.False(((ICborType)indefinite).IsIndefinite);
-        Assert.Equal(-1, ((ICborType)indefinite).ConstrIndex);
+        Assert.Equal(0UL, ((ICborType)indefinite).ConstrIndex);
     }
 
     // IUnion.Value is the indexed case, a view equals the indexed case of the same slice, and the case records keep their size (the view flag sits in padding).

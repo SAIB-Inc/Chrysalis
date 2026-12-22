@@ -13,12 +13,11 @@ public readonly partial record struct Value
 internal ReadOnlyMemory<byte> _raw { get; init; }
 internal ReadOnlyMemory<byte> _field0 { get; init; }
 internal bool _isIndefinite { get; init; }
-internal int _constrIndex { get; init; }
 
 /// <inheritdoc/>
 public ReadOnlyMemory<byte> Raw => _raw;
 /// <inheritdoc/>
-public int ConstrIndex => _constrIndex;
+public ulong ConstrIndex => 2;
 /// <inheritdoc/>
 public bool IsIndefinite => _isIndefinite;
 
@@ -47,7 +46,7 @@ int _constrIndexStart = data.Length - reader.Buffer.Length;
 if (!reader.TryReadSemanticTag(out ulong _constrIndexRaw))
     throw CborError.Decode(data, _constrIndexStart, "Snapshot.Value", "tag 123");
 bool _indefiniteEnvelope = false;
-int constrIndex = 2;
+ulong constrIndex = 2;
 if (_constrIndexRaw == 102) { constrIndex = CborUnionWire.ReadAlternative(ref reader, data, "Snapshot.Value", out _indefiniteEnvelope);
     if (constrIndex != 2) throw CborError.Decode(data, _constrIndexStart, "Snapshot.Value", "constructor 2", constrIndex); }
 else if (_constrIndexRaw != 123) throw CborError.DecodeTag("Snapshot.Value", "tag 123", _constrIndexRaw);
@@ -67,7 +66,6 @@ return new Snapshot.Value
 _raw = data[..bytesConsumed],
 _field0 = data[_s0.._lastFieldEnd],
 _isIndefinite = isIndefiniteArray,
-_constrIndex = 2,
 };
 }
 

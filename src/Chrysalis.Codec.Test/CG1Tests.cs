@@ -20,13 +20,14 @@ public class CG1Tests
     }
 
     [Theory]
-    [InlineData("ConwayTransactionBody")]
-    [InlineData("Transaction")]
-    [InlineData("TransactionBody")]
-    public void BodyWithoutFeeIsRefusedAtRead(string route)
+    [InlineData("ConwayTransactionBody", 5)]
+    [InlineData("Transaction", 6)]
+    [InlineData("TransactionBody", 5)]
+    public void BodyWithoutFeeIsRefusedAtRead(string route, int offset)
     {
         CborDecodeException refused = Assert.Throws<CborDecodeException>(() => ReadWithoutFee(route));
         Assert.Equal("required field", refused.Expected);
+        Assert.Equal(offset, refused.Offset);
         Assert.EndsWith(".Fee", refused.TypePath, StringComparison.Ordinal);
     }
 

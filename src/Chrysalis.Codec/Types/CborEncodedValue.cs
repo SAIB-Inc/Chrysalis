@@ -13,7 +13,7 @@ public readonly partial record struct CborEncodedValue : ICborType
     public ReadOnlyMemory<byte> Raw { get; }
 
     /// <inheritdoc />
-    public int ConstrIndex => 0;
+    public ulong ConstrIndex => 0;
 
     /// <inheritdoc />
     public bool IsIndefinite => false;

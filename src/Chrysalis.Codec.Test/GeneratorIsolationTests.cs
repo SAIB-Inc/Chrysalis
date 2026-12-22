@@ -495,7 +495,7 @@ public partial class GeneratorIsolationTests
             public partial record HeaderPayload([CborOrder(0)] int Value) : ICborType
             {
                 public ReadOnlyMemory<byte> Raw { get; set; }
-                public int ConstrIndex { get; set; }
+                public ulong ConstrIndex { get; set; }
                 public bool IsIndefinite { get; set; }
             }
 
@@ -505,7 +505,7 @@ public partial class GeneratorIsolationTests
             public abstract partial record ProbeResponse : ICborType
             {
                 public ReadOnlyMemory<byte> Raw { get; set; }
-                public int ConstrIndex { get; set; }
+                public ulong ConstrIndex { get; set; }
                 public bool IsIndefinite { get; set; }
             }
 

@@ -23,7 +23,7 @@ public partial record AssetClass(
 ) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex { get; set; }
     public bool IsIndefinite { get; set; }
 }
 
@@ -35,7 +35,7 @@ public partial record AssetClass(
 public abstract partial record MultisigScript : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex { get; set; }
     public bool IsIndefinite { get; set; }
 }
 
@@ -118,7 +118,7 @@ public partial record SundaeSwapPoolDatum(
 ) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex { get; set; }
     public bool IsIndefinite { get; set; }
 }
 
@@ -161,7 +161,7 @@ public class PlutusConstrTests
         (string bytes, string flat) = PlutusBigIntTests.NodeRows.Value[id];
         Assert.Equal($"01000023766981{wire.Length:x2}{input}0001", flat);
         Assert.Equal(wire, PlutusData.Read(wire).Raw.ToArray());
-        Assert.Equal(bytes, Convert.ToHexStringLower(PlutusConstr.Create(alternative, CborList.Create<PlutusData>([])).Raw.Span));
+        Assert.Equal(bytes, Convert.ToHexStringLower(PlutusConstr.Create((ulong)alternative, CborList.Create<PlutusData>([])).Raw.Span));
         switch (alternative)
         {
             case 6: Check(new Alt6(), Alt6.Read); break;
@@ -217,8 +217,7 @@ public class PlutusConstrTests
     [Theory]
     [InlineData("D86683008080", typeof(PlutusVoid), 2, "two-item constructor envelope", "3")]
     [InlineData("D86683008080", typeof(PlutusConstr), 2, "two-item constructor envelope", "3")]
-    [InlineData("D866821B000000010000000080", typeof(PlutusVoid), 3, "constructor index out of range for Int32", "4294967296")]
-    [InlineData("D866821B000000010000000080", typeof(PlutusConstr), 3, "constructor index out of range for Int32", "4294967296")]
+    [InlineData("D866821B000000010000000080", typeof(PlutusVoid), 0, "constructor 0", "4294967296")]
     [InlineData("D8669F0080", typeof(PlutusVoid), 5, "end of constructor envelope", "end of input")]
     [InlineData("D8669F0080", typeof(PlutusConstr), 5, "end of constructor envelope", "end of input")]
     [InlineData("D866820180", typeof(PlutusVoid), 0, "constructor 0", "1")]
@@ -234,18 +233,30 @@ public class PlutusConstrTests
     }
 
     [Theory]
-    [InlineData("d87980", 0)]
-    [InlineData("d87f80", 6)]
-    [InlineData("d9050080", 7)]
-    [InlineData("d9057880", 127)]
-    [InlineData("d86682188080", 128)]
-    public void ReadIndexIsTheAlternativeSoARebuildKeepsTheConstructor(string input, int alternative)
+    [InlineData("d87980", 0UL)]
+    [InlineData("d87f80", 6UL)]
+    [InlineData("d9050080", 7UL)]
+    [InlineData("d9057880", 127UL)]
+    [InlineData("d86682188080", 128UL)]
+    public void ReadIndexIsTheAlternativeSoARebuildKeepsTheConstructor(string input, ulong alternative)
     {
         byte[] wire = Convert.FromHexString(input);
         PlutusConstr read = PlutusConstr.Read(wire);
         PlutusConstr viaUnion = Assert.IsType<PlutusConstr>(PlutusData.Read(wire).Value);
         PlutusConstr rebuilt = PlutusConstr.Create(read.ConstrIndex, read.Fields);
         Assert.Equal((alternative, alternative, alternative, input), (read.ConstrIndex, viaUnion.ConstrIndex, rebuilt.ConstrIndex, Convert.ToHexStringLower(rebuilt.Raw.Span)));
+    }
+
+    [Fact]
+    public void AnAlternativeOfFourBillionReadsAsAPlutusConstr() => Assert.Equal(4294967296UL, PlutusConstr.Read(Convert.FromHexString("D866821B000000010000000080")).ConstrIndex);
+
+    [Theory]
+    [InlineData(2147483648UL, "D866821A8000000080")]
+    [InlineData(ulong.MaxValue, "D866821BFFFFFFFFFFFFFFFF80")]
+    public void CreateWritesAndPeekFindsAWideAlternative(ulong alternative, string input)
+    {
+        Assert.Equal(input, Convert.ToHexString(PlutusConstr.Create(alternative, CborList.Create<PlutusData>([])).Raw.Span));
+        Assert.Equal(alternative, CborUnionWire.PeekAlternative(Convert.FromHexString(input), nameof(PlutusConstr)));
     }
 
     [Theory]
@@ -276,9 +287,9 @@ public class PlutusConstrTests
         AnyAlt read = AnyAlt.Read(Convert.FromHexString("D9050081182A"));
         AnyAltClass readClass = AnyAltClass.Read(Convert.FromHexString("D9050081182A"));
         MultisigScript signature = MultisigScript.Read(Convert.FromHexString("D879814103"));
-        string built = Convert.ToHexString(CborSerializer.Serialize(new AnyAltClass(CborList.Create([42])) { ConstrIndex = 1 }));
-        string builtWide = Convert.ToHexString(CborSerializer.Serialize(new AnyAltClass(CborList.Create([42])) { ConstrIndex = 128 }));
-        Assert.Equal((7, "D9050081182A", 0, "D87A81182A", 7, "D86682188081182A"), (read.ConstrIndex, Convert.ToHexString(AnyAlt.Create(read.ConstrIndex, read.Fields).Raw.Span), signature.ConstrIndex, built, readClass.ConstrIndex, builtWide));
+        string built = Convert.ToHexString(CborSerializer.Serialize(new AnyAltClass(CborList.Create([42])) { _constrIndex = 1 }));
+        string builtWide = Convert.ToHexString(CborSerializer.Serialize(new AnyAltClass(CborList.Create([42])) { _constrIndex = 128 }));
+        Assert.Equal((7UL, "D9050081182A", 0UL, "D87A81182A", 7UL, "D86682188081182A"), (read.ConstrIndex, Convert.ToHexString(AnyAlt.Create(read.ConstrIndex, read.Fields).Raw.Span), signature.ConstrIndex, built, readClass.ConstrIndex, builtWide));
     }
 
     [Theory]

@@ -39,8 +39,6 @@ public static class ScriptContextBuilder
 
     private static VmConstr Constr(long tag, params VmPlutusData[] fields) => new(new BigInteger(tag), [.. fields]);
 
-    private static VmConstr Constr(long tag, ImmutableArray<VmPlutusData> fields) => new(new BigInteger(tag), fields);
-
     private static VmConstr EmptyConstr(long tag) => new(new BigInteger(tag), []);
 
     private static VmList List(IEnumerable<VmPlutusData> items)
@@ -401,7 +399,7 @@ public static class ScriptContextBuilder
                 done.RemoveRange(start, converted.Length);
                 VmPlutusData closed = node switch
                 {
-                    PlutusConstr constr => Constr(constr.ConstrIndex, converted),
+                    PlutusConstr constr => new VmConstr(new BigInteger(constr.ConstrIndex), converted),
                     PlutusList => List(converted),
                     _ => Map(Enumerable.Range(0, converted.Length / 2)
                         .Select(i => (converted[2 * i], converted[(2 * i) + 1]))),
