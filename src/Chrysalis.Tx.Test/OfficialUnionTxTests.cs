@@ -80,7 +80,7 @@ public sealed class OfficialUnionTxTests
         Transaction shelley = Transaction.Read(Convert.FromHexString("83A3008001800200A0F6"), Era.Shelley);
         _ = Assert.Throws<CborValidationException>(() => missing.Sign(key));
         _ = Assert.Throws<CborValidationException>(() => missing.Sign(keys));
-        _ = Assert.Throws<CborValidationException>(() => missing.Sign(Array.Empty<PrivateKey>()));
+        _ = Assert.Throws<CborValidationException>(() => missing.Sign([]));
         _ = Assert.Throws<CborValidationException>(() => missing.AddWitnesses(witnesses));
         string[] refusals = [Assert.Throws<InvalidOperationException>(() => shelley.Sign(key)).Message, Assert.Throws<InvalidOperationException>(() => shelley.Sign(keys)).Message, Assert.Throws<InvalidOperationException>(() => shelley.AddWitnesses(witnesses)).Message];
         Assert.All(refusals, text =>
@@ -88,7 +88,7 @@ public sealed class OfficialUnionTxTests
             Assert.StartsWith("Transaction type not supported: ", text, StringComparison.Ordinal);
             Assert.Contains("Shelley", text, StringComparison.Ordinal);
         });
-        Assert.Equal(shelley, shelley.Sign(Array.Empty<PrivateKey>()));
+        Assert.Equal(shelley, shelley.Sign([]));
 
         ProtocolParams pp = CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1);
         _ = Assert.Throws<ArgumentException>("tx", () => FeeEngine.MinFee(missing, pp));

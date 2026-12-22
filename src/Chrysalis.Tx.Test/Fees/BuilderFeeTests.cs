@@ -767,7 +767,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             })
             .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.FromAmount(2_000_000); })
             .SetPreBuildHook((builder, _, _) => builder.AddPlutusScript(script))
-            .UseEvaluator((evaluated, resolved, _) =>
+            .UseEvaluator((_, resolved, _) =>
             {
                 _ = resolved.ToDictionary(u => (u.Outref.TransactionId.ToString(), u.Outref.Index));
                 return Result(++calls == 1 ? units.Mem : units.Mem + 1, units.Steps);
