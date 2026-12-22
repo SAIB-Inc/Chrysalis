@@ -1,5 +1,6 @@
 // Contains code adapted from CardanoSharp.Wallet (MIT), Copyright (c) 2021 CardanoSharp; changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Text;
 using Chrysalis.Codec.Serialization;
@@ -56,11 +57,10 @@ public class CIP8Tests
         + "67616464726573735839006807b8aa9c7f462bf43125d9c071fd01d0720e8133fa9532ffd24c19db5e8ece0982acc4883de67c2e3411cc26bd56686a162074998c02bc"
         + "a166686173686564f5581c47c7d6f36f3ec09aa99785b789241921fd82b37005c764d5bbb7cf7a"
         + "584023eb07f7088e47eecb0af07c28a94b6125551698ae37a274631bdd3b801f8f819fbcc801cd23303f78ab329c5abcf15f206e7da89ad02384a4bae959ea5afe0f";
-    private const string LegacyCip8Literal = "cms_hECgQEH__qfSERg";
+    private const string Cip8Literal = "cms_hEChAzkD51gnQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQwECZACyaZmw";
     private static readonly byte[] HelloWorldBytes = "Hello world"u8.ToArray();
     private static readonly byte[] MehulPrajapatiBytes = "mehul prajapati"u8.ToArray();
     private static readonly byte[] WrongPayloadBytes = "Wrong payload"u8.ToArray();
-    private static readonly byte[] MinimalSignature = [0xFF];
 
     /// <summary>
     /// Test vector from CardanoSharp - decode existing COSE_Sign1 message
@@ -186,9 +186,8 @@ public class CIP8Tests
         // Convert to CIP-8 format
         string cip8String = original.ToCip8Format();
 
-        // Should start with "cms_" and have checksum
+        // Should start with "cms_"
         Assert.StartsWith("cms_", cip8String, StringComparison.Ordinal);
-        Assert.Contains("_", cip8String[4..], StringComparison.Ordinal); // Should have second underscore for checksum
 
         // Parse back
         CoseSign1 parsed = CoseMessageExtensions.FromCip8Format(cip8String);
@@ -614,20 +613,41 @@ public class CIP8Tests
     }
 
     [Fact]
-    public void Cip8Format_LegacyLiteral_RoundTripsIdentically()
+    public void Build_WithoutAddress_ProtectedHeaderIsAlgEdDsa()
     {
-        CoseSign1 minimal = new([], CborMap.Create([]), [], MinimalSignature);
+        PrivateKey signingKey = new(Convert.FromHexString(CardanoSignerSeed), new byte[32]);
+        CoseSign1 signed = new CoseSign1Builder().WithPayload(HelloWorldBytes).Build(signingKey);
 
-        Assert.Equal(LegacyCip8Literal, minimal.ToCip8Format());
+        Assert.Equal("a10127", Convert.ToHexStringLower(signed.ProtectedHeaders));
+        Assert.True(new EdDsaCoseSigner().VerifyCoseSign1(signed, signingKey.GetPublicKey()));
+    }
 
-        CoseSign1 parsed = CoseMessageExtensions.FromCip8Format(LegacyCip8Literal);
+    [Theory]
+    [InlineData(AlgorithmId.ChaCha20Poly1305)]
+    [InlineData(-7)]
+    public void WithAlgorithm_OtherThanEdDsa_Throws(int algorithmId) =>
+        _ = Assert.Throws<ArgumentOutOfRangeException>("algorithmId", () => new CoseSign1Builder().WithAlgorithm(algorithmId));
+
+    /// <summary>
+    /// The CIP-8 reference implementation's own test vector (Emurgo/message-signing, rust/src/lib.rs).
+    /// </summary>
+    [Fact]
+    public void Cip8Format_ConformantLiteral_RoundTrips()
+    {
+        const string unprotectedHex = "a1033903e7";
+        byte[] payload = new byte[39];
+        Array.Fill(payload, (byte)0x40);
+        byte[] signature = [0x01, 0x02, 0x64];
+
+        Assert.Equal(Cip8Literal, BuildWireCoseSign1([], unprotectedHex, payload, signature).ToCip8Format());
+
+        CoseSign1 parsed = CoseMessageExtensions.FromCip8Format(Cip8Literal);
 
         Assert.Empty(parsed.ProtectedHeaders);
-        Assert.Empty(parsed.UnprotectedHeaders.Value);
-        Assert.NotNull(parsed.Payload);
-        Assert.Empty(parsed.Payload);
-        Assert.Equal(MinimalSignature, parsed.Signature);
-        Assert.Equal(LegacyCip8Literal, parsed.ToCip8Format());
+        Assert.Equal(unprotectedHex, Convert.ToHexStringLower(parsed.UnprotectedHeaders.Raw.Span));
+        Assert.Equal(payload, parsed.Payload);
+        Assert.Equal(signature, parsed.Signature);
+        Assert.Equal(Cip8Literal, parsed.ToCip8Format());
     }
 
     [Theory]
@@ -690,13 +710,13 @@ public class CIP8Tests
     [InlineData("equals-padding", "cms_", "hECgQEIBAA==")]
     [InlineData("non-ascii-prefix", "cm\u00e9_", "hECgQEH_")]
     [InlineData("percent-padding", "cms_", "hECgQEIBAA%%")]
-    public void FromCip8Format_NonCanonicalBase64UrlWithValidChecksum_ThrowsFormatException(
+    public void FromCip8Format_NonCanonicalBase64Url_ThrowsFormatException(
         string caseName,
         string prefix,
         string data)
     {
         _ = caseName;
-        string input = MakeCip8WithValidUtf8Checksum(prefix, data);
+        string input = $"{prefix}{data}AAAAAA";
 
         _ = Assert.Throws<FormatException>(() => CoseMessageExtensions.FromCip8Format(input));
     }
@@ -710,7 +730,7 @@ public class CIP8Tests
         string mutatedData)
     {
         _ = caseName;
-        string valid = MakeCip8WithValidUtf8Checksum("cms_", canonicalData);
+        string valid = MakeCip8WithChecksumOfDecodedData(canonicalData);
         string stale = valid.Replace(canonicalData, mutatedData, StringComparison.Ordinal);
 
         _ = Assert.Throws<FormatException>(() => CoseMessageExtensions.FromCip8Format(stale));
@@ -719,7 +739,7 @@ public class CIP8Tests
     [Fact]
     public void FromCip8Format_InvalidChecksum_ThrowsInvalidOperationException()
     {
-        string corrupted = "cms_hECgQEH__rfSERg";
+        string corrupted = "cms_hEChAzkD51gnQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQwECZADyaZmw";
 
         _ = Assert.Throws<InvalidOperationException>(() => CoseMessageExtensions.FromCip8Format(corrupted));
     }
@@ -749,16 +769,17 @@ public class CIP8Tests
         return CoseSign1.FromCbor(buffer.WrittenSpan.ToArray());
     }
 
-    private static string MakeCip8WithValidUtf8Checksum(string prefix, string data)
+    private static string MakeCip8WithChecksumOfDecodedData(string data)
     {
         uint hash = 0x811c9dc5;
-        foreach (byte b in Encoding.UTF8.GetBytes($"{prefix}{data}"))
+        foreach (byte b in Base64Url.DecodeFromChars(data))
         {
             hash ^= b;
             hash *= 0x01000193;
         }
 
-        string checksum = Base64Url.EncodeToString(BitConverter.GetBytes(hash));
-        return $"{prefix}{data}_{checksum}";
+        byte[] checksum = new byte[sizeof(uint)];
+        BinaryPrimitives.WriteUInt32BigEndian(checksum, hash);
+        return $"cms_{data}{Base64Url.EncodeToString(checksum)}";
     }
 }
