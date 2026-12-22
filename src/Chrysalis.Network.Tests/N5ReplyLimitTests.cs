@@ -253,4 +253,39 @@ public sealed class N5ReplyLimitTests
         await N5Wire.ReplyAsync(bearer, ProtocolType.LocalTxMonitor, MonitorAcquired);
         _ = Assert.IsType<Acquired>(await third.WaitAsync(N5Wire.Deadline, CancellationToken.None));
     }
+
+    [Fact]
+    public async Task AReplyLimitThatPassesAfterAReadRelievedTheDemuxersOverrunStopEndsAsATimeout()
+    {
+        using SendBearer bearer = new();
+        Connection connection = new(bearer);
+        using Demuxer demuxer = new(bearer, connection);
+        AgentChannel keepAlive = new(ProtocolType.KeepAlive, bearer.Writer, demuxer.Subscribe(ProtocolType.KeepAlive), connection, ProtocolMode.Initiator);
+        ProtocolQueue headers = (ProtocolQueue)demuxer.Subscribe(ProtocolType.NodeChainSync);
+        ManualClock clock = new();
+        ReplyLimit limit = new(keepAlive) { Clock = clock };
+        using ReplyLimit.Wait wait = limit.Start(ProtocolType.KeepAlive, ReplyLimit.KeepAlive);
+        Task run = demuxer.RunAsync(CancellationToken.None);
+        // One message is queued, then a byte string arrives in pieces; the last piece fits alone but not beside the queued message.
+        byte[] piece = new byte[ProtocolConstants.MaxSegmentPayloadLength];
+        piece[0] = 0x5A;
+        piece[2] = 0x20;
+        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("8101"));
+        for (int sent = 0; sent < 7; sent++)
+        {
+            await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, piece);
+            piece[0] = 0;
+            piece[2] = 0;
+        }
+        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, new byte[headers.Budget - (7 * ProtocolConstants.MaxSegmentPayloadLength) - 33]);
+        await Receive.SharedReaderRiskTests.UntilAsync(() => demuxer.Stopped);
+
+        _ = await headers.ReadAsync(CancellationToken.None);
+        Assert.False(demuxer.Stopped);
+        clock.Timers.Single().Fire();
+
+        ReplyTimeoutException timeout = await Assert.ThrowsAsync<ReplyTimeoutException>(() => run.WaitAsync(N5Wire.Deadline, CancellationToken.None));
+        Assert.Equal(ProtocolType.KeepAlive, timeout.Protocol);
+        Assert.Equal(ReplyLimit.KeepAlive, timeout.Limit);
+    }
 }
