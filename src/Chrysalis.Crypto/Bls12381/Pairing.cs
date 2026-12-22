@@ -9,19 +9,11 @@ namespace Chrysalis.Crypto.Bls12381;
 /// </summary>
 internal static class Pairing
 {
-    // BLS_X seed and NAF decomposition
-    private static readonly BigInteger BLS_X = BigInteger.Parse(
-        "0d201000000010000",
-        System.Globalization.NumberStyles.HexNumber,
-        System.Globalization.CultureInfo.InvariantCulture);
-
-    private const bool X_NEGATIVE = true; // BLS12-381 x is negative
-
     // Fp2(1/2)
     private static readonly Fp2Element Fp2div2 = Fp2.Inv(Fp2.MulScalar(Fp2.ONE, 2));
 
     // NAF decomposition of BLS_X
-    private static readonly int[] ATE_NAF = ComputeNAF(BLS_X);
+    private static readonly int[] ATE_NAF = ComputeNAF(PointG1.BLS_X);
 
     /// <summary>
     /// Compute line function coefficients from point doubling on G2.
@@ -126,8 +118,7 @@ internal static class Pairing
     /// Compute miller loop for a batch of (G2 precomputes, G1 affine) pairs.
     /// </summary>
     internal static Fp12Element MillerLoopBatch(
-        ((Fp2Element c0, Fp2Element c1, Fp2Element c2)[][] ell, BigInteger Px, BigInteger Py)[] pairs,
-        bool withFinalExponent = false)
+        ((Fp2Element c0, Fp2Element c1, Fp2Element c2)[][] ell, BigInteger Px, BigInteger Py)[] pairs)
     {
         Fp12Element f12 = Fp12.ONE;
 
@@ -147,71 +138,14 @@ internal static class Pairing
             }
         }
 
-        if (X_NEGATIVE)
-        {
-            f12 = Fp12.Conjugate(f12);
-        }
+        f12 = Fp12.Conjugate(f12);
 
-        return withFinalExponent ? Fp12.FinalExponentiate(f12) : f12;
+        return f12;
     }
-
-    /// <summary>
-    /// Compute a single pairing e(g1, g2).
-    /// </summary>
-    internal static Fp12Element ComputePairing(PointG1 g1, PointG2 g2, bool withFinalExponent = true)
-    {
-        if (g1.Is0() || g2.Is0())
-        {
-            throw new ArgumentException("pairing is not available for ZERO point");
-        }
-
-        g1.AssertValidity();
-        g2.AssertValidity();
-
-        AffineG1 a1 = g1.ToAffine();
-        (Fp2Element c0, Fp2Element c1, Fp2Element c2)[][] precomputes = CalcPairingPrecomputes(g2);
-
-        return MillerLoopBatch(
-            [(precomputes, a1.X, a1.Y)],
-            withFinalExponent);
-    }
-
-    /// <summary>
-    /// Compute product of pairings: ∏ e(g1_i, g2_i).
-    /// </summary>
-    internal static Fp12Element PairingBatch(
-        (PointG1 g1, PointG2 g2)[] pairs,
-        bool withFinalExponent = true)
-    {
-        ((Fp2Element, Fp2Element, Fp2Element)[][] ell, BigInteger Px, BigInteger Py)[] millerPairs = new ((Fp2Element, Fp2Element, Fp2Element)[][] ell, BigInteger Px, BigInteger Py)[pairs.Length];
-
-        for (int i = 0; i < pairs.Length; i++)
-        {
-            (PointG1? g1, PointG2? g2) = pairs[i];
-            if (g1.Is0() || g2.Is0())
-            {
-                throw new ArgumentException("pairing is not available for ZERO point");
-            }
-
-            g1.AssertValidity();
-            g2.AssertValidity();
-
-            AffineG1 a1 = g1.ToAffine();
-            millerPairs[i] = (CalcPairingPrecomputes(g2), a1.X, a1.Y);
-        }
-
-        return MillerLoopBatch(millerPairs, withFinalExponent);
-    }
-
-    /// <summary>
-    /// Verify pairing equality: e(P1, Q1) == e(P2, Q2)
-    /// Equivalent to e(P1, Q1) * e(-P2, Q2) == 1
-    /// </summary>
-    internal static bool FinalVerify(Fp12Element lhs, Fp12Element rhs) => Fp12.Eql(lhs, rhs);
 
     /// <summary>
     /// NAF (Non-Adjacent Form) decomposition.
-    /// For BLS12-381, BLS_X has no sequential 1s so NAF is same as binary.
+    /// BLS_X's NAF has one -1 digit (bits 63, 62); the loop adds -Q for it.
     /// </summary>
     private static int[] ComputeNAF(BigInteger a)
     {

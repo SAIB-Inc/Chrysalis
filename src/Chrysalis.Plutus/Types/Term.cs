@@ -6,18 +6,18 @@ namespace Chrysalis.Plutus.Types;
 /// <summary>
 /// Tag for O(1) dispatch in the CEK machine instead of type-check cascades.
 /// </summary>
-public enum TermTag
+internal enum TermTag
 {
-    Var = 0,
-    Lambda = 1,
-    Apply = 2,
-    Const = 3,
-    Builtin = 4,
-    Delay = 5,
-    Force = 6,
-    Constr = 7,
-    Case = 8,
-    Error = 9
+    Var,
+    Lambda,
+    Apply,
+    Const,
+    Builtin,
+    Delay,
+    Force,
+    Constr,
+    Case,
+    Error
 }
 
 /// <summary>

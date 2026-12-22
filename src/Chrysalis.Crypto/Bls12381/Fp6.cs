@@ -19,10 +19,8 @@ internal static class Fp6
     internal static readonly Fp6Element ONE = new(Fp2.ONE, Fp2.ZERO, Fp2.ZERO);
 
     // Frobenius coefficients (precomputed from calcFrobeniusCoefficients)
-    private static readonly Fp2Element[] FROBENIUS_COEFFICIENTS_1 = ComputeFrobeniusCoeffs1();
-    private static readonly Fp2Element[] FROBENIUS_COEFFICIENTS_2 = ComputeFrobeniusCoeffs2();
-
-    internal static bool IsZero(Fp6Element a) => Fp2.IsZero(a.C0) && Fp2.IsZero(a.C1) && Fp2.IsZero(a.C2);
+    private static readonly Fp2Element[] FROBENIUS_COEFFICIENTS_1 = ComputeFrobeniusCoeffs(6, 1, 3);
+    private static readonly Fp2Element[] FROBENIUS_COEFFICIENTS_2 = ComputeFrobeniusCoeffs(6, 2, 3);
 
     internal static bool Eql(Fp6Element a, Fp6Element b) => Fp2.Eql(a.C0, b.C0) && Fp2.Eql(a.C1, b.C1) && Fp2.Eql(a.C2, b.C2);
 
@@ -31,8 +29,6 @@ internal static class Fp6
     internal static Fp6Element Add(Fp6Element a, Fp6Element b) => new(Fp2.Add(a.C0, b.C0), Fp2.Add(a.C1, b.C1), Fp2.Add(a.C2, b.C2));
 
     internal static Fp6Element Sub(Fp6Element a, Fp6Element b) => new(Fp2.Sub(a.C0, b.C0), Fp2.Sub(a.C1, b.C1), Fp2.Sub(a.C2, b.C2));
-
-    internal static Fp6Element MulScalar(Fp6Element a, BigInteger s) => new(Fp2.MulScalar(a.C0, s), Fp2.MulScalar(a.C1, s), Fp2.MulScalar(a.C2, s));
 
     internal static Fp6Element Mul(Fp6Element a, Fp6Element b)
     {
@@ -49,7 +45,7 @@ internal static class Fp6
                 Fp2.Sub(Fp2.Mul(Fp2.Add(a.C0, a.C1), Fp2.Add(b.C0, b.C1)),
                     Fp2.Add(t0, t1)),
                 Fp2.MulByNonresidue(t2)),
-            // t1 + (c0+c2)*(r0+r2) - t0 + t2  (note: subtracts t2 in original but this is -t0+t2 net)
+            // t1 + (c0+c2)*(r0+r2) - t0 - t2
             Fp2.Sub(Fp2.Add(t1, Fp2.Mul(Fp2.Add(a.C0, a.C2), Fp2.Add(b.C0, b.C2))),
                 Fp2.Add(t0, t2))
         );
@@ -79,40 +75,6 @@ internal static class Fp6
             Fp2.MulByNonresidue(Fp2.Add(Fp2.Mul(a.C2, t1), Fp2.Mul(a.C1, t2))),
             Fp2.Mul(a.C0, t0)));
         return new(Fp2.Mul(t4, t0), Fp2.Mul(t4, t1), Fp2.Mul(t4, t2));
-    }
-
-    internal static Fp6Element Div(Fp6Element a, Fp6Element b) => Mul(a, Inv(b));
-
-    internal static Fp6Element Pow(Fp6Element num, BigInteger power)
-    {
-        if (power < 0)
-        {
-            throw new ArgumentException("negative exponent");
-        }
-
-        if (power == 0)
-        {
-            return ONE;
-        }
-
-        if (power == 1)
-        {
-            return num;
-        }
-
-        Fp6Element p = ONE;
-        Fp6Element d = num;
-        while (power > 0)
-        {
-            if ((power & 1) == 1)
-            {
-                p = Mul(p, d);
-            }
-
-            d = Sqr(d);
-            power >>= 1;
-        }
-        return p;
     }
 
     /// <summary>
@@ -163,34 +125,17 @@ internal static class Fp6
         );
     }
 
-    private static Fp2Element[] ComputeFrobeniusCoeffs1()
+    internal static Fp2Element[] ComputeFrobeniusCoeffs(int count, int factor, BigInteger divisor)
     {
-        // calcFrobeniusCoefficients(Fp2, NONRESIDUE, p, 6, 2, 3)[0]
+        // calcFrobeniusCoefficients(Fp2, NONRESIDUE, p, count, num, divisor)[factor - 1]
         BigInteger p = Fp.P;
         Fp2Element nr = Fp2.NONRESIDUE;
-        BigInteger divisor = 3;
         BigInteger groupOrder = BigInteger.Pow(p, 2) - 1; // |Fp2*| = p² - 1
-        Fp2Element[] coeffs = new Fp2Element[6];
-        for (int j = 0; j < 6; j++)
+        Fp2Element[] coeffs = new Fp2Element[count];
+        for (int j = 0; j < count; j++)
         {
             BigInteger qPower = BigInteger.Pow(p, j);
-            BigInteger power = FpUtils.PosMod((qPower - 1) / divisor, groupOrder);
-            coeffs[j] = Fp2.Pow(nr, power);
-        }
-        return coeffs;
-    }
-
-    private static Fp2Element[] ComputeFrobeniusCoeffs2()
-    {
-        BigInteger p = Fp.P;
-        Fp2Element nr = Fp2.NONRESIDUE;
-        BigInteger divisor = 3;
-        BigInteger groupOrder = BigInteger.Pow(p, 2) - 1;
-        Fp2Element[] coeffs = new Fp2Element[6];
-        for (int j = 0; j < 6; j++)
-        {
-            BigInteger qPower = BigInteger.Pow(p, j);
-            BigInteger power = FpUtils.PosMod(2 * (qPower - 1) / divisor, groupOrder);
+            BigInteger power = FpUtils.PosMod(factor * (qPower - 1) / divisor, groupOrder);
             coeffs[j] = Fp2.Pow(nr, power);
         }
         return coeffs;

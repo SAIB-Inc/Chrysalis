@@ -34,7 +34,7 @@ public readonly partial record struct BlockWithEra : ICborType
 }
 
 /// <summary>Validates the wire era before a lazy block can be reported as decoded.</summary>
-public readonly record struct BlockWithEraValidator : ICborValidator<BlockWithEra>
+internal readonly record struct BlockWithEraValidator : ICborValidator<BlockWithEra>
 {
     /// <inheritdoc />
     public bool Validate(BlockWithEra input) => UnknownEra.Validate(input, EraEnvelope.Block, BlockWithEra.MaxSupportedEraTag);

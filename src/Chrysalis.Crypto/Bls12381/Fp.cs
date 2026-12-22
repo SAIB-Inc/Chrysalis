@@ -23,21 +23,15 @@ internal static class Fp
     // (P - 1) / 2 — used for Legendre symbol
     private static readonly BigInteger P1Div2 = (P - 1) >> 1;
 
-    internal static BigInteger Mod(BigInteger a)
-    {
-        BigInteger r = a % P;
-        return r >= 0 ? r : r + P;
-    }
+    internal static BigInteger Add(BigInteger a, BigInteger b) => Create(a + b);
 
-    internal static BigInteger Add(BigInteger a, BigInteger b) => Mod(a + b);
+    internal static BigInteger Sub(BigInteger a, BigInteger b) => Create(a - b);
 
-    internal static BigInteger Sub(BigInteger a, BigInteger b) => Mod(a - b);
+    internal static BigInteger Mul(BigInteger a, BigInteger b) => Create(a * b);
 
-    internal static BigInteger Mul(BigInteger a, BigInteger b) => Mod(a * b);
+    internal static BigInteger Sqr(BigInteger a) => Create(a * a);
 
-    internal static BigInteger Sqr(BigInteger a) => Mod(a * a);
-
-    internal static BigInteger Neg(BigInteger a) => Mod(-a);
+    internal static BigInteger Neg(BigInteger a) => Create(-a);
 
     internal static BigInteger Inv(BigInteger a) => a == 0 ? throw new InvalidOperationException("invert: expected non-zero number") : Invert(a, P);
 
@@ -47,7 +41,7 @@ internal static class Fp
     {
         // P ≡ 3 mod 4, so sqrt(n) = n^((P+1)/4)
         BigInteger root = BigInteger.ModPow(FpUtils.PosMod(n, P), P1Div4, P);
-        return Mod(root * root) != Mod(n) ? throw new InvalidOperationException("Cannot find square root") : root;
+        return Create(root * root) != Create(n) ? throw new InvalidOperationException("Cannot find square root") : root;
     }
 
     internal static BigInteger Div(BigInteger a, BigInteger b) => Mul(a, Inv(b));

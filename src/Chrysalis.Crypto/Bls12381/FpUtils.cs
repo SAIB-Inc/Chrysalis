@@ -53,44 +53,4 @@ internal static class FpUtils
     /// Get bit at position i (0 = LSB).
     /// </summary>
     internal static bool BitGet(BigInteger n, int i) => ((n >> i) & 1) == 1;
-
-    /// <summary>
-    /// Montgomery batch inversion.
-    /// Inverts N elements using a single field inversion + 3(N-1) multiplications.
-    /// </summary>
-    internal static BigInteger[] InvertBatch(
-        BigInteger[] nums,
-        BigInteger modulus,
-        Func<BigInteger, BigInteger> inv)
-    {
-        BigInteger[] result = new BigInteger[nums.Length];
-        BigInteger[] scratch = new BigInteger[nums.Length];
-        BigInteger acc = 1;
-
-        for (int i = 0; i < nums.Length; i++)
-        {
-            if (PosMod(nums[i], modulus) == 0)
-            {
-                scratch[i] = 0;
-                continue;
-            }
-            scratch[i] = acc;
-            acc = PosMod(acc * nums[i], modulus);
-        }
-
-        acc = inv(acc);
-
-        for (int i = nums.Length - 1; i >= 0; i--)
-        {
-            if (PosMod(nums[i], modulus) == 0)
-            {
-                result[i] = 0;
-                continue;
-            }
-            result[i] = PosMod(acc * scratch[i], modulus);
-            acc = PosMod(acc * nums[i], modulus);
-        }
-
-        return result;
-    }
 }

@@ -72,14 +72,14 @@ public sealed class CekMachine
     }
 
     /// <summary>Enables per-step-kind and per-builtin cost tracking for debugging.</summary>
-    public CekMachine EnableDebugCounters()
+    internal CekMachine EnableDebugCounters()
     {
         _debug = new(_builtinCosts.Length);
         return this;
     }
 
     /// <summary>Returns (stepCounts[9], builtinCpu[N], builtinMem[N]) if debug enabled.</summary>
-    public (int[]? Steps, long[]? BuiltinCpu, long[]? BuiltinMem) DebugCounters => (_debug?.Steps, _debug?.BuiltinCpu, _debug?.BuiltinMem);
+    internal (int[]? Steps, long[]? BuiltinCpu, long[]? BuiltinMem) DebugCounters => (_debug?.Steps, _debug?.BuiltinCpu, _debug?.BuiltinMem);
 
     // The text of each trace call made while the debug state was on, in order.
     internal IReadOnlyList<string> Traces => _debug?.Traces ?? [];

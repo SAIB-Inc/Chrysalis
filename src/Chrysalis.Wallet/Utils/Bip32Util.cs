@@ -15,33 +15,6 @@ public static class Bip32Util
     internal const uint FirstHardenedIndex = 0x80000000;
     internal const int ChainCodeSize = 32;
 
-    /// <summary>
-    /// Performs scalar addition with 28-byte truncation and multiplication by 8,
-    /// which is part of Cardano's key derivation scheme.
-    /// </summary>
-    /// <param name="x">The first 32-byte input array.</param>
-    /// <param name="y">The second 32-byte input array.</param>
-    /// <returns>A 32-byte result array.</returns>
-    public static byte[] Add28Mul8(byte[] x, byte[] y)
-    {
-        ArgumentNullException.ThrowIfNull(x);
-        ArgumentNullException.ThrowIfNull(y);
-
-        if (x.Length != 32)
-        {
-            throw new ArgumentException("x is incorrect length", nameof(x));
-        }
-
-        if (y.Length != 32)
-        {
-            throw new ArgumentException("y is incorrect length", nameof(y));
-        }
-
-        byte[] res = new byte[32];
-        Add28Mul8(x, y, res);
-        return res;
-    }
-
     internal static void Add28Mul8(ReadOnlySpan<byte> x, ReadOnlySpan<byte> y, Span<byte> destination)
     {
         ushort carry = 0;
@@ -61,32 +34,6 @@ public static class Bip32Util
         }
     }
 
-    /// <summary>
-    /// Handles 256-bit addition with carry, needed for the right half of key derivation.
-    /// </summary>
-    /// <param name="x">The first 32-byte input array.</param>
-    /// <param name="y">The second 32-byte input array.</param>
-    /// <returns>A 32-byte result array.</returns>
-    public static byte[] Add256Bits(byte[] x, byte[] y)
-    {
-        ArgumentNullException.ThrowIfNull(x);
-        ArgumentNullException.ThrowIfNull(y);
-
-        if (x.Length != 32)
-        {
-            throw new ArgumentException("x is incorrect length", nameof(x));
-        }
-
-        if (y.Length != 32)
-        {
-            throw new ArgumentException("y is incorrect length", nameof(y));
-        }
-
-        byte[] res = new byte[32];
-        Add256Bits(x, y, res);
-        return res;
-    }
-
     internal static void Add256Bits(ReadOnlySpan<byte> x, ReadOnlySpan<byte> y, Span<byte> destination)
     {
         ushort carry = 0;
@@ -97,23 +44,6 @@ public static class Bip32Util
             destination[i] = (byte)r;
             carry = (ushort)(r >> 8);
         }
-    }
-
-    /// <summary>
-    /// Computes the Ed25519 public key point from a truncated scalar multiplied by 8.
-    /// </summary>
-    /// <param name="sk">The 32-byte scalar bytes.</param>
-    /// <returns>The computed public key bytes.</returns>
-    public static byte[] PointOfTrunc28Mul8(byte[] sk)
-    {
-        ArgumentNullException.ThrowIfNull(sk);
-
-        if (sk.Length != 32)
-        {
-            throw new ArgumentException("sk is incorrect length", nameof(sk));
-        }
-
-        return PointOfTrunc28Mul8(sk.AsSpan());
     }
 
     internal static byte[] PointOfTrunc28Mul8(ReadOnlySpan<byte> sk)
@@ -151,13 +81,6 @@ public static class Bip32Util
             CryptographicOperations.ZeroMemory(iOutput);
         }
     }
-
-    /// <summary>
-    /// Converts a 32-bit integer to little-endian byte array format.
-    /// </summary>
-    /// <param name="i">The integer value to convert.</param>
-    /// <returns>A 4-byte little-endian representation.</returns>
-    public static byte[] Le32(ulong i) => [(byte)i, (byte)(i >> 8), (byte)(i >> 16), (byte)(i >> 24)];
 
     /// <summary>
     /// Validates whether a string is a canonical BIP-32 derivation path starting with "m/" and one or more non-negative ASCII-digit indices.

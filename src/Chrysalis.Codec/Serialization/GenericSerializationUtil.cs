@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Types;
 
@@ -11,6 +12,7 @@ public delegate void WriteHandler<T>(IBufferWriter<byte> output, T value);
 /// <summary>Dispatches CBOR primitive and generated type serialization.</summary>
 /// <remarks>Definite byte strings borrow the input. Keep its backing storage valid and unmodified while using the result, including as a map key.
 /// Retaining even a small slice keeps the backing storage alive; call <c>ToArray()</c> to retain the bytes independently. Indefinite byte strings are joined into owned storage.</remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class GenericSerializationUtil
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

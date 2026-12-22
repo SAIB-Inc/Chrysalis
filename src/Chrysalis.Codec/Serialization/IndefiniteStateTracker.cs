@@ -1,7 +1,9 @@
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
 namespace Chrysalis.Codec.Serialization;
 
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class IndefiniteStateTracker
 {
     private static readonly ConditionalWeakTable<object, IndefiniteState> _states = [];
