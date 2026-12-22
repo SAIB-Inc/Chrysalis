@@ -291,79 +291,184 @@ public static class FlatDecoder
         return type;
     }
 
+    // Iterative: no type nesting depth can overflow the stack.
     private static ConstantType ParseType(ReadOnlySpan<int> tags, ref int index)
     {
-        if (index >= tags.Length)
+        PooledStack<(int Operator, ConstantType? First)> open = default;
+        bool rented = false;
+        try
         {
-            throw new InvalidOperationException("Flat: unexpected end of type tag list.");
+            while (true)
+            {
+                if (index >= tags.Length)
+                {
+                    throw new InvalidOperationException("Flat: unexpected end of type tag list.");
+                }
+
+                int tag = tags[index++];
+                ConstantType? type = tag switch
+                {
+                    0 => ConstantType.PlutusInteger,
+                    1 => ConstantType.PlutusByteString,
+                    2 => ConstantType.PlutusText,
+                    3 => ConstantType.PlutusUnit,
+                    4 => ConstantType.PlutusBool,
+                    7 => null,
+                    8 => ConstantType.PlutusData,
+                    9 => ConstantType.Bls12381G1Element,
+                    10 => ConstantType.Bls12381G2Element,
+                    11 => ConstantType.Bls12381MlResult,
+                    13 => ConstantType.PlutusValue,
+                    _ => throw new InvalidOperationException($"Flat: unknown type tag {tag}.")
+                };
+                if (type is null)
+                {
+                    if (index >= tags.Length)
+                    {
+                        throw new InvalidOperationException("Flat: unexpected end in type application.");
+                    }
+
+                    int operatorTag = tags[index++];
+                    if (operatorTag is not (5 or 12 or 7))
+                    {
+                        throw new InvalidOperationException($"Flat: unsupported type application operator {operatorTag}.");
+                    }
+
+                    if (operatorTag == 7 && (index >= tags.Length || tags[index++] != 6))
+                    {
+                        throw new InvalidOperationException("Flat: unsupported curried type application.");
+                    }
+
+                    if (!rented)
+                    {
+                        open = new(16);
+                        rented = true;
+                    }
+
+                    open.Push((operatorTag, null));
+                    continue;
+                }
+
+                while (open.Count > 0)
+                {
+                    ref (int Operator, ConstantType? First) top = ref open.Top;
+                    if (top.Operator == 7 && top.First is null)
+                    {
+                        top.First = type;
+                        break;
+                    }
+
+                    type = top.Operator switch
+                    {
+                        5 => new ListType(type),
+                        12 => new ArrayType(type),
+                        _ => new PairType(top.First!, type)
+                    };
+                    _ = open.Pop();
+                }
+
+                if (open.Count == 0)
+                {
+                    return type;
+                }
+            }
         }
-
-        int tag = tags[index++];
-        return tag switch
+        finally
         {
-            0 => ConstantType.PlutusInteger,
-            1 => ConstantType.PlutusByteString,
-            2 => ConstantType.PlutusText,
-            3 => ConstantType.PlutusUnit,
-            4 => ConstantType.PlutusBool,
-            7 => ParseTypeApplication(tags, ref index),
-            8 => ConstantType.PlutusData,
-            9 => ConstantType.Bls12381G1Element,
-            10 => ConstantType.Bls12381G2Element,
-            11 => ConstantType.Bls12381MlResult,
-            13 => ConstantType.PlutusValue,
-            _ => throw new InvalidOperationException($"Flat: unknown type tag {tag}.")
-        };
-    }
-
-    private static ConstantType ParseTypeApplication(ReadOnlySpan<int> tags, ref int index)
-    {
-        if (index >= tags.Length)
-        {
-            throw new InvalidOperationException("Flat: unexpected end in type application.");
+            open.Dispose();
         }
-
-        int operatorTag = tags[index++];
-        return operatorTag switch
-        {
-            5 => new ListType(ParseType(tags, ref index)),
-            12 => new ArrayType(ParseType(tags, ref index)),
-            7 => ParsePairType(tags, ref index),
-            _ => throw new InvalidOperationException($"Flat: unsupported type application operator {operatorTag}.")
-        };
-    }
-
-    private static PairType ParsePairType(ReadOnlySpan<int> tags, ref int index)
-    {
-        if (index >= tags.Length || tags[index++] != 6)
-        {
-            throw new InvalidOperationException("Flat: unsupported curried type application.");
-        }
-
-        ConstantType first = ParseType(tags, ref index);
-        ConstantType second = ParseType(tags, ref index);
-        return new PairType(first, second);
     }
 
     // --- Constant value decoding (spec C.3.4) ---
 
-    private static Constant DecodeConstantValue(BitReader reader, ConstantType type) => type switch
+    private record struct OpenValue(ConstantType Type, ImmutableArray<Constant>.Builder? Items, Constant? First);
+
+    // Iterative: no list, array or pair nesting depth can overflow the stack.
+    private static Constant DecodeConstantValue(BitReader reader, ConstantType type)
     {
-        IntegerType => new IntegerConstant(DecodeInteger(reader)),
-        ByteStringType => new ByteStringConstant(DecodeByteString(reader)),
-        StringType => new StringConstant(DecodeString(reader)),
-        BoolType => reader.PopBit() == 1 ? BoolConstant.True : BoolConstant.False,
-        UnitType => UnitConstant.Instance,
-        DataType => new DataConstant(DecodeData(reader)),
-        ListType list => DecodeList(reader, list.Element),
-        PairType pair => DecodePair(reader, pair),
-        ArrayType arr => DecodeArray(reader, arr.Element),
-        PlutusValueType => DecodeValue(reader),
-        // plutus decodes G1, G2 and Miller-loop values with `fail` (Crypto/BLS12_381/G1.hs:86-97, G2.hs:72-83, Pairing.hs:56-63).
-        Bls12381G1Type or Bls12381G2Type or Bls12381MlResultType =>
-            throw new InvalidOperationException($"Flat: {type.GetType().Name} constants cannot be decoded."),
-        _ => throw new InvalidOperationException($"Flat: unknown constant type {type}.")
-    };
+        PooledStack<OpenValue> open = default;
+        bool rented = false;
+        try
+        {
+            while (true)
+            {
+                Constant? value = type switch
+                {
+                    IntegerType => new IntegerConstant(DecodeInteger(reader)),
+                    ByteStringType => new ByteStringConstant(DecodeByteString(reader)),
+                    StringType => new StringConstant(DecodeString(reader)),
+                    BoolType => reader.PopBit() == 1 ? BoolConstant.True : BoolConstant.False,
+                    UnitType => UnitConstant.Instance,
+                    DataType => new DataConstant(DecodeData(reader)),
+                    ListType or PairType or ArrayType => null,
+                    PlutusValueType => DecodeValue(reader),
+                    // plutus decodes G1, G2 and Miller-loop values with `fail` (Crypto/BLS12_381/G1.hs:86-97, G2.hs:72-83, Pairing.hs:56-63).
+                    Bls12381G1Type or Bls12381G2Type or Bls12381MlResultType =>
+                        throw new InvalidOperationException($"Flat: {type.GetType().Name} constants cannot be decoded."),
+                    _ => throw new InvalidOperationException($"Flat: unknown constant type {type}.")
+                };
+                if (value is null)
+                {
+                    if (!rented)
+                    {
+                        open = new(16);
+                        rented = true;
+                    }
+
+                    open.Push(new(type, type is PairType ? null : ImmutableArray.CreateBuilder<Constant>(), null));
+                }
+
+                while (true)
+                {
+                    if (value is not null && open.Count == 0)
+                    {
+                        return value;
+                    }
+
+                    ref OpenValue top = ref open.Top;
+                    if (value is not null)
+                    {
+                        if (top.Type is PairType closing && top.First is { } first)
+                        {
+                            _ = open.Pop();
+                            value = new PairConstant(closing.First, closing.Second, first, value);
+                            continue;
+                        }
+
+                        if (top.Items is { } items)
+                        {
+                            items.Add(value);
+                        }
+                        else
+                        {
+                            top.First = value;
+                        }
+                    }
+
+                    if (top.Type is PairType pair)
+                    {
+                        type = top.First is null ? pair.First : pair.Second;
+                        break;
+                    }
+
+                    ConstantType element = top.Type is ListType list ? list.Element : ((ArrayType)top.Type).Element;
+                    if (reader.PopBit() == 1)
+                    {
+                        type = element;
+                        break;
+                    }
+
+                    ImmutableArray<Constant> values = top.Items!.ToImmutable();
+                    value = top.Type is ListType ? new ListConstant(element, values) : new ArrayConstant(element, values);
+                    _ = open.Pop();
+                }
+            }
+        }
+        finally
+        {
+            open.Dispose();
+        }
+    }
 
     // Value.hs:229-240: a list of (currency, list of (token, quantity)) with plutus-flat list bits, checked as plutus's buildValueWith checks it.
     private static ValueConstant DecodeValue(BitReader reader)
@@ -386,33 +491,6 @@ public static class FlatDecoder
         return violation is null
             ? new ValueConstant(value)
             : throw new InvalidOperationException($"Flat: invalid value constant: {violation}.");
-    }
-
-    private static ListConstant DecodeList(BitReader reader, ConstantType elementType)
-    {
-        ImmutableArray<Constant>.Builder values = ImmutableArray.CreateBuilder<Constant>();
-        while (reader.PopBit() == 1)
-        {
-            values.Add(DecodeConstantValue(reader, elementType));
-        }
-        return new ListConstant(elementType, values.ToImmutable());
-    }
-
-    private static PairConstant DecodePair(BitReader reader, PairType pairType)
-    {
-        Constant first = DecodeConstantValue(reader, pairType.First);
-        Constant second = DecodeConstantValue(reader, pairType.Second);
-        return new PairConstant(pairType.First, pairType.Second, first, second);
-    }
-
-    private static ArrayConstant DecodeArray(BitReader reader, ConstantType elementType)
-    {
-        ImmutableArray<Constant>.Builder values = ImmutableArray.CreateBuilder<Constant>();
-        while (reader.PopBit() == 1)
-        {
-            values.Add(DecodeConstantValue(reader, elementType));
-        }
-        return new ArrayConstant(elementType, values.ToImmutable());
     }
 
     // --- Primitive decoders ---
