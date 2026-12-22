@@ -313,7 +313,8 @@ internal static class BlueprintParser
             {
                 if (kv.Value is Dictionary<string, object?> defDict)
                 {
-                    file.Definitions[kv.Key] = MapSchemaNode(defDict);
+                    SchemaNode definition = MapSchemaNode(defDict);
+                    file.Definitions[kv.Key] = definition.DataType == "constructor" ? new() { Title = definition.Title, Description = definition.Description, AnyOf = [definition] } : definition;
                 }
             }
         }
@@ -366,10 +367,12 @@ internal static class BlueprintParser
             Title = GetStringOrNull(dict, "title"),
             Description = GetStringOrNull(dict, "description"),
             Ref = GetStringOrNull(dict, "$ref"),
-            DataType = GetStringOrNull(dict, "dataType")
+            DataType = GetStringOrNull(dict, "dataType"),
+            Keys = dict.TryGetValue("keys", out object? keysObj) && keysObj is Dictionary<string, object?> keys ? MapSchemaNode(keys) : null,
+            Values = dict.TryGetValue("values", out object? valuesObj) && valuesObj is Dictionary<string, object?> values ? MapSchemaNode(values) : null
         };
 
-        if (dict.TryGetValue("index", out object? indexObj) && indexObj is long l)
+        if (dict.TryGetValue("index", out object? indexObj) && indexObj is long l and >= 0 and <= int.MaxValue)
         {
             node.Index = (int)l;
         }
@@ -386,7 +389,7 @@ internal static class BlueprintParser
             }
         }
 
-        if (dict.TryGetValue("anyOf", out object? anyOfObj) && anyOfObj is List<object?> anyOf)
+        if ((dict.TryGetValue("anyOf", out object? anyOfObj) || dict.TryGetValue("oneOf", out anyOfObj)) && anyOfObj is List<object?> anyOf)
         {
             node.AnyOf = [];
             foreach (object? a in anyOf)

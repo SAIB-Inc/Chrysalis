@@ -47,9 +47,27 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             return ClassifyList(defKey, typeName, schema);
         }
 
+        if (schema.DataType == "map")
+        {
+            return new ResolvedType
+            {
+                DefinitionKey = defKey,
+                TypeName = typeName,
+                Category = TypeCategory.Map,
+                Schema = schema,
+                MapKeyType = new() { TypeName = _resolver.GetCSharpTypeForSchema(schema.Keys ?? new()), Category = TypeCategory.Ref },
+                MapValueType = new() { TypeName = _resolver.GetCSharpTypeForSchema(schema.Values ?? new()), Category = TypeCategory.Ref }
+            };
+        }
+
         if (schema.AnyOf != null && schema.AnyOf.Count > 0)
         {
             return ClassifyAnyOf(defKey, typeName, schema);
+        }
+
+        if (schema.DataType != null)
+        {
+            throw new InvalidOperationException($"Definition '{defKey}' has dataType '{schema.DataType}', which is not Plutus data in CIP-57; use bytes, integer, list, map or constructor.");
         }
 
         return new ResolvedType
@@ -173,7 +191,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
         ResolvedConstructor rCtor = new()
         {
             Name = typeName,
-            Index = ctor.Index ?? 0,
+            Index = ctor.Index ?? throw NoIndex(defKey, ctor),
             Fields = ResolveFields(ctor)
         };
 
@@ -200,7 +218,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             resolvedCtors.Add(new ResolvedConstructor
             {
                 Name = ctorName,
-                Index = ctor.Index ?? 0,
+                Index = ctor.Index ?? throw NoIndex(defKey, ctor),
                 Fields = ResolveFields(ctor)
             });
         }
@@ -242,6 +260,9 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
 
         return fields;
     }
+
+    private static InvalidOperationException NoIndex(string defKey, SchemaNode ctor) =>
+        new($"Constructor '{ctor.Title}' of definition '{defKey}' has no integer index from 0 to 2147483647, which CIP-57 requires; write \"index\": <n> on it.");
 
     private static bool IsBoolPattern(SchemaNode schema)
     {

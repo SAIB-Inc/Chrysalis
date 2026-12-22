@@ -32,4 +32,8 @@ internal sealed class SchemaNode
 
     /// <summary>Homogeneous list element schema when items is a single schema.</summary>
     public SchemaNode? ItemsSchema { get; set; }
+
+    public SchemaNode? Keys { get; set; }
+
+    public SchemaNode? Values { get; set; }
 }

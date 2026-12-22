@@ -19,6 +19,8 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
     private readonly bool _hasTx = hasTx;
     private readonly bool _hasWallet = hasWallet;
 
+    public bool HasScript => _plutusVersion is "v1" or "v2" or "v3";
+
     /// <summary>
     /// Generates all validator wrappers as a single source file.
     /// </summary>
@@ -53,8 +55,13 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
 
     private void EmitValidator(StringBuilder sb, BlueprintValidator validator)
     {
+        if (validator.CompiledCode.Length == 0 || validator.Hash.Length == 0)
+        {
+            throw new InvalidOperationException($"Validator '{validator.Title}' has no compiledCode or no hash, from which its Script, Hash and addresses come; add both to the blueprint or remove the validator from it; this blueprint's validators are not generated.");
+        }
+
         string className = NamingConventions.ValidatorClassName(validator.Title);
-        string createScript = $"{GetScriptType(_plutusVersion)}.Create({GetScriptTag(_plutusVersion)}, System.Convert.FromHexString(CompiledCode))";
+        string? createScript = HasScript ? $"PlutusV{_plutusVersion[1]}Script.Create({_plutusVersion[1]}, System.Convert.FromHexString(CompiledCode))" : null;
 
         _ = sb.AppendLine($"/// <summary>");
         _ = sb.AppendLine($"/// Validator: {validator.Title}");
@@ -78,10 +85,13 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine();
 
         // Script property
-        _ = sb.AppendLine($"    private static global::Chrysalis.Codec.Types.Cardano.Core.Scripts.Script _script;");
-        _ = sb.AppendLine($"    /// <summary>The compiled Plutus script, ready for use in transactions.</summary>");
-        _ = sb.AppendLine($"    public static global::Chrysalis.Codec.Types.Cardano.Core.Scripts.Script Script => _script is null ? _script = {createScript} : _script;");
-        _ = sb.AppendLine();
+        if (createScript != null)
+        {
+            _ = sb.AppendLine($"    private static global::Chrysalis.Codec.Types.Cardano.Core.Scripts.Script _script;");
+            _ = sb.AppendLine($"    /// <summary>The compiled Plutus script, ready for use in transactions.</summary>");
+            _ = sb.AppendLine($"    public static global::Chrysalis.Codec.Types.Cardano.Core.Scripts.Script Script => _script is null ? _script = {createScript} : _script;");
+            _ = sb.AppendLine();
+        }
 
         if (_hasWallet)
         {
@@ -115,22 +125,23 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
     }
 
     // With Chrysalis.Tx referenced, the constructor applies the parameters; without it, only the code before them is emitted.
-    private void EmitValidatorWithParameters(StringBuilder sb, BlueprintValidator validator, List<SchemaNode> parameters, string className, string createScript)
+    private void EmitValidatorWithParameters(StringBuilder sb, BlueprintValidator validator, List<SchemaNode> parameters, string className, string? createScript)
     {
+        bool applies = _hasTx && createScript != null;
         List<string> names = NamingConventions.ParameterNames(parameters.Select(static parameter => parameter.Title));
         List<string> titles = [.. parameters.Select((parameter, i) => SecurityElement.Escape(parameter.Title ?? names[i]))];
 
-        _ = sb.AppendLine(_hasTx
+        _ = sb.AppendLine(applies
             ? $"/// <remarks>Takes parameters ({string.Join(", ", titles)}): create an instance with them to get its script, hash and addresses.</remarks>"
-            : $"/// <remarks>Takes parameters ({string.Join(", ", titles)}), which must be applied before it has a script or an address; reference Chrysalis.Tx (or the Chrysalis package) to generate a constructor that takes them.</remarks>");
-        _ = sb.AppendLine($"public {(_hasTx ? "sealed" : "static")} class {className}");
+            : $"/// <remarks>Takes parameters ({string.Join(", ", titles)}), which must be applied before it has a script or an address{(_hasTx ? "" : "; reference Chrysalis.Tx (or the Chrysalis package) to generate a constructor that takes them")}.</remarks>");
+        _ = sb.AppendLine($"public {(applies ? "sealed" : "static")} class {className}");
         _ = sb.AppendLine("{");
         _ = sb.AppendLine("    /// <summary>Hex-encoded compiled UPLC flat bytes, before the parameters are applied.</summary>");
         _ = sb.AppendLine($"    public const string CompiledCode = \"{validator.CompiledCode}\";");
         _ = sb.AppendLine();
         _ = sb.AppendLine("    /// <summary>Plutus language version.</summary>");
         _ = sb.AppendLine($"    public const string PlutusVersion = \"{_plutusVersion}\";");
-        if (_hasTx)
+        if (applies)
         {
             _ = sb.AppendLine();
             _ = sb.AppendLine("    /// <summary>Creates the validator with its parameters applied, in blueprint order.</summary>");
@@ -163,20 +174,4 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine("}");
         _ = sb.AppendLine();
     }
-
-    private static string GetScriptType(string version) => version switch
-    {
-        "v1" => "PlutusV1Script",
-        "v2" => "PlutusV2Script",
-        "v3" => "PlutusV3Script",
-        _ => "PlutusV3Script"
-    };
-
-    private static string GetScriptTag(string version) => version switch
-    {
-        "v1" => "1",
-        "v2" => "2",
-        "v3" => "3",
-        _ => "3"
-    };
 }

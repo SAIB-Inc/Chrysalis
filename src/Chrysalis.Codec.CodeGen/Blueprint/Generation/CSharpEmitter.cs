@@ -69,6 +69,7 @@ internal sealed class CSharpEmitter(string ns)
             case TypeCategory.Option:
                 break;
             case TypeCategory.List:
+            case TypeCategory.Map:
                 break;
             case TypeCategory.Ref:
                 break;

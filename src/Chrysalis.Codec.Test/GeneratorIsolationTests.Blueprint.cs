@@ -362,10 +362,10 @@ public partial class GeneratorIsolationTests
     }
 
     [Theory]
-    [InlineData("""{ "dataType": "bytes" }""", """{ "title": "kind", "$ref": "#/definitions/Typo" }""", "Typo")]
-    [InlineData("""{ "dataType": "#integer" }""", """{ "title": "kind", "$ref": "#/definitions/Odd" }""", "#integer")]
-    [InlineData("""{ "dataType": "float" }""", """{ "title": "kind", "$ref": "#/definitions/Odd" }""", "float")]
-    [InlineData("""{ "dataType": "bytes" }""", """{ "title": "kind", "dataType": "#integer" }""", "#integer")]
+    [InlineData(/*lang=json,strict*/ """{ "dataType": "bytes" }""", /*lang=json,strict*/ """{ "title": "kind", "$ref": "#/definitions/Typo" }""", "Typo")]
+    [InlineData(/*lang=json,strict*/ """{ "dataType": "#integer" }""", /*lang=json,strict*/ """{ "title": "kind", "$ref": "#/definitions/Odd" }""", "#integer")]
+    [InlineData(/*lang=json,strict*/ """{ "dataType": "float" }""", /*lang=json,strict*/ """{ "title": "kind", "$ref": "#/definitions/Odd" }""", "float")]
+    [InlineData(/*lang=json,strict*/ """{ "dataType": "bytes" }""", /*lang=json,strict*/ """{ "title": "kind", "dataType": "#integer" }""", "#integer")]
     public void BlueprintUntypableSchemaReportsBlueprint001(string odd, string field, string named)
     {
         const string untypable = /*lang=json,strict*/ """

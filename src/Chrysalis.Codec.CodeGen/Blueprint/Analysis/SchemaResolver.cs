@@ -34,6 +34,8 @@ internal enum TypeCategory
     /// <summary>Homogeneous list.</summary>
     List,
 
+    Map,
+
     /// <summary>Forward reference placeholder.</summary>
     Ref
 }
@@ -66,6 +68,10 @@ internal sealed class ResolvedType
 
     /// <summary>Inner type for Option types.</summary>
     public ResolvedType? OptionInnerType { get; set; }
+
+    public ResolvedType? MapKeyType { get; set; }
+
+    public ResolvedType? MapValueType { get; set; }
 }
 
 /// <summary>
@@ -191,22 +197,10 @@ internal sealed class SchemaResolver
     /// <summary>
     /// Returns the C# type name for a $ref path.
     /// </summary>
-    public string GetCSharpTypeForRef(string? refPath)
-    {
-        string? defKey = ResolveRef(refPath);
-        if (defKey == null)
-        {
-            return SdkPlutusData;
-        }
-
-        ResolvedType? resolved = ResolveDefinition(defKey);
-        if (resolved == null)
-        {
-            return SdkPlutusData;
-        }
-
-        return GetCSharpTypeName(resolved);
-    }
+    public string GetCSharpTypeForRef(string? refPath) =>
+        ResolveRef(refPath) is { } defKey && ResolveDefinition(defKey) is { } resolved
+            ? GetCSharpTypeName(resolved)
+            : throw new InvalidOperationException($"$ref '{refPath}' names no definition under #/definitions/; add that definition or correct the reference.");
 
     /// <summary>
     /// Maps a resolved type to its C# type name string.
@@ -233,6 +227,8 @@ internal sealed class SchemaResolver
                     ? GetCSharpTypeName(type.ListElementType)
                     : SdkPlutusData;
                 return $"CborList<{elem}>";
+            case TypeCategory.Map:
+                return $"PlutusMap<{GetCSharpTypeName(type.MapKeyType!)}, {GetCSharpTypeName(type.MapValueType!)}>";
             case TypeCategory.Union:
                 return "I" + type.TypeName;
             case TypeCategory.SingleConstructor:
@@ -264,6 +260,8 @@ internal sealed class SchemaResolver
             return SdkPlutusBigInt;
         }
 
-        return SdkPlutusData;
+        return schema.DataType is null or "list" or "map" or "constructor"
+            ? SdkPlutusData
+            : throw new InvalidOperationException($"A field has dataType '{schema.DataType}', which is not Plutus data in CIP-57; use bytes, integer, list, map or constructor.");
     }
 }

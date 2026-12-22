@@ -150,6 +150,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                 case TypeCategory.PrimitiveData:
                 case TypeCategory.Option:
                 case TypeCategory.List:
+                case TypeCategory.Map:
                 case TypeCategory.Ref:
                     break;
                 case TypeCategory.SingleConstructor:
@@ -239,7 +240,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
     private static void GenerateSource(SourceProductionContext context, BlueprintFile blueprint, bool hasTx, bool hasWallet)
     {
         string ns = NamingConventions.NamespaceFromTitle(blueprint.Preamble?.Title);
-        string plutusVersion = blueprint.Preamble?.PlutusVersion ?? "v3";
+        string plutusVersion = blueprint.Preamble?.PlutusVersion ?? "";
 
         SchemaResolver resolver = new(blueprint.Definitions);
         Dictionary<string, ResolvedType> resolvedTypes = resolver.ResolveAll();
@@ -294,6 +295,21 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
             }
 
             ValidatorEmitter validatorEmitter = new(ns, plutusVersion, resolver, hasTx, hasWallet);
+            if (!validatorEmitter.HasScript)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    new DiagnosticDescriptor(
+                        "BLUEPRINT004",
+                        "Blueprint without a Plutus version",
+                        "Blueprint '{0}' has plutusVersion '{1}', not v1, v2 or v3, so its validators get no Script member and no constructor that applies parameters; set preamble.plutusVersion to the version its code was compiled for",
+                        "Chrysalis.Blueprint",
+                        DiagnosticSeverity.Warning,
+                        isEnabledByDefault: true),
+                    Location.None,
+                    blueprint.Preamble?.Title,
+                    plutusVersion));
+            }
+
             string validatorsSource = validatorEmitter.EmitAllValidators(blueprint.Validators);
             context.AddSource($"{ns}.Validators.g.cs", SourceText.From(validatorsSource, System.Text.Encoding.UTF8));
         }
@@ -307,7 +323,10 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         Dictionary<string, ResolvedType> resolvedTypes,
         Dictionary<string, SchemaNode> definitions)
     {
-        // Phase 1: Fix OptionInnerType and ListElementType to point to actual resolved types
+        ResolvedType? Linked(SchemaNode? node) =>
+            SchemaResolver.ResolveRef(node?.Ref) is { } key && resolvedTypes.TryGetValue(key, out ResolvedType? linked) ? linked : null;
+
+        // Phase 1: Fix OptionInnerType, ListElementType, MapKeyType and MapValueType to point to actual resolved types
         // instead of stale copies from cycle detection
         foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
         {
@@ -322,44 +341,44 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
             if (type.Category == TypeCategory.Option && type.OptionInnerType != null
                 && optionFields != null && optionFields.Count == 1)
             {
-                SchemaNode innerField = optionFields[0];
-                if (innerField.Ref != null)
-                {
-                    string? innerDefKey = SchemaResolver.ResolveRef(innerField.Ref);
-                    if (innerDefKey != null && resolvedTypes.TryGetValue(innerDefKey, out ResolvedType? innerResolved))
-                    {
-                        type.OptionInnerType = innerResolved;
-                    }
-                }
+                type.OptionInnerType = Linked(optionFields[0]) ?? type.OptionInnerType;
             }
 
-            if (type.Category == TypeCategory.List && type.ListElementType != null
-                && schema.ItemsSchema?.Ref != null)
+            if (type.Category == TypeCategory.List && type.ListElementType != null)
             {
-                string? elemDefKey = SchemaResolver.ResolveRef(schema.ItemsSchema.Ref);
-                if (elemDefKey != null && resolvedTypes.TryGetValue(elemDefKey, out ResolvedType? elemResolved))
-                {
-                    type.ListElementType = elemResolved;
-                }
+                type.ListElementType = Linked(schema.ItemsSchema) ?? type.ListElementType;
+            }
+
+            if (type.Category == TypeCategory.Map)
+            {
+                type.MapKeyType = Linked(schema.Keys) ?? type.MapKeyType;
+                type.MapValueType = Linked(schema.Values) ?? type.MapValueType;
             }
         }
 
         // Phase 2: Rebuild field type strings using final resolved type map
         Dictionary<string, string> defKeyToFinalType = [];
-        foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
+        HashSet<ResolvedType> path = [];
+        void RejectCycle(ResolvedType? type)
         {
-            HashSet<ResolvedType> chain = [];
-            ResolvedType? link = kv.Value;
-            while (link is { Category: TypeCategory.Option or TypeCategory.List })
+            if (type is { Category: TypeCategory.Option or TypeCategory.List or TypeCategory.Map })
             {
-                if (!chain.Add(link))
+                if (!path.Add(type))
                 {
-                    throw new InvalidOperationException($"Definition '{link.DefinitionKey}' is a list or an option of itself, which has no C# type; put a constructor (a schema with fields) between it and itself.");
+                    throw new InvalidOperationException($"Definition '{type.DefinitionKey}' is a list, an option or a map of itself, which has no C# type; put a constructor (a schema with fields) between it and itself.");
                 }
 
-                link = link.Category == TypeCategory.Option ? link.OptionInnerType : link.ListElementType;
+                RejectCycle(type.OptionInnerType);
+                RejectCycle(type.ListElementType);
+                RejectCycle(type.MapKeyType);
+                RejectCycle(type.MapValueType);
+                _ = path.Remove(type);
             }
+        }
 
+        foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
+        {
+            RejectCycle(kv.Value);
             defKeyToFinalType[kv.Key] = SchemaResolver.GetCSharpTypeName(kv.Value);
         }
 

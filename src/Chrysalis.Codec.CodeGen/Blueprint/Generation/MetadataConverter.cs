@@ -30,6 +30,7 @@ internal static class MetadataConverter
                 case TypeCategory.PrimitiveData:
                 case TypeCategory.Option:
                 case TypeCategory.List:
+                case TypeCategory.Map:
                 case TypeCategory.Ref:
                 default: break;
             }
@@ -164,10 +165,10 @@ internal static class MetadataConverter
         if (genericStart > 0 && baseType.EndsWith(">", StringComparison.Ordinal))
         {
             string resolvedOuter = ResolveSimpleType(baseType.Substring(0, genericStart));
-            if (resolvedOuter.StartsWith("global::", StringComparison.Ordinal)
-                && TryResolveGlobalRegistrationName(baseType.Substring(genericStart + 1, baseType.Length - genericStart - 2), ns, emittedLocalTypes, out string resolvedInner))
+            List<string> resolvedArgs = [.. SplitTypeArguments(baseType.Substring(genericStart + 1, baseType.Length - genericStart - 2)).Select(arg => TryResolveGlobalRegistrationName(arg, ns, emittedLocalTypes, out string resolvedArg) ? resolvedArg : "")];
+            if (resolvedOuter.StartsWith("global::", StringComparison.Ordinal) && !resolvedArgs.Contains(""))
             {
-                globalFqn = $"{resolvedOuter}<{resolvedInner}>";
+                globalFqn = $"{resolvedOuter}<{string.Join(", ", resolvedArgs)}>";
                 return true;
             }
             globalFqn = string.Empty;
@@ -191,16 +192,33 @@ internal static class MetadataConverter
             string outer = baseType.Substring(0, genericStart);
             string inner = baseType.Substring(genericStart + 1, baseType.Length - genericStart - 2);
             string resolvedOuter = ResolveSimpleType(outer);
-            string resolvedInner = ResolveFullyQualifiedName(inner);
+            string resolvedInner = string.Join(", ", SplitTypeArguments(inner).Select(ResolveFullyQualifiedName));
             return $"{resolvedOuter}<{resolvedInner}>";
         }
 
         return ResolveSimpleType(baseType);
     }
 
+    private static string[] SplitTypeArguments(string inner)
+    {
+        int depth = 0;
+        for (int i = 0; i < inner.Length; i++)
+        {
+            if (inner[i] == ',' && depth == 0)
+            {
+                return [inner.Substring(0, i).Trim(), inner.Substring(i + 1).Trim()];
+            }
+
+            depth += inner[i] switch { '<' => 1, '>' => -1, _ => 0 };
+        }
+
+        return [inner.Trim()];
+    }
+
     private static string ResolveSimpleType(string typeName) => typeName switch
     {
         "PlutusBoundedBytes" => "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes",
+        "PlutusMap" => "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusMap",
         "CborOption" => "global::Chrysalis.Codec.Types.CborOption",
         "CborList" => "global::Chrysalis.Codec.Types.CborList",
         _ => typeName,
