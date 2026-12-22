@@ -5,7 +5,7 @@
 Eleven members of the Byron types in `Chrysalis.Codec.Types.Cardano.Core.Byron` were declared as
 `CborEncodedValue` (tag-24 bytes) where the Byron schema has an array or a map, so reading one
 from a real block threw `CborDecodeException`. Each is now the typed value the chain holds, and
-a value built from its parts writes the bytes the chain has.
+a value rebuilt from the parts that were read writes the bytes the chain has.
 
 ## Which members changed
 
@@ -58,10 +58,11 @@ switch (block.Header.ConsensusData.Signature.Data.Value)
 | `ByronTx.Create(inputs, outputs, new CborEncodedValue(map))` | `ByronTx.Create(inputs, outputs, ByronAttributes.Create([]))`, or `ByronAttributes.Read(map)` for bytes you hold |
 | `ByronMainBlock.Create(header, body, new CborEncodedValue(extra))` | `ByronMainBlock.Create(header, body, ByronExtraAttributes.Create(ByronAttributes.Create([])))` |
 | `ByronBlockSig.Create(0, new CborEncodedValue(signature))` | `ByronBlockSig.Create(0, new ByronSignatureData(CborBytes.Create(signature)))` |
-| `ByronBlockSig.Create(2, new CborEncodedValue(bytes))` | `ByronBlockSig.Create(2, new ByronSignatureData(ByronDelegatedSignature.Create(new ByronSignatureDelegation(certificate), signature)))` |
+| `ByronBlockSig.Create(2, new CborEncodedValue(bytes))` | `ByronBlockSig.Create(2, new ByronSignatureData(ByronDelegatedSignature.Create(new ByronSignatureDelegation(dlg), signature)))`, `dlg` a `ByronDlg` |
 
 Search patterns: `\.(Attributes|Extra|ExtraData|SscProof|SscPayload|DlgPayload|UpdPayload)\.Value\b`,
-`ByronBlockSig\.Create`; and, since their names are common ones, `\.Data\.Value\b` where the value is
+`(ByronTx|ByronBlockExtraData|ByronBlockProof|ByronBlockSig|ByronBlockBody|ByronMainBlock|ByronEbBlock|ByronEbbHead)\.Create\b`;
+and, since their names are common ones, `\.Data\.Value\b` where the value is
 a `ByronBlockSig` and `\.Body\.Value\b` where it is a `ByronEbBlock`.
 
 ## Behaviour changes
@@ -75,6 +76,9 @@ a `ByronBlockSig` and `\.Body\.Value\b` where it is a `ByronEbBlock`.
   `CborValidationException`.
 - Each case of `ByronSscProof` and `ByronSscPayload` holds its own leading number, `Variant`
   (0 to 3). A union whose case holds another number is refused when it is written.
+- The chain holds the secret-sharing commitments and certificates as sets, under tag 258. A list
+  built with `CborList.Create` is definite and untagged, so build these two with
+  `CborList.Create(items, hasSetTag: true)`.
 - `ByronAttributes` keeps every entry in wire order, a repeated key and a null key or value
   included. A value that was read keeps its bytes; a list built by hand is written as a definite
   map unless it is marked with `IndefiniteStateTracker.SetIndefinite`.
