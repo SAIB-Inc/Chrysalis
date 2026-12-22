@@ -304,4 +304,43 @@ public class ByronTests
         ByronBlockExtraData extra = ByronBlockExtraData.Read(Convert.FromHexString(ExtraDataHead + "5820" + ExtraProofHex));
         Assert.Equal(ExtraProofHex, Convert.ToHexString(extra.ExtraProof.AsSpan()));
     }
+
+    // Each member is the item the Byron schema gives it (byron.cddl), at its place in the fixture.
+    [Theory]
+    [InlineData("ByronTx.Attributes", "byron1.tx", 220, 1)]
+    [InlineData("ByronBlockExtraData.Attributes", "byron1.header", 581, 1)]
+    [InlineData("ByronBlockProof.SscProof", "byron1.header", 111, 36)]
+    [InlineData("ByronBlockSig.Data", "byron1.header", 296, 267)]
+    [InlineData("ByronBlockBody.SscPayload", "byron1.block", 622, 6)]
+    [InlineData("ByronBlockBody.DlgPayload", "byron1.block", 628, 2)]
+    [InlineData("ByronBlockBody.UpdPayload", "byron1.block", 630, 4)]
+    [InlineData("ByronMainBlock.Extra", "byron1.block", 634, 2)]
+    [InlineData("ByronEbbHead.ExtraData", "genesis.block", 81, 2)]
+    [InlineData("ByronEbBlock.Body", "genesis.block", 83, 648002)]
+    [InlineData("ByronEbBlock.Extra", "genesis.block", 648085, 2)]
+    public void MemberIsItsSchemaItem(string member, string file, int offset, int length)
+    {
+        byte[] wire = LoadTestBlock(file);
+        ReadOnlyMemory<byte> item = member switch
+        {
+            "ByronTx.Attributes" => ByronTxPayload.Read(wire).Transaction.Attributes.Raw,
+            "ByronBlockExtraData.Attributes" => ByronBlockHead.Read(wire).ExtraData.Attributes.Raw,
+            "ByronBlockProof.SscProof" => ByronBlockHead.Read(wire).BodyProof.SscProof.Raw,
+            "ByronBlockSig.Data" => ByronBlockHead.Read(wire).ConsensusData.Signature.Data.Raw,
+            "ByronBlockBody.SscPayload" => MainBlock(wire).Body.SscPayload.Raw,
+            "ByronBlockBody.DlgPayload" => MainBlock(wire).Body.DlgPayload.Raw,
+            "ByronBlockBody.UpdPayload" => MainBlock(wire).Body.UpdPayload.Raw,
+            "ByronMainBlock.Extra" => MainBlock(wire).Extra.Raw,
+            "ByronEbbHead.ExtraData" => Ebb(wire).Header.ExtraData.Raw,
+            "ByronEbBlock.Body" => Ebb(wire).Body.Raw,
+            "ByronEbBlock.Extra" => Ebb(wire).Extra.Raw,
+            _ => throw new ArgumentOutOfRangeException(nameof(member))
+        };
+
+        Assert.Equal(wire.AsSpan(offset, length).ToArray(), item.ToArray());
+    }
+
+    private static ByronMainBlock MainBlock(byte[] wire) => Assert.IsType<ByronMainBlock>(BlockWithEra.Read(wire).Block.Value);
+
+    private static ByronEbBlock Ebb(byte[] wire) => Assert.IsType<ByronEbBlock>(BlockWithEra.Read(wire).Block.Value);
 }
