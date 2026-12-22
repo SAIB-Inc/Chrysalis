@@ -208,7 +208,7 @@ public partial class GeneratorIsolationTests
     {
         const string blueprint = /*lang=json,strict*/ """
             {
-              "preamble": { "title": "sub-folder" },
+              "preamble": { "title": "sub-folder", "plutusVersion": "v3" },
               "validators": [{ "title": "dex/pool.pool.spend", "compiledCode": "4701000022220011", "hash": "00000000000000000000000000000000000000000000000000000000" }]
             }
             """;
