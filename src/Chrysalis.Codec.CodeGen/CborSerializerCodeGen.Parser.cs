@@ -487,7 +487,6 @@ public sealed partial class CborSerializerCodeGen
             string? mapValueTypeFullName = null;
             string? mapKeyTypeNamespace = null;
             string? mapValueTypeNamespace = null;
-            bool isPropertyTypeUnion = false;
             bool isListItemTypeUnion = false;
             bool isMapKeyTypeUnion = false;
             bool isMapValueTypeUnion = false;
@@ -544,7 +543,6 @@ public sealed partial class CborSerializerCodeGen
                     }
                 }
 
-                isPropertyTypeUnion = HasCborUnionAttribute(typeSymbol);
                 cborList = GetCborListProperty(typeSymbol);
                 cborMap = cborList is null ? GetCborMapProperty(typeSymbol) : null;
                 if (cborList is not null) { propertyTypeFullName = cborList.Type + (cborList.IsNullable ? "?" : ""); }
@@ -559,7 +557,7 @@ public sealed partial class CborSerializerCodeGen
                 mapKeyType, mapValueType, mapKeyTypeFullName, mapValueTypeFullName,
                 mapKeyTypeNamespace, mapValueTypeNamespace,
                 isNullable, size, isIndefinite, isDefinite, order, stringKey, intKey, isOpenGeneric,
-                isPropertyTypeUnion, isListItemTypeUnion, isMapKeyTypeUnion, isMapValueTypeUnion,
+                isListItemTypeUnion, isMapKeyTypeUnion, isMapValueTypeUnion,
                 cborList, isPairList, cborMap)
             {
                 TypeofTypeFullName = typeofTypeFullName,
