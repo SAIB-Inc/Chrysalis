@@ -170,6 +170,20 @@ public class OfficialUnionFirstFamilyTests
         Assert.True(MetadatumInt.Read(MetadatumIntWire) is MetadatumIntLong);
         Assert.True(CborSerializer.Deserialize<MetadatumInt>(MetadatumIntWire) is MetadatumIntLong);
         Assert.Equal(MetadatumIntWire, CborSerializer.Serialize(MetadatumInt.Read(MetadatumIntWire)));
+        (string Hex, Int128 Wide)[] wideIntegers =
+        [
+            ("3BFFFFFFFFFFFFFFFF", -(Int128)ulong.MaxValue - 1), ("3B8000000000000000", (Int128)long.MinValue - 1),
+            ("3B7FFFFFFFFFFFFFFF", long.MinValue), ("20", -1)
+        ];
+        foreach ((string hex, Int128 wide) in wideIntegers)
+        {
+            byte[] bytes = Convert.FromHexString(hex);
+            MetadatumIntLong integer = Assert.IsType<MetadatumIntLong>(TransactionMetadatum.Read(bytes).Value);
+            Assert.Equal(wide, integer.WideValue);
+            Assert.Equal(bytes, CborSerializer.Serialize(TransactionMetadatum.Read(bytes)));
+        }
+        MetadatumIntLong fitting = Assert.IsType<MetadatumIntLong>(TransactionMetadatum.Read(Convert.FromHexString("3B7FFFFFFFFFFFFFFF")).Value);
+        Assert.Equal(long.MinValue, fitting.Value);
         Assert.True(AuxiliaryData.Read(AuxiliaryDataWire) is PostAlonzoAuxiliaryDataMap);
         Assert.True(CborSerializer.Deserialize<AuxiliaryData>(AuxiliaryDataWire) is PostAlonzoAuxiliaryDataMap);
         Assert.Equal(AuxiliaryDataWire, CborSerializer.Serialize(AuxiliaryData.Read(AuxiliaryDataWire)));
@@ -331,7 +345,7 @@ public class OfficialUnionFirstFamilyTests
         Assert.True(ProtocolParamUpdate.Read(CborSerializer.Serialize(freshDefaultConway)) is ConwayProtocolParamUpdate);
 
         // Babbage-only keys 12..15 round-trip as BabbageProtocolParamUpdate.
-        foreach (string hex in new[] { "A10C00", "A10D00", "A10E00", "A10F00" })
+        foreach (string hex in new[] { "A10C00", "A10D00", "A10E820900", "A10F00" })
         {
             byte[] raw = Convert.FromHexString(hex);
             ProtocolParamUpdate ppu = ProtocolParamUpdate.Read(raw);
@@ -342,9 +356,9 @@ public class OfficialUnionFirstFamilyTests
         // Key 14 is the [major, minor] protocol_version pair of every era: the update reads both parts and Create writes the pair.
         byte[] versionWire = Convert.FromHexString("A10E820900");
         BabbageProtocolParamUpdate versionUpdate = BabbageProtocolParamUpdate.Read(versionWire);
-        Assert.Equal(9UL, versionUpdate.ProtocolVersionMajor);
-        Assert.Equal(0UL, versionUpdate.ProtocolVersionMinor);
-        Assert.Equal(versionWire, BabbageProtocolParamUpdate.Create(protocolVersionMajor: 9, protocolVersionMinor: 0).Raw.ToArray());
+        Assert.Equal(9UL, versionUpdate.ProtocolVersion?.Major);
+        Assert.Equal(0UL, versionUpdate.ProtocolVersion?.SequenceNumber);
+        Assert.Equal(versionWire, BabbageProtocolParamUpdate.Create(protocolVersion: ProtocolVersion.Create(9, 0)).Raw.ToArray());
     }
 
     // Dispatch adds no check of its own: the union reads as the case's own reader reads (both throw, the union a CborDecodeException, or the union holds the same case type with the same Raw).
@@ -973,7 +987,7 @@ public class OfficialUnionFirstFamilyTests
                         BabbageProtocolParamUpdate b => BabbageProtocolParamUpdate.Create(
                             b.MinFeeA, b.MinFeeB, b.MaxBlockBodySize, b.MaxTransactionSize, b.MaxBlockHeaderSize,
                             b.KeyDeposit, b.PoolDeposit, b.MaxEpoch, b.NOpt, b.PoolPledgeInfluence, b.ExpansionRate,
-                            b.TreasuryGrowthRate, b.ProtocolVersionMajor, b.ProtocolVersionMinor, b.MinPoolCost,
+                            b.TreasuryGrowthRate, b.ProtocolVersion, b.MinPoolCost,
                             b.AdaPerUtxoByte, b.CostModels, b.ExecutionCosts, b.MaxTxExUnits, b.MaxBlockExUnits,
                             b.MaxValueSize, b.CollateralPercentage, b.MaxCollateralInputs),
                         DijkstraProtocolParamUpdate => throw new InvalidOperationException(),

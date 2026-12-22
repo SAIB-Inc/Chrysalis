@@ -1,6 +1,7 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
+using Chrysalis.Codec.Types.Cardano.Core.Header;
 
 namespace Chrysalis.Codec.Types.Cardano.Core.Protocol;
 
@@ -60,8 +61,7 @@ public readonly partial record struct BabbageProtocolParamUpdate : ICborType
     [CborProperty(9)] public partial CborRationalNumber? PoolPledgeInfluence { get; }
     [CborProperty(10)] public partial CborRationalNumber? ExpansionRate { get; }
     [CborProperty(11)] public partial CborRationalNumber? TreasuryGrowthRate { get; }
-    [CborProperty(14)] public partial ulong? ProtocolVersionMajor { get; }
-    [CborProperty(15)] public partial ulong? ProtocolVersionMinor { get; }
+    [CborProperty(14)] public partial ProtocolVersion? ProtocolVersion { get; }
     [CborProperty(16)] public partial ulong? MinPoolCost { get; }
     [CborProperty(17)] public partial ulong? AdaPerUtxoByte { get; }
     [CborProperty(18)] public partial CostMdls? CostModels { get; }

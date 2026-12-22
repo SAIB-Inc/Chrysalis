@@ -136,24 +136,24 @@ public static class HeaderBodyExtensions
         };
 
         /// <summary>
-        /// Gets the operational certificate from the header body. A Shelley-to-Alonzo header has none: it throws <see cref="NotSupportedException"/>.
+        /// Gets the operational certificate from the header body.
         /// </summary>
         /// <value>The operational certificate.</value>
         public OperationalCert OperationalCert => self switch
         {
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.OperationalCert,
-            AlonzoHeaderBody => throw new NotSupportedException(),
+            AlonzoHeaderBody a => OperationalCert.Create(a.OperationalCertHotVkey, a.OperationalCertSequenceNumber, a.OperationalCertKesPeriod, a.OperationalCertSigma),
             null => UnionRefusal.Default<OperationalCert>(nameof(BlockHeaderBody))
         };
 
         /// <summary>
-        /// Gets the protocol version from the header body. A Shelley-to-Alonzo header has none: it throws <see cref="NotSupportedException"/>.
+        /// Gets the protocol version from the header body.
         /// </summary>
         /// <value>The protocol version.</value>
         public ProtocolVersion ProtocolVersion => self switch
         {
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.ProtocolVersion,
-            AlonzoHeaderBody => throw new NotSupportedException(),
+            AlonzoHeaderBody a => ProtocolVersion.Create(a.ProtocolMajor, a.ProtocolMinor),
             null => UnionRefusal.Default<ProtocolVersion>(nameof(BlockHeaderBody))
         };
     }

@@ -261,7 +261,7 @@ public class X7Tests
     [Theory]
     [InlineData("A10C00")]
     [InlineData("A10D00")]
-    [InlineData("A10E00")]
+    [InlineData("A10E820900")]
     [InlineData("A10F00")]
     public void X7ProtocolUpdateReadsOldKey(string hex) =>
         Assert.True(ProtocolParamUpdate.Read(Convert.FromHexString(hex)) is BabbageProtocolParamUpdate);

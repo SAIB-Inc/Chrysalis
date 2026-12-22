@@ -35,6 +35,7 @@ internal static class PrimitiveWire
         return first switch
         {
             0xF4 or 0xF5 => CborBool.Read(data, out consumed),
+            0xF6 => CborNull.Read(data, out consumed),
             0xFA => CborFloat.Read(data, out consumed),
             0xFB => CborDouble.Read(data, out consumed),
             _ => throw CborError.Decode(data, 0, nameof(CborPrimitive), "registered primitive wire kind")
