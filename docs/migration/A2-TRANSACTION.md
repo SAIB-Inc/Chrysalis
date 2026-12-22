@@ -39,7 +39,7 @@ The token is optional and reaches the provider calls and the evaluator. A method
 
 ## Signing and the new extensions
 
-`Sign(List<VKeyWitness>)` is `AddWitnesses(IEnumerable<VKeyWitness>)`; it signs nothing, and a witness whose key is present takes the place of the first one of that key. `Sign(PrivateKey)` and `Sign(params PrivateKey[])` keep their names, docs and behaviour. New: `CreateWitness(PrivateKey)` makes the witness without adding it; `GetOutputUtxos()` gives each output as the UTxO (transaction id, index) it creates; `MissingSigners(IReadOnlyCollection<ResolvedInput>)` gives the key hashes the transaction needs and does not carry yet, and throws `ArgumentException` for an input with no resolved output or at a Byron address.
+`Sign(List<VKeyWitness>)` is `AddWitnesses(IEnumerable<VKeyWitness>)`; it signs nothing, and a witness whose key is present takes the place of the first one of that key. `Sign(PrivateKey)` and `Sign(params PrivateKey[])` keep their names, docs and behaviour. New: `CreateWitness(PrivateKey)` makes the witness without adding it; `GetOutputUtxos()` gives each output as the UTxO (transaction id, index) it creates; `MissingSigners(IReadOnlyCollection<ResolvedInput>)` gives the key hashes the transaction needs and does not carry yet, and throws `ArgumentException` for an input with no resolved output or at a Byron address, `InvalidOperationException` for a Dijkstra or legacy Dijkstra transaction (as `AddWitnesses` does), and `NotSupportedException` for a genesis key delegation or a move-instantaneous-rewards certificate.
 
 ## Input Id "fee"
 

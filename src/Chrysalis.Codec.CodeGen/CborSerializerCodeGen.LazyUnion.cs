@@ -185,6 +185,7 @@ public sealed partial class CborSerializerCodeGen
             string eraSet = hasEra ? "\n_era = era;" : "";
             string eraPass = hasEra ? ", _era" : "";
             string eraEquals = hasEra ? " && _era == other._era" : "";
+            string eraEqualsDoc = hasEra ? ", read under the same era" : "";
             string eraMember = hasEra ? "\ninternal global::Chrysalis.Codec.Types.Cardano.Core.Era? SelectedEra => _era == 0 ? null : (global::Chrysalis.Codec.Types.Cardano.Core.Era)_era;" : "";
             StringBuilder sb = new();
             _ = sb.Append($$"""
@@ -240,7 +241,7 @@ public sealed partial class CborSerializerCodeGen
                 public override bool Equals(object? obj) => obj is {{name}} other && Equals(other);
                 /// <inheritdoc/>
                 public override int GetHashCode() => global::System.HashCode.Combine(_kind & 127, _raw{{eraPass}});
-                /// <summary>Determines whether two <c>{{selfDoc}}</c> values hold the same case over the same bytes.</summary>
+                /// <summary>Determines whether two <c>{{selfDoc}}</c> values hold the same case over the same bytes{{eraEqualsDoc}}.</summary>
                 public static bool operator ==({{name}} left, {{name}} right) => left.Equals(right);
                 /// <summary>Determines whether two <c>{{selfDoc}}</c> values differ.</summary>
                 public static bool operator !=({{name}} left, {{name}} right) => !left.Equals(right);

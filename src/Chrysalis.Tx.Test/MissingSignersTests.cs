@@ -14,8 +14,14 @@ namespace Chrysalis.Tx.Test;
 /// <summary>The key hashes a transaction still needs, over transactions read from bytes whose keys are made from repeated bytes.</summary>
 public sealed class MissingSignersTests
 {
+    // The body {0: #6.258([]), 1: [], 2: 0} that the Dijkstra reader takes.
+    private const string DijkstraBody = "A300D901028001800200";
+    private const string ByteString28 = "581C" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    private const string ByteString32 = "5820" + "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+
     private static readonly string SpentTxId = string.Concat(Enumerable.Repeat("ab", 32));
     private static readonly string OtherTxId = string.Concat(Enumerable.Repeat("cd", 32));
+    private static readonly string ActionId = string.Concat(Enumerable.Repeat("EF", 32));
 
     // The transaction input [SpentTxId, 0].
     private static readonly string Input = "825820" + SpentTxId + "00";
@@ -77,6 +83,79 @@ public sealed class MissingSignersTests
         Assert.Equal("utxos", error.ParamName);
     }
 
+    [Theory]
+    [InlineData("83" + DijkstraBody + "A0F6", "DijkstraTransaction")]
+    [InlineData("84" + DijkstraBody + "A0F5F6", "DijkstraLegacyTransaction")]
+    public void ADijkstraTransactionIsRefusedAsAddWitnessesRefusesIt(string hex, string caseName)
+    {
+        Transaction tx = Transaction.Read(Convert.FromHexString(hex), Era.Dijkstra);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => tx.MissingSigners([]));
+        Assert.Equal("Transaction type not supported: " + caseName, error.Message);
+        Assert.Equal(Assert.Throws<InvalidOperationException>(() => tx.AddWitnesses([])).Message, error.Message);
+    }
+
+    // The first row is a genesis key delegation [5, genesis hash, delegate hash, VRF hash], the second a move of instantaneous rewards [6, [0, 5000000]].
+    [Theory]
+    [InlineData("8405" + ByteString28 + ByteString28 + ByteString32)]
+    [InlineData("820682001A004C4B40")]
+    public void AGenesisKeyDelegationOrAMoveOfInstantaneousRewardsIsRefused(string certificate)
+    {
+        KeyHash payment = HashOf(Key(6));
+
+        // Body {0: [input], 1: [], 2: 0, 4: [certificate]}.
+        Transaction tx = Read("A4" + "00" + "81" + Input + "0180" + "0200" + "04" + "81" + certificate, "A0");
+        ResolvedInput[] utxos = [Spent([0x60, .. payment.ToArray()])];
+
+        NotSupportedException error = Assert.Throws<NotSupportedException>(() => tx.MissingSigners(utxos));
+        Assert.Equal("Pre-Conway certificate is not supported.", error.Message);
+    }
+
+    [Fact]
+    public void AnInputAtAByronAddressThrowsAnArgumentException()
+    {
+        // The Byron address [#6.24(h'83 581C root A0 00'), 0]: a root of 28 bytes, no attributes, type 0.
+        byte[] byron = Convert.FromHexString("82D8185821" + "83" + "581C" + string.Concat(Enumerable.Repeat("EE", 28)) + "A0" + "00" + "1A00000000");
+        Transaction tx = Read("A3" + "00" + "81" + Input + "0180" + "0200", "A0");
+        ResolvedInput[] utxos = [Spent(byron)];
+
+        ArgumentException error = Assert.Throws<ArgumentException>(() => tx.MissingSigners(utxos));
+        Assert.Contains("Byron", error.Message, StringComparison.Ordinal);
+        Assert.Equal("self", error.ParamName);
+    }
+
+    // A transaction in which seven different keys each have a role, in this order: the spent input's payment key, the collateral input's, the withdrawing account's, the committee member's vote, the DRep's vote,
+    // the pool's vote and the required signer. The mask says which keys have signed, bit 0 the first; the keys listed are exactly the others.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(16)]
+    [InlineData(32)]
+    [InlineData(64)]
+    [InlineData(127)]
+    public void EachKeyATransactionNamesIsListedUntilItHasSigned(int signedMask)
+    {
+        PrivateKey[] keys = [Key(10), Key(11), Key(12), Key(13), Key(14), Key(15), Key(16)];
+        KeyHash[] hashes = [.. keys.Select(HashOf)];
+
+        // Body {0: [input], 1: [], 2: 0, 5: {reward account: 1}, 13: [collateral input], 14: [required signer], 19: {committee vote, DRep vote, pool vote}}.
+        string body = "A7" + "00" + "81" + Input + "0180" + "0200"
+            + "05" + "A1" + "581DE0" + hashes[2].ToString() + "01"
+            + "0D" + "81" + "825820" + SpentTxId + "01"
+            + "0E" + "81" + "581C" + hashes[6].ToString()
+            + "13" + "A3" + Vote("00", hashes[3]) + Vote("02", hashes[4]) + Vote("04", hashes[5]);
+        Transaction tx = Read(body, "A0");
+        ResolvedInput[] utxos = [Spent([0x60, .. hashes[0].ToArray()]), Spent([0x60, .. hashes[1].ToArray()], 1)];
+
+        PrivateKey[] signers = [.. keys.Where((_, role) => ((signedMask >> role) & 1) != 0)];
+        KeyHash[] unsigned = [.. hashes.Where((_, role) => ((signedMask >> role) & 1) == 0)];
+
+        Assert.Equal(Sorted(unsigned), Sorted(tx.Sign(signers).MissingSigners(utxos)));
+    }
+
     // A key made from one repeated byte.
     private static PrivateKey Key(byte seed) => new([.. Enumerable.Repeat(seed, 32)], new byte[32]);
 
@@ -85,9 +164,12 @@ public sealed class MissingSignersTests
     // A Conway envelope [body, witnesses, true, null] read as a Conway transaction.
     private static Transaction Read(string body, string witnesses) => Transaction.Read(Convert.FromHexString("84" + body + witnesses + "F5F6"), Era.Conway);
 
-    // The UTxO [SpentTxId, 0] of 5 ada at the given address.
-    private static ResolvedInput Spent(byte[] address) => new(TransactionInput.Create(new TxId(Convert.FromHexString(SpentTxId)), 0),
+    // The UTxO [SpentTxId, index] of 5 ada at the given address.
+    private static ResolvedInput Spent(byte[] address, ulong index = 0) => new(TransactionInput.Create(new TxId(Convert.FromHexString(SpentTxId)), index),
         PostAlonzoTransactionOutput.Create(Address.Create(address), Lovelace.FromAmount(5_000_000)));
+
+    // A voter [tag, key hash] and its vote yes, without an anchor, on the governance action [ActionId, 0].
+    private static string Vote(string tag, KeyHash voter) => "82" + tag + "581C" + voter.ToString() + "A1" + "82" + "5820" + ActionId + "00" + "82" + "01" + "F6";
 
     private static string[] Sorted(IEnumerable<KeyHash> keys) => [.. keys.Select(key => key.ToString()).Order(StringComparer.Ordinal)];
 }

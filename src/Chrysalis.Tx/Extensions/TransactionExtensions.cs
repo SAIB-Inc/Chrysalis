@@ -92,11 +92,13 @@ public static class TransactionExtensions
     /// Returns the key hashes the transaction needs and does not yet carry as vkey witnesses: the payment keys of its spent and collateral inputs, its withdrawal, certificate and vote credentials, its required signers,
     /// and the keys under each native script it runs that its present witnesses do not already satisfy (time locks and guard conditions count as satisfied; under an unsatisfied any or n-of-k branch every unsigned key is listed).
     /// <paramref name="utxos"/> must hold the resolved output of every input, collateral input and reference input of the transaction; the first one missing throws <see cref="ArgumentException"/> naming its id and index.
-    /// A Byron input throws <see cref="ArgumentException"/>, because its bootstrap witness has no key hash; an empty result means every required key has signed.
+    /// A Byron input throws <see cref="ArgumentException"/>, because its bootstrap witness has no key hash; a Dijkstra or legacy Dijkstra transaction throws <see cref="InvalidOperationException"/> as <see cref="AddWitnesses"/> does, because the walk covers none of its guards or sub-transactions;
+    /// a genesis key delegation or move-instantaneous-rewards certificate throws <see cref="NotSupportedException"/>, because Conway gives it no witness rule; an empty result means every required key has signed.
     /// </summary>
     public static IReadOnlyList<KeyHash> MissingSigners(this Transaction self, IReadOnlyCollection<ResolvedInput> utxos)
     {
         ArgumentNullException.ThrowIfNull(utxos);
+        if (self is DijkstraTransaction or DijkstraLegacyTransaction) { throw Unsupported(self.Value); }
 
         TransactionBody body = self.Body;
         TransactionWitnessSet witnesses = self.Witnesses;
