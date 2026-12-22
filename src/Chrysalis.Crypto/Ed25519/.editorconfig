@@ -9,6 +9,8 @@
 # The files live under Ed25519/ but use Chrysalis.Crypto namespace intentionally.
 dotnet_diagnostic.IDE0130.severity = none
 
+[Internal/**.cs]
+
 # IDE1006: Naming rule violation (snake_case method names from C reference impl)
 dotnet_diagnostic.IDE1006.severity = none
 

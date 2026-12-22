@@ -3,9 +3,6 @@ using System.Runtime.CompilerServices;
 
 namespace Chrysalis.Crypto.Internal.Ed25519Ref10;
 
-/// <summary>
-/// Group element operations for Ed25519.
-/// </summary>
 internal static partial class GroupOperations
 {
     [InlineArray(8)]

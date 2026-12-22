@@ -6,8 +6,5 @@ namespace Chrysalis.Crypto.Internal.Ed25519Ref10;
 /// </summary>
 internal static partial class FieldOperations
 {
-    /// <summary>
-    /// Sets a field element to zero.
-    /// </summary>
     internal static void fe_0(out FieldElement h) => h = default;
 }

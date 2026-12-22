@@ -4,9 +4,6 @@ using System.Security.Cryptography;
 
 namespace Chrysalis.Crypto.Internal.Ed25519Ref10;
 
-/// <summary>
-/// Group element operations for Ed25519.
-/// </summary>
 internal static partial class GroupOperations
 {
     static byte equal(byte b, byte c)
