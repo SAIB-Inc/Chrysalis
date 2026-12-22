@@ -15,7 +15,7 @@ public partial class GeneratorIsolationTests
     [InlineData("ShapeLib.Plain", true)]
     public void ReferencedRecordMembersTellSameIndexCasesApart(string member, bool overlaps)
     {
-        CSharpCompilation source = CreateCompilation("ShapeLib", "global using System.Collections.Generic;\n" + IncrementalImports + """
+        CSharpCompilation source = CreateCompilation("ShapeLib", IncrementalImports + """
             namespace ShapeLib;
             [CborSerializable, CborList] public partial record Listed([CborOrder(0)] int Value) : CborRecord;
             [CborSerializable, CborMap] public partial record Mapped([CborProperty(0)] int Value) : CborRecord;

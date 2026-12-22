@@ -3,7 +3,10 @@
 #pragma warning disable CS0109, CS8669
 
 using SAIB.Cbor.Serialization;
+using System;
 using System.Buffers;
+using System.Collections.Generic;
+using System.Linq;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
 
