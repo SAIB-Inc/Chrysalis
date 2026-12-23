@@ -208,7 +208,7 @@ PrivateKey paymentKey = accountKey.DerivePaymentKey();
 PublicKey stakingPub = accountKey.DeriveStakeKey().GetPublicKey();
 
 Address address = Address.FromPublicKeys(
-    NetworkType.Testnet, AddressType.BasePayment,
+    NetworkType.Testnet, AddressType.Base,
     paymentKey.GetPublicKey(), stakingPub);
 ```
 
@@ -230,12 +230,14 @@ bool valid = signer.VerifyCoseSign1(parsed, paymentKey.GetPublicKey(), payload: 
 ## Node Communication
 
 ```csharp
+using Chrysalis.Network.Cbor.LocalTxSubmit;
+using Chrysalis.Network.MiniProtocols.Extensions;
 // N2C: local node via Unix socket
 NodeClient node = await NodeClient.ConnectAsync("/ipc/node.socket", NetworkType.Preprod);
 
 var tip = await node.LocalStateQuery.GetTipAsync();
 var utxos = await node.LocalStateQuery.GetUtxosByAddressAsync([addressBytes]);
-await node.LocalTxSubmit.SubmitTxAsync(signedTxBytes);
+await node.LocalTxSubmit.SubmitTxAsync(new SubmitTx(0, new EraTx(6, new CborEncodedValue(signedTxBytes)))); // era 6 is Conway
 
 // N2N: remote node via TCP with pipelined sync
 PeerClient peer = await PeerClient.ConnectAsync("relay.cardano.org", 3001, NetworkType.Preprod);
@@ -264,6 +266,7 @@ The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/
 Pure managed UPLC interpreter — no Haskell, no Rust, no FFI. **1,915/1,915 conformance tests**, including BLS12-381 cryptographic primitives.
 
 ```csharp
+using Chrysalis.Plutus.VM.Models;
 IReadOnlyList<EvaluationResult> results = ScriptContextBuilder.EvaluateTx(
     body, witnessSet, utxos, SlotNetworkConfig.Preview);
 

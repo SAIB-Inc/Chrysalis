@@ -496,6 +496,7 @@ public class TxBuilder
     /// Completes the transaction: resolves UTxOs, performs coin selection,
     /// calculates fees, builds change output, selects collateral, evaluates scripts.
     /// Returns a balanced, ready-to-sign transaction.
+    /// If what is left over is ADA alone, too little for a change output on top of the fee, and no further UTxO can be added, the change output is left out and all of it is paid as fee.
     /// </summary>
     /// <param name="cancellationToken">Cancels the provider calls the completion makes; an external evaluator gets it too.</param>
     /// <exception cref="SlotConversionException">A script runs on a transaction with a validity bound and the provider has no <see cref="SlotNetworkConfig"/> for its network, or the bound is outside it.</exception>

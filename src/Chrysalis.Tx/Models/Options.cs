@@ -100,7 +100,7 @@ public record OutputOptions
     /// <summary>Gets or sets the party identifier for the output address.</summary>
     public string To { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the output value.</summary>
+    /// <summary>Gets or sets the output value. Left unset, the output pays 1 ADA, or its minimum if that is more.</summary>
     public OutputValue? Amount { get; set; }
 
     /// <summary>Gets or sets the datum option for the output.</summary>

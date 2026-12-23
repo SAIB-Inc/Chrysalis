@@ -377,6 +377,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a collateral input.</summary>
+    /// <remarks><see cref="TransactionBuilderExtensions.CalculateFee"/> adds no collateral return for it, so a failing script takes all of it unless you set one with <see cref="SetCollateralReturn(TransactionOutput)"/>; <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.</remarks>
     public TransactionBuilder AddCollateral(TransactionInput collateral)
     {
         (_collateral ??= []).Add(collateral);
@@ -384,6 +385,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a collateral input from its transaction id and index.</summary>
+    /// <remarks><see cref="TransactionBuilderExtensions.CalculateFee"/> adds no collateral return for it, so a failing script takes all of it unless you set one with <see cref="SetCollateralReturn(TransactionOutput)"/>; <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.</remarks>
     public TransactionBuilder AddCollateral(TxId txId, ulong index)
     {
         (_collateral ??= []).Add(TransactionInput.Create(txId, index));
@@ -391,6 +393,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Adds a collateral input from "txHash#index" format.</summary>
+    /// <remarks><see cref="TransactionBuilderExtensions.CalculateFee"/> adds no collateral return for it, so a failing script takes all of it unless you set one with <see cref="SetCollateralReturn(TransactionOutput)"/>; <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.</remarks>
     public TransactionBuilder AddCollateral(string utxoRef)
     {
         ArgumentNullException.ThrowIfNull(utxoRef);

@@ -68,7 +68,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine($"    /// <summary>CBOR-encoded flat script, as CIP-57 gives it.</summary>");
         _ = sb.AppendLine($"    public const string CompiledCode = \"{validator.CompiledCode}\";");
         _ = sb.AppendLine();
-        _ = sb.AppendLine($"    /// <summary>Blake2b-224 script hash (56 hex chars).</summary>");
+        _ = sb.AppendLine($"    /// <summary>Blake2b-224 script hash (56 hex chars), as the blueprint gives it; it is not checked against CompiledCode, and the addresses are built from it.</summary>");
         _ = sb.AppendLine($"    public const string Hash = \"{validator.Hash}\";");
         _ = sb.AppendLine();
         _ = sb.AppendLine($"    /// <summary>Plutus language version.</summary>");
