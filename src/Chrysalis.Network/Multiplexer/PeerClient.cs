@@ -58,7 +58,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
 
     private PeerClient(Plexer plexer)
     {
-        _plexer = plexer ?? throw new ArgumentNullException(nameof(plexer));
+        _plexer = plexer;
         _keepAliveToken = _keepAliveCts.Token;
         AgentChannel handshake = _plexer.SubscribeClient(ProtocolType.Handshake);
         Replies = new ReplyLimit(handshake);
