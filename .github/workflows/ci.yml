@@ -109,6 +109,16 @@ jobs:
         if: steps.changes.outputs.code != 'false'
         run: bash scripts/test.sh
 
+      - name: Pallas re-encode rows
+        # Trial branch only. "Test" is red on purpose, so this runs after it fails.
+        if: ${{ !cancelled() && steps.changes.outputs.code != 'false' && runner.os == 'Linux' }}
+        env:
+          CHRYSALIS_X8_PALLAS: ${{ runner.temp }}/corpora/pallas-x8
+        run: |
+          python3 src/Chrysalis.Codec.Test/TestData/FetchX8Pallas.py "$CHRYSALIS_X8_PALLAS"
+          dotnet test --project src/Chrysalis.Codec.Test/Chrysalis.Codec.Test.csproj -c Release --no-build --no-restore \
+            -- --filter 'FullyQualifiedName~FreshReencodeTests.PallasFixture'
+
       - name: Pack (dry run)
         if: steps.changes.outputs.code != 'false' && runner.os == 'Linux'
         run: bash scripts/pack.sh
