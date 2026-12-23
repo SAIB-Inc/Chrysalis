@@ -25,7 +25,6 @@ public class MintBuilder
     /// <param name="policy">The policy ID.</param>
     /// <param name="assetNameHex">The hex-encoded asset name.</param>
     /// <param name="amount">The quantity to mint (positive) or burn (negative).</param>
-    /// <returns>This builder for chaining.</returns>
     public MintBuilder AddToken(PolicyId policy, string assetNameHex, long amount) =>
         AddTyped(policy, Convert.FromHexString(assetNameHex), amount);
 
@@ -35,7 +34,6 @@ public class MintBuilder
     /// <param name="policy">The policy ID.</param>
     /// <param name="assetName">The asset name bytes.</param>
     /// <param name="amount">The quantity to mint (positive) or burn (negative).</param>
-    /// <returns>This builder for chaining.</returns>
     public MintBuilder AddToken(PolicyId policy, byte[] assetName, long amount) =>
         AddTyped(policy, assetName, amount);
 

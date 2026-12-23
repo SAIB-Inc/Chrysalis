@@ -19,8 +19,6 @@ namespace Chrysalis.Tx.Builders;
 /// </summary>
 public class TransactionBuilder
 {
-    // ── Body ──
-
     private List<TransactionInput> _inputs = [];
     private List<TransactionOutput> _outputs = [];
     private List<Certificate>? _certificates;
@@ -37,8 +35,6 @@ public class TransactionBuilder
     private TransactionOutput _changeOutput;
     private TransactionOutput _collateralReturn;
 
-    // ── Witnesses ──
-
     private List<VKeyWitness>? _vkeyWitnesses;
     private List<NativeScript>? _nativeScripts;
     private List<BootstrapWitness>? _bootstrapWitnesses;
@@ -46,19 +42,11 @@ public class TransactionBuilder
     private List<PlutusData>? _plutusData;
     private Redeemers _redeemers;
 
-    // ── Withdrawals (incremental) ──
-
     private Dictionary<RewardAccount, ulong>? _withdrawalEntries;
-
-    // ── Metadata (incremental) ──
 
     private Dictionary<ulong, TransactionMetadatum>? _metadata;
 
-    // ── Auxiliary Data ──
-
     private PostAlonzoAuxiliaryDataMap? _auxiliaryData;
-
-    // ── Properties ──
 
     /// <summary>Gets or sets the protocol parameters used for fee calculation.</summary>
     public ProtocolParams? ProtocolParams { get; set; }
@@ -82,8 +70,6 @@ public class TransactionBuilder
 
     /// <summary>Gets the aggregate witness requirements.</summary>
     public WitnessRequirements WitnessReqs { get; } = new();
-
-    // ── Read-Only Accessors ──
 
     /// <summary>Gets the current transaction inputs.</summary>
     public IReadOnlyList<TransactionInput> Inputs => _inputs;
@@ -151,15 +137,11 @@ public class TransactionBuilder
     /// <summary>Gets the current proposal procedures.</summary>
     public CborList<ProposalProcedure>? ProposalProcedures => WrapIfNotNull(_proposals);
 
-    // ── Constructor ──
-
     /// <summary>Creates a new empty TransactionBuilder.</summary>
     public TransactionBuilder() { }
 
     /// <summary>Creates a new TransactionBuilder with protocol parameters.</summary>
     public static TransactionBuilder Create(ProtocolParams protocolParams) => new() { ProtocolParams = protocolParams };
-
-    // ── Inputs ──
 
     /// <summary>Adds a transaction input.</summary>
     public TransactionBuilder AddInput(TransactionInput input)
@@ -219,8 +201,6 @@ public class TransactionBuilder
         return this;
     }
 
-    // ── Outputs ──
-
     /// <summary>Adds a raw transaction output.</summary>
     public TransactionBuilder AddOutput(TransactionOutput output, bool isChange = false) => AddOutputInternal(output, isChange);
 
@@ -250,8 +230,6 @@ public class TransactionBuilder
         return this;
     }
 
-    // ── Fee / TTL / Validity ──
-
     /// <summary>Sets the transaction fee.</summary>
     public TransactionBuilder SetFee(ulong feeAmount)
     {
@@ -272,8 +250,6 @@ public class TransactionBuilder
         ValidFrom = slot;
         return this;
     }
-
-    // ── Certificates / Withdrawals ──
 
     /// <summary>Adds a certificate.</summary>
     public TransactionBuilder AddCertificate(Certificate certificate)
@@ -339,8 +315,6 @@ public class TransactionBuilder
     private static RewardAccount Account(ReadOnlyMemory<byte> bytes) =>
         bytes.Length == 29 ? new RewardAccount(bytes) : throw new ArgumentException("A reward account is 29 bytes.");
 
-    // ── Minting ──
-
     /// <summary>Adds a mint operation, merging with any existing mints.</summary>
     public TransactionBuilder AddMint(MultiAssetMint mint)
     {
@@ -402,8 +376,6 @@ public class TransactionBuilder
         return this;
     }
 
-    // ── Collateral ──
-
     /// <summary>Adds a collateral input.</summary>
     public TransactionBuilder AddCollateral(TransactionInput collateral)
     {
@@ -454,8 +426,6 @@ public class TransactionBuilder
         return this;
     }
 
-    // ── Reference Inputs ──
-
     /// <summary>Adds a reference input.</summary>
     public TransactionBuilder AddReferenceInput(TransactionInput referenceInput)
     {
@@ -485,8 +455,6 @@ public class TransactionBuilder
         return this;
     }
 
-    // ── Required Signers ──
-
     /// <summary>Adds a required signer key hash (deduplicates).</summary>
     public TransactionBuilder AddRequiredSigner(KeyHash signer)
     {
@@ -497,8 +465,6 @@ public class TransactionBuilder
         }
         return this;
     }
-
-    // ── Governance ──
 
     /// <summary>Sets the voting procedures.</summary>
     public TransactionBuilder SetVotingProcedures(VotingProcedures votingProcedures)
@@ -527,8 +493,6 @@ public class TransactionBuilder
         Donation = donation;
         return this;
     }
-
-    // ── Hashes / Auxiliary Data ──
 
     /// <summary>Sets the auxiliary data hash; null clears it.</summary>
     public TransactionBuilder SetAuxiliaryDataHash(Hash32? hash)
@@ -571,8 +535,6 @@ public class TransactionBuilder
         _compactState.HasNetworkId = true;
         return this;
     }
-
-    // ── Witnesses ──
 
     /// <summary>Clears all VKey witnesses (used to remove placeholder witnesses after fee estimation).</summary>
     public TransactionBuilder ClearVKeyWitnesses()
@@ -677,8 +639,6 @@ public class TransactionBuilder
         return this;
     }
 
-    // ── Auxiliary Data / Metadata ──
-
     /// <summary>Sets the auxiliary data (replaces any existing).</summary>
     public TransactionBuilder SetAuxiliaryData(PostAlonzoAuxiliaryDataMap data)
     {
@@ -701,8 +661,6 @@ public class TransactionBuilder
         (_metadata ??= [])[label] = value;
         return this;
     }
-
-    // ── Build ──
 
     /// <summary>Builds the transaction body.</summary>
     public ConwayTransactionBody BuildBody()
@@ -813,7 +771,7 @@ public class TransactionBuilder
         return (PostMaryTransaction.Create(signed.Body, unsigned, signed.IsValid, signed.AuxiliaryData), delta);
     }
 
-    // ── Integration (called at Build time) ──
+    // Called at Build time: IntegrateRedeemerSet, IntegrateWithdrawals and IntegrateMetadata.
 
     /// <summary>
     /// Auto-builds redeemers from RedeemerSet if no redeemers were set manually.
@@ -869,8 +827,6 @@ public class TransactionBuilder
             plutusV2Scripts: _auxiliaryData?.PlutusV2Scripts,
             plutusV3Scripts: _auxiliaryData?.PlutusV3Scripts);
     }
-
-    // ── Helpers ──
 
     private void AddSignersInternal(KeyHash[] requiredSigners)
     {

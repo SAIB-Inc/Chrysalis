@@ -33,23 +33,18 @@ public sealed class LedgerSnapshot : IAsyncDisposable
     internal Era? Era { get; set; }
 
     /// <summary>Gets the ledger tip of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetTipAsync"/>.</summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
     public Task<LedgerTipResponse> GetTipAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.TipAsync(_owner, this, cancellationToken);
 
     /// <summary>Gets the current era of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetCurrentEraAsync"/>.</summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
     public Task<CurrentEraQueryResponse> GetCurrentEraAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.CurrentEraAsync(_owner, this, cancellationToken);
 
     /// <summary>Gets the system start of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetSystemStartAsync"/>.</summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
     public Task<SystemStartResponse> GetSystemStartAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.SystemStartAsync(_owner, this, cancellationToken);
 
     /// <summary>Gets the era history of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetEraHistoryAsync"/>.</summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
     public Task<EraHistoryResponse> GetEraHistoryAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.EraHistoryAsync(_owner, this, cancellationToken);
 
     /// <summary>Gets the current protocol parameters of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetCurrentProtocolParamsAsync"/>.</summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
     public Task<CurrentProtocolParamsResponse> GetCurrentProtocolParamsAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.CurrentProtocolParamsAsync(_owner, this, cancellationToken);
 
     /// <summary>Gets the UTxOs by address of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetUtxosByAddressAsync"/>.</summary>

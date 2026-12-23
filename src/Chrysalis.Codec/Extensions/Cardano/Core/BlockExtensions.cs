@@ -15,19 +15,14 @@ namespace Chrysalis.Codec;
 /// </summary>
 public static class BlockExtensions
 {
-    /// <summary>The number of slots per epoch in the Byron era (fixed at 21600).</summary>
+    /// <summary>The number of slots per epoch in the Byron era (21600 on mainnet and preprod).</summary>
     public const ulong ByronSlotsPerEpoch = 21600;
 
-    /// <summary>
-    /// Block accessors across eras.
-    /// </summary>
-    /// <param name="self">The block instance.</param>
     extension(CBlock self)
     {
         /// <summary>
-        /// Gets the slot number from any block era.
+        /// Gets the absolute slot number from any block era.
         /// </summary>
-        /// <value>The absolute slot number.</value>
         public ulong Slot => self.Views switch
         {
             ByronMainBlock byron => byron.Header.ConsensusData.ToAbsoluteSlot(),
@@ -40,7 +35,6 @@ public static class BlockExtensions
         /// Gets the block height (block number) from any block era.
         /// Byron EBBs return 0 as they don't have block numbers.
         /// </summary>
-        /// <value>The block height.</value>
         public ulong Height => self.Views switch
         {
             ByronMainBlock byron => byron.Header.ConsensusData.Difficulty.FirstOrDefault(),
@@ -54,7 +48,6 @@ public static class BlockExtensions
         /// For post-Byron blocks, hashes the block header. For Byron blocks, hashes the raw header.
         /// Its text (<c>ToString()</c>) is lower-case hex.
         /// </summary>
-        /// <value>The block hash.</value>
         public BlockHash Hash => self.Views switch
         {
             ByronMainBlock byron => HashByronBlock(1, byron.Header.Raw.Span),
@@ -67,7 +60,6 @@ public static class BlockExtensions
         /// Gets the era from any block type, or null for an <see cref="AlonzoCompatibleBlock"/>, which covers Shelley through Alonzo.
         /// Use the era of a <see cref="BlockWithEra"/> for precise era identification.
         /// </summary>
-        /// <value>The era, or null for a Shelley-to-Alonzo block.</value>
         public CEra? Era => self.Views switch
         {
             ByronMainBlock or ByronEbBlock => CEra.Byron,
@@ -81,7 +73,6 @@ public static class BlockExtensions
         /// <summary>
         /// Gets the block header from the block. Only supported for post-Byron eras.
         /// </summary>
-        /// <value>The block header.</value>
         public BlockHeader Header => self.Views switch
         {
             AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.Header,
@@ -93,9 +84,8 @@ public static class BlockExtensions
         };
 
         /// <summary>
-        /// Gets the transaction bodies from the block.
+        /// Gets the transaction bodies from the block, read in place.
         /// </summary>
-        /// <value>The transaction bodies, read in place.</value>
         public TransactionBodyList TransactionBodies => self.Views switch
         {
             null => UnionRefusal.Default<TransactionBodyList>(nameof(Block)),
@@ -103,9 +93,8 @@ public static class BlockExtensions
         };
 
         /// <summary>
-        /// Gets the transaction witness sets from the block.
+        /// Gets the transaction witness sets from the block, read in place.
         /// </summary>
-        /// <value>The transaction witness sets, read in place.</value>
         public TransactionWitnessSetList TransactionWitnessSets => self.Views switch
         {
             null => UnionRefusal.Default<TransactionWitnessSetList>(nameof(Block)),
@@ -113,16 +102,11 @@ public static class BlockExtensions
         };
     }
 
-    /// <summary>
-    /// Era accessors of a block with its era tag.
-    /// </summary>
-    /// <param name="self">The block with era instance.</param>
     extension(BlockWithEra self)
     {
         /// <summary>
         /// Gets the precise era from a <see cref="BlockWithEra"/> using its era number tag.
         /// </summary>
-        /// <value>The precise era.</value>
         public CEra Era => self.EraNumber switch
         {
             0 or 1 => CEra.Byron,
@@ -137,16 +121,11 @@ public static class BlockExtensions
         };
     }
 
-    /// <summary>
-    /// Header accessors.
-    /// </summary>
-    /// <param name="self">The block header instance.</param>
     extension(BlockHeader self)
     {
         /// <summary>
         /// Computes the Blake2b-256 hash of the block header. Its text (<c>ToString()</c>) is lower-case hex.
         /// </summary>
-        /// <value>The block hash.</value>
         public BlockHash Hash
         {
             get

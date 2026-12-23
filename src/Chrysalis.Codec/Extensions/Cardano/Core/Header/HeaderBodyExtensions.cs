@@ -8,16 +8,11 @@ namespace Chrysalis.Codec;
 /// </summary>
 public static class HeaderBodyExtensions
 {
-    /// <summary>
-    /// Header body accessors across eras.
-    /// </summary>
-    /// <param name="self">The block header body instance.</param>
     extension(BlockHeaderBody self)
     {
         /// <summary>
         /// Gets the block number from the header body.
         /// </summary>
-        /// <value>The block number.</value>
         public ulong BlockNumber => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.BlockNumber,
@@ -28,7 +23,6 @@ public static class HeaderBodyExtensions
         /// <summary>
         /// Gets the slot number from the header body.
         /// </summary>
-        /// <value>The slot number.</value>
         public ulong Slot => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.Slot,
@@ -39,7 +33,6 @@ public static class HeaderBodyExtensions
         /// <summary>
         /// Gets the previous block hash from the header body.
         /// </summary>
-        /// <value>The previous block hash.</value>
         public BlockHash? PrevHash => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.PrevHash,
@@ -50,7 +43,6 @@ public static class HeaderBodyExtensions
         /// <summary>
         /// Gets the issuer verification key from the header body.
         /// </summary>
-        /// <value>The issuer verification key bytes.</value>
         public ReadOnlyMemory<byte> IssuerVkey => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.IssuerVkey,
@@ -61,7 +53,6 @@ public static class HeaderBodyExtensions
         /// <summary>
         /// Gets the VRF verification key from the header body.
         /// </summary>
-        /// <value>The VRF verification key bytes.</value>
         public ReadOnlyMemory<byte> VrfVkey => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.VrfVkey,
@@ -72,7 +63,6 @@ public static class HeaderBodyExtensions
         /// <summary>
         /// Gets the VRF result certificate from the header body. A Shelley-to-Alonzo header has none: it throws <see cref="NotSupportedException"/>.
         /// </summary>
-        /// <value>The VRF certificate.</value>
         public VrfCert VrfResult => self switch
         {
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.VrfResult,
@@ -81,9 +71,8 @@ public static class HeaderBodyExtensions
         };
 
         /// <summary>
-        /// Gets the block body size from the header body.
+        /// Gets the block body size, in bytes, from the header body.
         /// </summary>
-        /// <value>The block body size in bytes.</value>
         public ulong BodySize => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.BodySize,
@@ -94,7 +83,6 @@ public static class HeaderBodyExtensions
         /// <summary>
         /// Gets the block body hash from the header body.
         /// </summary>
-        /// <value>The block body hash.</value>
         public Hash32 BodyHash => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.BodyHash,
@@ -105,7 +93,6 @@ public static class HeaderBodyExtensions
         /// <summary>
         /// Gets the operational certificate sequence number from the header body.
         /// </summary>
-        /// <value>The sequence number.</value>
         public ulong OperationalCertSequenceNumber => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.OperationalCertSequenceNumber,
@@ -116,7 +103,6 @@ public static class HeaderBodyExtensions
         /// <summary>
         /// Gets the operational certificate KES period from the header body.
         /// </summary>
-        /// <value>The KES period.</value>
         public ulong OperationalCertKesPeriod => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.OperationalCertKesPeriod,
@@ -127,7 +113,6 @@ public static class HeaderBodyExtensions
         /// <summary>
         /// Gets the operational certificate sigma (signature) from the header body.
         /// </summary>
-        /// <value>The sigma bytes.</value>
         public ReadOnlyMemory<byte> OperationalCertSigma => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.OperationalCertSigma,
@@ -138,7 +123,6 @@ public static class HeaderBodyExtensions
         /// <summary>
         /// Gets the operational certificate from the header body.
         /// </summary>
-        /// <value>The operational certificate.</value>
         public OperationalCert OperationalCert => self switch
         {
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.OperationalCert,
@@ -149,7 +133,6 @@ public static class HeaderBodyExtensions
         /// <summary>
         /// Gets the protocol version from the header body.
         /// </summary>
-        /// <value>The protocol version.</value>
         public ProtocolVersion ProtocolVersion => self switch
         {
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.ProtocolVersion,

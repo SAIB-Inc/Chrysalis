@@ -15,15 +15,13 @@ namespace Chrysalis.Codec;
 public static class TransactionBodyExtensions
 {
     /// <summary>
-    /// Transaction body accessors across eras.
+    /// A member that builds a collection is a method with a verb name; a hash is a documented property; everything else on a body or transaction is a property over the bytes: it decodes nothing and allocates nothing, and finding and skipping bytes counts as reading a field. The one exception is <c>VotingProcedures</c>, which decodes and allocates on each read.
     /// </summary>
-    /// <param name="self">The transaction body instance.</param>
     extension(TransactionBody self)
     {
         /// <summary>
-        /// Gets the transaction inputs.
+        /// Gets the transaction inputs, read in place; a Byron input of a variant other than 0 is skipped.
         /// </summary>
-        /// <value>The transaction inputs, read in place. A Byron input of a variant other than 0 is skipped.</value>
         public TransactionInputList Inputs => self switch
         {
             null => UnionRefusal.Default<TransactionInputList>(nameof(TransactionBody)),
@@ -31,9 +29,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the transaction outputs.
+        /// Gets the transaction outputs, read in place.
         /// </summary>
-        /// <value>The transaction outputs, read in place.</value>
         public TransactionOutputList Outputs => self switch
         {
             null => UnionRefusal.Default<TransactionOutputList>(nameof(TransactionBody)),
@@ -43,7 +40,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the transaction fee in lovelace. A Byron transaction has no fee field: it gives 0, not its implicit fee (inputs less outputs).
         /// </summary>
-        /// <value>The fee amount.</value>
         public ulong Fee => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Fee,
@@ -57,7 +53,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the validity interval start slot, if set.
         /// </summary>
-        /// <value>The start slot, or null.</value>
         public ulong? ValidFrom => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.ValidityIntervalStart,
@@ -71,7 +66,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the time-to-live (expiry) slot, if set.
         /// </summary>
-        /// <value>The TTL slot, or null.</value>
         public ulong? ValidTo => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.TimeToLive,
@@ -85,7 +79,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the certificates from the transaction body, if any.
         /// </summary>
-        /// <value>The certificates, or null.</value>
         public CborList<Certificate>? Certificates => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Certificates,
@@ -97,9 +90,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the withdrawals from the transaction body, if any.
+        /// Gets the withdrawals from the transaction body, read in place, if any.
         /// </summary>
-        /// <value>The withdrawals by reward account, read in place, or null.</value>
         public CborMap<RewardAccount, ulong>? Withdrawals => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Withdrawals?.Value,
@@ -111,9 +103,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the mint field from the transaction body, if any.
+        /// Gets the mint field from the transaction body, read in place, if any.
         /// </summary>
-        /// <value>The minted and burned tokens by policy, read in place, or null.</value>
         public CborMap<PolicyId, TokenBundleMint>? Mint => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Mint?.Value,
@@ -127,7 +118,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the auxiliary data hash from the transaction body, if set.
         /// </summary>
-        /// <value>The auxiliary data hash, or null.</value>
         public Hash32? AuxiliaryDataHash => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.AuxiliaryDataHash,
@@ -141,7 +131,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the script data hash from the transaction body, if set.
         /// </summary>
-        /// <value>The script data hash, or null.</value>
         public Hash32? ScriptDataHash => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.ScriptDataHash,
@@ -155,7 +144,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the collateral inputs from the transaction body, if any.
         /// </summary>
-        /// <value>The collateral inputs, or null.</value>
         public CborList<TransactionInput>? Collateral => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.Collateral,
@@ -167,9 +155,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the required signers from the transaction body, if any.
+        /// Gets the required signers from the transaction body, if any; null for a Dijkstra body: use <c>Guards</c>.
         /// </summary>
-        /// <value>The required signer key hashes, or null; null for a Dijkstra body: use <c>Guards</c>.</value>
         public CborList<KeyHash>? RequiredSigners => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.RequiredSigners,
@@ -183,7 +170,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the network ID from the transaction body, if set.
         /// </summary>
-        /// <value>The network ID, or null.</value>
         public int? NetworkId => self switch
         {
             AlonzoTransactionBody alonzoTxBody => alonzoTxBody.NetworkId,
@@ -197,7 +183,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the collateral return output from the transaction body, if set.
         /// </summary>
-        /// <value>The collateral return output, or null.</value>
         public TransactionOutput? CollateralReturn => self switch
         {
             BabbageTransactionBody babbageTxBody => babbageTxBody.CollateralReturn,
@@ -208,9 +193,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the total collateral amount from the transaction body, if set.
+        /// Gets the total collateral amount from the transaction body, in lovelace, if set.
         /// </summary>
-        /// <value>The total collateral in lovelace, or null.</value>
         public ulong? TotalCollateral => self switch
         {
             BabbageTransactionBody babbageTxBody => babbageTxBody.TotalCollateral,
@@ -223,7 +207,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the reference inputs from the transaction body, if any.
         /// </summary>
-        /// <value>The reference inputs, or null.</value>
         public CborList<TransactionInput>? ReferenceInputs => self switch
         {
             BabbageTransactionBody babbageTxBody => babbageTxBody.ReferenceInputs,
@@ -234,9 +217,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the voting procedures from the transaction body, if any.
+        /// Gets the voting procedures from the transaction body, if any. Each read decodes the field and builds a new dictionary (it allocates).
         /// </summary>
-        /// <value>The voting procedures by voter, or null.</value>
         public IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? VotingProcedures => self switch
         {
             ConwayTransactionBody conwayTxBody => conwayTxBody.VotingProcedures?.Value,
@@ -248,7 +230,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Gets the proposal procedures from the transaction body, if any.
         /// </summary>
-        /// <value>The proposal procedures, or null.</value>
         public CborList<ProposalProcedure>? ProposalProcedures => self switch
         {
             ConwayTransactionBody conwayTxBody => conwayTxBody.ProposalProcedures,
@@ -258,9 +239,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the treasury value from the transaction body, if set.
+        /// Gets the treasury value from the transaction body, in lovelace, if set.
         /// </summary>
-        /// <value>The treasury value in lovelace, or null.</value>
         public ulong? TreasuryValue => self switch
         {
             ConwayTransactionBody conwayTxBody => conwayTxBody.TreasuryValue,
@@ -270,9 +250,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the donation amount from the transaction body, if set.
+        /// Gets the donation amount from the transaction body, in lovelace, if set.
         /// </summary>
-        /// <value>The donation in lovelace, or null.</value>
         public ulong? Donation => self switch
         {
             ConwayTransactionBody conwayTxBody => conwayTxBody.Donation,
@@ -282,9 +261,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the guards (key 14, the required signers' successor) of a Dijkstra body. Experimental until node 12.0.
+        /// Gets the guards (key 14, the required signers' successor) of a Dijkstra body; always null for the other eras. Experimental until node 12.0.
         /// </summary>
-        /// <value>The guards, or null (always null for the other eras).</value>
         public CborList<Guard>? Guards => self switch
         {
             DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.Guards,
@@ -293,9 +271,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the sub-transactions (key 23) of a Dijkstra body. Experimental until node 12.0.
+        /// Gets the sub-transactions (key 23) of a Dijkstra body; always null for the other eras. Experimental until node 12.0.
         /// </summary>
-        /// <value>The sub-transactions, or null (always null for the other eras).</value>
         public CborList<DijkstraSubTransaction>? SubTransactions => self switch
         {
             DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.SubTransactions,
@@ -304,9 +281,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the direct deposits (key 25) of a Dijkstra body. Experimental until node 12.0.
+        /// Gets the direct deposits (key 25) of a Dijkstra body; always null for the other eras. Experimental until node 12.0.
         /// </summary>
-        /// <value>The deposits by reward account, or null (always null for the other eras).</value>
         public CborMap<RewardAccount, ulong>? DirectDeposits => self switch
         {
             DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.DirectDeposits,
@@ -315,9 +291,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the account balance intervals (key 26) of a Dijkstra body. Experimental until node 12.0.
+        /// Gets the account balance intervals (key 26) of a Dijkstra body; always null for the other eras. Experimental until node 12.0.
         /// </summary>
-        /// <value>The intervals by reward account, or null (always null for the other eras).</value>
         public CborMap<RewardAccount, AccountBalanceInterval>? AccountBalanceIntervals => self switch
         {
             DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.AccountBalanceIntervals,
@@ -326,9 +301,8 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the starting account balance intervals (key 27) of a Dijkstra body. Experimental until node 12.0.
+        /// Gets the starting account balance intervals (key 27) of a Dijkstra body; always null for the other eras. Experimental until node 12.0.
         /// </summary>
-        /// <value>The intervals by reward account, or null (always null for the other eras).</value>
         public CborMap<RewardAccount, AccountBalanceInterval>? StartingAccountBalanceIntervals => self switch
         {
             DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.StartingAccountBalanceIntervals,
@@ -339,7 +313,6 @@ public static class TransactionBodyExtensions
         /// <summary>
         /// Computes the Blake2b-256 hash of the transaction body. Its text (<c>ToString()</c>) is lower-case hex.
         /// </summary>
-        /// <value>The transaction id.</value>
         public TxId Hash
         {
             get

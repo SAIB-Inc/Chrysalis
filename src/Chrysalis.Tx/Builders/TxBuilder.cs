@@ -34,36 +34,29 @@ public class TxBuilder
     internal ulong? EarlierFee { get; private set; }
     internal ulong? LaterFee { get; private set; }
 
-    // ── Explicit inputs (always included) ──
+    // Always included.
     private readonly List<InputDirective> _explicitInputs = [];
 
-    // ── UTxO pool for coin selection (only spent if deficit) ──
+    // Spent only to cover a deficit or to give a transaction with no input its first one.
     private readonly List<ResolvedInput> _unspentOutputs = [];
 
-    // ── Reference inputs ──
     private readonly List<ResolvedInput> _referenceInputs = [];
 
-    // ── Output directives ──
     private readonly List<OutputDirective> _outputDirectives = [];
 
-    // ── Mint directives ──
     private readonly List<MintDirective> _mintDirectives = [];
 
-    // ── Certificates ──
     private readonly List<CertificateDirective> _certificateDirectives = [];
     private HashSet<PoolId>? _registeredPools;
 
-    // ── Withdrawals ──
     private readonly List<WithdrawalDirective> _withdrawalDirectives = [];
 
-    // ── Scripts & Datums (explicit) ──
     private readonly List<Script> _providedScripts = [];
     private readonly List<PlutusData> _providedDatums = [];
 
-    // ── Collateral (optional, auto-selected if empty) ──
+    // Auto-selected from the UTxO pool when none is provided.
     private List<ResolvedInput>? _collateralPool;
 
-    // ── Configuration ──
     private string? _changeAddress;
     private string? _fromAddress;
     private ulong? _validFrom;
@@ -73,20 +66,15 @@ public class TxBuilder
     private readonly Dictionary<ulong, TransactionMetadatum> _metadata = [];
     private CoinSelectionStrategy _coinSelectionStrategy = CoinSelectionStrategy.LargestFirst;
 
-    // ── Governance ──
     private VotingProcedures? _votingProcedures;
     private readonly List<ProposalProcedure> _proposals = [];
     private ulong? _treasuryValue;
     private ulong? _donation;
 
-    // ── Fee tuning ──
     private ulong _feePadding;
     private ulong? _minimumFee;
 
-    // ── External evaluator ──
     private Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>>? _evaluator;
-
-    // ── Constructor ──
 
     /// <summary>Creates a new mid-level transaction builder with a data provider.</summary>
     public TxBuilder(ICardanoDataProvider provider)
@@ -96,8 +84,6 @@ public class TxBuilder
     }
 
     private NetworkType Network => _network ??= _provider.NetworkType;
-
-    // ── Inputs ──
 
     /// <summary>Explicitly spend a UTxO (key-based, no script).</summary>
     public TxBuilder AddInput(ResolvedInput utxo)
@@ -123,7 +109,7 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Provide UTxO pool for coin selection (not spent unless needed to cover deficit).</summary>
+    /// <summary>Provide UTxO pool for coin selection (spent only to cover a deficit or to give a transaction with no input its first one).</summary>
     public TxBuilder AddUnspentOutputs(IEnumerable<ResolvedInput> utxos)
     {
         ArgumentNullException.ThrowIfNull(utxos);
@@ -137,8 +123,6 @@ public class TxBuilder
         _referenceInputs.Add(utxo);
         return this;
     }
-
-    // ── Outputs ──
 
     /// <summary>Pay ADA to an address.</summary>
     public TxBuilder PayLovelace(string bech32Address, ulong lovelace)
@@ -196,8 +180,6 @@ public class TxBuilder
         return this;
     }
 
-    // ── Minting ──
-
     /// <summary>Mint/burn assets with a Plutus script.</summary>
     public TxBuilder AddMint(PolicyId policy, Dictionary<string, long> assets, Script script, ICborType redeemer)
     {
@@ -223,8 +205,6 @@ public class TxBuilder
         _mintDirectives.Add(new MintDirective(policy, assets, null, null, ToPlutusData(redeemer)) { ScriptRefHash = scriptHash });
         return this;
     }
-
-    // ── Certificates & Staking ──
 
     /// <summary>Delegate stake credential to a pool.</summary>
     public TxBuilder AddDelegation(Credential delegator, PoolId pool)
@@ -317,8 +297,6 @@ public class TxBuilder
         return this;
     }
 
-    // ── Withdrawals ──
-
     /// <summary>Withdraw staking rewards.</summary>
     public TxBuilder AddWithdrawal(string rewardAddressHex, ulong amount)
     {
@@ -341,8 +319,6 @@ public class TxBuilder
         _withdrawalDirectives.Add(new WithdrawalDirective(rewardAddressHex, amount, null, ToPlutusData(redeemer)) { ScriptRefHash = scriptHash });
         return this;
     }
-
-    // ── Governance (Conway) ──
 
     /// <summary>Register a delegate representative.</summary>
     public TxBuilder AddRegisterDRep(Credential drep, ulong deposit)
@@ -393,8 +369,6 @@ public class TxBuilder
         _proposals.Add(proposal);
         return this;
     }
-
-    // ── Configuration ──
 
     /// <summary>Set the change address. <c>CompleteAsync</c> needs it unless <see cref="From(string)"/> named an address to spend from.</summary>
     public TxBuilder SetChangeAddress(string bech32Address)
@@ -518,8 +492,6 @@ public class TxBuilder
         return this;
     }
 
-    // ── Finalization ──
-
     /// <summary>
     /// Completes the transaction: resolves UTxOs, performs coin selection,
     /// calculates fees, builds change output, selects collateral, evaluates scripts.
@@ -570,7 +542,6 @@ public class TxBuilder
         List<Script> draftScripts = CollectScripts(builder, draftInputs.Concat(draftReferences));
         _ = builder.ClearCollateral().ClearCollateralReturn();
 
-        // ── Apply configuration ──
         if (_validUntil is not null)
         {
             _ = builder.SetValidTo(_validUntil.Value);
@@ -621,19 +592,17 @@ public class TxBuilder
             _ = builder.AddMetadata(kv.Key, kv.Value);
         }
 
-        // ── Auxiliary data hash (must be set before fee calculation) ──
+        // Must be set before fee calculation.
         if (builder.BuildAuxiliaryData() is { })
         {
             _ = builder.ComputeAndSetAuxDataHash();
         }
 
-        // ── Add reference inputs ──
         foreach (ResolvedInput refInput in _referenceInputs)
         {
             _ = builder.AddReferenceInput(refInput.Outref);
         }
 
-        // ── Add explicit inputs ──
         List<Script> allScripts = [.. _providedScripts];
 
         foreach (InputDirective input in _explicitInputs)
@@ -669,7 +638,6 @@ public class TxBuilder
             }
         }
 
-        // ── Add mints ──
         foreach (MintDirective mint in _mintDirectives)
         {
             MultiAssetMint mintValue = BuildMintValue(mint);
@@ -690,7 +658,6 @@ public class TxBuilder
             }
         }
 
-        // ── Add certificates ──
         foreach (CertificateDirective cert in _certificateDirectives)
         {
             if (cert.Script is { } certScript && cert.Redeemer is { } redeemer)
@@ -704,7 +671,6 @@ public class TxBuilder
             }
         }
 
-        // ── Add withdrawals ──
         foreach (WithdrawalDirective wd in _withdrawalDirectives)
         {
             if (wd.Script is { } withdrawalScript && wd.Redeemer is { } redeemer)
@@ -718,7 +684,7 @@ public class TxBuilder
             }
         }
 
-        // ── Resolve reference scripts for directives (for fee + data hash, NOT witness set) ──
+        // Reference scripts are resolved for the fee and data hash, not the witness set.
         List<Script> refScripts = [];
         foreach (MintDirective mint in _mintDirectives)
         {
@@ -742,7 +708,6 @@ public class TxBuilder
             }
         }
 
-        // ── Add outputs ──
         foreach (OutputDirective output in _outputDirectives)
         {
             if (output.Burn)
@@ -1006,8 +971,6 @@ public class TxBuilder
         return order == 0 ? a.Index.CompareTo(b.Index) : order;
     });
 
-    // ── Type Conversion ──
-
     private static List<ResolvedInput> DistinctInputs(IEnumerable<ResolvedInput> inputs)
     {
         SortedSet<TransactionInput> seen = [with(InputComparer)];
@@ -1051,8 +1014,6 @@ public class TxBuilder
             throw;
         }
     }
-
-    // ── Script Resolution ──
 
     private (Script Script, bool IsReference) ResolveScriptForInput(ResolvedInput utxo)
     {
@@ -1210,8 +1171,6 @@ public class TxBuilder
 
     private static byte[] ExtractScriptHash(TransactionOutput output) => output.Address.Slice(1, 28).ToArray();
 
-    // ── Output Building ──
-
     private static TransactionOutput BuildOutput(OutputDirective directive, ProtocolParams pparams)
     {
         if (directive.RawOutput is { } rawOutput)
@@ -1248,8 +1207,6 @@ public class TxBuilder
 
         return mb.Build();
     }
-
-    // ── Internal Directive Types ──
 
     private sealed record InputDirective(ResolvedInput Utxo, PlutusData? Redeemer, PlutusData? Datum);
 

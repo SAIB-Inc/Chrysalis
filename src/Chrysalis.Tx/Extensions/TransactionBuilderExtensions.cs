@@ -265,8 +265,6 @@ public static class TransactionBuilderExtensions
         return builder;
     }
 
-    // ──────────── Shared Helpers ────────────
-
     /// <summary>The protocol version scripts run at: the parameters' major version, or the evaluator's default when they name none. A version above int.MaxValue is passed as int.MaxValue, which the evaluator refuses as unsupported.</summary>
     internal static int EvaluatorVersion(ProtocolParams? pp) =>
         pp?.ProtocolVersion is { } version ? (int)Math.Min(version.Major, int.MaxValue) : Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion;
@@ -351,8 +349,6 @@ public static class TransactionBuilderExtensions
         return builder;
     }
 
-    // ──────────── Collateral Selection ────────────
-
     /// <summary>
     /// Selects collateral inputs and builds a collateral return output.
     /// </summary>
@@ -421,8 +417,6 @@ public static class TransactionBuilderExtensions
 
         return false;
     }
-
-    // ──────────── Change Output Building ────────────
 
     /// <summary>Replaces change with the net surplus and returns its coin and any shortfall.</summary>
     internal static (ulong Budget, OutputValue? Deficit) BuildChangeOutput(
@@ -587,8 +581,6 @@ public static class TransactionBuilderExtensions
         }
     }
 
-    // ──────────── Redeemer Update ────────────
-
     internal static IEnumerable<(int Tag, ulong Index, ulong Mem, ulong Steps)> RedeemerUnits(Redeemers? redeemers) => redeemers is { } present
         ? present switch
         {
@@ -647,8 +639,6 @@ public static class TransactionBuilderExtensions
             return units;
         }
     }
-
-    // ──────────── Helpers ────────────
 
     private static TransactionOutput WithAmount(TransactionOutput output, OutputValue newValue) => output switch
     {
