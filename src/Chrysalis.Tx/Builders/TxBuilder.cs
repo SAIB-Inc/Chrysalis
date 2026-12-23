@@ -396,7 +396,7 @@ public class TxBuilder
 
     // ── Configuration ──
 
-    /// <summary>Set the change address (required for CompleteAsync).</summary>
+    /// <summary>Set the change address. <c>CompleteAsync</c> needs it unless <see cref="From(string)"/> named an address to spend from.</summary>
     public TxBuilder SetChangeAddress(string bech32Address)
     {
         _changeAddress = bech32Address;

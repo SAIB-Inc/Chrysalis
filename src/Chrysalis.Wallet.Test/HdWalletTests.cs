@@ -83,8 +83,8 @@ public sealed class HdWalletTests
         HdWallet first = HdWallet.FromMnemonic(Words, NetworkType.Mainnet);
         HdWallet second = HdWallet.FromMnemonic(Words, NetworkType.Mainnet, account: 1);
 
-        Assert.NotEqual(first.Address.ToBech32(), second.Address.ToBech32());
-        Assert.NotEqual(first.StakeAddress.ToBech32(), second.StakeAddress.ToBech32());
+        Assert.NotEqual(PublicKeyHex(first.PaymentKey), PublicKeyHex(second.PaymentKey));
+        Assert.NotEqual(PublicKeyHex(first.StakeKey), PublicKeyHex(second.StakeKey));
     }
 
     [Fact]
@@ -93,8 +93,8 @@ public sealed class HdWalletTests
         HdWallet first = HdWallet.FromMnemonic(Words, NetworkType.Mainnet);
         HdWallet second = HdWallet.FromMnemonic(Words, NetworkType.Mainnet, "passphrase");
 
-        Assert.NotEqual(first.Address.ToBech32(), second.Address.ToBech32());
-        Assert.NotEqual(first.StakeAddress.ToBech32(), second.StakeAddress.ToBech32());
+        Assert.NotEqual(PublicKeyHex(first.PaymentKey), PublicKeyHex(second.PaymentKey));
+        Assert.NotEqual(PublicKeyHex(first.StakeKey), PublicKeyHex(second.StakeKey));
     }
 
     [Fact]
