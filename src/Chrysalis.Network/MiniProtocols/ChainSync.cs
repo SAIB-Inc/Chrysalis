@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Core;
@@ -122,7 +121,6 @@ public class ChainSync
     /// Requests the next update from the chain, properly handling the await state.
     /// Uses pre-encoded NextRequest for zero-allocation send path.
     /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public async Task<MessageNextResponse?> NextRequestAsync(CancellationToken cancellationToken = default)
     {
         MessageNextResponse? response = null;
@@ -200,7 +198,6 @@ public class ChainSync
     /// <see cref="N2NMessageRollForward"/>) are resolved by the serializer's structural probe on the
     /// payload shape. Deserialization reports the exact consumed length, keeping the buffer in sync.
     /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Task<MessageNextResponse> ReceiveNextResponseAsync(CancellationToken cancellationToken = default) => ReceiveNextAsync(cancellationToken).AsTask();
 
     /// <summary><see cref="ReceiveNextResponseAsync"/> without the <see cref="Task"/>, for the follower.</summary>
