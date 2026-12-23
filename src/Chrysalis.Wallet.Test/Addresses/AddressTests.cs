@@ -881,6 +881,29 @@ public class AddressTests
         Assert.Equal(NetworkType.Testnet, Address.FromBytes(scriptFromPointerArray.ToBytes()).Network);
     }
 
+    [Theory]
+    [InlineData(ExpectedMainnetBase, AddressType.Base, NetworkType.Mainnet)]
+    [InlineData(ExpectedTestnetBase, AddressType.Base, NetworkType.Testnet)]
+    [InlineData(ExpectedMainnetEnterprise, AddressType.EnterprisePayment, NetworkType.Mainnet)]
+    [InlineData(ExpectedTestnetEnterprise, AddressType.EnterprisePayment, NetworkType.Testnet)]
+    [InlineData(ExpectedMainnetStake, AddressType.Delegation, NetworkType.Mainnet)]
+    [InlineData(ExpectedTestnetStake, AddressType.Delegation, NetworkType.Testnet)]
+    [InlineData(Cip19MainnetScriptPointer, AddressType.ScriptPaymentWithPointerDelegation, NetworkType.Mainnet)]
+    [InlineData(Cip19TestnetKeyPointer, AddressType.PaymentWithPointerDelegation, NetworkType.Testnet)]
+    public void FromBytes_ReportsTheTypeAndNetworkOfItsHeaderByte(string bech32, AddressType type, NetworkType network)
+    {
+        byte[] bytes = Bech32Util.Decode(bech32).data;
+
+        Address[] addresses = [Address.FromBytes(bytes), Address.FromBytes(bytes.AsSpan()), Address.FromHex(Convert.ToHexString(bytes))];
+
+        Assert.All(addresses, address =>
+        {
+            Assert.Equal(type, address.Type);
+            Assert.Equal(network, address.Network);
+            Assert.Equal(bech32, address.ToBech32());
+        });
+    }
+
     [Fact]
     public void PointerAndByron_FromCredentialsAndFromPublicKeys_ThrowNotSupportedException()
     {

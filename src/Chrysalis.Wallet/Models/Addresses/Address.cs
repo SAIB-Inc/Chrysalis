@@ -26,14 +26,15 @@ public class Address
     internal byte[] BytesNoCopy => _addressBytes;
 
     /// <summary>
-    /// Gets the address type.
+    /// Gets the address type, as the address bytes give it.
     /// </summary>
-    public AddressType Type { get; init; }
+    public AddressType Type { get; }
 
     /// <summary>
-    /// Gets the network type.
+    /// Gets the network type: as the address bytes give it, which is <see cref="NetworkType.Mainnet"/> or <see cref="NetworkType.Testnet"/>,
+    /// or as given to the constructor or factory that built the address, which may name a test network.
     /// </summary>
-    public NetworkType Network { get; init; }
+    public NetworkType Network { get; }
 
     /// <summary>Gets the Cardano era of this address.</summary>
     public AddressEra Era => Type == AddressType.Byron ? AddressEra.Byron : AddressEra.Shelley;
@@ -257,7 +258,7 @@ public class Address
         bytes[0] = new AddressHeader(addressType, networkType).ToByte();
         paymentHash.CopyTo(bytes.AsSpan(1));
         _ = addressPointer.TryWriteBytes(bytes.AsSpan(1 + CredentialHashLength), out _);
-        return new Address(bytes, ValidateAndParseShelleyBytes(bytes)) { Network = networkType };
+        return new Address(bytes, ValidateAndParseShelleyBytes(bytes) with { Network = networkType });
     }
 
     /// <summary>

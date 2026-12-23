@@ -240,7 +240,7 @@ public class ByronAddressTests
         Assert.Equal(0xBC2CC46Cu, Assert.IsType<ByronAddressInfo>(boundary.Byron).Crc32);
         Assert.Equal(boundaryOuter, Address.FromBase58(boundaryBase58).ToBytes());
 
-        // Byron ingress + egress defensive copy (including init-override guard on Byron is not null) & nonzero-offset span
+        // Byron ingress + egress defensive copy & nonzero-offset span
         byte[] daedalusOriginal = Convert.FromHexString(
             "82d818584683581cabeaaa8f95c4529bb494e648c2e8e3522713f466a9dec1f1decea1b7a101582258207447346a61306b466a4f38717a616932365a4d5055454a66457931356f78356b001a03f38741");
         byte[] ingressCopy = (byte[])daedalusOriginal.Clone();
@@ -258,13 +258,6 @@ public class ByronAddressTests
         Array.Fill(egress1, (byte)0xEE);
         Assert.Equal(daedalusOriginal, fromArray.ToBytes());
         Assert.Equal(expectedBase58, fromArray.ToBase58());
-
-        Address initOverridden = new(daedalusOriginal) { Type = AddressType.Base };
-        byte[] overriddenBytes = initOverridden.ToBytes();
-        Assert.NotSame(overriddenBytes, initOverridden.ToBytes());
-        Array.Fill(overriddenBytes, (byte)0xDD);
-        Assert.Equal(daedalusOriginal, initOverridden.ToBytes());
-        Assert.Equal("abeaaa8f95c4529bb494e648c2e8e3522713f466a9dec1f1decea1b7", Convert.ToHexStringLower(initOverridden.Byron!.Root.Span));
 
         byte[] padded = [0xAA, 0xBB, .. daedalusOriginal, 0xCC];
         Address fromSlice = Address.FromBytes(padded.AsSpan(2, daedalusOriginal.Length));
