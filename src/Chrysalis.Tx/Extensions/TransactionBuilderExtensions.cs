@@ -28,6 +28,8 @@ public static class TransactionBuilderExtensions
     /// Sets an exact fee. Without any resolved UTxOs, assumes no input carries a reference script and
     /// that <paramref name="mockWitnessFee"/> VKey witnesses sign. With UTxOs, that count is a floor.
     /// A nonzero <paramref name="defaultFee"/> is fixed and must cover its own minimum.
+    /// Without a fixed fee, if what is left over is ADA alone and too little for a change output on top of the fee, the change output is removed and all of it is paid as fee.
+    /// It adds no collateral return to collateral named with <see cref="TransactionBuilder.AddCollateral(TransactionInput)"/>, so a failing script takes all of it unless you set one with <see cref="TransactionBuilder.SetCollateralReturn(TransactionOutput)"/>; <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.
     /// </summary>
     public static TransactionBuilder CalculateFee(
         this TransactionBuilder builder, List<Script> scripts, ulong defaultFee = 0, int mockWitnessFee = 1,

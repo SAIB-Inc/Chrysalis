@@ -496,6 +496,7 @@ public sealed class TransactionTemplateBuilder<T>
 
     /// <summary>
     /// Builds the transaction template into an executable delegate.
+    /// If what is left over is ADA alone, too little for a change output on top of the fee, and no further UTxO can be added, the change output is left out and all of it is paid as fee.
     /// </summary>
     /// <param name="eval">Whether to evaluate Plutus scripts.</param>
     /// <returns>A delegate that builds transactions from parameters.</returns>

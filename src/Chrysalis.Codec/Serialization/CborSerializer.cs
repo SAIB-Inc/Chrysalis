@@ -72,6 +72,7 @@ public static class CborSerializer
         }
     }
 
+    /// <summary>Writes <paramref name="value"/> as CBOR. A value that holds the bytes it was read from in <c>Raw</c> writes them again until one of its members is assigned; a list, dictionary or array changed in place is not seen, so assign a new one with <c>with</c>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static byte[] Serialize<T>(T value) where T : ICborType => SerializeToMemory(value).ToArray();
 
