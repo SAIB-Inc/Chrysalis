@@ -62,8 +62,8 @@ public class TransactionBuilderTests
         Assert.True(builder.RedeemerSet.HasRedeemers);
         Assert.Null(builder.Redeemers);
 
-        // Build() should auto-integrate
-        _ = builder.Build();
+        // Build() integrates them, and refuses their 0 units
+        _ = Assert.Throws<InvalidOperationException>(() => builder.Build());
         Assert.NotNull(builder.Redeemers);
     }
 
@@ -184,7 +184,7 @@ public class TransactionBuilderTests
             .AddOutput(MakeOutput(5_000_000))
             .SetFee(200_000)
             .AddMint(policy, "aa", 1, script, PlutusInt.Create(2));
-        _ = builder.Build();
+        _ = builder.BuildPostMary();
         Assert.True(TransactionBuilderExtensions.UpdateRedeemersWithEvalResults(builder, [new EvaluationResult(0, 0, new(7, 8)), new EvaluationResult(1, 0, new(7, 8))]));
 
         _ = change switch
@@ -196,7 +196,7 @@ public class TransactionBuilderTests
             _ => builder.AddCertificate(MakeCertificate(), script, PlutusInt.Create(3))
         };
 
-        RedeemerMap redeemers = Assert.IsType<RedeemerMap>(builder.Build().Witnesses.Redeemers?.Value);
+        RedeemerMap redeemers = Assert.IsType<RedeemerMap>(builder.BuildPostMary().Witnesses.Redeemers?.Value);
         Assert.Equal(expected, string.Join(' ', redeemers.Value.OrderBy(entry => entry.Key.Tag).ThenBy(entry => entry.Key.Index)
             .Select(entry => $"{entry.Key.Tag}:{entry.Key.Index}:{Convert.ToHexString(CborSerializer.Serialize(entry.Value.Data))}:{entry.Value.ExUnits.Mem}")));
     }
@@ -514,5 +514,5 @@ public class TransactionBuilderTests
         new TransactionBuilder().AddInput(MakeInput(0, 0)).AddOutput(MakeOutput(4_000_000)).SetFee(200_000);
 
     private static KeyValuePair<RedeemerKey, RedeemerValue> OnlyRedeemer(TransactionBuilder builder) =>
-        Assert.Single(Assert.IsType<RedeemerMap>(builder.Build().Witnesses.Redeemers?.Value).Value);
+        Assert.Single(Assert.IsType<RedeemerMap>(builder.BuildPostMary().Witnesses.Redeemers?.Value).Value);
 }

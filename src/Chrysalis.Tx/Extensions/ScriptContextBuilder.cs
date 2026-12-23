@@ -468,7 +468,7 @@ public static class ScriptContextBuilder
                 BoolData(true))  // Finite lower bound is inclusive
             : Constr(0,
                 EmptyConstr(0),  // NegInf
-                BoolData(true)); // Infinite bounds are exclusive by convention
+                BoolData(true)); // An infinite bound is closed (inclusive), as the ledger writes it
 
         VmPlutusData upperBound = ttl.HasValue
             ? Constr(0,
@@ -476,7 +476,7 @@ public static class ScriptContextBuilder
                 BoolData(false)) // Finite upper bound is exclusive
             : Constr(0,
                 EmptyConstr(2),  // PosInf
-                BoolData(true)); // Infinite bounds are exclusive by convention
+                BoolData(true)); // An infinite bound is closed (inclusive), as the ledger writes it
 
         return Constr(0, lowerBound, upperBound);
     }
@@ -626,7 +626,7 @@ public static class ScriptContextBuilder
         return Constr((bytes[0] & 0x10) != 0 ? 1 : 0, Bytes(bytes[1..].ToArray()));
     }
 
-    private static readonly string[] PurposeNames = ["spend", "mint", "cert", "reward", "vote", "propose"];
+    internal static readonly string[] PurposeNames = ["spend", "mint", "cert", "reward", "vote", "propose"];
 
     private static T Pointed<T>(RedeemerInfo redeemer, List<T>? items) =>
         items is not null && redeemer.Index < (ulong)items.Count
@@ -1114,7 +1114,7 @@ public static class ScriptContextBuilder
     /// <param name="proposals">The proposals in transaction order.</param>
     /// <param name="lookupTable">The transaction's datum and script lookup.</param>
     /// <param name="protocolVersion">The major protocol version for translating the script's purpose.</param>
-    public static VmPlutusData BuildScriptContextV3(
+    internal static VmPlutusData BuildScriptContextV3(
         VmPlutusData txInfo, RedeemerInfo redeemer,
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
         List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
@@ -1274,14 +1274,18 @@ public static class ScriptContextBuilder
     /// <summary>
     /// Evaluates all Plutus V1, V2 and V3 redeemers in a transaction. Returns updated evaluation results.
     /// Port of Aiken eval_phase_two.
-    /// Scripts run at <paramref name="protocolVersion"/>, by default <see cref="Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion"/>.
+    /// Scripts run at <paramref name="protocolVersion"/>, by default <see cref="Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion"/>: pass the major version of the network's protocol parameters.
+    /// <paramref name="costModels"/> are the network's cost models, its protocol parameters' <c>CostModelsForScriptLanguage</c>; they change by governance vote.
+    /// When they are null, or hold no model for a script's language, a Plutus V3 script at protocol version 11 is priced with the model compiled into the library,
+    /// which a vote can leave behind the network's, and any other script fails with a wrapped <see cref="ArgumentNullException"/>.
     /// Reference scripts are read only from the UTxOs of the body's inputs and reference inputs, as on the ledger; a script on any other UTxO in <paramref name="utxos"/> is not found.
     /// Evaluating a script at a newer unsupported protocol version fails with a wrapped <see cref="NotSupportedException"/>.
     /// Each script is run on its own with <paramref name="budget"/> and fails with a wrapped <see cref="Plutus.Cek.BudgetExceededException"/> when it needs more; without a budget the scripts are measured with no limit.
     /// </summary>
     /// <exception cref="SlotConversionException">A validity bound is outside <paramref name="slotConfig"/>, or there is a bound and no <paramref name="slotConfig"/>.</exception>
     /// <exception cref="NotSupportedException">The transaction contains an address or field that cannot be translated for the script's language.</exception>
-    /// <exception cref="TransactionRuleException">A Plutus V3 or later script has bytes after its program (<see cref="TransactionRule.ScriptTrailingBytes"/>); the ledger refuses it.</exception>
+    /// <exception cref="TransactionRuleException">A Plutus V3 or later script has bytes after its program (<see cref="TransactionRule.ScriptTrailingBytes"/>), or a Plutus V3 script runs where an input is also a reference input (<see cref="TransactionRule.InputAlsoReferenced"/>); the ledger refuses either.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="protocolVersion"/> is below 9, before Conway.</exception>
     public static IReadOnlyList<Plutus.VM.Models.EvaluationResult> EvaluateTx(
         ConwayTransactionBody body,
         PostAlonzoTransactionWitnessSet witnessSet,
@@ -1292,6 +1296,7 @@ public static class ScriptContextBuilder
         Plutus.Types.ExBudget? budget = null)
     {
         ArgumentNullException.ThrowIfNull(utxos);
+        ArgumentOutOfRangeException.ThrowIfLessThan(protocolVersion, 9); // the Conway body exists from protocol version 9
 
         // Per-language flat cost array from the provider's protocol params (null → evaluator default).
         static IReadOnlyList<long>? FlatCosts(CborList<long>? costs)
@@ -1329,10 +1334,19 @@ public static class ScriptContextBuilder
 
         List<Plutus.VM.Models.EvaluationResult> results = [];
 
+        TransactionInput? shared = TransactionValidator.SharedInput(body.Inputs, body.ReferenceInputs ?? default);
+
         foreach (RedeemerInfo redeemer in redeemers)
         {
             (byte[] scriptBytes, int version, VmPlutusData? datum, ScriptHash scriptHash) =
                 FindScript(redeemer, sortedInputs, sortedMint, certificates, sortedWithdrawals, sortedVoters, proposals, lookupTable);
+
+            // The V3 view refuses an input that is also a reference input (Conway TxInfo.hs:502-512), by the rule TxBuilder refuses it with.
+            if (version == 3 && shared is { } overlap)
+            {
+                throw new TransactionRuleException(TransactionRule.InputAlsoReferenced,
+                    $"Input {overlap.TransactionId}#{overlap.Index} is also a reference input; a Plutus V3 script cannot run in such a transaction.");
+            }
 
             VmPlutusData txInfo = txInfos[version] ??= version == 3
                 ? BuildTxInfoV3(body, witnessSet, utxos, slotConfig, redeemers, sortedInputs, sortedMint, certificates, sortedWithdrawals, sortedVoters, proposals, protocolVersion)

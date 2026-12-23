@@ -6,6 +6,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Fees;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
@@ -88,8 +89,8 @@ internal static class TransactionValidator
         }
     }
 
-    // Value size of every output and of the collateral return (Alonzo Utxo.hs:420-444), and the signed size (Shelley Utxo.hs:567-584).
-    // A limit the parameters do not hold is not checked.
+    // Value size of every output and of the collateral return (Alonzo Utxo.hs:420-444), the signed size (Shelley Utxo.hs:567-584),
+    // and the redeemers' units together (the ledger's ExUnitsTooBigUTxO). A limit the parameters do not hold is not checked.
     internal static IEnumerable<TransactionRuleException> Sizes(TransactionBuilder builder, ulong ledgerSize)
     {
         if (builder.ProtocolParams?.MaxValueSize is { } maxValue)
@@ -110,6 +111,32 @@ internal static class TransactionValidator
         {
             yield return new(TransactionRule.TransactionTooLarge, $"The transaction is {ledgerSize} bytes with its signatures; the protocol allows {maxTransaction}.");
         }
+        if (builder.ProtocolParams?.MaxTxExUnits is { } maxUnits)
+        {
+            (UInt128 memory, UInt128 steps) = TotalUnits(builder);
+            if (memory > maxUnits.Mem || steps > maxUnits.Steps)
+            {
+                yield return new(TransactionRule.ExecutionUnitsTooLarge,
+                    $"The redeemers need {memory} memory units and {steps} steps together; the protocol allows {maxUnits.Mem} and {maxUnits.Steps}.");
+            }
+        }
+    }
+
+    // The redeemers' units summed, the sum counted past 64 bits. A redeemer that still holds TxBuilder.PlaceholderExUnits, which a build without evaluation
+    // writes for the caller to replace, is left out: the library marks such a redeemer by those units alone. Units a caller gave count.
+    private static (UInt128 Memory, UInt128 Steps) TotalUnits(TransactionBuilder builder)
+    {
+        UInt128 memory = 0, steps = 0;
+        foreach ((_, _, ulong mem, ulong step) in TransactionBuilderExtensions.RedeemerUnits(builder.Redeemers))
+        {
+            if (mem == TxBuilder.PlaceholderExUnits.Mem && step == TxBuilder.PlaceholderExUnits.Steps)
+            {
+                continue;
+            }
+            memory += mem;
+            steps += step;
+        }
+        return (memory, steps);
     }
 
     // The ledger's WrongNetwork and WrongNetworkWithdrawal: the first address of the transaction on a network other than the provider's (id 1 for Mainnet, 0 for Testnet, Preview and Preprod).
@@ -163,11 +190,14 @@ internal static class TransactionValidator
     // The network id in the header of an address or a reward account; a Byron address (header type 8) has none.
     private static int? NetworkOf(ReadOnlySpan<byte> address) => address is [var header, ..] && (header >> 4) != ByronHeaderType ? header & 0x0F : null;
 
-    private static TransactionInput? SharedInput(TransactionBuilder builder)
+    private static TransactionInput? SharedInput(TransactionBuilder builder) => SharedInput(builder.Inputs, builder.ReferenceInputs ?? []);
+
+    // The first input that is also a reference input; EvaluateTx refuses it by the same rule.
+    internal static TransactionInput? SharedInput(IEnumerable<TransactionInput> inputs, IEnumerable<TransactionInput> references)
     {
-        foreach (TransactionInput input in builder.Inputs)
+        foreach (TransactionInput input in inputs)
         {
-            foreach (TransactionInput reference in builder.ReferenceInputs ?? [])
+            foreach (TransactionInput reference in references)
             {
                 if (TxBuilder.InputComparer.Compare(input, reference) == 0)
                 {

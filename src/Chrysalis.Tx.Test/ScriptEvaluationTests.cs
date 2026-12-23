@@ -103,6 +103,105 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
         Assert.True(failure.Message.Length - failure.Message.IndexOf(marker, StringComparison.Ordinal) - marker.Length <= 203);
     }
 
+    // Redeemers need a script data hash over their scripts' languages: CalculateFee given no Plutus script refuses, by the name of that parameter, unless the builder holds a hash.
+    [Fact]
+    public void CalculateFeeWithRedeemersRefusesNoPlutusScript()
+    {
+        TransactionBuilder builder = Priced(Mint(3, "(con unit ())"));
+        Assert.Equal("scripts", Assert.Throws<ArgumentException>(() => builder.CalculateFee([])).ParamName);
+        byte[] hash = [.. Enumerable.Repeat((byte)7, 32)];
+        _ = builder.SetScriptDataHash(new Hash32(hash)).CalculateFee([]);
+        Assert.Equal(hash, builder.BuildBody().ScriptDataHash?.ToArray());
+    }
+
+    // CalculateFee hashed the redeemer at 0 units; Evaluate measures it and clears that hash, CalculateFee after it hashes the measured units, and Build takes them.
+    [Fact]
+    public void EvaluateClearsTheHashCalculateFeeMade()
+    {
+        TransactionBuilder builder = Priced(Mint(3, "(con unit ())"));
+        List<Script> scripts = [Assert.Single(builder.PlutusScripts)];
+        byte[] unmeasured = Assert.NotNull(builder.CalculateFee(scripts).BuildBody().ScriptDataHash).ToArray();
+        Assert.Null(builder.Evaluate([Funds], null).BuildBody().ScriptDataHash);
+        byte[] measured = Assert.NotNull(builder.CalculateFee(scripts).BuildBody().ScriptDataHash).ToArray();
+        Assert.NotEqual(unmeasured, measured);
+        _ = builder.Build();
+    }
+
+    // Build refuses a redeemer still at 0 units, by its purpose and index; redeemers given with SetRedeemers are written as given, once a script data hash is set.
+    [Fact]
+    public void BuildRefusesARedeemerOfNoUnits()
+    {
+        TransactionBuilder builder = Mint(3, "(con unit ())");
+        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.StartsWith("Redeemer mint:0 has 0 memory units and 0 steps", refusal.Message, StringComparison.Ordinal);
+        Redeemers given = Assert.NotNull(builder.Redeemers);
+        _ = builder.SetRedeemers(given).SetScriptDataHash(new Hash32(new byte[32])).Build();
+    }
+
+    // CalculateFee hashed the redeemer at 0 units and Evaluate cleared that hash: a Build in that order refuses by the missing step, CalculateFee, which makes the hash again.
+    [Fact]
+    public void BuildAfterCalculateFeeAndEvaluateRefusesByTheMissingCalculateFee()
+    {
+        TransactionBuilder builder = Priced(Mint(3, "(con unit ())"));
+        List<Script> scripts = [Assert.Single(builder.PlutusScripts)];
+        _ = builder.CalculateFee(scripts).Evaluate([Funds], null);
+        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.Contains("no script data hash", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(TransactionBuilderExtensions.CalculateFee), refusal.Message, StringComparison.Ordinal);
+        _ = builder.CalculateFee(scripts).Build();
+    }
+
+    // A witness datum needs the hash as a redeemer does: Build refuses until ComputeAndSetScriptDataHash, which CalculateFee calls, makes it.
+    [Fact]
+    public void BuildRefusesAWitnessDatumWithoutAScriptDataHash()
+    {
+        TransactionBuilder builder = Priced(new TransactionBuilder().AddPlutusData(PlutusInt.Create(1)));
+        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.Contains(nameof(TransactionBuilderExtensions.CalculateFee), refusal.Message, StringComparison.Ordinal);
+        _ = builder.ComputeAndSetScriptDataHash([]).Build();
+    }
+
+    // EvaluateTx refuses a protocol version before Conway, 9; at 9 the script runs.
+    [Theory]
+    [InlineData(8)]
+    [InlineData(9)]
+    public void EvaluateTxRefusesAVersionBeforeConway(int version)
+    {
+        TransactionBuilder builder = Mint(3, "(con unit ())");
+        ConwayTransactionBody body = builder.BuildBody();
+        PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
+        if (version < 9)
+        {
+            Assert.Equal("protocolVersion", Assert.Throws<ArgumentOutOfRangeException>(
+                () => ScriptContextBuilder.EvaluateTx(body, witnesses, [Funds], null, fixture.Pp(fixture.Row("F07")).CostModelsForScriptLanguage, version)).ParamName);
+            return;
+        }
+        _ = Assert.Single(ScriptContextBuilder.EvaluateTx(body, witnesses, [Funds], null, fixture.Pp(fixture.Row("F07")).CostModelsForScriptLanguage, version));
+    }
+
+    // A Plutus V3 script does not run where an input is also a reference input (Conway TxInfo.hs:502-512): EvaluateTx refuses by TxBuilder's rule. A V2 script runs.
+    [Theory]
+    [InlineData(3)]
+    [InlineData(2)]
+    public void EvaluateTxRefusesAV3ScriptBesideAnInputAlsoReferenced(int language)
+    {
+        TransactionBuilder builder = Mint(language, language == 3 ? "(con unit ())" : "(lam ctx (con unit ()))").AddReferenceInput(Funds.Outref);
+        ConwayTransactionBody body = builder.BuildBody();
+        PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
+        if (language == 3)
+        {
+            Assert.Equal(TransactionRule.InputAlsoReferenced, Assert.Throws<TransactionRuleException>(
+                () => ScriptContextBuilder.EvaluateTx(body, witnesses, [Funds], null, fixture.Pp(fixture.Row("F07")).CostModelsForScriptLanguage)).Rule);
+            return;
+        }
+        _ = Assert.Single(ScriptContextBuilder.EvaluateTx(body, witnesses, [Funds], null, fixture.Pp(fixture.Row("F07")).CostModelsForScriptLanguage));
+    }
+
+    // BuildScriptContextV3 wants its lists in ledger order, which only the library makes: it is not public.
+    [Fact]
+    public void BuildScriptContextV3IsNotPublic() =>
+        Assert.Null(typeof(ScriptContextBuilder).GetMethod(nameof(ScriptContextBuilder.BuildScriptContextV3)));
+
     // A trace call that says its message and then returns the term it was given.
     private static string Traced(string message, string rest) => $"(force [{Trace} {message} (delay {rest})])";
 
@@ -114,6 +213,13 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
     private TransactionBuilder WithMaximum(TransactionBuilder builder)
     {
         builder.ProtocolParams = fixture.Pp(fixture.Row("F09")) with { CostModelsForScriptLanguage = null };
+        return builder;
+    }
+
+    // F09's parameters whole: the maximum and the cost models, which CalculateFee hashes.
+    private TransactionBuilder Priced(TransactionBuilder builder)
+    {
+        builder.ProtocolParams = fixture.Pp(fixture.Row("F09"));
         return builder;
     }
 

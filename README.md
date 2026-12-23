@@ -277,13 +277,21 @@ The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/
 Pure managed UPLC interpreter — no Haskell, no Rust, no FFI. **1,915/1,915 conformance tests**, including BLS12-381 cryptographic primitives.
 
 ```csharp
+using Chrysalis.Plutus.Types;
 using Chrysalis.Plutus.VM.Models;
+
+// The network's cost models, protocol version and maximum units, from its protocol parameters.
+ExUnits maximum = pparams.MaxTxExUnits!.Value;
 IReadOnlyList<EvaluationResult> results = ScriptContextBuilder.EvaluateTx(
-    body, witnessSet, utxos, SlotNetworkConfig.Preview);
+    body, witnessSet, utxos, SlotNetworkConfig.Preview,
+    pparams.CostModelsForScriptLanguage, (int)pparams.ProtocolVersion!.Value.Major,
+    new ExBudget(Cpu: (long)maximum.Steps, Mem: (long)maximum.Mem));
 
 foreach (var r in results)
     Console.WriteLine($"[{r.RedeemerTag}:{r.Index}] mem={r.ExUnits.Mem} steps={r.ExUnits.Steps}");
 ```
+
+Without cost models a Plutus V3 script at protocol version 11 is priced with the model compiled into the library, which can fall behind the network's after a vote, and any other script fails; without a budget the scripts are measured with no limit.
 
 The transaction builder uses the VM automatically — no external evaluator needed.
 
@@ -304,8 +312,8 @@ The benchmarks and how to run them are in [`benchmarks/README.md`](https://githu
 | **Shelley** | ✅ | ✅ | — | — |
 | **Allegra** | ✅ | ✅ | — | — |
 | **Mary** | ✅ | ✅ | — | — |
-| **Alonzo** | ✅ | ✅ | — | ✅ |
-| **Babbage** | ✅ | ✅ | — | ✅ |
+| **Alonzo** | ✅ | ✅ | — | — |
+| **Babbage** | ✅ | ✅ | — | — |
 | **Conway** | ✅ | ✅ | ✅ | ✅ |
 | **Dijkstra** | ✅ | ✅ | — | — |
 

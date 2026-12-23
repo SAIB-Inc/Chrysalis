@@ -24,7 +24,7 @@ public static class Evaluator
     /// <param name="argumentsCbor">CBOR-encoded PlutusData arguments (e.g. datum, redeemer, script context).</param>
     /// <param name="plutusVersion">Plutus language version of the script: 1 to 4. Plutus V4 is experimental and only at protocol version 12; it follows the node's pinned Plutus.</param>
     /// <param name="protocolVersion">Major protocol version to evaluate at.</param>
-    /// <param name="costModel">Flat cost-model array for the script's language. May be omitted only for Plutus V3 at protocol version 11 (<see cref="LatestProtocolVersion"/>).</param>
+    /// <param name="costModel">Flat cost-model array for the script's language, from the network's protocol parameters, where a governance vote can change it. Null is allowed only for Plutus V3 at protocol version 11 (<see cref="LatestProtocolVersion"/>) and prices the script with the model compiled into the library, which can fall behind the network's.</param>
     /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure.</param>
     /// <exception cref="BudgetExceededException">A charge took CPU or memory below zero.</exception>
     /// <returns>The execution units the script consumed.</returns>
@@ -70,7 +70,7 @@ public static class Evaluator
     /// <param name="arguments">VM UplcData arguments (datum, redeemer, script context).</param>
     /// <param name="plutusVersion">Plutus language version of the script: 1 to 4. Plutus V4 is experimental and only at protocol version 12; it follows the node's pinned Plutus.</param>
     /// <param name="protocolVersion">Major protocol version to evaluate at.</param>
-    /// <param name="costModel">Flat cost-model array for the script's language. May be omitted only for Plutus V3 at protocol version 11 (<see cref="LatestProtocolVersion"/>).</param>
+    /// <param name="costModel">Flat cost-model array for the script's language, from the network's protocol parameters, where a governance vote can change it. Null is allowed only for Plutus V3 at protocol version 11 (<see cref="LatestProtocolVersion"/>) and prices the script with the model compiled into the library, which can fall behind the network's.</param>
     /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure.</param>
     /// <exception cref="BudgetExceededException">A charge took CPU or memory below zero.</exception>
     /// <returns>The execution units the script consumed.</returns>
