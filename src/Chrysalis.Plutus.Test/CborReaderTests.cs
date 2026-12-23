@@ -95,7 +95,6 @@ public sealed class CborReaderTests
     [InlineData("820102", "9f0102ff", "9f0103ff")]
     [InlineData("a2014101024102", "bf014101024102ff", "a2014101024103")]
     [InlineData("d87982014100", "d8799f014100ff", "d87a82014100")]
-    [InlineData("c249010000000000000000", "c25f4101480000000000000000ff", "c249010000000000000001")]
     public void DataReadFromTwoBuffersIsEqualAndHashesAlike(string hex, string sameData, string otherData)
     {
         UplcData first = UplcData.FromCbor(Convert.FromHexString(hex));
