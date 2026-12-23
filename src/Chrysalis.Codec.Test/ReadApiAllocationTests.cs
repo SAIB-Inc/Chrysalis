@@ -269,7 +269,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.True(sink > 0);
     }
 
-    // The outputs of a held body and the witness sets of a held block allocate only their case boxes.
+    // The outputs of a held body and the witness sets of a held block allocate nothing: each element is handed out in place, with no case box.
     [Theory]
     [InlineData("byron2.block")]
     [InlineData("shelley1.block")]
@@ -278,7 +278,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
     [InlineData("alonzo.block")]
     [InlineData("babbage.block")]
     [InlineData("conway.block")]
-    public void OutputsAndWitnessSetsAllocateOnlyTheirCaseBoxes(string file)
+    public void OutputsAndWitnessSetsAllocateNothing(string file)
     {
         Block block = ReadApiFixtures.Load(file);
         _ = FirstOf(file, out TransactionBody body);
@@ -286,15 +286,15 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         object? heldBody = body.Value;
         Assert.Equal(FloorOutputs(heldBody), Facade.WalkOutputs(body));
         Assert.Equal(FloorWitnessSets(heldBlock), Facade.WalkWitnessSets(block));
-        long sink = 0;
-        long outputsFloor = Bytes(() => sink += FloorOutputs(heldBody));
-        long outputsFacade = Bytes(() => sink += Facade.WalkOutputs(body));
-        long setsFloor = Bytes(() => sink += FloorWitnessSets(heldBlock));
-        long setsFacade = Bytes(() => sink += Facade.WalkWitnessSets(block));
-        output.WriteLine($"R3 {file}: outputs floor {outputsFloor} B, facade {outputsFacade} B; witness sets floor {setsFloor} B, facade {setsFacade} B");
-        Assert.Equal(outputsFloor, outputsFacade);
-        Assert.Equal(setsFloor, setsFacade);
-        Assert.True(sink > 0);
+        long outputsSink = 0;
+        long setsSink = 0;
+        long outputsFacade = Bytes(() => outputsSink += Facade.WalkOutputs(body));
+        long setsFacade = Bytes(() => setsSink += Facade.WalkWitnessSets(block));
+        output.WriteLine($"R3 {file}: outputs facade {outputsFacade} B, witness sets facade {setsFacade} B");
+        Assert.Equal(0L, outputsFacade);
+        Assert.Equal(0L, setsFacade);
+        Assert.True(outputsSink > 0);
+        Assert.True(setsSink > 0 || file == "byron2.block"); // a Byron block has no witness sets
     }
 
     // The inputs of every Byron transaction in byron2.block allocate nothing.
@@ -442,7 +442,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.Equal(0L, facade);
     }
 
-    // A match on a held block and on a held body allocates nothing: no case box is made.
+    // A match on a held block, on its header body, on a held body and on its witness set, and the slot of a block, allocate nothing: no case box is made.
     [Fact]
     public void MatchAllocatesNothing()
     {
@@ -451,9 +451,16 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         int sink = 0;
         long block = Bytes(() => sink += envelope.Block is ConwayBlock matched ? matched.Raw.Length : 0);
         long body = Bytes(() => sink += transaction.Body is ConwayTransactionBody matched ? matched.Raw.Length : 0);
-        output.WriteLine($"block match {block} B, body match {body} B");
+        long header = Bytes(() => sink += envelope.Block.Header.HeaderBody is BabbageHeaderBody ? 1 : 0);
+        long slot = Bytes(() => sink += envelope.Block.Slot > 0 ? 1 : 0);
+        long witnesses = Bytes(() => sink += transaction.Witnesses is PostAlonzoTransactionWitnessSet ? 1 : 0);
+        output.WriteLine($"block match {block} B, body match {body} B, header body match {header} B, slot {slot} B, witness set match {witnesses} B");
         Assert.True(sink > 0);
-        Assert.Equal((0L, 0L), (block, body));
+        BlockHeaderBody headerBody = envelope.Block.Header.HeaderBody;
+        Assert.True(headerBody is BabbageHeaderBody);
+        Assert.True(transaction.Witnesses is PostAlonzoTransactionWitnessSet);
+        Assert.Equal(BabbageHeaderBody.Read(headerBody.Raw).Slot, envelope.Block.Slot);
+        Assert.Equal((0L, 0L, 0L, 0L, 0L), (block, body, header, slot, witnesses));
     }
 
     // The benchmark project's own fixtures, read in place (no copy): the first file of each kind, as AuditBenchmarks orders them.
@@ -462,8 +469,8 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         .Order(StringComparer.Ordinal)
         .First();
 
-    // The floors of the outputs and witness sets. A conversion of a case to a keyword union is the one allocation that is never avoided; it sits in a method of its own
-    // so that the compiler cannot drop it. A conversion to a body makes none now, so the body overloads are no floor: they only keep the shape of the value checks.
+    // The values the facade is checked against, read from a held block or body by its case. A conversion of a case to a union makes no box now, so the body overloads are no floor:
+    // they only keep the shape of the value checks.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static TransactionBody Box(AlonzoTransactionBody body) => body;
 
@@ -475,12 +482,6 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static TransactionBody Box(ByronTx body) => body;
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static TransactionOutput Box(ByronTxOut output) => output;
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static TransactionWitnessSet Box(PostAlonzoTransactionWitnessSet set) => set;
 
     private static long FloorBodies(Block block)
     {
@@ -511,13 +512,13 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         switch (held)
         {
             case AlonzoCompatibleBlock alonzo:
-                foreach (PostAlonzoTransactionWitnessSet set in alonzo.TransactionWitnessSets) { n += Box(set).Raw.Length; }
+                foreach (PostAlonzoTransactionWitnessSet set in alonzo.TransactionWitnessSets) { n += set.Raw.Length; }
                 break;
             case BabbageBlock babbage:
-                foreach (PostAlonzoTransactionWitnessSet set in babbage.TransactionWitnessSets) { n += Box(set).Raw.Length; }
+                foreach (PostAlonzoTransactionWitnessSet set in babbage.TransactionWitnessSets) { n += set.Raw.Length; }
                 break;
             case ConwayBlock conway:
-                foreach (PostAlonzoTransactionWitnessSet set in conway.TransactionWitnessSets) { n += Box(set).Raw.Length; }
+                foreach (PostAlonzoTransactionWitnessSet set in conway.TransactionWitnessSets) { n += set.Raw.Length; }
                 break;
             default:
                 break;
@@ -531,7 +532,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         switch (held)
         {
             case ByronTx byron:
-                foreach (ByronTxOut output in byron.Outputs) { n += Box(output).Raw.Length; }
+                foreach (ByronTxOut output in byron.Outputs) { n += output.Raw.Length; }
                 break;
             case AlonzoTransactionBody alonzo:
                 foreach (TransactionOutput output in alonzo.Outputs) { n += output.Raw.Length; }

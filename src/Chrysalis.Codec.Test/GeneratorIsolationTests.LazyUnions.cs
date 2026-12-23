@@ -43,6 +43,10 @@ public partial class GeneratorIsolationTests
 
         [CborSerializable, CborList]
         public partial record Holder([CborOrder(0)] int Era, [CborOrder(1), CborUnionHint(nameof(Era), 1, typeof(Second))] Choice Inner) : CborRecord;
+        [CborSerializable, CborMap] public readonly partial record struct Omitted : ICborType { [CborProperty(0)] public partial int? Number { get; } }
+        [CborSerializable, CborList] public readonly partial record struct Third : ICborType { [CborOrder(0)] public partial int Value { get; } }
+        [CborSerializable, CborUnion(typeof(First), typeof(Omitted)), Union] public readonly partial struct OmittedChoice : ICborType;
+        [CborSerializable, CborUnion(typeof(First), typeof(Third)), Union] public readonly partial struct Lists : ICborType;
         public static class Probe
         {
             public static int All(Choice value) => value switch { First => 1, Second => 2, null => 0 };
@@ -97,6 +101,19 @@ public partial class GeneratorIsolationTests
             {
                 _ = inner.TryGetValue(out Second second);
                 return $"{second._isView}|{second.Number}";
+            }
+            private static string Written(Action<global::System.Buffers.IBufferWriter<byte>> write)
+            {
+                global::System.Buffers.ArrayBufferWriter<byte> output = new();
+                write(output);
+                return Convert.ToHexString(output.WrittenSpan);
+            }
+            public static string WrittenOmitted(string hex) => Written(output => OmittedChoice.Write(output, hex.Length == 0 ? new OmittedChoice(default(Omitted)) : OmittedChoice.Read(Convert.FromHexString(hex))));
+            public static string ListView(string hex)
+            {
+                _ = Lists.Read(Convert.FromHexString(hex)).TryGetValue(out First matched);
+                global::System.Reflection.MethodInfo tryGet = typeof(Lists).GetMethods().Single(static method => method.Name == "TryGetValue" && method.GetParameters()[0].ParameterType.GetElementType() == typeof(First));
+                return Mode(matched._isView) + "|" + ((tryGet.GetMethodImplementationFlags() & global::System.Reflection.MethodImplAttributes.AggressiveInlining) != 0);
             }
         }
         """;
@@ -164,15 +181,22 @@ public partial class GeneratorIsolationTests
         Assert.False(LazyCalls(all, union.GetProperty("Value")!.GetMethod!));
     }
 
-    // In a union with a map case every case is a view at TryGetValue, and Views gives a view too.
+    // In a lazy union every case is a view at TryGetValue, a list case of a union of lists too, and Views gives a view too.
     [Fact]
     public void LazyUnionWithAMapCaseGivesEveryCaseAsAView()
     {
         Assert.Equal("vvv", LazyRun(LazyRows.Value.Assembly, "Probe", "Modes", "8201A20001016161", "A20001016161"));
+        Assert.Equal("v|True", LazyRun(LazyRows.Value.Assembly, "Probe", "ListView", "8201A20001016161"));
         Assert.Equal("1|1|a|True", LazyRun(LazyRows.Value.Assembly, "Probe", "Values", "8201A20001016161"));
         Assert.Equal("True", LazyRun(LazyRows.Value.Assembly, "Probe", "Indefinite", "BF0001016161FF"));
         Assert.Equal("False", LazyRun(LazyRows.Value.Assembly, "Probe", "Indefinite", "A20001016161"));
     }
+
+    // A selected case of a map whose members are all left out when null writes the empty map.
+    [Theory]
+    [InlineData("WrittenOmitted", "", "A0")]
+    public void LazyUnionWritesASelectedEmptyMapCaseOnlyWhenEveryMemberIsLeftOutWhenNull(string method, string hex, string expected) =>
+        Assert.Equal(expected, LazyRun(LazyRows.Value.Assembly, "Probe", method, hex));
 
     // Default, equality by case number and slice identity (the view bit ignored), ToString.
     [Fact]
