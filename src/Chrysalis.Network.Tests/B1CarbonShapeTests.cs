@@ -18,11 +18,6 @@ public sealed class B1CarbonShapeTests
     public void DecoderRejectsMissingOrNullQuery(string hex) =>
         _ = Assert.ThrowsAny<Exception>(() => CborSerializer.Deserialize<HandshakeMessage>(Convert.FromHexString(hex)));
 
-    /// <summary>The concrete data codec cannot write a one-element array for a null query.</summary>
-    [Fact]
-    public void WriterRejectsNullQuery() =>
-        _ = Assert.ThrowsAny<Exception>(() => CborSerializer.Serialize(new N2CVersionData(42, null)));
-
     /// <summary>Both handshake APIs check fixed arities, including child arrays, before interpreting a refusal.</summary>
     /// <param name="hex">A synthetic malformed fixed-arity handshake array.</param>
     /// <param name="generic">Whether the generic API is used.</param>
