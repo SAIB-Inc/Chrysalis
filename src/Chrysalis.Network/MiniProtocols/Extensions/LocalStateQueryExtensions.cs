@@ -76,18 +76,18 @@ public static class LocalStateQueryExtensions
     /// </summary>
     /// <param name="localStateQuery">The LocalStateQuery protocol instance.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A task yielding the ledger tip: its point, with <see cref="Tip.BlockNumber"/> null, because this query reports no block number.</returns>
+    /// <returns>A task yielding the ledger tip as a <see cref="LedgerTipResponse"/>; this query reports no block number.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era these helpers cannot query, including Dijkstra (7), when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
     /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
-    public static Task<Tip> GetTipAsync(this LocalStateQuery localStateQuery, CancellationToken cancellationToken = default)
+    public static Task<LedgerTipResponse> GetTipAsync(this LocalStateQuery localStateQuery, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(localStateQuery);
         return TipAsync(localStateQuery, null, cancellationToken);
     }
 
     // One definition per query: the helper above runs it on fresh state (held null), LedgerSnapshot on its own state.
-    internal static Task<Tip> TipAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
-        ExecuteAsync<Tip>(localStateQuery, held, RawQueries.GetCurrentEra, RawQueries.GetTip, Era.Conway, cancellationToken);
+    internal static Task<LedgerTipResponse> TipAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
+        ExecuteAsync<LedgerTipResponse>(localStateQuery, held, RawQueries.GetCurrentEra, RawQueries.GetTip, Era.Conway, cancellationToken);
 
     /// <summary>
     /// Gets the current era of the Cardano blockchain. Always re-acquires state to ensure fresh data.

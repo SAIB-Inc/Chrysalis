@@ -52,7 +52,6 @@ public sealed class N1QueryResultTests
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         CborRecord answer = await B1CarbonGuardTests.InvokeHelper(query, helper, deadline.Token);
         Assert.Equal(reply[2..], answer.Raw.ToArray());
-        Assert.Null((answer as Tip)?.BlockNumber);
         Assert.False(query.IsAcquired);
         // Acquire, the era query as cardano-cli sends it (c4-out-p7-003), the query in the answered era, release.
         List<byte[]> sent = replay.ReadSentPayloads();
@@ -100,7 +99,7 @@ public sealed class N1QueryResultTests
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         CborRecord answer = await B1CarbonGuardTests.InvokeHelper(query, helper, deadline.Token);
         Assert.Equal(golden, answer.Raw.ToArray());
-        if (answer is Tip tip)
+        if (answer is LedgerTipResponse tip)
         {
             Assert.Equal(9UL, Assert.IsType<SpecificPoint>(tip.Point).Slot);
             return;

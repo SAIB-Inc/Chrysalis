@@ -129,7 +129,7 @@ public sealed class NodeIntegrationTests
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(30));
         using NodeClient node = await NodeConnections.OpenAsync(deadline.Token);
-        (JsonElement expected, Tip actual) = await OracleCli.AtStableTipAsync("lsq-tip", async (tip, ct) => (tip, await node.LocalStateQuery.GetTipAsync(ct)), deadline.Token);
+        (JsonElement expected, LedgerTipResponse actual) = await OracleCli.AtStableTipAsync("lsq-tip", async (tip, ct) => (tip, await node.LocalStateQuery.GetTipAsync(ct)), deadline.Token);
         ProtocolOracles.AssertPoint(expected, actual.Point);
     }
 

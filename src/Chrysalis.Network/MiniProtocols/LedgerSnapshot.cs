@@ -1,6 +1,5 @@
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
-using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.Cbor.LocalStateQuery;
 using Chrysalis.Network.MiniProtocols.Extensions;
 
@@ -35,7 +34,7 @@ public sealed class LedgerSnapshot : IAsyncDisposable
 
     /// <summary>Gets the ledger tip of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetTipAsync"/>.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public Task<Tip> GetTipAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.TipAsync(_owner, this, cancellationToken);
+    public Task<LedgerTipResponse> GetTipAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.TipAsync(_owner, this, cancellationToken);
 
     /// <summary>Gets the current era of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetCurrentEraAsync"/>.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>

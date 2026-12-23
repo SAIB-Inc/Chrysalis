@@ -5,6 +5,7 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Network.Cbor.Common;
 
 namespace Chrysalis.Network.Cbor.LocalStateQuery;
 
@@ -38,6 +39,16 @@ public partial record UtxoByAddressResponse(
 [CborList]
 public partial record CurrentProtocolParamsResponse(
     [CborOrder(0)] ProtocolParams ProtocolParams
+) : CborRecord;
+
+/// <summary>
+/// The answer to the ledger-tip query: a point in consensus's one-item era-match wrapper, <c>[point]</c>.
+/// </summary>
+/// <param name="Point">The point (slot and block hash) at the tip of the ledger.</param>
+[CborSerializable]
+[CborList]
+public partial record LedgerTipResponse(
+    [CborOrder(0)] Point Point
 ) : CborRecord;
 
 /// <summary>
