@@ -246,7 +246,7 @@ public sealed class NodeIntegrationTests
             JsonElement after = await MempoolInfoAsync("monitor-sizes-after", deadline.Token);
             if (Sizes(before).SequenceEqual(Sizes(after)))
             {
-                Assert.Equal(Sizes(before), sizes.Sizes);
+                Assert.Equal([sizes.Sizes.CapacityInBytes, sizes.Sizes.SizeInBytes, sizes.Sizes.TxCount], Sizes(before));
                 return;
             }
         }
@@ -306,7 +306,7 @@ public sealed class NodeIntegrationTests
                 using NodeClient node = await NodeConnections.OpenAsync(ct);
                 _ = await node.LocalTxMonitor.AcquireAsync(ct);
                 ReplyGetMeasures response = Assert.IsType<ReplyGetMeasures>(await node.LocalTxMonitor.GetMeasuresAsync(ct));
-                return (Count: response.Slot, Values: response.Measures.ToDictionary(pair => pair.Key, pair => pair.Value.Select(value => checked((long)value)).ToArray(), StringComparer.Ordinal));
+                return (Count: response.TxCount, Values: response.Measures.ToDictionary(pair => pair.Key, pair => (long[])[checked((long)pair.Value.CurrentSize), checked((long)pair.Value.MaxCapacity)], StringComparer.Ordinal));
             }, deadline.Token);
         Assert.Equal(expected.GetProperty("numberOfTxs").GetUInt64(), actual.Count);
         Assert.Equal([expected.GetProperty("sizeInBytes").GetInt64(), expected.GetProperty("capacityInBytes").GetInt64()], actual.Values["transaction_bytes"]);
