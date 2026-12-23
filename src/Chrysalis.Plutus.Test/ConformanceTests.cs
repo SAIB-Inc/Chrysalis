@@ -148,8 +148,7 @@ public sealed class ConformanceTests
         else
         {
             Program<DeBruijn> expectedProg = ReadExpectedProgram(isFlat, expectedText, expectedBytes, textExpectedPath, failures);
-            string actualPretty = PrettyPrinter.Print(new Program<DeBruijn>(actualInput!.Version, actualResultTerm!));
-            if (!string.Equals(actualPretty, PrettyPrinter.Print(expectedProg), StringComparison.Ordinal))
+            if (actualInput!.Version != expectedProg.Version || !SameTerm(actualResultTerm!, expectedProg.Term))
             {
                 failures.Add("result");
             }
@@ -222,6 +221,18 @@ public sealed class ConformanceTests
         DecodeMarker => OutcomeKind.DecodeError,
         EvalMarker => OutcomeKind.EvalFailure,
         _ => OutcomeKind.Program
+    };
+
+    // Equal records, with the fields of a constr and the branches of a case compared item by item, which record equality compares by reference.
+    internal static bool SameTerm(Term<DeBruijn> a, Term<DeBruijn> b) => (a, b) switch
+    {
+        (LambdaTerm<DeBruijn> x, LambdaTerm<DeBruijn> y) => x.Parameter == y.Parameter && SameTerm(x.Body, y.Body),
+        (ApplyTerm<DeBruijn> x, ApplyTerm<DeBruijn> y) => SameTerm(x.Function, y.Function) && SameTerm(x.Argument, y.Argument),
+        (DelayTerm<DeBruijn> x, DelayTerm<DeBruijn> y) => SameTerm(x.Body, y.Body),
+        (ForceTerm<DeBruijn> x, ForceTerm<DeBruijn> y) => SameTerm(x.Body, y.Body),
+        (ConstrTerm<DeBruijn> x, ConstrTerm<DeBruijn> y) => x.Tag == y.Tag && x.Fields.SequenceEqual(y.Fields, SameTerm),
+        (CaseTerm<DeBruijn> x, CaseTerm<DeBruijn> y) => SameTerm(x.Scrutinee, y.Scrutinee) && x.Branches.SequenceEqual(y.Branches, SameTerm),
+        _ => a.Equals(b),
     };
 
     private static Program<DeBruijn> ReadExpectedProgram(

@@ -35,7 +35,7 @@ public static class UplcParser
         return OnLargeStack(() => new DeBruijnConverter().Convert(program));
     }
 
-    private static T OnLargeStack<T>(Func<T> walk)
+    internal static T OnLargeStack<T>(Func<T> walk)
     {
         T? result = default;
         ExceptionDispatchInfo? error = null;
