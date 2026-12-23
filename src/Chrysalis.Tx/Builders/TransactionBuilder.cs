@@ -144,20 +144,22 @@ public class TransactionBuilder
     public static TransactionBuilder Create(ProtocolParams protocolParams) => new() { ProtocolParams = protocolParams };
 
     /// <summary>Adds a transaction input.</summary>
+    /// <exception cref="InvalidOperationException">The builder already spends this input (the same transaction id and index).</exception>
     public TransactionBuilder AddInput(TransactionInput input)
     {
-        _inputs.Add(input);
-        return this;
+        if (HoldsInput(_inputs, input))
+        {
+            throw TransactionBuilderExtensions.DuplicateInput(input);
+        }
+        return AppendInput(input);
     }
 
     /// <summary>Adds a transaction input from its transaction id and index.</summary>
-    public TransactionBuilder AddInput(TxId txId, ulong index)
-    {
-        _inputs.Add(TransactionInput.Create(txId, index));
-        return this;
-    }
+    /// <exception cref="InvalidOperationException">The builder already spends this input (the same transaction id and index).</exception>
+    public TransactionBuilder AddInput(TxId txId, ulong index) => AddInput(TransactionInput.Create(txId, index));
 
     /// <summary>Adds a transaction input from "txHash#index" format.</summary>
+    /// <exception cref="InvalidOperationException">The builder already spends this input (the same transaction id and index).</exception>
     public TransactionBuilder AddInput(string utxoRef)
     {
         ArgumentNullException.ThrowIfNull(utxoRef);
@@ -169,10 +171,11 @@ public class TransactionBuilder
     /// Adds an input built with <see cref="InputBuilder"/>, automatically tracking
     /// witness requirements, scripts, datums, and redeemers.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The builder already spends this input (the same transaction id and index).</exception>
     public TransactionBuilder AddInput(InputBuilderResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        _inputs.Add(result.Input);
+        _ = AddInput(result.Input);
         WitnessReqs.Add(result.Requirements);
         _ = RedeemerSet.AddSpend(result);
 
@@ -191,6 +194,13 @@ public class TransactionBuilder
             _ = AddRequiredSigner(signer);
         }
 
+        return this;
+    }
+
+    // Does not refuse a repeat: a template's hooks may still set its inputs anew, and the template refuses a repeat after them.
+    internal TransactionBuilder AppendInput(TransactionInput input)
+    {
+        _inputs.Add(input);
         return this;
     }
 

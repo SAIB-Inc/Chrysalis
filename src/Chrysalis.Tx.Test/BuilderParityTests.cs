@@ -51,6 +51,14 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         Assert.Equal(0UL, body.ValidityIntervalStart);
     }
 
+    // A validity end of slot zero is an end, as TxBuilder writes it: the body carries it.
+    [Fact]
+    public async Task Template_WritesAValidityEndOfZero()
+    {
+        TransactionTemplate<int> template = Template(Funds(30_000_000)).SetValidTo(0).Build();
+        Assert.Equal(0UL, Body(await template(0, TestContext.Current.CancellationToken)).TimeToLive);
+    }
+
     // One validity window through each builder: the same body fields, and the low builder reads them back.
     [Fact]
     public async Task EveryBuilder_WritesTheSameValidityWindow()
@@ -67,6 +75,34 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
             Assert.Equal(100UL, Body(transaction).ValidityIntervalStart);
             Assert.Equal(200UL, Body(transaction).TimeToLive);
         }
+    }
+
+    // The same UTxO given to AddInput twice is refused at the second call, in the words a template uses, and the first stays the only input.
+    [Fact]
+    public async Task TxBuilder_RefusesAUtxoAddedTwice()
+    {
+        ResolvedInput funds = Funds(30_000_000);
+        TxBuilder builder = Medium(funds).AddInput(funds).PayLovelace(Other, 5_000_000);
+        string words = $"Duplicate spending input {funds.Outref.TransactionId}#{funds.Outref.Index}.";
+        Assert.Equal(words, Assert.Throws<InvalidOperationException>(() => builder.AddInput(funds)).Message);
+        Assert.Equal(words, Assert.Throws<InvalidOperationException>(() => builder.AddInput(funds, PlutusInt.Create(42))).Message);
+        Assert.Equal(words, Assert.Throws<InvalidOperationException>(() => builder.AddInput(funds, PlutusInt.Create(42), PlutusInt.Create(1))).Message);
+        Assert.Single(Body(await builder.CompleteAsync(TestContext.Current.CancellationToken)).Inputs);
+    }
+
+    // The same input given to the low builder twice, by any AddInput form, is refused in the same words, and the first stays the only input.
+    [Fact]
+    public void TransactionBuilder_RefusesAnInputAddedTwice()
+    {
+        ResolvedInput funds = Funds(30_000_000);
+        TransactionInput input = funds.Outref;
+        TransactionBuilder builder = new TransactionBuilder().AddInput(input);
+        string words = $"Duplicate spending input {input.TransactionId}#{input.Index}.";
+        Assert.Equal(words, Assert.Throws<InvalidOperationException>(() => builder.AddInput(input)).Message);
+        Assert.Equal(words, Assert.Throws<InvalidOperationException>(() => builder.AddInput(input.TransactionId, input.Index)).Message);
+        Assert.Equal(words, Assert.Throws<InvalidOperationException>(() => builder.AddInput($"{input.TransactionId}#{input.Index}")).Message);
+        Assert.Equal(words, Assert.Throws<InvalidOperationException>(() => builder.AddInput(new InputBuilder(input, funds.Output).PaymentKey())).Message);
+        Assert.Single(builder.Inputs);
     }
 
     // One intent (a payment, a native mint, a V3 script spend, a certificate and metadata inside a validity window) through the low builder with CalculateFee, TxBuilder and a template:

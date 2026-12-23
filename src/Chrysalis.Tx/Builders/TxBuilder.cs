@@ -86,26 +86,40 @@ public class TxBuilder
     private NetworkType Network => _network ??= _provider.NetworkType;
 
     /// <summary>Explicitly spend a UTxO (key-based, no script).</summary>
+    /// <exception cref="InvalidOperationException">The builder already spends this UTxO (the same transaction id and index).</exception>
     public TxBuilder AddInput(ResolvedInput utxo)
     {
-        _explicitInputs.Add(new InputDirective(utxo, null, null));
-        return this;
+        ArgumentNullException.ThrowIfNull(utxo);
+        return Spend(new InputDirective(utxo, null, null));
     }
 
     /// <summary>Explicitly spend a script UTxO with redeemer. Auto-detects script from UTxO output or reference inputs.</summary>
+    /// <exception cref="InvalidOperationException">The builder already spends this UTxO (the same transaction id and index).</exception>
     public TxBuilder AddInput(ResolvedInput utxo, ICborType redeemer)
     {
+        ArgumentNullException.ThrowIfNull(utxo);
         ArgumentNullException.ThrowIfNull(redeemer);
-        _explicitInputs.Add(new InputDirective(utxo, ToPlutusData(redeemer), null));
-        return this;
+        return Spend(new InputDirective(utxo, ToPlutusData(redeemer), null));
     }
 
     /// <summary>Explicitly spend a script UTxO with redeemer and explicit datum (for datum-hash UTxOs).</summary>
+    /// <exception cref="InvalidOperationException">The builder already spends this UTxO (the same transaction id and index).</exception>
     public TxBuilder AddInput(ResolvedInput utxo, ICborType redeemer, ICborType datum)
     {
+        ArgumentNullException.ThrowIfNull(utxo);
         ArgumentNullException.ThrowIfNull(redeemer);
         ArgumentNullException.ThrowIfNull(datum);
-        _explicitInputs.Add(new InputDirective(utxo, ToPlutusData(redeemer), ToPlutusData(datum)));
+        return Spend(new InputDirective(utxo, ToPlutusData(redeemer), ToPlutusData(datum)));
+    }
+
+    // The same UTxO twice would be counted twice and written into the body twice.
+    private TxBuilder Spend(InputDirective directive)
+    {
+        if (_explicitInputs.Exists(other => InputComparer.Compare(other.Utxo.Outref, directive.Utxo.Outref) == 0))
+        {
+            throw TransactionBuilderExtensions.DuplicateInput(directive.Utxo.Outref);
+        }
+        _explicitInputs.Add(directive);
         return this;
     }
 

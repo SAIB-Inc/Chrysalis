@@ -51,7 +51,7 @@ public sealed class TransactionTemplateBuilder<T>
     private NativeScriptBuilder<T>? _nativeScriptBuilder;
     private readonly List<TransactionInput> _excludedUtxos = [];
     private ulong? _validFrom;
-    private ulong _validTo;
+    private ulong? _validTo;
     private Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>>? _evaluator;
     private CoinSelectionStrategy _coinSelectionStrategy = CoinSelectionStrategy.LargestFirst;
     private ulong _feePadding;
@@ -309,9 +309,9 @@ public sealed class TransactionTemplateBuilder<T>
             _ = context.TxBuilder.SetValidFrom(validFrom);
         }
 
-        if (_validTo > 0)
+        if (_validTo is { } validTo)
         {
-            _ = context.TxBuilder.SetValidTo(_validTo);
+            _ = context.TxBuilder.SetValidTo(validTo);
         }
 
         if (!parties.TryGetValue("change", out string? changeAddrBech32))
@@ -451,7 +451,7 @@ public sealed class TransactionTemplateBuilder<T>
         {
             if (!spendingOutrefs.Add(input))
             {
-                throw new InvalidOperationException($"Duplicate spending input {input.TransactionId}#{input.Index}.");
+                throw TransactionBuilderExtensions.DuplicateInput(input);
             }
             spending.Add(utxoLookup.TryGetValue(input, out ResolvedInput? resolved)
                 ? resolved : TransactionBuilderExtensions.Resolve(input, allUtxos));
@@ -758,7 +758,7 @@ public sealed class TransactionTemplateBuilder<T>
             if (inputOptions.UtxoRef is not null)
             {
                 context.SpecifiedInputs.Add(inputOptions.UtxoRef.Value);
-                _ = context.TxBuilder.AddInput(inputOptions.UtxoRef.Value);
+                _ = context.TxBuilder.AppendInput(inputOptions.UtxoRef.Value);
             }
 
             if (inputOptions.Redeemer is not null || inputOptions.RedeemerBuilder is not null)

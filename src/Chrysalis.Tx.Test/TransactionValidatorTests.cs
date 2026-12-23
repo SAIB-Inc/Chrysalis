@@ -18,7 +18,8 @@ public class TransactionValidatorTests
     {
         TransactionBuilder builder = CreateBuilder();
         builder.AddInput(TxId.Parse("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD"), 0);
-        builder.AddInput(TxId.Parse("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD"), 0);
+        // AddInput refuses a repeat; SetInputs takes the list as given.
+        builder.SetInputs([builder.Inputs[0], builder.Inputs[0]]);
 
         List<string> issues = TransactionValidator.Validate(builder);
         Assert.Contains(issues, i => i.Contains("Duplicate input", StringComparison.Ordinal));
