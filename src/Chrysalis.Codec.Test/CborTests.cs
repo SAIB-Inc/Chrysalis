@@ -15,11 +15,9 @@ using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using OutputReference = Chrysalis.Codec.Types.Plutus.OutputReference;
+using static Chrysalis.Codec.Test.ReadApiFixtures;
 
 namespace Chrysalis.Codec.Test;
-
-
-internal record TestRecord(string P, int I);
 
 // Test record with required fields - all fields must be present
 [CborSerializable]
@@ -930,12 +928,6 @@ public class CborTests(ITestOutputHelper output)
         Assert.False(string.IsNullOrEmpty(error.Expected));
         Assert.False(string.IsNullOrEmpty(error.Actual));
         return error;
-    }
-
-    private static byte[] LoadTestBlock(string filename)
-    {
-        string hex = File.ReadAllText(Path.Combine("TestData", filename)).Trim();
-        return Convert.FromHexString(hex);
     }
 
     [Fact]

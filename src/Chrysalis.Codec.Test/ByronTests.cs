@@ -5,17 +5,12 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
+using static Chrysalis.Codec.Test.ReadApiFixtures;
 
 namespace Chrysalis.Codec.Test;
 
 public class ByronTests
 {
-    private static byte[] LoadTestBlock(string filename)
-    {
-        string hex = File.ReadAllText(Path.Combine("TestData", filename)).Trim();
-        return Convert.FromHexString(hex);
-    }
-
     [Fact]
     public void ReadingAByronMainBlockDoesNotAllocateAValidator()
     {

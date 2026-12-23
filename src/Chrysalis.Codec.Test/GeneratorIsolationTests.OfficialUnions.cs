@@ -224,10 +224,12 @@ public partial class GeneratorIsolationTests
         Assert.DoesNotContain(result.Results.Single().GeneratedSources, s => s.SourceText.ToString().Contains("__Matches", StringComparison.Ordinal));
     }
 
-    private static byte[] EmitUnionProbe(CSharpCompilation input)
+    // Generator diagnostics, errors and warnings other than expectedWarning, which a probe may hold on purpose, fail the row.
+    private static byte[] EmitUnionProbe(CSharpCompilation input, string? expectedWarning = null)
     {
         GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _);
         Assert.Empty(driver.GetRunResult().Diagnostics);
+        Assert.Empty(output.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning && diagnostic.Id != expectedWarning));
         using MemoryStream image = new();
         Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
@@ -422,13 +424,7 @@ public partial class GeneratorIsolationTests
             }
             """;
         CSharpCompilation input = CreateCompilation("GenericUnionProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity == DiagnosticSeverity.Error)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        string actual = (string)Assembly.Load(image.ToArray()).GetType("GenericUnionProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null)!;
+        string actual = (string)Assembly.Load(EmitUnionProbe(input)).GetType("GenericUnionProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null)!;
         Assert.Equal("case text", actual);
     }
 
@@ -635,10 +631,10 @@ public partial class GeneratorIsolationTests
             object vrf = vrfType.GetMethod("Create")!.Invoke(null, [new ReadOnlyMemory<byte>([1]), new ReadOnlyMemory<byte>([2])])!;
             object wrappedVrf = vrfUnionType.GetConstructor([vrfType])!.Invoke([vrf]);
             byte[] vrfRaw = ((ICborType)wrappedVrf).Raw.ToArray();
-            Assert.True(vrfRead.Invoke(null, [new ReadOnlyMemory<byte>(vrfRaw)]) is IUnion { Value: not null });
+            Assert.True(vrfRead.Invoke(null, [new ReadOnlyMemory<byte>(vrfRaw)]) is IUnion { Value: ICborType vrfCase } && vrfCase.GetType() == vrfType && vrfCase.Raw.Span.SequenceEqual(vrfRaw));
 
             // ExtManual (manual Read/Write without CBOR shape attributes) constructs and round-trips via declared Read.
-            Assert.True(manualRead.Invoke(null, [new ReadOnlyMemory<byte>([0x41, 0xAA])]) is IUnion { Value: not null });
+            Assert.True(manualRead.Invoke(null, [new ReadOnlyMemory<byte>([0x41, 0xAA])]) is IUnion { Value: ICborType manualCase } && manualCase.GetType() == extAsm.GetType("ExternalCases.ExtManual", true) && manualCase.Raw.Span.SequenceEqual(new byte[] { 0x41, 0xAA }));
 
             // ExtDisplay with unrelated convenience Create overloads keeps explicit [CborOrder(0)] Tag across both ref modes.
             Type singleDisplayType = hostAsm.GetType("HostParity.SingleDisplayExt", true)!;
@@ -1049,16 +1045,11 @@ public partial class GeneratorIsolationTests
                 [CborOrder(1)] public partial string Text { get; }
             }
             """;
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(
-            CreateCompilation("SecondaryProbe", probeSource), out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Assert.Empty(driver.GetRunResult().Diagnostics);
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        string gen = GeneratedText(driver, "Probe.Disambiguated");
+        CSharpCompilation input = CreateCompilation("SecondaryProbe", probeSource);
+        string gen = GeneratedText(CreateDriver().RunGenerators(input, cancellationToken: CancellationToken.None), "Probe.Disambiguated");
         Assert.Contains("_ResolveIdx", gen, StringComparison.Ordinal);
 
-        Assembly asm = Assembly.Load(image.ToArray());
+        Assembly asm = Assembly.Load(EmitUnionProbe(input));
         Type unionType = asm.GetType("Probe.Disambiguated", true)!;
         MethodInfo read = unionType.GetMethod("Read", [typeof(ReadOnlyMemory<byte>)])!;
         IUnion u1 = (IUnion)read.Invoke(null, [new ReadOnlyMemory<byte>([0x82, 0x00, 0x05])])!;
@@ -1119,14 +1110,7 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborUnion]
             public readonly partial union TaggedUnion(TaggedIndexed) : ICborType;
             """;
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(
-            CreateCompilation("DiscriminantProbe", source), out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Assert.Empty(driver.GetRunResult().Diagnostics);
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-
-        Assembly asm = Assembly.Load(image.ToArray());
+        Assembly asm = Assembly.Load(EmitUnionProbe(CreateCompilation("DiscriminantProbe", source)));
         Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("DiscriminantProbe." + name, true)!);
         OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleUnion"), ReadOf("OnlyTwo"), "8102");
         OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleUnion"), ReadOf("OnlyTwo"), "8103");
@@ -1154,13 +1138,7 @@ public partial class GeneratorIsolationTests
             }
             """;
         CSharpCompilation input = CreateCompilation("UndefinedProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Assert.Empty(driver.GetRunResult().Diagnostics);
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult result = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
-
-        Type probe = Assembly.Load(image.ToArray()).GetType("Snapshot.Probe", throwOnError: true)!;
+        Type probe = Assembly.Load(EmitUnionProbe(input)).GetType("Snapshot.Probe", throwOnError: true)!;
         Func<byte[], (int? First, int Second)> readPair =
             probe.GetMethod("ReadPair")!.CreateDelegate<Func<byte[], (int? First, int Second)>>();
         (int? first, int second) = readPair([0x82, 0xF7, 0x05]);
@@ -1194,44 +1172,7 @@ public partial class GeneratorIsolationTests
                 [CborProperty(3)] public partial CborMap<string, string?> MapTexts { get; }
             }
             """;
-        CSharpCompilation input = CreateCompilation("NullableTypeofProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Assert.Empty(driver.GetRunResult().Diagnostics);
-        Diagnostic[] errors = [.. output.GetDiagnostics(cancellationToken: CancellationToken.None).Where(d => d.Severity == DiagnosticSeverity.Error)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-    }
-
-    [Fact]
-    public void OfficialStructUnionEmitsUnionMembersAndCompiles()
-    {
-        const string source = """
-            #nullable enable
-            global using System;
-            using System.Runtime.CompilerServices;
-            using Chrysalis.Codec.Serialization;
-            using Chrysalis.Codec.Serialization.Attributes;
-            namespace Snapshot;
-            [CborSerializable, CborUnion]
-            public readonly partial union Choice(First, Second) : ICborType;
-            [CborSerializable, CborList, CborIndex(0)]
-            public readonly partial record struct First : ICborType
-            {
-                [CborOrder(0)] public partial int Tag { get; }
-                [CborOrder(1)] public partial int Value { get; }
-            }
-            [CborSerializable]
-            public readonly partial record struct Second : ICborType
-            {
-                public partial string Text { get; }
-            }
-            """;
-        CSharpCompilation input = CreateCompilation("OfficialUnionProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Assert.Empty(driver.GetRunResult().Diagnostics);
-        Diagnostic[] errors = [.. output.GetDiagnostics(cancellationToken: CancellationToken.None).Where(d => d.Severity == DiagnosticSeverity.Error)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        Assert.Contains(driver.GetRunResult().Results.Single().GeneratedSources,
-            s => s.HintName == "Snapshot.Choice.Serializer.g.cs");
+        _ = EmitUnionProbe(CreateCompilation("NullableTypeofProbe", source));
     }
 
     [Theory]
@@ -1314,14 +1255,7 @@ public partial class GeneratorIsolationTests
             }
             """;
         CSharpCompilation input = CreateCompilation("SignedSiblingParity", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity == DiagnosticSeverity.Error)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-
-        Type probe = Assembly.Load(image.ToArray()).GetType("SignedSiblingParity.Probe", throwOnError: true)!;
+        Type probe = Assembly.Load(EmitUnionProbe(input)).GetType("SignedSiblingParity.Probe", throwOnError: true)!;
         string methodName = useTaggedSibling ? "ExerciseTaggedSibling" : "ExerciseListSibling";
         _ = probe.GetMethod(methodName)!.Invoke(null, null);
     }
@@ -1414,14 +1348,7 @@ public partial class GeneratorIsolationTests
                 }
             }
             """;
-        CSharpCompilation input = CreateCompilation("TupleFallbackProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity == DiagnosticSeverity.Error)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        _ = Assembly.Load(image.ToArray()).GetType("TupleFallbackProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null);
+        RunUnionProbe(Assembly.Load(EmitUnionProbe(CreateCompilation("TupleFallbackProbe", source))), "TupleFallbackProbe");
     }
 
     [Fact]
@@ -1505,15 +1432,8 @@ public partial class GeneratorIsolationTests
                 }
             }
             """;
-        CSharpCompilation input = CreateCompilation("OuterProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity == DiagnosticSeverity.Error)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assembly asm = Assembly.Load(image.ToArray());
-        _ = asm.GetType("OuterProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null);
+        Assembly asm = Assembly.Load(EmitUnionProbe(CreateCompilation("OuterProbe", source)));
+        RunUnionProbe(asm, "OuterProbe");
 
         // A one-case union has no dispatch: it reads as its case does, tag-wrapped or not.
         Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("OuterProbe." + name, true)!);
@@ -1523,67 +1443,6 @@ public partial class GeneratorIsolationTests
         OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleTaggedUnion"), ReadOf("TaggedText"), "6161");
     }
 
-
-    [Fact]
-    public void PureUnindexedTupleUnionSupportsIndefiniteArrays()
-    {
-        const string source = """
-            #nullable enable
-            global using System;
-            using System.Runtime.CompilerServices;
-            using Chrysalis.Codec.Serialization;
-            using Chrysalis.Codec.Serialization.Attributes;
-            namespace PureTupleProbe;
-
-            [CborSerializable, CborList]
-            public readonly partial record struct T1 : ICborType { [CborOrder(0)] public partial int A { get; } }
-
-            [CborSerializable, CborList]
-            public readonly partial record struct T2 : ICborType
-            {
-                [CborOrder(0)] public partial int A { get; }
-                [CborOrder(1)] public partial int B { get; }
-            }
-
-            [CborSerializable, CborUnion]
-            public readonly partial union PureTupleUnion(T1, T2) : ICborType;
-
-            public static class Probe
-            {
-                public static void Exercise()
-                {
-                    byte[] def1 = [0x81, 0x01];
-                    byte[] def2 = [0x82, 0x01, 0x02];
-                    byte[] indef1 = [0x9F, 0x01, 0xFF];
-                    byte[] indef2 = [0x9F, 0x01, 0x02, 0xFF];
-
-                    foreach (byte[] wire in new byte[][] { def1, indef1 })
-                    {
-                        if (PureTupleUnion.Read(wire) is not T1 t1 || !CborSerializer.Serialize(new PureTupleUnion(t1)).AsSpan().SequenceEqual(wire) || PureTupleUnion.Read(wire) is not T1 { A: 1 })
-                            throw new InvalidOperationException("PureTupleUnion T1 failed.");
-                    }
-                    foreach (byte[] wire in new byte[][] { def2, indef2 })
-                    {
-                        if (PureTupleUnion.Read(wire) is not T2 t2 || !CborSerializer.Serialize(new PureTupleUnion(t2)).AsSpan().SequenceEqual(wire) || PureTupleUnion.Read(wire) is not T2 { A: 1, B: 2 })
-                            throw new InvalidOperationException("PureTupleUnion T2 failed.");
-                    }
-                    foreach (byte[] bad in new byte[][] { [0x80], [0x9F, 0xFF], [0x83, 0x01, 0x02, 0x03], [0x9F, 0x01, 0x02, 0x03, 0xFF], [0x9F, 0x01, 0x02], [0xC1, 0x82, 0x01, 0x02] })
-                    {
-                        try { _ = PureTupleUnion.Read(bad); throw new InvalidOperationException("PureTupleUnion.Read must reject invalid input."); }
-                        catch (CborDecodeException) { }
-                    }
-                }
-            }
-            """;
-        CSharpCompilation input = CreateCompilation("PureTupleProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        _ = Assembly.Load(image.ToArray()).GetType("PureTupleProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null);
-    }
     [Fact]
     public void UnindexedTupleAndMixedTupleUnionsSupportIndefiniteArraysAndCompileCleanly()
     {
@@ -1707,14 +1566,7 @@ public partial class GeneratorIsolationTests
                 }
             }
             """;
-        CSharpCompilation input = CreateCompilation("TupleDispatchProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        _ = Assembly.Load(image.ToArray()).GetType("TupleDispatchProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null);
+        RunUnionProbe(Assembly.Load(EmitUnionProbe(CreateCompilation("TupleDispatchProbe", source))), "TupleDispatchProbe");
     }
 
     [Fact]
@@ -1806,14 +1658,7 @@ public partial class GeneratorIsolationTests
                 }
             }
             """;
-        CSharpCompilation input = CreateCompilation("ExplicitRawProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity == DiagnosticSeverity.Error)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        _ = Assembly.Load(image.ToArray()).GetType("ExplicitRawProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null);
+        RunUnionProbe(Assembly.Load(EmitUnionProbe(CreateCompilation("ExplicitRawProbe", source))), "ExplicitRawProbe");
     }
 
     [Fact]
@@ -1891,15 +1736,8 @@ public partial class GeneratorIsolationTests
                 }
             }
             """;
-        CSharpCompilation input = CreateCompilation("StaticConstrArityProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assembly asm = Assembly.Load(image.ToArray());
-        asm.GetType("StaticConstrArityProbe.Probe", true)!.GetMethod("Exercise")!.CreateDelegate<Action>()();
+        Assembly asm = Assembly.Load(EmitUnionProbe(CreateCompilation("StaticConstrArityProbe", source)));
+        RunUnionProbe(asm, "StaticConstrArityProbe");
 
         // A tag-switched union reads exactly what its case's own reader reads, or refuses what it refuses.
         Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("StaticConstrArityProbe." + name, true)!);
@@ -1960,7 +1798,7 @@ public partial class GeneratorIsolationTests
                     DynConstr unclaimed = DynConstr.Create(1, CborList.Create<int>([42]));
                     MixedConstrUnion built = new(unclaimed);
                     byte[] wire = CborSerializer.Serialize(built);
-                    if (MixedConstrUnion.Read(wire) is not DynConstr back || !CborSerializer.Serialize(new MixedConstrUnion(back)).AsSpan().SequenceEqual(wire))
+                    if (MixedConstrUnion.Read(wire) is not DynConstr { ConstrIndex: 1 } back || !CborSerializer.Serialize(new MixedConstrUnion(back)).AsSpan().SequenceEqual(wire))
                         throw new InvalidOperationException("Unclaimed dynamic constr round-trip failed.");
                     byte[] extended = DynConstr.Create(128, CborList.Create<int>([42])).Raw.ToArray();
                     if (MixedConstrUnion.Read(extended) is not DynConstr { ConstrIndex: 128 } large || System.Linq.Enumerable.Single(large.Fields) != 42
@@ -2016,14 +1854,7 @@ public partial class GeneratorIsolationTests
                 }
             }
             """;
-        CSharpCompilation input = CreateCompilation("MixedConstrProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assembly.Load(image.ToArray()).GetType("MixedConstrProbe.Probe", true)!.GetMethod("Exercise")!.CreateDelegate<Action>()();
+        RunUnionProbe(Assembly.Load(EmitUnionProbe(CreateCompilation("MixedConstrProbe", source))), "MixedConstrProbe");
     }
 
     [Fact]
@@ -2070,14 +1901,7 @@ public partial class GeneratorIsolationTests
                 }
             }
             """;
-        CSharpCompilation goodInput = CreateCompilation("OpenGenericProbe", goodOpenSource);
-        GeneratorDriver goodDriver = CreateDriver().RunGeneratorsAndUpdateCompilation(goodInput, out Compilation goodOut, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] goodErrors = [.. goodDriver.GetRunResult().Diagnostics.Concat(goodOut.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)];
-        Assert.True(goodErrors.Length == 0, string.Join(Environment.NewLine, goodErrors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = goodOut.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assembly.Load(image.ToArray()).GetType("OpenGenericProbe.Probe", true)!.GetMethod("Exercise")!.CreateDelegate<Action>()();
+        RunUnionProbe(Assembly.Load(EmitUnionProbe(CreateCompilation("OpenGenericProbe", goodOpenSource))), "OpenGenericProbe");
     }
 
     [Fact]
@@ -2184,15 +2008,8 @@ public partial class GeneratorIsolationTests
                 }
             }
             """;
-        CSharpCompilation input = CreateCompilation("TaggedConstrProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assembly asm = Assembly.Load(image.ToArray());
-        asm.GetType("TaggedConstrProbe.Probe", true)!.GetMethod("Exercise")!.CreateDelegate<Action>()();
+        Assembly asm = Assembly.Load(EmitUnionProbe(CreateCompilation("TaggedConstrProbe", source)));
+        RunUnionProbe(asm, "TaggedConstrProbe");
 
         // Past the tag switch a union reads exactly what its case's own reader reads.
         Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("TaggedConstrProbe." + name, true)!);
@@ -2271,14 +2088,7 @@ public partial class GeneratorIsolationTests
                 }
             }
             """;
-        CSharpCompilation input = CreateCompilation("SecNullProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assembly.Load(image.ToArray()).GetType("SecNullProbe.Probe", true)!.GetMethod("Exercise")!.CreateDelegate<Action>()();
+        RunUnionProbe(Assembly.Load(EmitUnionProbe(CreateCompilation("SecNullProbe", source))), "SecNullProbe");
     }
 
     [Fact]
@@ -2353,14 +2163,7 @@ public partial class GeneratorIsolationTests
                 }
             }
             """;
-        CSharpCompilation input = CreateCompilation("LaterDiscProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assembly.Load(image.ToArray()).GetType("LaterDiscProbe.Probe", true)!.GetMethod("Exercise")!.CreateDelegate<Action>()();
+        RunUnionProbe(Assembly.Load(EmitUnionProbe(CreateCompilation("LaterDiscProbe", source))), "LaterDiscProbe");
     }
 
     [Fact]
@@ -2408,13 +2211,6 @@ public partial class GeneratorIsolationTests
                 }
             }
             """;
-        CSharpCompilation input = CreateCompilation("WritableRawShapesProbe", source);
-        GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
-        Diagnostic[] errors = [.. driver.GetRunResult().Diagnostics.Concat(output.GetDiagnostics(cancellationToken: CancellationToken.None)).Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)];
-        Assert.True(errors.Length == 0, string.Join(Environment.NewLine, errors));
-        using MemoryStream image = new();
-        Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image, cancellationToken: CancellationToken.None);
-        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assembly.Load(image.ToArray()).GetType("WritableRawShapesProbe.Probe", true)!.GetMethod("Exercise")!.CreateDelegate<Action>()();
+        RunUnionProbe(Assembly.Load(EmitUnionProbe(CreateCompilation("WritableRawShapesProbe", source))), "WritableRawShapesProbe");
     }
 }

@@ -407,7 +407,7 @@ public partial class GeneratorIsolationTests
         public IEnumerable<string> Warnings(string id) => output.GetDiagnostics(cancellationToken: CancellationToken.None).Where(diagnostic => diagnostic.Id == id)
             .Select(static diagnostic => diagnostic.Location.SourceTree!.GetText(CancellationToken.None).Lines[diagnostic.Location.GetLineSpan().StartLinePosition.Line].ToString());
 
-        // The compiled assembly, built once; generator and compiler errors fail the row that asks for it.
-        public Assembly Assembly => field ??= Assembly.Load(EmitUnionProbe(input));
+        // The compiled assembly, built once; generator and compiler errors and warnings other than the CS8509 of its incomplete switches fail the row that asks for it.
+        public Assembly Assembly => field ??= Assembly.Load(EmitUnionProbe(input, "CS8509"));
     }
 }
