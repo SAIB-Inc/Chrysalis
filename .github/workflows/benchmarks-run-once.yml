@@ -50,7 +50,7 @@ jobs:
       - name: Run UtxoRpcBench
         run: |
           log="$RUNNER_TEMP/utxorpc-bench.log"
-          dotnet run -c Release --no-restore --project benchmarks/UtxoRpcBench -- --filter '*' --job Dry 2>&1 | tee "$log"
+          dotnet run -c Release --no-restore --project benchmarks/UtxoRpcBench -- --filter '*' 2>&1 | tee "$log"
           if grep -n -F \
             -e 'Benchmarks with issues' \
             -e 'ExitCode != 0 and no results reported' \
