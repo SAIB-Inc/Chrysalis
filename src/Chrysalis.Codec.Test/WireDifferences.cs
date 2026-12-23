@@ -139,7 +139,8 @@ internal static class WireDifferences
         return null;
     }
 
-    // Deliberately do not reorder maps with duplicate keys or composite keys.
+    // Deliberately do not reorder maps with duplicate keys, indefinite keys, or map, tag and simple-value keys;
+    // a definite array key, such as a redeemer's tag and index, moves as one key.
     private static Dictionary<string, int>? UniqueKeys(List<ReadOnlyMemory<byte>> children)
     {
         Dictionary<string, int> keys = [];
@@ -147,7 +148,7 @@ internal static class WireDifferences
         {
             ReadOnlySpan<byte> key = children[i].Span;
             int type = key[0] >> 5;
-            if (type > 3 || (key[0] & 31) == 31 || !keys.TryAdd($"{type}:{Argument(key)}:{Convert.ToHexString(key[Header(key)..])}", i))
+            if (type > 4 || (key[0] & 31) == 31 || !keys.TryAdd($"{type}:{Argument(key)}:{Convert.ToHexString(key[Header(key)..])}", i))
             {
                 return null;
             }
