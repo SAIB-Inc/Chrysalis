@@ -342,10 +342,10 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Register a delegate representative.</summary>
-    public TxBuilder AddRegisterDRep(Credential drep, ulong deposit)
+    /// <summary>Register a delegate representative; the anchor, when given, points to the DRep's published metadata.</summary>
+    public TxBuilder AddRegisterDRep(Credential drep, ulong deposit, Anchor? anchor = null)
     {
-        _certificateDirectives.Add(new CertificateDirective(RegDrepCert.Create(drep, deposit, null)));
+        _certificateDirectives.Add(new CertificateDirective(RegDrepCert.Create(drep, deposit, anchor)));
         return this;
     }
 
@@ -356,10 +356,10 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Update a delegate representative.</summary>
-    public TxBuilder AddUpdateDRep(Credential drep)
+    /// <summary>Update a delegate representative: the DRep's anchor becomes the one given, so without an anchor the DRep's published metadata is removed.</summary>
+    public TxBuilder AddUpdateDRep(Credential drep, Anchor? anchor = null)
     {
-        _certificateDirectives.Add(new CertificateDirective(UpdateDrepCert.Create(drep, null)));
+        _certificateDirectives.Add(new CertificateDirective(UpdateDrepCert.Create(drep, anchor)));
         return this;
     }
 
