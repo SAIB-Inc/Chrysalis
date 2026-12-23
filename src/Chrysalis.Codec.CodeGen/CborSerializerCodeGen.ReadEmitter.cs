@@ -425,7 +425,7 @@ public sealed partial class CborSerializerCodeGen
             _ = EmitPrimitiveOrObjectReader(sb, metadata, propertyName, fieldPath, errorStart, errorSlice, errorSlot);
             _ = sb.AppendLine("}");
             string context = $"error, data, reader.Buffer.Length, {errorStart}, {errorSlice}, \"{fieldPath}\"";
-            _ = sb.AppendLine($"catch (Exception error) when (CborError.ShouldWrapReader({context}, {expectedType}))");
+            _ = sb.AppendLine($"catch (Exception error) when (CborError.ShouldWrapReader(error, {errorStart}, \"{fieldPath}\"))");
             _ = sb.AppendLine("{");
             _ = sb.AppendLine($"throw CborError.Reader({context}, CborError.Expected({expectedType}));");
             _ = sb.AppendLine("}");

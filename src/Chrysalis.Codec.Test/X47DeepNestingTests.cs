@@ -180,46 +180,6 @@ public class X47FreshStackTests(ITestOutputHelper output)
         Assert.Same(error, Assert.Throws<InvalidOperationException>(() => CborFreshStackWire.Write((_, _) => throw error, new ArrayBufferWriter<byte>(), 1)));
     }
 
-    // Inside a union trial, an error that a reader records on the new thread is the one the caller takes, as without the hop:
-    // the final error of the union carries the recorded field path and offset.
-    [Fact]
-    public void H3_AReadTrialTravelsToTheNewThreadAndBack()
-    {
-        CborReadTrial previous = CborError.BeginReadTrial();
-        try
-        {
-            (string TypePath, int Offset, string Actual, string Expected) direct = Finished(viaHelper: false);
-            (string TypePath, int Offset, string Actual, string Expected) hopped = Finished(viaHelper: true);
-            Assert.Equal("X47.Union.X47.Field.X47.Inner", direct.TypePath);
-            Assert.Equal(3, direct.Offset);
-            Assert.Equal(direct, hopped);
-        }
-        finally
-        {
-            CborError.EndReadTrial(previous);
-        }
-
-        static (string TypePath, int Offset, string Actual, string Expected) Finished(bool viaHelper)
-        {
-            Exception error = CborError.Decode(Three, 1, "X47.Inner", "expected text");
-            int Fail(ReadOnlyMemory<byte> data, out int consumed)
-            {
-                consumed = 0;
-                _ = CborError.ShouldWrapReader(error, data, 2, 2, true, "X47.Field", typeof(int));
-                throw error;
-            }
-
-            Exception thrown = Assert.ThrowsAny<Exception>(() =>
-            {
-                _ = viaHelper ? CborFreshStackWire.Read(Fail, Three, out _) : Fail(Three, out _);
-            });
-            Assert.Same(error, thrown);
-            CborDecodeException finished = Assert.IsAssignableFrom<CborDecodeException>(
-                CborError.FinishReadTrial(thrown, CborError.TakeReadTrial(thrown), Three, "X47.Union"));
-            return (finished.TypePath, finished.Offset, finished.Actual, finished.Expected);
-        }
-    }
-
     [Fact]
     public void H4_WriteWritesTheBytesOfTheWorkIntoTheCallersBuffer()
     {
@@ -345,8 +305,6 @@ public class X47FreshStackTests(ITestOutputHelper output)
 // What a generated reader's filter does with an error that already holds a typed error: it adds its own level and lets the error go on.
 public class X47ErrorContextTests
 {
-    private static readonly byte[] Data = new byte[16];
-
     // A reader above a wrapper adds its field's path, and the position of that field, to the wrapper itself.
     [Fact]
     public void U1_AWrapperTakesTheLevelOfTheReaderAboveItInPlace()
@@ -354,7 +312,7 @@ public class X47ErrorContextTests
         CborDecodeException cause = new(0, "B", "x", "y");
         CborDecodeException wrapper = new(5, "A.B", "x", "y", cause);
 
-        Assert.False(CborError.ShouldWrapReader(wrapper, Data, 2, 7, true, "D.f", typeof(int)));
+        Assert.False(CborError.ShouldWrapReader(wrapper, 7, "D.f"));
 
         AssertAt(wrapper, "D.f.A.B", 12);
         Assert.Equal("CBOR D.f.A.B at byte 12: expected x; actual y.", wrapper.Message);
@@ -397,7 +355,7 @@ public class X47ErrorContextTests
         CborDecodeException cause = new(0, "B", "x", "y");
         CborValidationException wrapper = new(-1, "A.B", "x", "y", cause);
 
-        Assert.False(CborError.ShouldWrapReader(wrapper, Data, 2, 7, true, "D.f", typeof(int)));
+        Assert.False(CborError.ShouldWrapReader(wrapper, 7, "D.f"));
 
         AssertAt(wrapper, "D.f.A.B", -1);
         Assert.Same(cause, wrapper.InnerException);
@@ -416,12 +374,12 @@ public class X47ErrorContextTests
     }
 
     private static void Pass(CborDecodeException error, string path, int itemStart) =>
-        Assert.False(CborError.ShouldWrapReader(error, Data, 2, itemStart, true, path, typeof(int)));
+        Assert.False(CborError.ShouldWrapReader(error, itemStart, path));
 
     private static void AssertLeft(Exception error, string path, int offset)
     {
         CborDecodeException typed = Assert.IsAssignableFrom<CborDecodeException>(error);
-        Assert.True(CborError.ShouldWrapReader(typed, Data, 2, 5, true, "D.f", typeof(int)));
+        Assert.True(CborError.ShouldWrapReader(typed, 5, "D.f"));
         AssertAt(typed, path, offset);
     }
 

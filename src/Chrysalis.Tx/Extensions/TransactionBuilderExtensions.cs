@@ -236,7 +236,7 @@ public static class TransactionBuilderExtensions
     }
 
     internal static TransactionOutput ChangeCoin(TransactionOutput output, ulong coin) => WithAmount(output,
-        output.Amount is LovelaceWithMultiAsset assets ? LovelaceWithMultiAsset.Create(coin, assets.MultiAsset) : Lovelace.FromAmount(coin));
+        output.Amount is LovelaceWithMultiAsset assets ? LovelaceWithMultiAsset.Create(coin, assets.MultiAsset) : Lovelace.Create(coin));
 
     private static ulong SumCoins(IEnumerable<ResolvedInput> inputs) => inputs.Aggregate(0UL, (sum, input) => checked(sum + input.Output.Amount.Lovelace));
 

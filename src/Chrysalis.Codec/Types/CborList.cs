@@ -12,7 +12,7 @@ internal delegate int CborListItemWalker(ReadOnlyMemory<byte> rest, ReadOnlyMemo
 
 /// <summary>A CBOR array, optionally indefinite and optionally wrapped in set tag 258.</summary>
 [CborSerializable]
-public readonly partial record struct CborList<T> : ICborList<T>, IEnumerable<T>
+public readonly partial record struct CborList<T> : ICborType, IEnumerable<T>
 {
     private const ulong SetTag = 258;
     private readonly T[]? _items;

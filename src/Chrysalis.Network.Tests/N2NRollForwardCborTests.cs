@@ -53,7 +53,7 @@ public class N2NRollForwardCborTests
         byte[] header = payload[2..];
         Assert.Equal(header, decoded.Header.Raw.ToArray());
         Assert.Equal(HeaderBytes, ChainSyncHeader.Decode(payload).HeaderCbor.ToArray());
-        Assert.Equal(payload, CborSerializer.Serialize(N2NBlockHeader.Create(decoded.EraTag, CborAny.FromRaw(header))));
+        Assert.Equal(payload, CborSerializer.Serialize(N2NBlockHeader.Create(decoded.EraTag, new CborAny(header))));
     }
 
     [Fact]

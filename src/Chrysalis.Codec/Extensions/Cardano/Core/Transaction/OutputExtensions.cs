@@ -35,7 +35,7 @@ public static class OutputExtensions
         /// <value>The output value.</value>
         public OutputValue Amount => self switch
         {
-            ByronTxOut byron => Lovelace.FromAmount(byron.Amount),
+            ByronTxOut byron => Lovelace.Create(byron.Amount),
             AlonzoTransactionOutput alonzoTxOutput => alonzoTxOutput.Amount,
             PostAlonzoTransactionOutput postAlonzoTxOutput => postAlonzoTxOutput.Amount,
             null => UnionRefusal.Default<OutputValue>(nameof(TransactionOutput))

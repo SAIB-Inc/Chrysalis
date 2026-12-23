@@ -39,7 +39,7 @@ internal static class ByteStringWire
         {
             value = ReadSlice(ref reader, data);
         }
-        catch (Exception error) when (CborError.ShouldWrapReader(error, data, reader.Buffer.Length, 0, false, fieldPath, typeof(ReadOnlyMemory<byte>)))
+        catch (Exception error) when (CborError.ShouldWrapReader(error, 0, fieldPath))
         {
             throw CborError.Reader(error, data, reader.Buffer.Length, 0, false, fieldPath, CborError.Expected(typeof(ReadOnlyMemory<byte>)));
         }

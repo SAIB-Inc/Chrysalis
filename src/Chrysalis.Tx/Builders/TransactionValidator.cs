@@ -93,10 +93,10 @@ public static class TransactionValidator
                 {
                     yield return new(TransactionRule.StakePoolTargetZero, $"Proposal {index} sets the stake pool target to 0; protocol version {version ?? UnknownVersion} refuses that.");
                 }
-                else if (proposal.GovAction is HardForkInitiationAction fork && fork.ProtocolVersion.SequenceNumber > uint.MaxValue)
+                else if (proposal.GovAction is HardForkInitiationAction fork && fork.ProtocolVersion.Minor > uint.MaxValue)
                 {
                     yield return new(TransactionRule.ProtocolVersionMinorTooLarge,
-                        $"Proposal {index} names protocol version {fork.ProtocolVersion.Major}.{fork.ProtocolVersion.SequenceNumber}; the minor version must fit in 32 bits.");
+                        $"Proposal {index} names protocol version {fork.ProtocolVersion.Major}.{fork.ProtocolVersion.Minor}; the minor version must fit in 32 bits.");
                 }
                 index++;
             }

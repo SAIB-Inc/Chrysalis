@@ -32,7 +32,7 @@ try
 {
 ClassValueItem = reader.ReadInt32();
 }
-catch (Exception error) when (CborError.ShouldWrapReader(error, data, reader.Buffer.Length, _errorStartClassValueItem, _errorSliceClassValueItem, "Snapshot.ClassValue.Item", typeof(int)))
+catch (Exception error) when (CborError.ShouldWrapReader(error, _errorStartClassValueItem, "Snapshot.ClassValue.Item"))
 {
 throw CborError.Reader(error, data, reader.Buffer.Length, _errorStartClassValueItem, _errorSliceClassValueItem, "Snapshot.ClassValue.Item", CborError.Expected(typeof(int)));
 }

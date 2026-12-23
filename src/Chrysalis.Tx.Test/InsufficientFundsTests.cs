@@ -121,7 +121,7 @@ public sealed class InsufficientFundsTests(BuilderFeeFixture fixture) : IClassFi
     {
         ResolvedInput spend = CoinSelectionTests.MakeUtxo(1, 3_000_000);
         string address = CliSnapshotProvider.Bech32(spend.Output);
-        TransactionBuilder builder = TransactionBuilder.Create(Parameters()).AddInput(spend.Outref).AddOutput(address, Lovelace.FromAmount(5_000_000));
+        TransactionBuilder builder = TransactionBuilder.Create(Parameters()).AddInput(spend.Outref).AddOutput(address, Lovelace.Create(5_000_000));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => builder.CalculateFee([], changeAddress: address, resolvedInputs: [spend]));
         Assert.Equal("Insufficient spending funds: short 2000000 lovelace from 1 input.", error.Message);
     }
@@ -131,7 +131,7 @@ public sealed class InsufficientFundsTests(BuilderFeeFixture fixture) : IClassFi
     {
         ResolvedInput spend = CoinSelectionTests.MakeUtxo(1, 10_000_000);
         string address = CliSnapshotProvider.Bech32(spend.Output);
-        TransactionBuilder builder = TransactionBuilder.Create(Parameters()).AddInput(spend.Outref).AddOutput(address, Lovelace.FromAmount(10_000_000));
+        TransactionBuilder builder = TransactionBuilder.Create(Parameters()).AddInput(spend.Outref).AddOutput(address, Lovelace.Create(10_000_000));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => builder.CalculateFee([], changeAddress: address, resolvedInputs: [spend]));
         Assert.Matches(@"^Insufficient spending funds: short [1-9][0-9]* lovelace from 1 input\.$", error.Message);
     }

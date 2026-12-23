@@ -15,7 +15,7 @@ internal static class ProtocolUpdateWire
             : babbage
                 ? new ProtocolParamUpdate(BabbageProtocolParamUpdate.Read(data, out consumed))
                 : new ProtocolParamUpdate(ConwayProtocolParamUpdate.Read(data, out consumed));
-        if (consumed != expectedConsumed || consumed <= 0)
+        if (consumed != expectedConsumed)
         {
             throw CborError.Decode(data, 0, nameof(ProtocolParamUpdate), "complete protocol parameter update map");
         }

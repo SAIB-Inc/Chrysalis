@@ -275,11 +275,9 @@ public sealed class OfficialUnionTxTests
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Scripts.Script"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Scripts.NativeScript"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Transaction.TransactionMetadatum"), unionTypes);
-        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Transaction.MetadatumInt"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.AuxiliaryData"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.OutputValue"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.MultiAsset"), unionTypes);
-        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.TokenBundle"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.DatumOption"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.Redeemers"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData"), unionTypes);

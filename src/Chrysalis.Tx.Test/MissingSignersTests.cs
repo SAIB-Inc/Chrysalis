@@ -166,7 +166,7 @@ public sealed class MissingSignersTests
 
     // The UTxO [SpentTxId, index] of 5 ada at the given address.
     private static ResolvedInput Spent(byte[] address, ulong index = 0) => new(TransactionInput.Create(new TxId(Convert.FromHexString(SpentTxId)), index),
-        PostAlonzoTransactionOutput.Create(AddressBytes.Create(address), Lovelace.FromAmount(5_000_000)));
+        PostAlonzoTransactionOutput.Create(AddressBytes.Create(address), Lovelace.Create(5_000_000)));
 
     // A voter [tag, key hash] and its vote yes, without an anchor, on the governance action [ActionId, 0].
     private static string Vote(string tag, KeyHash voter) => "82" + tag + "581C" + voter.ToString() + "A1" + "82" + "5820" + ActionId + "00" + "82" + "01" + "F6";

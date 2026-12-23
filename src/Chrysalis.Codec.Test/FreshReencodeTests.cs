@@ -673,7 +673,7 @@ public class FreshReencodeTests
         if (value is CborAny opaque)
         {
             // The entire wire item, rather than a decoded property, is the value of CborAny.
-            return CborAny.FromRaw(opaque.Raw);
+            return new CborAny(opaque.Raw);
         }
         Type type = value.GetType();
         if (value is ICborType cbor)

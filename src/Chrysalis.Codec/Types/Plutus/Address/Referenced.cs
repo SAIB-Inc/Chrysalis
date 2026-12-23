@@ -4,7 +4,7 @@ using Chrysalis.Codec.Serialization.Attributes;
 namespace Chrysalis.Codec.Types.Plutus.Address;
 
 /// <summary>
-/// Abstract base for referenced values that can be either inline or referenced by pointer.
+/// A value held inline or given as a pointer reference.
 /// </summary>
 /// <typeparam name="T">The type of the referenced value.</typeparam>
 [CborSerializable]

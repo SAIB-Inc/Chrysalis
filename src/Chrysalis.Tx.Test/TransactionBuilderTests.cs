@@ -461,8 +461,8 @@ public class TransactionBuilderTests
     {
         byte[] bytes = new byte[length];
         string hex = new('A', length * 2);
-        _ = Assert.Throws<ArgumentException>(() => new OutputBuilder(FakeAddress, Lovelace.FromAmount(2_000_000)).WithDatumHash(new DatumHash(bytes)));
-        _ = Assert.Throws<FormatException>(() => new OutputBuilder(FakeAddress, Lovelace.FromAmount(2_000_000)).WithDatumHash(DatumHash.Parse(hex)));
+        _ = Assert.Throws<ArgumentException>(() => new OutputBuilder(FakeAddress, Lovelace.Create(2_000_000)).WithDatumHash(new DatumHash(bytes)));
+        _ = Assert.Throws<FormatException>(() => new OutputBuilder(FakeAddress, Lovelace.Create(2_000_000)).WithDatumHash(DatumHash.Parse(hex)));
         _ = Assert.Throws<ArgumentException>(() => new TransactionBuilder().SetAuxiliaryDataHash(new Hash32(bytes)));
         _ = Assert.Throws<FormatException>(() => new TransactionBuilder().SetAuxiliaryDataHash(Hash32.Parse(hex)));
         _ = Assert.Throws<ArgumentException>(() => new TransactionBuilder().SetScriptDataHash(new Hash32(bytes)));

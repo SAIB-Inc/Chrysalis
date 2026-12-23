@@ -81,6 +81,6 @@ public sealed class TransactionAllocationTests(BuilderFeeFixture fixture) : ICla
     {
         ResolvedInput funds = CoinSelectionTests.MakeUtxo(1, 10_000_000);
         string address = CliSnapshotProvider.Bech32(funds.Output);
-        return TransactionBuilder.Create(fixture.Pp(fixture.Row("F01"))).AddInput(funds.Outref).AddOutput(address, Lovelace.FromAmount(5_000_000)).SetFee(200_000).Build();
+        return TransactionBuilder.Create(fixture.Pp(fixture.Row("F01"))).AddInput(funds.Outref).AddOutput(address, Lovelace.Create(5_000_000)).SetFee(200_000).Build();
     }
 }

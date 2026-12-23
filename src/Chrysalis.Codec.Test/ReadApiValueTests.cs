@@ -363,7 +363,7 @@ public class ReadApiValueTests(ITestOutputHelper output)
         Assert.Equal((Convert.ToHexString(alonzoFields.OperationalCertHotVkey.Span), alonzoFields.OperationalCertSequenceNumber, alonzoFields.OperationalCertKesPeriod, Convert.ToHexString(alonzoFields.OperationalCertSigma.Span)),
             (Convert.ToHexString(alonzoCert.HotVkey.Span), alonzoCert.SequenceNumber, alonzoCert.KesPeriod, Convert.ToHexString(alonzoCert.Sigma.Span)));
         ProtocolVersion alonzoVersion = Facade.ProtocolVersionOf(alonzoShaped);
-        Assert.Equal((alonzoFields.ProtocolMajor, alonzoFields.ProtocolMinor), (alonzoVersion.Major, alonzoVersion.SequenceNumber));
+        Assert.Equal((alonzoFields.ProtocolMajor, alonzoFields.ProtocolMinor), (alonzoVersion.Major, alonzoVersion.Minor));
         Assert.Equal(0UL, Facade.Height(boundary));
         Assert.Equal(0UL, Facade.Fee(ReadApiFixtures.CaseBodies(byronMain)[0]));
         Assert.True(Facade.Fee(ReadApiFixtures.CaseBodies(conway)[0]) > 0);

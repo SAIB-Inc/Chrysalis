@@ -1,6 +1,6 @@
 using System.Buffers;
 using Chrysalis.Codec.Serialization;
-using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Network.Cbor.LocalStateQuery;
 using Microsoft.CodeAnalysis;
@@ -14,7 +14,7 @@ public class RawCopyTests
     [Theory]
     [InlineData("1801", null, "1801")] // a plain copy keeps the two-byte 1
     [InlineData("1801", 2L, "02")]
-    public void ARecordThatHoldsItsOwnBytesWritesAnEdit(string original, long? value, string expected) => Check<PosixTime>(original, expected, PosixTime.Write,
+    public void ARecordThatHoldsItsOwnBytesWritesAnEdit(string original, long? value, string expected) => Check<OwnBytesNumber>(original, expected, OwnBytesNumber.Write,
         decoded => value is { } edit ? decoded with { Value = edit } : decoded with { }, changed => changed.Value);
 
     [Fact]
@@ -56,10 +56,10 @@ public class RawCopyTests
     public void TheLastAssignmentDecides(bool rawLast, string expected)
     {
         ArgumentNullException.ThrowIfNull(expected);
-        PosixTime decoded = CborSerializer.Deserialize<PosixTime>(Convert.FromHexString("1801"));
+        OwnBytesNumber decoded = CborSerializer.Deserialize<OwnBytesNumber>(Convert.FromHexString("1801"));
         byte[] forced = Convert.FromHexString("1803");
-        PosixTime changed = rawLast ? decoded with { Value = 2, Raw = forced } : decoded with { Raw = forced, Value = 2 };
-        Assert.Equal(Paths(expected), Paths(changed, PosixTime.Write));
+        OwnBytesNumber changed = rawLast ? decoded with { Value = 2, Raw = forced } : decoded with { Raw = forced, Value = 2 };
+        Assert.Equal(Paths(expected), Paths(changed, OwnBytesNumber.Write));
     }
 
     [Fact]
@@ -129,4 +129,12 @@ public class RawCopyTests
     }
 
     private static string Paths(string hex) => $"{hex} {hex} {hex} {hex.Length / 2}";
+}
+
+[CborSerializable]
+public partial record OwnBytesNumber(long Value) : ICborType
+{
+    public ReadOnlyMemory<byte> Raw { get; set; }
+    public ulong ConstrIndex => 0;
+    public bool IsIndefinite { get; set; }
 }

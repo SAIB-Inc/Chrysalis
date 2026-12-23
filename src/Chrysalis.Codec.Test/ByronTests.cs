@@ -640,7 +640,7 @@ public class ByronTests
         (string Key, string Value)[] entries = [.. attributes.Value.Select(entry => (Convert.ToHexString(entry.Key.Raw.Span), Convert.ToHexString(entry.Value.Raw.Span)))];
         (string Key, string Value)[] expectedEntries = [("F6", "F6"), ("01", "D8184100"), ("01", "02")];
         List<KeyValuePair<CborAny, CborAny>> changed = [.. attributes.Value];
-        changed[^1] = new(changed[^1].Key, CborAny.FromRaw((byte[])[0x03]));
+        changed[^1] = new(changed[^1].Key, new CborAny((byte[])[0x03]));
         IndefiniteStateTracker.SetIndefinite(changed);
         byte[] fresh = ByronAttributes.Create(changed).Raw.ToArray();
 

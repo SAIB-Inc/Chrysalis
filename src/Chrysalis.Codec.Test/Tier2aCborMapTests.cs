@@ -1010,12 +1010,12 @@ public class Tier2aCborMapTests
         Assert.Equal(new byte[] { 0x01 }, Assert.IsType<CborAny>(GenericSerializationUtil.ReadAnyWithConsumed(Convert.FromHexString("0102"), anyType, out int typeConsumed)).Raw.ToArray());
         Assert.Equal(1, typeConsumed);
 
-        CborMap<int, CborAny> freshMap = CborMap<int, CborAny>.Create([new(0, CborAny.FromRaw(new byte[] { 0x01 }))]);
+        CborMap<int, CborAny> freshMap = CborMap<int, CborAny>.Create([new(0, new CborAny(new byte[] { 0x01 }))]);
         byte[] freshMapBytes = CborSerializer.Serialize(freshMap);
         Assert.Equal(oneEntry, freshMapBytes);
         Assert.Equal(new byte[] { 0x01 }, CborMap<int, CborAny>.Read(freshMapBytes)[0].Raw.ToArray());
 
-        CborList<CborAny> freshList = CborList.Create([CborAny.FromRaw(new byte[] { 0x01 }), CborAny.FromRaw(Convert.FromHexString("820304"))]);
+        CborList<CborAny> freshList = CborList.Create([new CborAny(new byte[] { 0x01 }), new CborAny(Convert.FromHexString("820304"))]);
         byte[] freshListBytes = CborSerializer.Serialize(freshList);
         Assert.Equal(Convert.FromHexString("8201820304"), freshListBytes);
         CborList<CborAny> decodedList = CborList<CborAny>.Read(freshListBytes);
@@ -1024,13 +1024,13 @@ public class Tier2aCborMapTests
         Assert.Equal(new byte[] { 0x01 }, listItems[0].Raw.ToArray());
         Assert.Equal(Convert.FromHexString("820304"), listItems[1].Raw.ToArray());
 
-        Assert.Equal(1L, CborSerializer.GetEncodedLength(CborAny.FromRaw(new byte[] { 0x01 })));
+        Assert.Equal(1L, CborSerializer.GetEncodedLength(new CborAny(new byte[] { 0x01 })));
 
         foreach (CborAny bad in new[]
         {
             new CborAny(default),
-            CborAny.FromRaw(new byte[] { 0x01, 0x02 }),
-            CborAny.FromRaw(new byte[] { 0x42, 0xAA })
+            new CborAny(new byte[] { 0x01, 0x02 }),
+            new CborAny(new byte[] { 0x42, 0xAA })
         })
         {
             _ = Assert.Throws<CborValidationException>(() =>
@@ -1052,11 +1052,11 @@ public class Tier2aCborMapTests
         AssertWireNullException(() => _ = decodedNull[0], 2, CborError.Expected(typeof(CborAny)));
 
         CborValidationException createErr = Assert.Throws<CborValidationException>(() =>
-            CborMap<int, CborAny>.Create([new(0, CborAny.FromRaw(new byte[] { 0xF6 }))]));
+            CborMap<int, CborAny>.Create([new(0, new CborAny(new byte[] { 0xF6 }))]));
         Assert.Equal((-1, "CborMap", "non-null map value", "null"),
             (createErr.Offset, createErr.TypePath, createErr.Expected, createErr.Actual));
 
-        CborAny mutable = CborAny.FromRaw(new byte[] { 0x01 });
+        CborAny mutable = new(new byte[] { 0x01 });
         CborMap<int, CborAny> mutatedMap = CborMap<int, CborAny>.Create([new(0, mutable)]);
         mutable.Raw = new byte[] { 0xF6 };
         CborValidationException writeErr = Assert.Throws<CborValidationException>(() =>
@@ -1093,7 +1093,7 @@ public class Tier2aCborMapTests
         byte[] oneByte = [0x01];
         Type anyType = typeof(CborAny);
         string anyTypePath = anyType.FullName!;
-        CborAny breakAny = CborAny.FromRaw(breakByte);
+        CborAny breakAny = new(breakByte);
         Action[] writeBreakCases =
         [
             () => GenericSerializationUtil.Write(new ArrayBufferWriter<byte>(), breakAny),
@@ -1101,7 +1101,7 @@ public class Tier2aCborMapTests
             () => _ = CborSerializer.Serialize(CborMap<int, CborAny>.Create([new(0, breakAny)], isIndefinite: true)),
             () => _ = CborSerializer.Serialize(CborMap<CborAny, int>.Create([new(breakAny, 0)])),
             () => _ = CborSerializer.Serialize(CborList.Create([breakAny], isIndefinite: false)),
-            () => _ = CborSerializer.Serialize(CborList.Create([breakAny, CborAny.FromRaw(oneByte)], isIndefinite: true))
+            () => _ = CborSerializer.Serialize(CborList.Create([breakAny, new CborAny(oneByte)], isIndefinite: true))
         ];
         foreach (Action writeBreak in writeBreakCases)
         {
@@ -1116,8 +1116,8 @@ public class Tier2aCborMapTests
     {
         byte[] indefArrBytes = Convert.FromHexString("9F01FF");
         byte[] indefMapBytes = Convert.FromHexString("BF0102FF");
-        CborAny indefArrAny = CborAny.FromRaw(indefArrBytes);
-        CborAny indefMapAny = CborAny.FromRaw(indefMapBytes);
+        CborAny indefArrAny = new(indefArrBytes);
+        CborAny indefMapAny = new(indefMapBytes);
 
         Assert.Equal(indefArrBytes, CborSerializer.Deserialize<CborAny>(indefArrBytes).Raw.ToArray());
         Assert.Equal(indefMapBytes, CborSerializer.Deserialize<CborAny>(indefMapBytes).Raw.ToArray());

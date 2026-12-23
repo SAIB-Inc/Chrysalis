@@ -456,7 +456,7 @@ public class PreprodFixtureTests
                 Assert.Equal(155381UL, parameters.MinFeeB);
                 Assert.Equal(4310UL, parameters.AdaPerUTxOByte);
                 Assert.Equal(11UL, parameters.ProtocolVersion?.Major);
-                Assert.Equal(0UL, parameters.ProtocolVersion?.SequenceNumber);
+                Assert.Equal(0UL, parameters.ProtocolVersion?.Minor);
                 break;
             case "c1-in-p7-009.cbor":
                 UtxoByAddressResponse utxos = Decode<UtxoByAddressResponse>(payload);

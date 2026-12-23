@@ -1,4 +1,3 @@
-using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 
 namespace Chrysalis.Codec.Types.Plutus;
@@ -13,12 +12,7 @@ namespace Chrysalis.Codec.Types.Plutus;
 public partial record OutputReference(
     [CborOrder(0)] TransactionId TransactionId,
     [CborOrder(1)] ulong Index
-) : ICborType
-{
-    public ReadOnlyMemory<byte> Raw { get; set; }
-    public ulong ConstrIndex => 0;
-    public bool IsIndefinite { get; set; }
-}
+) : CborRecord;
 
 /// <summary>
 /// A Plutus-style transaction identifier wrapping the transaction hash bytes.
@@ -26,9 +20,4 @@ public partial record OutputReference(
 /// <param name="Hash">The transaction hash bytes.</param>
 [CborSerializable]
 [CborConstr(0)]
-public partial record TransactionId(ReadOnlyMemory<byte> Hash) : ICborType
-{
-    public ReadOnlyMemory<byte> Raw { get; set; }
-    public ulong ConstrIndex => 0;
-    public bool IsIndefinite { get; set; }
-}
+public partial record TransactionId(ReadOnlyMemory<byte> Hash) : CborRecord;

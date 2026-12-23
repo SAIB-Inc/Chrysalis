@@ -691,7 +691,7 @@ public static class ScriptContextBuilder
 
         HardForkInitiationAction hf => Constr(1,
             hf.ActionId is not null ? OptionSome(GovActionIdToPlutusData(hf.ActionId.Value)) : OptionNone(),
-            Constr(0, Int(hf.ProtocolVersion.Major), Int(hf.ProtocolVersion.SequenceNumber))),
+            Constr(0, Int(hf.ProtocolVersion.Major), Int(hf.ProtocolVersion.Minor))),
 
         TreasuryWithdrawalsAction tw => Constr(2,
             WithdrawalsToPlutusData(SortWithdrawals(tw.Withdrawals)),

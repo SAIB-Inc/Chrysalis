@@ -53,7 +53,7 @@ public sealed class TypedIdBuilderTests
         ("AddMint multi-asset, one signer", () => Task.FromResult(Bytes(Simple().AddMint(MintBuilder.Create().AddToken(PolicyId.Parse(PolicyText), "01", 2).Build(), Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).Build()))),
         ("AddWithdrawal script, one signer", () => Task.FromResult(Bytes(Simple().AddWithdrawal(Account, 0, Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).Build()))),
         ("AddCertificate script, one signer", () => Task.FromResult(Bytes(Simple().AddCertificate(StakeRegistration.Create(Credential.Create(1, new Hash28(new byte[28]))), Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).Build()))),
-        ("WithDatumHash", () => Task.FromResult(Bytes(Simple().AddOutput(new OutputBuilder(BlockfrostTests.Address, Lovelace.FromAmount(2_000_000)).WithDatumHash(DatumHash.Parse(Hash32Text))).Build()))),
+        ("WithDatumHash", () => Task.FromResult(Bytes(Simple().AddOutput(new OutputBuilder(BlockfrostTests.Address, Lovelace.Create(2_000_000)).WithDatumHash(DatumHash.Parse(Hash32Text))).Build()))),
         ("PlutusScriptRef, one signer", () => Task.FromResult(Bytes(new TransactionBuilder()
             .AddInput(new InputBuilder(Input(2, 0), Output(10_000_000)).PlutusScriptRef(ScriptHash.Parse(PolicyText), PlutusInt.Create(0), PlutusInt.Create(1), KeyHash.Parse(SignerText)))
             .AddOutput(Output(4_000_000)).SetFee(200_000).Build()))),
@@ -167,5 +167,5 @@ public sealed class TypedIdBuilderTests
         });
 
     // An output that holds the policy as a reference script, for the rows that name a script by its hash.
-    private static ResolvedInput Holder() => new(Input(0x40, 0), new OutputBuilder(BlockfrostTests.Address, Lovelace.FromAmount(20_000_000)).WithScriptRef(Policy()).Build());
+    private static ResolvedInput Holder() => new(Input(0x40, 0), new OutputBuilder(BlockfrostTests.Address, Lovelace.Create(20_000_000)).WithScriptRef(Policy()).Build());
 }

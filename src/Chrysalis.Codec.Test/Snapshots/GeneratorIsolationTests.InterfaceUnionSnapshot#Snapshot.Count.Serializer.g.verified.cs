@@ -43,7 +43,7 @@ try
 {
 CountKind = reader.ReadInt32();
 }
-catch (Exception error) when (CborError.ShouldWrapReader(error, data, reader.Buffer.Length, _errorStartCountKind, _errorSliceCountKind, "Snapshot.Count.Kind", typeof(int)))
+catch (Exception error) when (CborError.ShouldWrapReader(error, _errorStartCountKind, "Snapshot.Count.Kind"))
 {
 throw CborError.Reader(error, data, reader.Buffer.Length, _errorStartCountKind, _errorSliceCountKind, "Snapshot.Count.Kind", CborError.Expected(typeof(int)));
 }
@@ -60,7 +60,7 @@ try
 {
 CountValue = reader.ReadInt32();
 }
-catch (Exception error) when (CborError.ShouldWrapReader(error, data, reader.Buffer.Length, _errorStartCountValue, _errorSliceCountValue, "Snapshot.Count.Value", typeof(int)))
+catch (Exception error) when (CborError.ShouldWrapReader(error, _errorStartCountValue, "Snapshot.Count.Value"))
 {
 throw CborError.Reader(error, data, reader.Buffer.Length, _errorStartCountValue, _errorSliceCountValue, "Snapshot.Count.Value", CborError.Expected(typeof(int)));
 }

@@ -435,7 +435,7 @@ internal static class HarnessChecks
         CheckFamily("UnionBenchFirstFamilySumsAreTheInputBytes", "first-family", static b =>
             [b.ReadFirstFamily(), b.SwitchFirstFamily(), b.ConstructFirstFamily(), b.NestedFirstFamily()], [1_464, 732, 732, 694]);
         CheckFamily("UnionBenchSecondFamilySumsAreTheInputBytes", "second-family", static b =>
-            [b.ReadSecondFamily(), b.SwitchSecondFamily(), b.ConstructSecondFamily(), b.NestedSecondFamily()], [744, 372, 372, 75]);
+            [b.ReadSecondFamily(), b.SwitchSecondFamily(), b.ConstructSecondFamily(), b.NestedSecondFamily()], [732, 366, 366, 75]);
         CheckFamily("UnionBenchThirdFamilySumsAreTheInputBytes", "third-family", static b =>
             [b.ReadThirdFamily(), b.SwitchThirdFamily(), b.ConstructThirdFamily(), b.NestedThirdFamily()], [230, 115, 115, 46]);
         CheckFamily("UnionBenchFourthFamilySumsAreTheInputBytes", "fourth-family", static b =>

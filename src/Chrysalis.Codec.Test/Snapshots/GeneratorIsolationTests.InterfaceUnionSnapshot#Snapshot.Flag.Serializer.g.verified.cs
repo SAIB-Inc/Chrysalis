@@ -43,7 +43,7 @@ try
 {
 FlagKind = reader.ReadInt32();
 }
-catch (Exception error) when (CborError.ShouldWrapReader(error, data, reader.Buffer.Length, _errorStartFlagKind, _errorSliceFlagKind, "Snapshot.Flag.Kind", typeof(int)))
+catch (Exception error) when (CborError.ShouldWrapReader(error, _errorStartFlagKind, "Snapshot.Flag.Kind"))
 {
 throw CborError.Reader(error, data, reader.Buffer.Length, _errorStartFlagKind, _errorSliceFlagKind, "Snapshot.Flag.Kind", CborError.Expected(typeof(int)));
 }
@@ -60,7 +60,7 @@ try
 {
 FlagValue = reader.ReadBoolean();
 }
-catch (Exception error) when (CborError.ShouldWrapReader(error, data, reader.Buffer.Length, _errorStartFlagValue, _errorSliceFlagValue, "Snapshot.Flag.Value", typeof(bool)))
+catch (Exception error) when (CborError.ShouldWrapReader(error, _errorStartFlagValue, "Snapshot.Flag.Value"))
 {
 throw CborError.Reader(error, data, reader.Buffer.Length, _errorStartFlagValue, _errorSliceFlagValue, "Snapshot.Flag.Value", CborError.Expected(typeof(bool)));
 }

@@ -82,7 +82,6 @@ public class OfficialUnionFirstFamilyTests
     private static readonly byte[] ScriptWire = [0x82, 3, 0x44, 1, 2, 3, 4];
     private static readonly byte[] NativeScriptWire = Convert.FromHexString("8200581C" + Hash28Hex);
     private static readonly byte[] MetadatumWire = [0xA1, 1, 0x61, 0x61];
-    private static readonly byte[] MetadatumIntWire = [0x24];
     private static readonly byte[] AuxiliaryDataWire = [0xD9, 1, 3, 0xA1, 0, 0xA1, 1, 0x61, 0x61];
     private static readonly byte[] LovelaceWire = Convert.FromHexString("1A001E8480");
     private static readonly byte[] LovelaceWithMultiAssetWire = Convert.FromHexString("821A001E8480A1581C" + Hash28Hex + "A1416105");
@@ -104,11 +103,9 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<CScript>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<NativeScript>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TransactionMetadatum>());
-        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<MetadatumInt>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<AuxiliaryData>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<OutputValue>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<MultiAsset>());
-        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TokenBundle>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<DatumOption>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Redeemers>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<PlutusData>());
@@ -165,9 +162,6 @@ public class OfficialUnionFirstFamilyTests
         Assert.True(TransactionMetadatum.Read(MetadatumWire) is MetadatumMap);
         Assert.True(CborSerializer.Deserialize<TransactionMetadatum>(MetadatumWire) is MetadatumMap);
         Assert.Equal(MetadatumWire, CborSerializer.Serialize(TransactionMetadatum.Read(MetadatumWire)));
-        Assert.True(MetadatumInt.Read(MetadatumIntWire) is MetadatumIntLong);
-        Assert.True(CborSerializer.Deserialize<MetadatumInt>(MetadatumIntWire) is MetadatumIntLong);
-        Assert.Equal(MetadatumIntWire, CborSerializer.Serialize(MetadatumInt.Read(MetadatumIntWire)));
         (string Hex, Int128 Wide)[] wideIntegers =
         [
             ("3BFFFFFFFFFFFFFFFF", -(Int128)ulong.MaxValue - 1), ("3B8000000000000000", (Int128)long.MinValue - 1),
@@ -219,7 +213,6 @@ public class OfficialUnionFirstFamilyTests
         Assert.True(CborSerializer.Deserialize<Redeemers>(RedeemerMapWire) is RedeemerMap);
         Assert.Equal(RedeemerMapWire, CborSerializer.Serialize(Redeemers.Read(RedeemerMapWire)));
         _ = Assert.Throws<CborDecodeException>(() => MultiAsset.Read(LovelaceWithMultiAssetWire.AsMemory(6)));
-        _ = Assert.Throws<CborDecodeException>(() => TokenBundle.Read(new byte[] { 0xA1, 0x41, 0x61, 5 }));
     }
 
     [Fact]
@@ -235,11 +228,9 @@ public class OfficialUnionFirstFamilyTests
         CheckDefault<CScript>("Script(default)", static u => u is null, static (w, u) => CScript.Write(w, u));
         CheckDefault<NativeScript>("NativeScript(default)", static u => u is null, static (w, u) => NativeScript.Write(w, u));
         CheckDefault<TransactionMetadatum>("TransactionMetadatum(default)", static u => u is null, static (w, u) => TransactionMetadatum.Write(w, u));
-        CheckDefault<MetadatumInt>("MetadatumInt(default)", static u => u is null, static (w, u) => MetadatumInt.Write(w, u));
         CheckDefault<AuxiliaryData>("AuxiliaryData(default)", static u => u is null, static (w, u) => AuxiliaryData.Write(w, u));
         CheckDefault<OutputValue>("OutputValue(default)", static u => u is null, static (w, u) => OutputValue.Write(w, u));
         CheckDefault<MultiAsset>("MultiAsset(default)", static u => u is null, static (w, u) => MultiAsset.Write(w, u));
-        CheckDefault<TokenBundle>("TokenBundle(default)", static u => u is null, static (w, u) => TokenBundle.Write(w, u));
         CheckDefault<DatumOption>("DatumOption(default)", static u => u is null, static (w, u) => DatumOption.Write(w, u));
         CheckDefault<Redeemers>("Redeemers(default)", static u => u is null, static (w, u) => Redeemers.Write(w, u));
         CheckDefault<PlutusData>("PlutusData(default)", static u => u is null, PlutusData.Write);
@@ -362,7 +353,7 @@ public class OfficialUnionFirstFamilyTests
         byte[] versionWire = Convert.FromHexString("A10E820900");
         BabbageProtocolParamUpdate versionUpdate = BabbageProtocolParamUpdate.Read(versionWire);
         Assert.Equal(9UL, versionUpdate.ProtocolVersion?.Major);
-        Assert.Equal(0UL, versionUpdate.ProtocolVersion?.SequenceNumber);
+        Assert.Equal(0UL, versionUpdate.ProtocolVersion?.Minor);
         Assert.Equal(versionWire, BabbageProtocolParamUpdate.Create(protocolVersion: ProtocolVersion.Create(9, 0)).Raw.ToArray());
     }
 
@@ -474,7 +465,6 @@ public class OfficialUnionFirstFamilyTests
         _ = Assert.Throws<CborDecodeException>(() => CScript.Read((byte[])[0xC1, .. ScriptWire]));
         _ = Assert.Throws<CborDecodeException>(() => NativeScript.Read((byte[])[0xC1, .. NativeScriptWire]));
         _ = Assert.Throws<CborDecodeException>(() => TransactionMetadatum.Read((byte[])[0xC1, .. MetadatumWire]));
-        _ = Assert.Throws<CborDecodeException>(() => MetadatumInt.Read((byte[])[0xC1, .. MetadatumIntWire]));
         _ = Assert.Throws<CborDecodeException>(() => Certificate.Read(new byte[] { 0x81, 0 }));
         _ = Assert.Throws<CborDecodeException>(() => GovAction.Read(new byte[] { 0x82, 6, 0 }));
 
@@ -518,12 +508,6 @@ public class OfficialUnionFirstFamilyTests
         AssertOneCaseBox(() => sink = TransactionMetadatum.Read(MetadatumWire).Raw.Length, () => boxed = MetadatumMap.Read(MetadatumWire));
         AssertOneCaseBox(() => { TransactionMetadatum x = metadatumCase; sink = x.Raw.Length; }, () => boxed = metadatumCase);
         Assert.Equal(0, Bytes(() => sink = metadatum is MetadatumMap ? 1 : 0));
-
-        MetadatumIntLong metadatumIntCase = MetadatumIntLong.Read(MetadatumIntWire);
-        MetadatumInt metadatumInt = metadatumIntCase;
-        AssertOneCaseBox(() => sink = MetadatumInt.Read(MetadatumIntWire).Raw.Length, () => boxed = MetadatumIntLong.Read(MetadatumIntWire));
-        AssertOneCaseBox(() => { MetadatumInt x = metadatumIntCase; sink = x.Raw.Length; }, () => boxed = metadatumIntCase);
-        Assert.Equal(0, Bytes(() => sink = metadatumInt is MetadatumIntLong ? 1 : 0));
 
         PostAlonzoAuxiliaryDataMap auxiliaryDataCase = PostAlonzoAuxiliaryDataMap.Read(AuxiliaryDataWire);
         AuxiliaryData auxiliaryData = auxiliaryDataCase;
@@ -585,8 +569,6 @@ public class OfficialUnionFirstFamilyTests
 
         MultiAssetOutput assets = amountCase.MultiAsset;
         AssertOneCaseBox(() => { MultiAsset x = assets; sink = x.Raw.Length; }, () => boxed = assets);
-        TokenBundleOutput bundle = Assert.Single(assets.Value).Value;
-        AssertOneCaseBox(() => { TokenBundle x = bundle; sink = x.Raw.Length; }, () => boxed = bundle);
         GC.KeepAlive(sink);
         GC.KeepAlive(boxed);
     }
@@ -1036,7 +1018,7 @@ public class OfficialUnionFirstFamilyTests
                     .Any(static a => a.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute"))
                 .OrderBy(static t => t.Name, StringComparer.Ordinal)
         ];
-        Assert.Equal(["AccountBalanceInterval", "AuxiliaryData", "Block", "BlockHeaderBody", "ByronSignatureData", "ByronSignatureDelegation", "ByronSscPayload", "ByronSscProof", "CborOption`1", "CborPrimitive", "Certificate", "DRep", "DatumOption", "GovAction", "Guard", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "PlutusBigInt", "PlutusBool", "PlutusCredential", "PlutusData", "ProtocolParamUpdate", "Redeemers", "Referenced`1", "Relay", "Script", "Target", "TokenBundle", "Transaction", "TransactionBody", "TransactionMetadatum", "TransactionOutput", "TransactionWitnessSet"], [.. officialUnions.Select(static t => t.Name)]);
+        Assert.Equal(["AccountBalanceInterval", "AuxiliaryData", "Block", "BlockHeaderBody", "ByronSignatureData", "ByronSignatureDelegation", "ByronSscPayload", "ByronSscProof", "CborOption`1", "CborPrimitive", "Certificate", "DRep", "DatumOption", "GovAction", "Guard", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "PlutusBigInt", "PlutusBool", "PlutusCredential", "PlutusData", "ProtocolParamUpdate", "Redeemers", "Referenced`1", "Relay", "Script", "Target", "Transaction", "TransactionBody", "TransactionMetadatum", "TransactionOutput", "TransactionWitnessSet"], [.. officialUnions.Select(static t => t.Name)]);
 
         string platformAssemblies = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string
             ?? throw new InvalidOperationException("Missing TRUSTED_PLATFORM_ASSEMBLIES.");

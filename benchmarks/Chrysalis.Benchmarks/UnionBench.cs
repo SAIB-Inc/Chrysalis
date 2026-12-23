@@ -172,7 +172,6 @@ public class UnionBench
         ReadOnlyMemory<byte> metaBytes = Encode(w => w.WriteByteString([1, 2, 3, 4]));
         ReadOnlyMemory<byte> metaText = Encode(w => w.WriteString("hello"));
         ReadOnlyMemory<byte> metaNegative = Encode(w => w.WriteInt32(-5)), metaPositive = Encode(w => w.WriteInt32(5));
-        ReadOnlyMemory<byte> negative = Encode(w => w.WriteInt32(-1_000)), positive = Encode(w => w.WriteInt32(1_000));
         ReadOnlyMemory<byte> taggedAux = Encode(w => { w.WriteSemanticTag(259); w.WriteBeginMap(1); w.WriteInt32(0); w.BufferWriter.Write(metaMap.Span); });
         ReadOnlyMemory<byte> shelleyMa = Encode(w => { w.WriteBeginArray(2); w.BufferWriter.Write(metaMap.Span); w.WriteBeginArray(0); });
         ReadOnlyMemory<byte> proposal = Encode(w =>
@@ -186,7 +185,6 @@ public class UnionBench
         Type scriptType = ResolveUnion(typeof(MultiSigScript), "Script");
         Type nativeType = ResolveUnion(typeof(ScriptPubKey), "NativeScript");
         Type metadatumType = ResolveUnion(typeof(MetadatumMap), "TransactionMetadatum");
-        Type metadatumIntType = ResolveUnion(typeof(MetadatumIntLong), "MetadatumInt");
         Type auxiliaryType = ResolveUnion(typeof(Metadata), "AuxiliaryData");
         (_readSecond, _switchSecond, _constructSecond) = BuildDirectAll(
         [
@@ -195,7 +193,6 @@ public class UnionBench
             (scriptType, [(typeof(MultiSigScript), multiSig), (typeof(PlutusV3Script), plutusV3)]),
             (nativeType, [(typeof(ScriptPubKey), nativeKey), (typeof(InvalidBefore), before), (typeof(ScriptAll), all)]),
             (metadatumType, [(typeof(MetadatumMap), metaMap), (typeof(MetadatumList), metaList), (typeof(MetadatumBytes), metaBytes), (typeof(MetadatumText), metaText), (typeof(MetadatumIntLong), metaNegative), (typeof(MetadatumIntUlong), metaPositive)]),
-            (metadatumIntType, [(typeof(MetadatumIntLong), negative), (typeof(MetadatumIntUlong), positive)]),
             (auxiliaryType, [(typeof(PostAlonzoAuxiliaryDataMap), taggedAux), (typeof(Metadata), metaMap), (typeof(ShelleyMaAuxiliaryData), shelleyMa)])
         ]);
         _nestedSecond = BuildNestedAll(
