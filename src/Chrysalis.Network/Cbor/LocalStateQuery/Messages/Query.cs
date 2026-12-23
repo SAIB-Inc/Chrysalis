@@ -18,7 +18,7 @@ public partial record Query(
 /// <summary>
 /// Factory for creating Query messages in the LocalStateQuery mini-protocol.
 /// </summary>
-public static class QueryRequest
+public static class Queries
 {
     /// <summary>
     /// Creates a new Query message with the specified query request.

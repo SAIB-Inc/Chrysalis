@@ -227,7 +227,7 @@ public class OuroborosTests
             }
         }, "8101", "820406", "820481" + answer);
         Assert.Equal(
-            CborSerializer.Serialize(QueryRequest.New(RawQueries.GetUtxoByTxIns([TransactionInput.Create(TxId.Parse(TxHash), 0)], Era.Conway))),
+            CborSerializer.Serialize(Queries.New(RawQueries.GetUtxoByTxIns([TransactionInput.Create(TxId.Parse(TxHash), 0)], Era.Conway))),
             sent[2].Payload);
         if (expected == "null")
         {

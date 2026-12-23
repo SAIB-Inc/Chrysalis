@@ -71,7 +71,7 @@ public class LocalStateQuery : IAsyncDisposable
         }
 
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalStateQuery);
-        await _buffer.SendFullMessageAsync(QueryRequest.New(query), cancellationToken).ConfigureAwait(false);
+        await _buffer.SendFullMessageAsync(Queries.New(query), cancellationToken).ConfigureAwait(false);
         _owed.Sent();
         return _owed.Read(await _buffer.ReceiveFullMessageAsync<Result>(cancellationToken).ConfigureAwait(false));
     }
