@@ -74,7 +74,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
 
                 try
                 {
-                    GenerateSource(ctx, files[0].Blueprint, input.Right.HasTx, input.Right.HasWallet);
+                    GenerateSource(ctx, files[0].Path, files[0].Blueprint, input.Right.HasTx, input.Right.HasWallet);
                 }
                 catch (Exception ex)
                 {
@@ -271,7 +271,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         return NamingConventions.SanitizeIdentifier(NamingConventions.ToPascalCase(normalized));
     }
 
-    private static void GenerateSource(SourceProductionContext context, BlueprintFile blueprint, bool hasTx, bool hasWallet)
+    private static void GenerateSource(SourceProductionContext context, string path, BlueprintFile blueprint, bool hasTx, bool hasWallet)
     {
         string ns = NamingConventions.NamespaceFromTitle(blueprint.Preamble?.Title);
         string plutusVersion = blueprint.Preamble?.PlutusVersion ?? "";
@@ -302,7 +302,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                     "Chrysalis.Blueprint",
                     DiagnosticSeverity.Warning,
                     isEnabledByDefault: true),
-                Location.None,
+                Location.Create(path, default, default),
                 serEx.Message));
         }
 
@@ -320,7 +320,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                             "Chrysalis.Blueprint",
                             DiagnosticSeverity.Warning,
                             isEnabledByDefault: true),
-                        Location.None,
+                        Location.Create(path, default, default),
                         validator.Title));
                 }
             }
@@ -338,7 +338,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                         "Chrysalis.Blueprint",
                         DiagnosticSeverity.Warning,
                         isEnabledByDefault: true),
-                    Location.None,
+                    Location.Create(path, default, default),
                     blueprint.Preamble?.Title,
                     plutusVersion));
             }
