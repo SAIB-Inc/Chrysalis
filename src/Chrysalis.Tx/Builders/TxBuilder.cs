@@ -666,11 +666,6 @@ public class TxBuilder
                 allScripts.Add(mintScript);
                 _ = builder.AddMint(mintValue, mintScript, redeemer);
             }
-            else if (mint.ScriptRefHash is not null && mint.Redeemer is { })
-            {
-                // Mint via reference script — add mint only, redeemer built from directives in stabilization loop
-                _ = builder.AddMint(mintValue);
-            }
             else if (mint.NativeScript is { } nativeScript)
             {
                 _ = builder.AddNativeScript(nativeScript);
@@ -703,11 +698,6 @@ public class TxBuilder
             {
                 allScripts.Add(withdrawalScript);
                 _ = builder.AddWithdrawal(wd.RewardAddressHex, wd.Amount, withdrawalScript, redeemer);
-            }
-            else if (wd.ScriptRefHash is not null && wd.Redeemer is { })
-            {
-                // Withdrawal via reference script — add withdrawal only, redeemer built from directives
-                _ = builder.AddWithdrawal(wd.RewardAddressHex, wd.Amount);
             }
             else
             {
@@ -986,7 +976,7 @@ public class TxBuilder
     // Whether a Plutus V3 script is needed and supplied, by the filter of SetIntegrityHash: the V3 context refuses an input that is also a reference input.
     private static bool RunsPlutusV3(TransactionBuilder builder, List<Script> scripts, List<ResolvedInput> resolutions)
     {
-        if (builder.Redeemers is not { })
+        if (builder.Redeemers is null)
         {
             return false;
         }

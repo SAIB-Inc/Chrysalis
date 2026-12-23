@@ -90,7 +90,7 @@ public class TransactionValidatorTests
         OutputValue value = ((OutputValue)Lovelace.Create(1)).WithToken(new string('1', 56), "00", 1);
         Assert.Equal(37, CborSerializer.Serialize(value).Length);
         TransactionBuilder builder = WithParameters(pp => pp with { MaxValueSize = 36 });
-        builder.AddOutput(PayAddress, value);
+        builder.AddOutput(new OutputBuilder(PayAddress, value));
 
         List<string> issues = TransactionValidator.Validate(builder);
         Assert.Contains("Output 0 carries a value of 37 bytes; the protocol allows 36.", issues);

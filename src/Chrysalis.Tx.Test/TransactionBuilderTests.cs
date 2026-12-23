@@ -236,7 +236,7 @@ public class TransactionBuilderTests
         builder.AddCertificate(MakeCertificate(), script, PlutusInt.Create(0));
 
         Assert.True(builder.RedeemerSet.HasRedeemers);
-        Assert.NotNull(builder.Certificates);
+        Assert.NotNull(builder.CertificatesList);
     }
 
     [Fact]

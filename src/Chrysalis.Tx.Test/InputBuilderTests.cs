@@ -61,7 +61,7 @@ public class InputBuilderTests
         PlutusData datum = PlutusInt.Create(1);
 
         InputBuilderResult result = new InputBuilder(MakeInput(1, 0), MakeOutput(10_000_000))
-            .PlutusScriptRef(scriptHash, redeemer, datum, "11223344000000000000000000000000000000000000000000000000");
+            .PlutusScriptRef(ScriptHash.Parse(scriptHash), redeemer, datum, KeyHash.Parse("11223344000000000000000000000000000000000000000000000000"));
 
         Assert.Single(result.Requirements.ScriptRefHashes);
         Assert.Single(result.Requirements.Datums);

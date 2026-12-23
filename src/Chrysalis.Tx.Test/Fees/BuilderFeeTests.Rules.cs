@@ -157,7 +157,7 @@ public sealed partial class BuilderFeeTests
             input.Output.Amount, InlineDatumOption.From(PlutusInt.Create(42))));
         ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(2_000_000)).WithScriptRef(script).Build());
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(v2, PlutusInt.Create(42)))
-            .AddReferenceInput(locked.Outref).AddReferenceInput(carrier.Outref).AddOutput(Recipient, Lovelace.Create(2_000_000));
+            .AddReferenceInput(locked.Outref).AddReferenceInput(carrier.Outref).AddOutput(new OutputBuilder(Recipient, Lovelace.Create(2_000_000)));
         PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [locked, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
             .Finalize(builder, Recipient, [locked], [locked, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
         Assert.True(SameOutref(locked.Outref, Assert.Single(tx.Body.Inputs)));
@@ -323,7 +323,7 @@ public sealed partial class BuilderFeeTests
         ResolvedInput input = Utxo(1, 30_000_000);
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(Parameters(10), [input])).SetChangeAddress(Recipient)
             .AddInput((options, _) => options.Utxo = input).AddReferenceInput((options, _) => options.Utxo = input)
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); }).Build();
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); }).Build();
         await Refused(() => template(0, TestContext.Current.CancellationToken), OutrefText(input.Outref), "protocol version 10");
     }
 

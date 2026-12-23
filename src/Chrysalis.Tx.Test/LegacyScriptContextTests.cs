@@ -565,15 +565,15 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     public void APointerAddressHasItsThreeNumbers()
     {
         byte[] pointer = [0x40, .. new byte[28], 0x81, 0x02, 3, 4];
-        UplcDataConstr output = V3Output(new TransactionBuilder().AddOutput(pointer, Lovelace.Create(1)));
+        UplcDataConstr output = V3Output(new TransactionBuilder().AddOutput(new OutputBuilder(pointer, Lovelace.Create(1))));
         Assert.Equal($"Constr 0 [Constr 0 [B #{new string('0', 56)}], Constr 0 [Constr 1 [I 130, I 3, I 4]]]", Show(output.Fields[0]));
     }
 
     [Fact]
     public void AZeroLovelaceValueKeepsItsAdaEntry()
     {
-        UplcDataConstr output = V3Output(new TransactionBuilder().AddOutput(PayAddress,
-            LovelaceWithMultiAsset.Create(0, TestScripts.OneToken(new string('1', 56)))));
+        UplcDataConstr output = V3Output(new TransactionBuilder().AddOutput(new OutputBuilder(PayAddress,
+            LovelaceWithMultiAsset.Create(0, TestScripts.OneToken(new string('1', 56))))));
         (UplcData key, UplcData value) = Assert.IsType<UplcDataMap>(output.Fields[1]).Entries[0];
         Assert.Equal("B #", Show(key));
         Assert.Equal("Map [(B #, I 0)]", Show(value));

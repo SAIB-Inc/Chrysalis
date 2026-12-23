@@ -93,7 +93,7 @@ public sealed class GovernanceScriptRcTests(GovernanceSetUp setUp) : IClassFixtu
         Func<TransactionBuilder, TransactionBuilder> add, CancellationToken cancellationToken)
     {
         PostMaryTransaction Build(ExUnits units) => Assert.IsType<PostMaryTransaction>(add(TransactionBuilder.Create(chain.Parameters).AddInput(fuel.Outref).AddCollateral(fuel.Outref).SetFee(Fee).AddPlutusScript(script)
-            .AddOutput(chain.Address, Lovelace.Create(fuel.Output.Amount.Lovelace - Fee - deposit)).SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(tag, 0, redeemer, units)])))
+            .AddOutput(new OutputBuilder(chain.Address, Lovelace.Create(fuel.Output.Amount.Lovelace - Fee - deposit))).SetRedeemers(RedeemerList.Create([RedeemerEntry.Create(tag, 0, redeemer, units)])))
             .ComputeAndSetScriptDataHash([script]).Build().Value);
         chain.Stage(step);
         PostMaryTransaction draft = Build(ExUnits.Create(0, 0));

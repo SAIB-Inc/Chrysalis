@@ -52,7 +52,7 @@ public sealed class RedeemerPointerTests
     {
         ResolvedInput tokens = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new AddressBytes(Funds.Output.Address), LovelaceWithMultiAsset.Create(20_000_000, TestScripts.OneToken(A))));
         TransactionTemplateBuilder<int> template = Template(tokens)
-            .AddOutput((options, _, _) =>
+            .AddOutput((options, _) =>
             {
                 options.To = "change";
                 options.Amount = LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(A));
@@ -449,7 +449,7 @@ public sealed class RedeemerPointerTests
         static ulong Read(InputOutputMapping mapping) => mapping.GetInput("anchor").InputIndex;
         TransactionTemplateBuilder<int> template = Template()
             .AddInput((options, _) => { options.Utxo = anchor; options.Id = "anchor"; })
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); options.AssociatedInputId = "anchor"; options.Id = "paid"; })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); options.AssociatedInputId = "anchor"; options.Id = "paid"; })
             .AddMint((options, _) =>
             {
                 options.Policy = PolicyId.Parse(A);
@@ -507,7 +507,7 @@ public sealed class RedeemerPointerTests
     public async Task ARedeemerBuilderReadsTheIndexOfAnOutputThatNamesFee()
     {
         TransactionTemplateBuilder<int> template = Template()
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); options.AssociatedInputId = "fee"; options.Id = "tip"; })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); options.AssociatedInputId = "fee"; options.Id = "tip"; })
             .AddMint((options, _) =>
             {
                 options.Policy = PolicyId.Parse(A);
@@ -612,7 +612,7 @@ public sealed class RedeemerPointerTests
 
     private static TransactionTemplateBuilder<int> Template(params ResolvedInput[] more) => TransactionTemplateBuilder.Create<int>(Provider(more))
         .SetChangeAddress(BlockfrostTests.Address)
-        .AddOutput((options, _, _) =>
+        .AddOutput((options, _) =>
         {
             options.To = "change";
             options.Amount = Lovelace.Create(2_000_000);

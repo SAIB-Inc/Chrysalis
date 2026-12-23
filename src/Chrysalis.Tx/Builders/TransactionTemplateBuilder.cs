@@ -9,6 +9,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Extensions;
+using Chrysalis.Tx.Fees;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Utils;
@@ -342,8 +343,7 @@ public sealed class TransactionTemplateBuilder<T>
         ProcessMints(param, context);
 
         const ulong feeBuffer = 5_000_000;
-        int changeIndex = 0;
-        ProcessOutputs(param, context, parties, ref changeIndex, 0);
+        ProcessOutputs(param, context, parties);
         ProcessWithdrawals(param, context, parties);
 
         (List<ResolvedInput> utxos, List<ResolvedInput> allUtxos) = run.Utxos ??= await GetAllUtxos(parties, context, cancellationToken).ConfigureAwait(false);
@@ -734,40 +734,13 @@ public sealed class TransactionTemplateBuilder<T>
         CopyRedeemers(hooked, buildContext.Redeemers);
     }
 
-    private static void ProcessRedeemer(BuildContext buildContext, object redeemerObj, ulong index)
+    private static void ProcessRedeemer(BuildContext buildContext, Redeemer<ICborType> redeemer, ulong index)
     {
-        ArgumentNullException.ThrowIfNull(redeemerObj);
+        RedeemerKey key = RedeemerKey.Create((int)redeemer.Tag, index);
 
-        try
-        {
-            dynamic redeemer = redeemerObj;
-            RedeemerTag redeemerTag;
-            PlutusData redeemerData;
-            ExUnits redeemerExUnits;
+        RedeemerValue value = RedeemerValue.Create(TxBuilder.ToPlutusData(redeemer.Data), redeemer.ExUnits);
 
-            try
-            {
-                redeemerTag = redeemer.Tag;
-
-                redeemerData = TxBuilder.ToPlutusData((ICborType)redeemer.Data);
-
-                redeemerExUnits = redeemer.ExUnits;
-
-                RedeemerKey key = RedeemerKey.Create((int)redeemerTag, index);
-
-                RedeemerValue value = RedeemerValue.Create(redeemerData, redeemerExUnits);
-
-                buildContext.Redeemers[key] = value;
-            }
-            catch (Exception error) when (error is InvalidOperationException or (CborDecodeException and not CborValidationException))
-            {
-                // Property extraction failed - skip this redeemer
-            }
-        }
-        catch (InvalidOperationException)
-        {
-            // Dynamic binding failed - skip this redeemer
-        }
+        buildContext.Redeemers[key] = value;
     }
 
     private void ProcessInputs(T param, BuildContext context)
@@ -875,13 +848,13 @@ public sealed class TransactionTemplateBuilder<T>
         }
     }
 
-    private void ProcessOutputs(T param, BuildContext context, Dictionary<string, string> parties, ref int changeIndex, ulong fee)
+    private void ProcessOutputs(T param, BuildContext context, Dictionary<string, string> parties)
     {
         int outputIndex = 0;
         foreach (OutputConfig<T> config in _outputConfigs)
         {
             OutputOptions outputOptions = new() { To = "", Amount = null, Datum = null };
-            config(outputOptions, param, fee);
+            config(outputOptions, param);
             if (
                 !string.IsNullOrEmpty(outputOptions.AssociatedInputId) &&
                 !string.IsNullOrEmpty(outputOptions.Id) &&
@@ -891,11 +864,10 @@ public sealed class TransactionTemplateBuilder<T>
                 associations[outputOptions.Id] = outputIndex;
             }
 
-            TransactionOutput output = outputOptions.BuildOutput(parties, context.TxBuilder.ProtocolParams?.AdaPerUTxOByte ?? 4310);
+            TransactionOutput output = outputOptions.BuildOutput(parties, FeeEngine.Parameter(context.TxBuilder.ProtocolParams?.AdaPerUTxOByte, nameof(ProtocolParams.AdaPerUTxOByte)));
 
             _ = context.TxBuilder.AddOutput(output);
 
-            changeIndex++;
             outputIndex++;
         }
     }
