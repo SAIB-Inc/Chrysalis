@@ -208,4 +208,26 @@ public partial class GeneratorIsolationTests
         Assert.Equal("text string", valWrong.Actual);
         Assert.Equal(3, valWrong.Offset);
     }
+
+    [Fact]
+    public void SyntheticDefiniteListGetterRefusesAnIndefiniteArray()
+    {
+        Type boxType = CompileCollectionProbe("DefiniteListGetterProbe", """
+            [CborSerializable, CborList]
+            public readonly partial record struct DefiniteListBox : ICborType
+            {
+                [CborOrder(0), CborDefinite]
+                public partial List<ulong> Value { get; }
+            }
+            """).GetType("DefiniteListGetterProbe.DefiniteListBox", throwOnError: true)!;
+
+        (object model, int consumed) = ReadBox(boxType, Convert.FromHexString("81820102"));
+        Assert.Equal(4, consumed);
+        List<ulong> values = (List<ulong>)boxType.GetProperty("Value")!.GetValue(model)!;
+        Assert.Equal(2, values.Count);
+        Assert.Equal(1UL, values[0]);
+        Assert.Equal(2UL, values[1]);
+
+        _ = AssertGetterDecodeError(boxType, Convert.FromHexString("819F0102FF"));
+    }
 }
