@@ -5,7 +5,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
-using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Fees;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
@@ -15,44 +14,18 @@ namespace Chrysalis.Tx.Builders;
 /// Pre-build validation for transaction builders.
 /// Catches common errors before serialization.
 /// </summary>
-public static class TransactionValidator
+internal static class TransactionValidator
 {
     private const int MaxAssetNameLength = 32;
     private const int ByronHeaderType = 8; // the header's high nibble: no network id follows
     private const ulong PolicyIdLength = 28;
     private const ulong UnknownVersion = 11; // the evaluator's default, for parameters that name no protocol version
 
-    /// <summary>
-    /// Validates the current state of the transaction builder and returns any issues found, the rules of <see cref="TransactionRuleException"/> among them.
-    /// It sees only the Plutus scripts of the witness set (so not a V3 script supplied by reference) and does not know the signed size (so it reports no transaction size).
-    /// It knows no provider, so it holds the addresses only to the body's network id (or to each other when there is none): <see cref="TransactionRule.WrongNetwork"/> is reported once, for the first address that disagrees.
-    /// </summary>
-    internal static List<string> Validate(TransactionBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-
-        List<string> issues = [];
-
-        CheckDuplicateInputs(builder, issues);
-        CheckOutputsMinAda(builder, issues);
-        CheckCollateralForScripts(builder, issues);
-        CheckFeeSet(builder, issues);
-        if (builder.Inputs.Count == 0)
-        {
-            issues.Add("Transaction has no inputs");
-        }
-        issues.AddRange(Structure(builder, () => (builder.Redeemers is { } || builder.RedeemerSet.HasRedeemers) && builder.PlutusScripts.Any(script => script.Version() == 3))
-            .Select(finding => finding.Message));
-        issues.AddRange(Sizes(builder, null).Select(finding => finding.Message));
-
-        return issues;
-    }
-
     // Ledger rules that need no chain state (cardano-ledger 95b369053f): an input that is also a reference input (Babbage Utxo.hs:214-229, Conway TxInfo.hs:502-512),
     // an asset name over 32 bytes (Mary Value.hs:130-139), a stake pool target of 0 (Conway PParams.hs:936-955) and a minor protocol version over 32 bits (BaseTypes.hs:212).
     // runsPlutusV3 is called only for an overlap at protocol version 11 or later, or when the parameters name no version.
-    // network is the provider's and changeAddress the builder's, for WrongNetwork; Validate has neither.
-    internal static IEnumerable<TransactionRuleException> Structure(TransactionBuilder builder, Func<bool> runsPlutusV3, NetworkType? network = null, string? changeAddress = null)
+    // network is the provider's and changeAddress the builder's, for WrongNetwork.
+    internal static IEnumerable<TransactionRuleException> Structure(TransactionBuilder builder, Func<bool> runsPlutusV3, NetworkType? network, string? changeAddress)
     {
         ulong? version = builder.ProtocolParams?.ProtocolVersion?.Major;
         if (SharedInput(builder) is { } shared)
@@ -108,9 +81,9 @@ public static class TransactionValidator
         }
     }
 
-    // Value size of every output and of the collateral return (Alonzo Utxo.hs:420-444), and the signed size when it is known (Shelley Utxo.hs:567-584).
+    // Value size of every output and of the collateral return (Alonzo Utxo.hs:420-444), and the signed size (Shelley Utxo.hs:567-584).
     // A limit the parameters do not hold is not checked.
-    internal static IEnumerable<TransactionRuleException> Sizes(TransactionBuilder builder, ulong? ledgerSize)
+    internal static IEnumerable<TransactionRuleException> Sizes(TransactionBuilder builder, ulong ledgerSize)
     {
         if (builder.ProtocolParams?.MaxValueSize is { } maxValue)
         {
@@ -126,9 +99,9 @@ public static class TransactionValidator
                 yield return new(TransactionRule.OutputValueTooLarge, $"The collateral return carries a value of {returnedSize} bytes; the protocol allows {maxValue}.");
             }
         }
-        if (ledgerSize is { } signed && builder.ProtocolParams?.MaxTransactionSize is { } maxTransaction && signed > maxTransaction)
+        if (builder.ProtocolParams?.MaxTransactionSize is { } maxTransaction && ledgerSize > maxTransaction)
         {
-            yield return new(TransactionRule.TransactionTooLarge, $"The transaction is {signed} bytes with its signatures; the protocol allows {maxTransaction}.");
+            yield return new(TransactionRule.TransactionTooLarge, $"The transaction is {ledgerSize} bytes with its signatures; the protocol allows {maxTransaction}.");
         }
     }
 
@@ -269,56 +242,5 @@ public static class TransactionValidator
             }
         }
         return policies == 0 ? coin : 1 + coin + DraftSize.Width(policies) + bundles;
-    }
-
-    private static void CheckDuplicateInputs(TransactionBuilder builder, List<string> issues)
-    {
-        SortedSet<TransactionInput> seen = [with(TxBuilder.InputComparer)];
-        foreach (TransactionInput input in builder.Inputs)
-        {
-            if (!seen.Add(input))
-            {
-                issues.Add($"Duplicate input: {Convert.ToHexString(input.TransactionId.AsSpan())}#{input.Index}");
-            }
-        }
-    }
-
-    private static void CheckOutputsMinAda(TransactionBuilder builder, List<string> issues)
-    {
-        if (builder.ProtocolParams?.AdaPerUTxOByte is null)
-        {
-            return;
-        }
-
-        ulong adaPerByte = (ulong)builder.ProtocolParams.AdaPerUTxOByte;
-        for (int i = 0; i < builder.Outputs.Count; i++)
-        {
-            ulong minLovelace = FeeEngine.MinLovelace(builder.Outputs[i], adaPerByte);
-            ulong actualLovelace = builder.Outputs[i].Amount.Lovelace;
-
-            if (actualLovelace < minLovelace)
-            {
-                issues.Add($"Output [{i}] has {actualLovelace} lovelace but minimum is {minLovelace}");
-            }
-        }
-    }
-
-    private static void CheckCollateralForScripts(TransactionBuilder builder, List<string> issues)
-    {
-        bool hasScripts = builder.Redeemers is { } || builder.RedeemerSet.HasRedeemers;
-        bool hasCollateral = builder.Collateral is not null && builder.Collateral.Count > 0;
-
-        if (hasScripts && !hasCollateral)
-        {
-            issues.Add("Transaction uses scripts but no collateral inputs are provided");
-        }
-    }
-
-    private static void CheckFeeSet(TransactionBuilder builder, List<string> issues)
-    {
-        if (builder.Fee == 0)
-        {
-            issues.Add("Fee is not set (still 0)");
-        }
     }
 }

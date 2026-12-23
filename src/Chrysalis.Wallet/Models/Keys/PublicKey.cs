@@ -28,7 +28,7 @@ public class PublicKey
     /// <summary>Takes the given arrays, copying them only when <paramref name="copy"/> is set; the caller must not change an uncopied array afterwards.</summary>
     internal PublicKey(byte[] key, byte[] chaincode, bool copy)
     {
-        _key = copy ? [.. key ?? []] : key;
+        _key = copy ? [.. key] : key;
         _chaincode = copy ? [.. chaincode ?? []] : chaincode;
     }
 
@@ -65,11 +65,6 @@ public class PublicKey
     public PublicKey Derive(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
-
-        if (Key.Length != Ed25519.PublicKeySizeInBytes)
-        {
-            throw new InvalidOperationException($"A public key must be {Ed25519.PublicKeySizeInBytes} bytes to derive child keys, not {Key.Length}.");
-        }
 
         if (Chaincode.Length != Bip32Util.ChainCodeSize)
         {

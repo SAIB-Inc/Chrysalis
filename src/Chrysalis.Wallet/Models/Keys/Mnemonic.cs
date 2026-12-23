@@ -70,13 +70,6 @@ public sealed class Mnemonic
         }
 
         int entropySize = AllowedEntropyLengths[Array.FindIndex(AllowedWordLengths, x => x == wordLength)];
-        if (!AllowedEntropyLengths.Contains(entropySize))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(wordLength),
-                $"Invalid derived entropy size: {entropySize}. Must be one of ({string.Join(", ", AllowedEntropyLengths)})."
-            );
-        }
 
         byte[] entropy = new byte[entropySize];
         using RandomNumberGenerator rng = RandomNumberGenerator.Create();

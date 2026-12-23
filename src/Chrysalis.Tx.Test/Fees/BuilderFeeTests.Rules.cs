@@ -198,7 +198,6 @@ public sealed partial class BuilderFeeTests
         _ = b.CalculateFee([], resolvedInputs: [spend, carrier, collateral]);
         PostMaryTransaction tx = Modern(b.Build());
         Assert.True(SameOutref(collateral.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
-        Assert.DoesNotContain(TransactionValidator.Validate(b), issue => issue.Contains("collateral", StringComparison.OrdinalIgnoreCase));
     }
 
     // A Plutus script beside the native one still needs collateral. The native input sorts after F09's (Utxo(0x40, …) after 33…#0), so the V3 redeemer stays (0, 0), the pointer `Result` answers.

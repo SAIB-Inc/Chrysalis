@@ -215,9 +215,4 @@ public sealed class WitnessRequirements
         Datums.AddRange(other.Datums);
         RequiredSigners.AddRange(other.RequiredSigners);
     }
-
-    /// <summary>
-    /// Returns true if any Plutus scripts are involved (redeemers, script witnesses).
-    /// </summary>
-    internal bool HasPlutusScripts => _redeemerData is not null || ScriptWitnesses.Count > 0;
 }

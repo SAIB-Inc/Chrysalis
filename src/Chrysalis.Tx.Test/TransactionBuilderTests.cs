@@ -10,7 +10,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
-using Chrysalis.Tx.Models;
 using Chrysalis.Wallet.Utils;
 using Xunit;
 
@@ -163,18 +162,6 @@ public class TransactionBuilderTests
 
         RedeemerKey key = OnlyRedeemer(builder).Key;
         Assert.Equal((2, 0UL), (key.Tag, key.Index));
-    }
-
-    // The script input 01… is input 1 of the body and spend redeemer 0 of the set: UpdateExUnits takes the set's count.
-    [Fact]
-    public void UpdateExUnitsCountsOnlyTheRedeemersTheSetHolds()
-    {
-        TransactionBuilder builder = SimpleBuilder()
-            .AddInput(new InputBuilder(MakeInput(1, 0), MakeOutput(10_000_000)).PlutusScriptInlineDatum(MakeScript(), PlutusInt.Create(42)));
-        _ = builder.RedeemerSet.UpdateExUnits(RedeemerTag.Spend, 1, ExUnits.Create(1, 1)).UpdateExUnits(RedeemerTag.Spend, 0, ExUnits.Create(1000, 2000));
-
-        ExUnits units = OnlyRedeemer(builder).Value.ExUnits;
-        Assert.Equal((1000UL, 2000UL), (units.Mem, units.Steps));
     }
 
     // ── AddMint with script ──
