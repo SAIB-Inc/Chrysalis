@@ -51,5 +51,5 @@ jobs:
       # The whole selection is 110 tests: any skipped test, or fewer than 110, is red.
       - name: Check that every test ran
         run: |
-          grep -Eq '^ *skipped: 0$' "$RUNNER_TEMP/devnet.log"
-          grep -Eq '^ *total: (11[0-9]|1[2-9][0-9]|[2-9][0-9]{2}|[0-9]{4,})$' "$RUNNER_TEMP/devnet.log"
+          grep -q ' skipped: 0$' "$RUNNER_TEMP/devnet.log"
+          test "$(sed -n 's/.* total: //p' "$RUNNER_TEMP/devnet.log")" -ge 110
