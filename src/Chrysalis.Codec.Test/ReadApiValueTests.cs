@@ -65,10 +65,12 @@ internal static class ReadApiFixtures
     internal static string TestData(string file) =>
         Path.Combine(FreshReencodeTests.RepositoryRoot(), "src", "Chrysalis.Codec.Test", "TestData", file);
 
+    internal static byte[] LoadTestBlock(string file) => Convert.FromHexString(File.ReadAllText(TestData(file)).Trim());
+
     // The era envelope files (a tag 0 to 7 pair) read as BlockWithEra; alonzo, babbage and conway are bare blocks.
     internal static Block Load(string file, out BlockWithEra? envelope)
     {
-        byte[] bytes = Convert.FromHexString(File.ReadAllText(TestData(file)).Trim());
+        byte[] bytes = LoadTestBlock(file);
         switch (file)
         {
             case "alonzo.block":

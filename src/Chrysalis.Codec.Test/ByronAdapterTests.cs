@@ -4,6 +4,7 @@ using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using static Chrysalis.Codec.Test.ReadApiFixtures;
 
 namespace Chrysalis.Codec.Test;
 
@@ -16,12 +17,6 @@ public class ByronAdapterTests
         "DdzFFzCqrht7PQiAhzrn6rNNoADJieTWBt8KeK9BZdUsGyX9ooYD9NpMCTGjQoUKcHN47g8JMXhvKogsGpQHtiQ65fZwiypjrC6d3a4Q",
         "Ae2tdPwUPEZLs4HtbuNey7tK4hTKrwNwYtGqp7bDfCy2WdR3P6735W5Yfpe",
     ];
-
-    private static byte[] LoadTestBlock(string filename)
-    {
-        string hex = File.ReadAllText(Path.Combine("TestData", filename)).Trim();
-        return Convert.FromHexString(hex);
-    }
 
     // -- Byron Address Tests (Pallas parity) --
 

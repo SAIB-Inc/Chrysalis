@@ -14,6 +14,7 @@ using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.ChainSync;
 using SAIB.Cbor.Serialization;
+using static Chrysalis.Codec.Test.ReadApiFixtures;
 
 namespace Chrysalis.Codec.Test;
 
@@ -24,12 +25,6 @@ namespace Chrysalis.Codec.Test;
 /// </summary>
 public class EraTests
 {
-    private static byte[] LoadTestBlock(string filename)
-    {
-        string hex = File.ReadAllText(Path.Combine("TestData", filename)).Trim();
-        return Convert.FromHexString(hex);
-    }
-
     [Theory]
     [InlineData(9UL)]
     [InlineData(255UL)]
