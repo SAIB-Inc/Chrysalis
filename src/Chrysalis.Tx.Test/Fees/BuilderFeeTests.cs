@@ -48,7 +48,6 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ulong unsignedQuote = FeeEngine.MinFee(result, pp);
         Assert.True(quote > unsignedQuote);
         Assert.Equal(quote, result.Body.Fee);
-        Assert.NotEqual(quote + (quote - unsignedQuote), result.Body.Fee);
         AssertConservation(result, input.Output.Amount.Lovelace);
     }
 
@@ -285,7 +284,8 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(tx.Body.Value);
         Assert.Equal(from, body.ValidityIntervalStart);
         Assert.Equal(until, body.TimeToLive);
-        Assert.NotNull(Assert.IsType<PostAlonzoTransactionOutput>(body.Outputs.First().Value).Datum);
+        Assert.Equal("182a", Convert.ToHexStringLower(Assert.IsType<InlineDatumOption>(Assert.IsType<PostAlonzoTransactionOutput>(body.Outputs.First().Value).Datum?.Value).Data.Value.Span));
+        Assert.Equal(Enumerable.Repeat((byte)2, 28), Assert.Single(body.RequiredSigners!.Value).ToArray());
         Assert.Equal(FeeEngine.MinFee(Sign(tx, 2), pp), body.Fee);
     }
 
