@@ -74,7 +74,7 @@ public class LedgerEqualityTests
     public void TheDefaultValueEqualsOnlyItself()
     {
         Assert.True(default(TransactionInput).Equals(default));
-        Assert.False(default(TransactionInput) == TransactionInput.Read(Convert.FromHexString($"825820{Id}00")));
+        Assert.False(default == TransactionInput.Read(Convert.FromHexString($"825820{Id}00")));
         Assert.Equal(0, default(TransactionInput).GetHashCode());
         Assert.True(default(Credential).Equals(default));
         Assert.False(Credential.Read(Convert.FromHexString($"8200581C{Hash}")) == default);
@@ -83,7 +83,7 @@ public class LedgerEqualityTests
         Assert.True(default(RedeemerKey).Equals(default));
         Assert.Equal(0, default(RedeemerKey).GetHashCode());
         Assert.True(default(TransactionBody).Equals(default));
-        Assert.True(default(TransactionBody) == default(TransactionBody).Detach());
-        Assert.False(default(TransactionBody) == BodyOf(Convert.FromHexString(Body)));
+        Assert.True(default == default(TransactionBody).Detach());
+        Assert.False(default == BodyOf(Convert.FromHexString(Body)));
     }
 }
