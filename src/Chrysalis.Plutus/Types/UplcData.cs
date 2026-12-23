@@ -154,6 +154,8 @@ public abstract record UplcData
             case UplcDataConstr constr:
                 hash.Add(constr.Tag);
                 break;
+            default:
+                break;
         }
 
         int count = DataItems.Count(node);

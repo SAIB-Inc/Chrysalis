@@ -117,6 +117,8 @@ public abstract record ConstantType
                         pending.Push(pair.Second);
                         current = pair.First;
                         continue;
+                    default:
+                        break;
                 }
 
                 if (pending.Count == 0)
