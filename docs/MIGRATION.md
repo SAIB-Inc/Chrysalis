@@ -21,7 +21,7 @@ Every 2.0 package targets `net11.0`, so build with the .NET 11 SDK. Each row nam
 | 1.x | 2.0 | What to change |
 |---|---|---|
 | `net10.0` for `Chrysalis`, `Chrysalis.Codec`, `.Crypto`, `.Network`, `.Plutus`, `.Tx`, `.Wallet` | `net11.0` | Retarget your projects to `net11.0`. |
-| Package `Chrysalis.Codec.CodeGen` | No package; the generator is inside `Chrysalis.Codec` | Remove the `Chrysalis.Codec.CodeGen` reference (below); the `Chrysalis.Codec` reference gives you the generator. An `<AdditionalFiles Include="plutus.json" />` item stays. |
+| Packages `Chrysalis.Codec.CodeGen` and the older `Chrysalis.Cbor.CodeGen` | No package; the generator is inside `Chrysalis.Codec` | Remove the reference to either (below); the `Chrysalis.Codec` reference gives you the generator. An `<AdditionalFiles Include="plutus.json" />` item stays. |
 | `Blockfrost`, `Kupmios`, `Ouroboros` in `Chrysalis.Tx` | Packages `Chrysalis.Tx.Providers.Blockfrost`, `.Kupmios`, `.Ouroboros`; type names and namespace `Chrysalis.Tx.Providers` are kept | When you reference `Chrysalis.Tx` directly, add the package of each provider you use. `Chrysalis.Tx.Providers.Ouroboros` depends on `Chrysalis.Network`. |
 | `AddCardanoProvider` in `Chrysalis.Tx` | In package `Chrysalis`; same class `ServiceCollectionExtensions`, same namespace `Chrysalis.Tx.Extensions` | Reference `Chrysalis` to call it, or construct the provider yourself. |
 | `Chrysalis.Tx` depends on `Chrysalis.Network`, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Configuration.Abstractions` and `Microsoft.Extensions.Configuration.Binder` | It depends on none of them, only on `Chrysalis.Wallet`, `Chrysalis.Codec` and `Chrysalis.Plutus` | Reference what you use: `Chrysalis.Network` for node clients and queries; `Microsoft.Extensions.Configuration.Binder` for `IConfiguration.GetValue<T>`; the other two for `IServiceCollection` and `IConfiguration`. |
@@ -47,6 +47,8 @@ The global usings, by package:
 <!-- 1.x -->
 <PackageReference Include="Chrysalis.Codec" Version="1.7.14-alpha" />
 <PackageReference Include="Chrysalis.Codec.CodeGen" Version="1.7.14-alpha" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+<!-- or, before 1.2.2-alpha -->
+<PackageReference Include="Chrysalis.Cbor.CodeGen" Version="1.2.1-alpha" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 
 <!-- 2.0 -->
 <PackageReference Include="Chrysalis.Codec" Version="2.0.0-alpha" />
