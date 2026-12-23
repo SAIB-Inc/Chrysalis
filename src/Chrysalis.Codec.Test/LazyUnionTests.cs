@@ -19,7 +19,7 @@ public class LazyUnionTests
     // A transaction whose body has one input (index 0, at byte 39) and no outputs.
     private static readonly string OneInputTransaction = "84A30081825820" + new string('0', 64) + "0001800200" + TransactionTail;
 
-    private static readonly string BlockHeaderHex = $"82{X16UnionTests.BabbageHeaderWire}40";
+    private static readonly string BlockHeaderHex = $"82{EraUnionAccessTests.BabbageHeaderWire}40";
 
     // The shortest Conway block that holds the given bodies: header, bodies, no witness sets, no auxiliary data, no invalid transactions.
     private static string ConwayBlockHex(string bodies) => $"85{BlockHeaderHex}{bodies}80A080";
@@ -225,7 +225,7 @@ public class LazyUnionTests
     [Fact]
     public void AnEraBlockWithAWrongItemCountIsRefusedAtTheBlock()
     {
-        BlockWithEra envelope = CborSerializer.Deserialize<BlockWithEra>(Convert.FromHexString($"82078382{X16UnionTests.BabbageHeaderWire}408080"));
+        BlockWithEra envelope = CborSerializer.Deserialize<BlockWithEra>(Convert.FromHexString($"82078382{EraUnionAccessTests.BabbageHeaderWire}408080"));
         _ = Assert.ThrowsAny<CborDecodeException>(() => envelope.Block);
     }
 

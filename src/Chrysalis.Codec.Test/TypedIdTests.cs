@@ -18,7 +18,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 namespace Chrysalis.Codec.Test;
 
-// Typed hash and id values (X18): the red-first facts (R1-R3), the parity facts (P1-P3), the wrong-length facts (N10) and the value facts (N11).
+// Typed hash and id values: getters that refuse a member of another length, parity facts for records no corpus fixture holds, wrong-length facts and value facts.
 public class TypedIdTests
 {
     public static TheoryData<string, int, int> WrongLengthRows => new()
@@ -35,7 +35,7 @@ public class TypedIdTests
         { "ByronBlockHead.PrevBlock", 31, 32 }
     };
 
-    // R1: the generated getter refuses a member of another length when it is read (D2 (a)).
+    // The generated getter refuses a member of another length when it is read.
     [Theory]
     [MemberData(nameof(WrongLengthRows))]
     public void WrongLengthMemberIsRefused(string member, int length, int size)
@@ -47,7 +47,7 @@ public class TypedIdTests
         Assert.Contains(size.ToString(CultureInfo.InvariantCulture), error.Expected, StringComparison.Ordinal);
     }
 
-    // R2: a map key is read when the map is read.
+    // A map key is read when the map is read.
     [Fact]
     public void WrongLengthPolicyKeyIsRefused()
     {
@@ -56,7 +56,7 @@ public class TypedIdTests
         Assert.Contains("28", error.Expected, StringComparison.Ordinal);
     }
 
-    // R3: a list item is read at the enumeration step.
+    // A list item is read at the enumeration step.
     [Fact]
     public void WrongLengthListItemIsRefused()
     {
@@ -66,7 +66,7 @@ public class TypedIdTests
         Assert.Contains("28", error.Expected, StringComparison.Ordinal);
     }
 
-    // P1: the bytes of the id member of records no corpus fixture holds.
+    // The bytes of the id member of records no corpus fixture holds.
     [Fact]
     public void ParityMemberBytes()
     {
@@ -94,7 +94,7 @@ public class TypedIdTests
             () => Assert.Equal(id32b, ByronEbbHead.Read(ebb).BodyProof.ToArray()));
     }
 
-    // P2: a chunked id reads as its bytes; an F6 or absent nullable member reads as null.
+    // A chunked id reads as its bytes; an F6 or absent nullable member reads as null.
     [Fact]
     public void ParityChunkedAndNullForms()
     {
@@ -109,7 +109,7 @@ public class TypedIdTests
             () => Assert.Null(AlonzoTransactionOutput.Read(output).DatumHash));
     }
 
-    // P3: Create then Serialize through a test-local wrapper that converts to whatever the parameter is.
+    // Create then Serialize through a test-local wrapper that converts to whatever the parameter is.
     [Fact]
     public void ParityFreshWrite()
     {
@@ -142,7 +142,7 @@ public class TypedIdTests
 
     public static TheoryData<string> IdTypeNames => [.. IdTypes.Select(type => type.Name)];
 
-    // N10: another length is a typed error on every way in: the constructor, Parse, TryParse, and the decode path (D3).
+    // Another length is a typed error on every way in: the constructor, Parse, TryParse, and the decode path.
     [Theory]
     [MemberData(nameof(IdTypeNames))]
     public void WrongLengthIsATypedError(string name)
@@ -157,7 +157,7 @@ public class TypedIdTests
             () => Assert.False(tryParse(valid[..^2])));
     }
 
-    // N10, decode path: Offset is relative to the owning value, TypePath names the member, Expected the size, Actual the length.
+    // Decode path: Offset is relative to the owning value, TypePath names the member, Expected the size, Actual the length.
     [Fact]
     public void WrongLengthOnTheDecodePathNamesTheMember()
     {
@@ -170,7 +170,7 @@ public class TypedIdTests
             () => Assert.Equal("27", error.Actual));
     }
 
-    // N11: an id is a dictionary key and a set member with no allocation, equal across buffers, default is the zero value, and the value is exactly its bytes.
+    // An id is a dictionary key and a set member with no allocation, equal across buffers, default is the zero value, and the value is exactly its bytes.
     [Fact]
     public void IdAsDictionaryKeyAllocatesNothing()
     {
@@ -204,7 +204,7 @@ public class TypedIdTests
             () => Assert.Equal(IdTypes.Select(type => type.Size).ToArray(), new[] { Unsafe.SizeOf<TxId>(), Unsafe.SizeOf<BlockHash>(), Unsafe.SizeOf<DatumHash>(), Unsafe.SizeOf<Hash32>(), Unsafe.SizeOf<PolicyId>(), Unsafe.SizeOf<ScriptHash>(), Unsafe.SizeOf<KeyHash>(), Unsafe.SizeOf<PoolId>(), Unsafe.SizeOf<Hash28>() }));
     }
 
-    // K3's second fact: two ids that agree on their first bytes and differ later are different values.
+    // Two ids that agree on their first bytes and differ later are different values.
     [Fact]
     public void IdsThatShareAPrefixAreDifferentValues()
     {
@@ -220,7 +220,7 @@ public class TypedIdTests
             () => Assert.NotEqual(0, a.CompareTo(b)));
     }
 
-    // N1-N9: one theory over TestData/X18Ids/vectors.tsv. A row: id type, mode, the outside text, the project that owns the source, the source, the locator.
+    // One theory over TestData/TypedIds/vectors.tsv. A row: id type, mode, the outside text, the project that owns the source, the source, the locator.
     //   m1: the id is read from the bytes: the locator is "<root>:<member path>" (a root type, then public members; "[*]" visits every item; a union is read through its case).
     //   m2: the id is the content of the source (a file of raw id bytes): the locator is empty.
     //   m3: the id is the hash of named bytes: "<blake2b224|blake2b256>[+<prefix hex>]:<root>:<path>", the path ending in a byte string ("Raw" as a root takes the whole source).
@@ -277,7 +277,7 @@ public class TypedIdTests
 
     private static List<string[]> VectorFile() =>
     [
-        .. File.ReadAllLines(Path.Combine(FreshReencodeTests.RepositoryRoot(), "src", "Chrysalis.Codec.Test", "TestData", "X18Ids", "vectors.tsv"))
+        .. File.ReadAllLines(Path.Combine(FreshReencodeTests.RepositoryRoot(), "src", "Chrysalis.Codec.Test", "TestData", "TypedIds", "vectors.tsv"))
             .Where(line => line.Length > 0 && line[0] != '#')
             .Select(line => line.Split('\t'))
     ];
@@ -380,7 +380,7 @@ public class TypedIdTests
 
     private static byte[] Bstr(byte[] data) => data.Length < 24 ? [(byte)(0x40 + data.Length), .. data] : [0x58, (byte)data.Length, .. data];
 
-    // P3 helper: converts to whatever the parameter is (D11 binds the library, not a test helper). Stage 2 replaced its ReadOnlyMemory conversion by the four id types.
+    // Helper of the Create-then-Serialize test: converts to whatever the parameter is; it converts to the four id types, not to ReadOnlyMemory, because the library, not a test helper, binds them.
     private readonly record struct IdBytes(byte[] Value)
     {
         public static implicit operator TxId(IdBytes id) => new(id.Value);

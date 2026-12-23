@@ -67,7 +67,7 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
         _ = Assert.Throws<SlotConversionException>(() => builder.Evaluate([Funds], null));
     }
 
-    // L1-T3a: a script that traces "x" and then fails. The build's failure message ends with its traces.
+    // A script that traces "x" and then fails. The build's failure message ends with its traces.
     [Fact]
     public void FailedScript_MessageEndsWithItsTraces()
     {

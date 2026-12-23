@@ -241,7 +241,7 @@ public class PublicKeyTests
     {
         PrivateKey cliPriv = new(Convert.FromHexString(WalletCliKeyFileTests.ExtendedPrivateKeyHex), Convert.FromHexString(WalletCliKeyFileTests.ExtendedChainCodeHex));
         PublicKey cliPub = new(Convert.FromHexString(WalletCliKeyFileTests.ExtendedPublicKeyHex), Convert.FromHexString(WalletCliKeyFileTests.ExtendedChainCodeHex));
-        byte[] message = "wa4-cli-soft-derive"u8.ToArray();
+        byte[] message = "cli-soft-derive"u8.ToArray();
 
         PrivateKey childPriv = cliPriv.Derive(index, DerivationType.Soft);
         PublicKey childFromPriv = childPriv.GetPublicKey();
@@ -266,7 +266,7 @@ public class PublicKeyTests
     {
         PrivateKey accPriv = DecodePrivateKey(AccXPrv0);
         PublicKey accPub = accPriv.GetPublicKey();
-        byte[] message = "wa4-role-soft-derive"u8.ToArray();
+        byte[] message = "role-soft-derive"u8.ToArray();
 
         PrivateKey rolePriv = accPriv.Derive(role);
         PublicKey rolePub = accPub.Derive(role);
@@ -285,7 +285,7 @@ public class PublicKeyTests
     {
         PrivateKey accPriv = DecodePrivateKey(AccXPrv0);
         PublicKey accPub = accPriv.GetPublicKey();
-        byte[] message = "wa4-multilevel-boundary"u8.ToArray();
+        byte[] message = "multilevel-boundary"u8.ToArray();
 
         PrivateKey leafPriv = accPriv.Derive(0).Derive(int.MaxValue).Derive(1).Derive(0);
         PublicKey leafPub = accPub.Derive(0).Derive(int.MaxValue).Derive(1).Derive(0);

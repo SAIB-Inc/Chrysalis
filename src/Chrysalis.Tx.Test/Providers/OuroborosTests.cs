@@ -272,7 +272,7 @@ public class OuroborosTests
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         await using FakeNode node = FakeNode.Start(async (stream, ct) =>
         {
-            // The refusal in N5DefectTests.AFailedPeerStartEndsTheConnection.
+            // The refusal in ConnectionDefectTests.AFailedPeerStartEndsTheConnection.
             await SendReplyAsync(stream, 0, "8202830219801463626164", ct);
             await DrainToEofAsync(stream, ct);
         }, acceptHandshake: false);
@@ -413,7 +413,7 @@ public class OuroborosTests
         Assert.Contains("unusable response", error.Message, StringComparison.Ordinal);
     }
 
-    // T12b MINOR 1: a call cancelled before its handshake closes its socket at once, not when the provider is disposed.
+    // A call cancelled before its handshake closes its socket at once, not when the provider is disposed.
     [Fact]
     public async Task CancelBeforeTheHandshakeClosesTheSocketWhileTheProviderLives()
     {

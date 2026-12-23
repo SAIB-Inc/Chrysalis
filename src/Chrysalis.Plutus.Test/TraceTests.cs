@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Chrysalis.Plutus.Test;
 
-/// <summary>L1-T3b: a script that fails carries what its trace calls said, in the order it said them.</summary>
+/// <summary>A script that fails carries what its trace calls said, in the order it said them.</summary>
 public sealed class TraceTests
 {
     private const string Trace = "(force (builtin trace))";

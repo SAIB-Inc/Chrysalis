@@ -16,12 +16,12 @@ public sealed class DijkstraParameterQueryTests
     public async Task FreshParametersReadTheDijkstraNodeAnswer()
     {
         byte[] reply = NodeAnswer();
-        using ProtocolReplay replay = N1QueryResultTests.Conversation("parameters", 7, reply);
+        using ProtocolReplay replay = QueryResultTests.Conversation("parameters", 7, reply);
         await using LocalStateQuery query = new(replay.Channel);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
-        AssertNodeAnswer(reply, await B1CarbonGuardTests.InvokeHelper(query, "parameters", deadline.Token));
+        AssertNodeAnswer(reply, await HelperVersionGuardTests.InvokeHelper(query, "parameters", deadline.Token));
         Assert.False(query.IsAcquired);
-        // Acquire, the era query, the era-7 parameters query inside its envelope (N1QueryResultTests.BlockQueryNamesTheGivenEra), release.
+        // Acquire, the era query, the era-7 parameters query inside its envelope (QueryResultTests.BlockQueryNamesTheGivenEra), release.
         byte[] parametersQuery = [0x82, 0x03, 0x82, 0x00, .. Convert.FromHexString("820082078103")];
         List<byte[]> sent = replay.ReadSentPayloads();
         Assert.Equal(4, sent.Count);
@@ -38,7 +38,7 @@ public sealed class DijkstraParameterQueryTests
     public async Task OneSnapshotOpensParametersOnlyInDijkstra(string helper)
     {
         byte[] reply = NodeAnswer();
-        using ProtocolReplay replay = N1QueryResultTests.Conversation("parameters", 7, reply);
+        using ProtocolReplay replay = QueryResultTests.Conversation("parameters", 7, reply);
         await using LocalStateQuery query = new(replay.Channel);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         await using (LedgerSnapshot snapshot = await query.AcquireSnapshotAsync(null, deadline.Token))
@@ -61,7 +61,7 @@ public sealed class DijkstraParameterQueryTests
     [Fact]
     public async Task ATooLongDijkstraAnswerIsAnInvalidOperation()
     {
-        using ProtocolReplay replay = N1QueryResultTests.Conversation("parameters", 7, [0x82, 0x04, 0x81, 0x98, 0x37, .. NodeAnswer()[5..], 0x00]);
+        using ProtocolReplay replay = QueryResultTests.Conversation("parameters", 7, [0x82, 0x04, 0x81, 0x98, 0x37, .. NodeAnswer()[5..], 0x00]);
         InvalidOperationException failure = await FailedRead(replay);
         Assert.StartsWith("Failed to deserialize response: ", failure.Message, StringComparison.Ordinal);
         _ = Assert.IsAssignableFrom<CborDecodeException>(failure.InnerException);
@@ -71,7 +71,7 @@ public sealed class DijkstraParameterQueryTests
     [Fact]
     public async Task ADijkstraEraMismatchNamesBothEras()
     {
-        using ProtocolReplay replay = N1QueryResultTests.Conversation("parameters", 7, Convert.FromHexString("82048282076844696a6b73747261820666436f6e776179"));
+        using ProtocolReplay replay = QueryResultTests.Conversation("parameters", 7, Convert.FromHexString("82048282076844696a6b73747261820666436f6e776179"));
         InvalidOperationException failure = await FailedRead(replay);
         Assert.Equal("Era mismatch: the query is for Dijkstra (7), but the node's ledger is in Conway (6).", failure.Message);
     }
@@ -98,7 +98,7 @@ public sealed class DijkstraParameterQueryTests
     {
         await using LocalStateQuery query = new(replay.Channel);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
-        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() => B1CarbonGuardTests.InvokeHelper(query, "parameters", deadline.Token));
+        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() => HelperVersionGuardTests.InvokeHelper(query, "parameters", deadline.Token));
         Assert.False(query.IsAcquired);
         Assert.Equal(PreprodFixtureTests.Wire("c1-out-p7-004.cbor"), replay.ReadSentPayloads()[^1]);
         return failure;

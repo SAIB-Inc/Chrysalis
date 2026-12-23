@@ -67,7 +67,7 @@ public sealed class AcqFailReasonTests
         Assert.True(query.IsAcquired);
     }
 
-    // SYNTHETIC unexpected-reply input (exempt from D17): out-of-agency Query [3, [1]] in StAcquiring.
+    // SYNTHETIC unexpected-reply input (not taken from an independent source): out-of-agency Query [3, [1]] in StAcquiring.
     [Fact]
     public async Task AcquireAsyncUnexpectedReplyWhenAcquiredClearsIsAcquired()
     {
@@ -87,7 +87,7 @@ public sealed class AcqFailReasonTests
         Assert.False(query.IsAcquired);
     }
 
-    // SYNTHETIC malformed/unknown inputs (exempt from D17): unknown code 2, negative -1,
+    // SYNTHETIC malformed/unknown inputs (not taken from an independent source): unknown code 2, negative -1,
     // legacy list forms [2, [0]] and [2, [1]], and semantic-tagged integer tag(24, 0).
     [Theory]
     [InlineData("820202")]

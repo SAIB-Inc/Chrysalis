@@ -90,7 +90,7 @@ public class ByronAddressTests
     }
 
     // Test-only: Cardano Ledger 95b369053fd32422695a81fb7d5289d6dd35eee2 (Apache-2.0; licence and notice in
-    // src/Chrysalis.Codec.Test/TestData/X7Attribution/{LICENSE,NOTICE-cardano-ledger}),
+    // src/Chrysalis.Codec.Test/TestData/UpstreamNotices/{LICENSE,NOTICE-cardano-ledger}),
     // eras/shelley/test-suite/test/Test/Cardano/Ledger/Shelley/Serialisation/Golden/Address.hs:168-185 (bootstrapAddr)
     // and eras/byron/ledger/impl/golden/cbor/common/Address{0..4}.
     [Theory]
@@ -188,7 +188,7 @@ public class ByronAddressTests
     [Fact]
     public void FromBytes_SyntheticEdgeCasesOwnershipAndLargeBoundary_DecodesCleanly()
     {
-        // Pos_ScriptType1 (WA7-only per Decision 1(a); rejected by cardano-ledger AddrSpendingData.hs:101-113).
+        // Pos_ScriptType1 (this library's strict policy only; rejected by cardano-ledger AddrSpendingData.hs:101-113).
         byte[] scriptBytes = Convert.FromHexString("82d818582183581c" + SyntheticRootHex + "a0011a88621c4f");
         Address scriptAddr = Address.FromBytes(scriptBytes);
         ByronAddressInfo scriptInfo = Assert.IsType<ByronAddressInfo>(scriptAddr.Byron);
@@ -274,7 +274,7 @@ public class ByronAddressTests
         Assert.Equal("7447346a61306b466a4f38717a616932365a4d5055454a66457931356f78356b", Convert.ToHexStringLower(fromSlice.Byron.DerivationPath!.Value.Span));
     }
 
-    // Opus R2 H1: pins Ledger's relaxed decodeListLenOf 3 non-minimal inner 3-element array head (98 03).
+    // Pins Ledger's relaxed decodeListLenOf 3 non-minimal inner 3-element array head (98 03).
     [Fact]
     public void Pos_NonMinimalInnerArrayLen3_DecodesRelaxedLedgerInnerArrayHead()
     {

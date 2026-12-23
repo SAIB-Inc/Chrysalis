@@ -12,7 +12,7 @@ using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 namespace Chrysalis.Tx.Test;
 
 /// <summary>
-/// L1-T1: a refusal for lack of funds names the shortfall and the counts its site has: TxBuilder (a short pool, then a short fee), the template, and the low CalculateFee (a short deficit, then a short fee).
+/// A refusal for lack of funds names the shortfall and the counts its site has: TxBuilder (a short pool, then a short fee), the template, and the low CalculateFee (a short deficit, then a short fee).
 /// A figure the test fixes is asserted whole; a fee-dependent figure by its form (a plain positive integer).
 /// </summary>
 public sealed class InsufficientFundsTests(BuilderFeeFixture fixture) : IClassFixture<BuilderFeeFixture>

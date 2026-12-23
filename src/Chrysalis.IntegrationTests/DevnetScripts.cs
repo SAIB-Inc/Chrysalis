@@ -12,7 +12,7 @@ using Chrysalis.Wallet.Utils;
 namespace Chrysalis.IntegrationTests;
 
 /// <summary>
-/// The public scripts of the RC tests (plan 5.5). Their hashes are the only credentials of a test besides the wallet's key hash, and no key is derived for them.
+/// The public scripts of the devnet chain tests. Their hashes are the only credentials of a test besides the wallet's key hash, and no key is derived for them.
 /// </summary>
 internal static class DevnetScripts
 {

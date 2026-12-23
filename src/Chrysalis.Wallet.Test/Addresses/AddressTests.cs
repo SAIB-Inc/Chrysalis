@@ -390,7 +390,7 @@ public class AddressTests
         Assert.Contains("GetPointer", error.Message, StringComparison.Ordinal);
     }
 
-    // Issue #223: a payment-only script address (enterprise, type 7) is built from its script hash alone, with no stake part.
+    // A payment-only script address (enterprise, type 7) is built from its script hash alone, with no stake part.
     [Fact]
     public void EnterpriseScriptAddress_NeedsNoStakePart()
     {
@@ -811,7 +811,7 @@ public class AddressTests
         _ = Assert.Throws<ArgumentNullException>("data", () => HashUtil.Blake2b224(null!));
     }
 
-    #region Pointer, Plutus Conversion, and PE2 CIP-0019 Validation
+    #region Pointer, Plutus Conversion, and CIP-0019 Validation
 
     private const string Zero27Hex = "000000000000000000000000000000000000000000000000000000";
     private const string Zero28Hex = "00000000000000000000000000000000000000000000000000000000";
@@ -820,7 +820,7 @@ public class AddressTests
     private const string Zero57Hex = Zero28Hex + Zero29Hex;
 
     // Test-only: Cardano Ledger 95b369053fd32422695a81fb7d5289d6dd35eee2 (Apache-2.0; licence and notice in
-    // src/Chrysalis.Codec.Test/TestData/X7Attribution/{LICENSE,NOTICE-cardano-ledger}),
+    // src/Chrysalis.Codec.Test/TestData/UpstreamNotices/{LICENSE,NOTICE-cardano-ledger}),
     // eras/shelley/test-suite/test/Test/Cardano/Ledger/Shelley/Serialisation/Golden/Address.hs:81-84, :124-126, :142-146, :157-161
     // (sha256 24db7eeb7a6e4beebf613a50d59ee25287ce2589b6fbd349d5bd745e15a88830).
     [Theory]
@@ -1028,7 +1028,7 @@ public class AddressTests
     // - Base_78B_PallasStrictPolicy: Pallas v1.5.0-rc.2 daecef59a1979d89515524d9583cc28655af182c (Apache-2.0; licence in
     //   src/Chrysalis.Codec.Test/TestData/LICENSE-pallas), pallas-addresses/src/lib.rs:1096-1101 test_minted_extra_bytes_base_address
     //   (sha256 0f94f662a7f58d3ce57900bb4d4a3cf6b65e46eef6c1898113dd94234a4f33f5). Upstream Pallas ACCEPTS this historically minted
-    //   mainnet address; WA7 intentionally rejects it under strict CIP-0019 policy (Decision 4(a)).
+    //   mainnet address; this library intentionally rejects it under its strict CIP-0019 policy.
     [Theory]
     [InlineData("Base_56B", "01" + Zero55Hex, "addr")]
     [InlineData("Base_58B", "01" + Zero57Hex, "addr")]

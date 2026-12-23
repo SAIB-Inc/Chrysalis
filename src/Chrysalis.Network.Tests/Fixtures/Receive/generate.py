@@ -1,4 +1,4 @@
-"""Independent RECV1 input vectors. Run manually with Python cbor2; not a test dependency.
+"""Independent input vectors of the receive tests. Run manually with Python cbor2; not a test dependency.
 
 BlockFetch MsgBlock = [4, #6.24(bytes .cbor any)]. Sizes refer to inner payload.
 No Chrysalis encoder is involved. Invalid CBOR is a mutation of a cbor2 vector.

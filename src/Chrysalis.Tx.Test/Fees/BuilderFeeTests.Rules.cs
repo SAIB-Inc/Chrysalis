@@ -21,7 +21,7 @@ using Script = Chrysalis.Codec.Types.Cardano.Core.Scripts.Script;
 
 namespace Chrysalis.Tx.Test.Fees;
 
-// T8: the ledger's rules that need no chain state (cardano-ledger 95b369053f, cited at each rule below), the native reference scripts, and the evaluator's protocol version.
+// The ledger's rules that need no chain state (cardano-ledger 95b369053f, cited at each rule below), the native reference scripts, and the evaluator's protocol version.
 // The expectation of every row is the ledger's, written here; no row asks the code under test what the rule says.
 public sealed partial class BuilderFeeTests
 {
@@ -231,7 +231,7 @@ public sealed partial class BuilderFeeTests
         Assert.Null(witnesses.NativeScripts);
     }
 
-    // C4: the limits are the ledger's (cardano-ledger 95b369053f: Mary/Value.hs:130-139, Alonzo/Rules/Utxo.hs:420-444, Shelley/Rules/Utxo.hs:567-584, Conway/PParams.hs:936-955, BaseTypes.hs:212): 32 bytes, at most the value and transaction sizes, nOpt from version 11, a minor that fits in 32 bits.
+    // The limits are the ledger's (cardano-ledger 95b369053f: Mary/Value.hs:130-139, Alonzo/Rules/Utxo.hs:420-444, Shelley/Rules/Utxo.hs:567-584, Conway/PParams.hs:936-955, BaseTypes.hs:212): 32 bytes, at most the value and transaction sizes, nOpt from version 11, a minor that fits in 32 bits.
     [Fact]
     public async Task AnAssetNameOf32BytesBuilds()
     {
@@ -434,7 +434,7 @@ public sealed partial class BuilderFeeTests
         }
     }
 
-    // TCTX: the built-in evaluator runs every script with the protocol's maximum as its budget (cardano-ledger 95b369053f, Alonzo/Plutus/Evaluate.hs:336-394).
+    // The built-in evaluator runs every script with the protocol's maximum as its budget (cardano-ledger 95b369053f, Alonzo/Plutus/Evaluate.hs:336-394).
     // F09's spend with one part of the maximum cut to 1 stops the build with the evaluator's error inside. With no maximum, the build is refused, as no script runs without a limit.
     [Theory]
     [InlineData("memory")]

@@ -31,7 +31,7 @@ public sealed class IngressBudgetTests
     }
 
     [Fact]
-    public async Task T1SmallChainSyncSegmentsDoNotHoldUpBlockFetch()
+    public async Task SmallChainSyncSegmentsDoNotHoldUpBlockFetch()
     {
         using ScriptedReceiveBearer bearer = new();
         using Demuxer demuxer = new(bearer);
@@ -44,13 +44,13 @@ public sealed class IngressBudgetTests
         bearer.Deliver(schedule.Wire.ToArray());
         Task run = demuxer.RunAsync(CancellationToken.None);
         Assert.Equal(NoBlocks, (await read.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None)).ToArray());
-        await SharedReaderRiskTests.UntilAsync(() => bearer.Consumed == schedule.Wire.Count);
+        await SharedReaderTests.UntilAsync(() => bearer.Consumed == schedule.Wire.Count);
         Assert.False(demuxer.Stopped);
         Assert.False(run.IsCompleted);
     }
 
     [Fact]
-    public async Task T2SlowBlockFetchReaderCompletesWithinBudget()
+    public async Task SlowBlockFetchReaderCompletesWithinBudget()
     {
         using ScriptedReceiveBearer bearer = new();
         using Demuxer demuxer = new(bearer);
@@ -60,7 +60,7 @@ public sealed class IngressBudgetTests
         Task run = demuxer.RunAsync(CancellationToken.None);
         for (int i = 0; i < 400; i++)
         {
-            await SharedReaderRiskTests.UntilAsync(() => demuxer.Stopped || bearer.Consumed == schedule.Wire.Count);
+            await SharedReaderTests.UntilAsync(() => demuxer.Stopped || bearer.Consumed == schedule.Wire.Count);
             if (demuxer.Stopped)
             {
                 long unread = queue.Count * (FullSegment + 64L);
@@ -73,7 +73,7 @@ public sealed class IngressBudgetTests
     }
 
     [Fact]
-    public async Task T3KeepAliveSegmentOverBudgetEndsAtOnce()
+    public async Task KeepAliveSegmentOverBudgetEndsAtOnce()
     {
         using ScriptedReceiveBearer bearer = new();
         using Demuxer demuxer = new(bearer);
@@ -111,7 +111,7 @@ public sealed class IngressBudgetTests
         schedule.Segment(ProtocolType.KeepAlive, message);
         bearer.Deliver(schedule.Wire.ToArray());
         Task run = demuxer.RunAsync(CancellationToken.None);
-        await SharedReaderRiskTests.UntilAsync(() => bearer.Consumed == schedule.Wire.Count);
+        await SharedReaderTests.UntilAsync(() => bearer.Consumed == schedule.Wire.Count);
         Assert.False(demuxer.Stopped);
         Assert.Equal(1, queue.Count);
         Assert.Equal(message, (await queue.ReadAsync(CancellationToken.None)).ToArray());
@@ -119,7 +119,7 @@ public sealed class IngressBudgetTests
     }
 
     [Fact]
-    public async Task T4StuckBlockFetchReaderEndsAsOverrun()
+    public async Task StuckBlockFetchReaderEndsAsOverrun()
     {
         using ScriptedReceiveBearer bearer = new();
         Connection connection = new(bearer);
@@ -131,7 +131,7 @@ public sealed class IngressBudgetTests
         using ReplyLimit.Wait wait = limit.Start(ProtocolType.KeepAlive, ReplyLimit.KeepAlive);
         bearer.Deliver(BigSchedule(352).Wire.ToArray());
         Task run = demuxer.RunAsync(CancellationToken.None);
-        await SharedReaderRiskTests.UntilAsync(() => demuxer.Stopped);
+        await SharedReaderTests.UntilAsync(() => demuxer.Stopped);
         clock.Advance(ReplyLimit.KeepAlive);
         clock.Timers.Single().Fire();
         IngressOverrunException error = await Assert.ThrowsAsync<IngressOverrunException>(() => run.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
@@ -144,7 +144,7 @@ public sealed class IngressBudgetTests
     }
 
     [Fact]
-    public async Task T5LocalStateQueryReplyReadLateCompletes()
+    public async Task LocalStateQueryReplyReadLateCompletes()
     {
         using ScriptedReceiveBearer bearer = new();
         using Demuxer demuxer = new(bearer);
@@ -158,7 +158,7 @@ public sealed class IngressBudgetTests
         schedule.Stream(ProtocolType.LocalStateQuery, [reply], [.. Enumerable.Repeat(1_000, 70)]);
         bearer.Deliver(schedule.Wire.ToArray());
         Task run = demuxer.RunAsync(CancellationToken.None);
-        await SharedReaderRiskTests.UntilAsync(() => bearer.Consumed == schedule.Wire.Count);
+        await SharedReaderTests.UntilAsync(() => bearer.Consumed == schedule.Wire.Count);
         Assert.False(demuxer.Stopped);
         Assert.Equal(1, queue.Count);
         Assert.Equal(reply, (await queue.ReadAsync(CancellationToken.None)).ToArray());

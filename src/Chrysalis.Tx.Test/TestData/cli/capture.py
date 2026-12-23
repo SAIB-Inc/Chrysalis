@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline capture with the pinned aarch64-darwin cardano-cli (stdlib only).
 
-A folder supplies cases.py and may add cases_<MR>.py modules, each with SINCE,
+A folder supplies cases.py and may add cases_<name>.py modules, each with SINCE,
 CASE_IDS and capture(ctx, selected). Use ctx.run
 (for approved offline commands), ctx.write / ctx.input (for outputs and their
 provenance), and ctx.case (to record a case with its commands and rows). Pass

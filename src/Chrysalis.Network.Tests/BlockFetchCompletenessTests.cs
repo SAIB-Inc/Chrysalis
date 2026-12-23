@@ -57,7 +57,7 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
         Assert.Equal(0, throws);
     }
 
-    // Regression guard: passes on baseline 7521d26 by design; preserves captured bytes and the independent predecessor-hash checks.
+    // Guards captured bytes and the independent predecessor-hash checks.
     [Fact]
     public async Task RecordedBodiesMatchSha256RawHeadersAndNodePredecessorHashes()
     {
@@ -119,7 +119,7 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
         output.WriteLine($"Validated {recording.Digests.Length} ExtractPoint slot/height/hash values, body SHA256s and node-supplied raw headers; {recording.Digests.Length - 1} node-supplied predecessor hashes plus the anchor; final digest independently pinned with Python hashlib. All node Tips/rollback points pinned. Last block slot={lastBlockSlot}; last Haskell Tip slot={lastTipSlot} (outside the range, not an oracle for its final block).");
     }
 
-    // Regression guard: passes on baseline 7521d26 by design; preserves opaque-body decoding and borrowed bytes.
+    // Guards opaque-body decoding and borrowed bytes.
     [Fact]
     public async Task DeepValidBlockBodyIsStillOpaqueAndByteIdentical()
     {
@@ -161,7 +161,7 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
         _ = Assert.Throws<CborException>(() => assembler.Append(Convert.FromHexString(hex)));
     }
 
-    // Regression guard: already fails fast on baseline 7521d26 by design; well-formed CBOR with a semantic byte-string-field error, not malformed CBOR.
+    // Guards the fast failure of well-formed CBOR with a semantic byte-string-field error, not malformed CBOR.
     [Fact]
     public async Task BaselineRejectedSemanticInputStillFailsFast()
     {
@@ -172,7 +172,7 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
         _ = Assert.IsType<CborDecodeException>(error);
     }
 
-    // Regression guard: passes on baseline 7521d26 by design; preserves the existing complete-frame semantic error.
+    // Guards the existing complete-frame semantic error.
     [Fact]
     public async Task CompleteUndecodableFramePropagatesTheExistingSemanticError()
     {
@@ -188,7 +188,7 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
         Assert.Equal(expected.Message, error.Message);
     }
 
-    // Regression guard: passes on baseline 7521d26 by design; preserves already-demuxed channel EOF behavior.
+    // Guards already-demuxed channel EOF behavior.
     [Fact]
     public async Task CompletedProtocolChannelMidBodyFailsClearly()
     {
@@ -329,11 +329,11 @@ public class BlockFetchCompletenessTests(ITestOutputHelper output)
                 AssertRecordedIntersection(chain[0]);
                 return new(Segments(3), [.. chain.Skip(1)], digests);
             }
-            using JsonDocument fixture = JsonDocument.Parse(PreprodFixtures.Read("BlockFetchRx1/manifest.json"));
+            using JsonDocument fixture = JsonDocument.Parse(PreprodFixtures.Read("BlockFetchRange/manifest.json"));
             byte[][] Read(int protocol) => [.. fixture.RootElement.GetProperty("segments").EnumerateArray()
                 .Where(segment => segment.GetProperty("protocol").GetInt32() == protocol).Select(segment =>
                 {
-                    byte[] bytes = PreprodFixtures.Read("BlockFetchRx1/" + segment.GetProperty("file").GetString());
+                    byte[] bytes = PreprodFixtures.Read("BlockFetchRange/" + segment.GetProperty("file").GetString());
                     Assert.Equal(segment.GetProperty("sha256").GetString(), Convert.ToHexStringLower(SHA256.HashData(bytes)));
                     return bytes;
                 })];

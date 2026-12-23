@@ -36,7 +36,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using NodeClient client = await N5ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using NodeClient client = await ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
         _ = Assert.Throws<ArgumentNullException>(() => client.Follow(null!, CancellationToken.None));
         byte[] notFound = [0x82, 0x06, .. TipOf(wire.HeaderA)];
         await FeedAsync(bearer, client.ChainSync.Protocol, notFound, wire.Found, wire.Rollback);
@@ -61,7 +61,7 @@ public sealed class FollowTests
         List<ChainEvent> fromNode = [];
         using (SendBearer bearer = new())
         {
-            await using NodeClient client = await N5ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
+            await using NodeClient client = await ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
             await FeedAsync(bearer, client.ChainSync.Protocol, wire.Found, wire.Rollback, NodeForward(wire.BodyA, wire.HeaderA), NodeForward(wire.BodyB, wire.HeaderB), wire.RollbackA, AwaitReply, NodeForward(wire.BodyB, WithTip(wire.HeaderB, 0x52)));
             await using IAsyncEnumerator<ChainEvent> events = client.Follow(Anchor, CancellationToken.None).GetAsyncEnumerator(CancellationToken.None);
             for (int count = 0; count < 5; count++)
@@ -75,7 +75,7 @@ public sealed class FollowTests
         List<ChainEvent> fromPeer = [];
         using (SendBearer bearer = new())
         {
-            await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+            await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
             await FeedAsync(bearer, client.ChainSync.Protocol, wire.Found, wire.Rollback, wire.HeaderA, wire.HeaderB, wire.RollbackA, AwaitReply, WithTip(wire.HeaderB, 0x52), AwaitReply);
             await FeedAsync(bearer, ProtocolType.BlockFetch, StartBatch, wire.BodyA, wire.BodyB, BatchDone, StartBatch, wire.BodyB, BatchDone);
             await using ChainFollower follow = new(client.ChainSync, client.BlockFetch, Anchor, 3, CancellationToken.None);
@@ -115,7 +115,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
         byte[][] blocks = kind switch
         {
             "none" => [NoBlocks],
@@ -142,7 +142,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using NodeClient client = await N5ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using NodeClient client = await ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
         byte[] unknownEra = [0x83, 0x02, 0xd8, 0x18, 0x43, 0x82, 0x09, 0x80, .. TipOf(wire.HeaderA)];
         await FeedAsync(bearer, client.ChainSync.Protocol, wire.Found, wire.Rollback, unknownEra);
         await using IAsyncEnumerator<ChainEvent> events = client.Follow(Anchor, CancellationToken.None).GetAsyncEnumerator(CancellationToken.None);
@@ -156,7 +156,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using NodeClient client = await N5ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using NodeClient client = await ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
         ProtocolType chain = client.ChainSync.Protocol;
         await FeedAsync(bearer, chain, wire.Found, wire.Rollback);
         await using IAsyncEnumerator<ChainEvent> events = client.Follow(Anchor, CancellationToken.None).GetAsyncEnumerator(CancellationToken.None);
@@ -176,7 +176,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using NodeClient client = await N5ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using NodeClient client = await ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
         await FeedAsync(bearer, client.ChainSync.Protocol, wire.Found, wire.Rollback);
 
         // (a) A token cancelled before the first move sends nothing and leaves nothing owed.
@@ -204,7 +204,7 @@ public sealed class FollowTests
                 }
             };
             Task<ChainEvent> second = NextAsync(pending);
-            await asked.Task.WaitAsync(N5Wire.Deadline, CancellationToken.None);
+            await asked.Task.WaitAsync(PeerWire.Deadline, CancellationToken.None);
             await outer.CancelAsync();
             _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second);
             bearer.Output.OnAdvance = null;
@@ -228,7 +228,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
         ProtocolType chain = client.ChainSync.Protocol;
         await FeedAsync(bearer, chain, wire.Found, wire.Rollback, wire.HeaderA);
         await FeedAsync(bearer, ProtocolType.BlockFetch, StartBatch, wire.BodyA);
@@ -262,7 +262,7 @@ public sealed class FollowTests
                     }
                 };
                 Task<ChainEvent> move = NextAsync(inside);
-                await asked.Task.WaitAsync(N5Wire.Deadline, CancellationToken.None);
+                await asked.Task.WaitAsync(PeerWire.Deadline, CancellationToken.None);
                 await leave.CancelAsync();
                 _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => move);
                 bearer.Output.OnAdvance = null;
@@ -293,7 +293,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
         await FeedAsync(bearer, ProtocolType.BlockFetch, StartBatch, wire.BodyA, wire.BodyB, BatchDone, StartBatch, wire.BodyB, BatchDone);
 
         await using (IAsyncEnumerator<string> early = ReadRangeAsync(client, loop, CancellationToken.None).GetAsyncEnumerator(CancellationToken.None))
@@ -316,7 +316,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
         await FeedAsync(bearer, ProtocolType.BlockFetch, StartBatch, wire.BodyA, wire.BodyB, BatchDone);
         using CancellationTokenSource cancel = new();
 
@@ -335,7 +335,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
         await FeedAsync(bearer, client.ChainSync.Protocol, wire.Found, wire.Rollback, wire.HeaderA, wire.HeaderB);
         await FeedAsync(bearer, ProtocolType.BlockFetch, StartBatch, wire.BodyA, wire.BodyB, BatchDone);
         await using ChainFollower follow = new(client.ChainSync, client.BlockFetch, Anchor, 2, CancellationToken.None);
@@ -357,7 +357,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
         await client.ChainSync.SendNextRequestBatchAsync(2, CancellationToken.None);
         await FeedAsync(bearer, client.ChainSync.Protocol, wire.HeaderA);
         bearer.Output.Clear();
@@ -377,7 +377,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
         await FeedAsync(bearer, client.ChainSync.Protocol, wire.HeaderA);
 
         _ = await Assert.ThrowsAsync<InvalidOperationException>(() => client.ChainSync.FindIntersectionAsync([Anchor], CancellationToken.None));
@@ -388,7 +388,7 @@ public sealed class FollowTests
     {
         Wire wire = Wire.Load();
         using SendBearer bearer = new();
-        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
         await client.ChainSync.SendNextRequestBatchAsync(2, CancellationToken.None);
         await FeedAsync(bearer, client.ChainSync.Protocol, AwaitReply, wire.HeaderA, wire.HeaderB, wire.Found);
         for (int count = 0; count < 3; count++)
@@ -404,8 +404,8 @@ public sealed class FollowTests
     [Trait("Corpus", "FollowReplay")]
     public async Task MainnetCaptureIsFollowedBlockForBlock()
     {
-        string? root = Environment.GetEnvironmentVariable("CHRYSALIS_X8_MAINNET");
-        Assert.False(string.IsNullOrWhiteSpace(root), "Set CHRYSALIS_X8_MAINNET to the verified public capture.");
+        string? root = Environment.GetEnvironmentVariable("CHRYSALIS_MAINNET_CORPUS");
+        Assert.False(string.IsNullOrWhiteSpace(root), "Set CHRYSALIS_MAINNET_CORPUS to the verified public capture.");
         byte[] index = await VerifiedAsync(Path.Combine(root!, "corpus.json"), "2794807d0226dc2a8cfa69f71ddb55eecc266b893a0e6de57c9177b80e017935");
         byte[] wire = await VerifiedAsync(Path.Combine(root!, "server-to-client.bin"), "01007e6529e417bd252f91031fdf6f81afd8df300e744a8694754c11cf307e44");
         byte[] range = await VerifiedAsync(Path.Combine(root!, "range.json"), "9712ca474b9c72371705f07e3b84a16ad38e1079f23d26b8e49515f87226af08");
@@ -438,7 +438,7 @@ public sealed class FollowTests
 
         using CancellationTokenSource guard = new(TimeSpan.FromSeconds(60));
         using SendBearer bearer = new();
-        await using PeerClient client = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
         ProtocolType chain = client.ChainSync.Protocol;
 
         async Task ReplayAsync()
@@ -479,7 +479,7 @@ public sealed class FollowTests
             Assert.Equal(previous, Convert.ToHexStringLower(forward.Block.Header.HeaderBody.PrevHash!.Value.ToArray()));
             previous = hash;
         }
-        await replay.WaitAsync(N5Wire.Deadline, CancellationToken.None);
+        await replay.WaitAsync(PeerWire.Deadline, CancellationToken.None);
     }
 
     private static async Task<byte[]> VerifiedAsync(string path, string sha256)
@@ -496,7 +496,7 @@ public sealed class FollowTests
         {
             for (int offset = 0; offset < payload.Length; offset += ProtocolConstants.SendSegmentPayloadLength)
             {
-                await N5Wire.ReplyAsync(bearer, protocol, payload[offset..Math.Min(payload.Length, offset + ProtocolConstants.SendSegmentPayloadLength)]);
+                await PeerWire.ReplyAsync(bearer, protocol, payload[offset..Math.Min(payload.Length, offset + ProtocolConstants.SendSegmentPayloadLength)]);
             }
         }
     }
@@ -504,7 +504,7 @@ public sealed class FollowTests
     /// <summary>One move, under the hang guard; the event it reached.</summary>
     private static async Task<ChainEvent> NextAsync(IAsyncEnumerator<ChainEvent> events)
     {
-        Assert.True(await events.MoveNextAsync().AsTask().WaitAsync(N5Wire.Deadline, CancellationToken.None));
+        Assert.True(await events.MoveNextAsync().AsTask().WaitAsync(PeerWire.Deadline, CancellationToken.None));
         return events.Current;
     }
 
@@ -529,7 +529,7 @@ public sealed class FollowTests
 
     /// <summary>What the client wrote on the chain-sync and block-fetch protocols, in order, one line per segment.</summary>
     private static List<string> Sent(SendBearer bearer) =>
-        [.. N15SegmentTests.Frames(bearer.Output.Bytes)
+        [.. SegmentSplitTests.Frames(bearer.Output.Bytes)
             .Where(frame => frame.Header.ProtocolId != ProtocolType.Handshake)
             .Select(frame => DescribeWrite(frame.Header.ProtocolId, frame.Payload))];
 
@@ -604,7 +604,7 @@ public sealed class FollowTests
             pointA[7] = 0x20;
             a.Hash.CopyTo(pointA, 8);
             byte[] rollbackA = [0x83, 0x03, .. pointA, .. TipOf(WithTip(rollback, 0x50))];
-            return new(PreprodFixtures.Read("BlockFetchRx1/p2-frame-0001.payload"), rollback, recording.ChainSegments[1], recording.ChainSegments[2], recording.FetchSegments[1], joined[..consumed], rollbackA, ShowPoint(a), ShowPoint(b));
+            return new(PreprodFixtures.Read("BlockFetchRange/p2-frame-0001.payload"), rollback, recording.ChainSegments[1], recording.ChainSegments[2], recording.FetchSegments[1], joined[..consumed], rollbackA, ShowPoint(a), ShowPoint(b));
         }
     }
 }

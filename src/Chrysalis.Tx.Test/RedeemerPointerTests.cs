@@ -551,7 +551,7 @@ public sealed class RedeemerPointerTests
         await StaticMapRow(LockedInput(removed, true, options => options.Redeemer = TaggedMap(0, (1, 9)), list: list), removed,
             "A pre-build hook removed the spending input \"locked\", which has a spend redeemer map.", (0, 1));
 
-    /// <summary>A spend redeemer builder on an input a hook removed fails the build by the input's Id, in REDEEM-HOOKS D4 (b)'s wording.</summary>
+    /// <summary>A spend redeemer builder on an input a hook removed fails the build by the input's Id.</summary>
     [Fact]
     public async Task SpendRedeemerBuilderOfAnInputAHookRemovedFailsByName() =>
         await StaticMapRow(LockedInput(true, true, options => options.SetRedeemerBuilder(_ => PlutusInt.Create(9))), true,

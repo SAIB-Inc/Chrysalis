@@ -1174,7 +1174,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
 
     private delegate UplcDataByteString BytesCall(ReadOnlyMemory<byte> value);
 
-    /// <summary>A typed id put into a script context costs one array of its bytes over a wrapped slice, and nothing else (X18-COPY-ALLOC).</summary>
+    /// <summary>A typed id put into a script context costs one array of its bytes over a wrapped slice, and nothing else.</summary>
     [Fact]
     public void ACopiedIdCostsExactlyOneArray()
     {

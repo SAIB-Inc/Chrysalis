@@ -335,7 +335,7 @@ public class EraTests
         return [.. prefix.WrittenSpan, .. body.Span];
     }
 
-    // --- Dijkstra (C5): both sides of the fork, from the captured window (DJ, cardano-node 11.2.1; its manifest pins every file) ---
+    // --- Dijkstra: both sides of the fork, from the captured window (DJ, cardano-node 11.2.1; its manifest pins every file) ---
 
     // Heights 64737 and 64738 are Conway (header tag 6), 64739 and 64740 the first Dijkstra blocks (header tag 7, block tag 8).
     // Tags, slots and hashes are manifest.json's and README.md's values, not read back from the code under test.

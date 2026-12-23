@@ -1111,11 +1111,11 @@ public partial class GeneratorIsolationTests
             public readonly partial union TaggedUnion(TaggedIndexed) : ICborType;
             """;
         Assembly asm = Assembly.Load(EmitUnionProbe(CreateCompilation("DiscriminantProbe", source)));
-        Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("DiscriminantProbe." + name, true)!);
-        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleUnion"), ReadOf("OnlyTwo"), "8102");
-        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleUnion"), ReadOf("OnlyTwo"), "8103");
-        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedUnion"), ReadOf("TaggedIndexed"), "D8638101");
-        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedUnion"), ReadOf("TaggedIndexed"), "D8638100");
+        Func<byte[], object> ReadOf(string name) => OfficialUnionTests.Reader(asm.GetType("DiscriminantProbe." + name, true)!);
+        OfficialUnionTests.AssertReadsAsCase(ReadOf("SingleUnion"), ReadOf("OnlyTwo"), "8102");
+        OfficialUnionTests.AssertReadsAsCase(ReadOf("SingleUnion"), ReadOf("OnlyTwo"), "8103");
+        OfficialUnionTests.AssertReadsAsCase(ReadOf("TaggedUnion"), ReadOf("TaggedIndexed"), "D8638101");
+        OfficialUnionTests.AssertReadsAsCase(ReadOf("TaggedUnion"), ReadOf("TaggedIndexed"), "D8638100");
     }
 
     [Fact]
@@ -1436,11 +1436,11 @@ public partial class GeneratorIsolationTests
         RunUnionProbe(asm, "OuterProbe");
 
         // A one-case union has no dispatch: it reads as its case does, tag-wrapped or not.
-        Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("OuterProbe." + name, true)!);
-        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleTextUnion"), ReadOf("Second"), "C16161");
-        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleMapUnion"), ReadOf("MapCase"), "C1A10001");
-        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleTaggedUnion"), ReadOf("TaggedText"), "C16161");
-        OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("SingleTaggedUnion"), ReadOf("TaggedText"), "6161");
+        Func<byte[], object> ReadOf(string name) => OfficialUnionTests.Reader(asm.GetType("OuterProbe." + name, true)!);
+        OfficialUnionTests.AssertReadsAsCase(ReadOf("SingleTextUnion"), ReadOf("Second"), "C16161");
+        OfficialUnionTests.AssertReadsAsCase(ReadOf("SingleMapUnion"), ReadOf("MapCase"), "C1A10001");
+        OfficialUnionTests.AssertReadsAsCase(ReadOf("SingleTaggedUnion"), ReadOf("TaggedText"), "C16161");
+        OfficialUnionTests.AssertReadsAsCase(ReadOf("SingleTaggedUnion"), ReadOf("TaggedText"), "6161");
     }
 
     [Fact]
@@ -1740,7 +1740,7 @@ public partial class GeneratorIsolationTests
         RunUnionProbe(asm, "StaticConstrArityProbe");
 
         // A tag-switched union reads exactly what its case's own reader reads, or refuses what it refuses.
-        Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("StaticConstrArityProbe." + name, true)!);
+        Func<byte[], object> ReadOf(string name) => OfficialUnionTests.Reader(asm.GetType("StaticConstrArityProbe." + name, true)!);
         foreach ((string caseName, string hex) in new[]
         {
             ("PlutusOne", "D8799FFF"), ("PlutusOne", "D87980"), ("PlutusOne", "D879820506"),
@@ -1749,7 +1749,7 @@ public partial class GeneratorIsolationTests
             ("ZeroConstrRecord", "D87C83010203"),
         })
         {
-            OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("StaticConstrUnion"), ReadOf(caseName), hex);
+            OfficialUnionTests.AssertReadsAsCase(ReadOf("StaticConstrUnion"), ReadOf(caseName), hex);
         }
     }
 
@@ -2012,16 +2012,16 @@ public partial class GeneratorIsolationTests
         RunUnionProbe(asm, "TaggedConstrProbe");
 
         // Past the tag switch a union reads exactly what its case's own reader reads.
-        Func<byte[], object> ReadOf(string name) => OfficialUnionFirstFamilyTests.Reader(asm.GetType("TaggedConstrProbe." + name, true)!);
+        Func<byte[], object> ReadOf(string name) => OfficialUnionTests.Reader(asm.GetType("TaggedConstrProbe." + name, true)!);
         foreach (string hex in new[] { "D8C8D87A8105", "D8C8D8799FFF", "D8C8D879820506" })
         {
-            OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedConstrUnion"), ReadOf("TaggedStaticConstr"), hex);
-            OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedConstrRecUnion"), ReadOf("TaggedStaticRec"), hex);
+            OfficialUnionTests.AssertReadsAsCase(ReadOf("TaggedConstrUnion"), ReadOf("TaggedStaticConstr"), hex);
+            OfficialUnionTests.AssertReadsAsCase(ReadOf("TaggedConstrRecUnion"), ReadOf("TaggedStaticRec"), hex);
         }
         foreach (string hex in new[] { "D8C98105", "D8C9D87905" })
         {
-            OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedConstrUnion"), ReadOf("TaggedDynConstr"), hex);
-            OfficialUnionFirstFamilyTests.AssertReadsAsCase(ReadOf("TaggedConstrRecUnion"), ReadOf("TaggedDynRec"), hex);
+            OfficialUnionTests.AssertReadsAsCase(ReadOf("TaggedConstrUnion"), ReadOf("TaggedDynConstr"), hex);
+            OfficialUnionTests.AssertReadsAsCase(ReadOf("TaggedConstrRecUnion"), ReadOf("TaggedDynRec"), hex);
         }
     }
 

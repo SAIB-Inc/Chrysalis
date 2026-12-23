@@ -1112,7 +1112,7 @@
       "bytes": 43,
       "protocol": 7,
       "index": 4,
-      "defect": "B2"
+      "defect": "inline-query-result"
     },
     {
       "id": "c1-in-p7-004",
@@ -1133,7 +1133,7 @@
       "bytes": 3,
       "protocol": 7,
       "index": 4,
-      "defect": "B2"
+      "defect": "inline-query-result"
     },
     {
       "id": "c1-in-p7-006",
@@ -1154,7 +1154,7 @@
       "bytes": 2993,
       "protocol": 7,
       "index": 4,
-      "defect": "B2"
+      "defect": "inline-query-result"
     },
     {
       "id": "c1-in-p7-008",
@@ -1175,7 +1175,7 @@
       "bytes": 109,
       "protocol": 7,
       "index": 4,
-      "defect": "B2"
+      "defect": "inline-query-result"
     },
     {
       "id": "c1-in-p7-010",
@@ -1196,7 +1196,7 @@
       "bytes": 4,
       "protocol": 7,
       "index": 4,
-      "defect": "B2"
+      "defect": "inline-query-result"
     },
     {
       "id": "c1-in-p9-012",
@@ -1243,7 +1243,7 @@
       "bytes": 109,
       "protocol": 9,
       "index": 12,
-      "defect": "B4",
+      "defect": "64-bit-measures",
       "txCount": 0,
       "measures": {
         "ex_units_memory": [
@@ -1486,7 +1486,7 @@
       "bytes": 68,
       "protocol": 9,
       "index": 7,
-      "defect": "B4-legacy-malformed",
+      "defect": "legacy-malformed-has-tx",
       "legacyMalformedTxId": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
@@ -1510,7 +1510,7 @@
       "bytes": 78,
       "protocol": 6,
       "index": 2,
-      "defect": "B3"
+      "defect": "inline-rejection"
     },
     {
       "id": "c10-out-p0-001",
@@ -1820,7 +1820,7 @@
       "bytes": 3,
       "protocol": 7,
       "index": 4,
-      "defect": "B2"
+      "defect": "inline-query-result"
     },
     {
       "id": "c4-out-p0-001",
@@ -1956,7 +1956,7 @@
       "bytes": 38,
       "protocol": 9,
       "index": 7,
-      "defect": "B4",
+      "defect": "era-tagged-has-tx",
       "era": 6,
       "txId": "0000000000000000000000000000000000000000000000000000000000000000"
     },
@@ -2269,7 +2269,7 @@
       "bytes": 68,
       "protocol": 9,
       "index": 7,
-      "defect": "B4-legacy-malformed",
+      "defect": "legacy-malformed-has-tx",
       "legacyMalformedTxId": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
@@ -2304,7 +2304,7 @@
       "bytes": 109,
       "protocol": 9,
       "index": 12,
-      "defect": "B4",
+      "defect": "64-bit-measures",
       "txCount": 0,
       "measures": {
         "ex_units_memory": [

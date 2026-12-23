@@ -69,7 +69,7 @@ public sealed class HandshakeConfigurationTests
     [Trait("Category", "Integration")]
     public void WrapperIdentityIsNotMislabeledAsCliBinary()
     {
-        string directory = Path.Combine(Path.GetTempPath(), "chrysalis-b1-cli-identity-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(Path.GetTempPath(), "chrysalis-cli-identity-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(directory);
         try
         {

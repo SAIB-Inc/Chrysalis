@@ -99,7 +99,7 @@ public sealed class PooledReceivePerfTests
         Task run = link.Demuxer.RunAsync(CancellationToken.None);
         if (!parked)
         {
-            await SharedReaderRiskTests.UntilAsync(() => link.Bearer.Consumed == schedule.Wire.Count);
+            await SharedReaderTests.UntilAsync(() => link.Bearer.Consumed == schedule.Wire.Count);
             Assert.False(link.Demuxer.Stopped);
             Assert.Equal(1, link.Queue.Count);
         }
@@ -131,7 +131,7 @@ public sealed class PooledReceivePerfTests
         schedule.Segment(ProtocolType.KeepAlive, body);
         link.Bearer.Deliver(schedule.Wire.ToArray(), end: true);
         Task run = link.Demuxer.RunAsync(CancellationToken.None);
-        await SharedReaderRiskTests.UntilAsync(() => link.Bearer.Consumed == schedule.Wire.Count);
+        await SharedReaderTests.UntilAsync(() => link.Bearer.Consumed == schedule.Wire.Count);
         Assert.False(link.Demuxer.Stopped);
         Assert.Equal(messages + 1, link.Queue.Count);
         Assert.Equal(1, following.Count);
@@ -162,7 +162,7 @@ public sealed class PooledReceivePerfTests
         Task run = link.Demuxer.RunAsync(CancellationToken.None);
         if (end is not ("clean" or "partial"))
         {
-            await SharedReaderRiskTests.UntilAsync(() => link.Bearer.Consumed == schedule.Wire.Count && link.Bearer.Pending);
+            await SharedReaderTests.UntilAsync(() => link.Bearer.Consumed == schedule.Wire.Count && link.Bearer.Pending);
             if (end == "dispose") { link.Demuxer.Dispose(); }
             else if (end == "io") { link.Bearer.Fail(new IOException("read fault")); }
             else if (end == "cbor")

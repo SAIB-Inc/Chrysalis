@@ -123,7 +123,7 @@ public partial record SundaeSwapPoolDatum(
 }
 
 [PlutusData(0)]
-public partial record X46Collections(
+public partial record ByteCollections(
     [CborOrder(0)] List<byte[]> Items,
     [CborOrder(1)] Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> Pairs
 ) : CborRecord;
@@ -376,7 +376,7 @@ public class PlutusBigIntTests
     [InlineData("SER-int-2^521neg", true, 0xFF, 0xFF, 65)]
     [InlineData("SER-int-2^521", false, 0x01, 0x00, 66)]
     [InlineData("SER-int-2^4097", false, 0x01, 0x00, 513)]
-    public void X38BigIntegerWritesTheNodeForm(string row, bool negative, int first, int rest, int length)
+    public void BigIntegerWritesTheNodeForm(string row, bool negative, int first, int rest, int length)
     {
         byte[] magnitude = [(byte)first, .. Enumerable.Repeat((byte)rest, length - 1)];
         string expected = NodeRows.Value[row].Bytes;
@@ -390,7 +390,7 @@ public class PlutusBigIntTests
     }
 
     [Fact]
-    public void X38NegativeBigIntegerOf64BytesStaysDefinite()
+    public void NegativeBigIntegerOf64BytesStaysDefinite()
     {
         // PlutusCore/Data.hs:186: encodeBs writes 64 bytes or fewer as one definite byte string.
         byte[] magnitude = [.. Enumerable.Repeat((byte)0xFF, 64)];
@@ -400,9 +400,9 @@ public class PlutusBigIntTests
     }
 
     [Fact]
-    public void X38ReadBigIntegerKeepsItsBytes()
+    public void ReadBigIntegerKeepsItsBytes()
     {
-        // X32WireForms.json:12 (conway.cddl:346-362): 3-byte magnitude in 1+2 chunks, never emitted by Create.
+        // ByteWireForms.json:12 (conway.cddl:346-362): 3-byte magnitude in 1+2 chunks, never emitted by Create.
         PlutusBigUint read = Assert.IsType<PlutusBigUint>(CborSerializer.Deserialize<PlutusData>(Convert.FromHexString("c25f4182420102ff")).Value);
         Assert.Equal("820102", Convert.ToHexStringLower(read.Value.Span));
         Assert.Equal("c25f4182420102ff", Convert.ToHexStringLower(CborSerializer.Serialize(read)));
@@ -418,7 +418,7 @@ public class PlutusConstrBytesTests
     [InlineData("SER-bytes-65", 65)]
     [InlineData("SER-bytes-129", 129)]
     [InlineData("SER-bytes-1000", 1000)]
-    public void X46ConstrByteStringsWriteTheNodeForm(string row, int length)
+    public void ConstrByteStringsWriteTheNodeForm(string row, int length)
     {
         byte[] bytes = [.. Enumerable.Repeat((byte)0xAB, length)];
         string node = PlutusBigIntTests.NodeRows.Value[row].Bytes;
@@ -428,14 +428,14 @@ public class PlutusConstrBytesTests
         Assert.Equal($"d87981{node}", Convert.ToHexStringLower(key.Raw.Span));
         Assert.Equal(bytes, key.VerificationKeyHash.ToArray());
         Assert.Equal($"d8798281{node}a1{node}{node}",
-            Convert.ToHexStringLower(CborSerializer.Serialize(new X46Collections([bytes], new() { [bytes] = bytes }))));
+            Convert.ToHexStringLower(CborSerializer.Serialize(new ByteCollections([bytes], new() { [bytes] = bytes }))));
         Signature read = CborSerializer.Deserialize<Signature>(Convert.FromHexString(signature));
         Assert.Equal(bytes, read.KeyHash);
         Assert.Equal(signature, Convert.ToHexStringLower(CborSerializer.Serialize(read)));
     }
 
     [Fact]
-    public void X46ReadDatumKeepsItsDefiniteBytes()
+    public void ReadDatumKeepsItsDefiniteBytes()
     {
         // The old writer emitted one definite 65-byte string, which the reader still accepts.
         string input = "d8799f5841" + string.Concat(Enumerable.Repeat("ab", 65)) + "ff";

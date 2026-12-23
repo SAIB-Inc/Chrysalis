@@ -6,7 +6,7 @@
   "tipSlot":null,
   "capturedUtc":"2026-11-19T01:41:04+00:00",
   "files": [
-    {"path":"capture.py","role":"control","source":"Chrysalis repository source","licence":"MIT","bytes":16851,"sha256":"d212f0cea87e22b46553d44309109ac2435b8b692b961d30b64b14de882befe5","since":"T1"},
+    {"path":"capture.py","role":"control","source":"Chrysalis repository source","licence":"MIT","bytes":16853,"sha256":"70c05faceacbf7624e67fc2708d4f899bf8180e3d948e33a76ea4f5e1db986e0","since":"T1"},
     {"path":"test_capture.py","role":"control","source":"Chrysalis repository source","licence":"MIT","bytes":6023,"sha256":"ed8e7792a8d89bdd99e3892129c75123ab558ec6c34ce2c6b9bc7298f95119cb","since":"T1"},
     {"path":"conftest.py","role":"control","source":"Chrysalis repository source","licence":"MIT","bytes":224,"sha256":"0ff8b91d9624270fa72beaee2bb98aab88bf9cbec97eb8a181b4187098573d64","since":"T1"},
     {"path":"cases.py","role":"control","source":"Chrysalis repository source","licence":"MIT","bytes":34363,"sha256":"fff3c42a0bec80dbbe12a6ca55b392062dc9ca25816b68d479d672930eef40dd","since":"T1"},

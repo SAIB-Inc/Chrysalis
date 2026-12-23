@@ -147,7 +147,7 @@ public class MnemonicTests
         Assert.True(Mnemonic.Restore(string.Join(" ", mnemonic.Words), English.Words).Entropy.Span.SequenceEqual(entropy));
     }
 
-    // L1-T7: the refusal says where the first bad word is, never what it says.
+    // The refusal says where the first bad word is, never what it says.
     [Fact]
     public void BadWord_ReportedByPosition_NeverByText()
     {

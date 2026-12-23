@@ -1,7 +1,7 @@
 {
   "source": "https://github.com/IntersectMBO/plutus",
   "commit": "52fc5c0a111f9ae70fae22728bfc46458f63c5ca",
-  "pinnedBy": "V8: plutus master's batch-7 cases, run against the builtins directly; no released plutus tag has them",
+  "pinnedBy": "Plutus master's batch-7 cases, run against the builtins directly; no released plutus tag has them",
   "licence": "Apache-2.0",
   "tree": { "path": "plutus-conformance/test-cases/uplc/evaluation/builtin/semantics", "id": "1a2858fd1c0f0c3a98548d29321866632bcc7554" },
   "select": ["assetCount", "dropPolicies", "keepPolicies", "multiIndexArray", "policies"],

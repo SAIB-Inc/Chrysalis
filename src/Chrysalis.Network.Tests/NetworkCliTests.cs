@@ -33,24 +33,24 @@ public sealed class NetworkCliTests
     public async Task ChainSyncN2N_CancelledAtTip_ReturnsZero()
     {
         using SendBearer bearer = new();
-        await using PeerClient peer = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using PeerClient peer = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
         using CancellationTokenSource cancel = new();
         int sent = bearer.Output.Bytes.Length;
         async Task<int> RunAsync() => await Program.RunChainSyncN2N(peer, 2, true, cancel.Token).ConfigureAwait(false);
         Task<int> run = RunAsync();
-        await Receive.SharedReaderRiskTests.UntilAsync(() => bearer.Output.Bytes.Length > sent);
+        await Receive.SharedReaderTests.UntilAsync(() => bearer.Output.Bytes.Length > sent);
         sent = bearer.Output.Bytes.Length;
-        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830580828000"));
-        await Receive.SharedReaderRiskTests.UntilAsync(() => bearer.Output.Bytes.Length > sent);
+        await PeerWire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830580828000"));
+        await Receive.SharedReaderTests.UntilAsync(() => bearer.Output.Bytes.Length > sent);
         sent = bearer.Output.Bytes.Length;
-        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830380828000"));
-        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, [0x81, 0x01]);
+        await PeerWire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830380828000"));
+        await PeerWire.ReplyAsync(bearer, ProtocolType.NodeChainSync, [0x81, 0x01]);
 
         // The run tops its requests up only after it has taken the node's wait, so the new request shows it is parked at the tip.
-        await Receive.SharedReaderRiskTests.UntilAsync(() => bearer.Output.Bytes.Length > sent);
+        await Receive.SharedReaderTests.UntilAsync(() => bearer.Output.Bytes.Length > sent);
         await cancel.CancelAsync();
 
-        Assert.Equal(0, await run.WaitAsync(N5Wire.Deadline, CancellationToken.None));
+        Assert.Equal(0, await run.WaitAsync(PeerWire.Deadline, CancellationToken.None));
     }
 
     /// <summary>A header that does not decode is skipped: the run asks for the next one and returns 0 once cancelled.</summary>
@@ -58,16 +58,16 @@ public sealed class NetworkCliTests
     public async Task ChainSyncN2N_UndecodableHeader_IsSkipped()
     {
         using SendBearer bearer = new();
-        await using PeerClient peer = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
-        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830580828000"));
-        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("83028206d8184100828000"));
+        await using PeerClient peer = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await PeerWire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830580828000"));
+        await PeerWire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("83028206d8184100828000"));
         using CancellationTokenSource cancel = new();
         async Task<int> RunAsync() => await Program.RunChainSyncN2N(peer, 1, true, cancel.Token).ConfigureAwait(false);
         Task<int> run = RunAsync();
-        await Receive.SharedReaderRiskTests.UntilAsync(() => Sent(bearer).Count >= 3);
+        await Receive.SharedReaderTests.UntilAsync(() => Sent(bearer).Count >= 3);
         Assert.Equal(["NodeChainSync", "next", "next"], Sent(bearer));
         await cancel.CancelAsync();
-        Assert.Equal(0, await run.WaitAsync(N5Wire.Deadline, CancellationToken.None));
+        Assert.Equal(0, await run.WaitAsync(PeerWire.Deadline, CancellationToken.None));
     }
 
     /// <summary>A run that reaches the tip fetches the block that follows the node's wait and sends no request while one is owed.</summary>
@@ -76,30 +76,30 @@ public sealed class NetworkCliTests
     {
         FollowTests.Wire wire = FollowTests.Wire.Load();
         using SendBearer bearer = new();
-        await using PeerClient peer = await N5LifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
+        await using PeerClient peer = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), CancellationToken.None);
         byte[][] chainSync = [wire.Found, wire.HeaderA, [0x81, 0x01], wire.HeaderA];
         byte[][] blockFetch = [[0x81, 0x02], wire.BodyA, [0x81, 0x05], [0x81, 0x02], wire.BodyA, [0x81, 0x05]];
         foreach (byte[] reply in chainSync)
         {
-            await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, reply);
+            await PeerWire.ReplyAsync(bearer, ProtocolType.NodeChainSync, reply);
         }
         foreach (byte[] reply in blockFetch)
         {
-            await N5Wire.ReplyAsync(bearer, ProtocolType.BlockFetch, reply);
+            await PeerWire.ReplyAsync(bearer, ProtocolType.BlockFetch, reply);
         }
         using CancellationTokenSource cancel = new();
         async Task<int> RunAsync() => await Program.RunChainSyncN2N(peer, 1, false, cancel.Token).ConfigureAwait(false);
         Task<int> run = RunAsync();
-        await Receive.SharedReaderRiskTests.UntilAsync(() => Sent(bearer).Count >= 5);
+        await Receive.SharedReaderTests.UntilAsync(() => Sent(bearer).Count >= 5);
 
         // The first request is answered by a block, the second by the node's wait: the next block is then fetched and no third request goes out before it.
         Assert.Equal(["NodeChainSync", "next", "BlockFetch", "next", "BlockFetch"], Sent(bearer).GetRange(0, 5));
         await cancel.CancelAsync();
-        Assert.Equal(0, await run.WaitAsync(N5Wire.Deadline, CancellationToken.None));
+        Assert.Equal(0, await run.WaitAsync(PeerWire.Deadline, CancellationToken.None));
     }
 
     private static List<string> Sent(SendBearer bearer) =>
-        [.. N15SegmentTests.Frames(bearer.Output.Bytes)
+        [.. SegmentSplitTests.Frames(bearer.Output.Bytes)
             .Where(frame => frame.Header.ProtocolId != ProtocolType.Handshake)
             .Select(frame => Convert.ToHexStringLower(frame.Payload) == "8100" ? "next" : frame.Header.ProtocolId.ToString())];
 }

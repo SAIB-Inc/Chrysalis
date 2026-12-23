@@ -443,7 +443,7 @@ public class TransactionBuilderTests
         Assert.Equal(0UL, cert.GetDeposit(2_000_000, 500_000_000));
     }
 
-    // ── A hash of another length is refused where it is given (X18): bytes throw ArgumentException, hex throws FormatException ──
+    // ── A hash of another length is refused where it is given: bytes throw ArgumentException, hex throws FormatException ──
 
     [Theory]
     [InlineData(27)]

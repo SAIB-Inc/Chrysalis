@@ -411,7 +411,7 @@ public partial class GeneratorIsolationTests
     [Theory]
     [InlineData("Some<byte[]>")]
     [InlineData("CborList<ReadOnlyMemory<byte>>")]
-    public void X46PlutusDataBytesInAGenericTypeHaveAWarning(string field)
+    public void PlutusDataBytesInAGenericTypeHaveAWarning(string field)
     {
         string source = $$"""
             global using System;
@@ -441,7 +441,7 @@ public partial class GeneratorIsolationTests
     [InlineData("CborList", "int?", false)]
     [InlineData("CborList, CborIndex(0)", "int", false)]
     [InlineData("CborList", "int", true)]
-    public void X7ReportsAmbiguityAndKeepsGeneratedOrderAcrossSyntaxTreeOrders(string shape, string type, bool trailingOptional)
+    public void ReportsAmbiguityAndKeepsGeneratedOrderAcrossSyntaxTreeOrders(string shape, string type, bool trailingOptional)
     {
         const string imports = "using Chrysalis.Codec.Serialization; using Chrysalis.Codec.Serialization.Attributes; namespace Snapshot; ";
         SyntaxTree root = CSharpSyntaxTree.ParseText("global using System; global using System.Collections.Generic; global using System.Linq; " + imports + "[CborSerializable, CborUnion] public partial interface IAmbiguous : ICborType;", ParseOptions, "Root.cs", cancellationToken: CancellationToken.None);

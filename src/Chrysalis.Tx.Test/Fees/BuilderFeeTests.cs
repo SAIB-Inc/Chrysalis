@@ -417,7 +417,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, versions), tx.Body.ScriptDataHash?.ToArray());
     }
 
-    // A script that is supplied and not run adds no view, listed after the V3 script that is run (C3) or before it (R3).
+    // A script that is supplied and not run adds no view, listed after the V3 script that is run or before it.
     [Fact]
     public async Task AProvidedScriptThatIsNotRunAddsNoView()
     {

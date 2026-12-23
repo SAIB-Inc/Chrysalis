@@ -56,7 +56,7 @@ public class ChainSyncHeaderTests
 
     // Synthetic structural headers, not ledger-valid signed blocks. Independent
     // Python cbor2/hashlib goldens (including exact 8200/8201 hash prefixes and
-    // decoded slot/height facts) are preserved in HDR1/review2-fix evidence.
+    // decoded slot/height facts) were computed outside this repository; the digests below are those goldens.
     [Fact]
     public void ExtractPointPinsByronEbbAndMainAgainstIndependentDigests()
     {
