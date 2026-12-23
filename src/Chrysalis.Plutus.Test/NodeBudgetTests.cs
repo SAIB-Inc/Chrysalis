@@ -600,7 +600,6 @@ public sealed partial class NodeBudgetTests
         _ = Assert.Throws<EvaluationException>(() => afterError.TryRun(entry.Apply(entry.Decode()), out _));
         Assert.Equal(BudgetStop.None, afterError.StoppedAt);
         Assert.Equal(new ExBudget(19900, 99900), afterError.RemainingBudget);
-        Assert.Equal(new ExBudget(19900, 99900), afterError.RemainingBudget);
         Assert.True(afterError.TryRun(unit, out _));
         Assert.Equal(new ExBudget(3800, 99700), afterError.RemainingBudget);
     }

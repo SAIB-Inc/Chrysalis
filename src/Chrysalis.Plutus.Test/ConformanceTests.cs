@@ -25,7 +25,7 @@ public sealed class ConformanceTests
 
     private enum WalkStatus : byte { Ok, Missing, Symlink }
 
-    private sealed record CorpusPin(string TreeId, string TreePath, string[] BlobPaths, string Sha256, int Files, int Uplc, int Flat);
+    private sealed record CorpusPin(string TreeId, string TreePath, string[] BlobPaths, string Sha256, int Files, int Uplc, int Flat, string[] Select);
 
     // One pin file: its data, the digest of its fetched folder and its cost profile, each read at first use.
     private sealed class Pin
@@ -86,7 +86,9 @@ public sealed class ConformanceTests
     public void TheBatch7CasesAreTheNamedSelection()
     {
         CheckCorpus(Batch7Pin);
-        Assert.Equal(4, Directory.GetFiles(AppContext.BaseDirectory, "conformance*.json").Length);
+        Assert.Equal(
+            Batch7Pin.State.Value.Select,
+            DiscoverRows(Batch7Pin).Select(static r => r.Case[..r.Case.IndexOf('/', StringComparison.Ordinal)]).Distinct().Order(StringComparer.Ordinal));
     }
 
     private static void CheckCorpus(Pin pin)
@@ -395,6 +397,7 @@ public sealed class ConformanceTests
         JsonElement root = doc.RootElement;
         JsonElement tree = root.GetProperty("tree");
         string[] blobPaths = [.. root.GetProperty("blobs").EnumerateObject().Select(static p => p.Name)];
+        string[] selected = root.TryGetProperty("select", out JsonElement names) ? [.. names.EnumerateArray().Select(static e => e.GetString()!)] : [];
         return new(
             tree.GetProperty("id").GetString()!,
             tree.GetProperty("path").GetString()!,
@@ -402,7 +405,8 @@ public sealed class ConformanceTests
             root.GetProperty("sha256").GetString()!,
             root.GetProperty("files").GetInt32(),
             root.GetProperty("uplc").GetInt32(),
-            root.GetProperty("flat").GetInt32());
+            root.GetProperty("flat").GetInt32(),
+            selected);
     }
 
     private static CostModel LoadProfile(Pin pin)
