@@ -9,8 +9,6 @@ namespace Chrysalis.Plutus.Builtins;
 
 internal static class DataBuiltins
 {
-    // --- Constructors ---
-
     internal static CekValue ConstrData(CekValue[] args)
     {
         BigInteger tag = UnwrapInteger(args[0]);
@@ -74,8 +72,6 @@ internal static class DataBuiltins
     internal static CekValue IData(CekValue[] args) => DataResult(new UplcDataInteger(UnwrapInteger(args[0])));
 
     internal static CekValue BData(CekValue[] args) => DataResult(new UplcDataByteString(UnwrapByteString(args[0])));
-
-    // --- Deconstructors ---
 
     internal static CekValue UnConstrData(CekValue[] args)
     {
@@ -170,11 +166,7 @@ internal static class DataBuiltins
             : ByteStringResult(bs.Value);
     }
 
-    // --- equalsData ---
-
     internal static CekValue EqualsData(CekValue[] args) => BoolResult(PlutusDataEquals(UnwrapData(args[0]), UnwrapData(args[1])));
-
-    // --- chooseData ---
 
     internal static CekValue ChooseData(CekValue[] args)
     {
@@ -191,8 +183,6 @@ internal static class DataBuiltins
         };
     }
 
-    // --- mkPairData ---
-
     internal static CekValue MkPairData(CekValue[] args)
     {
         UplcData a = UnwrapData(args[0]);
@@ -203,8 +193,6 @@ internal static class DataBuiltins
             new DataConstant(a),
             new DataConstant(b)));
     }
-
-    // --- mkNilData / mkNilPairData ---
 
     internal static CekValue MkNilData(CekValue[] args)
     {
@@ -219,16 +207,12 @@ internal static class DataBuiltins
             new PairType(ConstantType.PlutusData, ConstantType.PlutusData), []));
     }
 
-    // --- serialiseData ---
-
     internal static CekValue SerialiseData(CekValue[] args)
     {
         UplcData d = UnwrapData(args[0]);
         byte[] encoded = d.ToCbor();
         return ByteStringResult(encoded);
     }
-
-    // --- Deep equality ---
 
     private record struct PairCursor(UplcData A, UplcData B, int Index, int Count);
 

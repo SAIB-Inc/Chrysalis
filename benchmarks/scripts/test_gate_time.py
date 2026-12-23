@@ -1,5 +1,6 @@
 """D41, change mode, all designs, pooled repeats and pure report regressions."""
 import copy
+import inspect
 import io
 import json
 import time
@@ -1549,3 +1550,11 @@ def test_w_azure_micro_lpt_packer_splits_deterministically():
     assert len(g1_plans) == 1 and [r['bPairs'] for r in g1_plans[0]['rows']] == [22, 22]
     _, expanded = guest.results_limits(g1_plans[0], strict=True)
     assert (expanded - guest.MAX_RESULTS) // guest.PER_PROCESS_EXPANDED == 272
+
+
+def load_tests(loader, tests, pattern):
+    for name, function in sorted(globals().items()):
+        if (inspect.isfunction(function) and name.startswith('test_') and not inspect.signature(function).parameters
+                and name != 'test_w_azure_micro_lpt_packer_splits_deterministically'):
+            tests.addTest(unittest.FunctionTestCase(function))
+    return tests

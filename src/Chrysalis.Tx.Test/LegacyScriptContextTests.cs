@@ -438,6 +438,24 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         Assert.Equal("Invalid reward account", error.Message);
     }
 
+    /// <summary>A short account among the withdrawals of a treasury action is refused before the accounts are sorted.</summary>
+    [Fact]
+    public void AShortTreasuryWithdrawalAccountIsRefusedBeforeItIsSorted()
+    {
+        RewardAccount valid = new(Convert.FromHexString("e0" + new string('1', 56)));
+        CborMap<RewardAccount, ulong> withdrawals = CborMap<RewardAccount, ulong>.Create(
+        [
+            new(valid, 1),
+            new(new RewardAccount(Convert.FromHexString("e0" + new string('0', 54))), 2)
+        ]);
+        TransactionBuilder builder = new TransactionBuilder().SetFee(Fee);
+        _ = builder.AddProposalProcedure(ProposalProcedure.Create(7, valid, TreasuryWithdrawalsAction.Create(withdrawals, null), GovAnchor));
+        ConwayTransactionBody body = builder.BuildBody();
+        PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null));
+        Assert.Equal("Invalid reward account", error.Message);
+    }
+
     [Fact]
     public void AnInputWithAnEmptyAddressIsRefused()
     {

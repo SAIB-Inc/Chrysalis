@@ -34,7 +34,7 @@ public class X16UnionTests
     }
 
     [Fact]
-    public void AlonzoHeaderBodyGivesItsIssuerKey()
+    public void AlonzoHeaderBodyGivesItsIssuerKeyPlainOrTagged()
     {
         AlonzoHeaderBody header = AlonzoHeaderBody.Read(Convert.FromHexString(AlonzoHeaderWire));
         Assert.Equal(Convert.FromHexString(IssuerKey), ((BlockHeaderBody)header).IssuerVkey.ToArray());

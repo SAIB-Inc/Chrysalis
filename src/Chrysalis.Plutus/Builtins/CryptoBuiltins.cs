@@ -12,8 +12,6 @@ namespace Chrysalis.Plutus.Builtins;
 
 internal static class CryptoBuiltins
 {
-    // --- Hash builtins ---
-
     internal static CekValue Sha2_256(CekValue[] args) => HashWith(new Sha256Digest(), UnwrapByteString(args[0]).Span);
 
     internal static CekValue Sha3_256(CekValue[] args) => HashWith(new Sha3Digest(256), UnwrapByteString(args[0]).Span);
@@ -25,8 +23,6 @@ internal static class CryptoBuiltins
     internal static CekValue Keccak_256(CekValue[] args) => HashWith(new KeccakDigest(256), UnwrapByteString(args[0]).Span);
 
     internal static CekValue Ripemd_160(CekValue[] args) => HashWith(new RipeMD160Digest(), UnwrapByteString(args[0]).Span);
-
-    // --- Signature verification builtins ---
 
     internal static CekValue VerifyEd25519Signature(CekValue[] args)
     {
@@ -158,8 +154,6 @@ internal static class CryptoBuiltins
             return BoolResult(false);
         }
     }
-
-    // --- Private helpers ---
 
     private static CekValue HashWith(
         Org.BouncyCastle.Crypto.IDigest digest,

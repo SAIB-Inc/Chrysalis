@@ -1,6 +1,7 @@
 """P1 runner primitives plus measured-window and environment regressions."""
 import copy
 import hashlib
+import inspect
 import json
 import os
 from pathlib import Path
@@ -413,3 +414,10 @@ def test_az2f4_azure_slims_process_json_only_leaving_fly_pc_mac_unchanged(tmp_pa
                                    MEASURED_END=dict(monotonic=13.0, unix=1700000013.0, load1=0.25)),
                         samples=[], foreignCpuSeconds=0, timingRejectedReasons=expected_reason)
         assert raw == (json.dumps(expected, indent=2, allow_nan=False) + '\n').encode(), plat
+
+
+def load_tests(loader, tests, pattern):
+    for name, function in sorted(globals().items()):
+        if inspect.isfunction(function) and name.startswith('test_') and not inspect.signature(function).parameters:
+            tests.addTest(unittest.FunctionTestCase(function))
+    return tests

@@ -18,27 +18,11 @@ def side(runtime='11.0.0', commit='candidate'):
     return dict(commit=commit, treeId=commit + '-tree', runtime=runtime, sdk='11.0.100', tfm='net11.0', dllSha256s={})
 
 
-X10 = 'src/Chrysalis.Codec/Types/CborList.cs'
-CBORMAP = 'src/Chrysalis.Codec/Types/CborMap.cs'
 PINNED_PROJECTS_SHA256 = 'bfa618a34a3e9a4c74acf2bc81704e54429322dc9ac22dee62c66f947f1a44b1'  # the PIN's staged harness and client projects (harness project with the ReadApi item groups and the C6 define group), paths normalized
 
 
-def scratch_trees(root, *layouts):
-    """Tree ids in a scratch repository, nothing committed: one tree of empty files per layout."""
-    git = ['git', '-C', str(root)]
-    subprocess.run([*git, 'init', '-q'], check=True)
-    blob = subprocess.run([*git, 'hash-object', '-w', '--stdin'], input='', capture_output=True, text=True, check=True).stdout.strip()
-    trees = []
-    for number, paths in enumerate(layouts):
-        env = dict(os.environ, GIT_INDEX_FILE=str(Path(root) / f'.git/scratch-{number}'))
-        for path in paths:
-            subprocess.run([*git, 'update-index', '--add', '--cacheinfo', f'100644,{blob},{path}'], env=env, check=True)
-        trees.append(subprocess.run([*git, 'write-tree'], env=env, capture_output=True, text=True, check=True).stdout.strip())
-    return trees
-
-
 def staged_today(source):
-    """A non-pinned harness project exactly as stage_side wrote it before the X10 key."""
+    """A non-pinned harness project exactly as stage_side writes it."""
     return gate.measurement_inputs(source)['harnessProject'].replace('$(MSBuildThisFileDirectory)../..', str(source)).replace(
         '</Project>', '<ItemGroup><Compile Remove="client/**/*.cs" /></ItemGroup></Project>')
 
@@ -201,22 +185,20 @@ class GateTests(unittest.TestCase):
 
     def test_all_staged_dotnet_commands_disable_build_servers(self):
         candidate_sdk = json.loads((gate.REPO / 'global.json').read_text())['sdk']['version']
-        source, projects, scratch = gate.REPO, {}, tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        current, old = scratch_trees(scratch.name, [X10, CBORMAP], [])
+        source, projects = gate.REPO, {}
         cases = (
-            (gate.PIN, '10.0.301', old, '$(DefineConstants);CHRYSALIS_PINNED_HARNESS'),
-            ('candidate', candidate_sdk, current, None),
+            (gate.PIN, '10.0.301', '$(DefineConstants);CHRYSALIS_PINNED_HARNESS'),
+            ('candidate', candidate_sdk, None),
         )
-        for commit, sdk, tree, constants in cases:
+        for commit, sdk, constants in cases:
             with self.subTest(commit=commit), tempfile.TemporaryDirectory() as directory:
                 def stage(command, *_args, **_kwargs):
                     gate.stage_worker(command[-1])
-                with patch.object(gate, 'export_side', return_value=source), patch.object(gate, 'REPO', Path(scratch.name)), \
+                with patch.object(gate, 'export_side', return_value=source), \
                         patch.object(gate, 'check_pinned', return_value=dict(assemblySha256s={})), \
                         patch.object(gate, 'execute_logged', side_effect=stage), \
                         patch.object(gate.subprocess, 'call', return_value=0) as run:
-                    gate.stage_side(dict(side(commit=commit), treeId=tree), 'fixture', Path(directory), dict(pinnedBaseline='fixture'))
+                    gate.stage_side(side(commit=commit), 'fixture', Path(directory), dict(pinnedBaseline='fixture'))
                 harness = Path(directory) / 'build/fixture'
                 projects[commit] = [(harness / name).read_text().replace(str(harness), '{stage}').replace(str(source), '{source}')
                                     for name in ('Chrysalis.Benchmarks.csproj', 'client/ReplayClient.csproj')]
@@ -245,24 +227,23 @@ class GateTests(unittest.TestCase):
         self.assertEqual(projects['candidate'][0], staged_today(source).replace(str(source), '{source}'))
 
     def test_mac_stage_side_disables_concurrent_gc_on_harness_build_only(self):
-        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as scratch:
-            source, (old, pre_cbormap) = gate.REPO, scratch_trees(scratch, [], [X10])
+        with tempfile.TemporaryDirectory() as directory:
+            source = gate.REPO
             def stage(command, *_args, **_kwargs):
                 gate.stage_worker(*command[3:])
-            for label, tree in (('old', old), ('pre_cbormap', pre_cbormap)):
-                with self.subTest(tree=label), patch.object(gate, 'export_side', return_value=source), patch.object(gate, 'REPO', Path(scratch)), \
-                        patch.dict(os.environ, {'NUGET_PACKAGES': str(Path(directory) / 'nuget')}), \
-                        patch.object(gate, 'execute_logged', side_effect=stage), \
-                        patch.object(gate.subprocess, 'call', return_value=0) as run:
-                    gate.stage_side(dict(side(commit='candidate'), treeId=tree), label, Path(directory), dict(pinnedBaseline='fixture'), allocation_platform='mac')
-                # Mac sides compile their own harness: non-Mac capability defines never apply, so the project stays as today.
-                self.assertEqual((Path(directory) / f'build/{label}/Chrysalis.Benchmarks.csproj').read_text(), staged_today(source))
-                job = json.loads((Path(directory) / f'build/{label}-staging.job.json').read_text())
-                by_label = {item['label']: item['command'] for item in job['commands']}
-                self.assertEqual(run.call_count, 4)
-                self.assertIn('-p:ConcurrentGarbageCollection=false', by_label['harness-build'])
-                for step in ('harness-restore', 'client-restore', 'client-build'):
-                    self.assertFalse(any('ConcurrentGarbageCollection' in arg for arg in by_label[step]), step)
+            with patch.object(gate, 'export_side', return_value=source), \
+                    patch.dict(os.environ, {'NUGET_PACKAGES': str(Path(directory) / 'nuget')}), \
+                    patch.object(gate, 'execute_logged', side_effect=stage), \
+                    patch.object(gate.subprocess, 'call', return_value=0) as run:
+                gate.stage_side(side(commit='candidate'), 'fixture', Path(directory), dict(pinnedBaseline='fixture'), allocation_platform='mac')
+            # Mac sides compile their own harness, so the project stays as today.
+            self.assertEqual((Path(directory) / 'build/fixture/Chrysalis.Benchmarks.csproj').read_text(), staged_today(source))
+            job = json.loads((Path(directory) / 'build/fixture-staging.job.json').read_text())
+            by_label = {item['label']: item['command'] for item in job['commands']}
+            self.assertEqual(run.call_count, 4)
+            self.assertIn('-p:ConcurrentGarbageCollection=false', by_label['harness-build'])
+            for step in ('harness-restore', 'client-restore', 'client-build'):
+                self.assertFalse(any('ConcurrentGarbageCollection' in arg for arg in by_label[step]), step)
 
     def test_non_mac_stage_side_never_disables_concurrent_gc(self):
         cases = (
@@ -310,7 +291,7 @@ class GateTests(unittest.TestCase):
                 (output / 'build' / label / 'Chrysalis.Benchmarks.csproj').write_text(kwargs['project_snapshot'])
                 staged[label] = snapshot
                 return output / 'build' / label, output / 'build' / label / 'Chrysalis.Benchmarks.dll', kwargs['sdk']
-            with patch.object(gate, 'REPO', repo), patch.object(gate, 'PIN_HARNESS', commits[1], create=True), \
+            with patch.object(gate, 'REPO', repo), patch.object(gate, 'PIN_HARNESS', commits[1]), \
                     patch.object(gate.runner, 'stage', side_effect=stage), patch.object(gate, 'run_stage_job'), \
                     patch.object(gate, 'check_pinned', return_value=dict(assemblySha256s={})):
                 for label, commit in (('own', 'candidate'), ('pinned', gate.PIN)):
@@ -736,6 +717,25 @@ class ReviewGateTests(unittest.TestCase):
                              dict(candidate=[dict(file='benchmarks/ReplayClient/Program.cs', added='3', removed='1'),
                                              dict(file='benchmarks/Chrysalis.Benchmarks/Program.cs', added='0', removed='2'),
                                              dict(file='benchmarks/Chrysalis.Benchmarks/fixtures/block-00-139055739.cbor', added='-', removed='-')]))
+
+    def test_azure_plan_carries_the_harness_difference_of_each_candidate_side(self):
+        import gate_prepare
+        sides = {name: dict(commit=name, treeId=name + '-tree') for name in ('base', 'first', 'second')}
+        rows = [dict(id=name, candidate=name, sides=dict(baseline=sides['base'], candidate=sides[name])) for name in ('first', 'second')]
+        numstat = {'first-tree': '3\t1\tbenchmarks/ReplayClient/Program.cs', 'second-tree': ''}
+        calls = []
+        def git(*args):
+            calls.append(args)
+            return numstat[args[3]]
+        config = dict(time={}, _sessionPerRow=False, _noiseRecords=[], _batchAreas=[])
+        with patch.object(gate_prepare.bundle, 'time_rows', return_value=[]), patch.object(gate, 'corpus_identity', return_value='corpus'), \
+                patch.object(gate, 'seal_bands', return_value={}), patch.object(gate, 'canonical', return_value=True), \
+                patch.object(gate, 'catalogue', return_value=[]), patch.object(gate, 'git', side_effect=git):
+            plan = gate_prepare.portable_plan('change', 'change', False, rows, sides['base'], sides['first'], config, {}, {}, 'marker')
+        self.assertEqual(plan['harnessDifference'],
+                         dict(first=[dict(file='benchmarks/ReplayClient/Program.cs', added='3', removed='1')], second=[]))
+        self.assertEqual(calls, [('diff', '--numstat', 'base-tree', f'{name}-tree', '--', 'benchmarks/Chrysalis.Benchmarks', 'benchmarks/ReplayClient')
+                                 for name in ('first', 'second')])
 
     def test_noise_phase_is_lazy_baseline_only_same_harness_counts_and_filter(self):
         rows = [dict(id=name, kind='direct', rule='D39', design='direct', pairs=5) for name in ('Example', 'Stable')]

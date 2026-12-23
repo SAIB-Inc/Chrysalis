@@ -69,7 +69,7 @@ public static class CborViewWalk
     internal static bool HasNext(ReadOnlySpan<byte> rest, int remaining) => remaining < 0 ? rest.IsEmpty || rest[0] != 0xFF : remaining > 0;
 }
 
-/// <summary>Steps over the items of a CBOR list and gives each item's exact bytes, for generated code that lists the cases of a lazy union.</summary>
+/// <summary>Steps over the items of a CBOR list and gives each item's exact bytes, for this assembly's walks: <c>CborViewWalk.ListItem</c> and the enumerators of transaction bodies and inputs.</summary>
 /// <remarks>The list may carry tag 258, as <c>CborList</c> accepts; any other tag, or anything that is not an array, is refused. With map items each item's keys are read as it is skipped and a repeated key from 0 to 63 is refused. Every failure is a <see cref="CborDecodeException"/>.</remarks>
 internal ref struct CborItemCursor
 {

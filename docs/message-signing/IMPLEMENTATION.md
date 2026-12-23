@@ -253,7 +253,6 @@ dotnet run sign --skey payment.skey --address addr1... --payload message.txt
 # Output:
 # Address: addr1... (the address given, bound into the protected header)
 # CIP-8 Format: cms_<base64url><checksum>
-# CBOR Hex: 84582aa20127...
 ```
 
 ### 9.2 Verifying Signatures

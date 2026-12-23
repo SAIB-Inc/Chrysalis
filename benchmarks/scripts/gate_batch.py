@@ -88,7 +88,7 @@ def seal_diff(reviewed, new, approvals):
                 'One-seat comparison requires a batch-leg seal')
         batch_areas(seal)
         require(isinstance(seal.get('rows'), list) and seal['rows'], 'Empty batch rows')
-    derived = {'rows', 'timePlans', 'bands', 'canonical', 'files', 'batchAreas'}
+    derived = {'rows', 'timePlans', 'bands', 'canonical', 'files', 'batchAreas', 'harnessDifference'}
     require({key: value for key, value in before.items() if key not in derived} ==
             {key: value for key, value in after.items() if key not in derived}, 'Batch seal policy or unrecognized field changed')
     old_rows, new_rows = by_id(before['rows']), by_id(after['rows'])

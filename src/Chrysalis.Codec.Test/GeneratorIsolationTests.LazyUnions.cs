@@ -186,7 +186,7 @@ public partial class GeneratorIsolationTests
 
     // In a lazy union every case is a view at TryGetValue, a list case of a union of lists too, and Views gives a view too.
     [Fact]
-    public void LazyUnionWithAMapCaseGivesEveryCaseAsAView()
+    public void LazyUnionGivesEveryCaseAsAView()
     {
         Assert.Equal("vvv", LazyRun(LazyRows.Value.Assembly, "Probe", "Modes", "8201A20001016161", "A20001016161"));
         Assert.Equal("v|True", LazyRun(LazyRows.Value.Assembly, "Probe", "ListView", "8201A20001016161"));

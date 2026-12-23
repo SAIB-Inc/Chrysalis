@@ -80,40 +80,20 @@ static async Task<int> HandleSign(string[] args)
     {
         switch (args[i])
         {
-            case "--skey":
-                if (i + 1 < args.Length)
-                {
-                    skeyPath = args[++i];
-                }
-
+            case "--skey" when i + 1 < args.Length:
+                skeyPath = args[++i];
                 break;
-            case "--address":
-                if (i + 1 < args.Length)
-                {
-                    address = args[++i];
-                }
-
+            case "--address" when i + 1 < args.Length:
+                address = args[++i];
                 break;
-            case "--payload":
-                if (i + 1 < args.Length)
-                {
-                    payloadPath = args[++i];
-                }
-
+            case "--payload" when i + 1 < args.Length:
+                payloadPath = args[++i];
                 break;
-            case "--external-aad":
-                if (i + 1 < args.Length)
-                {
-                    externalAad = args[++i];
-                }
-
+            case "--external-aad" when i + 1 < args.Length:
+                externalAad = args[++i];
                 break;
-            case "--output":
-                if (i + 1 < args.Length)
-                {
-                    outputPath = args[++i];
-                }
-
+            case "--output" when i + 1 < args.Length:
+                outputPath = args[++i];
                 break;
             case "--detached":
                 detached = true;
@@ -122,7 +102,9 @@ static async Task<int> HandleSign(string[] args)
                 hashPayload = true;
                 break;
             default:
-                break;
+                Console.WriteLine($"Unknown option, or option without its value: {args[i]}");
+                ShowHelp();
+                return 1;
         }
     }
 
@@ -148,36 +130,22 @@ static async Task<int> HandleVerify(string[] args)
     {
         switch (args[i])
         {
-            case "--signature":
-                if (i + 1 < args.Length)
-                {
-                    signatureInput = args[++i];
-                }
-
+            case "--signature" when i + 1 < args.Length:
+                signatureInput = args[++i];
                 break;
-            case "--vkey":
-                if (i + 1 < args.Length)
-                {
-                    vkeyPath = args[++i];
-                }
-
+            case "--vkey" when i + 1 < args.Length:
+                vkeyPath = args[++i];
                 break;
-            case "--payload":
-                if (i + 1 < args.Length)
-                {
-                    payloadPath = args[++i];
-                }
-
+            case "--payload" when i + 1 < args.Length:
+                payloadPath = args[++i];
                 break;
-            case "--external-aad":
-                if (i + 1 < args.Length)
-                {
-                    externalAad = args[++i];
-                }
-
+            case "--external-aad" when i + 1 < args.Length:
+                externalAad = args[++i];
                 break;
             default:
-                break;
+                Console.WriteLine($"Unknown option, or option without its value: {args[i]}");
+                ShowHelp();
+                return 1;
         }
     }
 
@@ -197,9 +165,6 @@ static async Task SignMessage(string skeyPath, string bech32, string payloadPath
     PrivateKey privateKey = KeyFileReader.ReadSigningKey(skeyJson);
 
     PublicKey publicKey = privateKey.GetPublicKey();
-
-    Console.WriteLine($"Decoded signing key length: {privateKey.Key.Length} bytes");
-    Console.WriteLine($"Decoded public key length: {publicKey.Key.Length} bytes");
 
     // Read the payload
     byte[] payloadBytes = await File.ReadAllBytesAsync(payloadPath).ConfigureAwait(false);
@@ -240,10 +205,6 @@ static async Task SignMessage(string skeyPath, string bech32, string payloadPath
 
     Console.WriteLine("\n=== Signature Generated ===");
     Console.WriteLine($"CIP-8 Format: {cip8Signature}");
-
-    // Also output the raw CBOR hex for debugging
-    string cborHex = Convert.ToHexStringLower(coseSign1.ToCbor());
-    Console.WriteLine($"CBOR Hex: {cborHex}");
 
     if (outputPath != null)
     {

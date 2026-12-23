@@ -168,7 +168,7 @@ public class CborViewWalkTests
         Assert.Equal((list?.Expected, list?.Offset), (cursor?.Expected, cursor?.Offset));
     }
 
-    // The cursor is for the code the generator writes into the caller's assembly, which never names it: it is not public.
+    // The cursor is for the codec's own walks; the code the generator writes never names it, so it is not public.
     [Fact]
     public void ItemCursorIsNotPublic() => Assert.DoesNotContain(typeof(CborSerializer).Assembly.GetExportedTypes(), static type => type.Name == "CborItemCursor");
 }

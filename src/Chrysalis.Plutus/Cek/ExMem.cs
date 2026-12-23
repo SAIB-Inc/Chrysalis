@@ -12,8 +12,6 @@ namespace Chrysalis.Plutus.Cek;
 /// </summary>
 internal static class ExMem
 {
-    // --- Primitive size functions ---
-
     internal static int IntegerExMem(BigInteger n)
     {
         if (n.IsZero)
@@ -148,8 +146,6 @@ internal static class ExMem
     internal const int G1ExMem = 18;
     internal const int G2ExMem = 36;
 
-    // --- Size extraction helpers (from CekValue) ---
-
     private static long IntSize(CekValue val) => val is VConstant { Value: IntegerConstant i } ? IntegerExMem(i.Value) : 1;
 
     private static long BsSize(CekValue val) => val is VConstant { Value: ByteStringConstant bs } ? ByteStringExMem(bs.Value) : 0;
@@ -188,8 +184,6 @@ internal static class ExMem
     private static long ValueOuterDepthFromArg(CekValue val) => val is VConstant { Value: ValueConstant v } ? Math.Max(1, LogSize(v.Value.Entries.Length)) : 0;
 
     private static long DataNodeCountFromArg(CekValue val) => val is VConstant { Value: DataConstant d } ? DataNodeCount(d.Value) : 0;
-
-    // --- Main dispatch: compute argument sizes for a builtin ---
 
     internal static (long X, long Y, long Z) ComputeArgSizes(
         DefaultFunction func, CekValue[] args, bool byBytes) => func switch

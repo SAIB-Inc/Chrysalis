@@ -606,6 +606,10 @@ def fake_container(root, monkeypatch, *, mode='release', kind='controls', noise=
     build.request = dict(kind='prepare', mode=mode, baseline=args.baseline, candidate=args.candidate,
                          sealKind=kind, plan='selection.json', planSha256=bundle.sha(plan), **TOOLING)
     fake_tooling(monkeypatch, gate.REPO)
+    # The arms' tree ids exist in no repository here, so the one numstat call of portable_plan gets an empty answer;
+    # every other call goes to the git that fake_tooling installed.
+    tooling_git = gate.git
+    monkeypatch.setattr(gate, 'git', lambda *args, **kwargs: '' if args[:2] == ('diff', '--numstat') else tooling_git(*args, **kwargs))
     return local, build
 
 
