@@ -413,23 +413,21 @@ public class PreprodFixtureTests
                 Assert.Equal(9, Decode<Monitor.GetSizes>(bytes).Idx);
                 break;
             case 10:
-                Assert.Equal(expected.GetProperty("sizes").EnumerateArray().Select(size => size.GetUInt64()), Decode<Monitor.ReplyGetSizes>(bytes).Sizes);
-                break;
+                {
+                    Monitor.MempoolSizes sizes = Decode<Monitor.ReplyGetSizes>(bytes).Sizes;
+                    Assert.Equal([sizes.CapacityInBytes, sizes.SizeInBytes, sizes.TxCount], expected.GetProperty("sizes").EnumerateArray().Select(size => size.GetUInt64()));
+                    break;
+                }
             case 11:
                 Assert.Equal(11, Decode<Monitor.GetMeasures>(bytes).Idx);
                 break;
             case 12:
                 {
                     Monitor.ReplyGetMeasures reply = Decode<Monitor.ReplyGetMeasures>(bytes);
-                    Assert.Equal(expected.GetProperty("txCount").GetUInt64(), reply.Slot);
+                    Assert.Equal(expected.GetProperty("txCount").GetUInt64(), reply.TxCount);
                     Assert.Equal(
                         expected.GetProperty("measures").EnumerateObject().ToDictionary(measure => measure.Name, measure => string.Join(',', measure.Value.EnumerateArray())),
-                        reply.Measures.ToDictionary(pair => pair.Key, pair => string.Join(',', pair.Value)));
-                    foreach (CborList<ulong> values in reply.Measures.Values)
-                    {
-                        Monitor.Measures typed = Decode<Monitor.Measures>(values.Raw);
-                        Assert.Equal(string.Join(',', values), $"{typed.CurrentSize},{typed.MaxCapacity}");
-                    }
+                        reply.Measures.ToDictionary(pair => pair.Key, pair => $"{pair.Value.CurrentSize},{pair.Value.MaxCapacity}"));
                     break;
                 }
             default:

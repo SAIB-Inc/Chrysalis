@@ -200,13 +200,13 @@ public partial record GetSizes(
 /// Represents the ReplyGetSizes message in the LocalTxMonitor mini-protocol, containing the mempool size information.
 /// </summary>
 /// <param name="Idx">The CBOR message type index.</param>
-/// <param name="Sizes">The mempool's capacity in bytes, the total size of its transactions in bytes and the number of transactions, in that order.</param>
+/// <param name="Sizes">The mempool's capacity, size and transaction count.</param>
 [CborSerializable]
 [CborList]
 [CborIndex(10)]
 public partial record ReplyGetSizes(
     [CborOrder(0)] int Idx,
-    [CborOrder(1)] List<ulong> Sizes
+    [CborOrder(1)] MempoolSizes Sizes
 ) : LocalTxMonitorMessage;
 
 /// <summary>
@@ -224,15 +224,15 @@ public partial record GetMeasures(
 /// Represents the ReplyGetMeasures message in the LocalTxMonitor mini-protocol, containing mempool measurement data.
 /// </summary>
 /// <param name="Idx">The CBOR message type index.</param>
-/// <param name="Slot">The number of transactions in the snapshot (the protocol's txCount), not a slot.</param>
-/// <param name="Measures">Each measure by name, such as ex_units_steps, with its size and capacity as 64-bit values.</param>
+/// <param name="TxCount">The number of transactions in the snapshot.</param>
+/// <param name="Measures">Each measure by name, such as ex_units_steps.</param>
 [CborSerializable]
 [CborList]
 [CborIndex(12)]
 public partial record ReplyGetMeasures(
     [CborOrder(0)] int Idx,
-    [CborOrder(1)] ulong Slot,
-    [CborOrder(2)] Dictionary<string, CborList<ulong>> Measures
+    [CborOrder(1)] ulong TxCount,
+    [CborOrder(2)] Dictionary<string, Measures> Measures
 ) : LocalTxMonitorMessage;
 
 /// <summary>
@@ -245,4 +245,18 @@ public partial record ReplyGetMeasures(
 public partial record Measures(
     [CborOrder(0)] ulong CurrentSize,
     [CborOrder(1)] ulong MaxCapacity
+) : CborRecord;
+
+/// <summary>
+/// Represents the mempool's totals: its capacity and current size in bytes, and its number of transactions.
+/// </summary>
+/// <param name="CapacityInBytes">The mempool's capacity in bytes.</param>
+/// <param name="SizeInBytes">The total size of the mempool's transactions in bytes.</param>
+/// <param name="TxCount">The number of transactions in the mempool.</param>
+[CborSerializable]
+[CborList]
+public partial record MempoolSizes(
+    [CborOrder(0)] ulong CapacityInBytes,
+    [CborOrder(1)] ulong SizeInBytes,
+    [CborOrder(2)] ulong TxCount
 ) : CborRecord;
