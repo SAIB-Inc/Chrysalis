@@ -536,8 +536,7 @@ public sealed class Recv1Mr4DefectTests
         await using NodeClient client = await N5ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), CancellationToken.None);
         await N5Wire.ReplyAsync(bearer, ProtocolType.LocalStateQuery, [0x81, 0x01]);
         await N5Wire.ReplyAsync(bearer, ProtocolType.LocalStateQuery, [0x05]);
-        Exception error = await Assert.ThrowsAnyAsync<Exception>(() => client.LocalStateQuery.GetCurrentEraAsync(CancellationToken.None).WaitAsync(N5Wire.Deadline, CancellationToken.None));
-        Assert.True(error is not ConnectionClosedException, $"the helper threw {error.GetType().Name}: {error.Message}");
+        CborDecodeException error = await Assert.ThrowsAsync<CborDecodeException>(() => client.LocalStateQuery.GetCurrentEraAsync(CancellationToken.None).WaitAsync(N5Wire.Deadline, CancellationToken.None));
         ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => client.Completion.WaitAsync(N5Wire.Deadline, CancellationToken.None));
         Assert.Same(error, closed.InnerException);
         Assert.Same(error, client.ConnectionException);
@@ -645,7 +644,7 @@ public sealed class Recv1Mr4DefectTests
 
     private static T GetResultNow<T>(ValueTask<T> task) => task.GetAwaiter().GetResult();
 
-    private static T ConsumeCompleted<T>(ValueTask<T> task)
+    internal static T ConsumeCompleted<T>(ValueTask<T> task)
     {
         Assert.True(task.IsCompletedSuccessfully);
         return task.GetAwaiter().GetResult();

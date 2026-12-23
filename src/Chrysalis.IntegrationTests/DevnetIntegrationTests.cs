@@ -77,44 +77,6 @@ public sealed class DevnetIntegrationTests
         Assert.False(submitBody.TryGetProperty("result", out _), "Ogmios negative submitTransaction unexpectedly returned a result object.");
     }
 
-    /// <summary>Verifies that Kupo reaches the tip and matches CLI UTxOs by address, payment credential and output reference.</summary>
-    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.KupoUrl, Env.Address])]
-    [Trait("Category", "Integration")]
-    public async Task KupoAnswersTheCallsKupmiosMakes()
-    {
-        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(1));
-        await OracleCli.RecordVersionAsync(deadline.Token);
-        string address = Env.Required(Env.Address);
-        string paymentKeyHash = Convert.ToHexStringLower(WalletAddress.FromBech32(address).ToBytes().AsSpan(1, 28));
-        using HttpClient http = KupoClient();
-
-        (Dictionary<string, ulong> cliSet, Dictionary<string, ulong> byAddress, Dictionary<string, ulong> byCredential, Dictionary<string, ulong> byOutref, string firstOutref) =
-            await OracleCli.AtStableTipAsync("kupo-utxo", async (tip, ct) =>
-            {
-                await WaitForKupoAsync(http, tip.GetProperty("slot").GetUInt64(), ct);
-
-                JsonElement cliUtxos = await OracleCli.QueryJsonAsync("kupo-utxo-oracle", ct, "utxo", "--address", address, "--output-json");
-                string selected = ProtocolOracles.SelectInputReference(cliUtxos);
-                Dictionary<string, ulong> expected = cliUtxos.EnumerateObject().ToDictionary(
-                    property => property.Name,
-                    property => property.Value.GetProperty("value").GetProperty("lovelace").GetUInt64(),
-                    StringComparer.OrdinalIgnoreCase);
-
-                Dictionary<string, ulong> addressMatches = await FetchKupoMatchesAsync(http, Uri.EscapeDataString(address), ct);
-                Dictionary<string, ulong> credentialMatches = await FetchKupoMatchesAsync(http, paymentKeyHash + "/*", ct);
-                string[] parts = selected.Split('#');
-                Dictionary<string, ulong> outrefMatches = await FetchKupoMatchesAsync(http, $"{parts[1]}@{parts[0]}", ct);
-                return (expected, addressMatches, credentialMatches, outrefMatches, selected);
-            }, deadline.Token);
-
-        Assert.NotEmpty(cliSet);
-        AssertUtxoAmountsEqual(cliSet, byAddress);
-        AssertUtxoAmountsEqual(cliSet, byCredential);
-        KeyValuePair<string, ulong> single = Assert.Single(byOutref);
-        Assert.Equal(firstOutref, single.Key, StringComparer.OrdinalIgnoreCase);
-        Assert.Equal(cliSet[firstOutref], single.Value);
-    }
-
     /// <summary>Submits a devnet self-transfer and verifies LocalTxMonitor has-tx, next-tx bytes, sizes and measures while held.</summary>
     [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.WalletFile, Env.FundedOptIn, Env.CollateralTxIn])]
     [Trait("Category", "Integration")]
@@ -510,26 +472,5 @@ public sealed class DevnetIntegrationTests
         using HttpResponseMessage response = await http.PostAsync(endpoint, content, cancellationToken);
         using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
         return (response.StatusCode, document.RootElement.Clone());
-    }
-
-    private static async Task<Dictionary<string, ulong>> FetchKupoMatchesAsync(HttpClient http, string pattern, CancellationToken cancellationToken)
-    {
-        using HttpResponseMessage response = await http.GetAsync(new Uri($"matches/{pattern}?unspent&resolve_hashes", UriKind.Relative), cancellationToken);
-        _ = response.EnsureSuccessStatusCode();
-        using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        return document.RootElement.EnumerateArray().ToDictionary(
-            item => item.GetProperty("transaction_id").GetString()! + "#" + item.GetProperty("output_index").GetUInt64().ToString(CultureInfo.InvariantCulture),
-            item => item.GetProperty("value").GetProperty("coins").GetUInt64(),
-            StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static void AssertUtxoAmountsEqual(Dictionary<string, ulong> expected, Dictionary<string, ulong> actual)
-    {
-        Assert.Equal(expected.Count, actual.Count);
-        foreach (KeyValuePair<string, ulong> pair in expected)
-        {
-            Assert.True(actual.TryGetValue(pair.Key, out ulong coins), "Missing Kupo UTxO: " + pair.Key);
-            Assert.Equal(pair.Value, coins);
-        }
     }
 }

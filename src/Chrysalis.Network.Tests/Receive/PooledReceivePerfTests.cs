@@ -131,7 +131,7 @@ public sealed class PooledReceivePerfTests
         schedule.Segment(ProtocolType.KeepAlive, body);
         link.Bearer.Deliver(schedule.Wire.ToArray(), end: true);
         Task run = link.Demuxer.RunAsync(CancellationToken.None);
-        await WaitFor(() => link.Bearer.Consumed == schedule.Wire.Count);
+        await SharedReaderRiskTests.UntilAsync(() => link.Bearer.Consumed == schedule.Wire.Count);
         Assert.False(link.Demuxer.Stopped);
         Assert.Equal(messages + 1, link.Queue.Count);
         Assert.Equal(1, following.Count);
@@ -162,7 +162,7 @@ public sealed class PooledReceivePerfTests
         Task run = link.Demuxer.RunAsync(CancellationToken.None);
         if (end is not ("clean" or "partial"))
         {
-            await WaitFor(() => link.Bearer.Consumed == schedule.Wire.Count && link.Bearer.Pending);
+            await SharedReaderRiskTests.UntilAsync(() => link.Bearer.Consumed == schedule.Wire.Count && link.Bearer.Pending);
             if (end == "dispose") { link.Demuxer.Dispose(); }
             else if (end == "io") { link.Bearer.Fail(new IOException("read fault")); }
             else if (end == "cbor")
@@ -218,12 +218,6 @@ public sealed class PooledReceivePerfTests
         BinaryPrimitives.WriteInt32BigEndian(block.AsSpan(5), payloadBytes + 5);
         BinaryPrimitives.WriteInt32BigEndian(block.AsSpan(10), payloadBytes);
         return block;
-    }
-
-    private static async Task WaitFor(Func<bool> condition)
-    {
-        using CancellationTokenSource deadline = new(Timeout);
-        while (!condition()) { await Task.Delay(1, deadline.Token); }
     }
 
     private sealed class Link : IDisposable

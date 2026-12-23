@@ -34,10 +34,7 @@ public class BlockFetchCborTests
         RequestRange message = BlockFetchMessages.RequestRange(point, point);
         byte[] actual = CborSerializer.Serialize(message);
 
-        // Should be array(3): [0, [42, h'AB00...CD'], [42, h'AB00...CD']]
-        // Verify it starts with array(3) and discriminant 0
-        Assert.Equal(0x83, actual[0]); // array of 3
-        Assert.Equal(0x00, actual[1]); // discriminant 0
+        Assert.Equal($"830082182A5820{Convert.ToHexString(hash)}82182A5820{Convert.ToHexString(hash)}", Convert.ToHexString(actual));
     }
 
     [Fact]
@@ -49,21 +46,6 @@ public class BlockFetchCborTests
         RequestRange rr = Assert.IsType<RequestRange>(decoded);
         OriginPoint _ = Assert.IsType<OriginPoint>(rr.From);
         OriginPoint __ = Assert.IsType<OriginPoint>(rr.To);
-    }
-
-    [Fact]
-    public void RequestRange_Hex_Dump()
-    {
-        byte[] hash = Convert.FromHexString("CD619529CA62B4C37F7F728CD6D3472682115F001E1D1278BF1B7DCE528DB44E");
-        Point point = Point.Specific(20, new BlockHash(hash));
-        RequestRange message = BlockFetchMessages.RequestRange(point, point);
-        byte[] actual = CborSerializer.Serialize(message);
-        // Just print it for debugging
-        Assert.NotEmpty(actual);
-        // Verify structure: array(3), 0, array(2), ..., array(2), ...
-        Assert.Equal(0x83, actual[0]); // array(3)
-        Assert.Equal(0x00, actual[1]); // 0
-        Assert.Equal(0x82, actual[2]); // array(2) for first point
     }
 
     [Fact]
