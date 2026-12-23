@@ -26,8 +26,6 @@ internal sealed class ScriptedReceiveBearer : PipeReader, IBearer
     private bool _disposed;
     private bool _hasResult;
     private int _reads;
-    private int _synchronousReads;
-    private int _endReads;
 
     public PipeReader Reader => this;
     public PipeWriter Writer => _outgoing.Writer;
@@ -39,14 +37,12 @@ internal sealed class ScriptedReceiveBearer : PipeReader, IBearer
     internal int CancelPendingReadCalls { get; private set; }
     internal int CallerTokenCancellations { get; private set; }
     internal int Reads => Volatile.Read(ref _reads);
-    internal int SynchronousReads => Volatile.Read(ref _synchronousReads);
     internal int RegistrationCompletions { get; private set; }
 
     internal void CompleteNextDuringRegistration(byte[] bytes)
     {
         lock (_gate) { _registrationBytes = bytes; }
     }
-    internal bool Spinning => Volatile.Read(ref _endReads) >= 32;
 
     internal void Deliver(ReadOnlySpan<byte> bytes, bool end = false)
     {
@@ -94,7 +90,6 @@ internal sealed class ScriptedReceiveBearer : PipeReader, IBearer
             _ = Interlocked.Increment(ref _reads);
             if (_completed || _boundaries.Any(boundary => boundary > _examined))
             {
-                _ = Interlocked.Increment(ref _synchronousReads);
                 return ValueTask.FromResult(Result());
             }
             if (_registrationBytes is byte[] bytes)
@@ -131,7 +126,6 @@ internal sealed class ScriptedReceiveBearer : PipeReader, IBearer
         _held = new ReadOnlySequence<byte>(_bytes.AsMemory((int)_consumed, (int)(end - _consumed)));
         _hasResult = true;
         bool completed = _completed && end == _bytes.Length;
-        if (completed && _examined == end && _consumed < end) { _ = Interlocked.Increment(ref _endReads); }
         return new ReadResult(_held, false, completed);
     }
 

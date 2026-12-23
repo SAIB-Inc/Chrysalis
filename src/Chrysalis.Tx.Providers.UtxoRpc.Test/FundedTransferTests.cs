@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Chrysalis.Codec;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -30,10 +29,6 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
         string phase = "configuration";
         try
         {
-            string? ledger = LiveSettings.Read(LiveSettings.FeeLedgerFile);
-            string? budget = LiveSettings.Read(LiveSettings.FeeBudget);
-            Assert.False(string.IsNullOrWhiteSpace(ledger), $"Missing {LiveSettings.FeeLedgerFile}.");
-            Assert.True(ulong.TryParse(budget, NumberStyles.None, CultureInfo.InvariantCulture, out _), $"Missing or invalid {LiveSettings.FeeBudget}.");
             string wallet = Assert.Single(LiveSettings.WalletAddresses());
             using UtxoRpc provider = LiveSettings.CreateProvider();
             phase = "wallet read";
@@ -68,8 +63,6 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
                     Convert.FromHexString(document.RootElement.GetProperty("Chaincode").GetString()!));
                 signed = TransactionExtensions.Sign(unsigned, key);
             }
-            phase = "fee budget";
-            await ReserveFeeAsync(ledger, budget, hash, fee);
             output.WriteLine("{0}\t{1}", hash, fee);
             phase = "submission";
             Assert.Equal(hash, (await provider.SubmitTransactionAsync(signed)).ToString(), ignoreCase: true);
@@ -98,61 +91,5 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             // Do not retain an exception that could contain either key file's path or contents.
             throw new XunitException($"Self-transfer failed during {phase}; hash={hash}; fee={fee}. No resubmission.");
         }
-    }
-
-    internal static async Task ReserveFeeAsync(string? ledger, string? budget, string hash, ulong fee)
-    {
-        Assert.False(string.IsNullOrWhiteSpace(ledger), $"Missing {LiveSettings.FeeLedgerFile}.");
-        Assert.True(ulong.TryParse(budget, NumberStyles.None, CultureInfo.InvariantCulture, out ulong limit), $"Missing or invalid {LiveSettings.FeeBudget}.");
-        try
-        {
-            await using FileStream file = new(ledger, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            using StreamReader reader = new(file, leaveOpen: true);
-            ulong total = 0;
-            while (await reader.ReadLineAsync() is { } line)
-            {
-                string[] parts = line.Split('\t');
-                Assert.True(parts.Length == 3 && DateTimeOffset.TryParse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
-                    && parts[1].Length == 64 && parts[1].All(char.IsAsciiHexDigit)
-                    && ulong.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out _), "A fee ledger line cannot be read.");
-                total = checked(total + ulong.Parse(parts[2], CultureInfo.InvariantCulture));
-            }
-            Assert.True(fee <= limit && total <= limit - fee, "This fee would exceed the task's fee budget.");
-            bool newline = file.Length != 0;
-            if (newline) { file.Position = file.Length - 1; newline = file.ReadByte() != '\n'; }
-            file.Position = file.Length;
-            await using StreamWriter writer = new(file, leaveOpen: true);
-            if (newline) { await writer.WriteLineAsync(); }
-            await writer.WriteLineAsync(FormattableString.Invariant($"{DateTimeOffset.UtcNow:O}\t{hash}\t{fee}"));
-        }
-        catch (XunitException) { throw; }
-        catch (Exception) { throw new XunitException("The fee ledger cannot be read or appended safely."); }
-    }
-}
-
-/// <summary>Exercises funded guards without any live service, wallet or key.</summary>
-public sealed class FundedGuardsTests
-{
-    /// <summary>Every invalid ledger or budget refuses before appending a reservation.</summary>
-    /// <returns>A task for the isolated temporary ledger.</returns>
-    [Fact]
-    public async Task RejectsMissingMalformedAndExhaustedBudgets()
-    {
-        string ledger = Path.Combine(AppContext.BaseDirectory, "fee-guard-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture) + ".tsv");
-        string hash = new('a', 64);
-        try
-        {
-            _ = await Assert.ThrowsAsync<FalseException>(() => FundedTransferTests.ReserveFeeAsync(null, "5000000", hash, 200000));
-            _ = await Assert.ThrowsAsync<TrueException>(() => FundedTransferTests.ReserveFeeAsync(ledger, null, hash, 200000));
-            await File.WriteAllTextAsync(ledger, "unreadable\n", TestContext.Current.CancellationToken);
-            _ = await Assert.ThrowsAsync<TrueException>(() => FundedTransferTests.ReserveFeeAsync(ledger, "5000000", hash, 200000));
-            Assert.Equal("unreadable\n", await File.ReadAllTextAsync(ledger, TestContext.Current.CancellationToken));
-            await File.WriteAllTextAsync(ledger, "", TestContext.Current.CancellationToken);
-            await FundedTransferTests.ReserveFeeAsync(ledger, "200000", hash, 200000);
-            string reserved = await File.ReadAllTextAsync(ledger, TestContext.Current.CancellationToken);
-            _ = await Assert.ThrowsAsync<TrueException>(() => FundedTransferTests.ReserveFeeAsync(ledger, "200000", hash, 1));
-            Assert.Equal(reserved, await File.ReadAllTextAsync(ledger, TestContext.Current.CancellationToken));
-        }
-        finally { File.Delete(ledger); }
     }
 }

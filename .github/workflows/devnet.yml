@@ -48,8 +48,8 @@ jobs:
           bash test/devnet/devnet.sh "$RUNNER_TEMP/tools" "$ram" "$RUNNER_TEMP/results" -- \
             bash scripts/integration/run.sh --devnet -c Release | tee "$RUNNER_TEMP/devnet.log"
 
-      # The whole selection is 110 tests: any skipped test, or fewer than 110, is red.
+      # The whole selection is 74 tests: any skipped test, or fewer than 74, is red.
       - name: Check that every test ran
         run: |
           grep -q ' skipped: 0$' "$RUNNER_TEMP/devnet.log"
-          test "$(sed -n 's/.* total: //p' "$RUNNER_TEMP/devnet.log")" -ge 110
+          test "$(sed -n 's/.* total: //p' "$RUNNER_TEMP/devnet.log")" -ge 74

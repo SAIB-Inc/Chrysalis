@@ -13,8 +13,6 @@ internal static class LiveSettings
     internal const string Addresses = "CHRYSALIS_TEST_WALLET_ADDRESS";
     internal const string BlockfrostKeyFile = "CHRYSALIS_TEST_BLOCKFROST_KEY_FILE";
     internal const string WalletKeyFile = "CHRYSALIS_TEST_WALLET_KEY_FILE";
-    internal const string FeeLedgerFile = "CHRYSALIS_TEST_FEE_LEDGER_FILE";
-    internal const string FeeBudget = "CHRYSALIS_TEST_FEE_BUDGET_LOVELACE";
     internal const string RecordDirectory = "CHRYSALIS_UTXORPC_RECORD_DIR";
     internal const string RecordAddress = "CHRYSALIS_UTXORPC_RECORD_ADDRESS";
     internal const string RecordTransaction = "CHRYSALIS_UTXORPC_RECORD_TX";

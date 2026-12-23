@@ -15,7 +15,7 @@
       "protocol": 7,
       "bytes": 3,
       "sha256": "95397da2338a6e41e75d2a34be802255e05cb6e7d79088fcd6a0d9f99b344681",
-      "license": "Public captured protocol facts; producer Apache-2.0, LICENSE/NOTICE retained under Fixtures/Handshake/upstream/cardano-node-11.1.3/",
+      "license": "Public captured protocol facts; producer Apache-2.0, LICENSE/NOTICE retained under Fixtures/Handshake/upstream/",
       "expected": {
         "reply": "Failure",
         "reason": "AcquireFailurePointTooOld",
@@ -35,7 +35,7 @@
       "protocol": 7,
       "bytes": 3,
       "sha256": "67a858f98fb948cd6f96601d4b02eaa254efb430f80ed19766c785096297f05e",
-      "license": "Public captured protocol facts; producer Apache-2.0, LICENSE/NOTICE retained under Fixtures/Handshake/upstream/cardano-node-11.1.3/",
+      "license": "Public captured protocol facts; producer Apache-2.0, LICENSE/NOTICE retained under Fixtures/Handshake/upstream/",
       "expected": {
         "reply": "Failure",
         "reason": "AcquireFailurePointNotOnChain",

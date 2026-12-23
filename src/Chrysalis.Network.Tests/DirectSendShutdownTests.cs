@@ -126,7 +126,8 @@ public sealed class DirectSendShutdownTests
     [Fact]
     public async Task DisposeRacesLiveProductionWithoutReclaimingBorrowedPayloads()
     {
-        using PipeBearer bearer = new();
+        ValidatingWriter validation = new();
+        using PipePairBearer bearer = new(writer: validation);
         using Plexer plexer = new(bearer);
         using CancellationTokenSource senders = new();
         Task run = plexer.RunAsync(CancellationToken.None);
@@ -148,7 +149,7 @@ public sealed class DirectSendShutdownTests
         }))];
         try
         {
-            await bearer.Output.Ready.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            await validation.Ready.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
             await Task.WhenAll(Task.Run(plexer.Dispose, CancellationToken.None), Task.Run(plexer.Dispose, CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
             await Task.WhenAll(producers).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
             await run.WaitAsync(Deadline, CancellationToken.None);
@@ -186,20 +187,6 @@ public sealed class DirectSendShutdownTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.FromResult(new FlushResult(false, false));
-        }
-    }
-
-    private sealed class PipeBearer : IBearer
-    {
-        private readonly Pipe _input = new();
-        public PipeReader Reader => _input.Reader;
-        public PipeWriter Writer => Output;
-        internal ValidatingWriter Output { get; } = new();
-
-        public void Dispose()
-        {
-            _input.Writer.Complete();
-            _input.Reader.Complete();
         }
     }
 }

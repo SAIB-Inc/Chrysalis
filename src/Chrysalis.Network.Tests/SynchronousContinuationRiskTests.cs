@@ -21,7 +21,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
     public async Task DemuxContinuationCanReenterTransport(string action)
     {
         using CancellationTokenSource deadline = new(Deadline);
-        using TestBearer bearer = new();
+        using PipePairBearer bearer = PoisonedBearer();
         Connection connection = new(bearer);
         using Demuxer demuxer = new(bearer, connection);
         AgentChannel channel = new(ProtocolType.BlockFetch, bearer.Writer, demuxer.Subscribe(ProtocolType.BlockFetch), connection, ProtocolMode.Initiator);
@@ -86,7 +86,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
     public async Task SlowHandlerDoesNotStarveKeepAliveOrOtherProtocols(bool blocksSynchronously)
     {
         using CancellationTokenSource deadline = new(Deadline);
-        using TestBearer bearer = new();
+        using PipePairBearer bearer = PoisonedBearer();
         using Demuxer demuxer = new(bearer);
         ChannelReader<ReadOnlyMemory<byte>> slow = demuxer.Subscribe(ProtocolType.BlockFetch);
         ChannelReader<ReadOnlyMemory<byte>> keepAlive = demuxer.Subscribe(ProtocolType.KeepAlive);
@@ -148,7 +148,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
     public async Task FullDemuxChannelPreservesOrderAndOwnedPayloadsAcrossReads()
     {
         using CancellationTokenSource deadline = new(Deadline);
-        using TestBearer bearer = new();
+        using PipePairBearer bearer = PoisonedBearer();
         using Demuxer demuxer = new(bearer);
         ChannelReader<ReadOnlyMemory<byte>> reader = demuxer.Subscribe(ProtocolType.PeerSharing);
         // More than PeerSharing's 5,760-byte budget holds (89 of these items); each AdvanceTo poisons the borrowed
@@ -167,7 +167,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
                 retained.Add(await reader.ReadAsync(deadline.Token));
             }
             await run.WaitAsync(Deadline, CancellationToken.None);
-            Assert.True(bearer.ReaderAdvances >= 2);
+            Assert.True(((PoisoningReader)bearer.Reader).Advances >= 2);
             for (int index = 0; index < retained.Count; index++)
             {
                 Assert.Equal((byte)(index % 24), Assert.Single(retained[index].ToArray()));
@@ -187,7 +187,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
     public async Task BearerFlushContinuationCanReenterOrStopTransport(string action)
     {
         using CancellationTokenSource deadline = new(Deadline);
-        using TestBearer bearer = new();
+        using PipePairBearer bearer = PoisonedBearer();
         using Plexer plexer = new(bearer);
         AgentChannel channel = plexer.SubscribeClient(ProtocolType.BlockFetch);
         byte[] payload = new byte[ushort.MaxValue];
@@ -250,7 +250,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
     public async Task BackpressuredMuxedAndRawBatchWritesShareTheBearerLock()
     {
         using CancellationTokenSource deadline = new(Deadline);
-        using TestBearer bearer = new(new PipeOptions(pauseWriterThreshold: 1, resumeWriterThreshold: 1));
+        using PipePairBearer bearer = PoisonedBearer(new PipeOptions(pauseWriterThreshold: 1, resumeWriterThreshold: 1));
         using Plexer plexer = new(bearer);
         AgentChannel channel = plexer.SubscribeClient(ProtocolType.BlockFetch);
         byte[] payload = new byte[ushort.MaxValue];
@@ -316,25 +316,7 @@ public class SynchronousContinuationRiskTests(ITestOutputHelper output)
         Assert.All(payloads, payload => Assert.All(payload, value => Assert.Equal(0x9b, value)));
     }
 
-    private sealed class TestBearer(PipeOptions? outgoingOptions = null) : IBearer
-    {
-        private readonly Pipe _incoming = new();
-        private readonly Pipe _outgoing = new(outgoingOptions ?? PipeOptions.Default);
-        private PoisoningReader? _reader;
-        public PipeReader Reader => _reader ??= new PoisoningReader(_incoming.Reader);
-        public PipeWriter Writer => _outgoing.Writer;
-        public PipeWriter Incoming => _incoming.Writer;
-        public PipeReader Outgoing => _outgoing.Reader;
-        public int ReaderAdvances => _reader?.Advances ?? 0;
-
-        public void Dispose()
-        {
-            _incoming.Reader.Complete();
-            _incoming.Writer.Complete();
-            _outgoing.Reader.Complete();
-            _outgoing.Writer.Complete();
-        }
-    }
+    private static PipePairBearer PoisonedBearer(PipeOptions? outgoingOptions = null) => new(outgoingOptions, static reader => new PoisoningReader(reader));
 
     private sealed class PoisoningReader(PipeReader reader) : PipeReader
     {

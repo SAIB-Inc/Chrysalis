@@ -1,10 +1,5 @@
 # sha256	file	decoder	disposition
-# owner	CGEN-X8-METADATA-INT
-# owner	CGEN-X8-PARAMETER-UPDATE
 # owner	CGEN-X8-PLUTUS-CONSTR-TAG
-# owner	CGEN-X8-WIDTH
-# owner	X40
-# owner	outside-dijkstra-prototype
 # Existing TestData blocks/headers/tx, source records in pallas-manifest.tsv and X7PallasGoldens.json.
 ad58d2f26fc044ff8d05790449422a1394a885479fad84c027332b3319eb7455	allegra1.block	block	replay
 19bb12fc1c3c2018a17e52907406bafba857379cc3e851fcbfcface06ab39f22	alonzo-duplicate-key.block	block-alonzo	replay

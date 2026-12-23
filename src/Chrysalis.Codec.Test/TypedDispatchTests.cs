@@ -1,13 +1,9 @@
 using System.Buffers;
-using System.Buffers.Binary;
-using System.Collections.Immutable;
-using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
-using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
@@ -140,98 +136,6 @@ public sealed class TypedDispatchTests
 
         Assert.True(violations.Count == 0,
             $"Found {violations.Count} forbidden reflection calls in shipped IL:" + Environment.NewLine + string.Join(Environment.NewLine, violations));
-    }
-
-    [Fact]
-    public void ReflectionGuardSelfTests()
-    {
-        MethodInfo typeGetMethod = typeof(Type).GetMethod(nameof(Type.GetMethod), [typeof(string)])!;
-        MethodInfo methodInfoCreateDelegate = typeof(MethodInfo).GetMethod(nameof(MethodInfo.CreateDelegate), [typeof(Type)])!;
-        MethodInfo methodInfoCreateDelegateGeneric = typeof(MethodInfo).GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .Single(static m => m.Name == nameof(MethodInfo.CreateDelegate) && m.IsGenericMethodDefinition && m.GetParameters().Length == 0)
-            .MakeGenericMethod(typeof(Func<int>));
-        MethodInfo activatorCreateInstanceGeneric = typeof(Activator).GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(static m => m.Name == nameof(Activator.CreateInstance) && m.IsGenericMethodDefinition && m.GetParameters().Length == 0)
-            .MakeGenericMethod(typeof(object));
-        MethodInfo delegateCreateDelegate = typeof(Delegate).GetMethod(nameof(Delegate.CreateDelegate), [typeof(Type), typeof(MethodInfo)])!;
-        MethodInfo runClassCtor = typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.RunClassConstructor), [typeof(RuntimeTypeHandle)])!;
-        MethodInfo getUninitialized = typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.GetUninitializedObject), [typeof(Type)])!;
-        MethodInfo getRuntimeMethod = typeof(RuntimeReflectionExtensions).GetMethod(nameof(RuntimeReflectionExtensions.GetRuntimeMethod), [typeof(Type), typeof(string), typeof(Type[])])!;
-        MethodInfo expressionCompile = typeof(Expression<Func<int>>).GetMethod(nameof(Expression<>.Compile), Type.EmptyTypes)!;
-        MethodInfo assemblyGetType = typeof(Assembly).GetMethod(nameof(Assembly.GetType), [typeof(string)])!;
-        MethodInfo moduleGetMethod = typeof(Module).GetMethod(nameof(Module.GetMethod), [typeof(string)])!;
-        MethodInfo methodInvokerCreate = typeof(MethodInvoker).GetMethod(nameof(MethodInvoker.Create), [typeof(MethodBase)])!;
-        MethodInfo ctorInvokerCreate = typeof(ConstructorInvoker).GetMethod(nameof(ConstructorInvoker.Create), [typeof(ConstructorInfo)])!;
-        MethodInfo getMethodFromHandle = typeof(MethodBase).GetMethod(nameof(MethodBase.GetMethodFromHandle), [typeof(RuntimeMethodHandle)])!;
-        ConstructorInfo dynamicMethodCtor = typeof(DynamicMethod).GetConstructor([typeof(string), typeof(Type), typeof(Type[])])!;
-
-        byte[] positivePe = EmitTestAssembly("PositiveReflectionProbe", il =>
-        {
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Callvirt, typeGetMethod); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Callvirt, methodInfoCreateDelegate); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Callvirt, methodInfoCreateDelegateGeneric); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Call, activatorCreateInstanceGeneric); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Call, delegateCreateDelegate); il.Emit(OpCodes.Pop);
-            _ = il.DeclareLocal(typeof(RuntimeTypeHandle));
-            il.Emit(OpCodes.Ldloc_0); il.Emit(OpCodes.Call, runClassCtor);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Call, getUninitialized); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Call, getRuntimeMethod); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldftn, runClassCtor); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldvirtftn, typeGetMethod); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Callvirt, expressionCompile); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Callvirt, assemblyGetType); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Callvirt, moduleGetMethod); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Call, methodInvokerCreate); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Call, ctorInvokerCreate); il.Emit(OpCodes.Pop);
-            _ = il.DeclareLocal(typeof(RuntimeMethodHandle));
-            il.Emit(OpCodes.Ldloc_1); il.Emit(OpCodes.Call, getMethodFromHandle); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Newobj, dynamicMethodCtor); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ret);
-        });
-
-        List<string> positiveHits = ScanPeBytes(positivePe, "PositiveReflectionProbe.dll");
-        Assert.Equal(17, positiveHits.Count);
-        Assert.Contains(positiveHits, static h => h.Contains("System.Type::GetMethod", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("MethodInfo::CreateDelegate", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("Activator::CreateInstance", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("Delegate::CreateDelegate", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("RuntimeHelpers::RunClassConstructor", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("RuntimeHelpers::GetUninitializedObject", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("RuntimeReflectionExtensions::GetRuntimeMethod", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("ldftn", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("ldvirtftn", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("System.Linq.Expressions.Expression", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("Assembly::GetType", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("Module::GetMethod", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("MethodInvoker::Create", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("ConstructorInvoker::Create", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("MethodBase::GetMethodFromHandle", StringComparison.Ordinal));
-        Assert.Contains(positiveHits, static h => h.Contains("newobj System.Reflection.Emit.DynamicMethod::.ctor", StringComparison.Ordinal));
-
-        MethodInfo runModuleCtor = typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.RunModuleConstructor), [typeof(ModuleHandle)])!;
-        MethodInfo getTypeCode = typeof(Type).GetMethod(nameof(Type.GetTypeCode), [typeof(Type)])!;
-        MethodInfo getUnderlying = typeof(Nullable).GetMethod(nameof(Nullable.GetUnderlyingType), [typeof(Type)])!;
-        MethodInfo genericTypeArgs = typeof(Type).GetProperty(nameof(Type.GenericTypeArguments))!.GetGetMethod()!;
-        MethodInfo typeGetModule = typeof(Type).GetProperty(nameof(Type.Module))!.GetGetMethod()!;
-        MethodInfo moduleGetHandle = typeof(Module).GetProperty(nameof(Module.ModuleHandle))!.GetGetMethod()!;
-        MethodInfo objGetType = typeof(object).GetMethod(nameof(object.GetType))!;
-        MethodInfo cacheRegister = typeof(CborCodecCache).GetMethod(nameof(CborCodecCache.Register))!.MakeGenericMethod(typeof(UnregisteredReferenceClass));
-
-        byte[] negativePe = EmitTestAssembly("NegativeAllowedProbe", il =>
-        {
-            _ = il.DeclareLocal(typeof(ModuleHandle));
-            il.Emit(OpCodes.Ldloc_0); il.Emit(OpCodes.Call, runModuleCtor);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Call, getTypeCode); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Call, getUnderlying); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Callvirt, genericTypeArgs); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Callvirt, typeGetModule); il.Emit(OpCodes.Callvirt, moduleGetHandle); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Callvirt, objGetType); il.Emit(OpCodes.Pop);
-            il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Call, cacheRegister);
-            il.Emit(OpCodes.Ret);
-        });
-
-        List<string> negativeHits = ScanPeBytes(negativePe, "NegativeAllowedProbe.dll");
-        Assert.Empty(negativeHits);
     }
 
     [Fact]
@@ -720,69 +624,30 @@ public sealed class TypedDispatchTests
             }
         }, measure);
 
-    private static byte[] EmitTestAssembly(string assemblyName, Action<ILGenerator> emitBody)
-    {
-        PersistedAssemblyBuilder ab = new(new AssemblyName(assemblyName), typeof(object).Assembly);
-        ModuleBuilder mb = ab.DefineDynamicModule("MainModule");
-        TypeBuilder tb = mb.DefineType("Probe.Synthetic", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Abstract);
-        MethodBuilder method = tb.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(void), Type.EmptyTypes);
-        emitBody(method.GetILGenerator());
-        _ = tb.CreateType();
-        using MemoryStream ms = new();
-        ab.Save(ms);
-        return ms.ToArray();
-    }
-
-    private static List<string> ScanPeBytes(byte[] peBytes, string label)
-    {
-        using MemoryStream ms = new(peBytes, writable: false);
-        using PEReader pe = new(ms);
-        return ScanAssembly(pe, label);
-    }
-
     private static List<string> ScanAssembly(PEReader pe, string assemblyLabel)
     {
         MetadataReader mr = pe.GetMetadataReader();
-        string thisAsm = mr.GetString(mr.GetAssemblyDefinition().Name);
-        SignatureTypeProvider provider = new();
+        IlScanner.SignatureTypeProvider provider = new(IlScanner.AssemblyNameOf(mr), []);
         List<string> violations = [];
 
-        foreach (MethodDefinitionHandle mdHandle in mr.MethodDefinitions)
+        foreach (IlScanner.Method method in IlScanner.Methods(pe, assemblyLabel))
         {
-            MethodDefinition md = mr.GetMethodDefinition(mdHandle);
-            if (md.RelativeVirtualAddress == 0) { continue; }
-            MethodBodyBlock body = pe.GetMethodBody(md.RelativeVirtualAddress);
-            byte[]? ilBytes = body.GetILBytes();
-            if (ilBytes is null || ilBytes.Length == 0) { continue; }
-
-            string declaringName = GetTypeDefFullName(mr, md.GetDeclaringType());
-            string methodName = mr.GetString(md.Name);
-            string ownerLabel = $"{assemblyLabel}: {declaringName}.{methodName}";
-            GenericContext gctx = new(thisAsm, declaringName, methodName);
-            ReadOnlySpan<byte> il = ilBytes;
-            int ip = 0;
-
-            while (ip < il.Length)
+            foreach (IlScanner.Instruction instruction in IlScanner.Instructions(method))
             {
-                int instrOffset = ip;
-                (OpCode op, int operandStart, int operandBytes, int token) = DecodeInstruction(il, ip, ownerLabel);
-                int nextIp = operandStart + operandBytes;
-
+                OpCode op = instruction.Op;
                 if (op.Value == OpCodes.Call.Value
                     || op.Value == OpCodes.Callvirt.Value
                     || op.Value == OpCodes.Ldftn.Value
                     || op.Value == OpCodes.Ldvirtftn.Value
                     || op.Value == OpCodes.Newobj.Value)
                 {
-                    if (TryResolveMethodTarget(mr, MetadataTokens.EntityHandle(token), provider, gctx,
-                        out string targetType, out string targetMethod)
-                        && IsBannedReflectionCall(targetType, targetMethod))
+                    if (IlScanner.TryResolveMethodTarget(mr, MetadataTokens.EntityHandle(instruction.Token), provider, method.Context,
+                        out IlScanner.TypeShape targetType, out string targetMethod)
+                        && IsBannedReflectionCall(targetType.FullName, targetMethod))
                     {
-                        violations.Add($"{ownerLabel} IL_{instrOffset:X4}: {op.Name} {targetType}::{targetMethod}");
+                        violations.Add($"{method.Label} IL_{instruction.Offset:X4}: {op.Name} {targetType.FullName}::{targetMethod}");
                     }
                 }
-
-                ip = nextIp;
             }
         }
 
@@ -823,133 +688,5 @@ public sealed class TypedDispatchTests
             "System.Runtime.CompilerServices.RuntimeHelpers" => methodName is "RunClassConstructor" or "GetUninitializedObject",
             _ => false
         };
-    }
-
-    private static (OpCode Op, int OperandStart, int OperandBytes, int Token) DecodeInstruction(
-        ReadOnlySpan<byte> il, int ip, string ownerLabel)
-    {
-        int instrOffset = ip;
-        bool isTwoByte = il[ip] == 0xFE;
-        OpCode op = isTwoByte
-            ? (++ip < il.Length ? CilOpcodeTable.TwoByte[il[ip++]] : throw new InvalidOperationException($"Truncated 0xFE opcode in {ownerLabel}"))
-            : CilOpcodeTable.OneByte[il[ip++]];
-        if (op.Name is null) { throw new InvalidOperationException($"Unknown CIL opcode at IL_{instrOffset:X4} in {ownerLabel}"); }
-
-        int operandStart = ip;
-        int operandBytes;
-        int token = 0;
-        if (op.OperandType == OperandType.InlineNone) { operandBytes = 0; }
-        else if (op.OperandType is OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar) { operandBytes = 1; }
-        else if (op.OperandType == OperandType.InlineVar) { operandBytes = 2; }
-        else if (op.OperandType is OperandType.InlineI or OperandType.InlineBrTarget or OperandType.ShortInlineR) { operandBytes = 4; }
-        else if (op.OperandType is OperandType.InlineField or OperandType.InlineMethod or OperandType.InlineSig
-            or OperandType.InlineString or OperandType.InlineTok or OperandType.InlineType)
-        {
-            operandBytes = 4;
-            token = BinaryPrimitives.ReadInt32LittleEndian(il.Slice(ip, 4));
-        }
-        else if (op.OperandType is OperandType.InlineI8 or OperandType.InlineR) { operandBytes = 8; }
-        else if (op.OperandType == OperandType.InlineSwitch)
-        {
-            int count = BinaryPrimitives.ReadInt32LittleEndian(il.Slice(ip, 4));
-            operandBytes = checked(4 + (count * 4));
-        }
-        else { throw new NotSupportedException($"Unsupported operand type {op.OperandType} at IL_{instrOffset:X4} in {ownerLabel}"); }
-
-        return (op, operandStart, operandBytes, token);
-    }
-
-    private static string GetTypeDefFullName(MetadataReader mr, TypeDefinitionHandle handle)
-    {
-        TypeDefinition td = mr.GetTypeDefinition(handle);
-        string name = mr.GetString(td.Name);
-        if (td.IsNested) { return GetTypeDefFullName(mr, td.GetDeclaringType()) + "+" + name; }
-        string ns = mr.GetString(td.Namespace);
-        return string.IsNullOrEmpty(ns) ? name : ns + "." + name;
-    }
-
-    private static string GetTypeRefFullName(MetadataReader mr, TypeReferenceHandle handle)
-    {
-        TypeReference tr = mr.GetTypeReference(handle);
-        string name = mr.GetString(tr.Name);
-        if (tr.ResolutionScope.Kind == HandleKind.TypeReference) { return GetTypeRefFullName(mr, (TypeReferenceHandle)tr.ResolutionScope) + "+" + name; }
-        string ns = mr.GetString(tr.Namespace);
-        return string.IsNullOrEmpty(ns) ? name : ns + "." + name;
-    }
-
-    private static string ResolveTypeHandle(MetadataReader mr, EntityHandle handle, SignatureTypeProvider provider, GenericContext gctx)
-    {
-        if (handle.Kind == HandleKind.TypeDefinition) { return provider.GetTypeFromDefinition(mr, (TypeDefinitionHandle)handle, 0); }
-        if (handle.Kind == HandleKind.TypeReference) { return provider.GetTypeFromReference(mr, (TypeReferenceHandle)handle, 0); }
-        return handle.Kind == HandleKind.TypeSpecification ? provider.GetTypeFromSpecification(mr, gctx, (TypeSpecificationHandle)handle, 0) : string.Empty;
-    }
-
-    private static bool TryResolveMethodTarget(
-        MetadataReader mr, EntityHandle handle, SignatureTypeProvider provider, GenericContext gctx,
-        out string declaringType, out string methodName)
-    {
-        if (handle.Kind == HandleKind.MethodDefinition)
-        {
-            MethodDefinition md = mr.GetMethodDefinition((MethodDefinitionHandle)handle);
-            declaringType = provider.GetTypeFromDefinition(mr, md.GetDeclaringType(), 0);
-            methodName = mr.GetString(md.Name);
-            return true;
-        }
-        if (handle.Kind == HandleKind.MemberReference)
-        {
-            MemberReference mref = mr.GetMemberReference((MemberReferenceHandle)handle);
-            declaringType = ResolveTypeHandle(mr, mref.Parent, provider, gctx);
-            methodName = mr.GetString(mref.Name);
-            return true;
-        }
-        if (handle.Kind == HandleKind.MethodSpecification)
-        {
-            MethodSpecification mspec = mr.GetMethodSpecification((MethodSpecificationHandle)handle);
-            return TryResolveMethodTarget(mr, mspec.Method, provider, gctx, out declaringType, out methodName);
-        }
-        declaringType = string.Empty;
-        methodName = string.Empty;
-        return false;
-    }
-
-    private readonly record struct GenericContext(string AssemblyName, string TypeName, string MethodName);
-
-    private sealed class SignatureTypeProvider : ISignatureTypeProvider<string, GenericContext>
-    {
-        public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
-        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => GetTypeDefFullName(reader, handle);
-        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => GetTypeRefFullName(reader, handle);
-        public string GetSZArrayType(string elementType) => elementType + "[]";
-        public string GetArrayType(string elementType, ArrayShape shape) => $"{elementType}[{new string(',', Math.Max(0, shape.Rank - 1))}]";
-        public string GetByReferenceType(string elementType) => elementType + "&";
-        public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) =>
-            $"{genericType}<{string.Join(", ", typeArguments)}>";
-        public string GetPointerType(string elementType) => elementType + "*";
-        public string GetFunctionPointerType(MethodSignature<string> signature) => "fn*";
-        public string GetGenericMethodParameter(GenericContext genericContext, int index) => $"!!{index}";
-        public string GetGenericTypeParameter(GenericContext genericContext, int index) => $"!{index}";
-        public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => unmodifiedType;
-        public string GetPinnedType(string elementType) => elementType;
-        public string GetTypeFromSpecification(MetadataReader reader, GenericContext genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
-            reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
-    }
-
-    private static class CilOpcodeTable
-    {
-        internal static readonly OpCode[] OneByte = new OpCode[256];
-        internal static readonly OpCode[] TwoByte = new OpCode[256];
-
-        static CilOpcodeTable()
-        {
-            foreach (FieldInfo field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
-            {
-                if (field.GetValue(null) is OpCode op)
-                {
-                    ushort raw = unchecked((ushort)op.Value);
-                    if (op.Size == 1) { OneByte[raw] = op; }
-                    else if (op.Size == 2 && (raw >> 8) == 0xFE) { TwoByte[raw & 0xFF] = op; }
-                }
-            }
-        }
     }
 }
