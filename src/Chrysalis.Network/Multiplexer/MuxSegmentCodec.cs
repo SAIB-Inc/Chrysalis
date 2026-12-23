@@ -23,6 +23,7 @@ public static class MuxSegmentCodec
     /// </summary>
     /// <param name="segment">The segment to encode.</param>
     /// <returns>A sequence containing the binary representation of the segment.</returns>
+    /// <exception cref="ArgumentException">The payload's length differs from the header's payload length.</exception>
     /// <remarks>
     /// The encoded format consists of an 8-byte header followed by the payload:
     /// - Bytes 0-3: Transmission time (uint32, big endian)
@@ -36,6 +37,10 @@ public static class MuxSegmentCodec
         ArgumentNullException.ThrowIfNull(segment);
 
         MuxSegmentHeader header = segment.Header;
+        if (segment.Payload.Length != header.PayloadLength)
+        {
+            throw new ArgumentException("The payload's length differs from the header's payload length.", nameof(segment));
+        }
         byte[] result = new byte[ProtocolConstants.SegmentHeaderSize + header.PayloadLength];
         WriteHeader(result, header.TransmissionTime, header.ProtocolId, header.PayloadLength, header.Mode);
         if (header.PayloadLength > 0 && !segment.Payload.IsEmpty)
