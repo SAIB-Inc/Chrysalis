@@ -5,10 +5,10 @@ namespace Chrysalis.Crypto.Bls12381;
 
 /// <summary>
 /// Top-level BLS12-381 API for Plutus VM builtins.
-/// Provides compress/uncompress, group operations, pairing, hash-to-curve,
+/// Provides group operations on compressed points, pairing, hash-to-curve,
 /// and Fp12 serialization.
 /// </summary>
-public static class Bls12381
+internal static class Bls12381
 {
     /// <summary>Compressed G1 point size in bytes.</summary>
     public const int G1CompressedSize = 48;
@@ -16,28 +16,7 @@ public static class Bls12381
     /// <summary>Compressed G2 point size in bytes.</summary>
     public const int G2CompressedSize = 96;
 
-    /// <summary>Fp12 element size in bytes.</summary>
-    public const int Fp12Size = 576; // 12 * 48
-
     #region G1 Operations
-
-    /// <summary>Compress a G1 point to 48 bytes.</summary>
-    public static byte[] G1Compress(byte[] point)
-    {
-        ArgumentNullException.ThrowIfNull(point);
-        return UncompressG1(point).Compress();
-    }
-
-    /// <summary>Uncompress a G1 point from 48 bytes.</summary>
-    public static byte[] G1Uncompress(byte[] compressed)
-    {
-        ArgumentNullException.ThrowIfNull(compressed);
-        PointG1 p = PointG1.Uncompress(compressed);
-        AffineG1 a = p.ToAffine();
-        byte[] xBytes = FpUtils.NumberToBytesBE(a.X, 48);
-        byte[] yBytes = FpUtils.NumberToBytesBE(a.Y, 48);
-        return [.. xBytes, .. yBytes];
-    }
 
     /// <summary>Add two G1 points.</summary>
     public static byte[] G1Add(byte[] a, byte[] b)
@@ -61,14 +40,7 @@ public static class Bls12381
     public static byte[] G1ScalarMul(BigInteger scalar, byte[] point)
     {
         ArgumentNullException.ThrowIfNull(point);
-        PointG1 p = UncompressG1(point);
-        if (scalar == 0 || p.Is0())
-        {
-            return PointG1.ZERO.Compress();
-        }
-
-        BigInteger s = FpUtils.PosMod(scalar, PointG1.N);
-        return s == 0 ? PointG1.ZERO.Compress() : p.Multiply(s).Compress();
+        return UncompressG1(point).MultiplyUnsafe(scalar).Compress();
     }
 
     /// <summary>Check equality of two G1 points.</summary>
@@ -103,27 +75,6 @@ public static class Bls12381
 
     #region G2 Operations
 
-    /// <summary>Compress a G2 point to 96 bytes.</summary>
-    public static byte[] G2Compress(byte[] point)
-    {
-        ArgumentNullException.ThrowIfNull(point);
-        return UncompressG2(point).Compress();
-    }
-
-    /// <summary>Uncompress a G2 point from 96 bytes.</summary>
-    public static byte[] G2Uncompress(byte[] compressed)
-    {
-        ArgumentNullException.ThrowIfNull(compressed);
-        PointG2 p = PointG2.Uncompress(compressed);
-        AffineG2 a = p.ToAffine();
-        return [
-            .. FpUtils.NumberToBytesBE(a.X.C1, 48),
-            .. FpUtils.NumberToBytesBE(a.X.C0, 48),
-            .. FpUtils.NumberToBytesBE(a.Y.C1, 48),
-            .. FpUtils.NumberToBytesBE(a.Y.C0, 48)
-        ];
-    }
-
     /// <summary>Add two G2 points.</summary>
     public static byte[] G2Add(byte[] a, byte[] b)
     {
@@ -146,14 +97,7 @@ public static class Bls12381
     public static byte[] G2ScalarMul(BigInteger scalar, byte[] point)
     {
         ArgumentNullException.ThrowIfNull(point);
-        PointG2 p = UncompressG2(point);
-        if (scalar == 0 || p.Is0())
-        {
-            return PointG2.ZERO.Compress();
-        }
-
-        BigInteger s = FpUtils.PosMod(scalar, PointG2.N);
-        return s == 0 ? PointG2.ZERO.Compress() : p.Multiply(s).Compress();
+        return UncompressG2(point).MultiplyUnsafe(scalar).Compress();
     }
 
     /// <summary>Check equality of two G2 points.</summary>
@@ -201,14 +145,10 @@ public static class Bls12381
             return Fp12.ToBytes(Fp12.ONE);
         }
 
-        p1.AssertValidity();
-        p2.AssertValidity();
-
         AffineG1 a1 = p1.ToAffine();
         (Fp2Element c0, Fp2Element c1, Fp2Element c2)[][] precomputes = Pairing.CalcPairingPrecomputes(p2);
         Fp12Element result = Pairing.MillerLoopBatch(
-            [(precomputes, a1.X, a1.Y)],
-            withFinalExponent: false);
+            [(precomputes, a1.X, a1.Y)]);
 
         return Fp12.ToBytes(result);
     }
@@ -228,9 +168,7 @@ public static class Bls12381
     {
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(b);
-        Fp12Element fa = Fp12.FinalExponentiate(Fp12.FromBytes(a));
-        Fp12Element fb = Fp12.FinalExponentiate(Fp12.FromBytes(b));
-        return Fp12.Eql(fa, fb);
+        return Fp12.Eql(Fp12.FinalExponentiate(Fp12.Mul(Fp12.Conjugate(Fp12.FromBytes(a)), Fp12.FromBytes(b))), Fp12.ONE);
     }
 
     #endregion

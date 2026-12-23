@@ -8,7 +8,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Byron;
 /// (not an EBB). The discriminator is the header's BodyProof field:
 /// main blocks have a CBOR array (ByronBlockProof), EBBs have a bytestring hash.
 /// </summary>
-public readonly record struct ByronMainBlockValidator : ICborValidator<ByronMainBlock>
+internal readonly record struct ByronMainBlockValidator : ICborValidator<ByronMainBlock>
 {
     public bool Validate(ByronMainBlock input)
     {

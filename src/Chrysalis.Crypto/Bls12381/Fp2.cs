@@ -79,8 +79,6 @@ internal static class Fp2
         return new(Fp.Mul(factor, Fp.Create(a.C0)), Fp.Mul(factor, Fp.Create(-a.C1)));
     }
 
-    internal static Fp2Element Div(Fp2Element a, Fp2Element b) => Mul(a, Inv(b));
-
     internal static Fp2Element Pow(Fp2Element num, BigInteger power)
     {
         if (power < 0)

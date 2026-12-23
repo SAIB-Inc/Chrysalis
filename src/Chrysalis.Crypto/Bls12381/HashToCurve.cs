@@ -11,12 +11,6 @@ namespace Chrysalis.Crypto.Bls12381;
 /// </summary>
 internal static class HashToCurve
 {
-    // Default DST for BLS signatures
-    private static readonly byte[] DEFAULT_DST_G1 =
-        "BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_"u8.ToArray();
-    private static readonly byte[] DEFAULT_DST_G2 =
-        "BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_NUL_"u8.ToArray();
-
     // Security parameter
     private const int K = 128;
 
@@ -297,11 +291,11 @@ internal static class HashToCurve
 
     /// <summary>
     /// Apply isogeny map: evaluates rational functions xNum/xDen and y*yNum/yDen.
-    /// Coefficients are in reverse order (high degree first) for Horner's method.
+    /// Coefficients are constant first; EvalPoly runs Horner's method from the last.
     /// </summary>
     internal static (BigInteger x, BigInteger y) ApplyIsogenyMapG1(BigInteger x, BigInteger y)
     {
-        BigInteger[][] map = IsogenyCoeffsG1();
+        BigInteger[][] map = ISOGENY_G1;
         BigInteger[] xn = map[0], xd = map[1], yn = map[2], yd = map[3];
 
         BigInteger xNum = EvalPoly(xn, x);
@@ -332,7 +326,7 @@ internal static class HashToCurve
     /// </summary>
     internal static (Fp2Element x, Fp2Element y) ApplyIsogenyMapG2(Fp2Element x, Fp2Element y)
     {
-        Fp2Element[][] map = IsogenyCoeffsG2();
+        Fp2Element[][] map = ISOGENY_G2;
         Fp2Element[] xn = map[0], xd = map[1], yn = map[2], yd = map[3];
 
         Fp2Element xNum = EvalPolyFp2(xn, x);
@@ -364,9 +358,8 @@ internal static class HashToCurve
     /// <summary>
     /// Hash arbitrary bytes to a point on G1 (hash_to_curve).
     /// </summary>
-    internal static PointG1 HashToG1(byte[] msg, byte[]? dst = null)
+    internal static PointG1 HashToG1(byte[] msg, byte[] dst)
     {
-        dst ??= DEFAULT_DST_G1;
         BigInteger[][] u = HashToField(msg, 2, 1, dst);
 
         (BigInteger x0, BigInteger y0) = MapToCurveSWU_G1(Fp.Create(u[0][0]));
@@ -386,27 +379,6 @@ internal static class HashToCurve
         return result;
     }
 
-    /// <summary>
-    /// Encode arbitrary bytes to a point on G1 (encode_to_curve).
-    /// </summary>
-    internal static PointG1 EncodeToG1(byte[] msg, byte[]? dst = null)
-    {
-        dst ??= DEFAULT_DST_G1;
-        BigInteger[][] u = HashToField(msg, 1, 1, dst);
-
-        (BigInteger x0, BigInteger y0) = MapToCurveSWU_G1(Fp.Create(u[0][0]));
-        (BigInteger ix0, BigInteger iy0) = ApplyIsogenyMapG1(x0, y0);
-        PointG1 p0 = PointG1.FromAffine(ix0, iy0);
-
-        PointG1 result = p0.ClearCofactor();
-        if (!result.Is0())
-        {
-            result.AssertValidity();
-        }
-
-        return result;
-    }
-
     #endregion
 
     #region Hash to G2
@@ -414,9 +386,8 @@ internal static class HashToCurve
     /// <summary>
     /// Hash arbitrary bytes to a point on G2 (hash_to_curve).
     /// </summary>
-    internal static PointG2 HashToG2(byte[] msg, byte[]? dst = null)
+    internal static PointG2 HashToG2(byte[] msg, byte[] dst)
     {
-        dst ??= DEFAULT_DST_G2;
         BigInteger[][] u = HashToField(msg, 2, 2, dst);
 
         Fp2Element u0 = Fp2.Create(Fp.Create(u[0][0]), Fp.Create(u[0][1]));
@@ -438,34 +409,15 @@ internal static class HashToCurve
         return result;
     }
 
-    /// <summary>
-    /// Encode arbitrary bytes to a point on G2 (encode_to_curve).
-    /// </summary>
-    internal static PointG2 EncodeToG2(byte[] msg, byte[]? dst = null)
-    {
-        dst ??= DEFAULT_DST_G2;
-        BigInteger[][] u = HashToField(msg, 1, 2, dst);
-
-        Fp2Element u0 = Fp2.Create(Fp.Create(u[0][0]), Fp.Create(u[0][1]));
-        (Fp2Element x0, Fp2Element y0) = MapToCurveSWU_G2(u0);
-        (Fp2Element ix0, Fp2Element iy0) = ApplyIsogenyMapG2(x0, y0);
-        PointG2 p0 = PointG2.FromAffine(ix0, iy0);
-
-        PointG2 result = p0.ClearCofactor();
-        if (!result.Is0())
-        {
-            result.AssertValidity();
-        }
-
-        return result;
-    }
-
     #endregion
 
     #region Isogeny Map Coefficients
 
+    private static readonly BigInteger[][] ISOGENY_G1 = IsogenyCoeffsG1();
+    private static readonly Fp2Element[][] ISOGENY_G2 = IsogenyCoeffsG2();
+
     // 11-isogeny map coefficients for G1 (Fp)
-    // Coefficients stored in reverse order for Horner evaluation
+    // Coefficients stored constant first; EvalPoly reverses them for Horner
     private static BigInteger[][] IsogenyCoeffsG1()
     {
         static BigInteger H(string hex) => BigInteger.Parse(
@@ -545,12 +497,9 @@ internal static class HashToCurve
     // 3-isogeny map coefficients for G2 (Fp2)
     private static Fp2Element[][] IsogenyCoeffsG2()
     {
-        static BigInteger H(string hex) => hex is "0x0" or "0" ? BigInteger.Zero :
-            hex is "0x1" or "1" ? BigInteger.One :
-            BigInteger.Parse(
-                hex.StartsWith("0x", StringComparison.Ordinal) ? hex[2..] : hex,
-                System.Globalization.NumberStyles.HexNumber,
-                System.Globalization.CultureInfo.InvariantCulture);
+        static BigInteger H(string hex) => BigInteger.Parse(
+            hex, System.Globalization.NumberStyles.HexNumber,
+            System.Globalization.CultureInfo.InvariantCulture);
 
         static Fp2Element F2(string c0, string c1) => Fp2.Create(Fp.Create(H(c0)), Fp.Create(H(c1)));
 
