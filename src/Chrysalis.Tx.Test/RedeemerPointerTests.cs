@@ -25,6 +25,8 @@ public sealed class RedeemerPointerTests
     private static readonly string A = new('A', 56);
     private static readonly string B = new('B', 56);
     private static readonly string C = new('C', 56);
+    private static readonly string Owner = Bech32("60" + N);
+    private static readonly string Other = Bech32("60" + A);
     private static readonly byte[] ScriptHash = [.. Enumerable.Repeat((byte)0x0C, 28)];
     private static readonly byte[] OtherScriptHash = [.. Enumerable.Repeat((byte)0x0D, 28)];
     private static readonly byte[] PoolHash = [.. Enumerable.Repeat((byte)0x0E, 28)];
@@ -76,22 +78,82 @@ public sealed class RedeemerPointerTests
     [InlineData(true)]
     public async Task APartyFlaggedAsChangeReceivesTheChange(bool byParameters)
     {
-        string account = "60" + N;
-        string owner = Bech32(account);
-        ResolvedInput wallet = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new AddressBytes(Convert.FromHexString(account)), Lovelace.Create(20_000_000)));
-        TransactionTemplateBuilder<ChangeParameters> template = TransactionTemplateBuilder.Create<ChangeParameters>(Provider(wallet));
+        TransactionTemplateBuilder<ChangeParameters> template = OwnerTemplate();
         ChangeParameters parameters = new([]);
         if (byParameters)
         {
-            parameters.Parties["owner"] = (owner, true);
+            parameters.Parties["owner"] = (Owner, true);
         }
         else
         {
-            _ = template.AddStaticParty("owner", owner, isChange: true);
+            _ = template.AddStaticParty("owner", Owner, isChange: true);
         }
-        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template.Build(eval: false)(parameters, TestContext.Current.CancellationToken)).Value);
+        await OwnerReceivesTheChange(template, parameters);
+    }
 
-        Assert.Equal(WalletAddress.FromBech32(owner).ToBytes(), Assert.Single(tx.Body.Outputs).Address.ToArray());
+    /// <summary>A flagged party and a party named "change" with another address are refused whichever the parameters list first, and the message names both, in name order.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFlaggedPartyAndAPartyNamedChangeWithAnotherAddressAreRefusedInEitherOrder(bool flaggedFirst)
+    {
+        ChangeParameters parameters = new([]);
+        if (flaggedFirst)
+        {
+            parameters.Parties["owner"] = (Owner, true);
+            parameters.Parties["change"] = (Other, false);
+        }
+        else
+        {
+            parameters.Parties["change"] = (Other, false);
+            parameters.Parties["owner"] = (Owner, true);
+        }
+
+        await ChangeRefused(parameters, "\"change\", \"owner\"");
+    }
+
+    /// <summary>Two flagged parties with different addresses are refused, and the message names both in name order, not in the order the parameters list them.</summary>
+    [Fact]
+    public async Task TwoFlaggedPartiesWithDifferentAddressesAreRefused()
+    {
+        ChangeParameters parameters = new([]);
+        parameters.Parties["payer"] = (Other, true);
+        parameters.Parties["owner"] = (Owner, true);
+
+        await ChangeRefused(parameters, "\"owner\", \"payer\"");
+    }
+
+    /// <summary>Two flagged parties and a party named "change" that all give one address are accepted, and that address receives the change.</summary>
+    [Fact]
+    public async Task ChangeClaimsThatGiveOneAddressAreAccepted()
+    {
+        ChangeParameters parameters = new([]);
+        parameters.Parties["owner"] = (Owner, true);
+        parameters.Parties["payer"] = (Owner, true);
+        parameters.Parties["change"] = (Owner, false);
+
+        await OwnerReceivesTheChange(OwnerTemplate(), parameters);
+    }
+
+    /// <summary>One address given in lower case by the party named "change" and in upper case by a flagged party is one address: the build is accepted and that address receives the change.</summary>
+    [Fact]
+    public async Task AnAddressGivenInLowerAndUpperCaseIsOneChangeAddress()
+    {
+        ChangeParameters parameters = new([]);
+        parameters.Parties["change"] = (Owner, false);
+        parameters.Parties["owner"] = (Owner.ToUpperInvariant(), true);
+
+        await OwnerReceivesTheChange(OwnerTemplate(), parameters);
+    }
+
+    /// <summary>A party named "change" without the flag, the parameters' only claim, still receives the change, over the builder's change address.</summary>
+    [Fact]
+    public async Task ALonePartyNamedChangeWithoutTheFlagReceivesTheChange()
+    {
+        ChangeParameters parameters = new([]);
+        parameters.Parties["change"] = (Owner, false);
+
+        await OwnerReceivesTheChange(OwnerTemplate().SetChangeAddress(BlockfrostTests.Address), parameters);
     }
 
     /// <summary>A certificate is kept alongside a mint redeemer, at its body index.</summary>
@@ -643,6 +705,25 @@ public sealed class RedeemerPointerTests
     private static StakeDelegation Delegation(byte[] hash, int credential = 1) => StakeDelegation.Create(Credential.Create(credential, new Hash28(hash)), new PoolId(PoolHash));
 
     private sealed record ChangeParameters(Dictionary<string, (string address, bool isChange)> Parties) : ITransactionParameters;
+
+    /// <summary>A template whose provider also holds a UTxO of 20 ADA at the owner's address.</summary>
+    private static TransactionTemplateBuilder<ChangeParameters> OwnerTemplate() => TransactionTemplateBuilder.Create<ChangeParameters>(Provider(new ResolvedInput(Utxo(0x20, 0).Outref,
+        PostAlonzoTransactionOutput.Create(new AddressBytes(WalletAddress.FromBech32(Owner).ToBytes()), Lovelace.Create(20_000_000)))));
+
+    /// <summary>Builds the template from the parameters and checks that its one output, the change, goes to the owner.</summary>
+    private static async Task OwnerReceivesTheChange(TransactionTemplateBuilder<ChangeParameters> template, ChangeParameters parameters)
+    {
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template.Build(eval: false)(parameters, TestContext.Current.CancellationToken)).Value);
+
+        Assert.Equal(WalletAddress.FromBech32(Owner).ToBytes(), Assert.Single(tx.Body.Outputs).Address.ToArray());
+    }
+
+    /// <summary>Checks that a build from the parameters throws InvalidOperationException whose message lists the claiming parties as given.</summary>
+    private static async Task ChangeRefused(ChangeParameters parameters, string parties)
+    {
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => OwnerTemplate().Build(eval: false)(parameters, TestContext.Current.CancellationToken));
+        Assert.Contains(parties, error.Message, StringComparison.Ordinal);
+    }
 
     private static ResolvedInput Utxo(byte id, ulong lovelace) => new(TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), 0),
         PostAlonzoTransactionOutput.Create(new AddressBytes(Funds.Output.Address), Lovelace.Create(lovelace)));
