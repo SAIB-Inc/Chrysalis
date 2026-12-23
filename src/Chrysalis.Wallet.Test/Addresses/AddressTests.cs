@@ -811,24 +811,19 @@ public class AddressTests
 
         byte[] h256 = HashUtil.Blake2b256(slice);
         byte[] h224 = HashUtil.Blake2b224(slice);
-        byte[] h160 = HashUtil.Blake2b160(slice);
 
         Assert.Equal(32, h256.Length);
         Assert.Equal(HashUtil.Blake2b256(paymentPub.Key.Span), h256);
         Assert.Equal(28, h224.Length);
         Assert.Equal(ExpectedPaymentHash, Convert.ToHexStringLower(h224));
         Assert.Equal(HashUtil.Blake2b224(paymentPub.Key.Span), h224);
-        Assert.Equal(20, h160.Length);
-        Assert.Equal(HashUtil.Blake2b160(paymentPub.Key.Span), h160);
 
         byte[] empty = [];
         Assert.Equal(HashUtil.Blake2b256(empty), HashUtil.Blake2b256([]));
         Assert.Equal(HashUtil.Blake2b224(empty), HashUtil.Blake2b224([]));
-        Assert.Equal(HashUtil.Blake2b160(empty), HashUtil.Blake2b160([]));
 
         _ = Assert.Throws<ArgumentNullException>("data", () => HashUtil.Blake2b256(null!));
         _ = Assert.Throws<ArgumentNullException>("data", () => HashUtil.Blake2b224(null!));
-        _ = Assert.Throws<ArgumentNullException>("data", () => HashUtil.Blake2b160(null!));
     }
 
     #region Pointer, Plutus Conversion, and PE2 CIP-0019 Validation

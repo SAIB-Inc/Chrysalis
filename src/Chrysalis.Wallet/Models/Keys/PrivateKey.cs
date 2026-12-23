@@ -64,7 +64,7 @@ public class PrivateKey
     /// <param name="type">The derivation type (hard or soft).</param>
     /// <returns>The derived child private key.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative.</exception>
-    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is <see langword="null"/> or not 32 bytes.</exception>
+    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is not 32 bytes.</exception>
     public PrivateKey Derive(int index, DerivationType type = DerivationType.Soft)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -84,7 +84,7 @@ public class PrivateKey
     /// <param name="purpose">The BIP-44 purpose type.</param>
     /// <param name="type">The derivation type (hard or soft).</param>
     /// <returns>The derived child private key.</returns>
-    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is <see langword="null"/> or not 32 bytes.</exception>
+    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is not 32 bytes.</exception>
     public PrivateKey Derive(PurposeType purpose, DerivationType type = DerivationType.Soft) => Derive((int)purpose, type);
 
     /// <summary>
@@ -93,7 +93,7 @@ public class PrivateKey
     /// <param name="coinType">The BIP-44 coin type.</param>
     /// <param name="type">The derivation type (hard or soft).</param>
     /// <returns>The derived child private key.</returns>
-    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is <see langword="null"/> or not 32 bytes.</exception>
+    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is not 32 bytes.</exception>
     public PrivateKey Derive(CoinType coinType, DerivationType type = DerivationType.Soft) => Derive((int)coinType, type);
 
     /// <summary>
@@ -102,7 +102,7 @@ public class PrivateKey
     /// <param name="roleType">The CIP-1852 role type.</param>
     /// <param name="type">The derivation type (hard or soft).</param>
     /// <returns>The derived child private key.</returns>
-    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is <see langword="null"/> or not 32 bytes.</exception>
+    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is not 32 bytes.</exception>
     public PrivateKey Derive(RoleType roleType, DerivationType type = DerivationType.Soft) => Derive((int)roleType, type);
 
     /// <summary>
@@ -111,7 +111,7 @@ public class PrivateKey
     /// <param name="account">The account index (default 0).</param>
     /// <returns>The account-level private key.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="account"/> is negative.</exception>
-    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is <see langword="null"/> or not 32 bytes.</exception>
+    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is not 32 bytes.</exception>
     public PrivateKey DeriveCardanoAccountKey(int account = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(account);
@@ -127,7 +127,7 @@ public class PrivateKey
     /// <param name="index">The address index (default 0).</param>
     /// <returns>The payment private key.</returns>
     /// <exception cref="ArgumentOutOfRangeException">On an extended key, <paramref name="index"/> is negative.</exception>
-    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is <see langword="null"/> or not 32 bytes.</exception>
+    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is not 32 bytes.</exception>
     public PrivateKey DerivePaymentKey(int index = 0) =>
         Derive(RoleType.ExternalChain).Derive(index);
 
@@ -138,7 +138,7 @@ public class PrivateKey
     /// <param name="index">The address index (default 0).</param>
     /// <returns>The staking private key.</returns>
     /// <exception cref="ArgumentOutOfRangeException">On an extended key, <paramref name="index"/> is negative.</exception>
-    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is <see langword="null"/> or not 32 bytes.</exception>
+    /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is not 32 bytes.</exception>
     public PrivateKey DeriveStakeKey(int index = 0) =>
         Derive(RoleType.Staking).Derive(index);
 

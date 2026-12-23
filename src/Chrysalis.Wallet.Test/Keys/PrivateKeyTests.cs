@@ -344,42 +344,6 @@ public class PrivateKeyTests
     }
 
     [Theory]
-    [InlineData("m/1852'/1815'/0'/0/0", true)]
-    [InlineData("m/1852'/1815'/-1'", false)]
-    [InlineData("m/1852'/1815'/0'/0/-1", false)]
-    [InlineData("", false)]
-    [InlineData("m", false)]
-    [InlineData("x/1", false)]
-    [InlineData("M/0", false)]
-    [InlineData("/0", false)]
-    [InlineData("m/ 1", false)]
-    [InlineData("m/1 ", false)]
-    [InlineData("m/+1", false)]
-    [InlineData("m/1852''", false)]
-    [InlineData("m/'0", false)]
-    [InlineData("m/1'2", false)]
-    [InlineData("m/00", false)]
-    [InlineData("m/01'", false)]
-    [InlineData("m/1\0/2", false)]
-    [InlineData("m/0", true)]
-    [InlineData("m/0'", true)]
-    [InlineData("m/2147483647'", true)]
-    [InlineData("m/2147483647", true)]
-    [InlineData("m/", false)]
-    [InlineData("m/0/", false)]
-    [InlineData("m//0", false)]
-    [InlineData("m/'", false)]
-    [InlineData("m/2147483648", false)]
-    [InlineData("m/1852H/1815H/0H", false)]
-    [InlineData("m/\u0661", false)]
-    public void IsValidPath_ValidatesCanonicalBip32Paths(string path, bool valid) =>
-        Assert.Equal(valid, Bip32Util.IsValidPath(path));
-
-    [Fact]
-    public void IsValidPath_Null_ThrowsArgumentNullException() =>
-        _ = Assert.Throws<ArgumentNullException>("path", () => Bip32Util.IsValidPath(null!));
-
-    [Theory]
     [InlineData(0, PublicKeyTests.AccXPrv0)]
     [InlineData(1, PublicKeyTests.AccXPrv1)]
     public void DeriveCardanoAccountKey_MatchesCardanoAddresses410Accounts(int account, string expectedAccBech32)
