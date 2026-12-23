@@ -190,9 +190,9 @@ public class ByronAdapterTests
         Assert.Null(firstTx.ValidFrom);
         Assert.Null(firstTx.ValidTo);
         Assert.Null(firstTx.Certificates);
-        Assert.Null(firstTx.Withdrawals());
+        Assert.Null(firstTx.Withdrawals);
         Assert.Null(firstTx.AuxiliaryDataHash);
-        Assert.Null(firstTx.Mint());
+        Assert.Null(firstTx.Mint);
         Assert.Null(firstTx.ScriptDataHash);
         Assert.Null(firstTx.Collateral);
         Assert.Null(firstTx.RequiredSigners);

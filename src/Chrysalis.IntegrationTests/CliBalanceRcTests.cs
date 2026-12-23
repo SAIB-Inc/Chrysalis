@@ -127,8 +127,12 @@ public sealed class CliBalanceRcTests
     private static ResolvedInput Input(DevnetChain chain, ulong lovelace) =>
         new(TransactionInput.Create(new TxId(new byte[32]), 0), PostAlonzoTransactionOutput.Create(new Address(chain.AddressBytes), Lovelace.Create(lovelace)));
 
-    private static Task<PostMaryTransaction> Build(DevnetChain chain, ResolvedInput input, CancellationToken cancellationToken) =>
-        new TxBuilder(new CliSnapshotProvider(chain.Parameters, [input])).AddInput(input).PayLovelace(chain.Address, Payment).SetChangeAddress(chain.Address).Complete().WaitAsync(cancellationToken);
+    private static async Task<PostMaryTransaction> Build(DevnetChain chain, ResolvedInput input, CancellationToken cancellationToken)
+    {
+        Transaction built = await new TxBuilder(new CliSnapshotProvider(chain.Parameters, [input])).AddInput(input).PayLovelace(chain.Address, Payment).SetChangeAddress(chain.Address)
+            .CompleteAsync(cancellationToken);
+        return Assert.IsType<PostMaryTransaction>(built.Value);
+    }
 
     // Both transactions pay the 2 ADA output and return the rest as the one other output.
     private static ulong Change(PostMaryTransaction transaction) => transaction.Body.Outputs.Single(output => output.Amount.Lovelace != Payment).Amount.Lovelace;

@@ -202,8 +202,8 @@ public sealed class VerdictCaptureRcTests
                 // Neither cli command writes a body for a V3 script with a byte after its program (the cli refuses the script before the node does), so this body is TxBuilder's under fixed units, which skips the built-in
                 // evaluator where the trailing-bytes rule runs: the node still gives the verdict, and Reasons guards against another failure coming first.
                 command = FactWord.TxBuilder;
-                body = await new TxBuilder(new CliSnapshotProvider(chain.Parameters, [.. spends, held["c"]])).AddInput(spends[0], PlutusInt.Create(42)).ProvideScript(V3Tail).ProvideCollateral([held["c"]]).SetChangeAddress(chain.Address)
-                    .UseEvaluator((_, _) => Task.FromResult<IReadOnlyList<EvaluationResult>>([new(0, 0, new(maximum.Mem / 100, maximum.Steps / 100))])).Complete().WaitAsync(cancellationToken);
+                body = Assert.IsType<PostMaryTransaction>((await new TxBuilder(new CliSnapshotProvider(chain.Parameters, [.. spends, held["c"]])).AddInput(spends[0], PlutusInt.Create(42)).ProvideScript(V3Tail).ProvideCollateral([held["c"]]).SetChangeAddress(chain.Address)
+                    .UseEvaluator((_, _, _) => Task.FromResult<IReadOnlyList<EvaluationResult>>([new(0, 0, new(maximum.Mem / 100, maximum.Steps / 100))])).CompleteAsync(cancellationToken)).Value);
             }
             FactWord verdict = FactWord.RefusedAtBuild;
             int[]? path = null;
@@ -253,7 +253,7 @@ public sealed class VerdictCaptureRcTests
             builder = shape.Collateral ? builder.ProvideCollateral([held["c"]]) : builder;
             try
             {
-                _ = await builder.Complete().WaitAsync(cancellationToken);
+                _ = await builder.CompleteAsync(cancellationToken);
                 agrees = accepted;
             }
             catch (TransactionRuleException refused)

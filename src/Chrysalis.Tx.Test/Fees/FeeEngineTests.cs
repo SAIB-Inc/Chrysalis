@@ -469,7 +469,7 @@ public sealed class FeeEngineTests
         JsonElement row = Row("F01");
         PostMaryTransaction tx = Tx(row);
         ProtocolParams pp = Pp(row);
-        Assert.Equal(Number(row, "q"), FeeEngine.MinFee(TransactionExtensions.Sign(tx, [Placeholder()]), pp));
+        Assert.Equal(Number(row, "q"), FeeEngine.MinFee(TransactionExtensions.AddWitnesses(tx, [Placeholder()]), pp));
         Assert.Throws<ArgumentOutOfRangeException>(() => FeeEngine.MinFee(tx, pp, -1));
         Assert.Throws<ArgumentException>(() => FeeEngine.MinFee(default(ShelleyTransaction), pp));
         Assert.Null(PostMaryTransaction.Create(tx.Body, tx.Witnesses, true, default(AuxiliaryData)).AuxiliaryData);
@@ -517,7 +517,7 @@ public sealed class FeeEngineTests
         key[0] = 1;
         VKeyWitness added = VKeyWitness.Create(key, new byte[64]);
         ProtocolParams pp = Pp(row);
-        Assert.Equal(expected, FeeEngine.MinFee(TransactionExtensions.Sign(tx, [added]), pp));
+        Assert.Equal(expected, FeeEngine.MinFee(TransactionExtensions.AddWitnesses(tx, [added]), pp));
         Assert.Equal(expected, FeeEngine.MinFee(tx, pp, 1));
     }
 
@@ -545,7 +545,7 @@ public sealed class FeeEngineTests
         byte[] map = [0xa1, 0x18, key, .. witnesses.BootstrapWitnesses!.Value.Raw.Span];
         PostMaryTransaction tx = PostMaryTransaction.Create(seed.Body, PostAlonzoTransactionWitnessSet.Read(map), seed.IsValid, seed.AuxiliaryData);
         ProtocolParams pp = Pp(row);
-        PostMaryTransaction signed = Assert.IsType<PostMaryTransaction>(TransactionExtensions.Sign(tx, [Placeholder()]).Value);
+        PostMaryTransaction signed = Assert.IsType<PostMaryTransaction>(TransactionExtensions.AddWitnesses(tx, [Placeholder()]).Value);
         if (key == 8)
         {
             Assert.True(signed.Witnesses.Raw.Length < tx.Witnesses.Raw.Length);
@@ -574,7 +574,7 @@ public sealed class FeeEngineTests
                 key[0] = (byte)i;
                 added.Add(VKeyWitness.Create(key, new byte[64]));
             }
-            ulong expected = FeeEngine.MinFee(TransactionExtensions.Sign(tx, added), pp, referenceScriptSize: referenceSize);
+            ulong expected = FeeEngine.MinFee(TransactionExtensions.AddWitnesses(tx, added), pp, referenceScriptSize: referenceSize);
             ulong actual = FeeEngine.MinFee(tx, pp, count, referenceSize);
             Assert.True(expected == actual, $"{id}[{index}] with {count} added keys: expected {expected}, got {actual}.");
         }
@@ -628,7 +628,7 @@ public sealed class FeeEngineTests
     private static TransactionOutput? Return(PostMaryTransaction tx) => Assert.IsType<ConwayTransactionBody>(tx.Body.Value).CollateralReturn;
     private static Redeemers? Redeemers(PostMaryTransaction tx) => Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers;
     private static VKeyWitness Placeholder() => VKeyWitness.Create(new byte[32], new byte[64]);
-    private static int OneWitnessDelta(PostMaryTransaction tx) => Assert.IsType<PostMaryTransaction>(TransactionExtensions.Sign(tx, [Placeholder()]).Value).Witnesses.Raw.Length - tx.Witnesses.Raw.Length;
+    private static int OneWitnessDelta(PostMaryTransaction tx) => Assert.IsType<PostMaryTransaction>(TransactionExtensions.AddWitnesses(tx, [Placeholder()]).Value).Witnesses.Raw.Length - tx.Witnesses.Raw.Length;
     private static ulong LedgerSize(PostMaryTransaction tx) => (ulong)tx.Body.Raw.Length + (ulong)tx.Witnesses.Raw.Length + (ulong)(tx.AuxiliaryData?.Raw.Length ?? 1) + 1;
     private static ulong Quote(PostMaryTransaction tx, JsonElement row) => FeeEngine.MinFee(tx, Pp(row), checked((int)Number(row, "w")), Number(row, "s"));
     private static RedeemerList Units(params (ulong Mem, ulong Steps)[] units) => RedeemerList.Create([.. units.Select((u, i) =>

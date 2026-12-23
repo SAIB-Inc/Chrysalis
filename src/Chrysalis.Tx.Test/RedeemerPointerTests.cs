@@ -117,7 +117,7 @@ public sealed class RedeemerPointerTests
     [Fact]
     public async Task TxBuilderWithdrawalRedeemerPointsAtTheScriptAccountFirst()
     {
-        (PostMaryTransaction tx, List<Dictionary<(int Tag, ulong Index), string>> drafts) = await Complete(builder => builder
+        (Transaction tx, List<Dictionary<(int Tag, ulong Index), string>> drafts) = await Complete(builder => builder
             .AddWithdrawal(KeyAccount, 0)
             .AddWithdrawal(ScriptAccount, 0, new ScriptHash(ScriptHash), PlutusInt.Create(5)));
 
@@ -450,6 +450,17 @@ public sealed class RedeemerPointerTests
         Assert.Equal(expected, Pointers(await Build(template)));
     }
 
+    /// <summary>"fee" is the template's own Id for outputs tied to no input, so an input config that takes it is refused.</summary>
+    [Fact]
+    public async Task AnInputConfigThatTakesTheIdFeeIsRefused()
+    {
+        TransactionTemplateBuilder<int> template = Template()
+            .AddInput((options, _) => { options.Utxo = Utxo(0x20, 20_000_000); options.Id = "fee"; });
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template.Build(eval: false)(0));
+        Assert.Equal("The input Id \"fee\" is the template's own, for outputs tied to no input; give the input another Id.", error.Message);
+    }
+
     /// <summary>A static redeemer map on an input a hook removed fails the build by the input's Id; on an input the hooks leave, its entry is kept (ledger: a redeemer without a Spend purpose is ExtraRedeemers, Alonzo/Rules/Utxow.hs:251-275).</summary>
     [Theory]
     [InlineData(true)] // the hook drops "locked": its map would be a redeemer for a Spend purpose the body lacks
@@ -596,24 +607,24 @@ public sealed class RedeemerPointerTests
 
     private static string Bech32(string account) => WalletAddress.FromBytes(Convert.FromHexString(account)).ToBech32();
 
-    private static async Task<(PostMaryTransaction Tx, List<Dictionary<(int Tag, ulong Index), string>> Drafts)> Complete(Func<TxBuilder, TxBuilder> setup)
+    private static async Task<(Transaction Tx, List<Dictionary<(int Tag, ulong Index), string>> Drafts)> Complete(Func<TxBuilder, TxBuilder> setup)
     {
         List<Dictionary<(int Tag, ulong Index), string>> drafts = [];
         TxBuilder builder = new TxBuilder(Provider())
             .AddUnspentOutputs([Funds])
             .SetChangeAddress(BlockfrostTests.Address)
             .PayLovelace(BlockfrostTests.Address, 2_000_000)
-            .UseEvaluator((draft, _) =>
+            .UseEvaluator((draft, _, _) =>
             {
                 Dictionary<(int Tag, ulong Index), string> pointers = Pointers(draft);
                 drafts.Add(pointers);
                 return Task.FromResult<IReadOnlyList<EvaluationResult>>([.. pointers.Keys.Select(k => new EvaluationResult(k.Tag, k.Index, new(0, 0)))]);
             });
 
-        return (await setup(builder).Complete(), drafts);
+        return (await setup(builder).CompleteAsync(TestContext.Current.CancellationToken), drafts);
     }
 
-    private static Dictionary<(int Tag, ulong Index), string> Pointers(PostMaryTransaction tx)
+    private static Dictionary<(int Tag, ulong Index), string> Pointers(Transaction tx)
     {
         if (tx.Witnesses.Redeemers is not { } redeemers)
         {

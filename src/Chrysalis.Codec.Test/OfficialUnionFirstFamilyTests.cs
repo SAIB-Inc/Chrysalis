@@ -119,7 +119,7 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<CborPrimitive>());
         Assert.Equal(Unsafe.SizeOf<ReadOnlyMemory<byte>>() + IntPtr.Size, Unsafe.SizeOf<Block>()); // a lazy union: the bytes and a case number, no reference to a box
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<BlockHeaderBody>());
-        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Transaction>());
+        Assert.Equal(Unsafe.SizeOf<ReadOnlyMemory<byte>>() + IntPtr.Size, Unsafe.SizeOf<Transaction>()); // as Block
         Assert.Equal(Unsafe.SizeOf<ReadOnlyMemory<byte>>() + IntPtr.Size, Unsafe.SizeOf<TransactionBody>()); // as Block
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TransactionOutput>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TransactionWitnessSet>());

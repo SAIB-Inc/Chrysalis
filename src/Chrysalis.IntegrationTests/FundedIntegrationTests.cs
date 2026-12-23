@@ -93,7 +93,7 @@ public sealed class FundedIntegrationTests
         TxBuilder builder = new(provider ?? new CliSnapshotProvider(parameters, plan.ProviderInputs));
         _ = builder.AddInput(selected).PayLovelace(address, transfer).SetChangeAddress(address);
         addOutputs?.Invoke(builder, address);
-        PostMaryTransaction unsigned = await builder.Complete().WaitAsync(cancellationToken);
+        PostMaryTransaction unsigned = Assert.IsType<PostMaryTransaction>((await builder.CompleteAsync(cancellationToken)).Value);
         Transaction signed = TransactionExtensions.Sign(unsigned, key);
         PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(signed.Value);
         TransactionBody body = transaction.Body;

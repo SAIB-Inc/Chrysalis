@@ -221,7 +221,7 @@ public class X16UnionTests
         Assert.Equal(typeof(BlockHeaderBody).FullName, header.TypePath);
         CborDecodeException transaction = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<Transaction>(new byte[] { 0x80 }));
         Assert.Equal(typeof(Transaction).FullName, transaction.TypePath);
-        Assert.Equal("explicit transaction era", transaction.Expected);
+        Assert.Equal("registered union shape", transaction.Expected);
         byte[] block = Convert.FromHexString($"8582{BabbageHeaderWire}408080A080");
         CborDecodeException ambiguous = Assert.Throws<CborDecodeException>(() => Block.Read(block));
         Assert.Equal(typeof(Block).FullName, ambiguous.TypePath);

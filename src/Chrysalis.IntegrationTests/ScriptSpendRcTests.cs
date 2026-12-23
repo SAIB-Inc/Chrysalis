@@ -61,7 +61,7 @@ public sealed class SpendSetUp
 /// </summary>
 public sealed partial class ScriptSpendRcTests(SpendSetUp setUp) : IClassFixture<SpendSetUp>
 {
-    private static readonly Func<PostMaryTransaction, IReadOnlyList<ResolvedInput>, Task<IReadOnlyList<EvaluationResult>>> Stub = (transaction, _) =>
+    private static readonly Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<EvaluationResult>>> Stub = (transaction, _, _) =>
         Task.FromResult<IReadOnlyList<EvaluationResult>>([.. ScriptContextBuilder.ExtractRedeemers(Assert.IsType<PostAlonzoTransactionWitnessSet>(transaction.Witnesses.Value).Redeemers)
             .Select(redeemer => new EvaluationResult(redeemer.Tag, redeemer.Index, new ExUnitsResult(1_000_000, 1_000_000)))]);
 
@@ -143,7 +143,7 @@ public sealed partial class ScriptSpendRcTests(SpendSetUp setUp) : IClassFixture
         {
             TxBuilder builder = new TxBuilder(new CliSnapshotProvider(chain.Parameters, [fuel, locked])).AddInput(fuel).ProvideScript(script).ProvideCollateral([fuel]).SetChangeAddress(chain.Address);
             builder = language == 1 ? builder.AddInput(locked, datum, datum) : builder.AddInput(locked, datum);
-            return await (less is { } memory ? builder.UseEvaluator(chain.LessEvaluator(memory)) : builder).Complete();
+            return Assert.IsType<PostMaryTransaction>((await (less is { } memory ? builder.UseEvaluator(chain.LessEvaluator(memory)) : builder).CompleteAsync(cancellationToken)).Value);
         }
         chain.Stage(1);
         PostMaryTransaction transaction = await BuildAsync(null);
@@ -172,7 +172,7 @@ public sealed partial class ScriptSpendRcTests(SpendSetUp setUp) : IClassFixture
             .PayAssets(chain.Address, LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(mint.HashHex()))).SetChangeAddress(chain.Address).UseEvaluator(Stub);
         builder = language == 1 ? builder.AddInput(locked, datum, datum) : builder.AddInput(locked, datum);
         chain.Stage(1);
-        PostMaryTransaction transaction = await builder.Complete();
+        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>((await builder.CompleteAsync(cancellationToken)).Value);
 
         // 1. The node refuses it by the Plutus failure; 2. the blob names the script, the datum and the redeemer sent; 3. its context is Chrysalis's; 4. the cli's text.
         byte[] bytes = await chain.RefuseByPlutusAsync(1, transaction, cancellationToken);
@@ -204,9 +204,9 @@ public sealed partial class ScriptSpendRcTests(SpendSetUp setUp) : IClassFixture
         string[] names = language == 1 ? ["t5a1", "t5a3"] : ["t5b2", "t5b3"];
         ResolvedInput first = setUp.Output(names[0]), second = setUp.Output(names[1]), fuel = setUp.Output(language == 1 ? "fuel5" : "fuel6");
         chain.Stage(1);
-        PostMaryTransaction transaction = await new TxBuilder(new CliSnapshotProvider(chain.Parameters, [fuel, first, second])).AddInput(fuel).AddInput(first, SpendSetUp.Datum(names[0]), SpendSetUp.Datum(names[0]))
+        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>((await new TxBuilder(new CliSnapshotProvider(chain.Parameters, [fuel, first, second])).AddInput(fuel).AddInput(first, SpendSetUp.Datum(names[0]), SpendSetUp.Datum(names[0]))
             .AddInput(second, PlutusInt.Create(1), SpendSetUp.Datum(names[1])).ProvideScript(DevnetScripts.Spend(language)).ProvideScript(DevnetScripts.Guard(language == 1 ? 10 : 11))
-            .ProvideCollateral([fuel]).SetChangeAddress(chain.Address).Complete();
+            .ProvideCollateral([fuel]).SetChangeAddress(chain.Address).CompleteAsync(cancellationToken)).Value);
         PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(transaction.Witnesses.Value);
         chain.Require(1, witnesses.PlutusDataSet is { Count: 2 } && witnesses.PlutusV3Scripts is { Count: 1 } && (language == 1 ? witnesses.PlutusV1Scripts : witnesses.PlutusV2Scripts) is { Count: 1 });
         _ = await chain.AcceptAsync(1, transaction, fromFunds: false, cancellationToken);

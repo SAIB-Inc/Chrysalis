@@ -59,11 +59,11 @@ public sealed class TypedIdBuilderTests
             .AddOutput(Output(4_000_000)).SetFee(200_000).Build()))),
         ("TxBuilder AddMint and AddWithdrawal by reference script hash, AddRequiredSigner", async () =>
             Bytes(await Builder().AddReferenceInput(Holder()).AddMint(PolicyId.Parse(Policy().HashHex().ToUpperInvariant()), new() { ["00"] = 1 }, Policy().Hash(), PlutusInt.Create(0))
-                .AddWithdrawal("F0" + Policy().HashHex().ToUpperInvariant(), 0, Policy().Hash(), PlutusInt.Create(0)).AddRequiredSigner(KeyHash.Parse(SignerText)).Complete())),
+                .AddWithdrawal("F0" + Policy().HashHex().ToUpperInvariant(), 0, Policy().Hash(), PlutusInt.Create(0)).AddRequiredSigner(KeyHash.Parse(SignerText)).CompleteAsync(TestContext.Current.CancellationToken))),
         ("TxBuilder AddDelegation and AddRetirePool", async () =>
-            Bytes(await Builder().AddDelegation(Credential.Create(0, new Hash28(new byte[28])), PoolId.Parse(PoolText)).AddRetirePool(PoolId.Parse(PoolText), 10).Complete())),
+            Bytes(await Builder().AddDelegation(Credential.Create(0, new Hash28(new byte[28])), PoolId.Parse(PoolText)).AddRetirePool(PoolId.Parse(PoolText), 10).CompleteAsync(TestContext.Current.CancellationToken))),
         ("TxBuilder AddDelegation script", async () =>
-            Bytes(await Builder().AddDelegation(Credential.Create(1, new Hash28(Policy().Hash().AsSpan())), PoolId.Parse(PoolText), Policy(), PlutusInt.Create(0)).Complete())),
+            Bytes(await Builder().AddDelegation(Credential.Create(1, new Hash28(Policy().Hash().AsSpan())), PoolId.Parse(PoolText), Policy(), PlutusInt.Create(0)).CompleteAsync(TestContext.Current.CancellationToken))),
         ("template mint policy", async () => Bytes(Assert.IsType<PostMaryTransaction>((await Template().AddMint((options, _) =>
         {
             options.Policy = PolicyId.Parse(PolicyText);
@@ -131,7 +131,7 @@ public sealed class TypedIdBuilderTests
 
     private static string Data(int number) => Convert.ToHexString(CborSerializer.Serialize(PlutusInt.Create(number)));
 
-    private static byte[] Bytes(PostMaryTransaction transaction) => CborSerializer.Serialize(transaction);
+    private static byte[] Bytes(Transaction transaction) => CborSerializer.Serialize(Assert.IsType<PostMaryTransaction>(transaction.Value));
 
     private static TransactionInput Input(byte id, ulong index) => TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), index);
 

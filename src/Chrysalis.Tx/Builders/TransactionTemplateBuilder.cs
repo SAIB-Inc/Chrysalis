@@ -56,7 +56,7 @@ public sealed class TransactionTemplateBuilder<T>
     private readonly List<TransactionInput> _excludedUtxos = [];
     private ulong _validFrom;
     private ulong _validTo;
-    private Func<PostMaryTransaction, IReadOnlyList<ResolvedInput>, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>>? _evaluator;
+    private Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>>? _evaluator;
 
     /// <summary>
     /// Internal factory method called by the non-generic companion class.
@@ -71,7 +71,7 @@ public sealed class TransactionTemplateBuilder<T>
     /// instead of using the built-in Plutus VM.
     /// </summary>
     public TransactionTemplateBuilder<T> UseEvaluator(
-        Func<PostMaryTransaction, IReadOnlyList<ResolvedInput>, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>> evaluator)
+        Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>> evaluator)
     {
         _evaluator = evaluator;
         return this;
@@ -758,6 +758,11 @@ public sealed class TransactionTemplateBuilder<T>
         {
             InputOptions<T> inputOptions = new();
             config(inputOptions, param);
+
+            if (inputOptions.Id == "fee")
+            {
+                throw new InvalidOperationException("The input Id \"fee\" is the template's own, for outputs tied to no input; give the input another Id.");
+            }
 
             // Resolve UtxoRef from Utxo if provided directly
             if (inputOptions.Utxo is not null)
