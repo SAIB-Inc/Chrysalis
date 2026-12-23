@@ -18,8 +18,10 @@ public class PublicKey
     /// </summary>
     /// <param name="key">The 32-byte public key bytes.</param>
     /// <param name="chaincode">The 32-byte chain code for extended key derivation, or empty for non-extended keys.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="key"/> is not 32 bytes, or <paramref name="chaincode"/> is neither empty nor 32 bytes.</exception>
     public PublicKey(byte[] key, byte[] chaincode)
-        : this(key, chaincode, copy: true)
+        : this(Checked(key, chaincode), chaincode, copy: true)
     {
     }
 
@@ -39,6 +41,19 @@ public class PublicKey
     /// Gets the chain code bytes.
     /// </summary>
     public ReadOnlyMemory<byte> Chaincode => _chaincode;
+
+    private static byte[] Checked(byte[] key, byte[] chaincode)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (key.Length != Ed25519.PublicKeySizeInBytes)
+        {
+            throw new ArgumentException($"Must be {Ed25519.PublicKeySizeInBytes} bytes, not {key.Length}.", nameof(key));
+        }
+
+        return chaincode is null || chaincode.Length is 0 or Bip32Util.ChainCodeSize
+            ? key
+            : throw new ArgumentException($"Must be empty or {Bip32Util.ChainCodeSize} bytes, not {chaincode.Length}.", nameof(chaincode));
+    }
 
     /// <summary>
     /// Derives a soft child public key at the specified index using BIP32-Ed25519 V2.

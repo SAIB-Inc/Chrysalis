@@ -325,22 +325,49 @@ public class PublicKeyTests
     }
 
     [Theory]
-    [InlineData("null-key", null, 32)]
-    [InlineData("empty-key", 0, 32)]
-    [InlineData("short-key", 31, 32)]
-    [InlineData("long-key", 33, 32)]
-    [InlineData("null-chaincode", 32, null)]
-    [InlineData("empty-chaincode", 32, 0)]
-    [InlineData("short-chaincode", 32, 31)]
-    [InlineData("long-chaincode", 32, 33)]
-    public void Derive_InvalidKeyOrChaincodeLengthOrNull_ThrowsInvalidOperationException(string caseName, int? keyLength, int? chaincodeLength)
+    [InlineData(0)]
+    [InlineData(31)]
+    [InlineData(33)]
+    [InlineData(64)]
+    public void Constructor_KeyNot32Bytes_ThrowsArgumentException(int keyLength) =>
+        _ = Assert.Throws<ArgumentException>("key", () => new PublicKey(new byte[keyLength], new byte[32]));
+
+    [Fact]
+    public void Constructor_NullKey_ThrowsArgumentNullException() =>
+        _ = Assert.Throws<ArgumentNullException>("key", () => new PublicKey(null!, new byte[32]));
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(31)]
+    [InlineData(33)]
+    [InlineData(64)]
+    public void Constructor_ChaincodeNeitherEmptyNor32Bytes_ThrowsArgumentException(int chaincodeLength) =>
+        _ = Assert.Throws<ArgumentException>("chaincode", () => new PublicKey(new byte[32], new byte[chaincodeLength]));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(32)]
+    public void Constructor_32ByteKeyWithEmptyOr32ByteChaincode_HoldsBoth(int chaincodeLength)
+    {
+        byte[] key = [.. Enumerable.Repeat((byte)0x5A, 32)];
+        byte[] chaincode = [.. Enumerable.Repeat((byte)0xA5, chaincodeLength)];
+
+        PublicKey publicKey = new(key, chaincode);
+
+        Assert.True(publicKey.Key.Span.SequenceEqual(key));
+        Assert.True(publicKey.Chaincode.Span.SequenceEqual(chaincode));
+    }
+
+    [Theory]
+    [InlineData("null-chaincode", null)]
+    [InlineData("empty-chaincode", 0)]
+    public void Derive_NullOrEmptyChaincode_ThrowsInvalidOperationException(string caseName, int? chaincodeLength)
     {
         _ = caseName;
         PublicKey valid = DecodePrivateKey(AccXPrv0).GetPublicKey();
-        byte[] key = keyLength is null ? null! : keyLength == 32 ? valid.Key.ToArray() : new byte[keyLength.Value];
-        byte[] chaincode = chaincodeLength is null ? null! : chaincodeLength == 32 ? valid.Chaincode.ToArray() : new byte[chaincodeLength.Value];
+        byte[] chaincode = chaincodeLength is null ? null! : new byte[chaincodeLength.Value];
 
-        _ = Assert.Throws<InvalidOperationException>(() => new PublicKey(key, chaincode).Derive(0));
+        _ = Assert.Throws<InvalidOperationException>(() => new PublicKey(valid.Key.ToArray(), chaincode).Derive(0));
     }
 
     [Theory]
