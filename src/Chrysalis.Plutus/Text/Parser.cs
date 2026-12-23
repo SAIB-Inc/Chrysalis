@@ -30,6 +30,9 @@ internal sealed class Parser
 
     private bool Is(TokenType type) => _current.Type == type;
 
+    // plutus reserves no word (Parser/ParserCommon.hs:215-222): a keyword token is a name wherever a name is expected.
+    private bool IsName() => Is(TokenType.Identifier) || Keywords.IsKeyword(_current.Type);
+
     private void Expect(TokenType type)
     {
         if (_current.Type != type)
@@ -107,7 +110,7 @@ internal sealed class Parser
 
     private Term<Name> ParseTerm()
     {
-        if (Is(TokenType.Identifier))
+        if (IsName())
         {
             Name name = InternName(_current.Value);
             Advance();
@@ -171,7 +174,7 @@ internal sealed class Parser
     {
         Expect(TokenType.Lam);
 
-        if (!Is(TokenType.Identifier))
+        if (!IsName())
         {
             throw new ParseException(
                 $"expected identifier, got '{_current.Value}' at position {_current.Position}", _current.Position);

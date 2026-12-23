@@ -435,4 +435,6 @@ internal static class Keywords
     };
 
     internal static TokenType Lookup(string text) => Map.TryGetValue(text, out TokenType type) ? type : TokenType.Identifier;
+
+    internal static bool IsKeyword(TokenType type) => Map.ContainsValue(type);
 }
