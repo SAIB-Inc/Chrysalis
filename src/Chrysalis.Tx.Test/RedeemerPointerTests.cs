@@ -205,6 +205,17 @@ public sealed class RedeemerPointerTests
         Assert.Equal(expected, Pointers(await Build(template)));
     }
 
+    /// <summary>A withdrawal from a party whose address is not a 29-byte reward account is refused when the template builds.</summary>
+    [Fact]
+    public async Task TemplateWithdrawalFromAPartyThatIsNotARewardAccountIsRefused()
+    {
+        TransactionTemplateBuilder<int> template = Template()
+            .AddStaticParty("base", Bech32("00" + A + B))
+            .AddWithdrawal((options, _) => options.From = "base");
+
+        _ = await Assert.ThrowsAnyAsync<ArgumentException>(() => Build(template));
+    }
+
     /// <summary>A policy a hook adds moves the mint redeemer to its place in the final mint (ledger: the policy's index in the sorted policy set, Conway/TxBody.hs:713-728; policy ids ascend, Mary/Value.hs:142-146).</summary>
     [Theory]
     [InlineData(false, 0UL)] // C sorts after B: B stays at index 0

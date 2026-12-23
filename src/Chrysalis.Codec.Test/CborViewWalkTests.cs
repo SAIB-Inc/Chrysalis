@@ -1,10 +1,11 @@
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 
 namespace Chrysalis.Codec.Test;
 
 // The walkers behind lazy union views. MapValue and ListItem are bound by reflection on the public
 // type name, so the rows can be written before the type exists.
-// Expectations are CBOR written out as hex. CborItemCursor is a ref struct and is run through GeneratorIsolationTests.LazyUnions.
+// Expectations are CBOR written out as hex. CborItemCursor is internal and is called directly.
 public class CborViewWalkTests
 {
     private delegate ReadOnlyMemory<byte> Find(ReadOnlyMemory<byte> raw, int at);
@@ -105,4 +106,69 @@ public class CborViewWalkTests
         Find find = Bind(name);
         _ = Assert.Throws<CborDecodeException>(() => find(input, at));
     }
+
+    private static string CursorItems(string hex, bool mapItems)
+    {
+        CborItemCursor cursor = new(Convert.FromHexString(hex), mapItems, "Probe");
+        string result = "";
+        while (cursor.MoveNext())
+        {
+            result += Convert.ToHexString(cursor.Current.Span) + "|";
+        }
+        return result;
+    }
+
+    // The cursor steps over the items of a list and gives each item's exact bytes; with map items it refuses a repeated key (0 to 63).
+    [Theory]
+    [InlineData("83" + "0A" + "6161" + "820102", false, "0A|6161|820102|")]
+    [InlineData("9F" + "0A" + "6161" + "FF", false, "0A|6161|")]
+    [InlineData("80", false, "")]
+    [InlineData("9FFF", false, "")]
+    [InlineData("D90102" + "82" + "0102", false, "01|02|")]
+    [InlineData("82" + "A10001" + "A200010102", true, "A10001|A200010102|")]
+    [InlineData("82" + "BF0001FF" + "A0", true, "BF0001FF|A0|")]
+    [InlineData("81" + "A200010002", false, "A200010002|")]
+    [InlineData("81" + "A2184001184002", true, "A2184001184002|")]
+    public void CursorStepsOverTheItems(string hex, bool mapItems, string expected) => Assert.Equal(expected, CursorItems(hex, mapItems));
+
+    [Theory]
+    [InlineData("", false, "array")]
+    [InlineData("A0", false, "array")]
+    [InlineData("D81881" + "01", false, "array or set tag 258")]
+    [InlineData("83" + "0A", false, "")]
+    [InlineData("9F" + "01", false, "end of indefinite array")]
+    [InlineData("81" + "A200010002", true, "unique field key")]
+    [InlineData("81" + "01", true, "")]
+    [InlineData("81" + "BF0001", true, "")]
+    public void CursorFailuresAreCborDecodeExceptions(string hex, bool mapItems, string expectedPart)
+    {
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => CursorItems(hex, mapItems));
+        Assert.Contains(expectedPart, error.Expected, StringComparison.Ordinal);
+    }
+
+    // A deep shape: one item nested 16,053 levels is stepped over without recursion.
+    [Fact]
+    public void CursorSkipsADeeplyNestedItem()
+    {
+        string deep = Convert.ToHexString(Nested(16_053, "00"));
+        Assert.Equal(deep + "|", CursorItems("81" + deep, false));
+        _ = Assert.Throws<CborDecodeException>(() => CursorItems("81" + deep[..^2], false));
+    }
+
+    // The cursor refuses a list header as CborList does: the same Expected and Offset, or neither refuses.
+    [Theory]
+    [InlineData("")]
+    [InlineData("A0")]
+    [InlineData("D81881" + "01")]
+    [InlineData("D90102" + "8101")]
+    public void CursorRefusesAHeaderAsCborListDoes(string hex)
+    {
+        CborDecodeException? list = Record.Exception(() => CborList<int>.Read(Convert.FromHexString(hex))) as CborDecodeException;
+        CborDecodeException? cursor = Record.Exception(() => CursorItems(hex, false)) as CborDecodeException;
+        Assert.Equal((list?.Expected, list?.Offset), (cursor?.Expected, cursor?.Offset));
+    }
+
+    // The cursor is for the code the generator writes into the caller's assembly, which never names it: it is not public.
+    [Fact]
+    public void ItemCursorIsNotPublic() => Assert.DoesNotContain(typeof(CborSerializer).Assembly.GetExportedTypes(), static type => type.Name == "CborItemCursor");
 }

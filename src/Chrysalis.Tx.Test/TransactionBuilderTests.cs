@@ -282,6 +282,36 @@ public class TransactionBuilderTests
         Assert.True(builder.RedeemerSet.HasRedeemers);
     }
 
+    [Theory]
+    [InlineData(28)]
+    [InlineData(30)]
+    public void AddWithdrawalRefusesAnAccountThatIsNot29Bytes(int length)
+    {
+        TransactionBuilder builder = new();
+
+        _ = Assert.Throws<ArgumentException>(() => builder.AddWithdrawal(new string('E', length * 2), 5_000_000));
+    }
+
+    [Theory]
+    [InlineData(28)]
+    [InlineData(30)]
+    public void AddWithdrawalWithScriptRefusesAnAccountThatIsNot29Bytes(int length)
+    {
+        TransactionBuilder builder = new();
+        PlutusV3Script script = MakeScript();
+
+        _ = Assert.Throws<ArgumentException>(() => builder.AddWithdrawal(new string('E', length * 2), 5_000_000, script, PlutusInt.Create(0)));
+    }
+
+    [Fact]
+    public void SetWithdrawalsRefusesAnAccountThatIsNot29Bytes()
+    {
+        TransactionBuilder builder = new();
+        Withdrawals withdrawals = Withdrawals.Create(CborMap<RewardAccount, ulong>.Create([new(new RewardAccount(new byte[28]), 5_000_000)]));
+
+        _ = Assert.Throws<ArgumentException>(() => builder.SetWithdrawals(withdrawals));
+    }
+
     // ── AddMetadata ──
 
     [Fact]

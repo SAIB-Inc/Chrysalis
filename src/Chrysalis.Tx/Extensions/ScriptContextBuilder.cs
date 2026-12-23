@@ -1497,11 +1497,6 @@ internal sealed class RewardAccountComparer : IComparer<ReadOnlyMemory<byte>>
         ReadOnlySpan<byte> a = x.Span;
         ReadOnlySpan<byte> b = y.Span;
 
-        if (a.Length < 29 || b.Length < 29)
-        {
-            return a.SequenceCompareTo(b);
-        }
-
         // Network is lower 4 bits of header byte
         int networkA = a[0] & 0x0F;
         int networkB = b[0] & 0x0F;

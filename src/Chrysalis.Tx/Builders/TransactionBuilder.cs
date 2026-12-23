@@ -330,6 +330,10 @@ public class TransactionBuilder
     /// <summary>Sets the withdrawals (replaces any existing).</summary>
     public TransactionBuilder SetWithdrawals(Withdrawals withdrawals)
     {
+        foreach ((RewardAccount account, _) in withdrawals.Value)
+        {
+            _ = Account(account.Value);
+        }
         CurrentWithdrawals = withdrawals;
         return this;
     }
@@ -337,7 +341,7 @@ public class TransactionBuilder
     /// <summary>Adds a withdrawal from a reward address.</summary>
     public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount)
     {
-        (_withdrawalEntries ??= [with(CborMap<RewardAccount, ulong>.KeyComparer)])[new RewardAccount(Convert.FromHexString(rewardAddressHex))] = amount;
+        (_withdrawalEntries ??= [with(CborMap<RewardAccount, ulong>.KeyComparer)])[Account(Convert.FromHexString(rewardAddressHex))] = amount;
         return this;
     }
 
@@ -345,7 +349,7 @@ public class TransactionBuilder
     public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount, Script script, PlutusData redeemer, params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
-        (_withdrawalEntries ??= [with(CborMap<RewardAccount, ulong>.KeyComparer)])[new RewardAccount(Convert.FromHexString(rewardAddressHex))] = amount;
+        (_withdrawalEntries ??= [with(CborMap<RewardAccount, ulong>.KeyComparer)])[Account(Convert.FromHexString(rewardAddressHex))] = amount;
         _ = AddPlutusScript(script);
         _ = RedeemerSet.AddReward(rewardAddressHex, redeemer);
         AddSignersInternal(requiredSigners);
@@ -358,6 +362,9 @@ public class TransactionBuilder
         ArgumentNullException.ThrowIfNull(redeemer);
         return AddWithdrawal(rewardAddressHex, amount, script, TxBuilder.ToPlutusData(redeemer), requiredSigners);
     }
+
+    private static RewardAccount Account(ReadOnlyMemory<byte> bytes) =>
+        bytes.Length == 29 ? new RewardAccount(bytes) : throw new ArgumentException("A reward account is 29 bytes.");
 
     // ── Minting ──
 

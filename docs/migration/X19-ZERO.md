@@ -27,7 +27,7 @@ matters to a caller: the compiler reads a case through `TryGetValue` and never b
 - `foreach` over `block.TransactionBodies` and over `body.Inputs` allocates nothing. `blockWithEra.Block`
   and `tx.Body` build no index and no box.
 - `HasValue` (a union that holds a case), `TryGetValue(out TCase)` for each case, and `Detach()`.
-- Two public helper types, `CborViewWalk` and `CborItemCursor`, for the code the generator writes: they are not for callers.
+- One public helper type, `CborViewWalk`, for the code the generator writes: it is not for callers.
   Nothing else is public.
 
 ## Changed
