@@ -19,18 +19,18 @@ using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Providers;
 using Chrysalis.Wallet.Utils;
 using SAIB.Cbor.Serialization;
-using VmPlutusData = Chrysalis.Plutus.Types.PlutusData;
-using VmConstr = Chrysalis.Plutus.Types.PlutusDataConstr;
-using VmMap = Chrysalis.Plutus.Types.PlutusDataMap;
-using VmList = Chrysalis.Plutus.Types.PlutusDataList;
-using VmInt = Chrysalis.Plutus.Types.PlutusDataInteger;
-using VmBytes = Chrysalis.Plutus.Types.PlutusDataByteString;
+using VmPlutusData = Chrysalis.Plutus.Types.UplcData;
+using VmConstr = Chrysalis.Plutus.Types.UplcDataConstr;
+using VmMap = Chrysalis.Plutus.Types.UplcDataMap;
+using VmList = Chrysalis.Plutus.Types.UplcDataList;
+using VmInt = Chrysalis.Plutus.Types.UplcDataInteger;
+using VmBytes = Chrysalis.Plutus.Types.UplcDataByteString;
 using CodecPlutusData = Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData;
 
 namespace Chrysalis.Tx.Extensions;
 
 /// <summary>
-/// Builds Plutus V1, V2 and V3 script contexts as VM PlutusData from Codec transaction types.
+/// Builds Plutus V1, V2 and V3 script contexts as VM UplcData from Codec transaction types.
 /// The V3 translation is a port of Aiken/uplc script_context.rs + to_plutus_data.rs.
 /// </summary>
 public static class ScriptContextBuilder
@@ -71,7 +71,7 @@ public static class ScriptContextBuilder
     private static VmConstr BoolData(bool value) => EmptyConstr(value ? 1 : 0);
 
     /// <summary>
-    /// Converts a raw Cardano address to VM PlutusData.
+    /// Converts a raw Cardano address to VM UplcData.
     /// Shelley addresses: Constr 0 [payment_credential, staking_credential]
     /// </summary>
     private static VmConstr AddressToPlutusData(ReadOnlyMemory<byte> addressBytes)
@@ -176,7 +176,7 @@ public static class ScriptContextBuilder
     private static VmMap Ada(ulong coin) => Map([(EmptyBytes(), Map([(EmptyBytes(), Int(coin))]))]);
 
     /// <summary>
-    /// Converts Codec Value to VM PlutusData (Map format for Plutus).
+    /// Converts Codec Value to VM UplcData (Map format for Plutus).
     /// Value = Map&lt;PolicyId, Map&lt;AssetName, Quantity&gt;&gt;
     /// </summary>
     private static VmMap ValueToPlutusData(OutputValue value)
@@ -204,7 +204,7 @@ public static class ScriptContextBuilder
     }
 
     /// <summary>
-    /// Converts Codec mint Value to VM PlutusData (signed quantities).
+    /// Converts Codec mint Value to VM UplcData (signed quantities).
     /// </summary>
     private static VmMap MintToPlutusData(MultiAssetMint? mint)
     {
@@ -231,7 +231,7 @@ public static class ScriptContextBuilder
     }
 
     /// <summary>
-    /// Converts a Codec TransactionOutput to VM PlutusData (V3 format).
+    /// Converts a Codec TransactionOutput to VM UplcData (V3 format).
     /// TxOut = Constr 0 [address, value, datum_option, script_ref_option]
     /// </summary>
     private static VmConstr OutputToPlutusData(TransactionOutput output) => output switch
@@ -314,7 +314,7 @@ public static class ScriptContextBuilder
     }
 
     /// <summary>
-    /// TransactionInput to VM PlutusData.
+    /// TransactionInput to VM UplcData.
     /// TxOutRef = Constr 0 [tx_id, index]
     /// </summary>
     private static VmConstr TxOutRefToPlutusData(TransactionInput input) => Constr(0, CopyBytes(input.TransactionId.AsSpan()), Int(input.Index));
@@ -348,7 +348,7 @@ public static class ScriptContextBuilder
             : Constr(1, CopyBytes(credential.Hash.AsSpan()));
 
     /// <summary>
-    /// Converts Codec PlutusData to VM PlutusData.
+    /// Converts Codec PlutusData to VM UplcData.
     /// </summary>
     /// <remarks>Walks with a loop, not recursion, so deeply nested data converts on any thread's stack, as the node accepts it.</remarks>
     public static VmPlutusData CodecPlutusDataToVm(CodecPlutusData codecData)

@@ -615,7 +615,7 @@ public static class FlatDecoder
             : throw new InvalidOperationException("Flat: string constant is not valid UTF-8.");
     }
 
-    private static PlutusData DecodeData(BitReader reader)
+    private static UplcData DecodeData(BitReader reader)
     {
         ReadOnlyMemory<byte> cborBytes = DecodeByteString(reader);
         return Cbor.CborReader.DecodePlutusData(cborBytes);

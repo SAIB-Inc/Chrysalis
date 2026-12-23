@@ -69,7 +69,7 @@ public sealed record PairConstant(
     public override ConstantType ConstantType => new PairType(FstType, SndType);
 }
 
-public sealed record DataConstant(PlutusData Value) : Constant
+public sealed record DataConstant(UplcData Value) : Constant
 {
     public override ConstantType ConstantType => ConstantType.PlutusData;
 }

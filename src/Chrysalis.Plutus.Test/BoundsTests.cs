@@ -139,9 +139,9 @@ public sealed class BoundsTests
         else
         {
             Assert.True(machine.TryRun(term, out Term<DeBruijn>? result));
-            PlutusDataMap map = Assert.IsType<PlutusDataMap>(Assert.IsType<DataConstant>(Assert.IsType<ConstTerm<DeBruijn>>(result).Value).Value);
+            UplcDataMap map = Assert.IsType<UplcDataMap>(Assert.IsType<DataConstant>(Assert.IsType<ConstTerm<DeBruijn>>(result).Value).Value);
             Assert.Equal(2, map.Entries.Length);
-            Assert.All(map.Entries, entry => Assert.Equal(20_000, Assert.IsType<PlutusDataMap>(entry.Value).Entries.Length));
+            Assert.All(map.Entries, entry => Assert.Equal(20_000, Assert.IsType<UplcDataMap>(entry.Value).Entries.Length));
         }
     }
 

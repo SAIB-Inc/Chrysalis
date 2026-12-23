@@ -291,21 +291,21 @@ public static class PrettyPrinter
         }
     }
 
-    private static void PrintPlutusData(StringBuilder sb, PlutusData data)
+    private static void PrintPlutusData(StringBuilder sb, UplcData data)
     {
         switch (data)
         {
-            case PlutusDataInteger d:
+            case UplcDataInteger d:
                 _ = sb.Append("I ");
                 _ = sb.Append(d.Value);
                 break;
 
-            case PlutusDataByteString d:
+            case UplcDataByteString d:
                 _ = sb.Append("B #");
                 AppendHex(sb, d.Value.Span);
                 break;
 
-            case PlutusDataList d:
+            case UplcDataList d:
                 _ = sb.Append("List [");
                 for (int i = 0; i < d.Values.Length; i++)
                 {
@@ -319,7 +319,7 @@ public static class PrettyPrinter
                 _ = sb.Append(']');
                 break;
 
-            case PlutusDataMap d:
+            case UplcDataMap d:
                 _ = sb.Append("Map [");
                 for (int i = 0; i < d.Entries.Length; i++)
                 {
@@ -337,7 +337,7 @@ public static class PrettyPrinter
                 _ = sb.Append(']');
                 break;
 
-            case PlutusDataConstr d:
+            case UplcDataConstr d:
                 _ = sb.Append("Constr ");
                 _ = sb.Append(d.Tag);
                 _ = sb.Append(" [");

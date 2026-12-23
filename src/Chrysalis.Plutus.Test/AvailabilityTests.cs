@@ -11,7 +11,7 @@ namespace Chrysalis.Plutus.Test;
 
 public sealed class AvailabilityTests
 {
-    private static readonly PlutusData[] Args = [new PlutusDataConstr(0, [])];
+    private static readonly UplcData[] Args = [new UplcDataConstr(0, [])];
     private static readonly (string Pin, Lazy<Oracle> Source)[] Oracles =
     [
         ("1.70.0.0", new(() => ReadOracle("1.70.0.0"))),

@@ -77,7 +77,7 @@ public sealed class Ed25519BuiltinTests
 
         EvaluationResult validScriptResult = Evaluator.EvaluateScript(
             EncodeBranchScript(validTerm, expectTrue: true),
-            Array.Empty<PlutusData>(),
+            Array.Empty<UplcData>(),
             3,
             11);
         Assert.True(validScriptResult.ExUnits.Steps > 0);
@@ -99,14 +99,14 @@ public sealed class Ed25519BuiltinTests
 
             EvaluationResult falseScriptResult = Evaluator.EvaluateScript(
                 EncodeBranchScript(term, expectTrue: false),
-                Array.Empty<PlutusData>(),
+                Array.Empty<UplcData>(),
                 3,
                 11);
             Assert.True(falseScriptResult.ExUnits.Steps > 0);
 
             _ = Assert.Throws<EvaluationException>(() => Evaluator.EvaluateScript(
                 EncodeBranchScript(term, expectTrue: true),
-                Array.Empty<PlutusData>(),
+                Array.Empty<UplcData>(),
                 3,
                 11));
         }
@@ -115,7 +115,7 @@ public sealed class Ed25519BuiltinTests
         Assert.Equal(PublicKeyLengthError, Assert.Throws<EvaluationException>(() => Evaluator.EvaluateTerm(shortPkTerm)).Message);
         Assert.Equal(PublicKeyLengthError, Assert.Throws<EvaluationException>(() => Evaluator.EvaluateScript(
             EncodeBranchScript(shortPkTerm, expectTrue: true),
-            Array.Empty<PlutusData>(),
+            Array.Empty<UplcData>(),
             3,
             11)).Message);
 
@@ -123,7 +123,7 @@ public sealed class Ed25519BuiltinTests
         Assert.Equal(SignatureLengthError, Assert.Throws<EvaluationException>(() => Evaluator.EvaluateTerm(shortSigTerm)).Message);
         Assert.Equal(SignatureLengthError, Assert.Throws<EvaluationException>(() => Evaluator.EvaluateScript(
             EncodeBranchScript(shortSigTerm, expectTrue: true),
-            Array.Empty<PlutusData>(),
+            Array.Empty<UplcData>(),
             3,
             11)).Message);
     }

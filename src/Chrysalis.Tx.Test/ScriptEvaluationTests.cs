@@ -60,8 +60,8 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
     public void TxInfoTimesAValidityStartBeforeShelleyAsTheLedgerDoes()
     {
         TransactionBuilder builder = WithMaximum(Mint(3, "(con unit ())")).SetValidFrom(0).SetValidTo(86_500);
-        PlutusDataConstr info = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.BuildTxInfoV3(builder.BuildBody(), builder.BuildWitnessSet(), [Funds], SlotNetworkConfig.Preprod));
-        PlutusDataConstr range = Assert.IsType<PlutusDataConstr>(info.Fields[7]);
+        UplcDataConstr info = Assert.IsType<UplcDataConstr>(ScriptContextBuilder.BuildTxInfoV3(builder.BuildBody(), builder.BuildWitnessSet(), [Funds], SlotNetworkConfig.Preprod));
+        UplcDataConstr range = Assert.IsType<UplcDataConstr>(info.Fields[7]);
         Assert.Equal(1_654_041_600_000, Bound(range, 0));
         Assert.Equal(1_655_769_700_000, Bound(range, 1));
         _ = Assert.Throws<SlotConversionException>(() => builder.Evaluate([Funds], null));
@@ -107,8 +107,8 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
     private static string Traced(string message, string rest) => $"(force [{Trace} {message} (delay {rest})])";
 
     // The time of a finite bound: side 0 is the lower bound, side 1 the upper; each is Constr 0 [Constr 1 [time], closed].
-    private static long Bound(PlutusDataConstr range, int side) =>
-        (long)Assert.IsType<PlutusDataInteger>(Assert.Single(Assert.IsType<PlutusDataConstr>(Assert.IsType<PlutusDataConstr>(range.Fields[side]).Fields[0]).Fields)).Value;
+    private static long Bound(UplcDataConstr range, int side) =>
+        (long)Assert.IsType<UplcDataInteger>(Assert.Single(Assert.IsType<UplcDataConstr>(Assert.IsType<UplcDataConstr>(range.Fields[side]).Fields[0]).Fields)).Value;
 
     // The builders run no script without a maximum in the parameters: these carry one, and no cost models, so each row keeps its own reason.
     private TransactionBuilder WithMaximum(TransactionBuilder builder)

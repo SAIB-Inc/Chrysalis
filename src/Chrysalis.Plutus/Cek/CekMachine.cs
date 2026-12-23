@@ -664,7 +664,7 @@ public sealed class CekMachine
             case IntegerConstant i:
                 return (TagOf(i.Value, numBranches), null, 0);
 
-            case DataConstant { Value: PlutusDataConstr constr } when allowData:
+            case DataConstant { Value: UplcDataConstr constr } when allowData:
                 return (TagOf(constr.Tag, numBranches), [new VConstant(Builtins.DataBuiltins.ConstrFields(constr))], 1);
 
             case DataConstant:

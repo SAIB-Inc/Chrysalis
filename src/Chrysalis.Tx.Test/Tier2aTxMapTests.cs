@@ -95,11 +95,11 @@ public class Tier2aTxMapTests
         ResolvedInput utxo = new(
             TransactionInput.Create(new TxId(TxHash), 0),
             AlonzoTransactionOutput.Create(Address.Create(AddrBytes), Lovelace.Create(5_000_000), null));
-        PlutusDataConstr txInfo = Assert.IsType<PlutusDataConstr>(
+        UplcDataConstr txInfo = Assert.IsType<UplcDataConstr>(
             ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [utxo], null));
-        Assert.Single(Assert.IsType<PlutusDataMap>(txInfo.Fields[4]).Entries);
-        Assert.Single(Assert.IsType<PlutusDataMap>(txInfo.Fields[6]).Entries);
-        Assert.Single(Assert.IsType<PlutusDataMap>(txInfo.Fields[9]).Entries);
+        Assert.Single(Assert.IsType<UplcDataMap>(txInfo.Fields[4]).Entries);
+        Assert.Single(Assert.IsType<UplcDataMap>(txInfo.Fields[6]).Entries);
+        Assert.Single(Assert.IsType<UplcDataMap>(txInfo.Fields[9]).Entries);
 
         // 3. TransactionBuilderExtensions: duplicate withdrawal balance counts last-wins (2, not 3).
         Withdrawals dupWd = Withdrawals.Read(Convert.FromHexString($"A2581D{RewardA}01581D{RewardA}02"));

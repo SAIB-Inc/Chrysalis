@@ -5,45 +5,45 @@ using System.Numerics;
 namespace Chrysalis.Plutus.Types;
 
 /// <summary>
-/// PlutusData — the universal data encoding for Cardano smart contracts.
+/// UplcData — the universal data encoding for Cardano smart contracts.
 /// A recursive 5-variant type used for datums, redeemers, and script contexts.
 /// Encoded as CBOR on-chain (spec Appendix B).
 /// </summary>
-public abstract record PlutusData;
+public abstract record UplcData;
 
 /// <summary>Constructor application: a tag index plus a list of fields.</summary>
 /// <remarks><paramref name="IsDefinite"/> is kept for <see cref="Cbor.CborWriter.EncodePlutusDataDefinite"/>; <see cref="Cbor.CborWriter.EncodePlutusData"/> always writes the node's form.</remarks>
-public sealed record PlutusDataConstr(BigInteger Tag, ImmutableArray<PlutusData> Fields, bool IsDefinite = false) : PlutusData;
+public sealed record UplcDataConstr(BigInteger Tag, ImmutableArray<UplcData> Fields, bool IsDefinite = false) : UplcData;
 
 /// <summary>An association list of key-value pairs.</summary>
-public sealed record PlutusDataMap(ImmutableArray<(PlutusData Key, PlutusData Value)> Entries) : PlutusData;
+public sealed record UplcDataMap(ImmutableArray<(UplcData Key, UplcData Value)> Entries) : UplcData;
 
 /// <summary>A list of data values.</summary>
 /// <remarks><paramref name="IsDefinite"/> is kept for <see cref="Cbor.CborWriter.EncodePlutusDataDefinite"/>; <see cref="Cbor.CborWriter.EncodePlutusData"/> always writes the node's form.</remarks>
-public sealed record PlutusDataList(ImmutableArray<PlutusData> Values, bool IsDefinite = false) : PlutusData;
+public sealed record UplcDataList(ImmutableArray<UplcData> Values, bool IsDefinite = false) : UplcData;
 
 /// <summary>An arbitrary-precision integer.</summary>
-public sealed record PlutusDataInteger(BigInteger Value) : PlutusData;
+public sealed record UplcDataInteger(BigInteger Value) : UplcData;
 
 /// <summary>A byte string.</summary>
-public sealed record PlutusDataByteString(ReadOnlyMemory<byte> Value) : PlutusData;
+public sealed record UplcDataByteString(ReadOnlyMemory<byte> Value) : UplcData;
 
 /// <summary>Indexes a container's immediate children in walk order (list items, constr fields, or map key/value pairs).</summary>
 internal static class DataItems
 {
-    internal static int Count(PlutusData data) => data switch
+    internal static int Count(UplcData data) => data switch
     {
-        PlutusDataList list => list.Values.Length,
-        PlutusDataConstr constr => constr.Fields.Length,
-        PlutusDataMap map => map.Entries.Length * 2,
+        UplcDataList list => list.Values.Length,
+        UplcDataConstr constr => constr.Fields.Length,
+        UplcDataMap map => map.Entries.Length * 2,
         _ => 0
     };
 
-    internal static PlutusData At(PlutusData data, int index) => data switch
+    internal static UplcData At(UplcData data, int index) => data switch
     {
-        PlutusDataList list => list.Values[index],
-        PlutusDataConstr constr => constr.Fields[index],
-        PlutusDataMap map => (index & 1) == 0 ? map.Entries[index >> 1].Key : map.Entries[index >> 1].Value,
+        UplcDataList list => list.Values[index],
+        UplcDataConstr constr => constr.Fields[index],
+        UplcDataMap map => (index & 1) == 0 ? map.Entries[index >> 1].Key : map.Entries[index >> 1].Value,
         _ => throw new ArgumentOutOfRangeException(nameof(index))
     };
 }

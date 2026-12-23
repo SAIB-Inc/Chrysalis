@@ -387,34 +387,34 @@ internal static class ValueBuiltins
             throw new EvaluationException($"valueData: maximum input size ({ValueDataMaxSize}) exceeded");
         }
 
-        ImmutableArray<(PlutusData Key, PlutusData Value)>.Builder outerEntries =
-            ImmutableArray.CreateBuilder<(PlutusData, PlutusData)>();
+        ImmutableArray<(UplcData Key, UplcData Value)>.Builder outerEntries =
+            ImmutableArray.CreateBuilder<(UplcData, UplcData)>();
 
         foreach (CurrencyEntry entry in v.Entries)
         {
-            ImmutableArray<(PlutusData Key, PlutusData Value)>.Builder innerEntries =
-                ImmutableArray.CreateBuilder<(PlutusData, PlutusData)>();
+            ImmutableArray<(UplcData Key, UplcData Value)>.Builder innerEntries =
+                ImmutableArray.CreateBuilder<(UplcData, UplcData)>();
             foreach (TokenEntry tok in entry.Tokens)
             {
                 innerEntries.Add((
-                    new PlutusDataByteString(tok.Name),
-                    new PlutusDataInteger(tok.Quantity)));
+                    new UplcDataByteString(tok.Name),
+                    new UplcDataInteger(tok.Quantity)));
             }
             outerEntries.Add((
-                new PlutusDataByteString(entry.Currency),
-                new PlutusDataMap(innerEntries.ToImmutable())));
+                new UplcDataByteString(entry.Currency),
+                new UplcDataMap(innerEntries.ToImmutable())));
         }
 
-        return DataResult(new PlutusDataMap(outerEntries.ToImmutable()));
+        return DataResult(new UplcDataMap(outerEntries.ToImmutable()));
     }
 
     // --- unValueData ---
 
     internal static CekValue UnValueData(CekValue[] args)
     {
-        PlutusData d = UnwrapData(args[0]);
+        UplcData d = UnwrapData(args[0]);
 
-        if (d is not PlutusDataMap outerMap)
+        if (d is not UplcDataMap outerMap)
         {
             throw new EvaluationException(
                 $"unValueData: expected map data, got {d.GetType().Name}");
@@ -422,18 +422,18 @@ internal static class ValueBuiltins
 
         ImmutableArray<CurrencyEntry>.Builder entries =
             ImmutableArray.CreateBuilder<CurrencyEntry>(outerMap.Entries.Length);
-        foreach ((PlutusData key, PlutusData val) in outerMap.Entries)
+        foreach ((UplcData key, UplcData val) in outerMap.Entries)
         {
-            if (key is not PlutusDataByteString currency || val is not PlutusDataMap innerMap)
+            if (key is not UplcDataByteString currency || val is not UplcDataMap innerMap)
             {
                 throw new EvaluationException("unValueData: expected a (bytestring, map) entry");
             }
 
             ImmutableArray<TokenEntry>.Builder tokens =
                 ImmutableArray.CreateBuilder<TokenEntry>(innerMap.Entries.Length);
-            foreach ((PlutusData tKey, PlutusData tVal) in innerMap.Entries)
+            foreach ((UplcData tKey, UplcData tVal) in innerMap.Entries)
             {
-                if (tKey is not PlutusDataByteString name || tVal is not PlutusDataInteger quantity)
+                if (tKey is not UplcDataByteString name || tVal is not UplcDataInteger quantity)
                 {
                     throw new EvaluationException("unValueData: expected a (bytestring, integer) entry");
                 }

@@ -56,7 +56,7 @@ public static class Evaluator
         // Apply each CBOR-encoded argument as (con data ...)
         foreach (byte[] argCbor in argumentsCbor)
         {
-            PlutusData data = CborReader.DecodePlutusData(argCbor);
+            UplcData data = CborReader.DecodePlutusData(argCbor);
             term = new ApplyTerm<DeBruijn>(term, new ConstTerm<DeBruijn>(new DataConstant(data)));
         }
 
@@ -64,11 +64,11 @@ public static class Evaluator
     }
 
     /// <summary>
-    /// Evaluates a single Flat-encoded Plutus script with VM PlutusData arguments directly.
+    /// Evaluates a single Flat-encoded Plutus script with VM UplcData arguments directly.
     /// Avoids CBOR round-trip when arguments are already in VM representation.
     /// </summary>
     /// <param name="scriptBytes">Flat-encoded script bytes.</param>
-    /// <param name="arguments">VM PlutusData arguments (datum, redeemer, script context).</param>
+    /// <param name="arguments">VM UplcData arguments (datum, redeemer, script context).</param>
     /// <param name="plutusVersion">Plutus language version of the script: 1 to 4. Plutus V4 is experimental and only at protocol version 12; it follows the node's pinned Plutus.</param>
     /// <param name="protocolVersion">Major protocol version to evaluate at.</param>
     /// <param name="costModel">Flat cost-model array for the script's language. May be omitted only for Plutus V3 at protocol version 11 (<see cref="LatestProtocolVersion"/>).</param>
@@ -88,7 +88,7 @@ public static class Evaluator
     /// <exception cref="EvaluationException">The Plutus Core version is unavailable or the script failed during evaluation.</exception>
     public static EvaluationResult EvaluateScript(
         byte[] scriptBytes,
-        IReadOnlyList<PlutusData> arguments,
+        IReadOnlyList<UplcData> arguments,
         int plutusVersion,
         int protocolVersion,
         IReadOnlyList<long>? costModel = null,
@@ -99,7 +99,7 @@ public static class Evaluator
 
         (Term<DeBruijn> term, CostModel model, Caser caser) = Load(scriptBytes, plutusVersion, protocolVersion, costModel);
 
-        foreach (PlutusData arg in arguments)
+        foreach (UplcData arg in arguments)
         {
             term = new ApplyTerm<DeBruijn>(term, new ConstTerm<DeBruijn>(new DataConstant(arg)));
         }

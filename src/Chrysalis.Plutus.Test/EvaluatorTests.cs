@@ -20,9 +20,9 @@ public class EvaluatorTests
     {
         byte[] integerScript = Encode(IntegerOne);
         byte[] delayScript = Encode(new DelayTerm<DeBruijn>(IntegerOne));
-        byte[] dataScript = Encode(new ConstTerm<DeBruijn>(new DataConstant(new PlutusDataConstr(0, []))));
+        byte[] dataScript = Encode(new ConstTerm<DeBruijn>(new DataConstant(new UplcDataConstr(0, []))));
         byte[][] cborArguments = [];
-        PlutusData[] vmArguments = [];
+        UplcData[] vmArguments = [];
 
         Assert.All(new (string Case, Exception? Error)[]
         {
@@ -44,7 +44,7 @@ public class EvaluatorTests
     {
         byte[] script = Encode(IntegerOne);
         byte[][] cbor = [];
-        PlutusData[] vm = [];
+        UplcData[] vm = [];
         long[] costs = NodeBudgetTests.Fixture.Models[version - 1];
         ExUnitsResult expected = Evaluator.EvaluateScript(script, cbor, version, 11, costs).ExUnits;
         Assert.Equal(expected, Evaluator.EvaluateScript(script, vm, version, 11, costs).ExUnits);
@@ -62,7 +62,7 @@ public class EvaluatorTests
     {
         byte[] script = Encode(new ConstTerm<DeBruijn>(UnitConstant.Instance));
         _ = Assert.Throws<ArgumentNullException>(() => Evaluator.EvaluateScript(script, Array.Empty<byte[]>(), language, pv));
-        _ = Assert.Throws<ArgumentNullException>(() => Evaluator.EvaluateScript(script, Array.Empty<PlutusData>(), language, pv));
+        _ = Assert.Throws<ArgumentNullException>(() => Evaluator.EvaluateScript(script, Array.Empty<UplcData>(), language, pv));
     }
 
     [Theory]
@@ -79,19 +79,19 @@ public class EvaluatorTests
     {
         byte[] script = Encode(new ConstTerm<DeBruijn>(UnitConstant.Instance));
         _ = Assert.Throws(error, () => Evaluator.EvaluateScript(script, Array.Empty<byte[]>(), language, pv));
-        _ = Assert.Throws(error, () => Evaluator.EvaluateScript(script, Array.Empty<PlutusData>(), language, pv));
+        _ = Assert.Throws(error, () => Evaluator.EvaluateScript(script, Array.Empty<UplcData>(), language, pv));
     }
 
     [Fact]
     public void EvaluateScript_RejectsFormerDefaultCostModelCall() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => Evaluator.EvaluateScript(Encode(IntegerOne), Array.Empty<PlutusData>(), default, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Evaluator.EvaluateScript(Encode(IntegerOne), Array.Empty<UplcData>(), default, 3));
 
     [Fact]
     public void EvaluateScript_UsesTheSuppliedArray()
     {
         byte[] script = NodeBudgetTests.Fixture.Scripts.Single(s => s.Id == "P-B01-i2b-size-8192").Flat;
         byte[][] cborArguments = [[0xD8, 0x79, 0x80]]; // Constr 0 []
-        PlutusData[] vmArguments = [new PlutusDataConstr(0, [])];
+        UplcData[] vmArguments = [new UplcDataConstr(0, [])];
         long[] costs = (long[])NodeBudgetTests.Fixture.Models[2].Clone();
         string[] names = CostModelTests.DeployedNames(3);
         int cpu = Array.IndexOf(names, "cekStartupCost-exBudgetCPU");
@@ -133,7 +133,7 @@ public class EvaluatorTests
         Term<DeBruijn> term = UplcParser.NameToDeBruijn(UplcParser.Parse(source)).Term;
         byte[] script = Encode(term);
         byte[][] cbor = [];
-        PlutusData[] vm = [];
+        UplcData[] vm = [];
         ExUnitsResult expected = Evaluator.EvaluateScript(script, vm, 3, 11, DefaultCosts.LatestV3).ExUnits;
         Assert.NotEqual(expected, Evaluator.Run(term, CostModel.Default, 3, null).ExUnits);
         Assert.Equal(expected, Evaluator.EvaluateScript(script, cbor, 3, 11, costModel: null).ExUnits);
@@ -146,7 +146,7 @@ public class EvaluatorTests
         // The script body is a lambda, not unit; the evaluated result after application is unit.
         byte[] script = Encode(new LambdaTerm<DeBruijn>(new DeBruijn(0), new ConstTerm<DeBruijn>(UnitConstant.Instance)));
         byte[][] cborArguments = [[0x00]];
-        PlutusData[] vmArguments = [new PlutusDataInteger(0)];
+        UplcData[] vmArguments = [new UplcDataInteger(0)];
 
         EvaluationResult fromCbor = Evaluator.EvaluateScript(script, cborArguments, 3, 11);
         EvaluationResult fromVm = Evaluator.EvaluateScript(script, vmArguments, 3, 11);
@@ -160,7 +160,7 @@ public class EvaluatorTests
     {
         // Applying the outer lambda leaves a closure holding its argument.
         LambdaTerm<DeBruijn> script = new(new(0), new LambdaTerm<DeBruijn>(new(0), new VarTerm<DeBruijn>(new(2))));
-        PlutusData[] arguments = [new PlutusDataConstr(0, [])];
+        UplcData[] arguments = [new UplcDataConstr(0, [])];
         _ = Assert.Throws<InvalidReturnValueException>(() => Evaluator.EvaluateScript(Encode(script), arguments, 3, 11));
     }
 
@@ -189,7 +189,7 @@ public class EvaluatorTests
     {
         byte[] script = Convert.FromHexString(hex);
         byte[][] cbor = [.. Enumerable.Repeat<byte[]>([0xD8, 0x79, 0x80], argCount)];
-        PlutusData[] vm = [.. Enumerable.Repeat<PlutusData>(new PlutusDataConstr(0, []), argCount)];
+        UplcData[] vm = [.. Enumerable.Repeat<UplcData>(new UplcDataConstr(0, []), argCount)];
         long[] costs = NodeBudgetTests.Fixture.Models[language - 1];
         if (refused)
         {
@@ -207,9 +207,9 @@ public class EvaluatorTests
     public void UnboundVariablesAreFoundInTheNodesOrder()
     {
         byte[][] cbor1 = [[0xD8, 0x79, 0x80]];
-        PlutusData[] vm1 = [new PlutusDataConstr(0, [])];
+        UplcData[] vm1 = [new UplcDataConstr(0, [])];
         byte[][] cbor2 = [[0xD8, 0x79, 0x80], [0xD8, 0x79, 0x80]];
-        PlutusData[] vm2 = [new PlutusDataConstr(0, []), new PlutusDataConstr(0, [])];
+        UplcData[] vm2 = [new UplcDataConstr(0, []), new UplcDataConstr(0, [])];
         long[] v1Costs = NodeBudgetTests.Fixture.Models[0];
         long[] v3Costs = NodeBudgetTests.Fixture.Models[2];
 

@@ -86,7 +86,7 @@ public sealed class ParserTests
     [Fact]
     public void ParseExceptionNamesThePosition() => Assert.Equal(20, Assert.Throws<ParseException>(() => UplcParser.Parse("(program 1.0.0 (lam 5 x))")).Position);
 
-    private sealed record ForeignData : PlutusData;
+    private sealed record ForeignData : UplcData;
 
     [Fact]
     public void PrintingUnknownDataThrows() => _ = Assert.Throws<InvalidOperationException>(() => PrettyPrinter.Print(new ConstTerm<DeBruijn>(new DataConstant(new ForeignData()))));

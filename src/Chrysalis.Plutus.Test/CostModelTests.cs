@@ -293,7 +293,7 @@ public sealed class CostModelTests
         Assert.Equal(Variant.G, Availability.VariantFor(4, Availability.Dijkstra));
         // G refuses the byte that F would wrap (V4/EvaluationContext.hs:46).
         _ = Assert.Throws<EvaluationException>(() => Evaluator.EvaluateScript(NodeBudgetTests.Fixture.Failures.Single(row => row.Script.Id == "BI-consByteString-arg0-256-V3").Script.Flat,
-            [new PlutusDataConstr(0, [])], 4, Availability.Dijkstra, NodeBudgetTests.Fixture.Models[2]));
+            [new UplcDataConstr(0, [])], 4, Availability.Dijkstra, NodeBudgetTests.Fixture.Models[2]));
     }
 
     [Fact]

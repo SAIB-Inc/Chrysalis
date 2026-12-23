@@ -32,7 +32,7 @@ internal static class BuiltinHelpers
             : throw new EvaluationException(
                 $"expected bool constant, got {DescribeValue(val)}");
 
-    internal static PlutusData UnwrapData(CekValue val) => val is VConstant { Value: DataConstant d }
+    internal static UplcData UnwrapData(CekValue val) => val is VConstant { Value: DataConstant d }
             ? d.Value
             : throw new EvaluationException(
                 $"expected data constant, got {DescribeValue(val)}");
@@ -118,7 +118,7 @@ internal static class BuiltinHelpers
 
     internal static CekValue StringResult(string s) => new VConstant(new StringConstant(s));
 
-    internal static CekValue DataResult(PlutusData d) => new VConstant(new DataConstant(d));
+    internal static CekValue DataResult(UplcData d) => new VConstant(new DataConstant(d));
 
     internal static CekValue G1Result(byte[] bytes) => new VConstant(new Bls12381G1Constant(bytes));
 

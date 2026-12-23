@@ -46,7 +46,7 @@ public static class ScriptApplicator
         {
             ArgumentNullException.ThrowIfNull(parameterCbor);
 
-            PlutusData vmData = CborReader.DecodePlutusData(parameterCbor);
+            UplcData vmData = CborReader.DecodePlutusData(parameterCbor);
             applied = new ApplyTerm<DeBruijn>(
                 applied,
                 new ConstTerm<DeBruijn>(new DataConstant(vmData)));

@@ -7,19 +7,19 @@ using Chrysalis.Plutus.Types;
 namespace Chrysalis.Plutus.Cbor;
 
 /// <summary>
-/// Minimal CBOR encoder for PlutusData only.
+/// Minimal CBOR encoder for UplcData only.
 /// Implements spec Appendix B (sections B.3–B.7).
 /// Uses ArrayBufferWriter for efficient output.
 /// </summary>
 public static class CborWriter
 {
     // An open container: Index counts the items written; Break closes an indefinite array.
-    private record struct Cursor(PlutusData Container, int Index, int Count, bool Break);
+    private record struct Cursor(UplcData Container, int Index, int Count, bool Break);
 
     /// <summary>
     /// Encodes as the node's serialiseData: non-empty lists and constr fields indefinite, empty ones definite, maps definite.
     /// </summary>
-    public static byte[] EncodePlutusData(PlutusData data)
+    public static byte[] EncodePlutusData(UplcData data)
     {
         ArgumentNullException.ThrowIfNull(data);
         ArrayBufferWriter<byte> buffer = new();
@@ -28,9 +28,9 @@ public static class CborWriter
     }
 
     /// <summary>
-    /// Encodes PlutusData to CBOR using definite-length Constr arrays and keeping each list's IsDefinite flag.
+    /// Encodes UplcData to CBOR using definite-length Constr arrays and keeping each list's IsDefinite flag.
     /// </summary>
-    public static byte[] EncodePlutusDataDefinite(PlutusData data)
+    public static byte[] EncodePlutusDataDefinite(UplcData data)
     {
         ArgumentNullException.ThrowIfNull(data);
         ArrayBufferWriter<byte> buffer = new();
@@ -39,33 +39,33 @@ public static class CborWriter
     }
 
     // Iterative and depth first: no nesting depth can overflow the stack (the node has no depth limit).
-    private static void WriteData(ArrayBufferWriter<byte> buffer, PlutusData data, bool nodeForm)
+    private static void WriteData(ArrayBufferWriter<byte> buffer, UplcData data, bool nodeForm)
     {
         PooledStack<Cursor> open = new(16);
         try
         {
-            PlutusData? next = data;
+            UplcData? next = data;
             while (next is not null)
             {
                 switch (next)
                 {
-                    case PlutusDataInteger i:
+                    case UplcDataInteger i:
                         WriteInteger(buffer, i.Value, chunked: true);
                         break;
-                    case PlutusDataByteString bs:
+                    case UplcDataByteString bs:
                         WritePlutusByteString(buffer, bs.Value.Span);
                         break;
-                    case PlutusDataList list:
+                    case UplcDataList list:
                         Open(buffer, ref open, list, list.Values.Length, nodeForm ? list.Values.IsEmpty : list.IsDefinite);
                         break;
-                    case PlutusDataMap map:
+                    case UplcDataMap map:
                         WriteUnsigned(buffer, (ulong)map.Entries.Length, 5);
                         if (!map.Entries.IsEmpty)
                         {
                             open.Push(new(map, 0, map.Entries.Length * 2, Break: false));
                         }
                         break;
-                    case PlutusDataConstr constr:
+                    case UplcDataConstr constr:
                         WriteConstrTag(buffer, constr.Tag);
                         Open(buffer, ref open, constr, constr.Fields.Length, !nodeForm || constr.Fields.IsEmpty);
                         break;
@@ -83,7 +83,7 @@ public static class CborWriter
     }
 
     // serialise-0.2.6.1 Class.hs:174-184 (defaultEncodeList): [] is definite 80, non-empty is indefinite.
-    private static void Open(ArrayBufferWriter<byte> buffer, ref PooledStack<Cursor> open, PlutusData container, int count, bool definite)
+    private static void Open(ArrayBufferWriter<byte> buffer, ref PooledStack<Cursor> open, UplcData container, int count, bool definite)
     {
         if (definite)
         {
@@ -100,14 +100,14 @@ public static class CborWriter
         }
     }
 
-    private static PlutusData? Next(ArrayBufferWriter<byte> buffer, ref PooledStack<Cursor> open)
+    private static UplcData? Next(ArrayBufferWriter<byte> buffer, ref PooledStack<Cursor> open)
     {
         while (open.Count > 0)
         {
             ref Cursor top = ref open.Top;
             if (top.Index < top.Count)
             {
-                PlutusData item = DataItems.At(top.Container, top.Index++);
+                UplcData item = DataItems.At(top.Container, top.Index++);
                 return item ?? throw new InvalidOperationException("CBOR: cannot encode a null item.");
             }
 

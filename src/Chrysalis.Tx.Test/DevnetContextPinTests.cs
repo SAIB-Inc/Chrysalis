@@ -8,7 +8,7 @@ using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Xunit;
-using VmData = Chrysalis.Plutus.Types.PlutusData;
+using VmData = Chrysalis.Plutus.Types.UplcData;
 
 namespace Chrysalis.Tx.Test;
 

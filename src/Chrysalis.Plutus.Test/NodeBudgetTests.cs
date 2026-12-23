@@ -156,7 +156,7 @@ public sealed partial class NodeBudgetTests
         CheckWitness("EXP-e0-V3", new(1401, 1100094));
 
         EvaluationResult EvaluateRecordedScript(Script script, int pv) => Evaluator.EvaluateScript(script.Flat,
-            Enumerable.Repeat<PlutusData>(new PlutusDataConstr(0, []), ArgumentCount(script.Language, script.Purpose)).ToArray(),
+            Enumerable.Repeat<UplcData>(new UplcDataConstr(0, []), ArgumentCount(script.Language, script.Purpose)).ToArray(),
             script.Language, pv, fixture.Models[script.Language - 1]);
 
         IEnumerable<string> CheckVerdicts(int pv, string[] ids, string outcome, Type expected, string? prefix = null)
@@ -217,7 +217,7 @@ public sealed partial class NodeBudgetTests
     {
         NodeData fixture = Fixture;
         Script script = fixture.Failures.Single(row => row.Script.Id == id).Script;
-        PlutusData[] args = [.. Enumerable.Repeat<PlutusData>(new PlutusDataConstr(0, []), ArgumentCount(script.Language, script.Purpose))];
+        UplcData[] args = [.. Enumerable.Repeat<UplcData>(new UplcDataConstr(0, []), ArgumentCount(script.Language, script.Purpose))];
         long[] model = fixture.Models[script.Language - 1];
         if (throwsAtPv10)
         {
@@ -242,7 +242,7 @@ public sealed partial class NodeBudgetTests
     {
         // plutigo node_ground_truth_test.go:97–110: recorded scripts ignore their arguments.
         int nargs = ArgumentCount(language, purpose);
-        ConstTerm<DeBruijn> arg = new(new DataConstant(new PlutusDataConstr(0, [])));
+        ConstTerm<DeBruijn> arg = new(new DataConstant(new UplcDataConstr(0, [])));
         for (int i = 0; i < nargs; i++)
         {
             term = new ApplyTerm<DeBruijn>(term, arg);
@@ -497,7 +497,7 @@ public sealed partial class NodeBudgetTests
         BudgetData fixture = Failures.Value;
         long[] costs = fixture.Models[2];
         byte[][] cbor = [[0xD8, 0x79, 0x80]];
-        PlutusData[] arguments = [new PlutusDataConstr(0, [])];
+        UplcData[] arguments = [new UplcDataConstr(0, [])];
         BudgetCase[] exact = [.. fixture.Cases.Where(c => c.Language == 3 && c.Outcome == "ok" && c.Id.EndsWith("-exact", StringComparison.Ordinal))];
         Assert.Equal(20, exact.Length);
         foreach (BudgetCase entry in exact)

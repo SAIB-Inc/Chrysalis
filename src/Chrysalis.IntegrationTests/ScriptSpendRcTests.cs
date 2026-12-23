@@ -17,7 +17,7 @@ using Xunit;
 using Env = Chrysalis.IntegrationTests.IntegrationEnvironment;
 using EvaluationResult = Chrysalis.Plutus.VM.Models.EvaluationResult;
 using ExUnitsResult = Chrysalis.Plutus.VM.Models.ExUnitsResult;
-using VmData = Chrysalis.Plutus.Types.PlutusData;
+using VmData = Chrysalis.Plutus.Types.UplcData;
 
 namespace Chrysalis.IntegrationTests;
 

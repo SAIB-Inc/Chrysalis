@@ -191,18 +191,18 @@ public sealed class OfficialUnionTxTests
             Assert.Equal(drep.Raw.ToArray(), cert.DRep.Raw.ToArray());
             Assert.True(cert.DRep.Equals(cert.DRep));
 
-            PlutusDataConstr txInfo = Assert.IsType<PlutusDataConstr>(
+            UplcDataConstr txInfo = Assert.IsType<UplcDataConstr>(
                 ScriptContextBuilder.BuildTxInfoV3(body, Assert.IsType<PostAlonzoTransactionWitnessSet>(built.Witnesses.Value), [Funds], SlotNetworkConfig.Preprod));
-            PlutusDataList certs = Assert.IsType<PlutusDataList>(txInfo.Fields[5]);
-            PlutusDataConstr txCert = Assert.IsType<PlutusDataConstr>(Assert.Single(certs.Values));
+            UplcDataList certs = Assert.IsType<UplcDataList>(txInfo.Fields[5]);
+            UplcDataConstr txCert = Assert.IsType<UplcDataConstr>(Assert.Single(certs.Values));
             Assert.Equal(2, (long)txCert.Tag);
-            PlutusDataConstr delegatee = Assert.IsType<PlutusDataConstr>(txCert.Fields[1]);
+            UplcDataConstr delegatee = Assert.IsType<UplcDataConstr>(txCert.Fields[1]);
             Assert.Equal(1, (long)delegatee.Tag);
-            PlutusDataConstr drepData = Assert.IsType<PlutusDataConstr>(Assert.Single(delegatee.Fields));
+            UplcDataConstr drepData = Assert.IsType<UplcDataConstr>(Assert.Single(delegatee.Fields));
             Assert.Equal(expectedTags[0], (long)drepData.Tag);
             if (expectedTags.Length == 2)
             {
-                PlutusDataConstr inner = Assert.IsType<PlutusDataConstr>(Assert.Single(drepData.Fields));
+                UplcDataConstr inner = Assert.IsType<UplcDataConstr>(Assert.Single(drepData.Fields));
                 Assert.Equal(expectedTags[1], (long)inner.Tag);
             }
             else

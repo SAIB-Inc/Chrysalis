@@ -8,7 +8,7 @@ using Chrysalis.Plutus.Types;
 namespace Chrysalis.Plutus.Cbor;
 
 /// <summary>
-/// Minimal CBOR decoder for PlutusData only.
+/// Minimal CBOR decoder for UplcData only.
 /// Implements spec Appendix B (sections B.3–B.7) and PlutusCore/Data.hs:209-307.
 /// Works over ReadOnlyMemory to avoid copying.
 /// </summary>
@@ -20,24 +20,24 @@ public static class CborReader
 
     private readonly record struct Frame(Kind Kind, int Start, long Remaining, ulong Index, bool Definite, bool BreakAfter);
 
-    public static PlutusData DecodePlutusData(ReadOnlyMemory<byte> data)
+    public static UplcData DecodePlutusData(ReadOnlyMemory<byte> data)
     {
         int offset = 0;
         return ReadData(data.Span, ref offset);
     }
 
     // Iterative and depth first: no nesting depth can overflow the stack (the node has no depth limit).
-    private static PlutusData ReadData(ReadOnlySpan<byte> span, ref int offset)
+    private static UplcData ReadData(ReadOnlySpan<byte> span, ref int offset)
     {
         PooledStack<Frame> frames = new(16);
-        PooledStack<PlutusData> values = new(16);
+        PooledStack<UplcData> values = new(16);
         try
         {
             while (true)
             {
                 if (frames.Count > 0 && IsComplete(span, ref offset, frames.Top, values.Count))
                 {
-                    PlutusData built = Close(span, ref offset, frames.Pop(), ref values);
+                    UplcData built = Close(span, ref offset, frames.Pop(), ref values);
                     if (frames.Count == 0)
                     {
                         return built;
@@ -87,7 +87,7 @@ public static class CborReader
         return false;
     }
 
-    private static PlutusData? Open(ReadOnlySpan<byte> span, ref int offset, ref PooledStack<Frame> frames, int valueCount)
+    private static UplcData? Open(ReadOnlySpan<byte> span, ref int offset, ref PooledStack<Frame> frames, int valueCount)
     {
         byte initial = At(span, offset);
         if (initial is 0xC2 or 0xC3)
@@ -95,18 +95,18 @@ public static class CborReader
             offset++;
             ReadOnlyMemory<byte> magnitude = ReadByteString(span, ref offset);
             BigInteger value = new(magnitude.Span, isUnsigned: true, isBigEndian: true);
-            return new PlutusDataInteger(initial == 0xC2 ? value : -1 - value);
+            return new UplcDataInteger(initial == 0xC2 ? value : -1 - value);
         }
 
         int majorType = initial >> 5;
         switch (majorType)
         {
             case 0:
-                return new PlutusDataInteger(new BigInteger(ReadHead(span, ref offset, 0)));
+                return new UplcDataInteger(new BigInteger(ReadHead(span, ref offset, 0)));
             case 1:
-                return new PlutusDataInteger(-1 - new BigInteger(ReadHead(span, ref offset, 1)));
+                return new UplcDataInteger(-1 - new BigInteger(ReadHead(span, ref offset, 1)));
             case 2:
-                return new PlutusDataByteString(ReadByteString(span, ref offset));
+                return new UplcDataByteString(ReadByteString(span, ref offset));
             case 4:
                 OpenItems(span, ref offset, ref frames, valueCount, Kind.List, 0, breakAfter: false);
                 return null;
@@ -174,14 +174,14 @@ public static class CborReader
         }
     }
 
-    private static PlutusData Close(ReadOnlySpan<byte> span, ref int offset, Frame frame, ref PooledStack<PlutusData> values)
+    private static UplcData Close(ReadOnlySpan<byte> span, ref int offset, Frame frame, ref PooledStack<UplcData> values)
     {
-        ReadOnlySpan<PlutusData> items = values.From(frame.Start);
-        PlutusData built = frame.Kind switch
+        ReadOnlySpan<UplcData> items = values.From(frame.Start);
+        UplcData built = frame.Kind switch
         {
-            Kind.List => new PlutusDataList(items.IsEmpty ? [] : ImmutableArray.Create(items), frame.Definite),
-            Kind.Map => new PlutusDataMap(Pairs(items)),
-            Kind.Constr => new PlutusDataConstr(new BigInteger(frame.Index), items.IsEmpty ? [] : ImmutableArray.Create(items), frame.Definite),
+            Kind.List => new UplcDataList(items.IsEmpty ? [] : ImmutableArray.Create(items), frame.Definite),
+            Kind.Map => new UplcDataMap(Pairs(items)),
+            Kind.Constr => new UplcDataConstr(new BigInteger(frame.Index), items.IsEmpty ? [] : ImmutableArray.Create(items), frame.Definite),
             _ => throw new InvalidOperationException($"CBOR: unknown frame kind {frame.Kind}.")
         };
         values.Truncate(frame.Start);
@@ -198,14 +198,14 @@ public static class CborReader
         return built;
     }
 
-    private static ImmutableArray<(PlutusData Key, PlutusData Value)> Pairs(ReadOnlySpan<PlutusData> items)
+    private static ImmutableArray<(UplcData Key, UplcData Value)> Pairs(ReadOnlySpan<UplcData> items)
     {
         if (items.IsEmpty)
         {
             return [];
         }
 
-        (PlutusData, PlutusData)[] pairs = new (PlutusData, PlutusData)[items.Length >> 1];
+        (UplcData, UplcData)[] pairs = new (UplcData, UplcData)[items.Length >> 1];
         for (int i = 0; i < pairs.Length; i++)
         {
             pairs[i] = (items[i * 2], items[(i * 2) + 1]);

@@ -25,7 +25,6 @@ using Chrysalis.Wallet.Utils;
 using SAIB.Cbor.Serialization;
 using Xunit;
 using CodecPlutusData = Chrysalis.Codec.Types.Cardano.Core.Common.PlutusData;
-using PlutusData = Chrysalis.Plutus.Types.PlutusData;
 using static Chrysalis.Tx.Test.Cli.CliVectors;
 
 namespace Chrysalis.Tx.Test;
@@ -217,10 +216,10 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         ProposalProcedure last = Proposal(ParameterChangeAction.Create(0, SparseUpdate(), null, ScriptHash.Parse(Hash1)), scriptAccount: true);
         TransactionBuilder builder = new TransactionBuilder().SetFee(Fee).AddProposalProcedure(first).AddProposalProcedure(last)
             .SetRedeemers(RedeemerWire((5, 1, Datum)));
-        PlutusDataConstr view = View(builder);
+        UplcDataConstr view = View(builder);
         PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
         RedeemerInfo redeemer = Assert.Single(ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers));
-        PlutusDataConstr context = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.BuildScriptContextV3(view, redeemer, [], null,
+        UplcDataConstr context = Assert.IsType<UplcDataConstr>(ScriptContextBuilder.BuildScriptContextV3(view, redeemer, [], null,
             [], [], [], [first, last], DataLookupTable.FromTransaction(witnesses, [])));
         const string expected = $"Constr 5 [I 1, Constr 0 [I 7, Constr 1 [B #{Hash0}], Constr 0 [Constr 1 [], {SparseParameters}, Constr 0 [B #{Hash1}]]]]";
         Assert.Equal((expected, $"Map [({expected}, I 42)]"), (Show(context.Fields[2]), Show(view.Fields[9])));
@@ -251,7 +250,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
             .SetRedeemers(RedeemerWire((4, 0, Datum)));
         PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
         RedeemerInfo redeemer = Assert.Single(ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers));
-        (_, int found, PlutusData? datum) = ScriptContextBuilder.FindScript(redeemer, builder.BuildBody(), [], DataLookupTable.FromTransaction(witnesses, []));
+        (_, int found, UplcData? datum) = ScriptContextBuilder.FindScript(redeemer, builder.BuildBody(), [], DataLookupTable.FromTransaction(witnesses, []));
         Assert.Equal(language, found);
         Assert.Null(datum);
         NotSupportedException error = Assert.Throws<NotSupportedException>(() => Evaluate(builder, []));
@@ -318,13 +317,13 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
             _ => throw new ArgumentOutOfRangeException(nameof(action))
         };
         bool scriptAccount = action == "hard fork";
-        PlutusDataConstr proposal = ViewProposal(Proposal(test.Action, scriptAccount));
+        UplcDataConstr proposal = ViewProposal(Proposal(test.Action, scriptAccount));
         Assert.Equal($"Constr 0 [I 7, Constr {(scriptAccount ? 1 : 0)} [B #{Hash0}], {test.Expected}]", Show(proposal));
         if (action == "full parameter change")
         {
-            PlutusDataMap changed = Assert.IsType<PlutusDataMap>(Assert.IsType<PlutusDataConstr>(proposal.Fields[2]).Fields[1]);
+            UplcDataMap changed = Assert.IsType<UplcDataMap>(Assert.IsType<UplcDataConstr>(proposal.Fields[2]).Fields[1]);
             Assert.Equal(30, changed.Entries.Length);
-            Assert.Equal(Enumerable.Range(0, 12).Concat(Enumerable.Range(16, 18)), changed.Entries.Select(p => (int)Assert.IsType<PlutusDataInteger>(p.Key).Value));
+            Assert.Equal(Enumerable.Range(0, 12).Concat(Enumerable.Range(16, 18)), changed.Entries.Select(p => (int)Assert.IsType<UplcDataInteger>(p.Key).Value));
         }
     }
 
@@ -376,8 +375,8 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
         DataLookupTable lookup = DataLookupTable.FromTransaction(witnesses, []);
         List<RedeemerInfo> redeemers = ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers);
-        PlutusDataConstr view = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null, version));
-        PlutusData latest = ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null, 11);
+        UplcDataConstr view = Assert.IsType<UplcDataConstr>(ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null, version));
+        UplcData latest = ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null, 11);
         Assert.Equal(Show(latest), Show(ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null)));
         string reg = $"Constr 0 [Constr 0 [B #{Hash0}], {(version == 10 ? "Constr 0 [I 300]" : "Constr 1 []")}]";
         string unreg = $"Constr 1 [Constr 0 [B #{Hash0}], {(version == 10 ? "Constr 0 [I 400]" : "Constr 1 []")}]";
@@ -385,7 +384,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         Assert.Equal($"Map [(Constr 3 [I 0, {reg}], I 42), (Constr 3 [I 1, {unreg}], I 42)]", Show(view.Fields[9]));
         foreach (RedeemerInfo redeemer in redeemers)
         {
-            PlutusDataConstr context = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.BuildScriptContextV3(view, redeemer, [], null, certificates, [], [], [], lookup, version));
+            UplcDataConstr context = Assert.IsType<UplcDataConstr>(ScriptContextBuilder.BuildScriptContextV3(view, redeemer, [], null, certificates, [], [], [], lookup, version));
             Assert.Equal($"Constr 3 [I {redeemer.Index}, {(redeemer.Index == 0 ? reg : unreg)}]", Show(context.Fields[2]));
             Assert.Equal(Show(ScriptContextBuilder.BuildScriptContextV3(latest, redeemer, [], null, certificates, [], [], [], lookup, 11)),
                 Show(ScriptContextBuilder.BuildScriptContextV3(latest, redeemer, [], null, certificates, [], [], [], lookup)));
@@ -469,11 +468,11 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         PostAlonzoTransactionWitnessSet witnesses = CborSerializer.Deserialize<PostAlonzoTransactionWitnessSet>(Convert.FromHexString("A10482182A182A"));
         Assert.Equal(2, witnesses.PlutusDataSet!.Value.Count);
         ConwayTransactionBody body = new TransactionBuilder().SetFee(Fee).BuildBody();
-        PlutusData view = language == 3 ? ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null)
+        UplcData view = language == 3 ? ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null)
             : ScriptContextBuilder.BuildLegacyTxInfo(language, body, witnesses, [], null, [], null, [], [], []);
-        PlutusData entry = Assert.IsType<PlutusDataConstr>(view).Fields[language == 1 ? 8 : 10];
-        if (language == 1) { _ = Assert.Single(Assert.IsType<PlutusDataList>(entry).Values); }
-        else { _ = Assert.Single(Assert.IsType<PlutusDataMap>(entry).Entries); }
+        UplcData entry = Assert.IsType<UplcDataConstr>(view).Fields[language == 1 ? 8 : 10];
+        if (language == 1) { _ = Assert.Single(Assert.IsType<UplcDataList>(entry).Values); }
+        else { _ = Assert.Single(Assert.IsType<UplcDataMap>(entry).Entries); }
     }
 
     [Theory]
@@ -566,16 +565,16 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     public void APointerAddressHasItsThreeNumbers()
     {
         byte[] pointer = [0x40, .. new byte[28], 0x81, 0x02, 3, 4];
-        PlutusDataConstr output = V3Output(new TransactionBuilder().AddOutput(pointer, Lovelace.Create(1)));
+        UplcDataConstr output = V3Output(new TransactionBuilder().AddOutput(pointer, Lovelace.Create(1)));
         Assert.Equal($"Constr 0 [Constr 0 [B #{new string('0', 56)}], Constr 0 [Constr 1 [I 130, I 3, I 4]]]", Show(output.Fields[0]));
     }
 
     [Fact]
     public void AZeroLovelaceValueKeepsItsAdaEntry()
     {
-        PlutusDataConstr output = V3Output(new TransactionBuilder().AddOutput(PayAddress,
+        UplcDataConstr output = V3Output(new TransactionBuilder().AddOutput(PayAddress,
             LovelaceWithMultiAsset.Create(0, TestScripts.OneToken(new string('1', 56)))));
-        (PlutusData key, PlutusData value) = Assert.IsType<PlutusDataMap>(output.Fields[1]).Entries[0];
+        (UplcData key, UplcData value) = Assert.IsType<UplcDataMap>(output.Fields[1]).Entries[0];
         Assert.Equal("B #", Show(key));
         Assert.Equal("Map [(B #, I 0)]", Show(value));
     }
@@ -726,7 +725,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     [Fact]
     public void TheV1ViewHasTheLedgersShape()
     {
-        PlutusData view = LegacyView(1, out string id);
+        UplcData view = LegacyView(1, out string id);
         Assert.Equal($"""
             Constr 0 [List [Constr 0 [{FirstOutref}, Constr 0 [{LegacyAddress}, {FiveAda}, Constr 1 []]], Constr 0 [{SecondOutref}, Constr 0 [{LegacyAddress}, {FiveAda}, Constr 1 []]]],
             List [Constr 0 [{LegacyAddress}, {TokenValue}, Constr 0 [B #{DatumOne}]]],
@@ -739,7 +738,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     [Fact]
     public void TheV2ViewHasTheLedgersShape()
     {
-        PlutusData view = LegacyView(2, out string id);
+        UplcData view = LegacyView(2, out string id);
         Assert.Equal($"""
             Constr 0 [List [Constr 0 [{FirstOutref}, Constr 0 [{LegacyAddress}, {FiveAda}, Constr 0 [], Constr 1 []]], Constr 0 [{SecondOutref}, Constr 0 [{LegacyAddress}, {FiveAda}, Constr 0 [], Constr 1 []]]],
             List [Constr 0 [Constr 0 [Constr 0 [B #{Reference.Outref.TransactionId}], I 2], Constr 0 [{LegacyAddress}, {FiveAda}, Constr 2 [I 42], Constr 1 []]]],
@@ -882,7 +881,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
             scriptRef: new CborEncodedValue((byte[])[0x9f, .. envelope.AsSpan(1), 0xff])));
     }
 
-    private static PlutusData LegacyView(int language, out string id, int? argumentTag = null)
+    private static UplcData LegacyView(int language, out string id, int? argumentTag = null)
     {
         PoolId pool = PoolId.Parse(Pool);
         RewardAccount keyReward = new((byte[])[0xe0, .. Convert.FromHexString(new string('8', 56))]);
@@ -916,7 +915,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         List<(RewardAccount, ulong)> withdrawals = [(scriptReward, 13), (keyReward, 17)];
         List<RedeemerInfo> redeemers = ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers);
         return argumentTag is { } tag
-            ? new PlutusDataList([.. ScriptContextBuilder.LegacyArguments(language, new PlutusDataInteger(99), redeemers.Single(r => r.Tag == tag), new PlutusDataInteger(42),
+            ? new UplcDataList([.. ScriptContextBuilder.LegacyArguments(language, new UplcDataInteger(99), redeemers.Single(r => r.Tag == tag), new UplcDataInteger(42),
                 inputs, mint, certificates, withdrawals)])
             : ScriptContextBuilder.BuildLegacyTxInfo(language, body, witnesses, [later, reference, Funds], SlotNetworkConfig.Preview,
                 inputs, mint, certificates, withdrawals, redeemers);
@@ -1029,7 +1028,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     {
         PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
         RedeemerInfo redeemer = ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers).Single(r => (r.Tag, r.Index) == (tag, index));
-        PlutusData context = ScriptContextBuilder.BuildScriptContextV3(View(builder), redeemer, [], null,
+        UplcData context = ScriptContextBuilder.BuildScriptContextV3(View(builder), redeemer, [], null,
             [], [], voters, proposals, DataLookupTable.FromTransaction(witnesses, []));
         CborReader envelope = new(probe.Bytes().Span);
         return Evaluator.EvaluateScript(envelope.ReadByteStringToArray(), [context], 3, 11);
@@ -1039,11 +1038,11 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         .AddCertificate(UnRegCert.Create(8, Credential.Create(1, new Hash28(script.Hash().AsSpan())), 400))
         .SetRedeemers(RedeemerWire((2, 0, deposit ? PlutusConstr.Create(0, CborList.Create<CodecPlutusData>([PlutusInt.Create(400)])) : PlutusConstr.Create(1, CborList.Create<CodecPlutusData>([])))));
 
-    private static PlutusDataConstr View(TransactionBuilder builder, params ResolvedInput[] inputs) => Assert.IsType<PlutusDataConstr>(
+    private static UplcDataConstr View(TransactionBuilder builder, params ResolvedInput[] inputs) => Assert.IsType<UplcDataConstr>(
         ScriptContextBuilder.BuildTxInfoV3(builder.BuildBody(), builder.BuildWitnessSet(), inputs, null));
 
-    private static PlutusDataConstr ViewProposal(ProposalProcedure proposal) => Assert.IsType<PlutusDataConstr>(Assert.Single(
-        Assert.IsType<PlutusDataList>(View(new TransactionBuilder().SetFee(Fee).AddProposalProcedure(proposal)).Fields[13]).Values));
+    private static UplcDataConstr ViewProposal(ProposalProcedure proposal) => Assert.IsType<UplcDataConstr>(Assert.Single(
+        Assert.IsType<UplcDataList>(View(new TransactionBuilder().SetFee(Fee).AddProposalProcedure(proposal)).Fields[13]).Values));
 
     private static string HasTag(string data, int expected) => $"[ [ (builtin equalsInteger) {Tag(data)} ] (con integer {expected}) ]";
 
@@ -1093,10 +1092,10 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
             where is "reference input" or "all" ? new(Reference.Outref, inline) : Reference]);
     }
 
-    private static PlutusDataConstr V3Output(TransactionBuilder builder)
+    private static UplcDataConstr V3Output(TransactionBuilder builder)
     {
-        PlutusDataConstr info = Assert.IsType<PlutusDataConstr>(ScriptContextBuilder.BuildTxInfoV3(builder.BuildBody(), builder.BuildWitnessSet(), [], null));
-        return Assert.IsType<PlutusDataConstr>(Assert.Single(Assert.IsType<PlutusDataList>(info.Fields[2]).Values));
+        UplcDataConstr info = Assert.IsType<UplcDataConstr>(ScriptContextBuilder.BuildTxInfoV3(builder.BuildBody(), builder.BuildWitnessSet(), [], null));
+        return Assert.IsType<UplcDataConstr>(Assert.Single(Assert.IsType<UplcDataList>(info.Fields[2]).Values));
     }
 
     private static ResolvedInput NativeReference(ResolvedInput input, NativeScript script) => new(input.Outref,
@@ -1162,9 +1161,9 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     private static string Field(string data, int index) => $"[ (force (builtin headList)) {Drop(Fields(data), index)} ]";
     private static string Drop(string fields, int index) => index == 0 ? fields : $"[ (force (builtin tailList)) {Drop(fields, index - 1)} ]";
 
-    private delegate PlutusDataByteString CopyBytesCall(ReadOnlySpan<byte> value);
+    private delegate UplcDataByteString CopyBytesCall(ReadOnlySpan<byte> value);
 
-    private delegate PlutusDataByteString BytesCall(ReadOnlyMemory<byte> value);
+    private delegate UplcDataByteString BytesCall(ReadOnlyMemory<byte> value);
 
     /// <summary>A typed id put into a script context costs one array of its bytes over a wrapped slice, and nothing else (X18-COPY-ALLOC).</summary>
     [Fact]
@@ -1192,13 +1191,13 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     private static string Outref(TransactionInput input) => $"{input.TransactionId}#{input.Index}";
     private static string Hex(ReadOnlyMemory<byte> bytes) => Convert.ToHexStringLower(bytes.Span);
 
-    private static string Show(PlutusData data) => data switch
+    private static string Show(UplcData data) => data switch
     {
-        PlutusDataInteger integer => $"I {integer.Value}",
-        PlutusDataByteString bytes => $"B #{Hex(bytes.Value)}",
-        PlutusDataConstr constructor => $"Constr {constructor.Tag} [{string.Join(", ", constructor.Fields.Select(Show))}]",
-        PlutusDataList list => $"List [{string.Join(", ", list.Values.Select(Show))}]",
-        PlutusDataMap map => $"Map [{string.Join(", ", map.Entries.Select(pair => $"({Show(pair.Key)}, {Show(pair.Value)})"))}]",
+        UplcDataInteger integer => $"I {integer.Value}",
+        UplcDataByteString bytes => $"B #{Hex(bytes.Value)}",
+        UplcDataConstr constructor => $"Constr {constructor.Tag} [{string.Join(", ", constructor.Fields.Select(Show))}]",
+        UplcDataList list => $"List [{string.Join(", ", list.Values.Select(Show))}]",
+        UplcDataMap map => $"Map [{string.Join(", ", map.Entries.Select(pair => $"({Show(pair.Key)}, {Show(pair.Value)})"))}]",
         _ => throw new ArgumentOutOfRangeException(nameof(data))
     };
 }
