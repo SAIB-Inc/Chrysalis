@@ -242,4 +242,76 @@ public class CoinSelectionTests
         KeyValuePair<ReadOnlyMemory<byte>, ulong> token = Assert.Single(result.AssetsChange[PolicyId.Parse(PolicyP)].Value);
         Assert.Equal(("01", 3UL), (Convert.ToHexString(token.Key.Span), token.Value));
     }
+
+    [Theory]
+    [InlineData(CoinSelectionStrategy.LargestFirst)]
+    [InlineData(CoinSelectionStrategy.RandomImprove)]
+    public void SelectReachesALargeUtxoWhenPlainOnesWouldFillTheLimit(CoinSelectionStrategy strategy)
+    {
+        ResolvedInput plain = MakeUtxo(1, 2_000_000);
+        ResolvedInput large = MakeTokenUtxo(2, 100_000_000, (PolicyP, "01", 1));
+
+        CoinSelectionResult result = CoinSelectionUtil.Select([plain, large], [Lovelace.Create(50_000_000)], strategy, maxInputs: 1);
+
+        Assert.Equal(large, Assert.Single(result.Inputs));
+        Assert.Equal(50_000_000UL, result.LovelaceChange);
+    }
+
+    [Theory]
+    [InlineData(CoinSelectionStrategy.LargestFirst)]
+    [InlineData(CoinSelectionStrategy.RandomImprove)]
+    public void SelectTakesTheLargestHolderOfTheAssetStillShortWhenTheLimitIsReached(CoinSelectionStrategy strategy)
+    {
+        ResolvedInput rich = MakeTokenUtxo(1, 100_000_000, (PolicyP, "01", 1));
+        ResolvedInput holder = MakeTokenUtxo(2, 2_000_000, (PolicyP, "01", 5));
+        OutputValue request = ((OutputValue)Lovelace.Create(1_000_000)).WithToken(PolicyP, "01", 5);
+
+        CoinSelectionResult result = CoinSelectionUtil.Select([rich, holder], [request], strategy, maxInputs: 1);
+
+        Assert.Equal(holder, Assert.Single(result.Inputs));
+        Assert.Equal(1_000_000UL, result.LovelaceChange);
+        Assert.Empty(result.AssetsChange);
+    }
+
+    [Theory]
+    [InlineData(CoinSelectionStrategy.LargestFirst)]
+    [InlineData(CoinSelectionStrategy.RandomImprove)]
+    public void SelectNamesTheLimitAndTheSumWhenTheLimitCannotCoverTheLovelace(CoinSelectionStrategy strategy)
+    {
+        List<ResolvedInput> utxos = [MakeUtxo(1, 3_000_000), MakeUtxo(2, 2_000_000), MakeUtxo(3, 1_000_000)];
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            CoinSelectionUtil.Select(utxos, [Lovelace.Create(50_000_000)], strategy, maxInputs: 2));
+
+        Assert.Equal("UTxO Balance Insufficient - need 50000000 lovelace but a selection within the input limit of 2 reaches only 5000000", error.Message);
+    }
+
+    [Theory]
+    [InlineData(CoinSelectionStrategy.LargestFirst)]
+    [InlineData(CoinSelectionStrategy.RandomImprove)]
+    public void SelectNamesTheLimitWhenTheLimitCannotCoverAnAsset(CoinSelectionStrategy strategy)
+    {
+        List<ResolvedInput> utxos = [MakeTokenUtxo(1, 5_000_000, (PolicyP, "01", 1)), MakeTokenUtxo(2, 5_000_000, (PolicyP, "01", 1))];
+        OutputValue request = ((OutputValue)Lovelace.Create(1_000_000)).WithToken(PolicyP, "01", 2);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            CoinSelectionUtil.Select(utxos, [request], strategy, maxInputs: 1));
+
+        Assert.Equal($"UTxO Balance Insufficient - missing assets: {PolicyP.ToUpperInvariant()}01 within the input limit of 1", error.Message);
+    }
+
+    [Theory]
+    [InlineData(CoinSelectionStrategy.LargestFirst, int.MaxValue)]
+    [InlineData(CoinSelectionStrategy.LargestFirst, 2)]
+    [InlineData(CoinSelectionStrategy.RandomImprove, int.MaxValue)]
+    [InlineData(CoinSelectionStrategy.RandomImprove, 2)]
+    public void SelectBlamesTheUtxosNotTheLimitWhenAllOfThemAreUsed(CoinSelectionStrategy strategy, int maxInputs)
+    {
+        List<ResolvedInput> utxos = [MakeUtxo(1, 1_000_000), MakeUtxo(2, 2_000_000)];
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            CoinSelectionUtil.Select(utxos, [Lovelace.Create(50_000_000)], strategy, maxInputs));
+
+        Assert.Equal("UTxO Balance Insufficient - need 50000000 lovelace but only found 3000000", error.Message);
+    }
 }

@@ -13,6 +13,7 @@ using Chrysalis.Tx.Fees;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Utils;
+using Chrysalis.Wallet.Models.Enums;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.Tx.Builders;
@@ -209,6 +210,7 @@ public sealed class TransactionTemplateBuilder<T>
 
     /// <summary>
     /// Adds a required signer party identifier.
+    /// The build throws <see cref="InvalidOperationException"/> when the party is at a script address, which holds no key to sign.
     /// </summary>
     /// <param name="signer">The party identifier for the required signer.</param>
     public TransactionTemplateBuilder<T> AddRequiredSigner(string signer)
@@ -274,7 +276,7 @@ public sealed class TransactionTemplateBuilder<T>
     }
 
     /// <summary>
-    /// Excludes a specific UTxO from coin selection. Use this to reserve UTxOs
+    /// Excludes a specific UTxO from coin selection, and from the collateral of a script transaction. Use this to reserve UTxOs
     /// that should not be consumed by automatic coin selection (e.g., boot UTxOs
     /// needed by future transactions).
     /// </summary>
@@ -357,15 +359,17 @@ public sealed class TransactionTemplateBuilder<T>
         // Template certificates join the body before the hooks; the redeemers follow the hooks.
         AddCertificates(param, context);
 
-        // Create a prioritized list of inputs for collateral selection
+        // The pool the collateral is chosen from, which TrySelectCollateral orders again: the selected inputs and, for a script
+        // transaction, the other UTxOs of the payers, less those that ExcludeUtxo keeps out of every selection.
         List<ResolvedInput> prioritizedInputsForCollateral = [.. selected];
 
         SortedSet<TransactionInput> selectedInputIds = [with(TxBuilder.InputComparer), .. selected.Select(i => i.Outref)];
         if (context.IsSmartContractTx)
         {
             // Add remaining UTXOs that were not selected
+            SortedSet<TransactionInput> excludedUtxos = [with(TxBuilder.InputComparer), .. _excludedUtxos];
             IOrderedEnumerable<ResolvedInput> remainingUtxos = utxos
-                .Where(u => !selectedInputIds.Contains(u.Outref))
+                .Where(u => !selectedInputIds.Contains(u.Outref) && !excludedUtxos.Contains(u.Outref))
                 .OrderByDescending(u => u.Output.Amount.Lovelace);
 
             prioritizedInputsForCollateral.AddRange(remainingUtxos);
@@ -397,6 +401,11 @@ public sealed class TransactionTemplateBuilder<T>
             foreach (string signer in _requiredSigners)
             {
                 WalletAddress address = WalletAddress.FromBech32(parties[signer]);
+                if (address.Type is AddressType.ScriptPaymentWithDelegation or AddressType.ScriptPaymentWithScriptDelegation or AddressType.ScriptPaymentWithPointerDelegation or AddressType.EnterpriseScriptPayment)
+                {
+                    throw new InvalidOperationException($"The required signer \"{signer}\" is at a script address, which holds no key to sign.");
+                }
+
                 _ = context.TxBuilder.AddRequiredSigner(new KeyHash(address.GetPaymentKeyHash()!));
             }
         }
