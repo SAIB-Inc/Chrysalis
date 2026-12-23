@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using Chrysalis.Codec.Types;
@@ -43,10 +42,6 @@ public static class CborError
     public static Exception Wrap(Exception error, ReadOnlyMemory<byte> data, string typePath, string expected, int offset = 0)
     {
         ArgumentNullException.ThrowIfNull(typePath);
-        while (error is TargetInvocationException { InnerException: not null } invocation)
-        {
-            error = invocation.InnerException!;
-        }
         if (!IsDecodeFailure(error))
         {
             ExceptionDispatchInfo.Throw(error);
@@ -102,69 +97,9 @@ public static class CborError
         return reason[(reason.IndexOf(']') + 1)..].TrimStart();
     }
 
-    // Generated positional readers attach context in a false filter during union trials.
-    // Retain only the innermost field and absolute position: discarded misses get no
-    // wrapper, Exception.Data, path concatenation, or second throw.
-    [ThreadStatic]
-    private static CborReadTrial _trial;
-
-    /// <summary>Begins a union trial, preserving any enclosing trial.</summary>
-    public static CborReadTrial BeginReadTrial()
-    {
-        CborReadTrial previous = _trial;
-        _trial = new CborReadTrial { Active = true };
-        return previous;
-    }
-
-    /// <summary>Takes the candidate's recorded context and clears it before the next candidate.</summary>
-    public static CborReadTrial TakeReadTrial(Exception error)
-    {
-        CborReadTrial current = _trial;
-        _trial = new CborReadTrial { Active = true };
-        return ReferenceEquals(current.Error, error) ? current : default;
-    }
-
-    /// <summary>Restores the enclosing trial, including on successful or interrupted reads.</summary>
-    public static void EndReadTrial(CborReadTrial previous) => _trial = previous;
-
-    /// <summary>Outside a trial, lets an error that holds a typed error take this level in place and wraps any other; inside a trial records the context and lets the original throw continue.</summary>
-    public static bool ShouldWrapReader(Exception error, ReadOnlyMemory<byte> data, int remainingLength, int itemStart, bool sliced, string typePath, Type expected)
-    {
-        if (!IsDecodeFailure(error))
-        {
-            return false;
-        }
-        if (!_trial.Active)
-        {
-            return !Passes(error, typePath, itemStart);
-        }
-        if (ReferenceEquals(_trial.Error, error))
-        {
-            if (sliced && _trial.Offset >= 0)
-            {
-                _trial.Offset += itemStart;
-            }
-            return false;
-        }
-
-        _trial.Error = error;
-        _trial.Path = typePath;
-        _trial.Expected = expected;
-        if (error is CborException cbor)
-        {
-            int origin = sliced ? itemStart : ReaderOrigin(data, remainingLength, itemStart, cbor);
-            _trial.Offset = origin + Math.Max(0, cbor.Offset);
-            _trial.Actual = Observed(data[origin..], cbor);
-        }
-        else
-        {
-            _trial.Offset = error is CborDecodeException typed
-                ? sliced && typed.Offset >= 0 ? itemStart + typed.Offset : typed.Offset
-                : itemStart;
-            _trial.Actual = Actual(data, itemStart);
-        }
-        return false;
-    }
+    /// <summary>Lets an error that holds a typed error take this level in place and wraps any other.</summary>
+    public static bool ShouldWrapReader(Exception error, int itemStart, string typePath) =>
+        IsDecodeFailure(error) && !Passes(error, typePath, itemStart);
 
     /// <summary>Says whether the filter of a generated union reader should wrap an error: SAIB's errors, and a typed error that is not yet a wrapper. A typed error that already holds a typed error takes this level in place and is not wrapped.</summary>
     public static bool ShouldWrap(Exception error, string typePath) =>
@@ -173,33 +108,6 @@ public static class CborError
     // True when the error goes on as it is: an unsupported-era error, or a wrapper that has taken this reader's level in place.
     private static bool Passes(Exception error, string typePath, int offset) =>
         error is UnknownEraException || (error is CborDecodeException typed && typed.Enter(typePath, offset));
-
-    /// <summary>Constructs the final typed error if all union candidates failed.</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static Exception FinishReadTrial(Exception? error, CborReadTrial failure, ReadOnlyMemory<byte> data, string typePath)
-    {
-        const string expected = "registered union case";
-        if (error is null)
-        {
-            return Decode(data, 0, typePath, expected);
-        }
-        if (failure.Path is null || error is UnknownEraException)
-        {
-            return Wrap(error, data, typePath, expected);
-        }
-        string path = typePath + "." + failure.Path;
-        if (error is CborDecodeException typed)
-        {
-            if (typed.TypePath != failure.Path)
-            {
-                path += "." + typed.TypePath;
-            }
-            return typed is CborValidationException
-                ? new CborValidationException(failure.Offset, path, typed.Expected, typed.Actual, typed)
-                : new CborDecodeException(failure.Offset, path, typed.Expected, typed.Actual, typed);
-        }
-        return new CborDecodeException(failure.Offset, path, Expected(failure.Expected!), failure.Actual!, error);
-    }
 
     /// <summary>Identifies input and codec failures, not resource exhaustion, cancellation, or type initialization failures.</summary>
     public static bool IsDecodeFailure(Exception error) => error is not (OutOfMemoryException or OperationCanceledException
@@ -271,15 +179,4 @@ public static class CborError
             _ => Name()
         };
     }
-}
-
-/// <summary>Scoped, synchronous error context for a generated union fallback.</summary>
-public record struct CborReadTrial
-{
-    internal bool Active { get; set; }
-    internal Exception? Error { get; set; }
-    internal string? Path { get; set; }
-    internal Type? Expected { get; set; }
-    internal int Offset { get; set; }
-    internal string? Actual { get; set; }
 }

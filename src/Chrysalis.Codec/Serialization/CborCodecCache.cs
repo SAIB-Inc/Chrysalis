@@ -105,7 +105,6 @@ public static class CborCodecCache
 
     internal static BoxedReadWithConsumedHandler GetBoxedReaderOrThrow(Type type, ReadOnlyMemory<byte> data)
     {
-        ArgumentNullException.ThrowIfNull(type);
         Type key = Nullable.GetUnderlyingType(type) ?? type;
         if (!BoxedReaders.TryGetValue(key, out BoxedReadWithConsumedHandler? reader))
         {
@@ -347,13 +346,12 @@ internal static class CborPrimitiveWriters
     internal static void WriteSingle(IBufferWriter<byte> output, float value) => new CborWriter(output).WriteSingle(value);
     internal static void WriteDouble(IBufferWriter<byte> output, double value) => new CborWriter(output).WriteDouble(value);
     internal static void WriteDecimal(IBufferWriter<byte> output, decimal value) => new CborWriter(output).WriteDecimal(value);
-    internal static void WriteString(IBufferWriter<byte> output, string value) { ArgumentNullException.ThrowIfNull(value); new CborWriter(output).WriteString(value); }
-    internal static void WriteByteArray(IBufferWriter<byte> output, byte[] value) { ArgumentNullException.ThrowIfNull(value); new CborWriter(output).WriteByteString(value); }
+    internal static void WriteString(IBufferWriter<byte> output, string value) => new CborWriter(output).WriteString(value);
+    internal static void WriteByteArray(IBufferWriter<byte> output, byte[] value) => new CborWriter(output).WriteByteString(value);
     internal static void WriteByteMemory(IBufferWriter<byte> output, ReadOnlyMemory<byte> value) => new CborWriter(output).WriteByteString(value.Span);
 
     internal static void WriteCborAny(IBufferWriter<byte> output, CborAny value)
     {
-        ArgumentNullException.ThrowIfNull(value);
         ReadOnlySpan<byte> raw = value.Raw.Span;
         if (raw.IsEmpty) { throw CborError.Validation(-1, typeof(CborAny).FullName!, "valid CBOR data item", "empty"); }
         if (raw[0] == 0xFF) { throw CborError.Validation(-1, typeof(CborAny).FullName!, "valid CBOR data item", "unexpected break"); }

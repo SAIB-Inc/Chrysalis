@@ -73,24 +73,7 @@ public static class CborSerializer
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static byte[] Serialize<T>(T value) where T : ICborType
-    {
-        try
-        {
-            if (value.Raw.Length > 0)
-            {
-                return value.Raw.ToArray();
-            }
-
-            ArrayBufferWriter<byte> output = new();
-            GenericSerializationUtil.Write(output, value);
-            return output.WrittenSpan.ToArray();
-        }
-        catch (Exception error) when (error is not CborDecodeException && CborError.IsDecodeFailure(error))
-        {
-            throw CborError.Validation(-1, typeof(T).FullName!, "serializable value", error.Message, error);
-        }
-    }
+    public static byte[] Serialize<T>(T value) where T : ICborType => SerializeToMemory(value).ToArray();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlyMemory<byte> SerializeToMemory<T>(T value) where T : ICborType
@@ -113,24 +96,7 @@ public static class CborSerializer
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static T Deserialize<T>(ReadOnlyMemory<byte> data)
-    {
-        try
-        {
-            int maxDepth = MaxDepth;
-            if (maxDepth != 0)
-            {
-                CheckDepth(data, maxDepth, typeof(T).FullName!);
-            }
-
-            T? result = GenericSerializationUtil.Read<T>(data);
-            return result ?? throw CborError.Decode(data, 0, typeof(T).FullName!, "non-null decoded value", "null");
-        }
-        catch (Exception error) when (error is not CborDecodeException && CborError.IsDecodeFailure(error))
-        {
-            throw CborError.Wrap(error, data, typeof(T).FullName!, CborError.Expected(typeof(T)));
-        }
-    }
+    public static T Deserialize<T>(ReadOnlyMemory<byte> data) => Deserialize<T>(data, out _);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T Deserialize<T>(ReadOnlyMemory<byte> data, out int bytesConsumed)

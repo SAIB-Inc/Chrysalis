@@ -178,7 +178,7 @@ public partial class GeneratorIsolationTests
 
     [Fact]
     public void UInt16IsAGenericPrimitive() =>
-        Assert.Equal(ushort.MaxValue, GenericSerializationUtil.ReadPrimitive<ushort>(Convert.FromHexString("19FFFF")));
+        Assert.Equal(ushort.MaxValue, GenericSerializationUtil.Read<ushort>(Convert.FromHexString("19FFFF")));
 
     private static Type PickedCase(Type union, string hex) =>
         ((IUnion)ReadBox(union, Convert.FromHexString(hex)).Model).Value!.GetType();

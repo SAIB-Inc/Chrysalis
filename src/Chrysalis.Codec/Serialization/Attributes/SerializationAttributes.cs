@@ -132,7 +132,6 @@ public sealed class CborConstrAttribute : Attribute
     public CborConstrAttribute() => ConstructorIndex = -1;
     public CborConstrAttribute(int constructorIndex) => ConstructorIndex = constructorIndex;
     public int ConstructorIndex { get; }
-    public bool IsAnyIndexAllowed => ConstructorIndex == -1;
 }
 
 /// <summary>
@@ -192,23 +191,19 @@ public sealed class CborOrderAttribute(int order) : Attribute
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false, AllowMultiple = false)]
 public sealed class CborPropertyAttribute : Attribute
 {
-    public string StringKey { get; }
-    public string Key => StringKey;
+    public string Key { get; }
     public int? IntKey { get; }
-    public bool IsIntKey { get; }
 
     public CborPropertyAttribute(string key)
     {
-        StringKey = key;
+        Key = key;
         IntKey = null;
-        IsIntKey = false;
     }
 
     public CborPropertyAttribute(int key)
     {
-        StringKey = key.ToString(CultureInfo.InvariantCulture);
+        Key = key.ToString(CultureInfo.InvariantCulture);
         IntKey = key;
-        IsIntKey = true;
     }
 }
 

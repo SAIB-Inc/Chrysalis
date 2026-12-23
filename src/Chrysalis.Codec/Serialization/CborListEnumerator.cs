@@ -55,7 +55,7 @@ public ref struct CborListEnumerator<T>
 /// Enumerable wrapper that enables both zero-alloc foreach (via duck-typed GetEnumerator)
 /// and IEnumerable{T} for LINQ compatibility.
 /// </summary>
-public readonly record struct CborListEnumerable<T>(ReadOnlyMemory<byte> Data) : IEnumerable<T>
+internal readonly record struct CborListEnumerable<T>(ReadOnlyMemory<byte> Data) : IEnumerable<T>
 {
     /// <summary>
     /// Returns a zero-allocation ref struct enumerator for foreach.

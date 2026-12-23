@@ -12,7 +12,6 @@ using System.Runtime.Loader;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
-using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -244,7 +243,6 @@ public sealed class TypedDispatchTests
         Type unregStructType = typeof(UnregisteredManualStruct);
         Type unregNullableStructType = typeof(UnregisteredManualStruct?);
         Type unregClassType = typeof(UnregisteredReferenceClass);
-        Type blockType = typeof(ConwayBlock);
         static void AssertUnregisteredRead(Action action)
         {
             CborDecodeException err = Assert.Throws<CborDecodeException>(action);
@@ -295,15 +293,11 @@ public sealed class TypedDispatchTests
         Assert.Equal("registered CBOR type", mapKeyErr.Expected);
         Assert.Equal("unregistered type", mapKeyErr.Actual);
 
-        _ = Assert.Throws<CborDecodeException>(() => GenericSerializationUtil.ReadPrimitive(blockType, new byte[] { 0x80 }));
-        _ = Assert.Throws<CborDecodeException>(() => GenericSerializationUtil.ReadPrimitive<ConwayBlock>(new byte[] { 0x80 }));
-
         _ = Assert.Throws<ArgumentNullException>(() => GenericSerializationUtil.Write<string>(output, null!));
         _ = Assert.Throws<ArgumentNullException>(() => GenericSerializationUtil.Write<byte[]>(output, null!));
         _ = Assert.Throws<ArgumentNullException>(() => GenericSerializationUtil.Write<CborAny>(output, null!));
         _ = Assert.Throws<ArgumentNullException>(() => GenericSerializationUtil.Write<int?>(output, null));
         _ = Assert.Throws<CborValidationException>(() => GenericSerializationUtil.Write<Withdrawals?>(output, null));
-        _ = Assert.Throws<CborValidationException>(() => GenericSerializationUtil.WritePrimitive<DRep>(output, default(DRep)));
 
         byte[] nullWire = [0xF6];
         _ = Assert.Throws<CborDecodeException>(() => CborCodecCache.GetReader<int?>()!(nullWire, out _));

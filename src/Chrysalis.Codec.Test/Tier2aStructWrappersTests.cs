@@ -183,7 +183,7 @@ public class Tier2aStructWrappersTests
 
     private static string? PayloadHex(ReadOnlyMemory<byte>? value) => value is { } bytes ? Convert.ToHexString(bytes.Span) : null;
 
-    private static void CheckField<T>(T fresh, Func<T> create, WriteHandler<T> write, ReadHandler<T> read, Func<T, ReadOnlyMemory<byte>?> value, string? payload, string wire, string nullWire) where T : ICborType
+    private static void CheckField<T>(T fresh, Func<T> create, WriteHandler<T> write, Func<ReadOnlyMemory<byte>, T> read, Func<T, ReadOnlyMemory<byte>?> value, string? payload, string wire, string nullWire) where T : ICborType
     {
         CheckFresh(fresh, wire, write);
         Assert.Equal(wire, Convert.ToHexString(create().Raw.Span));
@@ -295,7 +295,7 @@ public class Tier2aStructWrappersTests
         Assert.True(default == new CborEncodedValue(default));
     }
 
-    private static void CheckHandles<T>(byte[] wire, byte[] other, ReadHandler<T> read, Func<ReadOnlyMemory<byte>, T> wrap) where T : struct
+    private static void CheckHandles<T>(byte[] wire, byte[] other, Func<ReadOnlyMemory<byte>, T> read, Func<ReadOnlyMemory<byte>, T> wrap) where T : struct
     {
         T first = read(wire);
         T same = read(wire);

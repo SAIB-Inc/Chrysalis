@@ -27,7 +27,7 @@ public static class CborFreshStackWire
     /// <param name="data">The CBOR bytes to read.</param>
     /// <param name="bytesConsumed">The number of bytes <paramref name="read"/> consumed.</param>
     /// <returns>What <paramref name="read"/> returned.</returns>
-    /// <remarks>An exception thrown by <paramref name="read"/> is rethrown as the same object; the read trial of the caller travels with the work.</remarks>
+    /// <remarks>An exception thrown by <paramref name="read"/> is rethrown as the same object.</remarks>
     public static T Read<T>(ReadWithConsumedHandler<T> read, ReadOnlyMemory<byte> data, out int bytesConsumed)
     {
         ArgumentNullException.ThrowIfNull(read);
@@ -53,20 +53,14 @@ public static class CborFreshStackWire
     // A dedicated thread, joined: nested waits on pool threads could starve a small pool.
     private static void OnFreshStack(Action work)
     {
-        // Reading the caller's trial is Begin then End; the pair leaves the caller as it was.
-        CborReadTrial carried = CborError.BeginReadTrial();
-        CborError.EndReadTrial(carried);
-        CborReadTrial returned = default;
         ExceptionDispatchInfo? error = null;
         Thread thread = new(Run, StackBytes);
         thread.Start();
         thread.Join();
-        CborError.EndReadTrial(returned);
         error?.Throw();
 
         void Run()
         {
-            CborError.EndReadTrial(carried);
             try
             {
                 work();
@@ -74,10 +68,6 @@ public static class CborFreshStackWire
             catch (Exception ex)
             {
                 error = ExceptionDispatchInfo.Capture(ex);
-            }
-            finally
-            {
-                returned = CborError.BeginReadTrial();
             }
         }
     }

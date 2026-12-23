@@ -43,7 +43,7 @@ try
 {
 TextMessageKind = reader.ReadInt32();
 }
-catch (Exception error) when (CborError.ShouldWrapReader(error, data, reader.Buffer.Length, _errorStartTextMessageKind, _errorSliceTextMessageKind, "Snapshot.TextMessage.Kind", typeof(int)))
+catch (Exception error) when (CborError.ShouldWrapReader(error, _errorStartTextMessageKind, "Snapshot.TextMessage.Kind"))
 {
 throw CborError.Reader(error, data, reader.Buffer.Length, _errorStartTextMessageKind, _errorSliceTextMessageKind, "Snapshot.TextMessage.Kind", CborError.Expected(typeof(int)));
 }
@@ -60,7 +60,7 @@ try
 {
 TextMessageValue = reader.ReadString();
 }
-catch (Exception error) when (CborError.ShouldWrapReader(error, data, reader.Buffer.Length, _errorStartTextMessageValue, _errorSliceTextMessageValue, "Snapshot.TextMessage.Value", typeof(string)))
+catch (Exception error) when (CborError.ShouldWrapReader(error, _errorStartTextMessageValue, "Snapshot.TextMessage.Value"))
 {
 throw CborError.Reader(error, data, reader.Buffer.Length, _errorStartTextMessageValue, _errorSliceTextMessageValue, "Snapshot.TextMessage.Value", CborError.Expected(typeof(string)));
 }
