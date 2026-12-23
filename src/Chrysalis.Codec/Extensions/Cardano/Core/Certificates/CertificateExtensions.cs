@@ -125,9 +125,13 @@ public static class CertificateExtensions
     }
 
     /// <summary>
-    /// Returns the deposit amount this certificate requires, or 0.
+    /// Returns the deposit this certificate pays, or 0.
     /// Conway certs (RegCert, etc.) carry the deposit in the certificate itself.
-    /// Legacy certs (StakeRegistration, PoolRegistration) use protocol parameters.
+    /// Legacy certs take it from the arguments: StakeRegistration pays <paramref name="keyDeposit"/>,
+    /// and a pool registration (PoolRegistration or PoolRegistrationWithBlsKey) pays <paramref name="poolDeposit"/>.
+    /// A pool registration is also how a registered pool is updated, and that pays no deposit.
+    /// The certificate cannot tell the two apart, so this returns <paramref name="poolDeposit"/> for both;
+    /// a caller that updates a registered pool counts none.
     /// </summary>
     public static ulong GetDeposit(this CCertificate self, ulong keyDeposit, ulong poolDeposit) => self switch
     {
@@ -142,8 +146,10 @@ public static class CertificateExtensions
     };
 
     /// <summary>
-    /// Returns the refund amount this certificate returns, or 0.
-    /// Deregistration certificates refund the original deposit.
+    /// Returns the refund this certificate returns, or 0.
+    /// UnRegCert and UnRegDrepCert carry the refund in the certificate itself.
+    /// StakeDeregistration states no amount, so it returns <paramref name="keyDeposit"/>, the figure the caller passes in;
+    /// nothing is looked up of what the credential paid when it registered.
     /// </summary>
     public static ulong GetRefund(this CCertificate self, ulong keyDeposit) => self switch
     {

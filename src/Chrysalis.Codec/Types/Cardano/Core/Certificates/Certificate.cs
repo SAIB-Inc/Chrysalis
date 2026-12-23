@@ -229,7 +229,7 @@ public readonly partial record struct PoolRegistrationWithBlsKey : ICborType
     [CborOrder(10), CborNullable] public partial PoolMetadata? PoolMetadata { get; }
 }
 
-/// <summary>Experimental until node 12.0: a BLS public key (96 bytes) and its proof of possession (48 bytes).</summary>
+/// <summary>Experimental until node 12.0: a BLS public key and its proof of possession.</summary>
 [CborSerializable]
 [CborList]
 public readonly partial record struct BlsKey : ICborType
