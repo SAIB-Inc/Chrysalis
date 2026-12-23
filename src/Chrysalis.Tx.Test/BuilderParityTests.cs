@@ -77,6 +77,41 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         }
     }
 
+    // A slot from SlotUtil goes to SetValidFrom and SetValidTo as it is: both are ulong, so no cast stands between them.
+    [Fact]
+    public async Task ASlotFromSlotUtilIsAValidityBound()
+    {
+        DateTime start = new(2022, 10, 26, 0, 0, 0, DateTimeKind.Utc); // Preview's system start plus one day: slot 86,400
+        Transaction transaction = await Medium(Funds(30_000_000)).PayLovelace(Other, 5_000_000)
+            .SetValidFrom(SlotUtil.GetSlotFromUtcTime(SlotNetworkConfig.Preview, start)).SetValidTo(SlotUtil.GetSlotFromUtcTime(SlotNetworkConfig.Preview, start.AddHours(1)))
+            .CompleteAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(86_400UL, Body(transaction).ValidityIntervalStart);
+        Assert.Equal(90_000UL, Body(transaction).TimeToLive);
+    }
+
+    // The keys of MintOptions<T>.Assets and of the assets TxBuilder.AddMint takes are asset names in hex: "0001" is the two bytes 00 01 and "CAFE" the two bytes CA FE, not the bytes of the text.
+    [Fact]
+    public async Task MintAssetKeysAreAssetNamesInHex()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F09"));
+        NativeScript policyScript = ScriptAll.Create(CborList.Create<NativeScript>([]));
+        PolicyId policy = PolicyId.Parse(policyScript.HashHex());
+        ResolvedInput funds = Funds(30_000_000);
+        Transaction viaTxBuilder = await new TxBuilder(new CliSnapshotProvider(pp, [funds])).SetChangeAddress(Own).AddUnspentOutputs([funds])
+            .PayLovelace(Other, 5_000_000).AddMint(policy, new() { ["0001"] = 1, ["CAFE"] = 2 }, policyScript).CompleteAsync(TestContext.Current.CancellationToken);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [funds])).SetChangeAddress(Own).AddStaticParty("payee", Other)
+            .AddInput((options, _) => options.Utxo = funds)
+            .AddOutput((options, _) => { options.To = "payee"; options.Amount = Lovelace.Create(5_000_000); })
+            .AddMint((options, _) => { options.Policy = policy; options.Assets["0001"] = 1; options.Assets["CAFE"] = 2; }).SetNativeScript(_ => policyScript).Build();
+        Transaction viaTemplate = await template(0, TestContext.Current.CancellationToken);
+        string[] expected = ["0001", "CAFE"];
+        foreach (Transaction transaction in new[] { viaTxBuilder, viaTemplate })
+        {
+            string[] names = [.. Assert.Single(Body(transaction).Mint!.Value.Value).Value.Value.Select(asset => Convert.ToHexString(asset.Key.Span)).Order(StringComparer.Ordinal)];
+            Assert.Equal(expected, names);
+        }
+    }
+
     // The same UTxO given to AddInput twice is refused at the second call, in the words a template uses, and the first stays the only input.
     [Fact]
     public async Task TxBuilder_RefusesAUtxoAddedTwice()

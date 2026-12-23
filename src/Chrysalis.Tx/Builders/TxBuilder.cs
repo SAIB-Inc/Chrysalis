@@ -199,7 +199,7 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Mint/burn assets with a Plutus script.</summary>
+    /// <summary>Mint/burn assets with a Plutus script. <paramref name="assets"/> maps asset name in hex to quantity: a key "0001" is the two bytes 00 01, not the text.</summary>
     public TxBuilder AddMint(PolicyId policy, Dictionary<string, long> assets, Script script, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(assets);
@@ -208,7 +208,7 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Mint/burn assets with a native script.</summary>
+    /// <summary>Mint/burn assets with a native script. <paramref name="assets"/> maps asset name in hex to quantity: a key "0001" is the two bytes 00 01, not the text.</summary>
     public TxBuilder AddMint(PolicyId policy, Dictionary<string, long> assets, NativeScript script)
     {
         ArgumentNullException.ThrowIfNull(assets);
@@ -216,7 +216,7 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Mint/burn assets with a reference script.</summary>
+    /// <summary>Mint/burn assets with a reference script. <paramref name="assets"/> maps asset name in hex to quantity: a key "0001" is the two bytes 00 01, not the text.</summary>
     public TxBuilder AddMint(PolicyId policy, Dictionary<string, long> assets, ScriptHash scriptHash, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(assets);

@@ -16,7 +16,7 @@ public static class SlotUtil
     /// <param name="utcTime">The UTC time to convert.</param>
     /// <returns>The corresponding slot number.</returns>
     /// <exception cref="SlotConversionException">The time is before the system start, or its slot is at or past <see cref="SlotNetworkConfig.EndSlot"/>.</exception>
-    public static long GetSlotFromUtcTime(SlotNetworkConfig config, DateTime utcTime)
+    public static ulong GetSlotFromUtcTime(SlotNetworkConfig config, DateTime utcTime)
     {
         ArgumentNullException.ThrowIfNull(config);
         DateTime utc = utcTime.Kind == DateTimeKind.Unspecified ? utcTime : utcTime.ToUniversalTime();
@@ -30,12 +30,10 @@ public static class SlotUtil
     /// <param name="slot">The slot number.</param>
     /// <returns>The corresponding POSIX timestamp in seconds.</returns>
     /// <exception cref="SlotConversionException">The slot is at or past <see cref="SlotNetworkConfig.EndSlot"/>, or its time is past the range of <see cref="DateTimeOffset"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The slot is negative.</exception>
-    public static long GetPosixTimeSecondsFromSlot(SlotNetworkConfig config, long slot)
+    public static long GetPosixTimeSecondsFromSlot(SlotNetworkConfig config, ulong slot)
     {
         ArgumentNullException.ThrowIfNull(config);
-        ArgumentOutOfRangeException.ThrowIfNegative(slot);
-        return config.ToTime((ulong)slot).ToUnixTimeSeconds();
+        return config.ToTime(slot).ToUnixTimeSeconds();
     }
 
     /// <summary>
@@ -45,11 +43,9 @@ public static class SlotUtil
     /// <param name="slot">The slot number.</param>
     /// <returns>The corresponding UTC DateTime.</returns>
     /// <exception cref="SlotConversionException">The slot is at or past <see cref="SlotNetworkConfig.EndSlot"/>, or its time is past the range of <see cref="DateTimeOffset"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The slot is negative.</exception>
-    public static DateTime GetUtcTimeFromSlot(SlotNetworkConfig config, long slot)
+    public static DateTime GetUtcTimeFromSlot(SlotNetworkConfig config, ulong slot)
     {
         ArgumentNullException.ThrowIfNull(config);
-        ArgumentOutOfRangeException.ThrowIfNegative(slot);
-        return config.ToTime((ulong)slot).UtcDateTime;
+        return config.ToTime(slot).UtcDateTime;
     }
 }

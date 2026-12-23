@@ -393,7 +393,7 @@ public class OuroborosTests
         Assert.Equal(74_476_800UL, profile.EndSlot);
         foreach (EraSummary era in CborSerializer.Deserialize<EraHistoryResponse>(Convert.FromHexString(history)).Summaries)
         {
-            Assert.Equal(1_666_656_000 + (long)(era.Start.TimePicoseconds / 1_000_000_000_000), SlotUtil.GetPosixTimeSecondsFromSlot(profile, (long)era.Start.Slot));
+            Assert.Equal(1_666_656_000 + (long)(era.Start.TimePicoseconds / 1_000_000_000_000), SlotUtil.GetPosixTimeSecondsFromSlot(profile, era.Start.Slot));
         }
         Assert.Equal(SlotUtil.GetUtcTimeFromSlot(SlotNetworkConfig.Preview, 74_476_799), SlotUtil.GetUtcTimeFromSlot(profile, 74_476_799));
         Assert.Throws<SlotConversionException>(() => SlotUtil.GetUtcTimeFromSlot(profile, 74_476_800));
