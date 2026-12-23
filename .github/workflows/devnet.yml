@@ -1,0 +1,55 @@
+name: Devnet
+
+# The devnet tests on a GitHub runner: a real node, Ogmios and Kupo on a throwaway chain.
+# Not part of CI's needs and no required check; when it is red, it shows red.
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  devnet:
+    name: devnet (${{ matrix.variant }})
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [default, pv11]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build src/Chrysalis.IntegrationTests/Chrysalis.IntegrationTests.csproj -c Release
+
+      - name: Fetch the tools
+        run: bash test/devnet/fetch-tools.sh "$RUNNER_TEMP/tools"
+
+      # The keys and the node's database live in the folder under /dev/shm.
+      - name: Run the devnet tests
+        env:
+          CHRYSALIS_DEVNET_VARIANT: ${{ matrix.variant }}
+        run: |
+          ram=$(mktemp -d /dev/shm/devnet.XXXXXX)
+          bash test/devnet/devnet.sh "$RUNNER_TEMP/tools" "$ram" "$RUNNER_TEMP/results" -- \
+            bash scripts/integration/run.sh --devnet -c Release | tee "$RUNNER_TEMP/devnet.log"
+
+      # The whole selection is 110 tests: any skipped test, or fewer than 110, is red.
+      - name: Check that every test ran
+        run: |
+          grep -Eq '^ *skipped: 0$' "$RUNNER_TEMP/devnet.log"
+          grep -Eq '^ *total: (11[0-9]|1[2-9][0-9]|[2-9][0-9]{2}|[0-9]{4,})$' "$RUNNER_TEMP/devnet.log"
