@@ -4,6 +4,7 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -284,6 +285,42 @@ public class TransactionBuilderTests
         MintBuilder builder = MintBuilder.Create().AddToken(policy, "0A", first);
 
         _ = Assert.Throws<OverflowException>(() => builder.AddToken(policy, "0A", second));
+    }
+
+    // What is empty is absent: each setter that clears a field leaves it out of the body or the witness set, where the ledger cannot decode an empty set,
+    // list or map, or a donation of 0. The builder still holds what was set.
+    [Fact]
+    public void SettersThatClearAFieldLeaveItOutOfTheBody()
+    {
+        TransactionBuilder builder = new TransactionBuilder().AddInput(MakeInput(1, 0)).AddReferenceInput(MakeInput(2, 0)).SetReferenceInputs([])
+            .SetWithdrawals(Withdrawals.Create([])).SetMint(MintBuilder.Create().Build()).SetVotingProcedures(new VotingProcedures([])).SetDonation(0);
+
+        ConwayTransactionBody body = builder.BuildBody();
+
+        Assert.Null(body.ReferenceInputs);
+        Assert.Null(body.Withdrawals);
+        Assert.Null(body.Mint);
+        Assert.Null(body.VotingProcedures);
+        Assert.Null(body.Donation);
+        Assert.NotNull(builder.Mint);
+    }
+
+    [Fact]
+    public void AMintThatCancelsWholeIsLeftOutOfTheBody()
+    {
+        PolicyId policy = PolicyId.Parse(new string('A', 56));
+
+        TransactionBuilder builder = new TransactionBuilder().AddInput(MakeInput(1, 0)).AddMint(policy, "0A", 3).AddMint(policy, "0A", -3);
+
+        Assert.Null(builder.BuildBody().Mint);
+    }
+
+    [Fact]
+    public void SetRedeemersWithAnEmptyMapLeavesThemOutOfTheWitnessSet()
+    {
+        TransactionBuilder builder = new TransactionBuilder().AddInput(MakeInput(1, 0)).SetRedeemers(RedeemerMap.Create([]));
+
+        Assert.Null(builder.BuildWitnessSet().Redeemers);
     }
 
     // ── AddCertificate with script ──

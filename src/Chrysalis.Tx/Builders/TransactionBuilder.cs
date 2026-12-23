@@ -137,7 +137,7 @@ public class TransactionBuilder
     }
 
     /// <summary>Gets the current proposal procedures.</summary>
-    public CborList<ProposalProcedure>? ProposalProcedures => WrapIfNotNull(_proposals);
+    public CborList<ProposalProcedure>? ProposalProcedures => WrapIfAny(_proposals);
 
     /// <summary>Creates a new empty TransactionBuilder.</summary>
     public TransactionBuilder() { }
@@ -728,35 +728,37 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Builds the transaction body.</summary>
+    /// <summary>Builds the transaction body. An empty list or map, or a donation of 0, is left out: the ledger cannot decode it.</summary>
     public ConwayTransactionBody BuildBody()
     {
         IntegrateWithdrawals();
 
+        // What is empty is absent: the Conway decoder refuses an empty certificate, withdrawal, mint, collateral, signer, reference input, vote or proposal field
+        // and a donation of 0 (cardano-ledger 95b369053f, Conway/TxBody.hs:199-260). The builder keeps what the caller set; only the body leaves it out.
         return ConwayTransactionBody.Create(
             inputs: CborList.Create(_inputs, hasSetTag: true),
             outputs: CborList.Create(_outputs),
             fee: Fee,
             timeToLive: ValidTo,
-            certificates: WrapIfNotNull(_certificates),
-            withdrawals: CurrentWithdrawals,
+            certificates: WrapIfAny(_certificates),
+            withdrawals: CurrentWithdrawals is { Value.Count: > 0 } ? CurrentWithdrawals : null,
             auxiliaryDataHash: _auxDataHash is { } auxHash ? new Hash32(auxHash) : null,
             validityIntervalStart: ValidFrom,
-            mint: Mint,
+            mint: Mint is { Value.Count: > 0 } ? Mint : null,
             scriptDataHash: _scriptDataHash is { } dataHash ? new Hash32(dataHash) : null,
-            collateral: WrapIfNotNull(_collateral),
-            requiredSigners: WrapIfNotNull(_requiredSigners),
+            collateral: WrapIfAny(_collateral),
+            requiredSigners: WrapIfAny(_requiredSigners),
             networkId: NetworkId,
             collateralReturn: CollateralReturn,
             totalCollateral: TotalCollateral,
-            referenceInputs: WrapIfNotNull(_referenceInputs),
-            votingProcedures: Votes,
-            proposalProcedures: WrapIfNotNull(_proposals),
+            referenceInputs: WrapIfAny(_referenceInputs),
+            votingProcedures: Votes is { Value.Count: > 0 } ? Votes : null,
+            proposalProcedures: WrapIfAny(_proposals),
             treasuryValue: _treasuryValue,
-            donation: Donation);
+            donation: Donation is 0 ? null : Donation);
     }
 
-    /// <summary>Builds the witness set. A script or a datum added more than once is written once, where it was first added.</summary>
+    /// <summary>Builds the witness set. A script or a datum added more than once is written once, where it was first added. An empty list or map is left out: the ledger cannot decode it.</summary>
     /// <exception cref="NotSupportedException">A Plutus V4 script was added: the Conway witness set holds Plutus V1 to V3 scripts only.</exception>
     public PostAlonzoTransactionWitnessSet BuildWitnessSet()
     {
@@ -782,15 +784,16 @@ public class TransactionBuilder
             }
         }
 
+        // From protocol version 9 the decoder refuses an empty key, bootstrap, script or datum list and an empty redeemer map (Alonzo/TxWits.hs), so they are absent too.
         return PostAlonzoTransactionWitnessSet.Create(
-            vKeyWitnesses: WrapIfNotNull(_vkeyWitnesses),
-            nativeScripts: WrapIfNotNull(Once(_nativeScripts)),
-            bootstrapWitnesses: WrapIfNotNull(_bootstrapWitnesses),
-            plutusV1Scripts: WrapIfNotNull(v1),
-            plutusDataSet: WrapIfNotNull(Once(_plutusData)),
-            redeemers: Redeemers,
-            plutusV2Scripts: WrapIfNotNull(v2),
-            plutusV3Scripts: WrapIfNotNull(v3));
+            vKeyWitnesses: WrapIfAny(_vkeyWitnesses),
+            nativeScripts: WrapIfAny(Once(_nativeScripts)),
+            bootstrapWitnesses: WrapIfAny(_bootstrapWitnesses),
+            plutusV1Scripts: WrapIfAny(v1),
+            plutusDataSet: WrapIfAny(Once(_plutusData)),
+            redeemers: TransactionBuilderExtensions.RedeemerUnits(Redeemers).Any() ? Redeemers : null,
+            plutusV2Scripts: WrapIfAny(v2),
+            plutusV3Scripts: WrapIfAny(v3));
     }
 
     // Each element once, where it was first added, by the bytes it is written as.
@@ -1011,8 +1014,8 @@ public class TransactionBuilder
         }
     }
 
-    private static CborList<T>? WrapIfNotNull<T>(List<T>? list) =>
-        list is not null ? CborList.Create(list, hasSetTag: true) : null;
+    private static CborList<T>? WrapIfAny<T>(List<T>? list) =>
+        list is { Count: > 0 } ? CborList.Create(list, hasSetTag: true) : null;
 
     private static (string TxHash, ulong Index) ParseUtxoRef(string utxoRef)
     {
