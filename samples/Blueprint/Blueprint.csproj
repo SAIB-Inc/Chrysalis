@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Chrysalis.Codec/Chrysalis.Codec.csproj" />
+    <ProjectReference Include="../../src/Chrysalis.Tx/Chrysalis.Tx.csproj" />
+    <!-- The generator reads the blueprint below and writes its types and validators. -->
+    <ProjectReference Include="../../src/Chrysalis.Codec.CodeGen/Chrysalis.Codec.CodeGen.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Import Project="../../src/Chrysalis.Codec/build/Chrysalis.Codec.props" />
+  <Import Project="../../src/Chrysalis.Tx/build/Chrysalis.Tx.props" />
+
+  <ItemGroup>
+    <AdditionalFiles Include="../../src/Chrysalis.Codec.Blueprint.Test/data/shapes.json" Link="shapes.json" />
+  </ItemGroup>
+
+</Project>

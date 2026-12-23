@@ -29,8 +29,22 @@
     <Project Path="benchmarks/ChainSyncBench/ChainSyncBench.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/Balance/Balance.csproj" />
+    <Project Path="samples/Blueprint/Blueprint.csproj" />
     <Project Path="samples/Crypto/Crypto.csproj" />
     <Project Path="samples/DatumRecords/DatumRecords.csproj" />
+    <Project Path="samples/DraftHandOver/DraftHandOver.csproj" />
+    <Project Path="samples/FollowChain/FollowChain.csproj" />
+    <Project Path="samples/MintWithMetadata/MintWithMetadata.csproj" />
+    <Project Path="samples/NodeQuery/NodeQuery.csproj" />
+    <Project Path="samples/NodeSubmit/NodeSubmit.csproj" />
+    <Project Path="samples/PlutusEval/PlutusEval.csproj" />
+    <Project Path="samples/Providers/Providers.csproj" />
+    <Project Path="samples/ReadTransaction/ReadTransaction.csproj" />
+    <Project Path="samples/ScriptSpend/ScriptSpend.csproj" />
+    <Project Path="samples/SendAda/SendAda.csproj" />
+    <Project Path="samples/TwoSigners/TwoSigners.csproj" />
+    <Project Path="samples/WalletFromWords/WalletFromWords.csproj" />
   </Folder>
 
 </Solution>
