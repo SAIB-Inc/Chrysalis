@@ -1,4 +1,3 @@
-using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 
 namespace Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -10,9 +9,4 @@ public partial record CostMdls(
     [CborProperty(1)] CborList<long>? PlutusV2,
     [CborProperty(2)] CborList<long>? PlutusV3,
     [CborProperty(3)] CborList<long>? PlutusV4 = null
-) : ICborType
-{
-    public ReadOnlyMemory<byte> Raw { get; set; }
-    public ulong ConstrIndex => 0;
-    public bool IsIndefinite { get; set; }
-}
+) : CborRecord;

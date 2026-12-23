@@ -140,9 +140,4 @@ public readonly partial record struct DijkstraProtocolParamUpdate : ICborType
 }
 
 [CborSerializable]
-public partial record ProposedProtocolParameterUpdates(Dictionary<Hash28, ProtocolParamUpdate> Value) : ICborType
-{
-    public ReadOnlyMemory<byte> Raw { get; set; }
-    public ulong ConstrIndex => 0;
-    public bool IsIndefinite { get; set; }
-}
+public partial record ProposedProtocolParameterUpdates(Dictionary<Hash28, ProtocolParamUpdate> Value) : CborRecord;
