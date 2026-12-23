@@ -105,4 +105,8 @@ public class CborViewWalkTests
         Find find = Bind(name);
         _ = Assert.Throws<CborDecodeException>(() => find(input, at));
     }
+
+    // The cursor is for the code the generator writes into the caller's assembly, which never names it: it is not public.
+    [Fact]
+    public void ItemCursorIsNotPublic() => Assert.DoesNotContain(typeof(CborSerializer).Assembly.GetExportedTypes(), static type => type.Name == "CborItemCursor");
 }
