@@ -60,11 +60,6 @@ public class EdDsaCoseSigner : ICoseSigner
             byte[] signedData = sigStructure.ToCbor();
             return verificationKey.Verify(signedData, coseSign1.Signature);
         }
-        catch (ArgumentException)
-        {
-            // Re-throw argument exceptions (invalid inputs)
-            throw;
-        }
         catch (FormatException)
         {
             // Format issues during verification mean invalid signature

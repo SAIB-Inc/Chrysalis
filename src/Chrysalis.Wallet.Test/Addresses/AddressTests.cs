@@ -619,9 +619,9 @@ public class AddressTests
     #region Error Handling
 
     [Fact]
-    public void GetAddressHeader_UnknownType_ThrowsArgumentOutOfRangeException() =>
+    public void AddressHeaderFromByte_UnknownType_ThrowsArgumentOutOfRangeException() =>
         // Header byte 0x81 has type nibble 8 which is not a valid CIP-19 type
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => Address.GetAddressHeader(0x81));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => AddressHeader.FromByte(0x81));
 
     [Fact]
     public void FromBech32_EmptyData_ThrowsFormatException()
@@ -658,9 +658,9 @@ public class AddressTests
     }
 
     [Fact]
-    public void AddressHeaderFromByte_ReadsAsGetAddressHeader()
+    public void AddressHeaderFromByte_ReadsTypeAndNetwork()
     {
-        Assert.Equal(Address.GetAddressHeader(0x71), AddressHeader.FromByte(0x71));
+        Assert.Equal(new AddressHeader(AddressType.EnterpriseScriptPayment, NetworkType.Mainnet), AddressHeader.FromByte(0x71));
         _ = Assert.Throws<ArgumentOutOfRangeException>("headerByte", () => AddressHeader.FromByte(0x72));
         _ = Assert.Throws<ArgumentOutOfRangeException>("headerByte", () => AddressHeader.FromByte(0x81));
     }

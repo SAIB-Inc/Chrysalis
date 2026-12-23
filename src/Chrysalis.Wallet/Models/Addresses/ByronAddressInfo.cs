@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Chrysalis.Wallet.Models.Enums;
 using SAIB.Cbor;
 using SAIB.Cbor.Serialization;
@@ -50,9 +51,9 @@ public sealed class ByronAddressInfo
         DerivationPath = derivationPath;
     }
 
-    internal static bool TryDecode(ReadOnlySpan<byte> raw, out ByronAddressSlice slice, out string? error)
+    internal static bool TryDecode(ReadOnlySpan<byte> raw, [NotNullWhen(true)] out ByronAddressInfo? info, out string? error)
     {
-        slice = default;
+        info = null;
         error = null;
         if (raw.Length < 7 || raw[0] != Address.ByronEnvelopeHeader)
         {
@@ -63,10 +64,7 @@ public sealed class ByronAddressInfo
         {
             CborReader outer = new(raw);
             outer.ReadBeginArray();
-            if (outer.ReadSize() != 2)
-            {
-                return Fail("Byron address envelope must be a 2-element CBOR array.", out error);
-            }
+            _ = outer.ReadSize();
 
             if (!TryPeek(outer.Buffer, out byte head) || (head >> 5) != 6 || !outer.TryReadSemanticTag(out ulong tag) || tag != 24)
             {
@@ -79,7 +77,6 @@ public sealed class ByronAddressInfo
             }
 
             ReadOnlySpan<byte> payload = outer.ReadByteString();
-            int payloadOffset = ComputeSliceOffset(0, raw.Length, outer.Buffer.Length, payload.Length);
 
             if (!TryPeek(outer.Buffer, out head) || (head >> 5) != 0)
             {
@@ -121,8 +118,6 @@ public sealed class ByronAddressInfo
                 return Fail("Byron address root must be exactly 28 bytes.", out error);
             }
 
-            int rootOffset = ComputeSliceOffset(payloadOffset, payload.Length, inner.Buffer.Length, rootSpan.Length);
-
             if (!TryPeek(inner.Buffer, out head) || (head >> 5) != 5 || (head & 0x1F) == 31)
             {
                 return Fail("Byron address attributes must be an untagged definite-length CBOR map.", out error);
@@ -130,14 +125,8 @@ public sealed class ByronAddressInfo
 
             inner.ReadBeginMap();
             int attrCount = inner.ReadSize();
-            if (attrCount < 0)
-            {
-                return Fail("Byron address attributes map must have definite length.", out error);
-            }
 
-            bool hasDerivationPath = false;
-            int dpOffset = 0;
-            int dpLength = 0;
+            ReadOnlyMemory<byte>? derivationPath = null;
             uint? networkMagic = null;
             int previousKey = -1;
 
@@ -162,7 +151,6 @@ public sealed class ByronAddressInfo
                 }
 
                 ReadOnlySpan<byte> attrVal = inner.ReadByteString();
-                int attrValOffset = ComputeSliceOffset(payloadOffset, payload.Length, inner.Buffer.Length, attrVal.Length);
 
                 if (attrKey == 1)
                 {
@@ -178,9 +166,7 @@ public sealed class ByronAddressInfo
                         return Fail("Byron HDAddressPayload must use canonical CBOR encoding with no trailing bytes.", out error);
                     }
 
-                    hasDerivationPath = true;
-                    dpOffset = ComputeSliceOffset(attrValOffset, attrVal.Length, dpReader.Buffer.Length, dpSpan.Length);
-                    dpLength = dpSpan.Length;
+                    derivationPath = dpSpan.ToArray();
                 }
                 else if (attrKey == 2)
                 {
@@ -221,7 +207,7 @@ public sealed class ByronAddressInfo
                 return Fail("Byron address payload contains trailing bytes.", out error);
             }
 
-            slice = new ByronAddressSlice(rootOffset, dpOffset, dpLength, hasDerivationPath, (ByronAddressType)rawType, actualCrc, networkMagic);
+            info = new ByronAddressInfo(rootSpan.ToArray(), (ByronAddressType)rawType, actualCrc, networkMagic, derivationPath);
             return true;
         }
         catch (CborException ex)
@@ -253,9 +239,6 @@ public sealed class ByronAddressInfo
         _ => false
     };
 
-    private static int ComputeSliceOffset(int containerOffset, int containerLength, int remainingLength, int itemLength) =>
-        containerOffset + (containerLength - remainingLength - itemLength);
-
     private static uint[] BuildCrc32Table()
     {
         const uint polynomial = 0xEDB88320u;
@@ -284,27 +267,5 @@ public sealed class ByronAddressInfo
         }
 
         return ~crc;
-    }
-}
-
-internal readonly record struct ByronAddressSlice(
-    int RootOffset,
-    int DerivationPathOffset,
-    int DerivationPathLength,
-    bool HasDerivationPath,
-    ByronAddressType AddressType,
-    uint Crc32,
-    uint? NetworkMagic)
-{
-    internal ByronAddressInfo Materialize(byte[] owned)
-    {
-        ReadOnlyMemory<byte>? derivationPath = null;
-        if (HasDerivationPath)
-        {
-            derivationPath = DerivationPathLength == 0
-                ? ReadOnlyMemory<byte>.Empty
-                : owned.AsMemory(DerivationPathOffset, DerivationPathLength);
-        }
-        return new ByronAddressInfo(owned.AsMemory(RootOffset, Address.CredentialHashLength), AddressType, Crc32, NetworkMagic, derivationPath);
     }
 }

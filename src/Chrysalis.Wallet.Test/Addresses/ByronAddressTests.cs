@@ -341,6 +341,10 @@ public class ByronAddressTests
     [InlineData("Neg_Inner_BadType3", "82d818582183581c" + SyntheticRootHex + "a0031a666c7d63")]
     [InlineData("Neg_Inner_NonCanonAddrType", "82d818582283581c" + SyntheticRootHex + "a018001aafe97888")]
     [InlineData("Neg_Inner_TrailingByte", "82d818582283581c" + SyntheticRootHex + "a000001a2df2e0d1")]
+    [InlineData("Neg_Inner_IndefArray", "82d81842" + "9fff" + "1a9a026ba7")]
+    [InlineData("Neg_Inner_RootNotBstr", "82d81844" + "8300a000" + "1a70af7a20")]
+    [InlineData("Neg_Inner_AttrKeyNotUInt", "82d8185825" + "83581c" + SyntheticRootHex + "a14101410100" + "1a00f7f56b")]
+    [InlineData("Neg_Inner_AttrValueNotBstr", "82d8185823" + "83581c" + SyntheticRootHex + "a1010000" + "1a9a85f27d")]
     public void Decode_MalformedInnerPayload_ThrowsExpectedException(string name, string hex)
     {
         _ = name;

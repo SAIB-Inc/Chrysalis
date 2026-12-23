@@ -1,4 +1,5 @@
 // Contains code adapted from CardanoSharp.Wallet (MIT), Copyright (c) 2021 CardanoSharp; changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
+using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -7,19 +8,19 @@ namespace Chrysalis.Wallet.Models.Keys;
 /// <summary>
 /// Represents a BIP-39 mnemonic phrase for generating deterministic wallets.
 /// </summary>
-public record Mnemonic
+public sealed class Mnemonic
 {
     #region Properties
 
     /// <summary>
-    /// Gets the array of mnemonic words.
+    /// Gets the mnemonic words.
     /// </summary>
-    public string[] Words { get; private set; }
+    public IReadOnlyList<string> Words { get; }
 
     /// <summary>
     /// Gets the entropy bytes from which the mnemonic was derived.
     /// </summary>
-    public byte[] Entropy { get; private set; }
+    public ReadOnlyMemory<byte> Entropy { get; }
 
     #endregion
 
@@ -47,18 +48,16 @@ public record Mnemonic
     /// <summary>
     /// Generates a new mnemonic from a given word list and word length.
     /// </summary>
-    /// <param name="wordLists">The BIP-39 word list containing 2048 words.</param>
+    /// <param name="wordList">The BIP-39 word list containing 2048 words.</param>
     /// <param name="wordLength">The desired mnemonic length (12, 15, 18, 21, or 24).</param>
     /// <returns>A new Mnemonic instance.</returns>
-    public static Mnemonic Generate(string[] wordLists, int wordLength = 12)
+    public static Mnemonic Generate(ImmutableArray<string> wordList, int wordLength = 24)
     {
-        ArgumentNullException.ThrowIfNull(wordLists);
-
-        if (wordLists.Length is not AllWordsLength)
+        if (wordList.Length is not AllWordsLength)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(wordLists),
-                $"Expected {nameof(wordLists)} length of {AllWordsLength}, but got {wordLists.Length}."
+                nameof(wordList),
+                $"Expected {nameof(wordList)} length of {AllWordsLength}, but got {wordList.Length}."
             );
         }
 
@@ -83,7 +82,7 @@ public record Mnemonic
         using RandomNumberGenerator rng = RandomNumberGenerator.Create();
         rng.GetBytes(entropy);
 
-        return CreateMnemonicFromEntropy(entropy, wordLists);
+        return CreateMnemonicFromEntropy(entropy, wordList);
     }
 
     /// <summary>
@@ -114,51 +113,46 @@ public record Mnemonic
     /// Restores a mnemonic from a space-separated string.
     /// </summary>
     /// <param name="mnemonic">The space-separated mnemonic phrase.</param>
-    /// <param name="wordLists">The BIP-39 word list containing 2048 words.</param>
+    /// <param name="wordList">The BIP-39 word list containing 2048 words.</param>
     /// <returns>A restored Mnemonic instance.</returns>
-    public static Mnemonic Restore(string mnemonic, string[] wordLists)
+    public static Mnemonic Restore(string mnemonic, ImmutableArray<string> wordList)
     {
         ArgumentNullException.ThrowIfNull(mnemonic);
-        ArgumentNullException.ThrowIfNull(wordLists);
 
-        string[] wordArr = mnemonic.Split(' ');
-        return Restore(wordArr, wordLists);
+        string[] wordArr = mnemonic.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return Restore(wordArr, wordList);
     }
 
     /// <summary>
     /// Restores a mnemonic from an array of words.
     /// </summary>
     /// <param name="mnemonicWords">The array of mnemonic words.</param>
-    /// <param name="wordLists">The BIP-39 word list containing 2048 words.</param>
+    /// <param name="wordList">The BIP-39 word list containing 2048 words.</param>
     /// <returns>A restored Mnemonic instance.</returns>
-    public static Mnemonic Restore(string[] mnemonicWords, string[] wordLists)
+    public static Mnemonic Restore(string[] mnemonicWords, ImmutableArray<string> wordList)
     {
         ArgumentNullException.ThrowIfNull(mnemonicWords);
-        ArgumentNullException.ThrowIfNull(wordLists);
 
-        // Validate wordLists has the correct number of words
-        if (wordLists.Length is not AllWordsLength)
+        if (wordList.Length is not AllWordsLength)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(wordLists),
-                $"Expected {nameof(wordLists)} length of {AllWordsLength}, but got {wordLists.Length}."
+                nameof(wordList),
+                $"Expected {nameof(wordList)} length of {AllWordsLength}, but got {wordList.Length}."
             );
         }
 
-        // Validate all mnemonic words exist in wordLists; name the position of the first one that does not, never the word itself
-        int unknown = Array.FindIndex(mnemonicWords, word => !wordLists.Contains(word));
+        // Validate all mnemonic words exist in wordList; name the position of the first one that does not, never the word itself
+        int unknown = Array.FindIndex(mnemonicWords, word => !wordList.Contains(word));
         if (unknown >= 0)
         {
-            throw new ArgumentException($"Seed has invalid words: word {unknown + 1} is not in the word list.", nameof(mnemonicWords));
+            throw new FormatException($"Seed has invalid words: word {unknown + 1} is not in the word list.");
         }
 
-        // Validate mnemonic length is one of the allowed lengths
         if (!AllowedWordLengths.Contains(mnemonicWords.Length))
         {
             throw new FormatException($"Invalid seed length. It must be one of the following values ({string.Join(", ", AllowedWordLengths)})");
         }
 
-        // Calculate effective entropy length (accounting for checksum)
         int entropyBitLength = mnemonicWords.Length * BitsPerWord * 32 / 33;
         int entropyByteLength = entropyBitLength / 8;
 
@@ -167,13 +161,10 @@ public record Mnemonic
             throw new ArgumentException($"Invalid entropy length derived from mnemonic: {entropyByteLength} bytes.", nameof(mnemonicWords));
         }
 
-        int checksumBitLength = (mnemonicWords.Length * BitsPerWord) - entropyBitLength;
         byte[] entropy = new byte[entropyByteLength];
 
-        // Convert each mnemonic word to its index in the word list.
-        int[] indices = [.. mnemonicWords.Select(word => Array.IndexOf(wordLists, word))];
+        int[] indices = [.. mnemonicWords.Select(word => wordList.IndexOf(word))];
 
-        // Recreate the entropy bits (ignoring the checksum portion)
         for (int i = 0; i < indices.Length; i++)
         {
             int wordIndex = indices[i];
@@ -193,22 +184,9 @@ public record Mnemonic
             }
         }
 
-        // Verify checksum against SHA256 hash of the entropy.
-        byte[] hash = SHA256.HashData(entropy);
-        for (int i = 0; i < checksumBitLength; i++)
+        if (GetWordIndexFromBits(entropy, SHA256.HashData(entropy), (indices.Length - 1) * BitsPerWord) != indices[^1])
         {
-            int entropyBitPosition = entropyBitLength + i;
-            int wordIndex = entropyBitPosition / BitsPerWord;
-            int bitIndexInWord = entropyBitPosition % BitsPerWord;
-
-            bool expectedBit = ((indices[wordIndex] >> (BitsPerWord - 1 - bitIndexInWord)) & 1) == 1;
-            int hashBitIndex = i % 8;
-            bool actualBit = ((hash[i / 8] >> (7 - hashBitIndex)) & 1) == 1;
-
-            if (expectedBit != actualBit)
-            {
-                throw new FormatException("Invalid mnemonic checksum.");
-            }
+            throw new FormatException("Invalid mnemonic checksum.");
         }
 
         return new Mnemonic(mnemonicWords, entropy);
@@ -221,27 +199,22 @@ public record Mnemonic
     /// <param name="wordList">The BIP-39 word list.</param>
     /// <returns>A new Mnemonic instance derived from the given entropy.</returns>
     /// <exception cref="ArgumentException"><paramref name="entropy"/> is not 16, 20, 24, 28, or 32 bytes long.</exception>
-    public static Mnemonic CreateMnemonicFromEntropy(byte[] entropy, string[] wordList)
+    public static Mnemonic CreateMnemonicFromEntropy(byte[] entropy, ImmutableArray<string> wordList)
     {
         ArgumentNullException.ThrowIfNull(entropy);
-        ArgumentNullException.ThrowIfNull(wordList);
 
         if (!AllowedEntropyLengths.Contains(entropy.Length))
         {
             throw new ArgumentException($"Entropy of {entropy.Length} bytes cannot be written as a mnemonic; pass 16, 20, 24, 28, or 32 bytes.", nameof(entropy));
         }
 
-        // Calculate checksum length in bits (entropy length in bits / 32)
         int checksumBitLength = entropy.Length * 8 / 32;
 
-        // Generate SHA256 hash of the entropy (used for checksum)
         byte[] hash = SHA256.HashData(entropy);
 
-        // Calculate total bit length (entropy bits + checksum bits)
         int totalBitLength = (entropy.Length * 8) + checksumBitLength;
-        int wordCount = totalBitLength / BitsPerWord; // Each word represents 11 bits
+        int wordCount = totalBitLength / BitsPerWord;
 
-        // Process 11 bits at a time to generate word indices
         string[] words = [.. Enumerable.Range(0, wordCount)
             .Select(i =>
             {
@@ -259,24 +232,14 @@ public record Mnemonic
     /// <param name="password">Optional password for additional key derivation security (default is empty string).</param>
     /// <returns>A PrivateKey instance with the derived and clamped root key.</returns>
     /// <remarks>
-    /// Scalar clamping is a critical cryptographic process that ensures the generated private key
-    /// is suitable for use with Ed25519 signatures. It involves three specific bit manipulations:
-    ///
-    /// 1. Clear the lowest 3 bits (rootKey[0] &amp;= 0b1111_1000):
-    ///    - Ensures the scalar is a multiple of 8, improving performance
-    ///    - Prevents small-subgroup attacks by restricting the scalar's range
-    ///
-    /// 2. Clear the highest 3 bits (rootKey[31] &amp;= 0b0001_1111):
-    ///    - Prevents potential side-channel attacks
-    ///    - Limits the scalar's magnitude to prevent overflow
-    ///
-    /// 3. Set the second-highest bit (rootKey[31] |= 0b0100_0000):
-    ///    - Guarantees the scalar is within a specific range
-    ///    - Provides additional cryptographic hardening
+    /// The key follows CIP-3 Icarus: PBKDF2-HMAC-SHA512 of the password with the entropy as salt, 4096 rounds, 96 bytes (scalar, prefix, chain code).
+    /// The scalar is clamped as BIP32-Ed25519 asks: the lowest 3 bits of byte 0 and the highest 3 bits of byte 31 are cleared, and the second-highest bit of byte 31 is set.
     /// </remarks>
     public PrivateKey GetRootKey(string password = "")
     {
-        byte[] rootKey = Rfc2898DeriveBytes.Pbkdf2(password, Entropy, 4096, HashAlgorithmName.SHA512, 96);
+        ArgumentNullException.ThrowIfNull(password);
+
+        byte[] rootKey = Rfc2898DeriveBytes.Pbkdf2(password, Entropy.Span, 4096, HashAlgorithmName.SHA512, 96);
         rootKey[0] &= 0b1111_1000;
         rootKey[31] &= 0b0001_1111;
         rootKey[31] |= 0b0100_0000;
@@ -294,11 +257,9 @@ public record Mnemonic
     /// </summary>
     private static int GetWordIndexFromBits(byte[] entropy, byte[] hash, int startBit)
     {
-        const int bitsPerWord = 11;
         int entropyBitLength = entropy.Length * 8;
 
-        // Use LINQ to process the bits and calculate the index
-        return Enumerable.Range(0, bitsPerWord)
+        return Enumerable.Range(0, BitsPerWord)
             .Sum(bitOffset =>
             {
                 int position = startBit + bitOffset;
@@ -306,9 +267,8 @@ public record Mnemonic
                     ? GetBitFromByteArray(entropy, position)
                     : GetBitFromByteArray(hash, position - entropyBitLength);
 
-                // Calculate bit contribution to the final index (MSB first)
-                return bitValue ? 1 << (bitsPerWord - 1 - bitOffset) : 0;
-            }); // Sum all bit values to get the final index
+                return bitValue ? 1 << (BitsPerWord - 1 - bitOffset) : 0;
+            });
     }
 
     /// <summary>

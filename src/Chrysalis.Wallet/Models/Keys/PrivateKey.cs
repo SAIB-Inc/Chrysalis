@@ -205,7 +205,7 @@ public class PrivateKey
         }
 
         PrivateKey other = (PrivateKey)obj;
-        return Key.Span.SequenceEqual(other.Key.Span) && Chaincode.Span.SequenceEqual(other.Chaincode.Span);
+        return CryptographicOperations.FixedTimeEquals(Key.Span, other.Key.Span) && Chaincode.Span.SequenceEqual(other.Chaincode.Span);
     }
 
     /// <inheritdoc/>
