@@ -33,7 +33,7 @@ This list covers third-party files and ports retained in Chrysalis, not dependen
 | [Gouroboros](https://github.com/blinklabs-io/gouroboros) | `v0.220.0` (`4c0cdda8e13f300b1f86b56d42e7bdcd1bf1c06f`), Apache-2.0 | Transcribed protocol parameters and `LICENSE` in `src/Chrysalis.Tx.Providers.UtxoRpc.Test/Golden/gouroboros/`. |
 | [u5c-factory](https://github.com/utxorpc/u5c-factory) | `d3a1a8292ecef2d8e6167c143837de1dc59f980d`, Apache-2.0 | Blocks, protobuf vectors, source README and `LICENSE` under `src/Chrysalis.Tx.Providers.UtxoRpc.Test/Golden/u5c-factory/`; its README identifies the Pallas block inputs. |
 
-The fetched corpora are pinned by `src/Chrysalis.Plutus.Test/conformance*.json` (repository, commit, folder tree id, file digest and licence); `fetch_conformance.py` checks their git ids and digests, and the tests check the SHA-256 of the files they read before use. Each pin's `source` and `pinnedBy` say what the corpus is and where it came from, and a pin that names the source's `LICENSE` and `NOTICE` fetches them beside the files.
+The fetched corpora are pinned by `src/Chrysalis.Plutus.Test/conformance*.json` (repository, commit, folder tree id, file digest and licence); `fetch_conformance.py` checks their git ids, and the tests check the SHA-256 of the files they read before use. Each pin's `source` and `pinnedBy` say what the corpus is and where it came from, and a pin that names the source's `LICENSE` and `NOTICE` fetches them beside the files.
 
 ## Unverified
 
