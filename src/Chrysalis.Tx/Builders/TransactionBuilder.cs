@@ -375,7 +375,7 @@ public class TransactionBuilder
     public TransactionBuilder AddMint(PolicyId policy, string assetNameHex, long amount) =>
         AddMint(MintBuilder.Create().AddToken(policy, assetNameHex, amount).Build());
 
-    /// <summary>Adds a single token mint/burn with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
+    /// <summary>Adds a single token mint/burn with a Plutus script witness, automatically tracking redeemers and scripts. The ledger runs a policy once, so a later redeemer for the same policy replaces the earlier one.</summary>
     public TransactionBuilder AddMint(PolicyId policy, string assetNameHex, long amount, Script script, PlutusData redeemer, params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
@@ -386,14 +386,14 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Adds a single token mint/burn with a Plutus script witness, taking the redeemer as any typed value.</summary>
+    /// <summary>Adds a single token mint/burn with a Plutus script witness, taking the redeemer as any typed value. The ledger runs a policy once, so a later redeemer for the same policy replaces the earlier one.</summary>
     public TransactionBuilder AddMint(PolicyId policy, string assetNameHex, long amount, Script script, ICborType redeemer, params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(redeemer);
         return AddMint(policy, assetNameHex, amount, script, TxBuilder.ToPlutusData(redeemer), requiredSigners);
     }
 
-    /// <summary>Adds a mint operation with a Plutus script witness, automatically tracking redeemers and scripts.</summary>
+    /// <summary>Adds a mint operation with a Plutus script witness, automatically tracking redeemers and scripts. The ledger runs a policy once, so a later redeemer for the same policy replaces the earlier one.</summary>
     public TransactionBuilder AddMint(MultiAssetMint mint, Script script, PlutusData redeemer, params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
@@ -405,7 +405,7 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Adds a mint operation with a Plutus script witness, taking the redeemer as any typed value.</summary>
+    /// <summary>Adds a mint operation with a Plutus script witness, taking the redeemer as any typed value. The ledger runs a policy once, so a later redeemer for the same policy replaces the earlier one.</summary>
     public TransactionBuilder AddMint(MultiAssetMint mint, Script script, ICborType redeemer, params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(redeemer);

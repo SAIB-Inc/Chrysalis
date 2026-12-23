@@ -46,7 +46,7 @@ public sealed class RedeemerBuilder
     }
 
     /// <summary>
-    /// Adds a mint redeemer for a policy. Key is the policy id, ordered by its bytes.
+    /// Adds a mint redeemer for a policy. Key is the policy id, ordered by its bytes. The ledger runs a policy once, so a later redeemer for the same policy replaces the earlier one.
     /// </summary>
     public RedeemerBuilder AddMint(PolicyId policy, PlutusData redeemer)
     {

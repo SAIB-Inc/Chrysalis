@@ -25,6 +25,7 @@ public class MintBuilder
     /// <param name="policy">The policy ID.</param>
     /// <param name="assetNameHex">The hex-encoded asset name.</param>
     /// <param name="amount">The quantity to mint (positive) or burn (negative).</param>
+    /// <exception cref="OverflowException">The quantities given for the asset add up past the range of a <see cref="long"/>.</exception>
     public MintBuilder AddToken(PolicyId policy, string assetNameHex, long amount) =>
         AddTyped(policy, Convert.FromHexString(assetNameHex), amount);
 
@@ -34,6 +35,7 @@ public class MintBuilder
     /// <param name="policy">The policy ID.</param>
     /// <param name="assetName">The asset name bytes.</param>
     /// <param name="amount">The quantity to mint (positive) or burn (negative).</param>
+    /// <exception cref="OverflowException">The quantities given for the asset add up past the range of a <see cref="long"/>.</exception>
     public MintBuilder AddToken(PolicyId policy, byte[] assetName, long amount) =>
         AddTyped(policy, assetName, amount);
 
@@ -45,9 +47,21 @@ public class MintBuilder
             _byPolicy[policyKey] = bundle;
         }
 
-        bundle[assetName] = bundle.TryGetValue(assetName, out long existing)
-            ? existing + amount
-            : amount;
+        // Quantities of one asset that add up to 0 leave it out, and a policy left with none goes too: the ledger refuses a 0 in the mint.
+        long sum = bundle.TryGetValue(assetName, out long existing) ? checked(existing + amount) : amount;
+        if (sum == 0)
+        {
+            _ = bundle.Remove(assetName);
+        }
+        else
+        {
+            bundle[assetName] = sum;
+        }
+
+        if (bundle.Count == 0)
+        {
+            _ = _byPolicy.Remove(policyKey);
+        }
 
         return this;
     }
@@ -66,7 +80,7 @@ public class MintBuilder
     }
 
     /// <summary>
-    /// Builds the <see cref="MultiAssetMint"/> from the accumulated tokens.
+    /// Builds the <see cref="MultiAssetMint"/> from the accumulated tokens: an asset whose quantities add up to 0 is not in it, nor a policy left with none, so it may be empty.
     /// </summary>
     /// <returns>The constructed MultiAssetMint.</returns>
     public MultiAssetMint Build()
