@@ -1422,6 +1422,22 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         AssertConservation(Modern(await template(0, TestContext.Current.CancellationToken)), 100_000_000);
     }
 
+    // A pool registration whose options mark the update of a registered pool pays no deposit, as AddUpdatePool's does; unmarked, it pays one.
+    [Theory]
+    [InlineData(true, 600_000_000UL)]
+    [InlineData(false, 100_000_000UL)]
+    public async Task TemplatePoolUpdatePaysNoDeposit(bool updates, ulong outputsAndFee)
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        PoolRegistration pool = Assert.IsType<PoolRegistration>(
+            Assert.Single(Assert.IsType<ConwayTransactionBody>(fixture.Tx(fixture.Row("F15")).Body.Value).Certificates!.Value).Value);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [Utxo(1, 600_000_000)]))
+            .SetChangeAddress(Recipient)
+            .AddCertificate((options, _) => { options.Certificate = pool; options.UpdatesRegisteredPool = updates; })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); }).Build();
+        AssertConservation(Modern(await template(0, TestContext.Current.CancellationToken)), outputsAndFee);
+    }
+
     [Fact]
     public async Task TemplateBurnSelectsTheBurnedTokens()
     {

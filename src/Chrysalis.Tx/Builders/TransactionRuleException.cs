@@ -32,7 +32,10 @@ public enum TransactionRule
     /// id 1 for Mainnet, 0 for Testnet, Preview and Preprod. When the provider's network is Unknown they must agree with the body's network id, or with each other when it has none.
     /// A Byron address names no network and is not checked.
     /// </summary>
-    WrongNetwork
+    WrongNetwork,
+
+    /// <summary>A text or bytes in the metadata is over 64 bytes, a text counted in UTF-8, in a list or a map too, its keys included.</summary>
+    MetadatumTooLong
 }
 
 /// <summary>

@@ -294,6 +294,9 @@ public class TxBuilder
         return AddRegisterPool(poolParams);
     }
 
+    // The pools a template updates (CertificateOptions.UpdatesRegisteredPool): the balance takes no deposit for their registrations, as for AddUpdatePool.
+    internal void AddRegisteredPools(IEnumerable<PoolId> pools) => (_registeredPools ??= []).UnionWith(pools);
+
     /// <summary>Retire a pool at a given epoch.</summary>
     public TxBuilder AddRetirePool(PoolId pool, ulong epoch)
     {
