@@ -244,8 +244,18 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Replaces all transaction outputs.</summary>
+    /// <summary>Replaces all transaction outputs; the change mark moves to the first output written as the same bytes as the change output, and goes when the list holds none.</summary>
     public TransactionBuilder SetOutputs(List<TransactionOutput> outputs)
+    {
+        ArgumentNullException.ThrowIfNull(outputs);
+        int at = ChangeOutputIndex is { } index ? WrittenAt(outputs, _outputs[index]) : -1;
+        ChangeOutputIndex = at < 0 ? null : at;
+        ChangeOutput = at < 0 ? null : ChangeOutput;
+        return ReplaceOutputs(outputs);
+    }
+
+    // Keeps the change mark: the library sets the change's new coin in place, or removes the change and clears the mark itself.
+    internal TransactionBuilder ReplaceOutputs(List<TransactionOutput> outputs)
     {
         _outputs = [.. outputs];
         return this;
@@ -792,10 +802,13 @@ public class TransactionBuilder
     }
 
     // Whether the list holds an element written as the same bytes as the item.
-    private static bool HoldsWritten<T>(List<T> items, T item) where T : ICborType
+    private static bool HoldsWritten<T>(List<T> items, T item) where T : ICborType => WrittenAt(items, item) >= 0;
+
+    // The index of the first element of the list written as the same bytes as the item, or -1.
+    private static int WrittenAt<T>(List<T> items, T item) where T : ICborType
     {
         ReadOnlyMemory<byte> bytes = CborSerializer.SerializeToMemory(item);
-        return items.Exists(present => CborSerializer.SerializeToMemory(present).Span.SequenceEqual(bytes.Span));
+        return items.FindIndex(present => CborSerializer.SerializeToMemory(present).Span.SequenceEqual(bytes.Span));
     }
 
     // Whether the list holds an input of the same transaction id and index.
