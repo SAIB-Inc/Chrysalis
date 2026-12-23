@@ -122,6 +122,19 @@ public class ProviderHttpTests
         Assert.True(marked.IsTransient);
     }
 
+    // An HTTP answer that leaves the outcome unknown stays an HTTP answer: its status, retry delay and reason are kept.
+    [Fact]
+    public void MayHaveBeenAccepted_KeepsTheStatusOfAnHttpAnswer()
+    {
+        ProviderStatusException answer = new("Test Submit: HTTP 504", HttpStatusCode.GatewayTimeout, TimeSpan.FromSeconds(3), "upstream timed out");
+        ProviderStatusException marked = Assert.IsType<ProviderStatusException>(ProviderHttp.MayHaveBeenAccepted(answer));
+        Assert.Equal("Test Submit: HTTP 504: upstream timed out; the transaction may have been accepted", marked.Message);
+        Assert.Equal(HttpStatusCode.GatewayTimeout, marked.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(3), marked.RetryAfter);
+        Assert.Equal("upstream timed out", marked.Detail);
+        Assert.True(marked.IsTransient);
+    }
+
     [Theory]
     [InlineData(0, true, nameof(HttpRequestException))]
     [InlineData(1, true, nameof(IOException))]

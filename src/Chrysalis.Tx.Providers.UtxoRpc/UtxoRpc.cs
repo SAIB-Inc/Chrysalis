@@ -267,12 +267,12 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
         }, cancellationToken).ConfigureAwait(false);
         try
         {
-            if (response.Ref.Length != 32) { throw new InvalidDataException("The submitted transaction ref must be 32 bytes."); }
+            if (response.Ref.Length != 32) { throw new InvalidDataException("The submitted transaction ref must be 32 bytes"); }
             return new TxId(response.Ref.Span);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            throw Unusable(_methods.SubmitTx, exception);
+            throw Unusable(_methods.SubmitTx, exception, ProviderException.UnknownOutcome);
         }
     }
 
@@ -329,7 +329,8 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
         }
     }
 
-    private static UtxoRpcException Unusable(IMethod method, Exception cause) => new($"{method.Name}: {UnusableReason(cause)}");
+    // A closing that says the call may have taken effect comes after the reason.
+    private static UtxoRpcException Unusable(IMethod method, Exception cause, string closing = "") => new($"{method.Name}: {UnusableReason(cause)}{closing}");
 
     private static string UnusableReason(Exception cause) => cause is InvalidDataException
         ? cause.Message : $"unusable response ({cause.GetType().Name})";

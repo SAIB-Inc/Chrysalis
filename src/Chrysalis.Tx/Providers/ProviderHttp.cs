@@ -153,7 +153,7 @@ internal sealed class ProviderHttp(HttpClient client, string provider, IReadOnly
         return body ?? throw Unusable(provider, operation, "null JSON body");
     }
 
-    /// <summary>Submits a transaction, marking lost or unreadable answers as having an unknown outcome.</summary>
+    /// <summary>Submits a transaction, marking a lost or unreadable answer, and a 408 or 5xx status, as having an unknown outcome.</summary>
     /// <typeparam name="T">The parsed submission result type.</typeparam>
     /// <param name="request">The HTTP submission request.</param>
     /// <param name="operation">A fixed operation name.</param>
@@ -172,18 +172,28 @@ internal sealed class ProviderHttp(HttpClient client, string provider, IReadOnly
             receivedSuccess = true;
             return await read(response, cancellationToken).ConfigureAwait(false);
         }
-        catch (ProviderException error) when (error is not ProviderStatusException && (receivedSuccess || error.IsTransient))
+        catch (ProviderException error) when (HasUnknownOutcome(error, receivedSuccess))
         {
             throw MayHaveBeenAccepted(error);
         }
     }
 
-    /// <summary>Marks a submission failure whose outcome is unknown, keeping its transience and detail.</summary>
+    /// <summary>Marks a submission failure whose outcome is unknown, keeping its type, status, transience and detail.</summary>
     public static ProviderException MayHaveBeenAccepted(ProviderException error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        return new($"{error.Summary}{ProviderException.UnknownOutcome}", error.IsTransient, error.Detail);
+        string message = $"{error.Summary}{ProviderException.UnknownOutcome}";
+        return error is ProviderStatusException status
+            ? new ProviderStatusException(message, status.StatusCode, status.RetryAfter, status.Detail)
+            : new ProviderException(message, error.IsTransient, error.Detail);
     }
+
+    // The service may have passed the transaction on when its reply was lost or unreadable, and when it answers 408 or a 5xx status (a gateway can time out after the node took it).
+    private static bool HasUnknownOutcome(ProviderException error, bool receivedSuccess) => error switch
+    {
+        ProviderStatusException status => (int)status.StatusCode is 408 or (>= 500 and <= 599),
+        _ => receivedSuccess || error.IsTransient
+    };
 
     private CancellationTokenSource BodyDeadline(CancellationToken cancellationToken)
     {
