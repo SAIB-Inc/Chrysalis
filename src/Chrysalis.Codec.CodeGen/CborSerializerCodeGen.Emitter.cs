@@ -218,28 +218,6 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine();
             }
 
-            if (metadata.SerializationType is SerializationType.Map)
-            {
-                bool isIntKey = metadata.Properties[0].PropertyKeyInt is not null;
-                _ = sb.AppendLine($"static Dictionary<string, {(isIntKey ? "int" : "string")}> KeyMapping = new()");
-                _ = sb.AppendLine("{");
-
-                List<SerializablePropertyMetadata> properties = [.. metadata.Properties];
-                for (int i = 0; i < properties.Count; i++)
-                {
-                    SerializablePropertyMetadata prop = properties[i];
-                    string? keyValue = $"\"{prop.PropertyName}\"";
-                    string? value = isIntKey ? prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture) : prop.PropertyKeyString;
-
-                    _ = i == properties.Count - 1
-                        ? sb.AppendLine($"  {{{keyValue}, {value}}}")
-                        : sb.AppendLine($"  {{{keyValue}, {value}}},");
-                }
-
-                _ = sb.AppendLine("};");
-                _ = sb.AppendLine();
-            }
-
             DiagnosticDescriptor? diagnostic = null;
             if (!skipSerialization)
             {
@@ -463,6 +441,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine($"var _r = new CborReader({fieldRef}.Span);");
             _ = sb.AppendLine("_r.ReadBeginArray();");
             _ = sb.AppendLine("int _size = _r.ReadSize();");
+            _ = EmitFormRule(sb, prop, "_size != -1", "_size == -1", fieldRef, "0", "array", "array");
             _ = sb.AppendLine($"var _list = new global::System.Collections.Generic.List<{itemType}>({ClampedCapacity("_size")});");
             _ = sb.AppendLine("int _remaining = _size;");
             _ = sb.AppendLine("while (_size == -1 ? (_r.Buffer.Length > 0 && _r.Buffer[0] != 0xFF) : _remaining > 0)");
@@ -471,24 +450,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("try");
             _ = sb.AppendLine("{");
 
-            if (prop.IsListItemTypeOpenGeneric)
-            {
-                _ = sb.AppendLine($"int _pos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _item = {GenericSerializationUtilFullname}.ReadAnyWithConsumed<{itemType}>({fieldRef}.Slice(_pos), out int _consumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_pos + _consumed));");
-                _ = sb.AppendLine("_list.Add(_item);");
-            }
-            else if (IsPrimitiveType(cleanItemType))
-            {
-                _ = EmitPrimitiveListItemRead(sb, cleanItemType, fieldRef);
-            }
-            else
-            {
-                _ = sb.AppendLine($"int _pos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _item = ({itemType}){cleanItemType}.Read({fieldRef}.Slice(_pos), out int _consumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_pos + _consumed));");
-                _ = sb.AppendLine("_list.Add(_item);");
-            }
+            _ = EmitElementRead(sb, itemType, prop.IsListItemTypeOpenGeneric, ListItemSite(fieldRef));
 
             _ = sb.AppendLine("}");
             _ = sb.AppendLine("catch (Exception error) when (CborError.IsDecodeFailure(error))");
@@ -505,78 +467,11 @@ public sealed partial class CborSerializerCodeGen
             return sb;
         }
 
-        private static StringBuilder EmitPrimitiveListItemRead(StringBuilder sb, string cleanItemType, string fieldRef)
-        {
-            switch (cleanItemType)
-            {
-                case "bool":
-                    _ = sb.AppendLine("_list.Add(_r.ReadBoolean());");
-                    break;
-                case "int":
-                    _ = sb.AppendLine("_list.Add(_r.ReadInt32());");
-                    break;
-                case "uint":
-                    _ = sb.AppendLine("_list.Add(_r.ReadUInt32());");
-                    break;
-                case "ushort":
-                    _ = sb.AppendLine($"_list.Add(CborPrimitiveReaders.ReadUInt16(ref _r, {fieldRef}, \"item\"));");
-                    break;
-                case "long":
-                    _ = sb.AppendLine("_list.Add(_r.ReadInt64());");
-                    break;
-                case "ulong":
-                    _ = sb.AppendLine("_list.Add(_r.ReadUInt64());");
-                    break;
-                case "float":
-                    _ = sb.AppendLine("_list.Add(_r.ReadSingle());");
-                    break;
-                case "double":
-                    _ = sb.AppendLine("_list.Add(_r.ReadDouble());");
-                    break;
-                case "decimal":
-                    _ = sb.AppendLine("_list.Add(_r.ReadDecimal());");
-                    break;
-                case "string":
-                    _ = sb.AppendLine("_list.Add(_r.ReadString());");
-                    break;
-                case "byte[]":
-                    _ = sb.AppendLine("_list.Add(_r.ReadByteStringToArray());");
-                    break;
-                case "ReadOnlyMemory<byte>":
-                case "System.ReadOnlyMemory<byte>":
-                case "global::System.ReadOnlyMemory<byte>":
-                case "CborEncodedValue":
-                case "Chrysalis.Codec.Types.CborEncodedValue":
-                case "global::Chrysalis.Codec.Types.CborEncodedValue":
-                    _ = EmitByteMemorySlot(sb, cleanItemType, fieldRef, "_item");
-                    _ = sb.AppendLine("_list.Add(_item);");
-                    break;
-                case "CborAny":
-                case "Chrysalis.Codec.Types.CborAny":
-                case "global::Chrysalis.Codec.Types.CborAny":
-                    _ = sb.AppendLine("{");
-                    _ = sb.AppendLine($"int _pos = {fieldRef}.Length - _r.Buffer.Length;");
-                    _ = sb.AppendLine("_r.ReadDataItem();");
-                    _ = sb.AppendLine($"int _end = {fieldRef}.Length - _r.Buffer.Length;");
-                    _ = sb.AppendLine($"_list.Add(new global::Chrysalis.Codec.Types.CborAny({fieldRef}[_pos.._end]));");
-                    _ = sb.AppendLine("}");
-                    break;
-                case "CborLabel":
-                case "Chrysalis.Codec.Types.CborLabel":
-                case "global::Chrysalis.Codec.Types.CborLabel":
-                    _ = sb.AppendLine("_list.Add(_r.GetCurrentDataItemType() switch");
-                    _ = sb.AppendLine("{");
-                    _ = sb.AppendLine("    CborDataItemType.Unsigned or CborDataItemType.Signed => new Chrysalis.Codec.Types.CborLabel(_r.ReadInt64()),");
-                    _ = sb.AppendLine("    CborDataItemType.String => new Chrysalis.Codec.Types.CborLabel(_r.ReadString()),");
-                    _ = sb.AppendLine($"    _ => throw CborError.Decode({fieldRef}, 0, \"CborLabel\", \"integer or text string\")");
-                    _ = sb.AppendLine("});");
-                    break;
-                default:
-                    break;
-            }
+        private static PrimitiveSite ListItemSite(string fieldRef) =>
+            new("_r", fieldRef, "_list.Add(", ");", "item", "_item", Declare: true, After: "_list.Add(_item);");
 
-            return sb;
-        }
+        private static PrimitiveSite MapEntrySite(string fieldRef, string entry, string mark) =>
+            new("_r", fieldRef, $"var _{entry} = ", ";", "entry", $"_{entry}", Declare: true, Mark: mark);
 
         private static StringBuilder EmitMapPartialProperty(StringBuilder sb, SerializablePropertyMetadata prop, string fieldRef, string typePath)
         {
@@ -593,6 +488,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine($"var _r = new CborReader({fieldRef}.Span);");
             _ = sb.AppendLine("_r.ReadBeginMap();");
             _ = sb.AppendLine("int _size = _r.ReadSize();");
+            _ = EmitFormRule(sb, prop, "_size != -1", "_size == -1", fieldRef, "0", "map", "map");
 
             _ = sb.AppendLine($"var _map = {MapInitializer(prop, typePath, ClampedCapacity("_size"))};");
             _ = sb.AppendLine("int _remaining = _size;");
@@ -611,22 +507,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("{");
 
             // Read key
-            if (prop.IsMapKeyTypeOpenGeneric)
-            {
-                _ = sb.AppendLine($"int _kPos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _key = {GenericSerializationUtilFullname}.ReadAnyWithConsumed<{keyType}>({fieldRef}.Slice(_kPos), out int _kConsumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_kPos + _kConsumed));");
-            }
-            else if (IsPrimitiveType(cleanKeyType))
-            {
-                _ = EmitPrimitiveMapKeyRead(sb, cleanKeyType, fieldRef);
-            }
-            else
-            {
-                _ = sb.AppendLine($"int _kPos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _key = ({keyType}){cleanKeyType}.Read({fieldRef}.Slice(_kPos), out int _kConsumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_kPos + _kConsumed));");
-            }
+            _ = EmitElementRead(sb, keyType, prop.IsMapKeyTypeOpenGeneric, MapEntrySite(fieldRef, "key", "k"));
 
             // Read value
             _ = sb.AppendLine($"_errorStart = {fieldRef}.Length - _r.Buffer.Length;");
@@ -635,22 +516,7 @@ public sealed partial class CborSerializerCodeGen
             {
                 _ = sb.AppendLine("_readingValue = true;");
             }
-            if (prop.IsMapValueTypeOpenGeneric)
-            {
-                _ = sb.AppendLine($"int _vPos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _val = {GenericSerializationUtilFullname}.ReadAnyWithConsumed<{valueType}>({fieldRef}.Slice(_vPos), out int _vConsumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_vPos + _vConsumed));");
-            }
-            else if (IsPrimitiveType(cleanValueType))
-            {
-                _ = EmitPrimitiveMapValueRead(sb, cleanValueType, fieldRef);
-            }
-            else
-            {
-                _ = sb.AppendLine($"int _vPos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _val = ({valueType}){cleanValueType}.Read({fieldRef}.Slice(_vPos), out int _vConsumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_vPos + _vConsumed));");
-            }
+            _ = EmitElementRead(sb, valueType, prop.IsMapValueTypeOpenGeneric, MapEntrySite(fieldRef, "val", "v"));
 
             _ = sb.AppendLine(prop.IsPairList ? "_map.Add(new(_key, _val));"
                 : IsLedgerMap(typePath) ? "_map[_key] = _val;" : "_ = _map.TryAdd(_key, _val);");
@@ -699,191 +565,24 @@ public sealed partial class CborSerializerCodeGen
             return $"new global::System.Collections.Generic.Dictionary<{key}, {value}>({(comparer is null ? capacityExpr : $"{capacityExpr}, {comparer}")})";
         }
 
-        private static StringBuilder EmitPrimitiveMapKeyRead(StringBuilder sb, string cleanKeyType, string fieldRef)
-        {
-            switch (cleanKeyType)
-            {
-                case "bool":
-                    _ = sb.AppendLine("var _key = _r.ReadBoolean();");
-                    break;
-                case "int":
-                    _ = sb.AppendLine("var _key = _r.ReadInt32();");
-                    break;
-                case "uint":
-                    _ = sb.AppendLine("var _key = _r.ReadUInt32();");
-                    break;
-                case "ushort":
-                    _ = sb.AppendLine($"var _key = CborPrimitiveReaders.ReadUInt16(ref _r, {fieldRef}, \"entry\");");
-                    break;
-                case "long":
-                    _ = sb.AppendLine("var _key = _r.ReadInt64();");
-                    break;
-                case "ulong":
-                    _ = sb.AppendLine("var _key = _r.ReadUInt64();");
-                    break;
-                case "float":
-                    _ = sb.AppendLine("var _key = _r.ReadSingle();");
-                    break;
-                case "double":
-                    _ = sb.AppendLine("var _key = _r.ReadDouble();");
-                    break;
-                case "decimal":
-                    _ = sb.AppendLine("var _key = _r.ReadDecimal();");
-                    break;
-                case "string":
-                    _ = sb.AppendLine("var _key = _r.ReadString();");
-                    break;
-                case "byte[]":
-                    _ = sb.AppendLine("var _key = _r.ReadByteStringToArray();");
-                    break;
-                case "ReadOnlyMemory<byte>":
-                case "System.ReadOnlyMemory<byte>":
-                case "global::System.ReadOnlyMemory<byte>":
-                case "CborEncodedValue":
-                case "Chrysalis.Codec.Types.CborEncodedValue":
-                case "global::Chrysalis.Codec.Types.CborEncodedValue":
-                    _ = EmitByteMemorySlot(sb, cleanKeyType, fieldRef, "_key");
-                    break;
-                case "CborAny":
-                case "Chrysalis.Codec.Types.CborAny":
-                case "global::Chrysalis.Codec.Types.CborAny":
-                    _ = sb.AppendLine($"int _kPos = {fieldRef}.Length - _r.Buffer.Length;");
-                    _ = sb.AppendLine("_r.ReadDataItem();");
-                    _ = sb.AppendLine($"int _kEnd = {fieldRef}.Length - _r.Buffer.Length;");
-                    _ = sb.AppendLine($"var _key = new global::Chrysalis.Codec.Types.CborAny({fieldRef}[_kPos.._kEnd]);");
-                    break;
-                case "CborLabel":
-                case "Chrysalis.Codec.Types.CborLabel":
-                case "global::Chrysalis.Codec.Types.CborLabel":
-                    _ = sb.AppendLine("var _key = _r.GetCurrentDataItemType() switch");
-                    _ = sb.AppendLine("{");
-                    _ = sb.AppendLine("    CborDataItemType.Unsigned or CborDataItemType.Signed => new Chrysalis.Codec.Types.CborLabel(_r.ReadInt64()),");
-                    _ = sb.AppendLine("    CborDataItemType.String => new Chrysalis.Codec.Types.CborLabel(_r.ReadString()),");
-                    _ = sb.AppendLine($"    _ => throw CborError.Decode({fieldRef}, 0, \"CborLabel\", \"integer or text string\")");
-                    _ = sb.AppendLine("};");
-                    break;
-                default:
-                    break;
-            }
-
-            return sb;
-        }
-
-        private static StringBuilder EmitPrimitiveMapValueRead(StringBuilder sb, string cleanValueType, string fieldRef)
-        {
-            switch (cleanValueType)
-            {
-                case "bool":
-                    _ = sb.AppendLine("var _val = _r.ReadBoolean();");
-                    break;
-                case "int":
-                    _ = sb.AppendLine("var _val = _r.ReadInt32();");
-                    break;
-                case "uint":
-                    _ = sb.AppendLine("var _val = _r.ReadUInt32();");
-                    break;
-                case "ushort":
-                    _ = sb.AppendLine($"var _val = CborPrimitiveReaders.ReadUInt16(ref _r, {fieldRef}, \"entry\");");
-                    break;
-                case "long":
-                    _ = sb.AppendLine("var _val = _r.ReadInt64();");
-                    break;
-                case "ulong":
-                    _ = sb.AppendLine("var _val = _r.ReadUInt64();");
-                    break;
-                case "float":
-                    _ = sb.AppendLine("var _val = _r.ReadSingle();");
-                    break;
-                case "double":
-                    _ = sb.AppendLine("var _val = _r.ReadDouble();");
-                    break;
-                case "decimal":
-                    _ = sb.AppendLine("var _val = _r.ReadDecimal();");
-                    break;
-                case "string":
-                    _ = sb.AppendLine("var _val = _r.ReadString();");
-                    break;
-                case "byte[]":
-                    _ = sb.AppendLine("var _val = _r.ReadByteStringToArray();");
-                    break;
-                case "ReadOnlyMemory<byte>":
-                case "System.ReadOnlyMemory<byte>":
-                case "global::System.ReadOnlyMemory<byte>":
-                case "CborEncodedValue":
-                case "Chrysalis.Codec.Types.CborEncodedValue":
-                case "global::Chrysalis.Codec.Types.CborEncodedValue":
-                    _ = EmitByteMemorySlot(sb, cleanValueType, fieldRef, "_val");
-                    break;
-                case "CborAny":
-                case "Chrysalis.Codec.Types.CborAny":
-                case "global::Chrysalis.Codec.Types.CborAny":
-                    _ = sb.AppendLine($"int _vPos = {fieldRef}.Length - _r.Buffer.Length;");
-                    _ = sb.AppendLine("_r.ReadDataItem();");
-                    _ = sb.AppendLine($"int _vEnd = {fieldRef}.Length - _r.Buffer.Length;");
-                    _ = sb.AppendLine($"var _val = new global::Chrysalis.Codec.Types.CborAny({fieldRef}[_vPos.._vEnd]);");
-                    break;
-                case "CborLabel":
-                case "Chrysalis.Codec.Types.CborLabel":
-                case "global::Chrysalis.Codec.Types.CborLabel":
-                    _ = sb.AppendLine("var _val = _r.GetCurrentDataItemType() switch");
-                    _ = sb.AppendLine("{");
-                    _ = sb.AppendLine("    CborDataItemType.Unsigned or CborDataItemType.Signed => new Chrysalis.Codec.Types.CborLabel(_r.ReadInt64()),");
-                    _ = sb.AppendLine("    CborDataItemType.String => new Chrysalis.Codec.Types.CborLabel(_r.ReadString()),");
-                    _ = sb.AppendLine($"    _ => throw CborError.Decode({fieldRef}, 0, \"CborLabel\", \"integer or text string\")");
-                    _ = sb.AppendLine("};");
-                    break;
-                default:
-                    break;
-            }
-
-            return sb;
-        }
-
         private static StringBuilder EmitPrimitivePartialProperty(StringBuilder sb, SerializablePropertyMetadata prop, string cleanType, string fieldRef, string fqType)
         {
             // For nullable primitives, add CBOR null check
             string nullGuard = prop.IsTypeNullable ? $"{fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7 ? default({fqType}) : " : "";
 
-            switch (cleanType)
+            switch (GetPrimitiveReader(cleanType).Family)
             {
-                case "bool":
-                    _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadBoolean();");
+                case PrimitiveFamily.None:
+                default:
                     break;
-                case "int":
-                    _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadInt32();");
+                case PrimitiveFamily.Scalar:
+                    _ = EmitPrimitiveRead(sb, cleanType, new($"new CborReader({fieldRef}.Span)", fieldRef, $"return {nullGuard}", ";"));
                     break;
-                case "uint":
-                    _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadUInt32();");
-                    break;
-                case "ushort":
+                case PrimitiveFamily.UInt16:
                     _ = sb.AppendLine($"return {nullGuard}CborPrimitiveReaders.ReadUInt16({fieldRef}, out _);");
                     break;
-                case "long":
-                    _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadInt64();");
-                    break;
-                case "ulong":
-                    _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadUInt64();");
-                    break;
-                case "float":
-                    _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadSingle();");
-                    break;
-                case "double":
-                    _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadDouble();");
-                    break;
-                case "decimal":
-                    _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadDecimal();");
-                    break;
-                case "string":
-                    _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadString();");
-                    break;
-                case "byte[]":
-                    _ = sb.AppendLine($"return {nullGuard}new CborReader({fieldRef}.Span).ReadByteStringToArray();");
-                    break;
-                case "ReadOnlyMemory<byte>":
-                case "System.ReadOnlyMemory<byte>":
-                case "global::System.ReadOnlyMemory<byte>":
+                case PrimitiveFamily.ByteMemory:
                     // Zero-copy: read the byte string header to find content offset, then slice
-
                     if (prop.IsTypeNullable)
                     {
                         _ = sb.AppendLine($"if ({fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7) return default;");
@@ -891,29 +590,15 @@ public sealed partial class CborSerializerCodeGen
                     _ = sb.AppendLine($"var _r = new CborReader({fieldRef}.Span);");
                     _ = EmitByteMemoryRead(sb, "_r", fieldRef, "return");
                     break;
-                case "CborEncodedValue":
-                case "Chrysalis.Codec.Types.CborEncodedValue":
-                case "global::Chrysalis.Codec.Types.CborEncodedValue":
+                case PrimitiveFamily.EncodedValue:
                     _ = sb.AppendLine($"return {nullGuard}{CborEncodeValueFullName}.Read({fieldRef});");
                     break;
-                case "CborAny":
-                case "Chrysalis.Codec.Types.CborAny":
-                case "global::Chrysalis.Codec.Types.CborAny":
+                case PrimitiveFamily.Any:
                     _ = sb.AppendLine($"return {nullGuard}new global::Chrysalis.Codec.Types.CborAny({fieldRef});");
                     break;
-                case "CborLabel":
-                case "Chrysalis.Codec.Types.CborLabel":
-                case "global::Chrysalis.Codec.Types.CborLabel":
-
+                case PrimitiveFamily.Label:
                     _ = sb.AppendLine($"var _r = new CborReader({fieldRef}.Span);");
-                    _ = sb.AppendLine("return _r.GetCurrentDataItemType() switch");
-                    _ = sb.AppendLine("{");
-                    _ = sb.AppendLine("    CborDataItemType.Unsigned or CborDataItemType.Signed => new Chrysalis.Codec.Types.CborLabel(_r.ReadInt64()),");
-                    _ = sb.AppendLine("    CborDataItemType.String => new Chrysalis.Codec.Types.CborLabel(_r.ReadString()),");
-                    _ = sb.AppendLine($"    _ => throw CborError.Decode({fieldRef}, 0, \"CborLabel\", \"integer or text string\")");
-                    _ = sb.AppendLine("};");
-                    break;
-                default:
+                    _ = EmitPrimitiveRead(sb, cleanType, new("_r", fieldRef, "return ", ";"));
                     break;
             }
 
@@ -965,13 +650,6 @@ public sealed partial class CborSerializerCodeGen
                 int finalIndex = index > 6 ? 1280 - 7 : 121;
                 return finalIndex + index.Value;
             }
-        }
-
-        private static StringBuilder EmitByteMemorySlot(StringBuilder sb, string cleanType, string fieldRef, string variable)
-        {
-            bool encoded = !IsReadOnlyMemoryByteType(cleanType);
-            _ = sb.AppendLine($"{(encoded ? CborEncodeValueFullName : "global::System.ReadOnlyMemory<byte>")} {variable};");
-            return EmitByteMemoryRead(sb, "_r", fieldRef, $"{variable} =", encoded);
         }
 
         private static GeneratedType EmitStructUnion(SerializableTypeMetadata metadata, ImmutableDictionary<string, SerializableTypeMetadata>? typeRegistry)
@@ -1080,32 +758,39 @@ public sealed partial class CborSerializerCodeGen
 
         internal static bool IsReadOnlyMemoryByteType(string type) => StripOuterNullability(type) is "ReadOnlyMemory<byte>" or "System.ReadOnlyMemory<byte>" or "global::System.ReadOnlyMemory<byte>";
 
-        private static bool IsPrimitiveType(string type) => StripOuterNullability(type) switch
+        // How a primitive type is read: Scalar types by the CborReader method named next to them, the rest by the
+        // code of their family. A type of none of these is not primitive.
+        private enum PrimitiveFamily
         {
-            "bool" => true,
-            "int" => true,
-            "long" => true,
-            "ulong" => true,
-            "uint" => true,
-            "ushort" => true,
-            "float" => true,
-            "double" => true,
-            "decimal" => true,
-            "string" => true,
-            "byte[]" => true,
-            "ReadOnlyMemory<byte>" => true,
-            "System.ReadOnlyMemory<byte>" => true,
-            "global::System.ReadOnlyMemory<byte>" => true,
-            "CborEncodedValue" => true,
-            "Chrysalis.Codec.Types.CborEncodedValue" => true,
-            "global::Chrysalis.Codec.Types.CborEncodedValue" => true,
-            "CborAny" => true,
-            "Chrysalis.Codec.Types.CborAny" => true,
-            "global::Chrysalis.Codec.Types.CborAny" => true,
-            "CborLabel" => true,
-            "Chrysalis.Codec.Types.CborLabel" => true,
-            "global::Chrysalis.Codec.Types.CborLabel" => true,
-            _ => false
+            None,
+            Scalar,
+            UInt16,
+            ByteMemory,
+            EncodedValue,
+            Any,
+            Label
+        }
+
+        private static (PrimitiveFamily Family, string Method) GetPrimitiveReader(string type) => type switch
+        {
+            "bool" => (PrimitiveFamily.Scalar, "ReadBoolean"),
+            "int" => (PrimitiveFamily.Scalar, "ReadInt32"),
+            "long" => (PrimitiveFamily.Scalar, "ReadInt64"),
+            "ulong" => (PrimitiveFamily.Scalar, "ReadUInt64"),
+            "uint" => (PrimitiveFamily.Scalar, "ReadUInt32"),
+            "ushort" => (PrimitiveFamily.UInt16, ""),
+            "float" => (PrimitiveFamily.Scalar, "ReadSingle"),
+            "double" => (PrimitiveFamily.Scalar, "ReadDouble"),
+            "decimal" => (PrimitiveFamily.Scalar, "ReadDecimal"),
+            "string" => (PrimitiveFamily.Scalar, "ReadString"),
+            "byte[]" => (PrimitiveFamily.Scalar, "ReadByteStringToArray"),
+            "ReadOnlyMemory<byte>" or "System.ReadOnlyMemory<byte>" or "global::System.ReadOnlyMemory<byte>" => (PrimitiveFamily.ByteMemory, ""),
+            "CborEncodedValue" or "Chrysalis.Codec.Types.CborEncodedValue" or "global::Chrysalis.Codec.Types.CborEncodedValue" => (PrimitiveFamily.EncodedValue, ""),
+            "CborAny" or "Chrysalis.Codec.Types.CborAny" or "global::Chrysalis.Codec.Types.CborAny" => (PrimitiveFamily.Any, ""),
+            "CborLabel" or "Chrysalis.Codec.Types.CborLabel" or "global::Chrysalis.Codec.Types.CborLabel" => (PrimitiveFamily.Label, ""),
+            _ => (PrimitiveFamily.None, "")
         };
+
+        private static bool IsPrimitiveType(string type) => GetPrimitiveReader(StripOuterNullability(type)).Family != PrimitiveFamily.None;
     }
 }

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using Chrysalis.Codec.CodeGen.Extensions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -34,14 +33,13 @@ public sealed partial class CborSerializerCodeGen
         private static readonly SymbolDisplayFormat NullableDisplayFormat =
             SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
-        public static SerializableTypeMetadata ParseSerializableType(TypeDeclarationSyntax tds, SemanticModel model,
+        public static SerializableTypeMetadata ParseSerializableType(TypeDeclarationSyntax tds, INamedTypeSymbol typeSymbol, SemanticModel model,
             TypeDeclarationSyntax[] parts)
         {
-            INamedTypeSymbol? typeSymbol = model.GetDeclaredSymbol(tds);
-            ImmutableArray<AttributeData> attrs = typeSymbol?.GetAttributes() ?? [];
+            ImmutableArray<AttributeData> attrs = typeSymbol.GetAttributes();
             bool hasSemanticUnion = FindAttr(attrs, CborUnionFullName) is not null;
-            string baseNamespace = GetBaseNamespace(tds, model);
-            (string path, string parentTypeParams) = GetFullNamespaceWithParentsAndTypeParams(tds, model);
+            string baseNamespace = DisplayNamespace(typeSymbol.ContainingNamespace);
+            (string path, string parentTypeParams) = GetFullNamespaceWithParentsAndTypeParams(typeSymbol);
             string keyword = tds.Keyword.ToFullString().Trim();
             // A partial record struct need not repeat readonly on every declaration.
             if (tds.IsKind(SyntaxKind.RecordStructDeclaration))
@@ -55,7 +53,7 @@ public sealed partial class CborSerializerCodeGen
 
             string? @namespace = baseNamespace.Length == 0 ? null : baseNamespace;
             string? typeParams = tds.TypeParameterList?.ToString() ?? parentTypeParams;
-            string baseIdentifier = RemoveGenericPart(tds.Identifier.ToFullString());
+            string baseIdentifier = tds.Identifier.Text;
             string identifier = $"{baseIdentifier}{typeParams}";
             string fullyQualifiedName = string.IsNullOrEmpty(path) ? baseIdentifier : $"{path}.{baseIdentifier}";
             if (string.IsNullOrEmpty(parentTypeParams))
@@ -94,8 +92,8 @@ public sealed partial class CborSerializerCodeGen
                 true
             )
             {
-                IsValueType = typeSymbol?.IsValueType ?? (tds.IsKind(SyntaxKind.StructDeclaration) || tds.IsKind(SyntaxKind.RecordStructDeclaration)),
-                IsAbstract = typeSymbol?.IsAbstract ?? false,
+                IsValueType = typeSymbol.IsValueType,
+                IsAbstract = typeSymbol.IsAbstract,
                 ConstrIndexProperty = FindConstrIndexKind(typeSymbol),
                 Properties = new(properties)
             };
@@ -326,9 +324,8 @@ public sealed partial class CborSerializerCodeGen
         private static int ByteStringCount(string type) => ((type.Length - type.Replace("byte[]", "").Length) / "byte[]".Length)
             + ((type.Length - type.Replace("ReadOnlyMemory<byte>", "").Length) / "ReadOnlyMemory<byte>".Length);
 
-        private static string? FindValidatorForType(INamedTypeSymbol? typeSymbol, Compilation compilation)
+        private static string? FindValidatorForType(INamedTypeSymbol typeSymbol, Compilation compilation)
         {
-            if (typeSymbol is null) { return null; }
             INamedTypeSymbol? openValidatorInterface = compilation.GetTypeByMetadataName(ICborValidatorFullName);
             if (openValidatorInterface == null) { return null; }
 
@@ -383,27 +380,10 @@ public sealed partial class CborSerializerCodeGen
             ImmutableArray<AttributeData> classAttrs = model.GetDeclaredSymbol(classDecl)?.GetAttributes() ?? [];
             foreach (PropertyDeclarationSyntax property in classDecl.Members.OfType<PropertyDeclarationSyntax>())
             {
-                string propertyName = property.Identifier.ToFullString();
-                string propertyType = property.Type.ToFullString();
+                IPropertySymbol? propertySymbol = model.GetDeclaredSymbol(property);
                 ITypeSymbol? typeSymbol = model.GetTypeInfo(property.Type).Type ?? model.GetSymbolInfo(property.Type).Symbol as ITypeSymbol;
-                string propertyTypeFullName = typeSymbol?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) ?? string.Empty;
-                string propertyTypeNamespace = typeSymbol?.ContainingNamespace?.ToDisplayString() ?? string.Empty;
-                ImmutableArray<AttributeData> attrs = [.. model.GetDeclaredSymbol(property)?.GetAttributes() ?? [], .. classAttrs];
-                bool isNullable = FindAttr(attrs, CborNullableFullName) is not null;
-                bool isIndefinite = FindAttr(attrs, CborIndefiniteFullName) is not null;
-                bool isDefinite = FindAttr(attrs, CborDefiniteFullName) is not null;
-                int? size = GetIntArg(FindAttr(attrs, CborSizeFullName));
-                int? order = GetIntArg(FindAttr(attrs, CborOrderFullName));
-                GetCborPropertyKey(attrs, out string? stringKey, out int? intKey);
-
-                yield return new SerializablePropertyMetadata(
-                    propertyName, propertyType, propertyTypeFullName, propertyTypeNamespace,
-                    false, false, null, null, null, false, false, false, null, null, null, null, null, null,
-                    isNullable, size, isIndefinite, isDefinite, order, stringKey, intKey, false)
-                {
-                    TypeSerialization = DeclaredSerialization(typeSymbol),
-                    IsHash = HashSize(typeSymbol) != 0
-                };
+                ImmutableArray<AttributeData> attrs = [.. propertySymbol?.GetAttributes() ?? [], .. classAttrs];
+                yield return BuildPropertyMetadata(property.Identifier.Text, property.Type.ToString(), typeSymbol, attrs, false, propertySymbol);
             }
         }
 
@@ -419,7 +399,7 @@ public sealed partial class CborSerializerCodeGen
                 ITypeSymbol? typeSymbol = param.Type is not null
                     ? (model.GetTypeInfo(param.Type).Type ?? model.GetSymbolInfo(param.Type).Symbol as ITypeSymbol)
                     : paramSymbol?.Type;
-                string propertyType = param.Type?.ToString() ?? throw new ArgumentNullException(nameof(recordDecl), "Parameter type cannot be null");
+                string propertyType = param.Type!.ToString();
                 yield return BuildPropertyMetadata(param.Identifier.Text, propertyType, typeSymbol, attrs, false, paramSymbol) with
                 {
                     // Only the property the compiler makes: one declared by hand has its own syntax, and an attribute aimed at the property or its field needs the compiler's.
@@ -610,7 +590,7 @@ public sealed partial class CborSerializerCodeGen
         }
 
         // The nearest ConstrIndex property of the type or its bases: a base's virtual one is overridden, a settable one is assigned, a get-only one is left alone; none found is assigned, as before.
-        private static ConstrIndexKind FindConstrIndexKind(INamedTypeSymbol? typeSymbol)
+        private static ConstrIndexKind FindConstrIndexKind(INamedTypeSymbol typeSymbol)
         {
             for (INamedTypeSymbol? current = typeSymbol; current is not null; current = current.BaseType)
             {
@@ -726,7 +706,8 @@ public sealed partial class CborSerializerCodeGen
             if (typeSymbol is IArrayTypeSymbol arrayType) { itemType = arrayType.ElementType; return true; }
             if (typeSymbol is INamedTypeSymbol namedType && namedType.SpecialType != SpecialType.System_String && !IsCborList(namedType) && !IsCborMap(namedType))
             {
-                foreach (INamedTypeSymbol iface in namedType.AllInterfaces)
+                // The type itself counts: an interface is not among its own interfaces.
+                foreach (INamedTypeSymbol iface in namedType.AllInterfaces.Prepend(namedType))
                 {
                     if (iface.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IEnumerable<T>")
                     {
@@ -763,9 +744,10 @@ public sealed partial class CborSerializerCodeGen
             }
             if (typeSymbol is INamedTypeSymbol namedType && !IsCborMap(namedType))
             {
-                foreach (INamedTypeSymbol iface in namedType.AllInterfaces)
+                // The type itself counts: an interface is not among its own interfaces.
+                foreach (INamedTypeSymbol iface in namedType.AllInterfaces.Prepend(namedType))
                 {
-                    if (iface.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IDictionary<TKey, TValue>")
+                    if (iface.OriginalDefinition.ToDisplayString() is "System.Collections.Generic.IDictionary<TKey, TValue>" or "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>")
                     {
                         keyType = iface.TypeArguments[0];
                         valueType = iface.TypeArguments[1];
@@ -776,33 +758,19 @@ public sealed partial class CborSerializerCodeGen
             return false;
         }
 
-        private static (string path, string typeParams) GetFullNamespaceWithParentsAndTypeParams(TypeDeclarationSyntax typeDecl, SemanticModel model)
+        private static (string path, string typeParams) GetFullNamespaceWithParentsAndTypeParams(INamedTypeSymbol symbol)
         {
-            if (model.GetDeclaredSymbol(typeDecl) is INamedTypeSymbol symbol)
+            if (symbol.ContainingType != null)
             {
-                if (symbol.ContainingType != null)
-                {
-                    string containerName = symbol.ContainingType.ToDisplayString();
-                    string parentTypeParams = symbol.ContainingType.TypeParameters.Length > 0
-                        ? "<" + string.Join(", ", symbol.ContainingType.TypeParameters.Select(tp => tp.Name)) + ">"
-                        : "";
-                    return (containerName, parentTypeParams);
-                }
-                return (DisplayNamespace(symbol.ContainingNamespace), "");
+                string containerName = symbol.ContainingType.ToDisplayString();
+                string parentTypeParams = symbol.ContainingType.TypeParameters.Length > 0
+                    ? "<" + string.Join(", ", symbol.ContainingType.TypeParameters.Select(tp => tp.Name)) + ">"
+                    : "";
+                return (containerName, parentTypeParams);
             }
-            return (typeDecl.GetNamespace() ?? string.Empty, "");
+            return (DisplayNamespace(symbol.ContainingNamespace), "");
         }
-
-        private static string GetBaseNamespace(TypeDeclarationSyntax typeDecl, SemanticModel model) => model.GetDeclaredSymbol(typeDecl) is INamedTypeSymbol symbol
-            ? DisplayNamespace(symbol.ContainingNamespace)
-            : typeDecl.GetNamespace() ?? string.Empty;
 
         private static string DisplayNamespace(INamespaceSymbol symbol) => symbol.IsGlobalNamespace ? "" : symbol.ToDisplayString();
-
-        private static string RemoveGenericPart(string identifier)
-        {
-            int angleBracketIndex = identifier.IndexOf('<');
-            return angleBracketIndex > 0 ? identifier.Substring(0, angleBracketIndex).Trim() : identifier.Trim();
-        }
     }
 }

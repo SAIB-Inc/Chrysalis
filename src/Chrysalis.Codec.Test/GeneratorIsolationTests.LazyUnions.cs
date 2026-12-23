@@ -262,7 +262,7 @@ public partial class GeneratorIsolationTests
         Assert.Equal("3", LazyRun(assembly, "Probe", "Index", "D87C8105"));
     }
 
-    // The write check repeats the call UnionEmitter makes for a keyword union; this row fails when the two texts drift apart.
+    // The lazy union write calls the keyword union's case check; this row fails when the two unions stop writing the same check for a case.
     [Fact]
     public void LazyWriteChecksEachCaseAsAKeywordUnionDoes()
     {

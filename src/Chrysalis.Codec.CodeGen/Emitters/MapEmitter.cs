@@ -108,17 +108,21 @@ public sealed partial class CborSerializerCodeGen
 
             foreach (SerializablePropertyMetadata prop in metadata.Properties)
             {
+                string writeKey = isIntKey
+                    ? $"writer.WriteInt32({prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture)});"
+                    : $"writer.WriteString(\"{prop.PropertyKeyString}\");";
+
                 if (prop.IsOmittedWhenNull)
                 {
                     _ = sb.AppendLine($"if (data.{prop.PropertyName} is not null)");
                     _ = sb.AppendLine("{");
-                    _ = sb.AppendLine($"{(isIntKey ? $"writer.WriteInt32(KeyMapping[\"{prop.PropertyName}\"])" : $"writer.WriteString(KeyMapping[\"{prop.PropertyName}\"])")};");
+                    _ = sb.AppendLine(writeKey);
                     _ = Emitter.EmitSerializablePropertyWriter(sb, prop);
                     _ = sb.AppendLine("}");
                 }
                 else
                 {
-                    _ = sb.AppendLine($"{(isIntKey ? $"writer.WriteInt32(KeyMapping[\"{prop.PropertyName}\"])" : $"writer.WriteString(KeyMapping[\"{prop.PropertyName}\"])")};");
+                    _ = sb.AppendLine(writeKey);
                     _ = Emitter.EmitSerializablePropertyWriter(sb, prop);
                 }
             }

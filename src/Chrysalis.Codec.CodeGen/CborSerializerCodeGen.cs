@@ -123,7 +123,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         TypeDeclarationSyntax payload = parts.OfType<RecordDeclarationSyntax>().FirstOrDefault(part => part.ParameterList is not null) ?? declaration;
         Compilation compilation = context.SemanticModel.Compilation;
         SemanticModel model = payload.SyntaxTree == declaration.SyntaxTree ? context.SemanticModel : compilation.GetSemanticModel(payload.SyntaxTree);
-        SerializableTypeMetadata metadata = Parser.ParseSerializableType(payload, model, parts);
+        SerializableTypeMetadata metadata = Parser.ParseSerializableType(payload, symbol, model, parts);
 
         ImmutableArray<AttributeData> symbolAttrs = symbol.GetAttributes();
         AttributeData? cborUnionAttr = symbolAttrs.FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == Parser.CborUnionFullName);
