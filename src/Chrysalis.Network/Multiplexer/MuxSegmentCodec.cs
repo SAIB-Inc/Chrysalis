@@ -6,15 +6,13 @@ using Chrysalis.Network.Core;
 namespace Chrysalis.Network.Multiplexer;
 
 /// <summary>
-/// Provides minimal and highly optimized methods for encoding and decoding MuxSegments.
+/// Provides methods for encoding and decoding MuxSegments.
 /// </summary>
 /// <remarks>
 /// The codec implements a binary protocol with the following header format:
 /// - 4 bytes: Transmission time (uint32, big endian)
 /// - 2 bytes: Protocol ID and mode flag (uint16, big endian, high bit = mode)
 /// - 2 bytes: Payload length (uint16, big endian)
-///
-/// Performance is prioritized through aggressive inlining.
 /// </remarks>
 public static class MuxSegmentCodec
 {
@@ -54,20 +52,27 @@ public static class MuxSegmentCodec
     }
 
     /// <summary>
-    /// Decodes a binary sequence into a MuxSegmentHeader.
+    /// Decodes the first 8 bytes of a binary sequence into a MuxSegmentHeader, in however many segments they lie.
     /// </summary>
-    /// <param name="headerSequence">The binary sequence containing the header data (must be at least 8 bytes).</param>
+    /// <param name="headerSequence">The binary sequence that starts with the header; bytes after the first 8 are not read.</param>
     /// <returns>The decoded MuxSegmentHeader.</returns>
+    /// <exception cref="ArgumentException">The sequence holds fewer than 8 bytes.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static MuxSegmentHeader DecodeHeader(in ReadOnlySequence<byte> headerSequence)
     {
-        if (headerSequence.IsSingleSegment)
+        if (headerSequence.Length < ProtocolConstants.SegmentHeaderSize)
         {
-            return DecodeHeaderSpan(headerSequence.FirstSpan);
+            throw new ArgumentException("The sequence holds fewer than 8 bytes, the size of a segment header.", nameof(headerSequence));
+        }
+
+        ReadOnlySpan<byte> first = headerSequence.FirstSpan;
+        if (first.Length >= ProtocolConstants.SegmentHeaderSize)
+        {
+            return DecodeHeaderSpan(first);
         }
 
         Span<byte> buf = stackalloc byte[ProtocolConstants.SegmentHeaderSize];
-        headerSequence.CopyTo(buf);
+        headerSequence.Slice(0, ProtocolConstants.SegmentHeaderSize).CopyTo(buf);
         return DecodeHeaderSpan(buf);
     }
 
