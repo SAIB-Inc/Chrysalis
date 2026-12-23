@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
@@ -47,13 +48,14 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// Initializes a new Blockfrost provider with the given API key and network.
     /// </summary>
     /// <param name="apiKey">The Blockfrost project API key.</param>
-    /// <param name="networkType">The Cardano network type.</param>
-    /// <param name="url">The API base address of Blockfrost or a compatible server; required.</param>
+    /// <param name="networkType">The Cardano network type; it is not compared with the network the server serves.</param>
+    /// <param name="url">The API base address of Blockfrost or a compatible server; required. A last slash is added when it is missing.</param>
     /// <param name="handler">Optional caller-owned HTTP handler.</param>
     public Blockfrost(string apiKey, NetworkType networkType, string url, HttpMessageHandler? handler = null)
     {
         ArgumentNullException.ThrowIfNull(apiKey);
         ArgumentException.ThrowIfNullOrEmpty(url);
+        Uri configuredUri = new(url);
         NetworkType = networkType;
 
         _handler = handler is null ? new HttpClientHandler
@@ -63,14 +65,14 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
 
         _httpClient = new HttpClient(handler ?? _handler!, disposeHandler: false)
         {
-            BaseAddress = new Uri(url),
+            BaseAddress = new UriBuilder(configuredUri) { Path = configuredUri.AbsolutePath.TrimEnd('/') + "/" }.Uri,
             Timeout = TimeSpan.FromSeconds(30)
         };
 
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         _httpClient.DefaultRequestHeaders.Add("Project_id", apiKey);
         _httpClient.DefaultRequestHeaders.ConnectionClose = false;
-        _http = new(_httpClient, Provider, [apiKey, .. ProviderHttp.SecretsOf(_httpClient.BaseAddress!)]);
+        _http = new(_httpClient, Provider, [apiKey, .. ProviderHttp.SecretsOf(configuredUri)]);
     }
 
     /// <inheritdoc/>
@@ -379,20 +381,22 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(SubmitTransactionAsync);
-        using HttpRequestMessage request = CreateTransactionRequest("tx/submit", tx);
+        using HttpRequestMessage request = CreateTransactionRequest("tx/submit", CborSerializer.Serialize(tx));
         return await _http.SubmitAsync(request, operation, async (response, ct) =>
             ProviderHttp.Map(await _http.ReadJsonAsync<string>(response, operation, ct).ConfigureAwait(false), TxId.Parse, Provider, operation),
             jsonRpc: false, cancellationToken).ConfigureAwait(false);
     }
 
-    private static HttpRequestMessage CreateTransactionRequest(string path, Transaction tx) => new(HttpMethod.Post, path)
+    // The submission endpoint takes the bytes of the transaction; the evaluation endpoint takes them as base16 or base64 text.
+    private static HttpRequestMessage CreateTransactionRequest(string path, byte[] body) => new(HttpMethod.Post, path)
     {
-        Content = new ByteArrayContent(CborSerializer.Serialize(tx)) { Headers = { ContentType = new MediaTypeHeaderValue("application/cbor") } }
+        Content = new ByteArrayContent(body) { Headers = { ContentType = new MediaTypeHeaderValue("application/cbor") } }
     };
 
     /// <summary>
     /// Evaluates a transaction using the Blockfrost/Ogmios evaluate endpoint.
     /// Returns execution units for each redeemer as computed by the Cardano node.
+    /// The transaction is sent as lower-case hex text, the form the endpoint takes.
     /// </summary>
     /// <param name="tx">The unsigned transaction to evaluate.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
@@ -401,7 +405,8 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(EvaluateTransactionAsync);
-        using HttpRequestMessage request = CreateTransactionRequest("utils/txs/evaluate", tx);
+        string hex = Convert.ToHexStringLower(CborSerializer.Serialize(tx));
+        using HttpRequestMessage request = CreateTransactionRequest("utils/txs/evaluate", Encoding.ASCII.GetBytes(hex));
         using HttpResponseMessage response = (await _http.SendAsync(request, operation, null, cancellationToken).ConfigureAwait(false))!;
         using JsonDocument document = await _http.ReadJsonAsync<JsonDocument>(response, operation, cancellationToken).ConfigureAwait(false);
         return ProviderHttp.Map(document.RootElement, MapEvaluation, Provider, operation);
