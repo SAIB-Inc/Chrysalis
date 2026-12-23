@@ -312,6 +312,40 @@ public partial class GeneratorIsolationTests
         }
     }
 
+    // A key with a backslash or a quote is read and written as it is given, in a record class as in a record struct.
+    [Theory]
+    [InlineData(@"""a\\b""", "63615C62")]
+    [InlineData(@"""q\""t""", "63712274")]
+    public void AStringKeyIsWrittenAsItIsGiven(string key, string keyHex)
+    {
+        Assembly assembly = CompileCollectionProbe("EscapedKeyProbe", $$"""
+            [CborSerializable, CborMap]
+            public partial record Keyed([CborProperty({{key}})] int Amount) : CborRecord;
+
+            [CborSerializable, CborMap]
+            public readonly partial record struct KeyedView : ICborType
+            {
+                [CborProperty({{key}})] public partial int Amount { get; }
+            }
+            """);
+        byte[] wire = Convert.FromHexString($"A1{keyHex}01");
+        Type keyed = assembly.GetType("EscapedKeyProbe.Keyed", throwOnError: true)!;
+        object model = RoundTrip(keyed);
+        _ = RoundTrip(assembly.GetType("EscapedKeyProbe.KeyedView", throwOnError: true)!);
+        Assert.Equal(wire, SerializeICbor(keyed, Activator.CreateInstance(keyed, 1)!));
+        keyed.GetProperty("Amount")!.SetValue(model, 2);
+        Assert.Equal(Convert.FromHexString($"A1{keyHex}02"), SerializeICbor(keyed, model));
+
+        object RoundTrip(Type type)
+        {
+            (object read, int consumed) = ReadBox(type, wire);
+            Assert.Equal(wire.Length, consumed);
+            Assert.Equal(1, type.GetProperty("Amount")!.GetValue(read));
+            Assert.Equal(wire, SerializeICbor(type, type.GetMethod("Create")!.Invoke(null, [1])!));
+            return read;
+        }
+    }
+
     // A list or dictionary member of a map record class reads as a list record reads it; a null one is left out of the map.
     [Fact]
     public void AMapRecordClassReadsListAndDictionaryMembers()

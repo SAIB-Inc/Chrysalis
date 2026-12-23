@@ -307,7 +307,7 @@ public sealed partial class CborSerializerCodeGen
                 SerializablePropertyMetadata prop = metadata.Properties[i];
                 string keyLiteral = isIntKey
                     ? prop.PropertyKeyInt?.ToString(System.Globalization.CultureInfo.InvariantCulture)!
-                    : $"\"{prop.PropertyKeyString}\"";
+                    : $"\"{EscapeStringLiteral(prop.PropertyKeyString ?? "")}\"";
                 _ = sb.AppendLine($"case {keyLiteral}:");
                 _ = sb.AppendLine($"if (!_sf{i}.IsEmpty) throw CborError.Decode(data, keyOffset, \"{metadata.FullyQualifiedName}\", \"unique field key\", key);");
                 _ = sb.AppendLine($"_sf{i} = data[_vs.._ve];");

@@ -201,7 +201,7 @@ public sealed partial class CborSerializerCodeGen
                 for (int i = 0; i < properties.Count; i++)
                 {
                     SerializablePropertyMetadata prop = properties[i];
-                    string? keyValue = isIntKey ? prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture) : $"\"{prop.PropertyKeyString}\"";
+                    string? keyValue = isIntKey ? prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture) : $"\"{EscapeStringLiteral(prop.PropertyKeyString ?? "")}\"";
                     // Strip nullable annotation for typeof() — typeof(T?) is invalid for reference types
                     string typeForTypeof = prop.TypeofType;
 
@@ -736,7 +736,7 @@ public sealed partial class CborSerializerCodeGen
         private static string EscapeXml(string value) =>
             value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
-        private static string EscapeStringLiteral(string value) =>
+        internal static string EscapeStringLiteral(string value) =>
             value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
         internal static bool IsReadOnlyMemoryByteType(string type) => StripOuterNullability(type) is "ReadOnlyMemory<byte>" or "System.ReadOnlyMemory<byte>" or "global::System.ReadOnlyMemory<byte>";
