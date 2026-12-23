@@ -821,7 +821,7 @@ public class TransactionBuilder
     /// </summary>
     internal void IntegrateRedeemerSet()
     {
-        if (Redeemers is null && RedeemerSet.HasRedeemers)
+        if (Redeemers is not { } && RedeemerSet.HasRedeemers)
         {
             IntegrateWithdrawals();
             Redeemers = RedeemerSet.Build(this);

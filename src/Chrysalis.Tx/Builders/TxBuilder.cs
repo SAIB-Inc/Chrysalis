@@ -976,7 +976,7 @@ public class TxBuilder
     // Whether a Plutus V3 script is needed and supplied, by the filter of SetIntegrityHash: the V3 context refuses an input that is also a reference input.
     private static bool RunsPlutusV3(TransactionBuilder builder, List<Script> scripts, List<ResolvedInput> resolutions)
     {
-        if (builder.Redeemers is null)
+        if (builder.Redeemers is not { })
         {
             return false;
         }
