@@ -333,7 +333,7 @@ public class LazyUnionTests
         _ = Assert.ThrowsAny<CborDecodeException>(() => block.AuxiliaryDataSet());
         _ = Assert.ThrowsAny<SAIB.Cbor.CborException>(() => ConwayBlock.Read(lost));
         Block fixture = ReadApiFixtures.Load("conway.block");
-        Assert.Equal(Assert.IsType<ConwayBlock>(fixture.Value).InvalidTransactions?.ToArray() ?? [], fixture.InvalidTransactions?.ToArray() ?? []);
+        Assert.Equal(Assert.IsType<ConwayBlock>(fixture.Value).InvalidTransactions?.ToArray() ?? [], fixture.InvalidTransactions()?.ToArray() ?? []);
         Assert.Equal(AuxiliaryRows(Assert.IsType<ConwayBlock>(fixture.Value).AuxiliaryDataSet.Value.ToDictionary()), AuxiliaryRows(fixture.AuxiliaryDataSet()));
     }
 

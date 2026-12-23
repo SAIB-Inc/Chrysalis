@@ -13,5 +13,5 @@ public static class MultiAssetOutputExtensions
     /// </summary>
     /// <param name="self">The multi-asset output instance.</param>
     /// <returns>The dictionary mapping hex-encoded policy IDs to token bundles.</returns>
-    public static Dictionary<string, TokenBundleOutput> ToDict(this MultiAssetOutput self) => self.Value.ToHexKeyDictionary();
+    public static Dictionary<string, TokenBundleOutput> ToDictionary(this MultiAssetOutput self) => self.Value.ToHexKeyDictionary();
 }

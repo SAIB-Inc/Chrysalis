@@ -34,7 +34,7 @@ public static class MultiAssetExtensions
         if (DecodePolicyId(policyId) is not { } policy) { return null; }
         return self switch
         {
-            MultiAssetOutput output => FindTokenBundle(output.Value, policy, static bundle => bundle.ToDict()),
+            MultiAssetOutput output => FindTokenBundle(output.Value, policy, static bundle => bundle.ToDictionary()),
             MultiAssetMint mint => FindTokenBundle(mint.Value, policy, static bundle =>
             {
                 CborMap<ReadOnlyMemory<byte>, long> entries = bundle.Value;

@@ -34,7 +34,7 @@ public static class GovActionExtensions
         /// Gets the governance action ID referenced by this action, if applicable.
         /// </summary>
         /// <value>The governance action ID, or null.</value>
-        public GovActionId? GovActionId => self switch
+        public GovActionId? ActionId => self switch
         {
             ParameterChangeAction parameterChangeAction => parameterChangeAction.ActionId,
             HardForkInitiationAction hardForkInitiationAction => hardForkInitiationAction.ActionId,

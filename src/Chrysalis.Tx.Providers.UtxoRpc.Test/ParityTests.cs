@@ -156,11 +156,11 @@ public sealed class ParityTests
             Assert.True(found.TryGetValue(key, out TransactionOutput output), $"Missing output {key}.");
             Assert.True(item.Output.Address.Span.SequenceEqual(output.Address.Span), $"Address differs at {key}.");
             Assert.Equal(item.Output.Amount.Lovelace, output.Amount.Lovelace);
-            Dictionary<string, TokenBundleOutput> assets = item.Output.Amount.MultiAsset();
-            Assert.Equal(assets.Count, output.Amount.MultiAsset().Count);
+            Dictionary<string, TokenBundleOutput> assets = item.Output.Amount.ToDictionary();
+            Assert.Equal(assets.Count, output.Amount.ToDictionary().Count);
             foreach ((string policy, TokenBundleOutput tokens) in assets)
             {
-                Assert.Equal(tokens.Value.Count, output.Amount.MultiAsset()[policy].Value.Count);
+                Assert.Equal(tokens.Value.Count, output.Amount.ToDictionary()[policy].Value.Count);
                 foreach ((ReadOnlyMemory<byte> name, ulong quantity) in tokens.Value)
                 {
                     Assert.Equal(quantity, output.Amount.QuantityOf(PolicyId.Parse(policy), name));

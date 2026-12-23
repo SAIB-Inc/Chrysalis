@@ -69,14 +69,18 @@ public sealed class TransactionMemberTests
         Assert.True(mint.Value.ContainsKey(PolicyId.Parse(PolicyHex)));
         (string Name, long Quantity)[] assets = [.. policy.Value.Value.Select(static asset => (Convert.ToHexString(asset.Key.Span), asset.Value))];
         Assert.Equal([("AA", 5L), ("BB", -3L)], assets);
+        Dictionary<string, long> byName = policy.Value.ToDictionary();
+        Assert.Equal(2, byName.Count);
+        Assert.Equal(5L, byName["AA"]);
+        Assert.Equal(-3L, byName["BB"]);
     }
 
     [Fact]
-    public void GetVotingProceduresReturnsTheEntriesOfTheBody()
+    public void VotingProceduresReturnsTheEntriesOfTheBody()
     {
         TransactionBody body = ConwayBody().Body;
 
-        IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? votes = body.GetVotingProcedures();
+        IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? votes = body.VotingProcedures;
         Assert.NotNull(votes);
         KeyValuePair<Voter, GovActionIdVotingProcedure> vote = Assert.Single(votes);
         Assert.Equal(2, vote.Key.Tag);
@@ -88,7 +92,7 @@ public sealed class TransactionMemberTests
         Assert.Null(procedure.Value.Anchor);
 
         Transaction early = Transaction.Read(Convert.FromHexString("84" + EarlyBody + "A0F5F6"), Era.Conway);
-        Assert.Null(early.Body.GetVotingProcedures());
+        Assert.Null(early.Body.VotingProcedures);
     }
 
     [Fact]

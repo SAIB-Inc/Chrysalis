@@ -13,5 +13,5 @@ public static class TokenBundleMintExtensions
     /// </summary>
     /// <param name="self">The token bundle mint instance.</param>
     /// <returns>The mint dictionary.</returns>
-    public static Dictionary<string, long> Value(this TokenBundleMint self) => self.Value.ToHexKeyDictionary();
+    public static Dictionary<string, long> ToDictionary(this TokenBundleMint self) => self.Value.ToHexKeyDictionary();
 }

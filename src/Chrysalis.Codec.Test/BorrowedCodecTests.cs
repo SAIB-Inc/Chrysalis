@@ -126,6 +126,25 @@ public class BorrowedCodecTests
     }
 
     [Fact]
+    public void TryGetInlineDatumDeserializesAnInlineDatumAndNoOther()
+    {
+        TransactionOutput inline = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire([0xD8, 0x18, 0x42, 0x18, 0x2A]));
+        Assert.True(inline.TryGetInlineDatum(out CborAny datum));
+        Assert.Equal("182A", Convert.ToHexString(datum.Raw.Span));
+
+        TransactionOutput hashed = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null, hashOnly: true));
+        TransactionOutput none = PostAlonzoTransactionOutput.Read(PostAlonzoOutputWire(null));
+        TransactionOutput listed = AlonzoTransactionOutput.Read(Convert.FromHexString("8242010205"));
+        Assert.False(hashed.TryGetInlineDatum(out CborAny fromHash));
+        Assert.Null(fromHash);
+        Assert.False(none.TryGetInlineDatum(out CborAny fromNone));
+        Assert.Null(fromNone);
+        Assert.False(listed.TryGetInlineDatum(out CborAny fromList));
+        Assert.Null(fromList);
+        _ = Assert.Throws<CborValidationException>(() => default(TransactionOutput).TryGetInlineDatum<CborAny>(out _));
+    }
+
+    [Fact]
     public void DatumHashAndDatumOptionOfEachOutputForm()
     {
         byte[] hash = [.. Enumerable.Repeat((byte)0xAB, 32)];

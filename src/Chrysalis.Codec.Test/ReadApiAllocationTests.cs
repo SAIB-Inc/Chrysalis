@@ -66,7 +66,7 @@ internal static partial class Facade
 
     internal static long WalkInvalidTransactions(Block block)
     {
-        if (block.InvalidTransactions is not { } list) { return -1; }
+        if (block.InvalidTransactions() is not { } list) { return -1; }
         long n = 0;
         foreach (int index in list) { n += index + 1; }
         return n;
@@ -106,7 +106,7 @@ internal static partial class Facade
 
     internal static long WalkVKeyWitnesses(TransactionWitnessSet set)
     {
-        if (set.VKeyWitnessSet is not { } list) { return -1; }
+        if (set.VKeyWitnesses is not { } list) { return -1; }
         long n = 0;
         foreach (VKeyWitness item in list) { n += item.Raw.Length; }
         return n;
@@ -114,7 +114,7 @@ internal static partial class Facade
 
     internal static long WalkBootstrapWitnesses(TransactionWitnessSet set)
     {
-        if (set.BootstrapWitnessSet is not { } list) { return -1; }
+        if (set.BootstrapWitnesses is not { } list) { return -1; }
         long n = 0;
         foreach (BootstrapWitness item in list) { n += item.Raw.Length; }
         return n;
@@ -122,7 +122,7 @@ internal static partial class Facade
 
     internal static long WalkPlutusV1Scripts(TransactionWitnessSet set)
     {
-        if (set.PlutusV1ScriptSet is not { } list) { return -1; }
+        if (set.PlutusV1Scripts is not { } list) { return -1; }
         long n = 0;
         foreach (ReadOnlyMemory<byte> item in list) { n += item.Length; }
         return n;
@@ -130,7 +130,7 @@ internal static partial class Facade
 
     internal static long WalkPlutusV2Scripts(TransactionWitnessSet set)
     {
-        if (set.PlutusV2ScriptSet is not { } list) { return -1; }
+        if (set.PlutusV2Scripts is not { } list) { return -1; }
         long n = 0;
         foreach (ReadOnlyMemory<byte> item in list) { n += item.Length; }
         return n;
@@ -138,7 +138,7 @@ internal static partial class Facade
 
     internal static long WalkPlutusV3Scripts(TransactionWitnessSet set)
     {
-        if (set.PlutusV3ScriptSet is not { } list) { return -1; }
+        if (set.PlutusV3Scripts is not { } list) { return -1; }
         long n = 0;
         foreach (ReadOnlyMemory<byte> item in list) { n += item.Length; }
         return n;
@@ -161,7 +161,7 @@ internal static partial class Facade
 
     internal static long WalkNativeScripts(TransactionWitnessSet set)
     {
-        if (set.NativeScriptSet is not { } list) { return -1; }
+        if (set.NativeScripts is not { } list) { return -1; }
         long n = 0;
         foreach (NativeScript item in list) { n += item.Raw.Length; }
         return n;
@@ -347,11 +347,11 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
     [InlineData("RequiredSigners")]
     [InlineData("ReferenceInputs")]
     [InlineData("ProposalProcedures")]
-    [InlineData("VKeyWitnessSet")]
-    [InlineData("BootstrapWitnessSet")]
-    [InlineData("PlutusV1ScriptSet")]
-    [InlineData("PlutusV2ScriptSet")]
-    [InlineData("PlutusV3ScriptSet")]
+    [InlineData("VKeyWitnesses")]
+    [InlineData("BootstrapWitnesses")]
+    [InlineData("PlutusV1Scripts")]
+    [InlineData("PlutusV2Scripts")]
+    [InlineData("PlutusV3Scripts")]
     [InlineData("ByronTransactions")]
     public void ListsOfPlainElementsAllocateNothing(string member)
     {
@@ -366,11 +366,11 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
             "RequiredSigners" => () => Facade.WalkRequiredSigners(body),
             "ReferenceInputs" => () => Facade.WalkReferenceInputs(body),
             "ProposalProcedures" => () => Facade.WalkProposalProcedures(body),
-            "VKeyWitnessSet" => () => Facade.WalkVKeyWitnesses(set),
-            "BootstrapWitnessSet" => () => Facade.WalkBootstrapWitnesses(set),
-            "PlutusV1ScriptSet" => () => Facade.WalkPlutusV1Scripts(set),
-            "PlutusV2ScriptSet" => () => Facade.WalkPlutusV2Scripts(set),
-            "PlutusV3ScriptSet" => () => Facade.WalkPlutusV3Scripts(set),
+            "VKeyWitnesses" => () => Facade.WalkVKeyWitnesses(set),
+            "BootstrapWitnesses" => () => Facade.WalkBootstrapWitnesses(set),
+            "PlutusV1Scripts" => () => Facade.WalkPlutusV1Scripts(set),
+            "PlutusV2Scripts" => () => Facade.WalkPlutusV2Scripts(set),
+            "PlutusV3Scripts" => () => Facade.WalkPlutusV3Scripts(set),
             "ByronTransactions" => () => Facade.WalkByronTransactions(byron),
             _ => throw new InvalidOperationException(member)
         };
@@ -385,7 +385,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
     // The three lists of union elements allocate only the case box of each element, the floor of a walk of the model member.
     [Theory]
     [InlineData("Certificates")]
-    [InlineData("NativeScriptSet")]
+    [InlineData("NativeScripts")]
     [InlineData("PlutusDataSet")]
     public void ListsOfUnionElementsAllocateOnlyTheirCaseBoxes(string member)
     {
@@ -396,14 +396,14 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Func<long> facade = member switch
         {
             "Certificates" => () => Facade.WalkCertificates(body),
-            "NativeScriptSet" => () => Facade.WalkNativeScripts(set),
+            "NativeScripts" => () => Facade.WalkNativeScripts(set),
             "PlutusDataSet" => () => Facade.WalkPlutusData(set),
             _ => throw new InvalidOperationException(member)
         };
         Func<long> floor = member switch
         {
             "Certificates" => () => FloorCertificates(conway),
-            "NativeScriptSet" => () => FloorNativeScripts(postAlonzo),
+            "NativeScripts" => () => FloorNativeScripts(postAlonzo),
             "PlutusDataSet" => () => FloorPlutusData(postAlonzo),
             _ => throw new InvalidOperationException(member)
         };

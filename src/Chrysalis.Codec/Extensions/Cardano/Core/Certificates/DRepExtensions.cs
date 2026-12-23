@@ -31,7 +31,7 @@ public static class DRepExtensions
         /// Gets the key hash or script hash of the DRep, if applicable.
         /// </summary>
         /// <value>The key or script hash bytes, or null for abstain/no-confidence.</value>
-        public Hash28? KeyHash => self switch
+        public Hash28? Hash => self switch
         {
             DRepAddrKeyHash dRepAddrKeyHash => new Hash28(dRepAddrKeyHash.KeyHash.AsSpan()),
             DRepScriptHash dRepScriptHash => new Hash28(dRepScriptHash.ScriptHash.AsSpan()),

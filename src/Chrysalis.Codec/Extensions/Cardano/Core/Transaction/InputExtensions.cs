@@ -107,7 +107,7 @@ public static class InputExtensions
         return place;
     }
 
-    private static Redeemer CombineRedeemerEntry(RedeemerKey key, RedeemerValue value)
+    internal static Redeemer CombineRedeemerEntry(RedeemerKey key, RedeemerValue value)
     {
         ReadOnlySpan<byte> keyContent = ArrayContent(key.Raw.Span);
         ReadOnlySpan<byte> valueContent = ArrayContent(value.Raw.Span);

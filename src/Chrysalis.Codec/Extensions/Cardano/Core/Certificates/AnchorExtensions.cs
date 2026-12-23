@@ -11,6 +11,6 @@ public static class AnchorExtensions
     /// Gets the anchor URL as a <see cref="Uri"/>.
     /// </summary>
     /// <param name="self">The anchor instance.</param>
-    /// <returns>The anchor URL.</returns>
-    public static Uri Url(this Anchor self) => new(self.Url);
+    /// <returns>The anchor URL, or null if it is not an absolute URI.</returns>
+    public static Uri? ToUri(this Anchor self) => Uri.TryCreate(self.Url, UriKind.Absolute, out Uri? uri) ? uri : null;
 }

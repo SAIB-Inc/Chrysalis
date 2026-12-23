@@ -18,7 +18,7 @@ internal static class ParsedOutputs
     {
         Assert.True(expected.Address.Span.SequenceEqual(actual.Address.Span));
         Assert.Equal(Unsigned(expected.Coin), actual.Amount.Lovelace);
-        Dictionary<string, TokenBundleOutput> policies = actual.Amount.MultiAsset();
+        Dictionary<string, TokenBundleOutput> policies = actual.Amount.ToDictionary();
         Assert.Equal(expected.Assets.Count, policies.Count);
         foreach (Spec.Multiasset group in expected.Assets)
         {
