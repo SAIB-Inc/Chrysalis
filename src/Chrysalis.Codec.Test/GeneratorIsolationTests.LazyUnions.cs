@@ -206,12 +206,12 @@ public partial class GeneratorIsolationTests
     public void LazyUnionRefusesASelectedEmptyMapCaseWhoseMemberIsWrittenAsNull() =>
         _ = Assert.Throws<CborValidationException>(() => LazyRun(LazyRows.Value.Assembly, "Probe", "WrittenNulled", ""));
 
-    // Default, equality by case number and slice identity (the view bit ignored), ToString.
+    // Default, equality by case number and the bytes held, in whichever buffer (the view bit ignored), ToString.
     [Fact]
     public void LazyUnionDefaultAndEquality()
     {
         Assert.Equal("False|False|False|True|Choice(default)", LazyRun(LazyRows.Value.Assembly, "Probe", "Defaults"));
-        Assert.Equal("True|True|True|False|False|True", LazyRun(LazyRows.Value.Assembly, "Probe", "Equality", "A20001016161"));
+        Assert.Equal("True|True|True|True|False|True", LazyRun(LazyRows.Value.Assembly, "Probe", "Equality", "A20001016161"));
     }
 
     // A hinted member is wrapped under its case number and the case is not read: the map repeats key 0, which a read of the case refuses and a view does not.

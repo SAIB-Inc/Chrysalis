@@ -229,11 +229,11 @@ public sealed partial class CborSerializerCodeGen
 
                 {{members}}
                 /// <inheritdoc/>
-                public bool Equals({{name}} other) => ((_kind ^ other._kind) & 127) == 0 && _raw.Equals(other._raw){{eraEquals}};
+                public bool Equals({{name}} other) => ((_kind ^ other._kind) & 127) == 0 && global::System.MemoryExtensions.SequenceEqual(_raw.Span, other._raw.Span){{eraEquals}};
                 /// <inheritdoc/>
                 public override bool Equals(object? obj) => obj is {{name}} other && Equals(other);
                 /// <inheritdoc/>
-                public override int GetHashCode() => global::System.HashCode.Combine(_kind & 127, _raw{{eraPass}});
+                public override int GetHashCode() => global::System.HashCode.Combine(_kind & 127, global::Chrysalis.Codec.Serialization.Utils.ReadOnlyMemoryComparer.Instance.GetHashCode(_raw){{eraPass}});
                 /// <summary>Determines whether two <c>{{selfDoc}}</c> values hold the same case over the same bytes{{eraEqualsDoc}}.</summary>
                 public static bool operator ==({{name}} left, {{name}} right) => left.Equals(right);
                 /// <summary>Determines whether two <c>{{selfDoc}}</c> values differ.</summary>

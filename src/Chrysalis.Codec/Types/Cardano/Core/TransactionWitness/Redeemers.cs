@@ -37,6 +37,16 @@ public readonly partial record struct RedeemerKey : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
     [CborOrder(1)] public partial ulong Index { get; }
+
+    /// <summary>Compares the tag and the index, whatever buffer or encoding each key was read from; the default value equals only itself.</summary>
+    /// <param name="other">The key to compare.</param>
+    /// <returns>Whether both keys point at the same item.</returns>
+    public bool Equals(RedeemerKey other) =>
+        Raw.IsEmpty ? other.Raw.IsEmpty : !other.Raw.IsEmpty && Tag == other.Tag && Index == other.Index;
+
+    /// <summary>Returns a hash of the tag and the index.</summary>
+    /// <returns>The hash; 0 for the default value.</returns>
+    public override int GetHashCode() => Raw.IsEmpty ? 0 : HashCode.Combine(Tag, Index);
 }
 
 [CborSerializable]
