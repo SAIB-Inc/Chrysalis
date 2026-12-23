@@ -120,7 +120,7 @@ public sealed class OfficialUnionTxTests
     private static readonly byte[] AddressBytes = [0x60, .. new byte[28]];
     private static readonly ResolvedInput Funds = new(
         TransactionInput.Create(new TxId(new byte[32]), 0),
-        PostAlonzoTransactionOutput.Create(new Address(AddressBytes), Lovelace.Create(5_000_000)));
+        PostAlonzoTransactionOutput.Create(new AddressBytes(AddressBytes), Lovelace.Create(5_000_000)));
 
     [Fact]
     public void ToPlutusDataPreservesBoxedUnionAndReadsBoxedCases()
@@ -222,7 +222,7 @@ public sealed class OfficialUnionTxTests
         Assert.Equal(Convert.FromHexString("8103"), CborSerializer.Serialize(wrong));
         _ = Assert.Throws<CborValidationException>(() => new TxBuilder(new CliSnapshotProvider(pp, [Funds])).AddVoteDelegation(delegator, wrong));
 
-        Address address = new(AddressBytes);
+        AddressBytes address = new(AddressBytes);
         DatumHashOption wrongDatumCase = DatumHashOption.Read(Convert.FromHexString("82015820" + new string('0', 64)));
         DatumOption wrongDatum = wrongDatumCase;
         Assert.Equal(wrongDatumCase.Raw.ToArray(), CborSerializer.Serialize(wrongDatum));
@@ -286,7 +286,7 @@ public sealed class OfficialUnionTxTests
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBigInt"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBool"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.CborPrimitive"), unionTypes);
-        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Plutus.Address.Credential"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Plutus.Address.PlutusCredential"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Plutus.Address.Referenced`1"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.CborOption`1"), unionTypes);
 

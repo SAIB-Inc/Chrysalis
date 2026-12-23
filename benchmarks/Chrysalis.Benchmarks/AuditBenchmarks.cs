@@ -60,7 +60,7 @@ public class CoreBench
         id0 = payload[0..32]; id1 = payload[32..64]; id2 = payload[64..96];
         input = TransactionInput.Create(new(id0), 0); inputBytes = CborSerializer.Serialize(input);
         address = new byte[57]; address[0] = 0; payload.AsSpan(0, 56).CopyTo(address.AsSpan(1)); addrText = Bech32Util.Encode(address, "addr_test");
-        outputBytes = CborSerializer.Serialize(AlonzoTransactionOutput.Create(Address.Create(address), Lovelace.Create(5000000), null));
+        outputBytes = CborSerializer.Serialize(AlonzoTransactionOutput.Create(AddressBytes.Create(address), Lovelace.Create(5000000), null));
         readUnion = typeof(CoreBench).GetMethod(nameof(ReadThroughFacade), BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(UnionBench.ResolveUnion(typeof(AlonzoTransactionOutput), "TransactionOutput")).CreateDelegate<Func<byte[], int>>();
         msg = payload.AsSpan(0, 32).ToArray(); byte[] seed = RandomNumberGenerator.GetBytes(32); key = Ed25519.SeedAndPublicKeyFromSeed(seed); CryptographicOperations.ZeroMemory(seed); pub = key.AsSpan(32, 32).ToArray(); sig = Ed25519.SignWithSeedAndPublicKey(msg, key); if (!Ed25519.Verify(sig, msg, pub))
@@ -215,7 +215,7 @@ public class TxBench
 
         script = PlutusV3Script.Create(File.ReadAllBytes(Path.Combine(Fixtures.Root, "../data/plutus_use_cases/escrow-redeem_1-1.flat"))); redeemers = RedeemerList.Create([RedeemerEntry.Create(0, 0, PlutusInt.Create(1), ExUnits.Create(1000, 2000))]);
 #if !CHRYSALIS_PINNED_HARNESS
-        Address address = Address.Create(core.address);
+        AddressBytes address = AddressBytes.Create(core.address);
         AlonzoTransactionOutput change = AlonzoTransactionOutput.Create(address, Lovelace.Create(4_800_000), null);
         transferDraft = NewBuilder(false).AddOutput(change).BuildPostMary();
         scriptDraft = NewBuilder(true).AddOutput(change).BuildPostMary();
@@ -250,7 +250,7 @@ public class TxBench
 #endif
     private TransactionBuilder NewBuilder(bool scripted, bool useReference = false)
     {
-        TransactionBuilder b = TransactionBuilder.Create(pp); Address addr = Address.Create(core.address);
+        TransactionBuilder b = TransactionBuilder.Create(pp); AddressBytes addr = AddressBytes.Create(core.address);
         TransactionInput input = TransactionInput.Create(new(core.id0), 0);
         if (scripted)
         {

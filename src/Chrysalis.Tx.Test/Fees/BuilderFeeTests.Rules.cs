@@ -153,7 +153,7 @@ public sealed partial class BuilderFeeTests
     {
         (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
         PlutusV2Script v2 = PlutusV2Script.Create(script.ScriptBytes);
-        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address.Span[0], .. ((Script)v2).Hash().AsSpan()]),
+        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new AddressBytes((byte[])[input.Output.Address.Span[0], .. ((Script)v2).Hash().AsSpan()]),
             input.Output.Amount, DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42))));
         ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.FromAmount(2_000_000)).WithScriptRef(script).Build());
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(v2, PlutusInt.Create(42)))

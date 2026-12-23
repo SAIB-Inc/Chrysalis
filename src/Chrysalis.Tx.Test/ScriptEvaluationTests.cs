@@ -21,7 +21,7 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
 
     private static readonly byte[] AddressBytes = [0x60, .. new byte[28]];
     private static readonly ResolvedInput Funds = new(TransactionInput.Create(new TxId(new byte[32]), 0),
-        PostAlonzoTransactionOutput.Create(new Address(AddressBytes), Lovelace.Create(5_000_000)));
+        PostAlonzoTransactionOutput.Create(new AddressBytes(AddressBytes), Lovelace.Create(5_000_000)));
 
     [Fact]
     public void EvaluateRejectsANonUnitV3MintResult()

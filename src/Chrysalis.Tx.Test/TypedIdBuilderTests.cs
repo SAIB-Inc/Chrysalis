@@ -138,7 +138,7 @@ public sealed class TypedIdBuilderTests
 
     private static TransactionInput Input(byte id, ulong index) => TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), index);
 
-    private static AlonzoTransactionOutput Output(ulong lovelace) => AlonzoTransactionOutput.Create(Address.Create(new byte[57]), Lovelace.Create(lovelace), null);
+    private static AlonzoTransactionOutput Output(ulong lovelace) => AlonzoTransactionOutput.Create(AddressBytes.Create(new byte[57]), Lovelace.Create(lovelace), null);
 
     // Bytes that no machine runs: for the rows that only build.
     private static Script Opaque()

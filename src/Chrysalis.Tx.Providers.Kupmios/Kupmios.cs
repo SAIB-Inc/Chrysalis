@@ -434,7 +434,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
         return new(CborSerializer.Serialize(ProviderValues.RequireScriptHash(value, ScriptHash.Parse(match.ScriptHash), Provider, operation)));
     }
 
-    private static Address CreateAddress(string bech32Address) => new(Wallet.Models.Addresses.Address.FromBech32(bech32Address).ToBytes());
+    private static AddressBytes CreateAddress(string bech32Address) => new(Wallet.Models.Addresses.Address.FromBech32(bech32Address).ToBytes());
 
     /// <summary>
     /// Disposes the underlying HTTP clients.

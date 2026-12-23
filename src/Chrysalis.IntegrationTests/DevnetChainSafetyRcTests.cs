@@ -97,5 +97,5 @@ public sealed class DevnetChainSafetyRcTests
 
     private static ResolvedInput Utxo(byte id, ulong lovelace) => new(TransactionInput.Create(new TxId((byte[])[.. Enumerable.Repeat(id, 32)]), 0), Output(lovelace));
 
-    private static TransactionOutput Output(ulong lovelace, byte[]? to = null) => PostAlonzoTransactionOutput.Create(new Address(to ?? Wallet), Lovelace.Create(lovelace));
+    private static TransactionOutput Output(ulong lovelace, byte[]? to = null) => PostAlonzoTransactionOutput.Create(new AddressBytes(to ?? Wallet), Lovelace.Create(lovelace));
 }

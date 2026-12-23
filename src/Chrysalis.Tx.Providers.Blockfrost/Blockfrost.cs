@@ -234,7 +234,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
             { DataHash: not null } => throw ProviderHttp.Unusable(Provider, operation, "invalid datum hash"),
             _ => null
         };
-        TransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(ChrysalisWallet.Address.FromBech32(utxo.Address).ToBytes()),
+        TransactionOutput output = PostAlonzoTransactionOutput.Create(new AddressBytes(ChrysalisWallet.Address.FromBech32(utxo.Address).ToBytes()),
             value, datum, script is { } present ? new CborEncodedValue(CborSerializer.Serialize(present)) : null);
         return new(outref, output);
     }

@@ -29,7 +29,7 @@ public class TransactionBuilderTests
 
     private static AlonzoTransactionOutput MakeOutput(ulong lovelace) =>
         AlonzoTransactionOutput.Create(
-            Address.Create(FakeAddress),
+            AddressBytes.Create(FakeAddress),
             Lovelace.Create(lovelace),
             null);
 

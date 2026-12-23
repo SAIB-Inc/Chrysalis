@@ -33,7 +33,7 @@ public sealed class CliBalanceGoldenTests(BuilderFeeFixture fixture) : IClassFix
         JsonElement facts = file.RootElement;
         ProtocolParams pp = fixture.Pp(fixture.Row("F01")) with { MinFeeA = Fact(facts, "fee_a"), MinFeeB = Fact(facts, "fee_b"), AdaPerUTxOByte = Fact(facts, "utxo_cost_per_byte") };
         ResolvedInput input = new(TransactionInput.Create(new TxId(new byte[32]), Fact(facts, row + "_input_index")),
-            PostAlonzoTransactionOutput.Create(new Address(Wallet), Lovelace.Create(Fact(facts, row + "_input_lovelace"))));
+            PostAlonzoTransactionOutput.Create(new AddressBytes(Wallet), Lovelace.Create(Fact(facts, row + "_input_lovelace"))));
         string address = WalletAddress.FromBytes(Wallet).ToBech32();
         PostMaryTransaction built = Assert.IsType<PostMaryTransaction>((await new TxBuilder(new CliSnapshotProvider(pp, [input])).AddInput(input).PayLovelace(address, 2_000_000).SetChangeAddress(address).CompleteAsync(TestContext.Current.CancellationToken)).Value);
         ulong fee = built.Body.Fee, change = built.Body.Outputs.Last().Amount.Lovelace, cliFee = Fact(facts, row + "_cli_fee"), cliChange = Fact(facts, row + "_cli_change");

@@ -105,7 +105,7 @@ public sealed class FeeEngineTests
     {
         PostMaryTransaction seed = Tx(Row("F11"));
         TransactionInput input = Assert.Single(seed.Body.Inputs);
-        Address address = new(seed.Body.Outputs.First().Address);
+        AddressBytes address = new(seed.Body.Outputs.First().Address);
         PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(address, Lovelace.FromAmount(2_000_000),
             scriptRef: new CborEncodedValue(Convert.FromHexString(hex)));
         Assert.Throws<InvalidDataException>(() => FeeEngine.ReferenceScriptSize([input], [], [new ResolvedInput(input, output)]));
@@ -651,7 +651,7 @@ public sealed class FeeEngineTests
     {
         JsonElement row = Row("F01");
         PostMaryTransaction seed = Tx(row);
-        Address address = new(seed.Body.Outputs.First().Address);
+        AddressBytes address = new(seed.Body.Outputs.First().Address);
         PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(address, Lovelace.FromAmount(1));
         ConwayTransactionBody body = ConwayTransactionBody.Create(
             inputs: Assert.IsType<ConwayTransactionBody>(seed.Body.Value).Inputs, outputs: CborList.Create<TransactionOutput>([output]), fee: 0,

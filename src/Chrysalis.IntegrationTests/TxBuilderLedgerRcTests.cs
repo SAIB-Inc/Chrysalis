@@ -93,7 +93,7 @@ public sealed class TxBuilderLedgerRcTests
         NativeScript otherScript = ScriptAll.Create(CborList.Create([paidScript]));
         string paidPolicy = paidScript.HashHex(), otherPolicy = otherScript.HashHex();
         OutputValue change = ((OutputValue)Lovelace.Create(payment)).WithToken(otherPolicy, "01", 1).WithToken(otherPolicy, "02", 1).WithToken(otherPolicy, "03", 1);
-        ulong minimum = FeeEngine.MinLovelace(PostAlonzoTransactionOutput.Create(new Address(chain.AddressBytes), change), pp.AdaPerUTxOByte!.Value);
+        ulong minimum = FeeEngine.MinLovelace(PostAlonzoTransactionOutput.Create(new AddressBytes(chain.AddressBytes), change), pp.AdaPerUTxOByte!.Value);
         // A holds the only paid token and is the larger of the two (the first selection takes the largest); with A alone the change is short of its minimum by 1 ADA and the fee above the fixed fee, which the spare B closes.
         OutputValue held = change.WithLovelace(payment + minimum + pp.MinFeeB!.Value - 1_000_000).WithToken(paidPolicy, "00", 1);
         PostMaryTransaction mint = await chain.BuildAsync(1, t => t.AddMint(PolicyId.Parse(paidPolicy), new() { ["00"] = 1 }, paidScript).AddMint(PolicyId.Parse(otherPolicy), new() { ["01"] = 1, ["02"] = 1, ["03"] = 1 }, otherScript)

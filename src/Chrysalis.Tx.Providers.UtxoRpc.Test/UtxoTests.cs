@@ -22,7 +22,7 @@ public sealed class UtxoTests
     public void ReferenceScriptParityRejectsAProviderDrop()
     {
         TransactionInput reference = TransactionInput.Create(new TxId(new byte[32]), 0);
-        Address address = Address.Create(TestData.AddressBytes());
+        AddressBytes address = AddressBytes.Create(TestData.AddressBytes());
         Lovelace amount = Lovelace.Create(10);
         CborEncodedValue script = new(CborSerializer.Serialize<Script>(PlutusV1Script.Create(new byte[] { 0 })));
         ResolvedInput present = new(reference, PostAlonzoTransactionOutput.Create(address, amount, null, script));

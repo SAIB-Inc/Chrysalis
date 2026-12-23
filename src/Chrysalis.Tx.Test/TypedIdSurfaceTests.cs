@@ -85,7 +85,7 @@ public class TypedIdSurfaceTests
     [InlineData("Chrysalis.Tx.Models.ICardanoDataProvider", "GetUtxoByOutRefAsync", "TxId, ulong, CancellationToken", "Task<ResolvedInput>", true)]
     [InlineData("Chrysalis.Tx.Models.ICardanoDataProvider", "GetTransactionMetadataAsync", "TxId, CancellationToken", "Task<Metadata?>", true)]
     [InlineData("Chrysalis.Tx.Providers.Blockfrost", "GetScriptAsync", "ScriptHash, CancellationToken", "Task<Script>", true)]
-    [InlineData("Chrysalis.Tx.Models.ChainPoint", "BlockHash", "-", "BlockHash", true)]
+    [InlineData("Chrysalis.Tx.Models.SnapshotPoint", "BlockHash", "-", "BlockHash", true)]
     [InlineData("Chrysalis.Tx.Providers.ProviderValues", "RequireScriptHash", "Script, ScriptHash, string, string", "Script", true)]
     [InlineData("Chrysalis.Tx.Providers.Kupmios", "GetUtxosByOutRefsAsync", "List<ValueTuple<string,ulong>>, CancellationToken", "Task<List<ResolvedInput>>", false)]
     public void TypedMemberExists(string typeName, string member, string parameters, string result, bool present)

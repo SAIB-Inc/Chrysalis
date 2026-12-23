@@ -13,10 +13,8 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using Chrysalis.Codec.Types.Plutus.Address;
 using SAIB.Cbor.Serialization;
-using PlutusAddress = Chrysalis.Codec.Types.Plutus.Address.Address;
-using PlutusKey = Chrysalis.Codec.Types.Plutus.Address.VerificationKey;
-using PlutusScript = Chrysalis.Codec.Types.Plutus.Address.Script;
 
 namespace Chrysalis.Benchmarks;
 
@@ -250,7 +248,7 @@ public class UnionBench
               (typeof(CborULong), Convert.FromHexString("1BFFFFFFFFFFFFFFFF")), (typeof(CborString), Convert.FromHexString("6161")),
               (typeof(CborBytes), Convert.FromHexString("4101")), (typeof(CborBool), Convert.FromHexString("F5")),
               (typeof(CborDouble), Convert.FromHexString("FB3FF8000000000000")), (typeof(CborArray), Convert.FromHexString("8101")), (typeof(CborMap), map)]),
-            (ResolveUnion(typeof(PlutusKey), "Credential"), [(typeof(PlutusKey), payment), (typeof(PlutusScript), Convert.FromHexString("D87A9F581C" + hash + "FF"))])
+            (ResolveUnion(typeof(VerificationKeyCredential), "PlutusCredential"), [(typeof(VerificationKeyCredential), payment), (typeof(ScriptCredential), Convert.FromHexString("D87A9F581C" + hash + "FF"))])
         ]);
         _nestedFourth = BuildNestedAll(
         [

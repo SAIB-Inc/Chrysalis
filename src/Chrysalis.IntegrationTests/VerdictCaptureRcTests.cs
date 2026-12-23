@@ -116,7 +116,7 @@ public sealed class VerdictCaptureRcTests
         string suffix = "_v" + version.ToString(CultureInfo.InvariantCulture);
 
         // One confirmed set-up: the shared collateral and reference-script outputs, then each shape's own spent outputs, every one with a lovelace of its own so that it is found again by it.
-        Address wallet = new(chain.AddressBytes);
+        AddressBytes wallet = new(chain.AddressBytes);
         ulong lovelace = 2_000_000;
         List<(string Name, TransactionOutput Output)> outputs =
         [
@@ -279,7 +279,7 @@ public sealed class VerdictCaptureRcTests
     private static string Text(ResolvedInput input) => Convert.ToHexStringLower(input.Outref.TransactionId.AsSpan()) + "#" + input.Outref.Index.ToString(CultureInfo.InvariantCulture);
 
     // An output locked by a public script (an inline datum for a Plutus one) or at the wallet's key.
-    private static TransactionOutput Locked(Lock kind, Address wallet, ulong lovelace) => kind switch
+    private static TransactionOutput Locked(Lock kind, AddressBytes wallet, ulong lovelace) => kind switch
     {
         Lock.V2 => DevnetScripts.WithDatum(DevnetScripts.AddressOf(V2), lovelace, PlutusInt.Create(42), inline: true),
         Lock.V3 => DevnetScripts.WithDatum(DevnetScripts.AddressOf(V3), lovelace, PlutusInt.Create(42), inline: true),

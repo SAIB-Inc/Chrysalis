@@ -98,5 +98,5 @@ public class Tier2aTxStructWrappersTests
 
     private static ResolvedInput Input(ulong index, byte[] hash, CborEncodedValue? script) => new(
         TransactionInput.Create(new TxId(new byte[32]), index),
-        PostAlonzoTransactionOutput.Create(new Address((byte[])[0x70, .. hash]), Lovelace.Create(5), scriptRef: script));
+        PostAlonzoTransactionOutput.Create(new AddressBytes((byte[])[0x70, .. hash]), Lovelace.Create(5), scriptRef: script));
 }

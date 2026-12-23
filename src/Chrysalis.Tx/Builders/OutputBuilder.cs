@@ -6,7 +6,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Fees;
-using Address = Chrysalis.Codec.Types.Cardano.Core.Common.Address;
 
 namespace Chrysalis.Tx.Builders;
 
@@ -78,7 +77,7 @@ public sealed class OutputBuilder
     /// </summary>
     internal TransactionOutput Build(ulong? coinsPerUtxoByte = null)
     {
-        Address address = new(_addressBytes);
+        AddressBytes address = new(_addressBytes);
         TransactionOutput built = (_datum, _scriptRef) switch
         {
             (null, null) => AlonzoTransactionOutput.Create(address, Amount, null),

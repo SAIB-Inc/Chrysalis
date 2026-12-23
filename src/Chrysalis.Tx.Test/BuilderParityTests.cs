@@ -40,7 +40,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     public async Task Template_WritesAValidityStartOfZero()
     {
         ResolvedInput funds = new(TransactionInput.Create(new TxId([1, .. new byte[31]]), 0),
-            PostAlonzoTransactionOutput.Create(Address.Create(OwnAddress), Lovelace.Create(30_000_000)));
+            PostAlonzoTransactionOutput.Create(AddressBytes.Create(OwnAddress), Lovelace.Create(30_000_000)));
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(fixture.Pp(fixture.Row("F01")), [funds]))
             .SetChangeAddress(WalletAddress.FromBytes(OwnAddress).ToBech32()).AddStaticParty("payee", WalletAddress.FromBytes(OtherAddress).ToBech32())
             .AddInput((options, _) => options.Utxo = funds).SetValidFrom(0)
@@ -95,7 +95,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         ResolvedInput locked = new(TransactionInput.Create(new TxId([0x30, .. new byte[31]]), 0),
             new OutputBuilder([0x70, .. script.Hash().AsSpan()], Lovelace.Create(10_000_000)).WithInlineDatum(PlutusInt.Create(1)).Build());
         ResolvedInput collateral = new(TransactionInput.Create(new TxId([0x40, .. new byte[31]]), 0),
-            PostAlonzoTransactionOutput.Create(Address.Create(OwnAddress), LovelaceWithMultiAsset.Create(10_000_000, TestScripts.OneToken(new string('a', 56)))));
+            PostAlonzoTransactionOutput.Create(AddressBytes.Create(OwnAddress), LovelaceWithMultiAsset.Create(10_000_000, TestScripts.OneToken(new string('a', 56)))));
         TransactionBuilder draft = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
             .AddOutput(Other, Lovelace.Create(20_000_000)).AddCollateral(collateral.Outref);
         Transaction transaction = await new TxBuilder(new CliSnapshotProvider(pp, [funds, locked, collateral])).SetChangeAddress(Own).AddUnspentOutputs([funds])
@@ -306,7 +306,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     private static string Other => WalletAddress.FromBytes(OtherAddress).ToBech32();
 
     private static ResolvedInput Funds(ulong lovelace, byte id = 1) => new(TransactionInput.Create(new TxId([id, .. new byte[31]]), 0),
-        PostAlonzoTransactionOutput.Create(Address.Create(OwnAddress), Lovelace.Create(lovelace)));
+        PostAlonzoTransactionOutput.Create(AddressBytes.Create(OwnAddress), Lovelace.Create(lovelace)));
 
     private TxBuilder Medium(params ResolvedInput[] utxos) => new TxBuilder(new CliSnapshotProvider(fixture.Pp(fixture.Row("F01")), [.. utxos])).SetChangeAddress(Own).AddUnspentOutputs(utxos);
 

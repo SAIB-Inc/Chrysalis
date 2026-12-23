@@ -1,19 +1,16 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Plutus.Address;
 using Chrysalis.Wallet.Models.Addresses;
 using Chrysalis.Codec;
 using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Models.Keys;
 using Chrysalis.Wallet.Utils;
 using Chrysalis.Wallet.Words;
-using CodecAddress = Chrysalis.Codec.Types.Cardano.Core.Common.Address;
-using PlutusAddress = Chrysalis.Codec.Types.Plutus.Address.Address;
-using PlutusCredential = Chrysalis.Codec.Types.Plutus.Address.Credential;
-using PlutusInline = Chrysalis.Codec.Types.Plutus.Address.Inline<Chrysalis.Codec.Types.Plutus.Address.Credential>;
-using PlutusPointerRef = Chrysalis.Codec.Types.Plutus.Address.PointerRef<Chrysalis.Codec.Types.Plutus.Address.Credential>;
-using PlutusReferenced = Chrysalis.Codec.Types.Plutus.Address.Referenced<Chrysalis.Codec.Types.Plutus.Address.Credential>;
-using PlutusScript = Chrysalis.Codec.Types.Plutus.Address.Script;
-using PlutusVerificationKey = Chrysalis.Codec.Types.Plutus.Address.VerificationKey;
+using PlutusInline = Chrysalis.Codec.Types.Plutus.Address.Inline<Chrysalis.Codec.Types.Plutus.Address.PlutusCredential>;
+using PlutusPointerRef = Chrysalis.Codec.Types.Plutus.Address.PointerRef<Chrysalis.Codec.Types.Plutus.Address.PlutusCredential>;
+using PlutusReferenced = Chrysalis.Codec.Types.Plutus.Address.Referenced<Chrysalis.Codec.Types.Plutus.Address.PlutusCredential>;
 
 namespace Chrysalis.Wallet.Test.Addresses;
 
@@ -108,8 +105,8 @@ public class AddressTests
     // A CIP-19 part as a credential of its kind: the script hash as a Script credential, any other part as a key credential.
     private static PlutusCredential Cip19Credential(string name) => name switch
     {
-        "script" => PlutusScript.Create(Cip19Part(name)),
-        _ => PlutusVerificationKey.Create(Cip19Part(name)),
+        "script" => ScriptCredential.Create(Cip19Part(name)),
+        _ => VerificationKeyCredential.Create(Cip19Part(name)),
     };
 
     #region End-to-End Derivation: Key Hashes
@@ -119,7 +116,7 @@ public class AddressTests
     [InlineData(false)]
     public void FromCredentialsRejectsDefaultCredential(bool defaultPayment)
     {
-        PlutusCredential valid = PlutusVerificationKey.Create(new byte[28]);
+        PlutusCredential valid = VerificationKeyCredential.Create(new byte[28]);
         PlutusCredential payment = defaultPayment ? default : valid;
         PlutusCredential stake = defaultPayment ? valid : default;
         _ = Assert.Throws<CborValidationException>(() => Address.FromCredentials(NetworkType.Mainnet, AddressType.Base, payment, stake));
@@ -743,7 +740,7 @@ public class AddressTests
             Address.FromScriptHashWithStake(NetworkType.Mainnet, paymentHash, stakeHash).ToBytes(),
             Address.FromScriptHashWithStake(NetworkType.Mainnet, paymentHash, stakeSpan).ToBytes());
 
-        CodecAddress codecAddress = CodecAddress.Create(rawBytes);
+        AddressBytes codecAddress = AddressBytes.Create(rawBytes);
         Assert.Equal(ExpectedMainnetBase, Address.FromBytes(codecAddress.Value.Span).ToBech32());
         Assert.Equal(ExpectedMainnetBase, Bech32Util.Encode(codecAddress.Value.Span, "addr"));
     }
@@ -753,9 +750,9 @@ public class AddressTests
     {
         byte[] paymentHash = Convert.FromHexString(ExpectedPaymentHash);
         byte[] stakeHash = Convert.FromHexString(ExpectedStakeHash);
-        PlutusVerificationKey paymentCred = PlutusVerificationKey.Create(paymentHash);
-        PlutusScript scriptCred = PlutusScript.Create(paymentHash);
-        PlutusVerificationKey stakeCred = PlutusVerificationKey.Create(stakeHash);
+        VerificationKeyCredential paymentCred = VerificationKeyCredential.Create(paymentHash);
+        ScriptCredential scriptCred = ScriptCredential.Create(paymentHash);
+        VerificationKeyCredential stakeCred = VerificationKeyCredential.Create(stakeHash);
 
         Address baseAddr = Address.FromCredentials(NetworkType.Mainnet, AddressType.Base, paymentCred, stakeCred);
         Assert.Equal(ExpectedMainnetBase, baseAddr.ToBech32());
@@ -778,8 +775,8 @@ public class AddressTests
     [Fact]
     public void FromCredentials_DelegationWithScriptPaymentCredential_BuildsStakeAddress()
     {
-        PlutusScript scriptCred = PlutusScript.Create(Convert.FromHexString(ExpectedPaymentHash));
-        PlutusVerificationKey stakeCred = PlutusVerificationKey.Create(Convert.FromHexString(ExpectedStakeHash));
+        ScriptCredential scriptCred = ScriptCredential.Create(Convert.FromHexString(ExpectedPaymentHash));
+        VerificationKeyCredential stakeCred = VerificationKeyCredential.Create(Convert.FromHexString(ExpectedStakeHash));
 
         Address delegation = Address.FromCredentials(NetworkType.Mainnet, AddressType.Delegation, scriptCred, stakeCred);
 
@@ -902,8 +899,8 @@ public class AddressTests
         (PublicKey paymentPub, PublicKey stakePub) = CreateTestKeyPair();
         byte[] paymentHash = Convert.FromHexString(ExpectedPaymentHash);
         byte[] stakeHash = Convert.FromHexString(ExpectedStakeHash);
-        PlutusVerificationKey payCred = PlutusVerificationKey.Create(paymentHash);
-        PlutusVerificationKey stakeCred = PlutusVerificationKey.Create(stakeHash);
+        VerificationKeyCredential payCred = VerificationKeyCredential.Create(paymentHash);
+        VerificationKeyCredential stakeCred = VerificationKeyCredential.Create(stakeHash);
 
         AddressType[] unsupported =
         [
@@ -950,12 +947,12 @@ public class AddressTests
 
         if (paymentIsScript)
         {
-            PlutusScript pay = Assert.IsType<PlutusScript>(plutus.PaymentCredential.Value);
+            ScriptCredential pay = Assert.IsType<ScriptCredential>(plutus.PaymentCredential.Value);
             Assert.Equal(expectedPay, pay.ScriptHash.ToArray());
         }
         else
         {
-            PlutusVerificationKey pay = Assert.IsType<PlutusVerificationKey>(plutus.PaymentCredential.Value);
+            VerificationKeyCredential pay = Assert.IsType<VerificationKeyCredential>(plutus.PaymentCredential.Value);
             Assert.Equal(expectedPay, pay.VerificationKeyHash.ToArray());
         }
 
@@ -971,13 +968,13 @@ public class AddressTests
             Some<PlutusReferenced> some = Assert.IsType<Some<PlutusReferenced>>(plutus.StakeCredential.Value);
             if (stakeIsScript)
             {
-                PlutusScript stake = Assert.IsType<PlutusScript>(Assert.IsType<PlutusInline>(some.Value.Value).Value.Value);
+                ScriptCredential stake = Assert.IsType<ScriptCredential>(Assert.IsType<PlutusInline>(some.Value.Value).Value.Value);
                 Assert.Equal(expectedStake, stake.ScriptHash.ToArray());
                 stakeCbor = "d8799fd87981d87a81581c" + Convert.ToHexStringLower(expectedStake) + "ff";
             }
             else
             {
-                PlutusVerificationKey stake = Assert.IsType<PlutusVerificationKey>(Assert.IsType<PlutusInline>(some.Value.Value).Value.Value);
+                VerificationKeyCredential stake = Assert.IsType<VerificationKeyCredential>(Assert.IsType<PlutusInline>(some.Value.Value).Value.Value);
                 Assert.Equal(expectedStake, stake.VerificationKeyHash.ToArray());
                 stakeCbor = "d8799fd87981d87981581c" + Convert.ToHexStringLower(expectedStake) + "ff";
             }
@@ -1012,13 +1009,13 @@ public class AddressTests
         PlutusInline inline = Assert.IsType<PlutusInline>(some.Value.Value);
         if (stakeIsScript)
         {
-            PlutusScript script = Assert.IsType<PlutusScript>(inline.Value.Value);
+            ScriptCredential script = Assert.IsType<ScriptCredential>(inline.Value.Value);
             Assert.Equal(expectedStake, script.ScriptHash.ToArray());
             Assert.Equal("d8799fd87981d87a81581c" + Convert.ToHexStringLower(expectedStake) + "ff", Convert.ToHexStringLower(CborSerializer.Serialize(stakeRef)));
         }
         else
         {
-            PlutusVerificationKey vkey = Assert.IsType<PlutusVerificationKey>(inline.Value.Value);
+            VerificationKeyCredential vkey = Assert.IsType<VerificationKeyCredential>(inline.Value.Value);
             Assert.Equal(expectedStake, vkey.VerificationKeyHash.ToArray());
             Assert.Equal("d8799fd87981d87981581c" + Convert.ToHexStringLower(expectedStake) + "ff", Convert.ToHexStringLower(CborSerializer.Serialize(stakeRef)));
         }

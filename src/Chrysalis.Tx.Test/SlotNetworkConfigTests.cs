@@ -95,5 +95,5 @@ public sealed class SlotNetworkConfigTests
         new TxBuilder(provider).AddUnspentOutputs([Funds]).ProvideCollateral([Collateral]).SetChangeAddress(BlockfrostTests.Address);
 
     private static ResolvedInput Utxo(ulong index, ulong lovelace) => new(TransactionInput.Create(new TxId((byte[])[.. Enumerable.Repeat((byte)0x31, 32)]), index),
-        PostAlonzoTransactionOutput.Create(new Address(WalletAddress.FromBech32(BlockfrostTests.Address).ToBytes()), Lovelace.Create(lovelace)));
+        PostAlonzoTransactionOutput.Create(new AddressBytes(WalletAddress.FromBech32(BlockfrostTests.Address).ToBytes()), Lovelace.Create(lovelace)));
 }

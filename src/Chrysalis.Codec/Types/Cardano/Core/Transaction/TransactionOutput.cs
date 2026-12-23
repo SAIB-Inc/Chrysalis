@@ -33,7 +33,7 @@ public readonly partial struct TransactionOutput : ICborType
 [CborList]
 public readonly partial record struct AlonzoTransactionOutput : ICborType
 {
-    [CborOrder(0)] public partial Address Address { get; }
+    [CborOrder(0)] public partial AddressBytes Address { get; }
     [CborOrder(1)] public partial OutputValue Amount { get; }
     [CborOrder(2)] public partial DatumHash? DatumHash { get; }
 }
@@ -42,7 +42,7 @@ public readonly partial record struct AlonzoTransactionOutput : ICborType
 [CborMap]
 public readonly partial record struct PostAlonzoTransactionOutput : ICborType
 {
-    [CborProperty(0)] public partial Address Address { get; }
+    [CborProperty(0)] public partial AddressBytes Address { get; }
     [CborProperty(1)] public partial OutputValue Amount { get; }
     [CborProperty(2)] public partial DatumOption? Datum { get; }
     [CborProperty(3)] public partial CborEncodedValue? ScriptRef { get; }

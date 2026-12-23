@@ -114,7 +114,7 @@ public sealed class NarrowSafetyTests
         KeyValuePair<TransactionInput, TransactionOutput> pair = Assert.Single(original.Utxos);
         DatumOption? datum = field == "datum" ? DatumHashOption.Create(new DatumHash(new byte[32])) : null;
         CborEncodedValue? script = field == "script" ? new CborEncodedValue(Convert.FromHexString("82024101")) : null;
-        PostAlonzoTransactionOutput changed = PostAlonzoTransactionOutput.Create(new Address(pair.Value.Address.ToArray()), pair.Value.Amount, datum, script);
+        PostAlonzoTransactionOutput changed = PostAlonzoTransactionOutput.Create(new AddressBytes(pair.Value.Address.ToArray()), pair.Value.Amount, datum, script);
         UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, TransactionOutput> { [pair.Key] = changed });
         _ = Assert.ThrowsAny<XunitException>(() => ProtocolOracles.AssertUtxos(expected.RootElement.GetProperty("utxos"), actual));
     }
@@ -203,7 +203,7 @@ public sealed class NarrowSafetyTests
             default:
                 throw new InvalidOperationException("Unknown literal fixture form.");
         }
-        PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(source.Output.Address.ToArray()), source.Output.Amount, datum, script);
+        PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new AddressBytes(source.Output.Address.ToArray()), source.Output.Amount, datum, script);
         UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, TransactionOutput> { [FundingSelection.ParseInputReference(outref)] = output });
         using (JsonDocument correct = JsonDocument.Parse(expected.ToJsonString()))
         {
@@ -272,6 +272,6 @@ public sealed class NarrowSafetyTests
         JsonProperty output = Assert.Single(expected.RootElement.GetProperty("utxos").EnumerateObject());
         byte[] address = Convert.FromHexString(output.Value.GetProperty("addressHex").GetString()!);
         return new ResolvedInput(TransactionInput.Create(new TxId(Enumerable.Repeat(id, 32).ToArray()), 0),
-            PostAlonzoTransactionOutput.Create(new Address(address), Lovelace.Create(amount)));
+            PostAlonzoTransactionOutput.Create(new AddressBytes(address), Lovelace.Create(amount)));
     }
 }

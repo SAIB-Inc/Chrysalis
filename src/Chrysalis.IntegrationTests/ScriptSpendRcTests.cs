@@ -41,7 +41,7 @@ public sealed class SpendSetUp
 
     private async Task RunAsync(DevnetChain chain, CancellationToken cancellationToken)
     {
-        Address wallet = new(chain.AddressBytes);
+        AddressBytes wallet = new(chain.AddressBytes);
         (Script Lock, bool Inline)[] kinds = [(DevnetScripts.Spend(1), false), (DevnetScripts.Spend(2), true), (DevnetScripts.Fail(1), false), (DevnetScripts.Fail(2), true),
             (DevnetScripts.Spend(1), false), (DevnetScripts.Guard(10), false), (DevnetScripts.Spend(2), false), (DevnetScripts.Guard(11), false)];
         List<(string Name, TransactionOutput Output)> outputs = [.. Locks.Select((name, index) => (name, DevnetScripts.WithDatum(DevnetScripts.AddressOf(kinds[index].Lock), 10_000_001 + (ulong)index, Datum(name), kinds[index].Inline)))];
@@ -218,7 +218,7 @@ public sealed partial class ScriptSpendRcTests(SpendSetUp setUp) : IClassFixture
     {
         await using DevnetChain chain = await DevnetChain.OpenAsync(key, "datum", cancellationToken);
         PlutusData datum = PlutusInt.Create(99);
-        PostMaryTransaction transaction = await chain.BuildAsync(1, builder => builder.ProvideDatum(datum).AddOutput(DevnetScripts.WithDatum(new Address(chain.AddressBytes), 3_000_007, datum, inline: false)), cancellationToken);
+        PostMaryTransaction transaction = await chain.BuildAsync(1, builder => builder.ProvideDatum(datum).AddOutput(DevnetScripts.WithDatum(new AddressBytes(chain.AddressBytes), 3_000_007, datum, inline: false)), cancellationToken);
         PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(transaction.Witnesses.Value);
         chain.Require(1, witnesses.PlutusDataSet is { Count: 1 } && witnesses.Redeemers is null);
         _ = await chain.AcceptAsync(1, transaction, fromFunds: true, cancellationToken);

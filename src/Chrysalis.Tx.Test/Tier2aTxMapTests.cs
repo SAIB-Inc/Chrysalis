@@ -28,7 +28,7 @@ public class Tier2aTxMapTests
 
     private static TransactionBuilder BaseBuilder() => new TransactionBuilder()
         .AddInput(TransactionInput.Create(new TxId(TxHash), 0))
-        .AddOutput(AlonzoTransactionOutput.Create(Address.Create(AddrBytes), Lovelace.Create(2_000_000), null))
+        .AddOutput(AlonzoTransactionOutput.Create(AddressBytes.Create(AddrBytes), Lovelace.Create(2_000_000), null))
         .SetFee(200_000);
 
     private static ProtocolParams TestParams() => new(
@@ -94,7 +94,7 @@ public class Tier2aTxMapTests
             Convert.FromHexString("A105A2820000820182186418648200008202820A14"));
         ResolvedInput utxo = new(
             TransactionInput.Create(new TxId(TxHash), 0),
-            AlonzoTransactionOutput.Create(Address.Create(AddrBytes), Lovelace.Create(5_000_000), null));
+            AlonzoTransactionOutput.Create(AddressBytes.Create(AddrBytes), Lovelace.Create(5_000_000), null));
         UplcDataConstr txInfo = Assert.IsType<UplcDataConstr>(
             ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [utxo], null));
         Assert.Single(Assert.IsType<UplcDataMap>(txInfo.Fields[4]).Entries);
@@ -117,7 +117,7 @@ public class Tier2aTxMapTests
             Convert.FromHexString($"821A004C4B40A2581C{policyHex}A1416101581C{policyHex}A2416102416105"));
         ResolvedInput colUtxo = new(
             TransactionInput.Create(new TxId(TxHash), 1),
-            AlonzoTransactionOutput.Create(Address.Create(AddrBytes), dupMultiVal, null));
+            AlonzoTransactionOutput.Create(AddressBytes.Create(AddrBytes), dupMultiVal, null));
         TransactionBuilder colBuilder = TransactionBuilder.Create(pp);
         Assert.True(TransactionBuilderExtensions.TrySelectCollateral(colBuilder, 100_000, [colUtxo]));
         TransactionOutput colRet = Assert.IsType<TransactionOutput>(colBuilder.CollateralReturn);

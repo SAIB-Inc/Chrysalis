@@ -490,7 +490,7 @@ public sealed class DevnetIntegrationTests
 
     private static void AddReadBackOutputs(TxBuilder builder, string address)
     {
-        Address to = new(WalletAddress.FromBech32(address).ToBytes());
+        AddressBytes to = new(WalletAddress.FromBech32(address).ToBytes());
         Lovelace value = Lovelace.Create(3_000_000);
         byte[] datumHash = [.. Enumerable.Repeat((byte)0x11, 32)];
         CborEncodedValue inlineDatum = new(Convert.FromHexString("d87980"));

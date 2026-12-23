@@ -166,7 +166,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
             ? new CborEncodedValue(CborSerializer.Serialize(Script(referenceScript, operation))) : null;
         TransactionInput outref = TransactionInput.Create(TxId.Parse(txHash), index);
         TransactionOutput output = PostAlonzoTransactionOutput.Create(
-            new Address(ChrysalisWallet.Address.FromBech32(address).ToBytes()), value, datum, scriptRef);
+            new AddressBytes(ChrysalisWallet.Address.FromBech32(address).ToBytes()), value, datum, scriptRef);
         return new(outref, output);
     }
 

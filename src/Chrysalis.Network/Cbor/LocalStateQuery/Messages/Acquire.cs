@@ -26,8 +26,8 @@ public static class AcquireTypes
     /// Creates an Acquire message to acquire the ledger state at a specific chain point.
     /// </summary>
     /// <param name="point">The chain point to acquire.</param>
-    /// <returns>A <see cref="Messages.SpecificPoint"/> message.</returns>
-    public static Acquire SpecificPoint(Point point) => new SpecificPoint(0, point);
+    /// <returns>A <see cref="AcquirePoint"/> message.</returns>
+    public static Acquire SpecificPoint(Point point) => new AcquirePoint(0, point);
 
     /// <summary>
     /// Gets an Acquire message to acquire the ledger state at the volatile (most recent) tip.
@@ -48,7 +48,7 @@ public static class AcquireTypes
 [CborSerializable]
 [CborList]
 [CborIndex(0)]
-public partial record SpecificPoint(
+public partial record AcquirePoint(
     [CborOrder(0)] int Idx,
     [CborOrder(1)] Point Point
 ) : Acquire;

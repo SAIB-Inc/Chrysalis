@@ -166,7 +166,7 @@ public sealed class FundedIntegrationTests
             if (value.EnumerateObject().Count() != 1 || !value.TryGetProperty("lovelace", out JsonElement amount)) { continue; }
             string[] reference = property.Name.Split('#');
             TransactionInput input = TransactionInput.Create(TxId.Parse(reference[0]), ulong.Parse(reference[1], CultureInfo.InvariantCulture));
-            PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(WalletAddress.FromBech32(property.Value.GetProperty("address").GetString()!).ToBytes()), Lovelace.Create(amount.GetUInt64()));
+            PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new AddressBytes(WalletAddress.FromBech32(property.Value.GetProperty("address").GetString()!).ToBytes()), Lovelace.Create(amount.GetUInt64()));
             inputs.Add(new ResolvedInput(input, output));
         }
         return inputs;

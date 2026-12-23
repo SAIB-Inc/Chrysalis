@@ -13,7 +13,6 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
-using CoreAddress = Chrysalis.Codec.Types.Cardano.Core.Common.Address;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -24,7 +23,6 @@ using Chrysalis.Network.Cbor.LocalStateQuery;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using SAIB.Cbor.Serialization;
-using Credential = Chrysalis.Codec.Types.Plutus.Address.Credential;
 
 namespace Chrysalis.Codec.Test;
 
@@ -343,8 +341,8 @@ public sealed class TypedDispatchTests
         _ = Assert.IsType<Some<PlutusBigInt>>(CborSerializer.Deserialize<CborOption<PlutusBigInt>>(CborSerializer.Serialize(optSome)).Value);
         _ = Assert.IsType<None<PlutusBigInt>>(CborSerializer.Deserialize<CborOption<PlutusBigInt>>(CborSerializer.Serialize(optNone)).Value);
 
-        Referenced<Credential> referenced = Inline<Credential>.Create(VerificationKey.Create(new byte[28]));
-        _ = Assert.IsType<Inline<Credential>>(CborSerializer.Deserialize<Referenced<Credential>>(CborSerializer.Serialize(referenced)).Value);
+        Referenced<PlutusCredential> referenced = Inline<PlutusCredential>.Create(VerificationKeyCredential.Create(new byte[28]));
+        _ = Assert.IsType<Inline<PlutusCredential>>(CborSerializer.Deserialize<Referenced<PlutusCredential>>(CborSerializer.Serialize(referenced)).Value);
 
         Cip68<PlutusInt> cip68 = new(PlutusInt.Create(1), 1, PlutusInt.Create(99));
         Cip68<PlutusInt> cip68Round = CborSerializer.Deserialize<Cip68<PlutusInt>>(CborSerializer.Serialize(cip68));
@@ -368,14 +366,14 @@ public sealed class TypedDispatchTests
         CborMap<int, string> map = CborSerializer.Deserialize<CborMap<int, string>>(CborSerializer.Serialize(builtMap));
         Assert.Equal("one", map[1]);
 
-        Assert.NotNull(CborCodecCache.GetReader<CoreAddress>());
-        Assert.NotNull(CborCodecCache.GetWriter<CoreAddress>());
-        Assert.NotNull(CborCodecCache.GetReader<CoreAddress?>());
-        CoreAddress addr = CoreAddress.Create(new byte[] { 0x60, 0xAA, 0xBB });
-        Assert.Equal(addr.Value.ToArray(), CborSerializer.Deserialize<CoreAddress>(CborSerializer.Serialize(addr)).Value.ToArray());
+        Assert.NotNull(CborCodecCache.GetReader<AddressBytes>());
+        Assert.NotNull(CborCodecCache.GetWriter<AddressBytes>());
+        Assert.NotNull(CborCodecCache.GetReader<AddressBytes?>());
+        AddressBytes addr = AddressBytes.Create(new byte[] { 0x60, 0xAA, 0xBB });
+        Assert.Equal(addr.Value.ToArray(), CborSerializer.Deserialize<AddressBytes>(CborSerializer.Serialize(addr)).Value.ToArray());
         ArrayBufferWriter<byte> addrBuf = new();
-        GenericSerializationUtil.Write<CoreAddress?>(addrBuf, addr);
-        Assert.Equal(addr.Value.ToArray(), CborSerializer.Deserialize<CoreAddress?>(addrBuf.WrittenMemory)!.Value.Value.ToArray());
+        GenericSerializationUtil.Write<AddressBytes?>(addrBuf, addr);
+        Assert.Equal(addr.Value.ToArray(), CborSerializer.Deserialize<AddressBytes?>(addrBuf.WrittenMemory)!.Value.Value.ToArray());
 
         AbstractDispatchUnion<int> abs = AbstractDispatchCase<int>.Create(99);
         Assert.False(typeof(ICborCodecRegistrar).IsAssignableFrom(typeof(AbstractDispatchUnion<int>)));

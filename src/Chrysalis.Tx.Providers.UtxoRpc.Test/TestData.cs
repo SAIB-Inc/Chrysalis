@@ -6,7 +6,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Google.Protobuf;
 using Utxorpc.V1Beta.Query;
-using LedgerAddress = Chrysalis.Codec.Types.Cardano.Core.Common.Address;
+using LedgerAddress = Chrysalis.Codec.Types.Cardano.Core.Common.AddressBytes;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.Tx.Providers.UtxoRpcTests;

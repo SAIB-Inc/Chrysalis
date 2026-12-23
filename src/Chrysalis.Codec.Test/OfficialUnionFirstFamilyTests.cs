@@ -20,8 +20,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using CScript = Chrysalis.Codec.Types.Cardano.Core.Scripts.Script;
 using Credential = Chrysalis.Codec.Types.Cardano.Core.Transaction.Credential;
-using PlutusCredential = Chrysalis.Codec.Types.Plutus.Address.Credential;
-using PlutusScript = Chrysalis.Codec.Types.Plutus.Address.Script;
 using Target = Chrysalis.Codec.Types.Cardano.Core.Certificates.Target;
 
 namespace Chrysalis.Codec.Test;
@@ -254,7 +252,7 @@ public class OfficialUnionFirstFamilyTests
         CheckDefault<TransactionBody>("TransactionBody(default)", static u => u is null, TransactionBody.Write);
         CheckDefault<TransactionOutput>("TransactionOutput(default)", static u => u is null, TransactionOutput.Write);
         CheckDefault<TransactionWitnessSet>("TransactionWitnessSet(default)", static u => u is null, TransactionWitnessSet.Write);
-        CheckDefault<PlutusCredential>("Credential(default)", static u => u is null, PlutusCredential.Write);
+        CheckDefault<PlutusCredential>("PlutusCredential(default)", static u => u is null, PlutusCredential.Write);
         CheckDefault<Referenced<PlutusCredential>>("Referenced(default)", static u => u is null, Referenced<PlutusCredential>.Write);
         CheckDefault<CborOption<Referenced<PlutusCredential>>>("CborOption(default)", static u => u is null, CborOption<Referenced<PlutusCredential>>.Write);
     }
@@ -613,7 +611,7 @@ public class OfficialUnionFirstFamilyTests
              ("6161", typeof(CborString)), ("4101", typeof(CborBytes)), ("F5", typeof(CborBool)), ("F6", typeof(CborNull)),
              ("FB3FF8000000000000", typeof(CborDouble)), ("8101", typeof(CborArray)), ("A10102", typeof(CborMap))]);
         Assert.Equal(new byte[] { 0xF6 }, CborSerializer.Serialize<CborPrimitive>(new CborNull()));
-        CheckVectors(PlutusCredential.Read, PlutusCredential.Write, [(PlutusCredentialWire, typeof(VerificationKey)), ("D87A9F581C" + Hash28Hex + "FF", typeof(PlutusScript))]);
+        CheckVectors(PlutusCredential.Read, PlutusCredential.Write, [(PlutusCredentialWire, typeof(VerificationKeyCredential)), ("D87A9F581C" + Hash28Hex + "FF", typeof(ScriptCredential))]);
         CheckVectors(Referenced<PlutusCredential>.Read, Referenced<PlutusCredential>.Write,
             [("D87981" + PlutusCredentialWire, typeof(Inline<PlutusCredential>)), (PointerWire, typeof(PointerRef<PlutusCredential>))]);
         CheckVectors(CborOption<Referenced<PlutusCredential>>.Read, CborOption<Referenced<PlutusCredential>>.Write,
@@ -652,7 +650,7 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(nameof(PlutusBigInt), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusBigInt.Read(foreign)).TypePath));
         Assert.Equal(nameof(CborPrimitive), UnionPathComponent(Assert.Throws<CborDecodeException>(() => CborPrimitive.Read(new byte[] { 0xC0 })).TypePath));
         Assert.Equal(nameof(PlutusBool), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusBool.Read(foreign)).TypePath));
-        Assert.Equal(nameof(Chrysalis.Codec.Types.Plutus.Address.Credential), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusCredential.Read(foreign)).TypePath));
+        Assert.Equal(nameof(PlutusCredential), UnionPathComponent(Assert.Throws<CborDecodeException>(() => PlutusCredential.Read(foreign)).TypePath));
         Assert.Equal(nameof(Referenced<>), UnionPathComponent(Assert.Throws<CborDecodeException>(() => Referenced<PlutusCredential>.Read(foreign)).TypePath));
         Assert.Equal(nameof(CborOption<>), UnionPathComponent(Assert.Throws<CborDecodeException>(() => CborOption<Referenced<PlutusCredential>>.Read(foreign)).TypePath));
         AssertWriteRefused(w => PlutusData.Write(w, default));
@@ -679,7 +677,7 @@ public class OfficialUnionFirstFamilyTests
         byte[] credential = Convert.FromHexString(PlutusCredentialWire);
         byte[] option = Convert.FromHexString("D8799F" + PointerWire + "FF");
         AssertOneCaseBox(() => sink = PlutusData.Read(LovelaceWire).Raw.Length, () => boxed = PlutusUint64.Read(LovelaceWire));
-        AssertOneCaseBox(() => sink = PlutusCredential.Read(credential).Raw.Length, () => boxed = VerificationKey.Read(credential));
+        AssertOneCaseBox(() => sink = PlutusCredential.Read(credential).Raw.Length, () => boxed = VerificationKeyCredential.Read(credential));
         AssertOneCaseBox(() => sink = CborOption<Referenced<PlutusCredential>>.Read(option).Raw.Length, () => boxed = Some<Referenced<PlutusCredential>>.Read(option));
         GC.KeepAlive(sink);
         GC.KeepAlive(boxed);
@@ -688,7 +686,7 @@ public class OfficialUnionFirstFamilyTests
     [Fact]
     public void FourthFamilyGenericCasesComposeAndRoundTrip()
     {
-        Referenced<PlutusCredential> inline = Inline<PlutusCredential>.Create(VerificationKey.Create(new byte[28]));
+        Referenced<PlutusCredential> inline = Inline<PlutusCredential>.Create(VerificationKeyCredential.Create(new byte[28]));
         Referenced<PlutusCredential> pointer = PointerRef<PlutusCredential>.Create(1, 2, 3);
         CborOption<Referenced<PlutusCredential>> none = None<Referenced<PlutusCredential>>.Create();
         CborOption<Referenced<PlutusCredential>> some = Some<Referenced<PlutusCredential>>.Create(pointer);
@@ -1038,7 +1036,7 @@ public class OfficialUnionFirstFamilyTests
                     .Any(static a => a.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute"))
                 .OrderBy(static t => t.Name, StringComparer.Ordinal)
         ];
-        Assert.Equal(["AccountBalanceInterval", "AuxiliaryData", "Block", "BlockHeaderBody", "ByronSignatureData", "ByronSignatureDelegation", "ByronSscPayload", "ByronSscProof", "CborOption`1", "CborPrimitive", "Certificate", "Credential", "DRep", "DatumOption", "GovAction", "Guard", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "PlutusBigInt", "PlutusBool", "PlutusData", "ProtocolParamUpdate", "Redeemers", "Referenced`1", "Relay", "Script", "Target", "TokenBundle", "Transaction", "TransactionBody", "TransactionMetadatum", "TransactionOutput", "TransactionWitnessSet"], [.. officialUnions.Select(static t => t.Name)]);
+        Assert.Equal(["AccountBalanceInterval", "AuxiliaryData", "Block", "BlockHeaderBody", "ByronSignatureData", "ByronSignatureDelegation", "ByronSscPayload", "ByronSscProof", "CborOption`1", "CborPrimitive", "Certificate", "DRep", "DatumOption", "GovAction", "Guard", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "PlutusBigInt", "PlutusBool", "PlutusCredential", "PlutusData", "ProtocolParamUpdate", "Redeemers", "Referenced`1", "Relay", "Script", "Target", "TokenBundle", "Transaction", "TransactionBody", "TransactionMetadatum", "TransactionOutput", "TransactionWitnessSet"], [.. officialUnions.Select(static t => t.Name)]);
 
         string platformAssemblies = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string
             ?? throw new InvalidOperationException("Missing TRUSTED_PLATFORM_ASSEMBLIES.");
