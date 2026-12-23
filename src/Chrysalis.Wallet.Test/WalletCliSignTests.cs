@@ -1,6 +1,5 @@
 using System.Reflection;
 using Chrysalis.Codec;
-using Chrysalis.Wallet.CIPs.CIP8.Extensions;
 using Chrysalis.Wallet.CIPs.CIP8.Models;
 using Chrysalis.Wallet.Models.Addresses;
 using Chrysalis.Wallet.Models.Enums;
@@ -25,7 +24,7 @@ public class WalletCliSignTests
             int exitCode = await RunSignAsync(directory, signingKey, null, address, output);
 
             Assert.Equal(0, exitCode);
-            CoseSign1 signed = CoseMessageExtensions.FromCip8Format(await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken));
+            CoseSign1 signed = CoseSign1.FromCip8Format(await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken));
             Assert.Equal("a201276761646472657373581d" + address.ToHex(), Convert.ToHexStringLower(signed.ProtectedHeaders));
         }
         finally

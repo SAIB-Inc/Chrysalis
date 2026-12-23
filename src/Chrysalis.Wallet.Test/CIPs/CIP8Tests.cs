@@ -190,7 +190,7 @@ public class CIP8Tests
         Assert.StartsWith("cms_", cip8String, StringComparison.Ordinal);
 
         // Parse back
-        CoseSign1 parsed = CoseMessageExtensions.FromCip8Format(cip8String);
+        CoseSign1 parsed = CoseSign1.FromCip8Format(cip8String);
 
         // Verify it's the same
         _ = Assert.IsType<CoseSign1>(parsed);
@@ -235,7 +235,7 @@ public class CIP8Tests
         Assert.NotNull(messageWithUnderscore);
         Assert.NotNull(cip8WithUnderscore);
 
-        CoseSign1 parsed = CoseMessageExtensions.FromCip8Format(cip8WithUnderscore);
+        CoseSign1 parsed = CoseSign1.FromCip8Format(cip8WithUnderscore);
 
         Assert.Equal(messageWithUnderscore.ProtectedHeaders, parsed.ProtectedHeaders);
         Assert.Equal(messageWithUnderscore.UnprotectedHeaders.Value, parsed.UnprotectedHeaders.Value);
@@ -641,7 +641,7 @@ public class CIP8Tests
 
         Assert.Equal(Cip8Literal, BuildWireCoseSign1([], unprotectedHex, payload, signature).ToCip8Format());
 
-        CoseSign1 parsed = CoseMessageExtensions.FromCip8Format(Cip8Literal);
+        CoseSign1 parsed = CoseSign1.FromCip8Format(Cip8Literal);
 
         Assert.Empty(parsed.ProtectedHeaders);
         Assert.Equal(unprotectedHex, Convert.ToHexStringLower(parsed.UnprotectedHeaders.Raw.Span));
@@ -695,8 +695,8 @@ public class CIP8Tests
 
         long expectedAlloc = AllocationAssert.Measure(Baseline, Baseline);
         long actualAlloc = AllocationAssert.Measure(
-            () => _ = CoseMessageExtensions.FromCip8Format(cip8),
-            () => _ = CoseMessageExtensions.FromCip8Format(cip8));
+            () => _ = CoseSign1.FromCip8Format(cip8),
+            () => _ = CoseSign1.FromCip8Format(cip8));
 
         Assert.True(
             actualAlloc <= expectedAlloc,
@@ -718,7 +718,7 @@ public class CIP8Tests
         _ = caseName;
         string input = $"{prefix}{data}AAAAAA";
 
-        _ = Assert.Throws<FormatException>(() => CoseMessageExtensions.FromCip8Format(input));
+        _ = Assert.Throws<FormatException>(() => CoseSign1.FromCip8Format(input));
     }
 
     [Theory]
@@ -733,7 +733,7 @@ public class CIP8Tests
         string valid = MakeCip8WithChecksumOfDecodedData(canonicalData);
         string stale = valid.Replace(canonicalData, mutatedData, StringComparison.Ordinal);
 
-        _ = Assert.Throws<FormatException>(() => CoseMessageExtensions.FromCip8Format(stale));
+        _ = Assert.Throws<FormatException>(() => CoseSign1.FromCip8Format(stale));
     }
 
     [Fact]
@@ -741,7 +741,7 @@ public class CIP8Tests
     {
         string corrupted = "cms_hEChAzkD51gnQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQwECZADyaZmw";
 
-        _ = Assert.Throws<FormatException>(() => CoseMessageExtensions.FromCip8Format(corrupted));
+        _ = Assert.Throws<FormatException>(() => CoseSign1.FromCip8Format(corrupted));
     }
 
     [Fact]
@@ -749,7 +749,7 @@ public class CIP8Tests
     {
         string unknownPrefix = MakeCip8WithChecksumOfDecodedData("hECgQEIBAA").Replace("cms_", "cmx_", StringComparison.Ordinal);
 
-        _ = Assert.Throws<FormatException>(() => CoseMessageExtensions.FromCip8Format(unknownPrefix));
+        _ = Assert.Throws<FormatException>(() => CoseSign1.FromCip8Format(unknownPrefix));
     }
 
     private static CoseSign1 BuildWireCoseSign1(

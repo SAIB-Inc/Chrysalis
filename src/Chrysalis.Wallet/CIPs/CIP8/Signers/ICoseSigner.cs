@@ -1,4 +1,5 @@
 using Chrysalis.Wallet.CIPs.CIP8.Models;
+using Chrysalis.Wallet.Models.Addresses;
 using Chrysalis.Wallet.Models.Keys;
 
 namespace Chrysalis.Wallet.CIPs.CIP8.Signers;
@@ -21,7 +22,7 @@ public interface ICoseSigner
         byte[] payload,
         PrivateKey signingKey,
         byte[]? externalAad = null,
-        byte[]? address = null,
+        Address? address = null,
         bool hashPayload = false);
 
     /// <summary>

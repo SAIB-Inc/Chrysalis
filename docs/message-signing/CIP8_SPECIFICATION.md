@@ -144,15 +144,11 @@ public partial record TextLabel(string Value) : Label;
 
 #### SigStructure (for creating signature)
 ```csharp
-[CborSerializable]
-[CborList]
-public partial record SigStructure(
-    [CborOrder(0)] string Context,        // "Signature" or "Signature1"
-    [CborOrder(1)] byte[] BodyProtected,  // Protected headers from message
-    [CborOrder(2)] byte[] SignProtected,  // Empty for Signature1, signer headers for Signature
-    [CborOrder(3)] byte[] ExternalAad,    // External additional authenticated data
-    [CborOrder(4)] byte[] Payload         // Message payload
-) : CborBase;
+public sealed record SigStructure(
+    byte[] BodyProtected,  // Protected headers from message
+    byte[] ExternalAad,    // External additional authenticated data
+    byte[] Payload         // Message payload
+);                         // ToCbor() writes ["Signature1", protected, external_aad, payload]
 ```
 
 ### 4. Enumerations and Constants
@@ -162,12 +158,6 @@ public partial record SigStructure(
 public static class AlgorithmId
 {
     public const int EdDSA = -8;           // Pure EdDSA (Cardano's signature algorithm)
-}
-
-// Signature contexts for SigStructure
-public static class SigContext
-{
-    public const string Signature1 = "Signature1";
 }
 
 // Common COSE header labels
@@ -192,14 +182,14 @@ public interface ICoseSigner
         byte[] payload, 
         PrivateKey signingKey, 
         byte[]? externalAad = null, 
-        byte[]? address = null, 
+        Address? address = null,
         bool hashPayload = false);
     
     bool VerifyCoseSign1(
         CoseSign1 coseSign1, 
         PublicKey verificationKey, 
         byte[]? externalAad = null, 
-        byte[]? address = null);
+        byte[]? payload = null);
     
     CoseSign BuildCoseSign(
         byte[] payload,
@@ -282,9 +272,7 @@ public class CoseSign1Builder
         
         // Build SigStructure for signing
         var sigStructure = new SigStructure(
-            Context: SigContext.Signature1,
             BodyProtected: protectedHeaderMap.GetBytes(),
-            SignProtected: Array.Empty<byte>(), // Empty for Signature1
             ExternalAad: _externalAad ?? Array.Empty<byte>(),
             Payload: payload
         );
@@ -325,7 +313,7 @@ public static class CoseMessageExtensions
     }
     
     // Parse from CIP-8 format
-    public static CoseSign1 FromCip8Format(string cip8Message)
+    internal static CoseSign1 FromCip8Format(string cip8Message)
     {
         // Validate format and checksum
         var prefixLength = cip8Message.IndexOf('_') + 1;
@@ -339,14 +327,14 @@ public static class CoseMessageExtensions
         var expectedChecksum = CalculateFnv32a(Base64UrlDecode(data));
         var actualChecksum = Base64UrlDecode(checksum);
         if (!expectedChecksum.SequenceEqual(actualChecksum))
-            throw new InvalidOperationException("Invalid checksum");
+            throw new FormatException("Invalid checksum");
         
         // Decode based on prefix
         var cbor = Base64UrlDecode(data);
         return prefix switch
         {
             "cms_" => CoseSign1.FromCbor(cbor),
-            _ => throw new NotSupportedException($"Unknown prefix: {prefix}")
+            _ => throw new FormatException($"Unknown prefix: {prefix}")
         };
     }
     
@@ -357,9 +345,7 @@ public static class CoseMessageExtensions
         byte[]? payload = null)
     {
         return new SigStructure(
-            Context: SigContext.Signature1,
             BodyProtected: message.ProtectedHeaders,
-            SignProtected: Array.Empty<byte>(),
             ExternalAad: externalAad ?? Array.Empty<byte>(),
             Payload: payload ?? message.Payload ?? throw new ArgumentException("Payload required")
         );

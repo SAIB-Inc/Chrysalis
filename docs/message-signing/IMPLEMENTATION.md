@@ -177,9 +177,7 @@ byte[] protectedHeaderBytes = output.WrittenSpan.ToArray();
 
 // Build Sig_structure (4 elements for Signature1)
 var sigStructure = new SigStructure(
-    Context: "Signature1",
     BodyProtected: protectedHeaderBytes,
-    SignProtected: [], // Not included in CBOR for Signature1
     ExternalAad: [],
     Payload: payload
 );
@@ -191,13 +189,13 @@ var signature = privateKey.Sign(sigBytes);
 
 ## 6. CIP-8 Format Encoding
 
-Implemented by `CoseMessageExtensions.ToCip8Format` and `CoseMessageExtensions.FromCip8Format`
-(`src/Chrysalis.Wallet/CIPs/CIP8/Extensions/CoseMessageExtensions.cs`).
+Implemented by `CoseMessageExtensions.ToCip8Format` and `CoseSign1.FromCip8Format`
+(`src/Chrysalis.Wallet/CIPs/CIP8/Extensions/CoseMessageExtensions.cs`, `src/Chrysalis.Wallet/CIPs/CIP8/Models/CoseSign1.cs`).
 
 - Wire framing: `cms_<base64url><checksum>` (canonical unpadded ASCII Base64Url, the 6-character checksum last, no separator).
 - Checksum: 32-bit FNV-1a over the COSE bytes (the decoded data, not the text), written big-endian (network
   byte order) and Base64Url-encoded (6 characters).
-- `FromCip8Format` validates ASCII and canonical unpadded Base64Url before verifying the checksum.
+- `FromCip8Format` validates ASCII and canonical unpadded Base64Url before verifying the checksum, and throws `FormatException` for every malformed input: a wrong checksum and an unknown prefix included.
 
 ## 7. Verification Process
 

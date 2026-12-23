@@ -13,6 +13,7 @@ For complete documentation, see:
 ```csharp
 using Chrysalis.Wallet.CIPs.CIP8.Builders;
 using Chrysalis.Wallet.CIPs.CIP8.Extensions;
+using Chrysalis.Wallet.CIPs.CIP8.Signers;
 
 // Sign a message
 var signedMessage = new CoseSign1Builder()
@@ -48,7 +49,4 @@ dotnet run --project src/Chrysalis.Wallet.Cli verify \
 
 ## Compatibility
 
-✅ Verified compatible with:
-- Rust cardano-message-signing library
-- Eternl wallet
-- CIP-8 specification
+The `COSE_Sign1` bytes and signature are verified compatible with the Rust cardano-message-signing library, Eternl and the CIP-8 specification; the `cms_` text form follows CIP-8 but is not checked against another implementation's string.
