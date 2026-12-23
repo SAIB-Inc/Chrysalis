@@ -429,6 +429,13 @@ public partial class GeneratorIsolationTests
         Assert.Contains("'Owner'", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void NullableTypeParameterFieldCompiles() =>
+        Assert.NotNull(CompileCollectionProbe(
+            "TypeParameterNullProbe",
+            "[CborSerializable, CborList] public partial record NullableBox<TValue>([CborOrder(0), CborNullable] TValue Value) : CborRecord;")
+            .GetType("TypeParameterNullProbe.NullableBox`1"));
+
     [Theory]
     [InlineData("CborList", "int", false)]
     [InlineData("CborList", "int?", false)]
