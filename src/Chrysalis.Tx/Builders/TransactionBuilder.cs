@@ -31,7 +31,7 @@ public class TransactionBuilder
     private ulong? _treasuryValue;
     internal ulong? Donation { get; private set; }
     // Keep both presence flags in the space formerly used by the nullable network ID.
-    private (int NetworkId, bool HasNetworkId, bool HasRedeemers, bool HasChangeOutput, bool HasCollateralReturn) _compactState;
+    private (int NetworkId, bool HasNetworkId, bool HasRedeemers, bool HasChangeOutput, bool HasCollateralReturn, bool AuxHashMade) _compactState;
     private TransactionOutput _changeOutput;
     private TransactionOutput _collateralReturn;
 
@@ -546,10 +546,11 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Sets the auxiliary data hash; null clears it.</summary>
+    /// <summary>Sets the auxiliary data hash, which Build writes as given; null clears it.</summary>
     public TransactionBuilder SetAuxiliaryDataHash(Hash32? hash)
     {
         _auxDataHash = hash?.ToArray();
+        _compactState.AuxHashMade = false;
         return this;
     }
 
@@ -557,6 +558,7 @@ public class TransactionBuilder
     internal TransactionBuilder SetAuxiliaryDataHashBytes(byte[]? hash)
     {
         _auxDataHash = hash is null ? null : CheckedHash(hash);
+        _compactState.AuxHashMade = hash is not null;
         return this;
     }
 
@@ -700,26 +702,29 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Sets the auxiliary data (replaces any existing).</summary>
+    /// <summary>Sets the auxiliary data (replaces any existing); a hash of the old auxiliary data that CalculateFee made is dropped.</summary>
     public TransactionBuilder SetAuxiliaryData(PostAlonzoAuxiliaryDataMap data)
     {
         _auxiliaryData = data;
         _metadata = null;
+        _auxDataHash = _compactState.AuxHashMade ? null : _auxDataHash;
         return this;
     }
 
-    /// <summary>Sets the metadata (replaces any existing).</summary>
+    /// <summary>Sets the metadata (replaces any existing); a hash of the old auxiliary data that CalculateFee made is dropped.</summary>
     public TransactionBuilder SetMetadata(Metadata metadata)
     {
         _auxiliaryData = PostAlonzoAuxiliaryDataMap.Create(transactionMetadata: metadata);
         _metadata = null;
+        _auxDataHash = _compactState.AuxHashMade ? null : _auxDataHash;
         return this;
     }
 
-    /// <summary>Adds a metadata entry under the given label.</summary>
+    /// <summary>Adds a metadata entry under the given label; a hash of the old auxiliary data that CalculateFee made is dropped.</summary>
     public TransactionBuilder AddMetadata(ulong label, TransactionMetadatum value)
     {
         (_metadata ??= [])[label] = value;
+        _auxDataHash = _compactState.AuxHashMade ? null : _auxDataHash;
         return this;
     }
 
@@ -834,6 +839,7 @@ public class TransactionBuilder
     /// A redeemer has 0 memory units and 0 steps, so its script cannot run: call <see cref="TransactionBuilderExtensions.Evaluate"/> and then <see cref="TransactionBuilderExtensions.CalculateFee"/> first.
     /// Redeemers given with <see cref="SetRedeemers"/> are written as given.
     /// The transaction has redeemers or witness datums and no script data hash, which <see cref="TransactionBuilderExtensions.CalculateFee"/> makes, <see cref="TransactionBuilderExtensions.Evaluate"/> clears when it changes the units, and <see cref="SetScriptDataHash"/> sets; this holds for redeemers given with <see cref="SetRedeemers"/> too.
+    /// The transaction has auxiliary data and no auxiliary data hash, which <see cref="TransactionBuilderExtensions.CalculateFee"/> makes and <see cref="AddMetadata"/>, <see cref="SetMetadata"/> and <see cref="SetAuxiliaryData"/> clear; a hash set with <see cref="SetAuxiliaryDataHash"/> is written as given.
     /// </exception>
     public Transaction Build()
     {
@@ -853,6 +859,11 @@ public class TransactionBuilder
         {
             throw new InvalidOperationException("The transaction has redeemers or witness datums and no script data hash, which the ledger needs for them: "
                 + "call CalculateFee before Build (after Evaluate, which clears the hash), or set the hash with SetScriptDataHash.");
+        }
+        if (_auxDataHash is null && BuildAuxiliaryData() is { })
+        {
+            throw new InvalidOperationException("The transaction has auxiliary data and no auxiliary data hash, which the ledger needs for it: "
+                + "call CalculateFee before Build (after the last change to the metadata, which clears the hash), or set the hash with SetAuxiliaryDataHash.");
         }
         return transaction;
     }

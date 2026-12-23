@@ -1762,6 +1762,33 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         AssertConservation(tx, 11_500_000);
     }
 
+    // Metadata needs its hash as redeemers need theirs: Build refuses it without one, by the step that makes it; a hash set by hand is written as given, even over metadata added after it.
+    [Fact]
+    public void BuildRefusesMetadataWithoutAnAuxiliaryDataHashAndWritesOneSetByHand()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        TransactionBuilder builder = Low(pp, Utxo(0xd1, 10_000_000), 2_000_000).AddMetadata(674, MetadatumText.Create("msg"));
+        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.Contains("no auxiliary data hash", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(TransactionBuilderExtensions.CalculateFee), refusal.Message, StringComparison.Ordinal);
+        byte[] given = [.. Enumerable.Repeat((byte)7, 32)];
+        PostMaryTransaction tx = Modern(builder.SetAuxiliaryDataHash(new Hash32(given)).AddMetadata(721, MetadatumText.Create("nft")).Build());
+        Assert.Equal(new Hash32(given), tx.Body.AuxiliaryDataHash);
+    }
+
+    // The hash CalculateFee made goes with the metadata it was made from: Build refuses until CalculateFee makes it again over the metadata as it stands.
+    [Fact]
+    public void BuildRefusesMetadataChangedAfterCalculateFeeUntilPricedAgain()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        TransactionBuilder builder = Low(pp, Utxo(0xd2, 10_000_000), 2_000_000).AddMetadata(674, MetadatumText.Create("msg")).CalculateFee([]);
+        _ = builder.AddMetadata(721, MetadatumText.Create("nft"));
+        Assert.Contains(nameof(TransactionBuilderExtensions.CalculateFee), Assert.Throws<InvalidOperationException>(() => builder.Build()).Message, StringComparison.Ordinal);
+        PostMaryTransaction tx = Modern(builder.CalculateFee([]).Build());
+        AuxiliaryData aux = Assert.NotNull(tx.AuxiliaryData);
+        Assert.Equal(new Hash32(HashUtil.Blake2b256(CborSerializer.Serialize(aux))), tx.Body.AuxiliaryDataHash);
+    }
+
     private static TransactionOutput Paying(ulong coin) => new OutputBuilder(Recipient, Lovelace.Create(coin)).Build();
 
     // The coins paid to Recipient in order, and the count of outputs at OtherRecipient, where these tests put the change.
