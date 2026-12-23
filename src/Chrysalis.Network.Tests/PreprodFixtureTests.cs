@@ -441,7 +441,7 @@ public class PreprodFixtureTests
         switch (file)
         {
             case "c1-in-p7-003.cbor":
-                Tip tip = Decode<Tip>(payload);
+                LedgerTipResponse tip = Decode<LedgerTipResponse>(payload);
                 SpecificPoint point = Assert.IsType<SpecificPoint>(tip.Point);
                 Assert.Equal(139040643UL, point.Slot);
                 Assert.Equal("6b39cb68f15c262776b550fb8ac375c2b76e13fad1dfe575d428c8e23c8df515", point.Hash.ToString());
