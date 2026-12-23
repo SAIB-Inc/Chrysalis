@@ -34,7 +34,7 @@ public record InputOptions<T>
     /// <summary>Gets or sets the redeemer map for script validation.</summary>
     public RedeemerMap? Redeemer { get; set; }
 
-    /// <summary>Gets or sets the redeemer builder function. Its redeemer points at this input's place among the transaction's inputs, with an Id or without one; the input must set Utxo or UtxoRef.</summary>
+    /// <summary>Gets or sets the redeemer builder function. Its redeemer points at this input's place among the transaction's inputs, with an Id or without one; the input must set Utxo or UtxoRef. A redeemer of another tag than Spend is refused.</summary>
     public Func<InputOutputMapping, T, TransactionBuilder, Redeemer<ICborType>>? RedeemerBuilder { get; set; }
 
     /// <summary>
@@ -42,9 +42,8 @@ public record InputOptions<T>
     /// </summary>
     /// <typeparam name="TData">The redeemer data type.</typeparam>
     /// <param name="factory">The factory function that builds redeemer data.</param>
-    /// <param name="tag">The redeemer tag (defaults to Spend).</param>
     /// <returns>This options instance for chaining.</returns>
-    public InputOptions<T> SetRedeemerBuilder<TData>(RedeemerDataBuilder<T, TData> factory, RedeemerTag tag = RedeemerTag.Spend)
+    public InputOptions<T> SetRedeemerBuilder<TData>(RedeemerDataBuilder<T, TData> factory)
         where TData : ICborType
     {
         ArgumentNullException.ThrowIfNull(factory);
@@ -52,7 +51,7 @@ public record InputOptions<T>
         RedeemerBuilder = (mapping, context, transactionBuilder) =>
         {
             TData data = factory(mapping, context, transactionBuilder);
-            return new Redeemer<ICborType>(tag, data, TxBuilder.PlaceholderExUnits);
+            return new Redeemer<ICborType>(RedeemerTag.Spend, data, TxBuilder.PlaceholderExUnits);
         };
         return this;
     }
@@ -62,14 +61,13 @@ public record InputOptions<T>
     /// </summary>
     /// <typeparam name="TData">The redeemer data type.</typeparam>
     /// <param name="factory">The factory function that builds redeemer data from the context.</param>
-    /// <param name="tag">The redeemer tag (defaults to Spend).</param>
     /// <returns>This options instance for chaining.</returns>
-    public InputOptions<T> SetRedeemerBuilder<TData>(Func<T, TData> factory, RedeemerTag tag = RedeemerTag.Spend)
+    public InputOptions<T> SetRedeemerBuilder<TData>(Func<T, TData> factory)
         where TData : ICborType
     {
         ArgumentNullException.ThrowIfNull(factory);
 
-        return SetRedeemerBuilder((_, context, _) => factory(context), tag);
+        return SetRedeemerBuilder((_, context, _) => factory(context));
     }
 }
 
@@ -153,7 +151,7 @@ public record MintOptions<T>
     /// <summary>Gets or sets the minting policy; null until it is set.</summary>
     public PolicyId? Policy { get; set; }
 
-    /// <summary>Gets or sets the assets to mint (name to quantity).</summary>
+    /// <summary>Gets or sets the assets to mint (asset name in hex to quantity): a key is the name's bytes in hex, so "0001" is the two bytes 00 01, not the text "0001".</summary>
     public Dictionary<string, long> Assets { get; init; } = [];
 
     /// <summary>Gets or sets the redeemer map for script validation.</summary>

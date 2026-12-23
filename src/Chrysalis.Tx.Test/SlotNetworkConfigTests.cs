@@ -23,12 +23,12 @@ public sealed class SlotNetworkConfigTests
 
     // Times from Pallas's well-known networks (pallas-traverse wellknown.rs): 20-second Byron slots, then 1-second slots.
     [Theory]
-    [InlineData(NetworkType.Mainnet, 0L, "2017-09-23T21:44:51Z")]
-    [InlineData(NetworkType.Mainnet, 4_492_800L, "2020-07-29T21:44:51Z")]
-    [InlineData(NetworkType.Preprod, 0L, "2022-06-01T00:00:00Z")]
-    [InlineData(NetworkType.Preprod, 86_399L, "2022-06-20T23:59:40Z")]
-    [InlineData(NetworkType.Preview, 0L, "2022-10-25T00:00:00Z")]
-    public void BuiltInProfilesConvertEveryEraBothWays(NetworkType network, long slot, string time)
+    [InlineData(NetworkType.Mainnet, 0UL, "2017-09-23T21:44:51Z")]
+    [InlineData(NetworkType.Mainnet, 4_492_800UL, "2020-07-29T21:44:51Z")]
+    [InlineData(NetworkType.Preprod, 0UL, "2022-06-01T00:00:00Z")]
+    [InlineData(NetworkType.Preprod, 86_399UL, "2022-06-20T23:59:40Z")]
+    [InlineData(NetworkType.Preview, 0UL, "2022-10-25T00:00:00Z")]
+    public void BuiltInProfilesConvertEveryEraBothWays(NetworkType network, ulong slot, string time)
     {
         SlotNetworkConfig config = SlotNetworkConfig.FromNetworkType(network);
         DateTimeOffset expected = DateTimeOffset.Parse(time, CultureInfo.InvariantCulture);
@@ -64,12 +64,12 @@ public sealed class SlotNetworkConfigTests
         SlotNetworkConfig config = new(start, [new(0, 20_000), new(10, 100)], endSlot: 50);
         Assert.Equal(start.AddSeconds(180), SlotUtil.GetUtcTimeFromSlot(config, 9));
         Assert.Equal(start.AddMilliseconds(203_900), SlotUtil.GetUtcTimeFromSlot(config, 49));
-        Assert.Equal(9L, SlotUtil.GetSlotFromUtcTime(config, start.AddMilliseconds(199_999)));
-        Assert.Equal(49L, SlotUtil.GetSlotFromUtcTime(config, start.AddMilliseconds(203_999)));
+        Assert.Equal(9UL, SlotUtil.GetSlotFromUtcTime(config, start.AddMilliseconds(199_999)));
+        Assert.Equal(49UL, SlotUtil.GetSlotFromUtcTime(config, start.AddMilliseconds(203_999)));
         Assert.Throws<SlotConversionException>(() => SlotUtil.GetUtcTimeFromSlot(config, 50));
         Assert.Throws<SlotConversionException>(() => SlotUtil.GetSlotFromUtcTime(config, start.AddSeconds(204)));
         Assert.Throws<SlotConversionException>(() => SlotUtil.GetSlotFromUtcTime(config, start.AddMilliseconds(-1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => SlotUtil.GetUtcTimeFromSlot(config, -1));
+        Assert.Throws<SlotConversionException>(() => SlotUtil.GetUtcTimeFromSlot(config, ulong.MaxValue));
         Assert.Throws<ArgumentOutOfRangeException>(() => new SlotNetworkConfig(start, [new(0, 20_000), new(10, 100)], endSlot: 9));
         Assert.Equal(10UL, new SlotNetworkConfig(start, [new(0, 20_000), new(10, 100)], endSlot: 10).EndSlot);
         SlotNetworkConfig overflows = new(start, [new(0, uint.MaxValue)], endSlot: 1_000_000);
@@ -77,8 +77,11 @@ public sealed class SlotNetworkConfigTests
         // A system start one tick past a whole millisecond keeps its tick, and slots convert back to themselves.
         SlotNetworkConfig ticks = new(start.AddTicks(1), [new(0, 1_000)]);
         Assert.Equal(start.AddTicks(1), SlotUtil.GetUtcTimeFromSlot(ticks, 0));
-        Assert.Equal(0L, SlotUtil.GetSlotFromUtcTime(ticks, SlotUtil.GetUtcTimeFromSlot(ticks, 0)));
-        Assert.Equal(5L, SlotUtil.GetSlotFromUtcTime(ticks, SlotUtil.GetUtcTimeFromSlot(ticks, 5)));
+        Assert.Equal(0UL, SlotUtil.GetSlotFromUtcTime(ticks, SlotUtil.GetUtcTimeFromSlot(ticks, 0)));
+        Assert.Equal(5UL, SlotUtil.GetSlotFromUtcTime(ticks, SlotUtil.GetUtcTimeFromSlot(ticks, 5)));
+        // A slot beyond the range of DateTimeOffset is the typed error, whole ulong range included.
+        Assert.Throws<SlotConversionException>(() => SlotUtil.GetUtcTimeFromSlot(ticks, ulong.MaxValue));
+        Assert.Throws<SlotConversionException>(() => SlotUtil.GetPosixTimeSecondsFromSlot(ticks, ulong.MaxValue));
     }
 
     [Theory]

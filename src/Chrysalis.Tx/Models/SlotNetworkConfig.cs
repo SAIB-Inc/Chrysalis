@@ -91,7 +91,7 @@ public sealed class SlotNetworkConfig
     }
 
     // The slot that holds a time: the time rounded down to its slot's start.
-    internal long ToSlot(DateTimeOffset time)
+    internal ulong ToSlot(DateTimeOffset time)
     {
         Int128 ticks = (Int128)time.UtcTicks - SystemStart.UtcTicks;
         if (ticks < 0)
@@ -100,7 +100,7 @@ public sealed class SlotNetworkConfig
         }
         int era = Array.FindLastIndex(_starts, start => start * TimeSpan.TicksPerMillisecond <= ticks);
         Int128 slot = _eras[era].StartSlot + ((ticks - (_starts[era] * TimeSpan.TicksPerMillisecond)) / ((Int128)_eras[era].SlotLengthMilliseconds * TimeSpan.TicksPerMillisecond));
-        return slot < (EndSlot ?? ulong.MaxValue) && slot <= long.MaxValue ? (long)slot : throw OutOfRange(slot);
+        return slot < (EndSlot ?? ulong.MaxValue) ? (ulong)slot : throw OutOfRange(slot);
     }
 
     // Milliseconds from the system start to a slot's start.

@@ -646,7 +646,7 @@ public sealed class TransactionTemplateBuilder<T>
             if ((inputOptions.Redeemer is not null || inputOptions.RedeemerBuilder is not null)
                 && (inputOptions.UtxoRef ?? inputOptions.Utxo?.Outref) is { } placed && !inputsNow.ContainsKey(placed))
             {
-                string input = string.IsNullOrEmpty(inputOptions.Id) ? $"{placed.TransactionId}#{placed.Index}" : $"\"{inputOptions.Id}\"";
+                string input = InputName(inputOptions);
                 throw new InvalidOperationException($"A pre-build hook removed the spending input {input}, which has a spend redeemer {(inputOptions.RedeemerBuilder is null ? "map" : "builder")}.");
             }
 
@@ -663,6 +663,12 @@ public sealed class TransactionTemplateBuilder<T>
 
                 if (redeemerObj != null)
                 {
+                    // An input's redeemer is a spend redeemer: another tag is refused, not written under that tag at the input's place.
+                    if (redeemerObj.Tag != RedeemerTag.Spend)
+                    {
+                        throw new InvalidOperationException($"The redeemer builder of the spending input {InputName(inputOptions)} returned a {redeemerObj.Tag} redeemer; an input's redeemer has the Spend tag.");
+                    }
+
                     ProcessRedeemer(buildContext, redeemerObj, inputIndex);
                 }
             }
@@ -750,6 +756,12 @@ public sealed class TransactionTemplateBuilder<T>
 
         buildContext.Redeemers[key] = value;
     }
+
+    // An input config's input as a message names it: by its Id, else by the UTxO reference it places.
+    private static string InputName(InputOptions<T> options) =>
+        string.IsNullOrEmpty(options.Id) && (options.UtxoRef ?? options.Utxo?.Outref) is { } placed
+            ? $"{placed.TransactionId}#{placed.Index}"
+            : $"\"{options.Id}\"";
 
     private void ProcessInputs(T param, BuildContext context)
     {

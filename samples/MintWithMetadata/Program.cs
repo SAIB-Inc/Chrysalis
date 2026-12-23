@@ -20,10 +20,14 @@ NativeScript policy = ScriptPubKey.Create(wallet.PaymentKey.GetPublicKey().ToKey
 PolicyId policyId = PolicyId.Parse(policy.HashHex());
 string assetName = Convert.ToHexStringLower("SampleToken"u8);
 
+// CIP-20 gives label 674 a map whose "msg" is a list of texts, each of at most 64 bytes.
+TransactionMetadatum line = MetadatumText.Create("minted with Chrysalis");
+TransactionMetadatum message = MetadatumMap.Create([new(MetadatumText.Create("msg"), MetadatumList.Create([line]))]);
+
 Transaction tx = await new TxBuilder(provider)
     .From(wallet.Address)
     .AddMint(policyId, new() { [assetName] = 1 }, policy)
-    .AddMetadata(674, MetadatumText.Create("minted with Chrysalis"))
+    .AddMetadata(674, message)
     .CompleteAsync();
 Console.WriteLine($"minted {policyId}.{assetName} in {await provider.SubmitTransactionAsync(tx.Sign(wallet))}");
 return 0;

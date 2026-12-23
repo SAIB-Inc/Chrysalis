@@ -708,6 +708,17 @@ public sealed class RedeemerPointerTests
         await StaticMapRow(LockedInput(true, true, options => options.SetRedeemerBuilder(_ => PlutusInt.Create(9))), true,
             "A pre-build hook removed the spending input \"locked\", which has a spend redeemer builder.", (0, 1));
 
+    /// <summary>An input's own redeemer builder that returns a redeemer of another tag than Spend fails the build by the tag and the input (its Id, else its UTxO reference); the redeemer is not written under that tag at the input's place.</summary>
+    [Theory]
+    [InlineData(RedeemerTag.Mint, true)]
+    [InlineData(RedeemerTag.Reward, false)]
+    public async Task RedeemerBuilderOfAnInputThatReturnsAnotherTagThanSpendFailsByTheTagAndTheInput(RedeemerTag tag, bool named)
+    {
+        string input = named ? "\"locked\"" : $"{string.Concat(Enumerable.Repeat("20", 32))}#0";
+        await StaticMapRow(LockedInput(false, named, options => options.RedeemerBuilder = (_, _, _) => new Redeemer<ICborType>(tag, PlutusInt.Create(9), RedeemerBuilder.DefaultExUnits())), true,
+            $"The redeemer builder of the spending input {input} returned a {tag} redeemer; an input's redeemer has the Spend tag.", (0, 1));
+    }
+
     /// <summary>A spend redeemer on an input with no Id, which a hook removed, fails the build by the UTxO reference the input was placed with, for a static map and for a builder; an input the hooks leave keeps its map entry.</summary>
     [Theory]
     [InlineData(true, false)] // the hook drops the input: the build names its reference
