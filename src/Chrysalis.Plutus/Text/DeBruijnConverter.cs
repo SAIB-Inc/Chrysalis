@@ -88,22 +88,10 @@ internal sealed class DeBruijnConverter
     private sealed class BiMap
     {
         private readonly Dictionary<int, int> _uniqueToLevel = [];
-        private readonly Dictionary<int, int> _levelToUnique = [];
 
-        internal void Insert(int unique, int level)
-        {
-            _uniqueToLevel[unique] = level;
-            _levelToUnique[level] = unique;
-        }
+        internal void Insert(int unique, int level) => _uniqueToLevel[unique] = level;
 
-        internal void Remove(int unique)
-        {
-            if (_uniqueToLevel.TryGetValue(unique, out int level))
-            {
-                _ = _levelToUnique.Remove(level);
-            }
-            _ = _uniqueToLevel.Remove(unique);
-        }
+        internal void Remove(int unique) => _ = _uniqueToLevel.Remove(unique);
 
         internal int? GetLevel(int unique) => _uniqueToLevel.TryGetValue(unique, out int level) ? level : null;
     }
