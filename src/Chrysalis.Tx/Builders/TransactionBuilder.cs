@@ -303,7 +303,7 @@ public class TransactionBuilder
         return AddCertificate(certificate, script, TxBuilder.ToPlutusData(redeemer), requiredSigners);
     }
 
-    /// <summary>Sets the withdrawals (replaces any existing).</summary>
+    /// <summary>Sets the withdrawals, replacing any existing, also those added by AddWithdrawal. The script and required signers of an earlier script AddWithdrawal stay, and its redeemer is used only if the new set holds that account.</summary>
     public TransactionBuilder SetWithdrawals(Withdrawals withdrawals)
     {
         foreach ((RewardAccount account, _) in withdrawals.Value)
@@ -312,6 +312,7 @@ public class TransactionBuilder
         }
         Retarget();
         CurrentWithdrawals = withdrawals;
+        _withdrawalEntries = null;
         return this;
     }
 

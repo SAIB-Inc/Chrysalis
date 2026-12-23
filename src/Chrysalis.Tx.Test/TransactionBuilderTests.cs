@@ -336,6 +336,18 @@ public class TransactionBuilderTests
         _ = Assert.Throws<ArgumentException>(() => builder.SetWithdrawals(withdrawals));
     }
 
+    [Fact]
+    public void SetWithdrawalsReplacesTheWithdrawalsAddedBeforeIt()
+    {
+        RewardAccount account = new(Convert.FromHexString("E0" + new string('B', 56)));
+        TransactionBuilder builder = SimpleBuilder()
+            .AddWithdrawal("E0" + new string('A', 56), 1_000_000)
+            .AddWithdrawal("E0" + new string('B', 56), 2_000_000)
+            .SetWithdrawals(Withdrawals.Create(CborMap<RewardAccount, ulong>.Create([new(account, 5_000_000)])));
+
+        Assert.Equal(KeyValuePair.Create(account, 5_000_000UL), Assert.Single(Assert.NotNull(builder.BuildBody().Withdrawals).Value));
+    }
+
     // ── AddMetadata ──
 
     [Fact]
