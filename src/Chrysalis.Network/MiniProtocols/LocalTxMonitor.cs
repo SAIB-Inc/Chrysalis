@@ -20,7 +20,7 @@ public class LocalTxMonitor
 
     /// <summary>Initializes a standalone handler whose negotiated version remains the caller's responsibility.</summary>
     /// <param name="channel">The local-tx-monitor channel.</param>
-    /// <remarks>For compatibility, operations behave as before when this legacy constructor has no negotiated context.</remarks>
+    /// <remarks>Without a negotiated version, no operation is version-checked.</remarks>
     public LocalTxMonitor(AgentChannel channel) : this(channel, (N2CVersionContext?)null) { }
 
     /// <summary>Initializes a standalone handler bound to its caller's negotiated N2C version.</summary>

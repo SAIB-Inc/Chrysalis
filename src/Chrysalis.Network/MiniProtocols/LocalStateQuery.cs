@@ -21,7 +21,7 @@ public class LocalStateQuery : IAsyncDisposable
 
     /// <summary>Initializes a standalone handler whose handshake/version remains the caller's responsibility.</summary>
     /// <param name="channel">The local-state-query channel.</param>
-    /// <remarks>For compatibility, built-in requests are not version-checked without context. The explicit-minimum overload requires context.</remarks>
+    /// <remarks>Without a negotiated version, built-in requests are not version-checked; the explicit-minimum overload needs one.</remarks>
     public LocalStateQuery(AgentChannel channel) : this(channel, (N2CVersionContext?)null) { }
 
     /// <summary>Initializes a standalone handler bound to the version negotiated by its caller.</summary>
