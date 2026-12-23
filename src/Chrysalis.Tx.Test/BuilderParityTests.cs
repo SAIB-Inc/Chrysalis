@@ -1,6 +1,7 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -66,6 +67,68 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
             Assert.Equal(100UL, Body(transaction).ValidityIntervalStart);
             Assert.Equal(200UL, Body(transaction).TimeToLive);
         }
+    }
+
+    // One intent (a payment, a native mint, a V3 script spend, a certificate and metadata inside a validity window) through the low builder with CalculateFee, TxBuilder and a template:
+    // the same fee and the same inputs, outputs, mint, certificates, metadata hash, validity, script data hash, redeemers and collateral.
+    [Fact]
+    public async Task EveryBuilder_BuildsOneIntentWithTheSameBodyAndFee()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F09"));
+        Script script = PlutusV3Script.Create(TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
+        NativeScript policyScript = ScriptAll.Create(CborList.Create<NativeScript>([]));
+        PolicyId policy = PolicyId.Parse(policyScript.HashHex());
+        ResolvedInput funds = Funds(30_000_000), collateral = Funds(40_000_000, 3);
+        ResolvedInput locked = new(TransactionInput.Create(new TxId([0x30, .. new byte[31]]), 0),
+            new OutputBuilder([0x70, .. script.Hash().AsSpan()], Lovelace.Create(10_000_000)).WithInlineDatum(PlutusInt.Create(1)).Build());
+        TransactionMetadatum message = MetadatumText.Create("one intent");
+
+        Transaction viaLow = TransactionBuilder.Create(pp).AddInput(funds.Outref).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
+            .AddOutput(new OutputBuilder(Other, Lovelace.Create(5_000_000))).AddMint(policy, "00", 1).AddNativeScript(policyScript).AddCertificate(StakeCertificate)
+            .AddMetadata(674, message).SetValidFrom(100).SetValidTo(200)
+            .CalculateFee([script], changeAddress: Own, resolvedInputs: [funds, locked], availableInputs: [collateral]).Build();
+        Transaction viaTxBuilder = await new TxBuilder(new CliSnapshotProvider(pp, [funds, locked, collateral])).SetChangeAddress(Own).AddInput(funds).AddInput(locked, PlutusInt.Create(42)).ProvideScript(script)
+            .PayLovelace(Other, 5_000_000).AddMint(policy, new() { ["00"] = 1 }, policyScript).AddCertificate(StakeCertificate).AddMetadata(674, message)
+            .SetValidFrom(100).SetValidTo(200).ProvideCollateral([collateral]).UseEvaluator(NoUnits).CompleteAsync(TestContext.Current.CancellationToken);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [funds, collateral])).SetChangeAddress(Own).AddStaticParty("payee", Other)
+            .AddInput((options, _) => options.Utxo = funds)
+            .AddInput((options, ignored) =>
+            {
+                options.Id = "script";
+                options.Utxo = locked;
+                _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(42));
+            })
+            .AddOutput((options, _) => { options.To = "payee"; options.Amount = Lovelace.Create(5_000_000); })
+            .AddMint((options, _) => { options.Policy = policy; options.Assets["00"] = 1; }).SetNativeScript(_ => policyScript)
+            .AddCertificate((options, _) => options.Certificate = StakeCertificate)
+            .SetMetadata(_ => Metadata.Create(new Dictionary<ulong, TransactionMetadatum> { [674] = message }))
+            .SetValidFrom(100).SetValidTo(200).AddPreBuildHook((builder, _, _) => builder.AddPlutusScript(script)).UseEvaluator(NoUnits).Build();
+        Transaction viaTemplate = await template(0, TestContext.Current.CancellationToken);
+
+        ConwayTransactionBody expected = Body(viaLow);
+        Assert.Equal(2, expected.Outputs.Count);
+        Assert.True(expected.Mint is not null && expected.Certificates is not null && expected.AuxiliaryDataHash is not null && expected.ScriptDataHash is not null && expected.Collateral is not null && expected.CollateralReturn is not null);
+        foreach (Transaction transaction in new[] { viaTxBuilder, viaTemplate })
+        {
+            ConwayTransactionBody body = Body(transaction);
+            Assert.Equal(expected.Fee, body.Fee);
+            Assert.Equal(Inputs(expected), Inputs(body));
+            Assert.Equal(Outputs(expected), Outputs(body));
+            Assert.Equal(expected.Mint is { } mint ? Convert.ToHexString(CborSerializer.Serialize(mint)) : null, body.Mint is { } minted ? Convert.ToHexString(CborSerializer.Serialize(minted)) : null);
+            Assert.Equal(expected.Certificates?.Raw.ToArray(), body.Certificates?.Raw.ToArray());
+            Assert.Equal(expected.AuxiliaryDataHash?.ToArray(), body.AuxiliaryDataHash?.ToArray());
+            Assert.Equal(expected.ValidityIntervalStart, body.ValidityIntervalStart);
+            Assert.Equal(expected.TimeToLive, body.TimeToLive);
+            Assert.Equal(expected.ScriptDataHash?.ToArray(), body.ScriptDataHash?.ToArray());
+            Assert.Equal(expected.Collateral?.Raw.ToArray(), body.Collateral?.Raw.ToArray());
+            Assert.Equal(expected.TotalCollateral, body.TotalCollateral);
+            Assert.Equal(expected.CollateralReturn is { } returned ? Convert.ToHexString(CborSerializer.Serialize(returned)) : null,
+                body.CollateralReturn is { } given ? Convert.ToHexString(CborSerializer.Serialize(given)) : null);
+            Assert.Equal(viaLow.Witnesses.Redeemers?.Raw.ToArray(), transaction.Witnesses.Redeemers?.Raw.ToArray());
+        }
+
+        static string[] Inputs(ConwayTransactionBody candidate) => [.. candidate.Inputs.Select(input => input.TransactionId.ToString()).Order(StringComparer.Ordinal)];
+        static string[] Outputs(ConwayTransactionBody candidate) => [.. candidate.Outputs.Select(output => Convert.ToHexString(CborSerializer.Serialize(output)))];
     }
 
     [Fact]

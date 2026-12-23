@@ -1,5 +1,6 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -37,6 +38,24 @@ public sealed class TxBuilderLedgerRcTests
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
         await FundedIntegrationTests.WithWalletKeyAsync(RunTemplateAsync, deadline.Token);
+    }
+
+    /// <summary>A template registers the wallet's stake credential and delegates its vote in one transaction; a second transaction takes the credential off again, so that the chain is as it was.</summary>
+    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.WalletFile, Env.WalletAddress, Env.FundedOptIn, Env.CollateralTxIn])]
+    [Trait("Category", "Integration")]
+    public async Task ATemplateCertificateIsAccepted()
+    {
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
+        await FundedIntegrationTests.WithWalletKeyAsync(RunTemplateCertificateAsync, deadline.Token);
+    }
+
+    /// <summary>A template mints a token of a native policy with metadata and a validity window taken from the node's tip, and pays the token out, so that the change stays ADA-only.</summary>
+    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.WalletFile, Env.WalletAddress, Env.FundedOptIn, Env.CollateralTxIn])]
+    [Trait("Category", "Integration")]
+    public async Task ATemplateMintWithMetadataAndValidityIsAccepted()
+    {
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
+        await FundedIntegrationTests.WithWalletKeyAsync(RunTemplateMintAsync, deadline.Token);
     }
 
     /// <summary>A stake registration that pays no deposit is refused for the value it does not conserve: the control of the first case.</summary>
@@ -120,6 +139,50 @@ public sealed class TxBuilderLedgerRcTests
         chain.Require(2, attempts == 2 && provider.UtxoQueries == 1 && transaction.Body.Inputs.Count() == 2);
         _ = await chain.AcceptAsync(2, transaction, fromFunds: false, cancellationToken);
         await chain.WaitForAsync(2, DevnetChain.Output(transaction, 0).Outref, cancellationToken);
+        chain.Finish();
+    }
+
+    private static async Task RunTemplateCertificateAsync(PrivateKey key, CancellationToken cancellationToken)
+    {
+        await using DevnetChain chain = await DevnetChain.OpenAsync(key, "template_certificate", cancellationToken);
+        Credential credential = Credential.Create(0, new Hash28(chain.KeyHash));
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(chain.Parameters, [chain.Funds])).SetChangeAddress(chain.Address)
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddCertificate((options, _) => options.Certificate = StakeRegistration.Create(credential))
+            .AddCertificate((options, _) => options.Certificate = VoteDelegCert.Create(credential, Abstain.Create())).Build();
+        chain.Stage(1);
+        PostMaryTransaction registration = Assert.IsType<PostMaryTransaction>((await template(0, cancellationToken)).Value);
+        chain.Require(1, registration.Body.Certificates is { Count: 2 } certificates && certificates.Any(c => c is StakeRegistration) && certificates.Any(c => c is VoteDelegCert));
+        _ = await chain.AcceptAsync(1, registration, fromFunds: true, cancellationToken);
+        await chain.WaitForAsync(1, chain.Funds.Outref, cancellationToken);
+
+        // The credential is taken off again, as TheLedgerTransactionsAreAccepted registers it itself and the two tests share one chain in either order.
+        PostMaryTransaction deregistration = await chain.BuildAsync(2, builder => builder.AddDeregisterStake(credential), cancellationToken);
+        chain.Require(2, deregistration.Body.Certificates is { Count: 1 } removed && removed.Any(c => c is StakeDeregistration));
+        _ = await chain.AcceptAsync(2, deregistration, fromFunds: true, cancellationToken);
+        await chain.WaitForAsync(2, chain.Funds.Outref, cancellationToken);
+        chain.Finish();
+    }
+
+    private static async Task RunTemplateMintAsync(PrivateKey key, CancellationToken cancellationToken)
+    {
+        await using DevnetChain chain = await DevnetChain.OpenAsync(key, "template_mint", cancellationToken);
+        NativeScript script = ScriptAll.Create(CborList.Create<NativeScript>([]));
+        PolicyId policy = PolicyId.Parse(script.HashHex());
+        OutputValue paid = ((OutputValue)Lovelace.Create(2_000_000)).WithToken(script.HashHex(), "00", 1);
+        Metadata metadata = Metadata.Create(new Dictionary<ulong, TransactionMetadatum> { [674] = MetadatumText.Create("template mint") });
+        ulong tip = (await OracleCli.QueryJsonAsync("rc-template-tip", cancellationToken, "tip")).GetProperty("slot").GetUInt64();
+        ulong validFrom = tip - Math.Min(tip, 100), validTo = tip + 3000;
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(chain.Parameters, [chain.Funds])).SetChangeAddress(chain.Address)
+            .SetNativeScript(_ => script).AddMint((options, _) => { options.Policy = policy; options.Assets["00"] = 1; })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = paid; })
+            .SetMetadata(_ => metadata).SetValidFrom(validFrom).SetValidTo(validTo).Build();
+        chain.Stage(1);
+        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>((await template(0, cancellationToken)).Value);
+        ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(transaction.Body.Value);
+        chain.Require(1, body.Mint is not null && body.AuxiliaryDataHash is not null && body.ValidityIntervalStart == validFrom && body.TimeToLive == validTo);
+        _ = await chain.AcceptAsync(1, transaction, fromFunds: true, cancellationToken);
+        await chain.WaitForAsync(1, chain.Funds.Outref, cancellationToken);
         chain.Finish();
     }
 
