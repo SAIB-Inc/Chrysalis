@@ -2,7 +2,7 @@
 
 ## Very deep Plutus data types
 
-A Plutus data type you define that contains itself directly (a blueprint tree such as `Leaf | Node(Tree, Tree)`, a linked chain, or a record with a field of its own type) is now read and written at any nesting depth, and a malformed value that deep raises a decode error instead of ending the process: when the stack runs low, the work continues on another thread (see `docs/migration/X47.md` and `docs/migration/X47-C.md`). What remains:
+A Plutus data type you define that contains itself directly (a blueprint tree such as `Leaf | Node(Tree, Tree)`, a linked chain, or a record with a field of its own type) is now read and written at any nesting depth, and a malformed value that deep raises a decode error instead of ending the process: when the stack runs low, the work continues on another thread. What remains:
 
 - C#'s own record equality, `GetHashCode` and `ToString` on a very deep value take one call level per nesting level, and the generator does not own those members. Compare, hash or print only values of a depth you know, or compare their encoded bytes.
 - A type that reaches itself only through another type (`A` holds `B`, `B` holds `A`) is not recognised: it is read and written one call level per nesting level, as before.

@@ -1,8 +1,0 @@
-# UPLC text is read as plutus reads it
-
-- `UplcParser` now reads text plutus reads and it refused before: nested `{- -}` comments, `( )`, `- 5`, a negative `Constr` tag, backtick-quoted names, and form feed, vertical tab and Unicode spaces as white space. A name of any length is one token, and deep text parses to about 700,000 levels from any calling thread.
-- It now refuses, always with `ParseException`: `\u` and unknown escapes such as `\q`, an escape value over U+10FFFF, a `bls12_381_mlresult` literal, a version part over 2147483647, and a name that starts with `-` or `+`, such as `(lam -x -x)`.
-- String escapes are read as Haskell reads them: `\x`, `\X`, `\o`, `\O` and decimal escapes read all their digits, `\'`, `\^A` and `\&` work, a named escape such as `\SO` is read even when a letter follows it, and a surrogate value gives U+FFFD. Before, `"X\xD800Z"` read as X, U+00D8, 0, 0, Z; now it reads as X, U+FFFD, Z.
-- `UplcParser.PrettyPrint` is now `PrettyPrinter.Print`, for a term and for a program. It prints the same text.
-- `ParseException` has a `Position`, the character position its message names (-1 when it names none). Its messages now give the text of the token instead of its kind: `got '5'`, not `got Number`.
-- Printing a term that holds a constant, a constant type or Plutus data of a kind the printer does not know now throws `InvalidOperationException`; before, it printed nothing for it. A `bls12_381_G1_element` or `bls12_381_G2_element` of the wrong length is still a `ParseException`, and its message now gives the reason the point reader gives, such as `G1 uncompress: expected 48 bytes`.
