@@ -483,6 +483,7 @@ public sealed class TransactionTemplateBuilder<T>
 
         // Finalize prices this attempt, or removes the inputs it needs from spare.
         TxBuilder finalizer = run.Finalizer ??= new TxBuilder(_provider).SetChangeAddress(changeAddrBech32);
+        finalizer.AddRegisteredPools(context.UpdatedPools);
         if (_evaluator is not null)
         {
             _ = finalizer.UseEvaluator(_evaluator);
@@ -570,6 +571,7 @@ public sealed class TransactionTemplateBuilder<T>
 
     // Template certificates join the body before the hooks, so a hook's own certificates follow them. Each redeemer goes to
     // RedeemerSet, as a hook's does, and is kept to be copied into the map, if there is one, once the hooks have run.
+    // The operator of a pool update (UpdatesRegisteredPool) is kept, so that the balance takes no deposit for it.
     private void AddCertificates(T param, BuildContext context)
     {
         foreach (CertificateConfig<T> config in _certificateConfigs)
@@ -587,6 +589,11 @@ public sealed class TransactionTemplateBuilder<T>
                     context.IsSmartContractTx = true;
                     _ = context.TxBuilder.RedeemerSet.AddCert(certIndex, redeemer);
                     context.CertificateRedeemers.Add((certIndex, redeemer));
+                }
+
+                if (certOptions.UpdatesRegisteredPool && certificate is PoolRegistration pool)
+                {
+                    _ = context.UpdatedPools.Add(pool.Operator);
                 }
             }
         }
@@ -1000,5 +1007,6 @@ public sealed class TransactionTemplateBuilder<T>
         public List<TransactionInput> UnresolvedOutRefs { get; } = [];
         public Dictionary<RedeemerKey, RedeemerValue> Redeemers { get; } = [with(Builders.TxBuilder.RedeemerKeyComparer)];
         public List<(int Index, PlutusData Data)> CertificateRedeemers { get; } = [];
+        public HashSet<PoolId> UpdatedPools { get; } = [];
     }
 }

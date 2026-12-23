@@ -1,3 +1,4 @@
+using System.Text;
 using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
@@ -17,12 +18,14 @@ namespace Chrysalis.Tx.Builders;
 internal static class TransactionValidator
 {
     private const int MaxAssetNameLength = 32;
+    private const int MaxMetadatumLength = 64;
     private const int ByronHeaderType = 8; // the header's high nibble: no network id follows
     private const ulong PolicyIdLength = 28;
     private const ulong UnknownVersion = 11; // the evaluator's default, for parameters that name no protocol version
 
     // Ledger rules that need no chain state (cardano-ledger 95b369053f): an input that is also a reference input (Babbage Utxo.hs:214-229, Conway TxInfo.hs:502-512),
-    // an asset name over 32 bytes (Mary Value.hs:130-139), a stake pool target of 0 (Conway PParams.hs:936-955) and a minor protocol version over 32 bits (BaseTypes.hs:212).
+    // an asset name over 32 bytes (Mary Value.hs:130-139), a metadata text or bytes over 64 bytes (core Metadata.hs, validMetadatum), a stake pool target of 0 (Conway PParams.hs:936-955)
+    // and a minor protocol version over 32 bits (BaseTypes.hs:212).
     // runsPlutusV3 is called only for an overlap at protocol version 11 or later, or when the parameters name no version.
     // network is the provider's and changeAddress the builder's, for WrongNetwork.
     internal static IEnumerable<TransactionRuleException> Structure(TransactionBuilder builder, Func<bool> runsPlutusV3, NetworkType? network, string? changeAddress)
@@ -55,6 +58,10 @@ internal static class TransactionValidator
         if (builder.CollateralReturn is { } returned && LongName(returned.Amount) is { } kept)
         {
             yield return kept;
+        }
+        if (LongMetadata(builder) is { } metadata)
+        {
+            yield return metadata;
         }
 
         if (builder.ProposalProcedures is { } proposals)
@@ -220,6 +227,44 @@ internal static class TransactionValidator
 
     private static TransactionRuleException TooLong(PolicyId policy, ReadOnlyMemory<byte> name) => new(TransactionRule.AssetNameTooLong,
         $"Asset name {Convert.ToHexStringLower(name.Span)} of policy {policy} is {name.Length} bytes; the ledger allows {MaxAssetNameLength}.");
+
+    // The first text or bytes over 64 bytes in the metadata, a text counted in UTF-8, in a list or a map too, its keys included.
+    // A list of the items still to look at rather than recursion: metadata read from the chain can nest thousands of levels deep.
+    private static TransactionRuleException? LongMetadata(TransactionBuilder builder)
+    {
+        foreach ((ulong label, TransactionMetadatum value) in builder.BuildAuxiliaryData()?.TransactionMetadata?.Value ?? [])
+        {
+            List<TransactionMetadatum> open = [value];
+            while (open.Count > 0)
+            {
+                TransactionMetadatum metadatum = open[^1];
+                open.RemoveAt(open.Count - 1);
+                int length = metadatum switch
+                {
+                    MetadatumText text => Encoding.UTF8.GetByteCount(text.Value),
+                    MetadatumBytes bytes => bytes.Value.Length,
+                    _ => 0
+                };
+                if (length > MaxMetadatumLength)
+                {
+                    return new(TransactionRule.MetadatumTooLong, $"A text or bytes under metadata label {label} is {length} bytes; the ledger allows {MaxMetadatumLength}.");
+                }
+                if (metadatum is MetadatumList list)
+                {
+                    open.AddRange(list.Value);
+                }
+                else if (metadatum is MetadatumMap map)
+                {
+                    foreach ((TransactionMetadatum key, TransactionMetadatum item) in map.Value)
+                    {
+                        open.Add(key);
+                        open.Add(item);
+                    }
+                }
+            }
+        }
+        return null;
+    }
 
     // The ledger's own encoding of a value (Mary Value.hs:354-362): a coin alone, or [coin, {policy: {name: quantity}}] with definite lengths and shortest integers.
     // Arithmetic on the widths of the parts, never the bytes the value was read from, which may be longer.

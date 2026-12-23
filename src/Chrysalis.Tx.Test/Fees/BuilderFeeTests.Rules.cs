@@ -84,6 +84,20 @@ public sealed partial class BuilderFeeTests
         return (Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).AddMint(PolicyId.Parse(policy), new() { [nameHex] = 1 }, script), policy);
     }
 
+    // A metadatum whose one text or bytes is the given number of bytes long: a text of two-byte characters (after one ASCII letter when the number is odd),
+    // so that a count of characters falls short of it; bytes; or that text in a list, the value of a map's one key.
+    private static TransactionMetadatum Metadatum(string shape, int size)
+    {
+        TransactionMetadatum text = MetadatumText.Create(new string('a', size % 2) + new string('\u00e9', size / 2));
+        return shape switch
+        {
+            "text" => text,
+            "bytes" => MetadatumBytes.Create(new byte[size]),
+            "map" => MetadatumMap.Create([new(MetadatumText.Create("msg"), MetadatumList.Create([text]))]),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape))
+        };
+    }
+
     // The input holds Policies(30); the payment is Policies(30) with a coin of 20,000,000 unless another value is given.
     private static TxBuilder ValueTransfer(ProtocolParams pp, OutputValue? paid = null)
     {
@@ -373,6 +387,26 @@ public sealed partial class BuilderFeeTests
         await Refused(() => builder.CompleteAsync(TestContext.Current.CancellationToken), $"Asset name {name} of policy {policy} is 33 bytes; the ledger allows 32.");
     }
 
+    // The ledger refuses a metadata text or bytes over 64 bytes, a text counted in UTF-8, in a list or a map too (cardano-ledger core Metadata.hs, validMetadatum).
+    [Theory]
+    [InlineData("text")]
+    [InlineData("bytes")]
+    [InlineData("map")]
+    public async Task AMetadatumOf64BytesBuilds(string shape)
+    {
+        TransactionMetadatum metadatum = Metadatum(shape, 64);
+        PostMaryTransaction tx = Modern(await Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).AddMetadata(674, metadatum).CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(Hex(metadatum), Hex(Assert.NotNull(tx.AuxiliaryData?.Metadata).Value[674]));
+    }
+
+    [Theory]
+    [InlineData("text")]
+    [InlineData("bytes")]
+    [InlineData("map")]
+    public Task AMetadatumOver64BytesIsRefused(string shape) => Refused(
+        () => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).AddMetadata(674, Metadatum(shape, 65)).CompleteAsync(TestContext.Current.CancellationToken),
+        "A text or bytes under metadata label 674 is 65 bytes; the ledger allows 64.");
+
     [Fact]
     public Task AnOutputValueOverTheLimitIsRefused() => Refused(() => ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue - 1 }).CompleteAsync(TestContext.Current.CancellationToken),
         $"Output 0 carries a value of {CanonicalValue} bytes; the protocol allows {CanonicalValue - 1}.");
@@ -473,6 +507,7 @@ public sealed partial class BuilderFeeTests
     [Theory]
     [InlineData(TransactionRule.InputAlsoReferenced)]
     [InlineData(TransactionRule.AssetNameTooLong)]
+    [InlineData(TransactionRule.MetadatumTooLong)]
     [InlineData(TransactionRule.OutputValueTooLarge)]
     [InlineData(TransactionRule.TransactionTooLarge)]
     [InlineData(TransactionRule.StakePoolTargetZero)]
@@ -484,6 +519,7 @@ public sealed partial class BuilderFeeTests
         {
             TransactionRule.InputAlsoReferenced => Overlap(Parameters(10), "key").Builder,
             TransactionRule.AssetNameTooLong => NativeMint(new string('a', 66)).Builder,
+            TransactionRule.MetadatumTooLong => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).AddMetadata(674, Metadatum("bytes", 65)),
             TransactionRule.OutputValueTooLarge => ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue - 1 }),
             TransactionRule.TransactionTooLarge => Transfer(Parameters(11) with { MaxTransactionSize = size - 1 }, Utxo(1, 30_000_000), 2_000_000),
             TransactionRule.StakePoolTargetZero => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
