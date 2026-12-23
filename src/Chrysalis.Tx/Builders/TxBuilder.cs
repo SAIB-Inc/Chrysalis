@@ -1005,7 +1005,7 @@ public class TxBuilder
         return order == 0 ? a.Index.CompareTo(b.Index) : order;
     });
 
-    private static List<ResolvedInput> DistinctInputs(IEnumerable<ResolvedInput> inputs)
+    internal static List<ResolvedInput> DistinctInputs(IEnumerable<ResolvedInput> inputs)
     {
         SortedSet<TransactionInput> seen = [with(InputComparer)];
         List<ResolvedInput> result = [];

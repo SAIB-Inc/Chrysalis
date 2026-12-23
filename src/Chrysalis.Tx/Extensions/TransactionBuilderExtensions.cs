@@ -376,8 +376,7 @@ public static class TransactionBuilderExtensions
     internal static bool TrySelectCollateral(TransactionBuilder builder, ulong fee, List<ResolvedInput> availableInputs)
     {
         // A UTxO the pool names twice is one candidate: the collateral is a set, and its coin counts once.
-        SortedSet<TransactionInput> seen = [with(TxBuilder.InputComparer)];
-        List<ResolvedInput> candidates = [.. availableInputs.Where(u => seen.Add(u.Outref))];
+        List<ResolvedInput> candidates = TxBuilder.DistinctInputs(availableInputs);
         // Prefer ADA-only UTxOs, falling back to the full pool (including token-bearing UTxOs) when needed.
         List<ResolvedInput> adaOnlyInputs = [.. candidates.Where(u => u.Output.Amount is Lovelace)];
         if (adaOnlyInputs.Count > 0 && TryPickCollateral(builder, fee, adaOnlyInputs, out bool changed))
