@@ -13,14 +13,14 @@ public closed partial record Acquire : LocalStateQueryMessage;
 /// <summary>
 /// Factory methods for creating Acquire messages in the LocalStateQuery mini-protocol.
 /// </summary>
-public static class AcquireTypes
+public static class AcquireTargets
 {
     /// <summary>
     /// Creates an Acquire message for the specified point, or the volatile tip if no point is provided.
     /// </summary>
     /// <param name="point">The chain point to acquire, or null for the volatile tip.</param>
     /// <returns>An <see cref="Acquire"/> message for the specified target.</returns>
-    public static Acquire Default(Point? point) => point is not null ? SpecificPoint(point) : VolatileTip;
+    public static Acquire PointOrVolatileTip(Point? point) => point is not null ? SpecificPoint(point) : VolatileTip;
 
     /// <summary>
     /// Creates an Acquire message to acquire the ledger state at a specific chain point.

@@ -119,8 +119,8 @@ public class LocalStateQuery : IAsyncDisposable
         using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalStateQuery);
         await (IsAcquired
-            ? _buffer.SendFullMessageAsync(ReAcquireIdxs.Default(point), cancellationToken)
-            : _buffer.SendFullMessageAsync(AcquireTypes.Default(point), cancellationToken)).ConfigureAwait(false);
+            ? _buffer.SendFullMessageAsync(ReAcquireTargets.PointOrVolatileTip(point), cancellationToken)
+            : _buffer.SendFullMessageAsync(AcquireTargets.PointOrVolatileTip(point), cancellationToken)).ConfigureAwait(false);
         // The request is out: the node has let go of any state it held, whatever it answers (Type.hs:183-184).
         IsAcquired = false;
         _owed.Sent();
