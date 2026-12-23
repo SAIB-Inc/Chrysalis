@@ -26,6 +26,7 @@ public static class CoinSelectionUtil
     /// <summary>
     /// Selects UTxOs using the specified strategy to satisfy the requested amounts.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="strategy"/> is not a defined strategy.</exception>
     public static CoinSelectionResult Select(
         List<ResolvedInput> availableUtxos,
         List<OutputValue> requestedAmount,
@@ -34,7 +35,7 @@ public static class CoinSelectionUtil
         {
             CoinSelectionStrategy.LargestFirst => LargestFirstAlgorithm(availableUtxos, requestedAmount, maxInputs),
             CoinSelectionStrategy.RandomImprove => RandomImproveAlgorithm(availableUtxos, requestedAmount, maxInputs),
-            _ => LargestFirstAlgorithm(availableUtxos, requestedAmount, maxInputs),
+            _ => throw new ArgumentOutOfRangeException(nameof(strategy), strategy, "Undefined coin selection strategy."),
         };
 
     /// <summary>
@@ -44,7 +45,7 @@ public static class CoinSelectionUtil
     /// <param name="requestedAmount">The required output values.</param>
     /// <param name="maxInputs">Maximum number of inputs to select.</param>
     /// <returns>A coin selection result with selected inputs and change.</returns>
-    public static CoinSelectionResult LargestFirstAlgorithm(
+    private static CoinSelectionResult LargestFirstAlgorithm(
     List<ResolvedInput> availableUtxos,
     List<OutputValue> requestedAmount,
     int maxInputs = int.MaxValue
@@ -186,7 +187,7 @@ public static class CoinSelectionUtil
     /// CIP-2 random-improve coin selection with multi-asset support.
     /// Three phases: random selection per asset, improvement swaps, ADA coverage.
     /// </summary>
-    public static CoinSelectionResult RandomImproveAlgorithm(
+    private static CoinSelectionResult RandomImproveAlgorithm(
         List<ResolvedInput> availableUtxos,
         List<OutputValue> requestedAmount,
         int maxInputs = int.MaxValue)
@@ -221,11 +222,11 @@ public static class CoinSelectionUtil
             // Inputs taken for an earlier asset count toward this one.
             foreach (int taken in selectedIndices)
             {
-                ulong held = GetAssetAmount(availableUtxos[taken], required.Key);
+                ulong held = availableUtxos[taken].Output.Amount.QuantityOf(required.Key) ?? 0;
                 remaining = remaining > held ? remaining - held : 0;
             }
             List<int> candidates = [.. availableIndices
-                .Where(i => !selectedIndices.Contains(i) && HasAsset(availableUtxos[i], required.Key))];
+                .Where(i => !selectedIndices.Contains(i) && availableUtxos[i].Output.Amount.QuantityOf(required.Key) is not null)];
 
             Shuffle(candidates);
 
@@ -237,7 +238,7 @@ public static class CoinSelectionUtil
                 }
 
                 _ = selectedIndices.Add(idx);
-                ulong amount = GetAssetAmount(availableUtxos[idx], required.Key);
+                ulong amount = availableUtxos[idx].Output.Amount.QuantityOf(required.Key) ?? 0;
                 remaining = remaining > amount ? remaining - amount : 0;
             }
 
@@ -315,30 +316,6 @@ public static class CoinSelectionUtil
             LovelaceChange = lovelaceChange,
             AssetsChange = assetsChange
         };
-    }
-
-    private static bool HasAsset(ResolvedInput utxo, string assetKey)
-    {
-        if (utxo.Output.Amount is not LovelaceWithMultiAsset lma)
-        {
-            return false;
-        }
-
-        Dictionary<string, ulong> assets = [];
-        ExtractAssets(lma.MultiAsset, assets);
-        return assets.ContainsKey(assetKey);
-    }
-
-    private static ulong GetAssetAmount(ResolvedInput utxo, string assetKey)
-    {
-        if (utxo.Output.Amount is not LovelaceWithMultiAsset lma)
-        {
-            return 0;
-        }
-
-        Dictionary<string, ulong> assets = [];
-        ExtractAssets(lma.MultiAsset, assets);
-        return assets.TryGetValue(assetKey, out ulong amount) ? amount : 0;
     }
 
     private static void Shuffle(List<int> list)
