@@ -56,7 +56,7 @@ public sealed partial class CborSerializerCodeGen
 
     internal static partial class Emitter
     {
-        // The view state of a case of a lazy union: the flag, a slice property per member, equality by the bytes.
+        // The view state of a case of a lazy union: the flag, a slice property per member, equality by the source slice.
         internal static StringBuilder EmitViewState(StringBuilder sb, SerializableTypeMetadata metadata)
         {
             _ = sb.AppendLine("internal bool _isView { get; init; }");
@@ -131,7 +131,7 @@ public sealed partial class CborSerializerCodeGen
                 StringBuilder body = new();
                 if (isList)
                 {
-                    TryGetListArityBounds(child, out int min, out int max);
+                    GetListArityBounds(child, out int min, out int max);
                     _ = body.AppendLine($"{UnionWire}.CheckItemCount(raw, \"{path}\", {min.ToString(CultureInfo.InvariantCulture)}, {max.ToString(CultureInfo.InvariantCulture)});");
                 }
                 if (child.Validator is not null)
@@ -261,7 +261,7 @@ public sealed partial class CborSerializerCodeGen
                 }
 
                 """);
-            return new(metadata.FullyQualifiedName, metadata.ToString(), sb.ToString(), diagnostic);
+            return new(metadata.FullyQualifiedName, sb.ToString(), diagnostic);
         }
     }
 }

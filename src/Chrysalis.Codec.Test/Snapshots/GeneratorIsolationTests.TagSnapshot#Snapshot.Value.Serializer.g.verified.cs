@@ -48,7 +48,6 @@ var reader = new CborReader(data.Span);
 int _tagIndexStart = data.Length - reader.Buffer.Length;
 if (!reader.TryReadSemanticTag(out ulong _tagIndexRaw))
     throw CborError.Decode(data, _tagIndexStart, "Snapshot.Value", "tag 24");
-var tagIndex = (int)_tagIndexRaw;
 if (_tagIndexRaw != 24) throw CborError.DecodeTag("Snapshot.Value", "tag 24", _tagIndexRaw);
 var _shapeBuffer = reader.Buffer;
 if (!_shapeBuffer.IsEmpty && (_shapeBuffer[0] >> 5) == 6)

@@ -104,12 +104,12 @@ writer.WriteString(data.Value);
 
 
 /// <summary>Creates a new <see cref="Text"/> instance from values.</summary>
-public static Snapshot.Text Create(string @value)
+public static Snapshot.Text Create(string value)
 {
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
-writer.WriteString(@value);
+writer.WriteString(value);
 
 return Read((ReadOnlyMemory<byte>)_createBuffer.WrittenMemory.ToArray());
 }

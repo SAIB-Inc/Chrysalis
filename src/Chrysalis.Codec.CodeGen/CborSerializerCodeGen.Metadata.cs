@@ -79,24 +79,6 @@ public sealed partial class CborSerializerCodeGen
         public EquatableArray<StructUnionCaseRef> StructUnionCases { get; init; }
         public EquatableArray<SerializableTypeMetadata> ChildTypes { get; init; }
         public EquatableArray<SerializablePropertyMetadata> Properties { get; init; }
-
-        public override string ToString() => $$"""
-                // Keyword: {{Keyword}}
-                // Identifier: {{Indentifier}}
-                // Namespace: {{Namespace}}
-                // TypeParams: {{TypeParams}}
-                // FullyQualifiedName: {{FullyQualifiedName}}
-                // SerializationType: {{SerializationType}}
-                // CborTag: {{CborTag}}
-                // CborIndex: {{CborIndex}}
-                // IsIndefinite: {{IsIndefinite}}
-                // IsDefinite: {{IsDefinite}}
-                // ShouldPreserveRaw: {{ShouldPreserveRaw}}
-                // Validator: {{Validator}}
-                // Properties: {{string.Join(",", Properties.Select(p => p.ToString()))}}
-                // ChildTypes: {{string.Join(",", ChildTypes.Select(t => t.ToString()))}}
-                // IsTypeNullable: {{IsTypeNullable}}
-            """;
     }
 
     internal sealed record CborListPropertyMetadata(string Type, bool IsNullable);
@@ -106,12 +88,10 @@ public sealed partial class CborSerializerCodeGen
         string PropertyName,
         string PropertyType,
         string PropertyTypeFullName,
-        string PropertyTypeNamespace,
         bool IsList,
         bool IsMap,
         string? ListItemType,
         string? ListItemTypeFullName,
-        string? ListItemTypeNamespace,
         bool IsListItemTypeOpenGeneric,
         bool IsMapKeyTypeOpenGeneric,
         bool IsMapValueTypeOpenGeneric,
@@ -119,8 +99,6 @@ public sealed partial class CborSerializerCodeGen
         string? MapValueType,
         string? MapKeyTypeFullName,
         string? MapValueTypeFullName,
-        string? MapKeyTypeNamespace,
-        string? MapValueTypeNamespace,
         bool IsNullable,
         int? Size,
         bool IsIndefinite,
@@ -149,8 +127,7 @@ public sealed partial class CborSerializerCodeGen
         // A C#-nullable field is left out when null, unless it is marked [CborNullable] (then it is written as null); in a list, one before a later field that is written is written as null in its place.
         public bool IsOmittedWhenNull => IsTypeNullable && !IsNullable;
 
-
-        // Default ties preserve wire-list order for X7 signatures. Split records may differ.
+        // Default ties preserve wire-list order for Create signatures. Split records may differ.
         public int CreateParameterOrder { get; init; }
         public bool IsLedgerText { get; init; }
         // A positional property of a record class that the compiler would make: the generator declares it, so that assigning it drops the kept bytes.
@@ -164,34 +141,6 @@ public sealed partial class CborSerializerCodeGen
         public string? UnionHintDiscriminantProperty { get; init; }
         // The case number each hint has in a lazy union property type (0: the type is not one, or the hint is not a case of it), in the order of UnionHints.
         public EquatableArray<int> UnionHintLazyCases { get; init; }
-
-        public override string ToString() => $$"""
-                // PropertyName: {{PropertyName}}
-                // PropertyType: {{PropertyType}}
-                // PropertyTypeFullName: {{PropertyTypeFullName}}
-                // PropertyTypeNamespace: {{PropertyTypeNamespace}}
-                // IsNullable: {{IsNullable}}
-                // Size: {{Size}}
-                // IsIndefinite: {{IsIndefinite}}
-                // Order: {{Order}}
-                // PropertyKeyString: {{PropertyKeyString}}
-                // PropertyKeyInt: {{PropertyKeyInt}}
-                // IsList: {{IsList}}
-                // IsMap: {{IsMap}}
-                // ListItemType: {{ListItemType}}
-                // ListItemTypeFullName: {{ListItemTypeFullName}}
-                // IsListItemTypeOpenGeneric: {{IsListItemTypeOpenGeneric}}
-                // MapKeyType: {{MapKeyType}}
-                // MapValueType: {{MapValueType}}
-                // MapKeyTypeFullName: {{MapKeyTypeFullName}}
-                // MapValueTypeFullName: {{MapValueTypeFullName}}
-                // MapKeyTypeNamespace: {{MapKeyTypeNamespace}}
-                // MapValueTypeNamespace: {{MapValueTypeNamespace}}
-                // IsMapKeyTypeOpenGeneric: {{IsMapKeyTypeOpenGeneric}}
-                // IsMapValueTypeOpenGeneric: {{IsMapValueTypeOpenGeneric}}
-                // IsOpenGeneric: {{IsOpenGeneric}}
-                // IsTypeNullable: {{IsTypeNullable}}
-            """;
     }
 
     internal static string StripOuterNullability(string type)

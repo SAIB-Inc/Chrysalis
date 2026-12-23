@@ -51,7 +51,6 @@ throw CborError.Reader(error, _field0, _r.Buffer.Length, _errorStart, true, "ite
 }
 if (_size > 0) _remaining--;
 }
-if (_size == -1 && _r.Buffer.Length > 0 && _r.Buffer[0] == 0xFF) _r.ReadDataItem();
 return _list;
 }
 catch (Exception error) when (CborError.IsDecodeFailure(error))
@@ -122,13 +121,13 @@ writer.WriteEndArray(ValueArraySize);
 
 
 /// <summary>Creates a new <see cref="Values{T}"/> instance from values.</summary>
-public static Snapshot.Values<T> Create(global::System.Collections.Generic.List<T> @value)
+public static Snapshot.Values<T> Create(global::System.Collections.Generic.List<T> value)
 {
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
 bool useIndefiniteForValue = false || 
-    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(@value);
+    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(value);
 int ValueArraySize;
 if (useIndefiniteForValue)
 {
@@ -137,10 +136,10 @@ if (useIndefiniteForValue)
 }
 else
 {
-    ValueArraySize = @value.Count();
+    ValueArraySize = value.Count();
     writer.WriteBeginArray(ValueArraySize);
 }
-foreach (var item in @value)
+foreach (var item in value)
 {
 global::Chrysalis.Codec.Serialization.GenericSerializationUtil.Write<T>(output, item);
 }

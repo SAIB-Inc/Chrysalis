@@ -182,7 +182,7 @@ public partial class GeneratorIsolationTests
         GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _, cancellationToken: CancellationToken.None);
 
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        Assert.Equal(5, driver.GetRunResult().Results.Single().GeneratedSources.Length);
+        Assert.Equal(3, driver.GetRunResult().Results.Single().GeneratedSources.Length);
         Assert.DoesNotContain(output.GetDiagnostics(cancellationToken: CancellationToken.None), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         string split = GeneratedText(driver, "Snapshot.Split");
         Assert.Contains("WriteSemanticTag((ulong)122)", split, StringComparison.Ordinal);
@@ -331,8 +331,8 @@ public partial class GeneratorIsolationTests
         // The duplicate marker is a compiler error, but must not stop the generator for the whole project.
         Assert.Empty(driver.GetRunResult().Diagnostics);
         Assert.Empty(reversed.GetRunResult().Diagnostics);
-        Assert.Equal(7, driver.GetRunResult().Results.Single().GeneratedSources.Length);
-        Assert.Equal(7, reversed.GetRunResult().Results.Single().GeneratedSources.Length);
+        Assert.Equal(4, driver.GetRunResult().Results.Single().GeneratedSources.Length);
+        Assert.Equal(4, reversed.GetRunResult().Results.Single().GeneratedSources.Length);
         Assert.Equal(GeneratedText(driver, "Snapshot.SameName"), GeneratedText(reversed, "Snapshot.SameName"));
         Assert.Contains("public partial record Independent", GeneratedText(driver, "Snapshot.Independent"), StringComparison.Ordinal);
     }

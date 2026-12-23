@@ -83,12 +83,12 @@ writer.WriteInt32(data.Value);
 
 
 /// <summary>Creates a new <see cref="Number"/> instance from values.</summary>
-public static Snapshot.Number Create(int @value)
+public static Snapshot.Number Create(int value)
 {
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
-writer.WriteInt32(@value);
+writer.WriteInt32(value);
 
 return Read((ReadOnlyMemory<byte>)_createBuffer.WrittenMemory.ToArray());
 }

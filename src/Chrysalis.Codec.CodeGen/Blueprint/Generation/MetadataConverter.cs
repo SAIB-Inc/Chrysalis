@@ -54,7 +54,7 @@ internal static class MetadataConverter
         if (type.Constructors == null || type.Constructors.Count == 0) { return; }
         ResolvedConstructor ctor = type.Constructors[0];
         SerializableTypeMetadata metadata = CreateConstrMetadata(ns, type.TypeName, ctor.Index, ctor.Fields);
-        Emitter.EmitSerializerAndMetadata(context, metadata);
+        Emitter.EmitSerializer(context, metadata);
         _ = emittedLocalTypes.Add(type.TypeName);
         registrations[metadata.FullyQualifiedName] = new RegistrationEntry(metadata.FullyQualifiedName, IsValueType: false);
     }
@@ -68,12 +68,12 @@ internal static class MetadataConverter
         {
             SerializableTypeMetadata childMeta = CreateConstrMetadata(ns, ctor.Name, ctor.Index, ctor.Fields);
             childMetadatas.Add(childMeta);
-            Emitter.EmitSerializerAndMetadata(context, childMeta);
+            Emitter.EmitSerializer(context, childMeta);
             _ = emittedLocalTypes.Add(ctor.Name);
             registrations[childMeta.FullyQualifiedName] = new RegistrationEntry(childMeta.FullyQualifiedName, IsValueType: false);
         }
         SerializableTypeMetadata unionMeta = new(interfaceName, interfaceName, ns, null, $"global::{ns}.{interfaceName}", "interface", null, null, false, false, null, SerializationType.Union, null, true) { ChildTypes = new(childMetadatas) };
-        Emitter.EmitSerializerAndMetadata(context, unionMeta);
+        Emitter.EmitSerializer(context, unionMeta);
         _ = emittedLocalTypes.Add(interfaceName);
         registrations[unionMeta.FullyQualifiedName] = new RegistrationEntry(unionMeta.FullyQualifiedName, IsValueType: false);
     }
@@ -82,7 +82,7 @@ internal static class MetadataConverter
     {
         if (type.TupleFields == null || type.TupleFields.Count == 0) { return; }
         SerializableTypeMetadata metadata = new(type.TypeName, type.TypeName, ns, null, $"global::{ns}.{type.TypeName}", "record", null, null, type.TupleFields.Count > 0, false, null, SerializationType.List, null, true) { Properties = new(type.TupleFields.Select(ConvertField)) };
-        Emitter.EmitSerializerAndMetadata(context, metadata);
+        Emitter.EmitSerializer(context, metadata);
         _ = emittedLocalTypes.Add(type.TypeName);
         registrations[metadata.FullyQualifiedName] = new RegistrationEntry(metadata.FullyQualifiedName, IsValueType: false);
     }
@@ -114,19 +114,16 @@ internal static class MetadataConverter
     {
         string csharpType = field.CSharpType;
         string fqn = ResolveFullyQualifiedName(csharpType);
-        string typeNs = ExtractNamespace(fqn);
 
         // Use FQN for the property type so generated serializer code resolves all types
         return new SerializablePropertyMetadata(
             PropertyName: field.Name,
             PropertyType: fqn,
             PropertyTypeFullName: fqn,
-            PropertyTypeNamespace: typeNs,
             IsList: false,
             IsMap: false,
             ListItemType: null,
             ListItemTypeFullName: null,
-            ListItemTypeNamespace: null,
             IsListItemTypeOpenGeneric: false,
             IsMapKeyTypeOpenGeneric: false,
             IsMapValueTypeOpenGeneric: false,
@@ -134,8 +131,6 @@ internal static class MetadataConverter
             MapValueType: null,
             MapKeyTypeFullName: null,
             MapValueTypeFullName: null,
-            MapKeyTypeNamespace: null,
-            MapValueTypeNamespace: null,
             IsNullable: false,
             Size: null,
             IsIndefinite: false,
@@ -203,16 +198,5 @@ internal static class MetadataConverter
         }
 
         return [inner.Trim()];
-    }
-
-    private static string ExtractNamespace(string fqn)
-    {
-        if (fqn.StartsWith("global::", StringComparison.Ordinal))
-        {
-            fqn = fqn.Substring("global::".Length);
-        }
-
-        int lastDot = fqn.LastIndexOf('.');
-        return lastDot > 0 ? fqn.Substring(0, lastDot) : "";
     }
 }

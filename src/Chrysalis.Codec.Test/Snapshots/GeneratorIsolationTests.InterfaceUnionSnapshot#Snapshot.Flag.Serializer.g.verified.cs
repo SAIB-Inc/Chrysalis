@@ -137,7 +137,7 @@ writer.WriteEndArray(_arraySize);
 
 
 /// <summary>Creates a new <see cref="Flag"/> instance from values.</summary>
-public static Snapshot.Flag Create(bool @value)
+public static Snapshot.Flag Create(bool value)
 {
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
@@ -148,7 +148,7 @@ propCount++;
 writer.WriteBeginArray(propCount);
 writer.WriteInt32(1);
 
-writer.WriteBoolean(@value);
+writer.WriteBoolean(value);
 
 writer.WriteEndArray(propCount);
 return Read((ReadOnlyMemory<byte>)_createBuffer.WrittenMemory.ToArray());

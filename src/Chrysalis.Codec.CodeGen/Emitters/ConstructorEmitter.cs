@@ -16,7 +16,7 @@ public sealed partial class CborSerializerCodeGen
             }
             else
             {
-                _ = Emitter.EmitTagReader(sb, metadata.CborTag, "tagIndex", metadata.FullyQualifiedName);
+                _ = Emitter.EmitTagReader(sb, metadata.CborTag, metadata.FullyQualifiedName);
                 _ = Emitter.EmitConstrTagReader(sb, metadata.CborIndex, metadata.FullyQualifiedName);
                 _ = Emitter.EmitCustomListReader(sb, metadata);
             }

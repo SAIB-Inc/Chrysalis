@@ -33,26 +33,6 @@ public sealed partial class CborSerializerCodeGen
         public static StringBuilder EmitSerializablePropertyWriter(StringBuilder sb, SerializablePropertyMetadata metadata, string propertyName, int nilPosition = 0)
         {
 
-            // Special handling for CborLabel's Value property
-            if (metadata.PropertyName == "Value" && metadata.PropertyType == "object")
-            {
-                _ = sb.AppendLine($"switch ({propertyName})");
-                _ = sb.AppendLine("{");
-                _ = sb.AppendLine("    case int i:");
-                _ = sb.AppendLine("        writer.WriteInt32(i);");
-                _ = sb.AppendLine("        break;");
-                _ = sb.AppendLine("    case long l:");
-                _ = sb.AppendLine("        writer.WriteInt64(l);");
-                _ = sb.AppendLine("        break;");
-                _ = sb.AppendLine("    case string s:");
-                _ = sb.AppendLine("        writer.WriteString(s);");
-                _ = sb.AppendLine("        break;");
-                _ = sb.AppendLine("    default:");
-                _ = sb.AppendLine($"        throw CborError.Validation(-1, \"{metadata.PropertyName}\", \"integer or text string\", {propertyName}?.GetType().FullName ?? \"null\");");
-                _ = sb.AppendLine("}");
-                return sb;
-            }
-
             if (metadata.IsNullable)
             {
                 // ReadOnlyMemory<byte> is a value type and cannot be null;
@@ -149,15 +129,11 @@ public sealed partial class CborSerializerCodeGen
                 case "string":
                     _ = sb.AppendLine($"writer.WriteString({propertyName});");
                     break;
-                case "byte[]?":
                 case "byte[]":
                     EmitByteStringWriter(sb, propertyName, $"{propertyName}.AsSpan()", $"{propertyName}.Length", size);
                     break;
-                case "ReadOnlyMemory<byte>?":
                 case "ReadOnlyMemory<byte>":
-                case "System.ReadOnlyMemory<byte>?":
                 case "System.ReadOnlyMemory<byte>":
-                case "global::System.ReadOnlyMemory<byte>?":
                 case "global::System.ReadOnlyMemory<byte>":
                     string spanAccess = isNullable ? $"{propertyName}.Value.Span" : $"{propertyName}.Span";
                     string lengthAccess = isNullable ? $"{propertyName}.Value.Length" : $"{propertyName}.Length";
@@ -326,26 +302,9 @@ public sealed partial class CborSerializerCodeGen
             return sb;
         }
 
-        public static StringBuilder EmitSerializableTypeValidatorWriter(StringBuilder sb, SerializableTypeMetadata metadata, string propertyName)
-        {
-            if (metadata.Validator is not null)
-            {
-                _ = sb.AppendLine($"{metadata.Validator} validator = new();");
-                _ = sb.AppendLine($"if (!validator.Validate({propertyName})) throw __CborValidationError(-1);");
-            }
-
-            return sb;
-        }
-
         public static StringBuilder EmitGenericWithTypeParamsWriter(StringBuilder sb, string type, string propertyName)
         {
             _ = sb.AppendLine($"{GenericSerializationUtilFullname}.Write<{type}>(output, {propertyName});");
-            return sb;
-        }
-
-        public static StringBuilder EmitGenericWriter(StringBuilder sb, string type)
-        {
-            _ = sb.AppendLine($"{GenericSerializationUtilFullname}.Write(output, {type});");
             return sb;
         }
 
@@ -433,7 +392,7 @@ public sealed partial class CborSerializerCodeGen
 
         public static StringBuilder EmitPreservedRawWriter(StringBuilder sb)
         {
-            // V2: Raw is non-nullable ReadOnlyMemory<byte>, check Length > 0
+            // Raw is non-nullable ReadOnlyMemory<byte>, check Length > 0
             _ = sb.AppendLine($"if (data.Raw.Length > 0)");
             _ = sb.AppendLine("{");
             _ = sb.AppendLine($"output.Write(data.Raw.Span);");

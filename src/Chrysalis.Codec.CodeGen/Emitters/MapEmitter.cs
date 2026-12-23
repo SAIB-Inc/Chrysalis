@@ -17,7 +17,7 @@ public sealed partial class CborSerializerCodeGen
             }
             else
             {
-                _ = Emitter.EmitTagReader(sb, metadata.CborTag, "tagIndex", metadata.FullyQualifiedName);
+                _ = Emitter.EmitTagReader(sb, metadata.CborTag, metadata.FullyQualifiedName);
                 bool isIntKey = metadata.Properties[0].PropertyKeyInt is not null;
 
                 _ = sb.AppendLine("reader.ReadBeginMap();");

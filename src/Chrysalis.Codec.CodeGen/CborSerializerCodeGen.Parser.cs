@@ -473,13 +473,11 @@ public sealed partial class CborSerializerCodeGen
         {
             bool isOpenGeneric = false;
             string propertyTypeFullName = "";
-            string propertyTypeNamespace = string.Empty;
             string? typeofTypeFullName = null;
             bool isList = false;
             bool isMap = false;
             string? listItemType = null;
             string? listItemTypeFullName = null;
-            string? listItemTypeNamespace = null;
             bool isListItemTypeOpenGeneric = false;
             bool isMapKeyTypeOpenGeneric = false;
             bool isMapValueTypeOpenGeneric = false;
@@ -487,8 +485,6 @@ public sealed partial class CborSerializerCodeGen
             string? mapValueType = null;
             string? mapKeyTypeFullName = null;
             string? mapValueTypeFullName = null;
-            string? mapKeyTypeNamespace = null;
-            string? mapValueTypeNamespace = null;
             bool isListItemTypeUnion = false;
             bool isMapKeyTypeUnion = false;
             bool isMapValueTypeUnion = false;
@@ -500,12 +496,6 @@ public sealed partial class CborSerializerCodeGen
             {
                 isOpenGeneric = typeSymbol.TypeKind is TypeKind.TypeParameter;
                 propertyTypeFullName = typeSymbol.ToDisplayString(NullableDisplayFormat);
-                propertyTypeNamespace = typeSymbol switch
-                {
-                    INamedTypeSymbol { ContainingNamespace: { IsGlobalNamespace: false } ns } => ns.ToDisplayString(),
-                    IArrayTypeSymbol { ElementType.ContainingNamespace: { IsGlobalNamespace: false } elemNs } => elemNs.ToDisplayString(),
-                    _ => string.Empty
-                };
 
                 ITypeSymbol typeofTarget = typeSymbol is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullableValue
                     ? nullableValue.TypeArguments[0]
@@ -519,7 +509,6 @@ public sealed partial class CborSerializerCodeGen
                     {
                         mapKeyType = keyTypeSymbol.Name;
                         mapKeyTypeFullName = keyTypeSymbol.ToDisplayString(NullableDisplayFormat);
-                        mapKeyTypeNamespace = keyTypeSymbol.ContainingNamespace?.IsGlobalNamespace == false ? keyTypeSymbol.ContainingNamespace.ToDisplayString() : null;
                         isMapKeyTypeOpenGeneric = HasTypeParameter(keyTypeSymbol);
                         isMapKeyTypeUnion = HasCborUnionAttribute(keyTypeSymbol);
                     }
@@ -527,7 +516,6 @@ public sealed partial class CborSerializerCodeGen
                     {
                         mapValueType = valueTypeSymbol.Name;
                         mapValueTypeFullName = valueTypeSymbol.ToDisplayString(NullableDisplayFormat);
-                        mapValueTypeNamespace = valueTypeSymbol.ContainingNamespace?.IsGlobalNamespace == false ? valueTypeSymbol.ContainingNamespace.ToDisplayString() : null;
                         isMapValueTypeOpenGeneric = HasTypeParameter(valueTypeSymbol);
                         isMapValueTypeUnion = HasCborUnionAttribute(valueTypeSymbol);
                     }
@@ -539,7 +527,6 @@ public sealed partial class CborSerializerCodeGen
                     {
                         listItemType = itemTypeSymbol.Name;
                         listItemTypeFullName = itemTypeSymbol.ToDisplayString(NullableDisplayFormat);
-                        listItemTypeNamespace = itemTypeSymbol.ContainingNamespace?.IsGlobalNamespace == false ? itemTypeSymbol.ContainingNamespace.ToDisplayString() : null;
                         isListItemTypeOpenGeneric = HasTypeParameter(itemTypeSymbol);
                         isListItemTypeUnion = HasCborUnionAttribute(itemTypeSymbol);
                     }
@@ -553,11 +540,10 @@ public sealed partial class CborSerializerCodeGen
             }
 
             SerializablePropertyMetadata propMetadata = new(
-                propertyName, propertyType, propertyTypeFullName, propertyTypeNamespace,
-                isList, isMap, listItemType, listItemTypeFullName, listItemTypeNamespace,
+                propertyName, propertyType, propertyTypeFullName,
+                isList, isMap, listItemType, listItemTypeFullName,
                 isListItemTypeOpenGeneric, isMapKeyTypeOpenGeneric, isMapValueTypeOpenGeneric,
                 mapKeyType, mapValueType, mapKeyTypeFullName, mapValueTypeFullName,
-                mapKeyTypeNamespace, mapValueTypeNamespace,
                 isNullable, size, isIndefinite, isDefinite, order, stringKey, intKey, isOpenGeneric,
                 isListItemTypeUnion, isMapKeyTypeUnion, isMapValueTypeUnion,
                 cborList, isPairList, cborMap)

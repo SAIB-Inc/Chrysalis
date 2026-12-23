@@ -21,22 +21,18 @@ public sealed partial class CborSerializerCodeGen
         internal static string ClampedCapacity(string sizeVar) => $"global::System.Math.Clamp({sizeVar}, 0, 256)";
         internal static string ToCreateParameterName(string name) => ToCamelCase(name).TrimStart('@');
 
-        public static void EmitSerializerAndMetadata(SourceProductionContext context, SerializableTypeMetadata metadata)
+        public static void EmitSerializer(SourceProductionContext context, SerializableTypeMetadata metadata)
         {
             GeneratedType source = Generate(metadata, null);
             source.AddSources(context);
             source.ReportDiagnostic(context, null);
         }
 
-        internal sealed record GeneratedType(string TypeName, string Metadata, string Serializer, DiagnosticDescriptor? Diagnostic, string? Detail = null)
+        internal sealed record GeneratedType(string TypeName, string Serializer, DiagnosticDescriptor? Diagnostic, string? Detail = null)
         {
             public void AddSources(SourceProductionContext context)
             {
                 string hintName = TypeName.Replace("global::", "").Replace("<", "`").Replace(">", "`");
-                if (!string.IsNullOrEmpty(Metadata))
-                {
-                    context.AddSource($"{hintName}.Metadata.g.cs", Metadata);
-                }
                 if (!string.IsNullOrEmpty(Serializer))
                 {
                     context.AddSource($"{hintName}.Serializer.g.cs", Serializer);
@@ -103,7 +99,7 @@ public sealed partial class CborSerializerCodeGen
         {
             if (metadata.UnionError is not null)
             {
-                return new(metadata.FullyQualifiedName, "", "", metadata.UnionError, metadata.UnionErrorDetail);
+                return new(metadata.FullyQualifiedName, "", metadata.UnionError, metadata.UnionErrorDetail);
             }
 
             // The list owns its wire implementation. Generate only the standard dispatch entrypoints.
@@ -123,7 +119,7 @@ public sealed partial class CborSerializerCodeGen
                                 global::Chrysalis.Codec.Serialization.CborCodecCache.RegisterStruct<CborList<T>>(Read, Write);
                         }
                         """;
-                    return new(metadata.FullyQualifiedName, metadata.ToString(), forwards, null);
+                    return new(metadata.FullyQualifiedName, forwards, null);
                 }
 
                 const string mapForwards = """
@@ -141,7 +137,7 @@ public sealed partial class CborSerializerCodeGen
                             global::Chrysalis.Codec.Serialization.CborCodecCache.RegisterStruct<CborMap<TKey, TValue>>(Read, Write);
                     }
                     """;
-                return new(metadata.FullyQualifiedName, metadata.ToString(), mapForwards, null);
+                return new(metadata.FullyQualifiedName, mapForwards, null);
             }
 
             if (metadata.IsStructUnion)
@@ -241,7 +237,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine();
             _ = sb.AppendLine("#pragma warning restore CS0109, CS8669");
 
-            return new(metadata.FullyQualifiedName, metadata.ToString(), sb.ToString(), diagnostic);
+            return new(metadata.FullyQualifiedName, sb.ToString(), diagnostic);
         }
 
         // A decoded record class keeps the bytes it was read from, and a `with` copy inherits them. Declaring each positional property here,
@@ -461,7 +457,6 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("}");
             _ = sb.AppendLine("if (_size > 0) _remaining--;");
             _ = sb.AppendLine("}");
-            _ = sb.AppendLine("if (_size == -1 && _r.Buffer.Length > 0 && _r.Buffer[0] == 0xFF) _r.ReadDataItem();");
             _ = sb.AppendLine("return _list;");
 
             return sb;
@@ -531,7 +526,6 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("}");
             _ = sb.AppendLine("if (_size > 0) _remaining--;");
             _ = sb.AppendLine("}");
-            _ = sb.AppendLine("if (_size == -1 && _r.Buffer.Length > 0 && _r.Buffer[0] == 0xFF) _r.ReadDataItem();");
             if (prop.IsPairList)
             {
                 _ = sb.AppendLine("if (_size == -1) Chrysalis.Codec.Serialization.IndefiniteStateTracker.SetIndefinite(_map);");
@@ -542,7 +536,7 @@ public sealed partial class CborSerializerCodeGen
         }
 
         // Only ledger dictionaries change policy. Network protocol maps and consumer
-        // dictionaries retain their pre-X7 first-wins behavior.
+        // dictionaries retain their first-wins behavior.
         private static bool IsLedgerMap(string typePath) =>
             NormalizeTypeName(typePath).StartsWith("Chrysalis.Codec.Types.Cardano.Core.", StringComparison.Ordinal);
 
@@ -639,18 +633,7 @@ public sealed partial class CborSerializerCodeGen
             ? EmitTagWriter(sb, ResolveTag(alternative))
             : sb.AppendLine($"CborUnionWire.WriteTag(ref writer, {alternative});");
 
-        public static int ResolveTag(int? index)
-        {
-            if (index is null or < 0)
-            {
-                return -1;
-            }
-            else
-            {
-                int finalIndex = index > 6 ? 1280 - 7 : 121;
-                return finalIndex + index.Value;
-            }
-        }
+        public static int ResolveTag(int index) => (index > 6 ? 1280 - 7 : 121) + index;
 
         private static GeneratedType EmitStructUnion(SerializableTypeMetadata metadata, ImmutableDictionary<string, SerializableTypeMetadata>? typeRegistry)
         {
@@ -733,10 +716,10 @@ public sealed partial class CborSerializerCodeGen
             }
             _ = sb.AppendLine("}");
 
-            return new(metadata.FullyQualifiedName, metadata.ToString(), sb.ToString(), diagnostic);
+            return new(metadata.FullyQualifiedName, sb.ToString(), diagnostic);
         }
 
-        internal static void TryGetListArityBounds(SerializableTypeMetadata caseMeta, out int minItems, out int maxItems)
+        internal static void GetListArityBounds(SerializableTypeMetadata caseMeta, out int minItems, out int maxItems)
         {
             maxItems = caseMeta.Properties.Count;
             int lastRequired = -1;

@@ -73,7 +73,6 @@ public sealed partial class CborSerializerCodeGen
             {
                 "Chrysalis.Codec.Types.Cardano.Core.Block" => "; use BlockWithEra.Read or a concrete block reader",
                 "Chrysalis.Codec.Types.Cardano.Core.Common.MultiAsset" => "; use MultiAssetOutput.Read or MultiAssetMint.Read",
-                "Chrysalis.Codec.Types.Cardano.Core.Common.TokenBundle" => "; use TokenBundleOutput.Read or TokenBundleMint.Read",
                 _ => ""
             };
             return $"throw CborError.Decode(data, 0, \"{union.FullyQualifiedName}\", \"unambiguous union case among {alternatives}{help}\");";
@@ -198,7 +197,7 @@ public sealed partial class CborSerializerCodeGen
         // The item counts a tuple's shape walk accepts: its required fields up to all of them.
         private static (int Minimum, int Maximum) ItemCountRange(SerializableTypeMetadata tuple)
         {
-            Emitter.TryGetListArityBounds(tuple, out int min, out int max);
+            Emitter.GetListArityBounds(tuple, out int min, out int max);
             return (min, max);
         }
 
@@ -345,7 +344,7 @@ public sealed partial class CborSerializerCodeGen
             string check = $"global::Chrysalis.Codec.Serialization.CborUnionWire.CheckCase({bytes}, \"{unionPath}\"";
             if (caseMeta.SerializationType == SerializationType.List && caseMeta.CborIndex is >= 0)
             {
-                Emitter.TryGetListArityBounds(caseMeta, out int min, out int max);
+                Emitter.GetListArityBounds(caseMeta, out int min, out int max);
                 string tag = caseMeta.CborTag is int value ? value.ToString(CultureInfo.InvariantCulture) : "null";
                 string call = $"{check}, {caseMeta.CborIndex.Value}, {min}, {max}, {tag});";
                 _ = sb.AppendLine(caseMeta.IsValueType ? call : $"if (!{bytes}.IsEmpty) {call}");
@@ -411,7 +410,7 @@ public sealed partial class CborSerializerCodeGen
                 List<(int Min, int Max)> bounds = [with(arraySizeChildren.Count)];
                 foreach (SerializableTypeMetadata child in arraySizeChildren)
                 {
-                    Emitter.TryGetListArityBounds(child, out int min, out int max);
+                    Emitter.GetListArityBounds(child, out int min, out int max);
                     if (bounds.Any(b => min <= b.Max && b.Min <= max)) { return false; }
                     bounds.Add((min, max));
                 }
@@ -580,7 +579,7 @@ public sealed partial class CborSerializerCodeGen
                 return read;
             }
 
-            Emitter.TryGetListArityBounds(leaf, out int min, out int max);
+            Emitter.GetListArityBounds(leaf, out int min, out int max);
             return $"({sizeVar} is -1 or (>= {min} and <= {max})) ? {read} : throw CborError.Decode({dataVar}, 0, \"{union.FullyQualifiedName}\", \"{min} to {max} items\", {sizeVar})";
         }
 
@@ -735,7 +734,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("{");
             foreach (SerializableTypeMetadata child in arraySizeChildren)
             {
-                Emitter.TryGetListArityBounds(child, out int min, out int max);
+                Emitter.GetListArityBounds(child, out int min, out int max);
                 string arm = min == max ? $"{min}" : $">= {min} and <= {max}";
                 _ = sb.AppendLine($"    {arm} => {EmitCaseReadExpr(metadata, child, "data", "bytesConsumed", cast: true)},");
             }
@@ -795,7 +794,7 @@ public sealed partial class CborSerializerCodeGen
             if (child.SerializationType == SerializationType.Constr && child.CborIndex is not null && child.CborIndex >= 0)
             {
                 if (child.CborIndex >= 128) { return $"alt:{child.CborIndex}"; }
-                int tag = Emitter.ResolveTag(child.CborIndex);
+                int tag = Emitter.ResolveTag(child.CborIndex.Value);
                 return $"tag:{tag}";
             }
 
