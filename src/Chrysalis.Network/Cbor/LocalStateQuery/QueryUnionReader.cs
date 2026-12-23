@@ -137,59 +137,7 @@ internal static class QueryUnionReader
         if (data[0] == 0xFF) { data = data[1..]; return true; } // SAIB's lazy SkipDataItem consumes a root break.
         int length = CborFrameScanner.GetFrameLength(data);
         if (length > 0) { data = data[length..]; return true; }
-        return length < 0 && TrySkipLegacySimpleValue(ref data);
-    }
-
-    private static bool TrySkipLegacySimpleValue(ref ReadOnlySpan<byte> data)
-    {
-        // Match SAIB's lazy SkipDataItem on legacy two-byte simple values (0xF8 < 32), root or nested.
-        ReadOnlySpan<byte> rest = data;
-        Stack<int> pending = new();
-        pending.Push(1);
-        while (pending.Count > 0)
-        {
-            int top = pending.Pop();
-            if (rest.IsEmpty) { return false; }
-            if (rest[0] == 0xFF)
-            {
-                if (top is not (-1 or -2)) { return false; }
-                rest = rest[1..];
-                continue;
-            }
-            if (top > 1) { pending.Push(top - 1); }
-            else if (top < 0) { pending.Push(top == -1 ? -1 : top == -2 ? -3 : -2); }
-            int major = rest[0] >> 5;
-            if (major is 0 or 1 or 6)
-            {
-                if (!NetworkUnionPrefix.TryHead(ref rest, out _, out _)) { return false; }
-                if (major == 6) { pending.Push(1); }
-            }
-            else if (major is 2 or 3)
-            {
-                int length = CborFrameScanner.GetFrameLength(rest);
-                if (length <= 0) { return false; }
-                rest = rest[length..];
-            }
-            else if (major is 4 or 5)
-            {
-                ulong mult = major == 5 ? 2UL : 1UL;
-                if (rest[0] == (major == 4 ? 0x9F : 0xBF)) { rest = rest[1..]; pending.Push(major == 4 ? -1 : -2); }
-                else if (NetworkUnionPrefix.TryHead(ref rest, out _, out ulong n) && n <= (ulong)rest.Length / mult)
-                {
-                    if (n != 0) { pending.Push((int)(n * mult)); }
-                }
-                else { return false; }
-            }
-            else
-            {
-                int info = rest[0] & 31;
-                int width = info < 24 ? 1 : info <= 27 ? 1 + (1 << (info - 24)) : 0;
-                if (width == 0 || rest.Length < width) { return false; }
-                rest = rest[width..];
-            }
-        }
-        data = rest;
-        return true;
+        return false;
     }
 
     internal static bool TryArray(ref ReadOnlySpan<byte> data, out int count)

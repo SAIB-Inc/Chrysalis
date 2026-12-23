@@ -82,9 +82,6 @@ public sealed class X33UnionDispatchTests
     [InlineData("820F8183000102", typeof(GlobalQuery), 7)] // Lazy TxIn lookalike with unread third element.
     [InlineData("9F0F8183000102FF", typeof(GlobalQuery), 8)] // Same open query in the unframed outer form.
     [InlineData("820F82830001810203", typeof(GlobalQuery), 9)] // Misaligned lazy TxIn lookalike.
-    [InlineData("820F8182" + EncodedTxId + "F817", typeof(UtxoByTxInQuery), 40)] // Legacy raw TxIn with root simple-value F8 17.
-    [InlineData("820F8182" + EncodedTxId + "81F817", typeof(UtxoByTxInQuery), 41)] // Legacy raw TxIn with nested simple-value F8 17.
-    [InlineData("8206820F8182" + EncodedTxId + "F817", typeof(BaseQuery), 42)] // Wrapped legacy raw TxIn with F8 17.
     [InlineData("82009F0082182200FF", typeof(GlobalQuery), 9)] // Synthetic R1: indefinite level inside complete frame does not rescan.
     [InlineData("9F0082182200FF", typeof(BaseQuery), 7)] // Synthetic R1: definite child below unframed indefinite ancestor makes the one scan.
     [InlineData("8200820082069F0681420102FF", typeof(BaseQuery), 13)] // Synthetic R2: Conway wrapper around indefinite UtxoByAddressQuery.
