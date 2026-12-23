@@ -216,7 +216,7 @@ public static class Ed25519
 
     /// <summary>
     /// Returns the point of a ready scalar: the first 32 bytes of a 64-byte Cardano extended key,
-    /// or a 32-byte scalar such as the one Bip32Util.PointOfTrunc28Mul8 passes.
+    /// or a 32-byte scalar.
     /// Not for a seed: use <see cref="PublicKeyFromSeed(byte[])"/>.
     /// </summary>
     /// <param name="expandedPrivateKey">A 32-byte scalar or a 64-byte extended key. The scalar may be any value; it is reduced modulo the group order.</param>
@@ -229,7 +229,7 @@ public static class Ed25519
 
     /// <summary>
     /// Returns the point of a ready scalar: the first 32 bytes of a 64-byte Cardano extended key,
-    /// or a 32-byte scalar such as the one Bip32Util.PointOfTrunc28Mul8 passes.
+    /// or a 32-byte scalar.
     /// Not for a seed: use <see cref="PublicKeyFromSeed(byte[])"/>.
     /// </summary>
     /// <param name="expandedPrivateKey">A 32-byte scalar or a 64-byte extended key. The scalar may be any value; it is reduced modulo the group order.</param>

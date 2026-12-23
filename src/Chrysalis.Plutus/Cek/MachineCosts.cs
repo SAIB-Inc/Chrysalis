@@ -11,8 +11,6 @@ internal sealed class MachineCosts
 
     internal ImmutableArray<ExBudget> Steps { get; }
 
-    internal static MachineCosts Default => CostModel.Default.Machine;
-
     internal MachineCosts(ExBudget startup, ImmutableArray<ExBudget> steps)
     {
         Startup = startup;
