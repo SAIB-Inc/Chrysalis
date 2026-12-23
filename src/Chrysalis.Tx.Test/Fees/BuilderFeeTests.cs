@@ -660,7 +660,6 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         TransactionBuilder b = Low(fixture.Pp(row), Utxo(1, 5_000_000), 2_000_000);
         _ = b.AddOutput(PostAlonzoTransactionOutput.Create(PayAddress, LovelaceWithMultiAsset.Create(1, assets)));
         b.ChangeOutputIndex = 1;
-        b.ChangeOutput = b.Outputs[1];
         Assert.Throws<InvalidOperationException>(() => b.CalculateFee([]));
         PostAlonzoTransactionWitnessSet ws = b.BuildWitnessSet();
         Assert.Null(ws.VKeyWitnesses);

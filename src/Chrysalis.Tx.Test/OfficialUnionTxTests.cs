@@ -42,13 +42,13 @@ public sealed class OfficialUnionTxTests
         Assert.DoesNotContain(16, Keys(builder.Build().Body));
 
         TransactionOutput output = Funds.Output;
-        builder.ChangeOutput = output;
+        _ = builder.AddOutput(output, isChange: true);
         _ = builder.SetCollateralReturn(output);
         Assert.Equal(output, Assert.NotNull(builder.ChangeOutput));
         Assert.Equal(output, Assert.NotNull(builder.CollateralReturn));
         Assert.Contains(16, Keys(builder.Build().Body));
 
-        builder.ChangeOutput = null;
+        builder.ChangeOutputIndex = null;
         _ = builder.ClearCollateralReturn();
         Assert.Null(builder.ChangeOutput);
         Assert.Null(builder.CollateralReturn);

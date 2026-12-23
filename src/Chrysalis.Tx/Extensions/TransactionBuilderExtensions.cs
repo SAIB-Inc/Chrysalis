@@ -125,7 +125,6 @@ public static class TransactionBuilderExtensions
         {
             List<TransactionOutput> outputs = [.. builder.Outputs];
             outputs[index] = ChangeCoin(outputs[index], solved.Change);
-            builder.ChangeOutput = outputs[index];
             _ = builder.ReplaceOutputs(outputs);
         }
         if (builder.CollateralInputs is { Count: > 0 } && builder.CollateralReturn is { } returned
@@ -189,7 +188,6 @@ public static class TransactionBuilderExtensions
             outputs.RemoveAt(index);
             _ = builder.ReplaceOutputs(outputs);
             builder.ChangeOutputIndex = null;
-            builder.ChangeOutput = null;
         }
     }
 

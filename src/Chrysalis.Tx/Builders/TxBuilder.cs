@@ -571,7 +571,6 @@ public class TxBuilder
         ProtocolParams pparams = draft.ProtocolParams ?? await _provider.GetParametersAsync(cancellationToken).ConfigureAwait(false);
         TransactionBuilder builder = draft;
         builder.ProtocolParams = pparams;
-        builder.ChangeOutput = null;
         builder.ChangeOutputIndex = null;
         List<ResolvedInput> draftInputs = await ResolveDraft(builder.Inputs, cancellationToken).ConfigureAwait(false);
         List<ResolvedInput> draftReferences = await ResolveDraft(builder.ReferenceInputs, cancellationToken).ConfigureAwait(false);
