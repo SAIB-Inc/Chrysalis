@@ -82,19 +82,19 @@ public class PrivateKey
     /// Derives a child key using a purpose type.
     /// </summary>
     /// <param name="purpose">The BIP-44 purpose type.</param>
-    /// <param name="type">The derivation type (hard or soft).</param>
+    /// <param name="type">The derivation type; CIP-1852 hardens the purpose, so pass <see cref="DerivationType.Hard"/>.</param>
     /// <returns>The derived child private key.</returns>
     /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is not 32 bytes.</exception>
-    public PrivateKey Derive(PurposeType purpose, DerivationType type = DerivationType.Soft) => Derive((int)purpose, type);
+    public PrivateKey Derive(PurposeType purpose, DerivationType type) => Derive((int)purpose, type);
 
     /// <summary>
     /// Derives a child key using a coin type.
     /// </summary>
     /// <param name="coinType">The BIP-44 coin type.</param>
-    /// <param name="type">The derivation type (hard or soft).</param>
+    /// <param name="type">The derivation type; CIP-1852 hardens the coin type, so pass <see cref="DerivationType.Hard"/>.</param>
     /// <returns>The derived child private key.</returns>
     /// <exception cref="InvalidOperationException">This key is a 32-byte seed, or its chain code is not 32 bytes.</exception>
-    public PrivateKey Derive(CoinType coinType, DerivationType type = DerivationType.Soft) => Derive((int)coinType, type);
+    public PrivateKey Derive(CoinType coinType, DerivationType type) => Derive((int)coinType, type);
 
     /// <summary>
     /// Derives a child key using a role type.
