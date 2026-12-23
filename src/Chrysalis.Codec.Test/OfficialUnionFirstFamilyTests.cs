@@ -118,11 +118,11 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<PlutusBool>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<CborPrimitive>());
         Assert.Equal(Unsafe.SizeOf<ReadOnlyMemory<byte>>() + IntPtr.Size, Unsafe.SizeOf<Block>()); // a lazy union: the bytes and a case number, no reference to a box
-        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<BlockHeaderBody>());
+        Assert.Equal(Unsafe.SizeOf<Block>(), Unsafe.SizeOf<BlockHeaderBody>()); // as Block
         Assert.Equal(Unsafe.SizeOf<ReadOnlyMemory<byte>>() + IntPtr.Size, Unsafe.SizeOf<Transaction>()); // as Block
         Assert.Equal(Unsafe.SizeOf<ReadOnlyMemory<byte>>() + IntPtr.Size, Unsafe.SizeOf<TransactionBody>()); // as Block
-        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TransactionOutput>());
-        Assert.Equal(IntPtr.Size, Unsafe.SizeOf<TransactionWitnessSet>());
+        Assert.Equal(Unsafe.SizeOf<Block>(), Unsafe.SizeOf<TransactionOutput>()); // as Block
+        Assert.Equal(Unsafe.SizeOf<Block>(), Unsafe.SizeOf<TransactionWitnessSet>()); // as Block
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<PlutusCredential>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<Referenced<PlutusCredential>>());
         Assert.Equal(IntPtr.Size, Unsafe.SizeOf<CborOption<Referenced<PlutusCredential>>>());
@@ -724,19 +724,17 @@ public class OfficialUnionFirstFamilyTests
     }
 
     [Fact]
-    public void FifthFamilyReadsAllocateOneCaseBox()
+    public void FifthFamilyReadsAllocateNothing()
     {
         byte[] list = Convert.FromHexString("82581D" + new string('0', 58) + "00");
         byte[] body = Convert.FromHexString("A3008001800200");
         byte[] header = Convert.FromHexString(X16UnionTests.BabbageHeaderWire);
         byte[] witnesses = [0xA1, 0x00, 0x80];
-        object? boxed = null;
         int sink = 0;
-        AssertOneCaseBox(() => sink = TransactionOutput.Read(list).Raw.Length, () => boxed = AlonzoTransactionOutput.Read(list));
+        Assert.Equal(0L, Bytes(() => sink = TransactionOutput.Read(list).Raw.Length)); // a lazy union keeps no box
         Assert.Equal(0L, Bytes(() => sink = TransactionBody.Read(body).Raw.Length)); // a lazy union reads no case, so there is no case box to count
-        AssertOneCaseBox(() => sink = BlockHeaderBody.Read(header).Raw.Length, () => boxed = BabbageHeaderBody.Read(header));
-        AssertOneCaseBox(() => sink = TransactionWitnessSet.Read(witnesses).Raw.Length, () => boxed = PostAlonzoTransactionWitnessSet.Read(witnesses));
-        GC.KeepAlive(boxed);
+        Assert.Equal(0L, Bytes(() => sink = BlockHeaderBody.Read(header).Raw.Length)); // a lazy union keeps no box
+        Assert.Equal(0L, Bytes(() => sink = TransactionWitnessSet.Read(witnesses).Raw.Length)); // a lazy union keeps no box
         Assert.Equal(witnesses.Length, sink);
     }
 

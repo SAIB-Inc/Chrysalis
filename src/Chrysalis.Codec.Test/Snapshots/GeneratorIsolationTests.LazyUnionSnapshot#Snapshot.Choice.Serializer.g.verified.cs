@@ -49,7 +49,7 @@ public global::System.ReadOnlyMemory<byte> Raw => _raw;
 /// <inheritdoc/>
 ulong global::Chrysalis.Codec.Serialization.ICborType.ConstrIndex => 0;
 /// <inheritdoc/>
-bool global::Chrysalis.Codec.Serialization.ICborType.IsIndefinite => false;
+bool global::Chrysalis.Codec.Serialization.ICborType.IsIndefinite => HasValue && !_raw.IsEmpty && _raw.Span[global::Chrysalis.Codec.Serialization.CborViewWalk.TagLength(_raw.Span)] is 0x9F or 0xBF;
 
 /// <summary>Creates a <c>Choice</c> from a <c>First</c> case, keeping the case's bytes.</summary>
 public Choice(global::Snapshot.First value) : this(value.Raw, 1)

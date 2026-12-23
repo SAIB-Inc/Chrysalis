@@ -104,8 +104,8 @@ public ref struct TransactionBodyListEnumerator
 }
 
 /// <summary>
-/// The transaction witness sets of a block, read in place. <c>foreach</c> walks them without a list or an enumerator on the heap; the only allocation is the box
-/// of each set. The list is also an <see cref="IEnumerable{T}"/>, for LINQ.
+/// The transaction witness sets of a block, read in place. <c>foreach</c> walks them without a list or an enumerator on the heap and allocates nothing.
+/// The list is also an <see cref="IEnumerable{T}"/>, for LINQ.
 /// </summary>
 public readonly record struct TransactionWitnessSetList : IEnumerable<TransactionWitnessSet>
 {

@@ -1089,6 +1089,7 @@ public class TxBuilder
                 throw new InvalidCastException("Expected a Conway transaction body and post-Alonzo witnesses.");
             }
             body = ConwayTransactionBody.Read(body.Raw); // a body read from the transaction is a view; the evaluator reads many members, so index it once
+            witnesses = PostAlonzoTransactionWitnessSet.Read(witnesses.Raw); // a witness set read from the transaction is a view; the evaluator reads many members, so index it once
             evaluated = ScriptContextBuilder.EvaluateTx(body, witnesses, resolvedInputs,
                 await SlotsFor(body, cancellationToken).ConfigureAwait(false), builder.ProtocolParams?.CostModelsForScriptLanguage, TransactionBuilderExtensions.EvaluatorVersion(builder.ProtocolParams),
                 budget: TransactionBuilderExtensions.EvaluatorBudget(builder.ProtocolParams));

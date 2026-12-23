@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -6,8 +7,9 @@ using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 namespace Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 
 [CborSerializable]
-[CborUnion]
-public readonly partial union TransactionWitnessSet(PostAlonzoTransactionWitnessSet, AlonzoTransactionWitnessSet, DijkstraTransactionWitnessSet) : ICborType;
+[CborUnion(typeof(PostAlonzoTransactionWitnessSet), typeof(AlonzoTransactionWitnessSet), typeof(DijkstraTransactionWitnessSet))]
+[Union]
+public readonly partial struct TransactionWitnessSet : ICborType;
 
 [CborSerializable]
 [CborMap]

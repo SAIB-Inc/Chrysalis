@@ -236,23 +236,28 @@ public static class ScriptContextBuilder
     /// </summary>
     private static VmConstr OutputToPlutusData(TransactionOutput output) => output switch
     {
-        PostAlonzoTransactionOutput postAlonzo => Constr(0,
-            AddressToPlutusData(postAlonzo.Address.Value),
-            ValueToPlutusData(postAlonzo.Amount),
-            DatumOptionToPlutusData(postAlonzo.Datum),
-            ScriptRefToPlutusData(postAlonzo.ScriptRef)
-        ),
-        AlonzoTransactionOutput alonzo => Constr(0,
-            AddressToPlutusData(alonzo.Address.Value),
-            ValueToPlutusData(alonzo.Amount),
-            alonzo.DatumHash is { } datumHash
-                ? Constr(1, CopyBytes(datumHash.AsSpan()))  // OutputDatumHash
-                : EmptyConstr(0),  // NoOutputDatum
-            OptionNone()  // No script ref in Alonzo
-        ),
+        // a matched output is a view that decodes per member read, so index it once
+        PostAlonzoTransactionOutput view => PostAlonzoToPlutusData(PostAlonzoTransactionOutput.Read(view.Raw)),
+        AlonzoTransactionOutput view => AlonzoToPlutusData(AlonzoTransactionOutput.Read(view.Raw)),
         ByronTxOut => throw new NotSupportedException(ByronAddressNotSupported),
         null => throw CborUnionWire.Uninitialized(nameof(TransactionOutput))
     };
+
+    private static VmConstr PostAlonzoToPlutusData(PostAlonzoTransactionOutput postAlonzo) => Constr(0,
+        AddressToPlutusData(postAlonzo.Address.Value),
+        ValueToPlutusData(postAlonzo.Amount),
+        DatumOptionToPlutusData(postAlonzo.Datum),
+        ScriptRefToPlutusData(postAlonzo.ScriptRef)
+    );
+
+    private static VmConstr AlonzoToPlutusData(AlonzoTransactionOutput alonzo) => Constr(0,
+        AddressToPlutusData(alonzo.Address.Value),
+        ValueToPlutusData(alonzo.Amount),
+        alonzo.DatumHash is { } datumHash
+            ? Constr(1, CopyBytes(datumHash.AsSpan()))  // OutputDatumHash
+            : EmptyConstr(0),  // NoOutputDatum
+        OptionNone()  // No script ref in Alonzo
+    );
 
     /// <summary>
     /// DatumOption: NoOutputDatum = Constr 0 [] | OutputDatumHash = Constr 1 [hash] | OutputDatum = Constr 2 [data]
@@ -457,7 +462,6 @@ public static class ScriptContextBuilder
         PlutusConstr or PlutusList or PlutusMap => throw new InvalidOperationException("A Plutus data container must be converted by the walk."),
         null => throw CborUnionWire.Uninitialized(nameof(PlutusData)),
     };
-
 
     private static VmConstr TimeRangeToPlutusData(ulong? validityStart, ulong? ttl, SlotNetworkConfig? slotConfig)
     {
