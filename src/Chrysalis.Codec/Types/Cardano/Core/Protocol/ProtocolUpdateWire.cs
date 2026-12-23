@@ -74,7 +74,12 @@ internal static class ProtocolUpdateWire
         bool isIndefinite = remaining < 0;
         while (remaining > 0 || (isIndefinite && !reader.Buffer.IsEmpty && reader.Buffer[0] != 0xFF))
         {
-            if (reader.ReadInt32() == key) { return reader.Buffer[0] is 0xF6 or 0xF7; }
+            int offset = raw.Length - reader.Buffer.Length;
+            if (reader.Buffer.IsEmpty || (reader.Buffer[0] >> 5) is not (0 or 1)) { throw CborError.Decode(raw, offset, nameof(ProtocolParamUpdate), "integer", CborError.Actual(raw, offset)); }
+            bool isKey = reader.ReadInt32() == key;
+            int valOffset = raw.Length - reader.Buffer.Length;
+            if (reader.Buffer.IsEmpty || reader.Buffer[0] == 0xFF) { throw CborError.Decode(raw, valOffset, nameof(ProtocolParamUpdate), "map value", CborError.Actual(raw, valOffset)); }
+            if (isKey) { return reader.Buffer[0] is 0xF6 or 0xF7; }
             reader.SkipDataItem();
             remaining -= remaining > 0 ? 1 : 0;
         }

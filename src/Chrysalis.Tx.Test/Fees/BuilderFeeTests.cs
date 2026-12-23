@@ -190,7 +190,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     public void AttachedScriptIsNotAReferenceFee()
     {
         ProtocolParams pp = fixture.Pp(fixture.Row("F09"));
-        PlutusV3Script script = PlutusV3Script.Create(24, new byte[1000]);
+        PlutusV3Script script = PlutusV3Script.Create(3, new byte[1000]);
         TransactionBuilder builder = Low(pp, Utxo(1, 5_000_000), 2_000_000)
             .AddPlutusScript(script).SetRedeemers(RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(new Dictionary<RedeemerKey, RedeemerValue>
             {

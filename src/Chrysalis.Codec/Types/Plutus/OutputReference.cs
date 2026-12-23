@@ -16,7 +16,7 @@ public partial record OutputReference(
 ) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex => 0;
     public bool IsIndefinite { get; set; }
 }
 
@@ -29,6 +29,6 @@ public partial record OutputReference(
 public partial record TransactionId(ReadOnlyMemory<byte> Hash) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex => 0;
     public bool IsIndefinite { get; set; }
 }

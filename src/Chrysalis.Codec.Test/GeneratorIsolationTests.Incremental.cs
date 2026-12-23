@@ -285,7 +285,7 @@ public partial class GeneratorIsolationTests
             {
                 public ReadOnlyMemory<byte> Raw { get; set; }
                 public bool IsIndefinite { get; set; }
-                public int ConstrIndex { get; set; }
+                public ulong ConstrIndex { get; set; }
             }
             [CborSerializable, CborList] public partial class Split : Storage
             {

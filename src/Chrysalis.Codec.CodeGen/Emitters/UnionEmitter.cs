@@ -473,7 +473,7 @@ public sealed partial class CborSerializerCodeGen
             if (!useRawTag) { _ = sb.AppendLine($"    var tag = (int)_tagVal;"); }
             if (hasAlternative)
             {
-                _ = sb.AppendLine($"    int _alternative = _tagVal == 102 ? CborUnionWire.PeekAlternative(data, \"{metadata.FullyQualifiedName}\") : -1;");
+                _ = sb.AppendLine($"    ulong _alternative = _tagVal == 102 ? CborUnionWire.PeekAlternative(data, \"{metadata.FullyQualifiedName}\") : 0;");
             }
             string key = hasAlternative ? "(_tagVal, _alternative)" : useRawTag ? "_tagVal" : "tag";
             _ = sb.AppendLine($"    {metadata.FullyQualifiedName} _tagResult = {key} switch");
@@ -597,19 +597,12 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("{");
             _ = sb.AppendLine($"var _pr = new CborReader(_d.Span);");
             _ = sb.AppendLine($"_pr.ReadBeginArray();");
-            if (metadata.IsStructUnion)
-            {
-                _ = sb.AppendLine("int _prSize = _pr.ReadSize();");
-                List<SerializableTypeMetadata> omitted = [.. members.Where(m => m.Properties[depth].IsOmittedWhenNull)];
-                // The one member whose field at the separating depth may be left out is the only case a count that stops short of that field can mean.
-                string shortCount = omitted.Count == 1 ? $"return {WithCountCheck(metadata, omitted[0], "_prSize", "_d", "_bc")};"
-                    : $"throw CborError.Decode(_d, 0, \"{metadata.FullyQualifiedName}\", \"more than {depth} items\", _prSize);";
-                _ = sb.AppendLine($"if (_prSize != -1 && _prSize <= {depth}) {shortCount}");
-            }
-            else
-            {
-                _ = sb.AppendLine($"_pr.ReadSize();");
-            }
+            _ = sb.AppendLine("int _prSize = _pr.ReadSize();");
+            List<SerializableTypeMetadata> omitted = [.. members.Where(m => m.Properties[depth].IsOmittedWhenNull)];
+            // The one member whose field at the separating depth may be left out is the only case a count that stops short of that field can mean.
+            string shortCount = omitted.Count == 1 ? $"return {WithCountCheck(metadata, omitted[0], "_prSize", "_d", "_bc")};"
+                : $"throw CborError.Decode(_d, 0, \"{metadata.FullyQualifiedName}\", \"more than {depth} items\", _prSize);";
+            _ = sb.AppendLine($"if (_prSize != -1 && _prSize <= {depth}) {shortCount}");
             for (int i = 0; i < depth; i++)
             {
                 _ = sb.AppendLine($"_pr.ReadDataItem();");

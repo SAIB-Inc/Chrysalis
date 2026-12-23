@@ -55,7 +55,7 @@ public sealed class TypedDispatchTests
     private readonly record struct UnregisteredManualStruct(int Value) : ICborType
     {
         public ReadOnlyMemory<byte> Raw => default;
-        public int ConstrIndex => 0;
+        public ulong ConstrIndex => 0;
         public bool IsIndefinite => false;
 
         public static UnregisteredManualStruct Read(ReadOnlyMemory<byte> data) => Read(data, out _);
@@ -78,7 +78,7 @@ public sealed class TypedDispatchTests
     {
         public int Value { get; } = value;
         public ReadOnlyMemory<byte> Raw => default;
-        public int ConstrIndex => 0;
+        public ulong ConstrIndex => 0;
         public bool IsIndefinite => false;
 
         public static UnregisteredReferenceClass Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
@@ -511,7 +511,7 @@ public sealed class TypedDispatchTests
             public readonly struct BrokenInitType : ICborType
             {
                 public ReadOnlyMemory<byte> Raw => default;
-                public int ConstrIndex => 0;
+                public ulong ConstrIndex => 0;
                 public bool IsIndefinite => false;
                 public static BrokenInitType Read(ReadOnlyMemory<byte> data, out int bytesConsumed) { bytesConsumed = 0; return default; }
                 public static void Write(IBufferWriter<byte> output, BrokenInitType value) { }

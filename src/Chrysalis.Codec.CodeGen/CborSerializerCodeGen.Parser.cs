@@ -96,6 +96,7 @@ public sealed partial class CborSerializerCodeGen
             {
                 IsValueType = typeSymbol?.IsValueType ?? (tds.IsKind(SyntaxKind.StructDeclaration) || tds.IsKind(SyntaxKind.RecordStructDeclaration)),
                 IsAbstract = typeSymbol?.IsAbstract ?? false,
+                ConstrIndexProperty = FindConstrIndexKind(typeSymbol),
                 Properties = new(properties)
             };
         }
@@ -583,6 +584,28 @@ public sealed partial class CborSerializerCodeGen
                 current = current.BaseType;
             }
             return false;
+        }
+
+        // The nearest ConstrIndex property of the type or its bases: a base's virtual one is overridden, a settable one is assigned, a get-only one is left alone; none found is assigned, as before.
+        private static ConstrIndexKind FindConstrIndexKind(INamedTypeSymbol? typeSymbol)
+        {
+            for (INamedTypeSymbol? current = typeSymbol; current is not null; current = current.BaseType)
+            {
+                IPropertySymbol? property = current.GetMembers("ConstrIndex").OfType<IPropertySymbol>().FirstOrDefault(p => !p.IsStatic);
+                if (property is null)
+                {
+                    continue;
+                }
+
+                if (!SymbolEqualityComparer.Default.Equals(current, typeSymbol) && (property.IsVirtual || property.IsAbstract || property.IsOverride) && !property.IsSealed)
+                {
+                    return ConstrIndexKind.Override;
+                }
+
+                return property.SetMethod is not null ? ConstrIndexKind.Assign : ConstrIndexKind.Constant;
+            }
+
+            return ConstrIndexKind.Assign;
         }
 
         private static CborListPropertyMetadata? GetCborListProperty(ITypeSymbol? type)

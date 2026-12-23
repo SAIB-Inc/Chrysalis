@@ -14,7 +14,6 @@ internal ReadOnlyMemory<byte> _raw { get; init; }
 internal ReadOnlyMemory<byte> _field0 { get; init; }
 internal ReadOnlyMemory<byte> _field1 { get; init; }
 internal bool _isIndefinite { get; init; }
-internal int _constrIndex { get; init; }
 internal bool _isView { get; init; }
 internal global::System.ReadOnlyMemory<byte> NumberBytes => _isView ? global::Chrysalis.Codec.Serialization.CborViewWalk.MapValue(_raw, 0) : _field0;
 internal global::System.ReadOnlyMemory<byte> TextBytes => _isView ? global::Chrysalis.Codec.Serialization.CborViewWalk.MapValue(_raw, 1) : _field1;
@@ -24,7 +23,7 @@ public override int GetHashCode() => _raw.GetHashCode();
 /// <inheritdoc/>
 public ReadOnlyMemory<byte> Raw => _raw;
 /// <inheritdoc/>
-public int ConstrIndex => _constrIndex;
+public ulong ConstrIndex => 0;
 /// <inheritdoc/>
 public bool IsIndefinite => _isView ? !_raw.IsEmpty && _raw.Span[global::Chrysalis.Codec.Serialization.CborViewWalk.TagLength(_raw.Span)] is 0x9F or 0xBF : _isIndefinite;
 

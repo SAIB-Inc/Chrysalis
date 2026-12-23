@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Security.Cryptography;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
@@ -105,6 +106,17 @@ public sealed class DijkstraParameterTests
     {
         DijkstraProtocolParamUpdate update = DijkstraProtocolParamUpdate.Read(Convert.FromHexString(hex));
         _ = Assert.Throws<CborDecodeException>(() => key == 38 ? update.MaxPledgeLeverage : update.PerasBootstrapRound);
+    }
+
+    // SYNTHETIC: a one-entry map whose key is a text string, and one whose key 38 ends the buffer before its value.
+    [Theory]
+    [InlineData("A1616AF6")]
+    [InlineData("A11826")]
+    public void ANilScanRefusesAKeyThatIsNoIntegerAndABufferThatEndsAfterAKey(string hex)
+    {
+        MethodInfo isNil = typeof(ProtocolParamUpdate).Assembly.GetType("Chrysalis.Codec.Types.Cardano.Core.Protocol.ProtocolUpdateWire", throwOnError: true)!.GetMethod("IsNil", BindingFlags.NonPublic | BindingFlags.Static)!;
+        TargetInvocationException refused = Assert.Throws<TargetInvocationException>(() => isNil.Invoke(null, [new ReadOnlyMemory<byte>(Convert.FromHexString(hex)), 38]));
+        _ = Assert.IsType<CborDecodeException>(refused.InnerException);
     }
 
     // SYNTHETIC: a cost model map whose key 3 holds (index * 37) - 5000 for each index, definite or indefinite; keys 0 to 2 are short lists.

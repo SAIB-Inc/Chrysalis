@@ -7,6 +7,6 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Certificates;
 public partial record RewardAccount(ReadOnlyMemory<byte> Value) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }
-    public int ConstrIndex { get; set; }
+    public ulong ConstrIndex => 0;
     public bool IsIndefinite { get; set; }
 }
