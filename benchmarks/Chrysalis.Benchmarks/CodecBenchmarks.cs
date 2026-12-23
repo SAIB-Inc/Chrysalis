@@ -1,4 +1,5 @@
 using BenchmarkDotNet.Attributes;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
