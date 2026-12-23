@@ -138,35 +138,35 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Pay ADA to an address.</summary>
+    /// <summary>Pay ADA to an address. An amount below the output's minimum is raised to it.</summary>
     public TxBuilder PayLovelace(string bech32Address, ulong lovelace)
     {
         _outputDirectives.Add(new OutputDirective(bech32Address, Lovelace.Create(lovelace)));
         return this;
     }
 
-    /// <summary>Pay value (ADA + tokens) to an address.</summary>
+    /// <summary>Pay value (ADA + tokens) to an address. An amount below the output's minimum is raised to it.</summary>
     public TxBuilder PayAssets(string bech32Address, OutputValue value)
     {
         _outputDirectives.Add(new OutputDirective(bech32Address, value));
         return this;
     }
 
-    /// <summary>Lock ADA at a script address with an inline datum.</summary>
+    /// <summary>Lock ADA at a script address with an inline datum. An amount below the output's minimum is raised to it.</summary>
     public TxBuilder LockLovelace<T>(string bech32Address, ulong lovelace, T datum) where T : ICborType
     {
         _outputDirectives.Add(new OutputDirective(bech32Address, Lovelace.Create(lovelace), CborSerializer.Serialize(datum)));
         return this;
     }
 
-    /// <summary>Lock value at a script address with an inline datum.</summary>
+    /// <summary>Lock value at a script address with an inline datum. An amount below the output's minimum is raised to it.</summary>
     public TxBuilder LockAssets<T>(string bech32Address, OutputValue value, T datum) where T : ICborType
     {
         _outputDirectives.Add(new OutputDirective(bech32Address, value, CborSerializer.Serialize(datum)));
         return this;
     }
 
-    /// <summary>Lock value at a script address with an inline datum and script reference.</summary>
+    /// <summary>Lock value at a script address with an inline datum and script reference. An amount below the output's minimum is raised to it.</summary>
     public TxBuilder LockAssets<T>(string bech32Address, OutputValue value, T datum, Script scriptRef) where T : ICborType
     {
         _outputDirectives.Add(new OutputDirective(bech32Address, value, CborSerializer.Serialize(datum), scriptRef));
@@ -180,7 +180,12 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Deploy a script as a reference UTxO at a burn address.</summary>
+    /// <summary>
+    /// Deploy a script as a reference UTxO at a burn address, which no key can spend: the ADA in that output is lost for good.
+    /// That ADA is the output's minimum, the protocol parameter <see cref="ProtocolParams.AdaPerUTxOByte"/> times (160 + the output's size in bytes),
+    /// so about that parameter times the script's size: some 22 ADA for a 5,000-byte script at 4,310 lovelace a byte.
+    /// To deploy where the ADA can be spent again, use <see cref="DeployScript(Script, string)"/>.
+    /// </summary>
     public TxBuilder DeployScript(Script script)
     {
         _outputDirectives.Add(new OutputDirective([], Lovelace.Create(0), datumCbor: null, script) { Burn = true });

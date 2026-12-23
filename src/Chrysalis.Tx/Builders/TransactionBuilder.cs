@@ -214,7 +214,7 @@ public class TransactionBuilder
     /// <summary>Adds a raw transaction output.</summary>
     public TransactionBuilder AddOutput(TransactionOutput output, bool isChange = false) => AddOutputInternal(output, isChange);
 
-    /// <summary>Adds a fully configured output from an OutputBuilder.</summary>
+    /// <summary>Adds a fully configured output from an OutputBuilder. An amount below the output's minimum is raised to it when the builder's protocol parameters give the ADA per UTxO byte.</summary>
     public TransactionBuilder AddOutput(OutputBuilder output)
     {
         ArgumentNullException.ThrowIfNull(output);
