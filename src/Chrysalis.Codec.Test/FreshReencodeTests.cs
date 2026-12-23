@@ -189,7 +189,8 @@ public class FreshReencodeTests
     [InlineData("A200010203", "A202010003", null)] // values assigned to the wrong keys
     [InlineData("A10001", "A10002", null)] // leaf changed
     [InlineData("D901028101", "8101", null)] // tag lost
-    [InlineData("A2810001810102", "A2810102810001", null)] // composite keys do not move
+    [InlineData("A2810001810102", "A2810102810001", "map-order")] // definite array keys move
+    [InlineData("A29F00FF019F01FF02", "A29F01FF029F00FF01", null)] // indefinite keys do not move
     [InlineData("820102", "98020102", null)] // definite array header widened
     [InlineData("9F0102FF", "98020102", null)] // definite side must use preferred width
     [InlineData("5F5801AAFF", "5F41AAFF", "argument-width")]

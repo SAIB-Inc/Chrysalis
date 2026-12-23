@@ -1157,4 +1157,22 @@ public class CborMapTests
         Assert.Equal(indefArrBytes, items[0].Raw.ToArray());
         Assert.Equal(indefMapBytes, items[1].Raw.ToArray());
     }
+
+    [Fact]
+    public void FreshMapWritesShorterEncodedByteStringKeyFirst()
+    {
+        CborMap<ReadOnlyMemory<byte>, ulong> map = CborMap<ReadOnlyMemory<byte>, ulong>.Create(
+            [new("aa"u8.ToArray(), 1), new("b"u8.ToArray(), 2)]);
+
+        Assert.Equal(Convert.FromHexString("A241620242616101"), CborSerializer.Serialize(map));
+    }
+
+    [Fact]
+    public void FreshMapOrdersKeysByEncodedLengthBeforeBytes()
+    {
+        // -1 encodes as 20 (one byte) and 24 as 1818 (two): length decides before the bytes do.
+        CborMap<int, ulong> map = CborMap<int, ulong>.Create([new(24, 1), new(-1, 2)]);
+
+        Assert.Equal(Convert.FromHexString("A22002181801"), CborSerializer.Serialize(map));
+    }
 }

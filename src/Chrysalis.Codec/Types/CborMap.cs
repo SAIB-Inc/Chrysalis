@@ -12,6 +12,9 @@ namespace Chrysalis.Codec.Types;
 /// <summary>
 /// Lazy wire-backed CBOR map preserving raw bytes verbatim with deduplicated ledger semantics
 /// (first-seen key and position paired with last-seen value).
+/// A map built from entries holds them in canonical key order (shorter encoded key first, then bytewise),
+/// whatever order the caller gave; a decoded map keeps its wire order.
+/// A Plutus data map, whose order has a meaning, is <c>PlutusMap</c> and keeps the caller's order.
 /// </summary>
 /// <remarks>
 /// <see cref="TryGetValue"/>, <see cref="ContainsKey"/>, and the indexer perform a linear O(N) scan;
@@ -34,6 +37,9 @@ public readonly partial record struct CborMap<TKey, TValue> : IEnumerable<KeyVal
     public ReadOnlyMemory<byte> Raw { get; }
     public int Count { get; }
     private readonly byte _flags;
+
+    [ThreadStatic] private static ArrayBufferWriter<byte>? _leftKeyScratch;
+    [ThreadStatic] private static ArrayBufferWriter<byte>? _rightKeyScratch;
 
     public bool IsIndefinite => (_flags & FlagIndefinite) != 0;
     public bool IsEmpty => Count == 0;
@@ -64,7 +70,7 @@ public readonly partial record struct CborMap<TKey, TValue> : IEnumerable<KeyVal
             KeyValuePair<TKey, TValue>[] copy = new KeyValuePair<TKey, TValue>[dict.Count];
             int idx = 0;
             foreach (KeyValuePair<TKey, TValue> entry in dict) { ValidateEntry(entry); copy[idx++] = entry; }
-            return new(default, copy, copy.Length, flags);
+            return new(default, InCanonicalKeyOrder(copy), copy.Length, flags);
         }
 
         List<KeyValuePair<TKey, TValue>> list = [];
@@ -94,7 +100,30 @@ public readonly partial record struct CborMap<TKey, TValue> : IEnumerable<KeyVal
             }
         }
         KeyValuePair<TKey, TValue>[] snapshot = list.Count == 0 ? [] : [.. list];
-        return new(default, snapshot, snapshot.Length, flags);
+        return new(default, InCanonicalKeyOrder(snapshot), snapshot.Length, flags);
+    }
+
+    private static KeyValuePair<TKey, TValue>[] InCanonicalKeyOrder(KeyValuePair<TKey, TValue>[] entries)
+    {
+        for (int i = 1; i < entries.Length; i++)
+        {
+            if (CompareEncodedKeys(entries[i - 1].Key, entries[i].Key) <= 0) { continue; }
+            Array.Sort(entries, static (a, b) => CompareEncodedKeys(a.Key, b.Key));
+            break;
+        }
+        return entries;
+    }
+
+    private static int CompareEncodedKeys(TKey left, TKey right)
+    {
+        ArrayBufferWriter<byte> leftBytes = _leftKeyScratch ??= new();
+        ArrayBufferWriter<byte> rightBytes = _rightKeyScratch ??= new();
+        leftBytes.ResetWrittenCount();
+        rightBytes.ResetWrittenCount();
+        GenericSerializationUtil.Write(leftBytes, left);
+        GenericSerializationUtil.Write(rightBytes, right);
+        int byLength = leftBytes.WrittenCount.CompareTo(rightBytes.WrittenCount);
+        return byLength != 0 ? byLength : leftBytes.WrittenSpan.SequenceCompareTo(rightBytes.WrittenSpan);
     }
 
     internal static CborMap<TKey, TValue> FromSpan(ReadOnlySpan<KeyValuePair<TKey, TValue>> entries) =>
