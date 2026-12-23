@@ -94,6 +94,10 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                     : Diagnostic.Create(NonPlutusConstrField, location, field, candidate.Type.Metadata.FullyQualifiedName, leaf));
             }
         });
+
+        // A constructor without an index whose fields are not one list is refused, not written as a tag followed by bare fields.
+        context.RegisterSourceOutput(candidates.Where(static candidate => candidate.LooseFields is not null), static (output, candidate) =>
+            output.ReportDiagnostic(Diagnostic.Create(LooseConstrFields, candidate.LooseFields, candidate.Type.Metadata.FullyQualifiedName)));
     }
 
     /// <summary>
@@ -209,6 +213,9 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             ? metadata.Properties.Select(static property => (Property: property, Leaf: property.IsRequired ? NonPlutusLeaf(property) : null))
                 .Where(static field => !field.Property.IsRequired || field.Leaf is not null)
             : [];
+        // A constructor without an index writes its fields right after the tag: only one list field, which is then the array of fields, makes Plutus data.
+        Location? looseFields = metadata.UnionError is null && Emitter.HasRuntimeConstrIndex(metadata)
+            && !(metadata.Properties.Count == 1 && Parser.HoldsConstrFields(metadata.Properties[0])) ? declaration.Identifier.GetLocation() : null;
         Location? unionLocation = (isUnion || metadata.UnionError is not null) ? declaration.Identifier.GetLocation() : null;
         // The first member the parser's stable sort would move: its order is below the one of the member before it, and a member without [CborOrder] sorts last.
         OrderInversion? outOfOrder = metadata.Properties.Zip(metadata.Properties.Skip(1), static (previous, property) => (Previous: previous, Property: property))
@@ -220,7 +227,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         return new(parsed, unionLocation, new(unchunked.Select(property =>
             (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder,
             new(nonPlutus.Select(field => (symbol.GetMembers(field.Property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
-                field.Property.PropertyName, field.Leaf))));
+                field.Property.PropertyName, field.Leaf))), looseFields);
     }
 
     // The first leaf a constructor field writes itself (as the field, a list item, a map key or a map value) that Plutus data has no form for:
@@ -624,7 +631,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
     }
 
     private sealed record Candidate(ParsedType Type, Location? UnionLocation, EquatableArray<(Location Location, string Field)> UnchunkedBytes, OrderInversion? OutOfOrder,
-        EquatableArray<(Location Location, string Field, string? Leaf)> NonPlutusFields);
+        EquatableArray<(Location Location, string Field, string? Leaf)> NonPlutusFields, Location? LooseFields);
     private sealed record OrderInversion(Location Location, string Field, int Order, string Previous, string PreviousOrder);
     private sealed record ParsedType(SerializableTypeMetadata Metadata, string SymbolName, string Path, int Start,
         EquatableArray<string> Containers, EquatableArray<string> Ancestors, ClosedCases? Closed);

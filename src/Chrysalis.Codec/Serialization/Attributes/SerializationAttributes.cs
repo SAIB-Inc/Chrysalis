@@ -93,7 +93,9 @@ public sealed class CborUnionAttribute(params Type[] cases) : Attribute
 /// Encodes the type as a Plutus-style constructor (CBOR tag 121+ wrapping an array of fields).
 /// Used for Plutus datum and redeemer types. The constructor index maps to the Plutus
 /// constructor tag: index 0 = tag 121, index 1 = tag 122, etc.
-/// Use index -1 (default constructor) to accept any constructor index during deserialization.
+/// The form without an index, or with index -1, is for a type that reads any constructor: it keeps the index
+/// it read, and its one field must be a list, which is then the array of fields, as in <c>PlutusConstr</c>;
+/// any other fields are error CHCB014.
 /// A byte string in its fields, or in a list or map field, is written in 64-byte chunks when it is
 /// longer than 64 bytes, as the ledger requires (see <see cref="CborSizeAttribute"/>). Three kinds stay
 /// in one piece: those inside another generic type, such as <c>Some&lt;byte[]&gt;</c> or

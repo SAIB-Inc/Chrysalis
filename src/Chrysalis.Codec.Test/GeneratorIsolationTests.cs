@@ -464,6 +464,31 @@ public partial class GeneratorIsolationTests
         Assert.Contains(advice, message, StringComparison.Ordinal);
     }
 
+    // A constructor without an index whose fields are not one list is an error; the one-list form PlutusConstr uses is not.
+    [Theory]
+    [InlineData("CborConstr")]
+    [InlineData("CborConstr(-1)")]
+    public void ConstructorWithoutAnIndexNeedsOneListField(string attribute)
+    {
+        string source = $$"""
+            #nullable enable
+            global using System;
+            global using System.Collections.Generic;
+            using Chrysalis.Codec.Serialization.Attributes;
+            using Chrysalis.Codec.Types;
+            using Chrysalis.Codec.Types.Cardano.Core.Common;
+            namespace IndexlessConstrProbe;
+            [CborSerializable, {{attribute}}] public partial record Pair([CborOrder(0)] long A, [CborOrder(1)] long B) : CborRecord;
+            [CborSerializable, {{attribute}}] public partial record AnyConstr([CborOrder(0)] CborList<PlutusData> Fields) : CborRecord;
+            """;
+        GeneratorDriverRunResult result = CreateDriver()
+            .RunGeneratorsAndUpdateCompilation(CreateCompilation("IndexlessConstrProbe", source), out _, out _, cancellationToken: TestContext.Current.CancellationToken).GetRunResult();
+        Diagnostic diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Id == "CHCB014");
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.True(diagnostic.Location.IsInSource);
+        Assert.Contains("'IndexlessConstrProbe.Pair'", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void NullableTypeParameterFieldCompiles() =>
         Assert.NotNull(CompileCollectionProbe(
