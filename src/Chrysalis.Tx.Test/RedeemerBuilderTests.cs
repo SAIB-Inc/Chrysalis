@@ -71,9 +71,9 @@ public class RedeemerBuilderTests
         RedeemerMap map = Assert.IsType<RedeemerMap>(builder.Build(body)?.Value);
 
         Assert.Equal(3, map.Value.Count);
-        Assert.True(HasKey(map, 0, 0));
-        Assert.True(HasKey(map, 0, 1));
-        Assert.True(HasKey(map, 0, 2));
+        Assert.Equal(1UL, Assert.IsType<PlutusUint64>(GetValue(map, 0, 0).Data.Value).Value);
+        Assert.Equal(2UL, Assert.IsType<PlutusUint64>(GetValue(map, 0, 1).Data.Value).Value);
+        Assert.Equal(3UL, Assert.IsType<PlutusUint64>(GetValue(map, 0, 2).Data.Value).Value);
     }
 
     [Fact]
@@ -90,9 +90,9 @@ public class RedeemerBuilderTests
         RedeemerMap map = Assert.IsType<RedeemerMap>(builder.Build(body)?.Value);
 
         Assert.Equal(3, map.Value.Count);
-        Assert.True(HasKey(map, 1, 0));
-        Assert.True(HasKey(map, 1, 1));
-        Assert.True(HasKey(map, 1, 2));
+        Assert.Equal(1UL, Assert.IsType<PlutusUint64>(GetValue(map, 1, 0).Data.Value).Value);
+        Assert.Equal(3UL, Assert.IsType<PlutusUint64>(GetValue(map, 1, 1).Data.Value).Value);
+        Assert.Equal(2UL, Assert.IsType<PlutusUint64>(GetValue(map, 1, 2).Data.Value).Value);
     }
 
     [Fact]

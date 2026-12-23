@@ -656,6 +656,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     [InlineData(5, 0UL, "Redeemer propose:0 points at nothing (0 in the transaction).")]
     [InlineData(1, 2147483648UL, "Redeemer mint:2147483648 points at nothing (1 in the transaction).")]
     [InlineData(1, 4294967296UL, "Redeemer mint:4294967296 points at nothing (1 in the transaction).")]
+    [InlineData(6, 0UL, "Unsupported redeemer tag: 6")]
     public void ARedeemerThatPointsAtNothingIsRefusedByItsPointer(int tag, ulong index, string expected)
     {
         TransactionBuilder builder = Mint(Probe(3, "ctx")).SetRedeemers(RedeemerWire((tag, index, PlutusInt.Create(0))));
@@ -663,9 +664,6 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         Assert.Null(error.InnerException);
         Assert.Equal(expected, error.Message);
     }
-
-    [Fact]
-    public void AnUnknownRedeemerTagIsRefused() => ARedeemerThatPointsAtNothingIsRefusedByItsPointer(6, 0, "Unsupported redeemer tag: 6");
 
     [Theory]
     [InlineData(0, 9UL, "Redeemer spend:9 points at nothing (1 in the transaction).")]
@@ -1067,15 +1065,8 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         TransactionBuilder builder = Mint(Probe(language, language == 3 ? "ctx" : "red ctx"));
         return field switch
         {
-            "voting procedures" => builder.SetVotingProcedures(new(new Dictionary<Voter, GovActionIdVotingProcedure>
-            {
-                [Voter.Create(3, new Hash28(new byte[28]))] = new(new Dictionary<GovActionId, VotingProcedure>
-                {
-                    [GovActionId.Create(new TxId(new byte[32]), 0)] = VotingProcedure.Create(1, null)
-                })
-            })),
-            "proposal procedures" => builder.AddProposalProcedure(ProposalProcedure.Create(0, new RewardAccount((byte[])[0xe0, .. new byte[28]]),
-                TreasuryWithdrawalsAction.Create([], null), Anchor.Create("https://example.invalid", new Hash32(new byte[32])))),
+            "voting procedures" => builder.SetVotingProcedures(Votes((3, Hash0))),
+            "proposal procedures" => builder.AddProposalProcedure(Proposal(TreasuryWithdrawalsAction.Create([], null))),
             "donation" => builder.SetDonation(1),
             "treasury value" => builder.SetTreasuryValue(5),
             "zero treasury value" => builder.SetTreasuryValue(0),
