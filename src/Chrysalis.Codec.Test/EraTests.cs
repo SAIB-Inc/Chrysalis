@@ -245,7 +245,7 @@ public class EraTests
         {
             return header ? N2NBlockHeader.ReadUnknownEra(bytes) : BlockWithEra.ReadUnknownEra(bytes);
         }
-        return header ? N2NBlockHeader.Read(bytes) : BlockWithEra.Read(bytes);
+        return header ? CborSerializer.Deserialize<N2NBlockHeader>(bytes) : CborSerializer.Deserialize<BlockWithEra>(bytes);
     }
 
     [Theory]

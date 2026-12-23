@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Blake2Fast;
 using Chrysalis.Codec.Serialization;
-using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
@@ -329,7 +328,7 @@ public class X16UnionTests
             (typeof(BlockExtensions), typeof(Block), 9),
             (typeof(HeaderBodyExtensions), typeof(BlockHeaderBody), 13),
             (typeof(TransactionBodyExtensions), typeof(TransactionBody), 27),
-            (typeof(OutputExtensions), typeof(TransactionOutput), 7),
+            (typeof(OutputExtensions), typeof(TransactionOutput), 6),
             (typeof(TransactionWitnessSetExtensions), typeof(TransactionWitnessSet), 9),
         ];
         foreach ((Type extensions, Type union, int count) in accessors)
@@ -340,10 +339,9 @@ public class X16UnionTests
             object?[] arguments = [Activator.CreateInstance(union)];
             foreach (MethodInfo method in methods)
             {
-                MethodInfo accessor = method.IsGenericMethodDefinition ? method.MakeGenericMethod(typeof(CborEncodedValue)) : method;
                 Exception? error = Record.Exception(() =>
                 {
-                    if (accessor.Invoke(null, arguments) is IEnumerable values)
+                    if (method.Invoke(null, arguments) is IEnumerable values)
                     {
                         foreach (object? value in values)
                         {
