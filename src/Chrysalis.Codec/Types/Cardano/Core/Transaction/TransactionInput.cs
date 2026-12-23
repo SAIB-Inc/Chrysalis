@@ -13,7 +13,6 @@ public readonly partial record struct TransactionInput : ICborType
 
 internal readonly record struct TransactionInputValidator : ICborValidator<TransactionInput>
 {
-    // X41's eager check, now the type's own: reading the member refuses an id that is not 32 bytes, with the member's path.
     public bool Validate(TransactionInput input)
     {
         _ = input.TransactionId;

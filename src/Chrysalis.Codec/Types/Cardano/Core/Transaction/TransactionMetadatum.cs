@@ -33,10 +33,6 @@ public readonly partial record struct MetadatumText : ICborType
 }
 
 [CborSerializable]
-[CborUnion]
-public readonly partial union MetadatumInt(MetadatumIntLong, MetadatumIntUlong) : ICborType;
-
-[CborSerializable]
 public readonly partial record struct MetadatumIntLong : ICborType
 {
     /// <summary>The value as a <see cref="long"/>; it throws below long.MinValue: use <see cref="WideValue"/>.</summary>

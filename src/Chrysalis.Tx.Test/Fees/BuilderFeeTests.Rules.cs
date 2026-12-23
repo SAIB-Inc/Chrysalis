@@ -62,7 +62,7 @@ public sealed partial class BuilderFeeTests
         (_, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
         ResolvedInput funds = Utxo(1, 30_000_000), first = Utxo(0x30, 5_000_000);
         // The V3 script sits on a reference input and the spent script UTxO is referenced too (`ScriptSpend` also provides the script, but a reference input is looked at first).
-        ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.FromAmount(2_000_000)).WithScriptRef(script).Build());
+        ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(2_000_000)).WithScriptRef(script).Build());
         return shape switch
         {
             "key" => (Transfer(pp, funds, 2_000_000).AddReferenceInput(funds), funds.Outref),
@@ -115,7 +115,7 @@ public sealed partial class BuilderFeeTests
     {
         NativeScript script = ScriptAll.Create(CborList.Create<NativeScript>(
             [ScriptPubKey.Create(new KeyHash(Key(0x11))), ScriptPubKey.Create(new KeyHash(Key(0x22)))]));
-        ResolvedInput spend = new(Utxo(id, 0).Outref, new OutputBuilder([0x70, .. script.Hash().AsSpan()], Lovelace.FromAmount(30_000_000)).Build());
+        ResolvedInput spend = new(Utxo(id, 0).Outref, new OutputBuilder([0x70, .. script.Hash().AsSpan()], Lovelace.Create(30_000_000)).Build());
         return (script, spend, NativeReference(Utxo(2, 5_000_000), script));
     }
 
@@ -155,9 +155,9 @@ public sealed partial class BuilderFeeTests
         PlutusV2Script v2 = PlutusV2Script.Create(script.ScriptBytes);
         ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new AddressBytes((byte[])[input.Output.Address.Span[0], .. ((Script)v2).Hash().AsSpan()]),
             input.Output.Amount, DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42))));
-        ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.FromAmount(2_000_000)).WithScriptRef(script).Build());
+        ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(2_000_000)).WithScriptRef(script).Build());
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(v2, PlutusInt.Create(42)))
-            .AddReferenceInput(locked.Outref).AddReferenceInput(carrier.Outref).AddOutput(Recipient, Lovelace.FromAmount(2_000_000));
+            .AddReferenceInput(locked.Outref).AddReferenceInput(carrier.Outref).AddOutput(Recipient, Lovelace.Create(2_000_000));
         PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [locked, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
             .Finalize(builder, Recipient, [locked], [locked, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
         Assert.True(SameOutref(locked.Outref, Assert.Single(tx.Body.Inputs)));

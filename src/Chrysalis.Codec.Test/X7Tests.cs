@@ -192,7 +192,6 @@ public class X7Tests
     {
         byte[] data = Convert.FromHexString(hex);
         Type expected = nonNegative ? typeof(MetadatumIntUlong) : typeof(MetadatumIntLong);
-        Assert.IsType(expected, MetadatumInt.Read(data).Value);
         Assert.IsType(expected, TransactionMetadatum.Read(data).Value);
     }
 
@@ -277,7 +276,6 @@ public class X7Tests
         Assert.Contains("X7Required, X7Optional", overlap.Expected, StringComparison.Ordinal);
         _ = Assert.IsType<X7Optional>(IX7Overlap.Read(Convert.FromHexString("81F6")));
         Assert.Contains("MultiAssetMint.Read", Assert.Throws<CborDecodeException>(() => MultiAsset.Read(Convert.FromHexString("A0"))).Expected, StringComparison.Ordinal);
-        Assert.Contains("TokenBundleMint.Read", Assert.Throws<CborDecodeException>(() => TokenBundle.Read(Convert.FromHexString("A0"))).Expected, StringComparison.Ordinal);
         Assert.Contains("BlockWithEra.Read", Assert.Throws<CborDecodeException>(() => Block.Read(BlockFixture("shelley1.block").Block.Raw)).Expected, StringComparison.Ordinal);
         Assert.Contains("X7MapA, X7MapB", Assert.Throws<CborDecodeException>(() => IX7Map.Read(Convert.FromHexString("A10101"))).Expected, StringComparison.Ordinal);
     }

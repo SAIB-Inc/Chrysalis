@@ -68,13 +68,13 @@ public partial record AtLeast(
 [CborSerializable]
 [CborConstr(4)]
 public partial record Before(
-    [CborOrder(0)] PosixTime Time
+    [CborOrder(0)] long Time
 ) : MultisigScript;
 
 [CborSerializable]
 [CborConstr(5)]
 public partial record After(
-    [CborOrder(0)] PosixTime Time
+    [CborOrder(0)] long Time
 ) : MultisigScript;
 
 [CborSerializable]
