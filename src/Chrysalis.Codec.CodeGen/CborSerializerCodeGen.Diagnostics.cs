@@ -65,4 +65,9 @@ public sealed partial class CborSerializerCodeGen
         "CHCB013", "Constructor field that Plutus data cannot hold",
         "Field '{0}' of '{1}' writes a {2}, which Plutus data cannot hold; use PlutusBool, or the value's bytes (byte[] or PlutusBoundedBytes)",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor LooseConstrFields = new(
+        "CHCB014", "Constructor without an index whose fields are not one list",
+        "Constructor '{0}' has no index, so its fields would follow the tag with no array round them, which is not Plutus data; give it an index, or one list field that holds the constructor's fields, as PlutusConstr has",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

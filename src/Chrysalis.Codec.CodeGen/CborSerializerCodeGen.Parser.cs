@@ -322,6 +322,10 @@ public sealed partial class CborSerializerCodeGen
         public static bool HidesUnchunkedBytes(SerializablePropertyMetadata property) =>
             ByteStringCount(property.PropertyTypeFullName) > CoveredByteStrings(property);
 
+        // A field that is the whole array of a constructor's fields: a CborList<T>, or a list or array that declares no wire shape of its own and is no byte string.
+        public static bool HoldsConstrFields(SerializablePropertyMetadata property) =>
+            property.CborList is not null || (property.IsList && property.TypeSerialization is null && !IsByteString(property.PropertyType));
+
         private static int ByteStringCount(string type) => ((type.Length - type.Replace("byte[]", "").Length) / "byte[]".Length)
             + ((type.Length - type.Replace("ReadOnlyMemory<byte>", "").Length) / "ReadOnlyMemory<byte>".Length);
 
