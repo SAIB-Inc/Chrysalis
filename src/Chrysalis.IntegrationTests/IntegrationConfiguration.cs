@@ -87,7 +87,7 @@ internal static class IntegrationEnvironment
     {
         if (forcedLogicalVersion is null)
         {
-            return VersionTables.N2cV10AndAbove(networkMagic);
+            return VersionTables.N2cV16ToV23(networkMagic);
         }
         if (!int.TryParse(forcedLogicalVersion, NumberStyles.None, CultureInfo.InvariantCulture, out int version) || version is < 16 or > 23)
         {

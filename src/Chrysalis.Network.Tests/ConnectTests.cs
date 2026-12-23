@@ -114,12 +114,79 @@ public sealed class ConnectTests
         }
 
         _ = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(ConnectAsync);
-        // A negative wait: it ends early only if a connection reached the listener.
-        using CancellationTokenSource quiet = new(TimeSpan.FromMilliseconds(500));
-        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        await AssertNothingConnectedAsync(listener);
+    }
+
+    /// <summary>A keep-alive interval a timer refuses is rejected before a connection is opened, not left to fail unseen in the keep-alive loop.</summary>
+    /// <param name="ticks">The interval in ticks: zero, negative, just under a millisecond, and just over the longest a timer accepts.</param>
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-10_000L)]
+    [InlineData(9_999L)]
+    [InlineData(42_949_672_950_000L)]
+    public async Task ConnectAsync_KeepAliveIntervalATimerRefuses_ThrowsBeforeConnecting(long ticks)
+    {
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
+        ArgumentOutOfRangeException error = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
         {
-            using TcpClient opened = await listener.AcceptTcpClientAsync(quiet.Token);
+            await using PeerClient client = await PeerClient.ConnectAsync("127.0.0.1", port, NetworkType.Preprod, TimeSpan.FromTicks(ticks), deadline.Token);
         });
+        Assert.Equal("keepAliveInterval", error.ParamName);
+        await AssertNothingConnectedAsync(listener);
+    }
+
+    /// <summary>StartAsync refuses such an interval before the handshake and leaves the client able to start.</summary>
+    /// <param name="ticks">The interval in ticks: zero, negative, just under a millisecond, and just over the longest a timer accepts.</param>
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-10_000L)]
+    [InlineData(9_999L)]
+    [InlineData(42_949_672_950_000L)]
+    public async Task StartAsync_KeepAliveIntervalATimerRefuses_ThrowsBeforeTheHandshake(long ticks)
+    {
+        TaskCompletionSource<int> port = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
+        TaskCompletionSource<byte[]> proposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // SYNTHETIC from pinned OND CDDL: accept V14/magic 1.
+        Task peer = NodeClientApiTests.ReplyAsync(port, Convert.FromHexString("83010e8401f500f4"), proposed, release.Task, deadline.Token);
+        try
+        {
+            await using PeerClient client = await PeerClient.OpenAsync("127.0.0.1", await port.Task.WaitAsync(deadline.Token), deadline.Token);
+            ArgumentOutOfRangeException error = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.StartAsync(1, TimeSpan.FromTicks(ticks), deadline.Token));
+            Assert.Equal("keepAliveInterval", error.ParamName);
+            Assert.False(proposed.Task.IsCompleted);
+            await client.StartAsync(1, TimeSpan.FromHours(1), deadline.Token);
+            Assert.Equal(14, Assert.IsType<N2NVersion>(client.NegotiatedVersion).Value);
+        }
+        finally
+        {
+            _ = release.TrySetResult();
+            await peer;
+        }
+    }
+
+    /// <summary>The check takes the keep-alive intervals a PeriodicTimer takes and refuses the ones it refuses, at the edges of its range.</summary>
+    /// <param name="ticks">The interval in ticks: negative, zero, just under 1 millisecond, 1 millisecond, 4,294,967,294 milliseconds and one millisecond more.</param>
+    [Theory]
+    [InlineData(-10_000L)]
+    [InlineData(0L)]
+    [InlineData(9_999L)]
+    [InlineData(10_000L)]
+    [InlineData(42_949_672_940_000L)]
+    [InlineData(42_949_672_950_000L)]
+    public void IsKeepAliveInterval_AgreesWithPeriodicTimer(long ticks)
+    {
+        TimeSpan interval = TimeSpan.FromTicks(ticks);
+        Exception? refused = Record.Exception(() => new PeriodicTimer(interval).Dispose());
+        Assert.Equal(refused is null, PeerClient.IsKeepAliveInterval(interval));
+        if (refused is not null)
+        {
+            _ = Assert.IsType<ArgumentOutOfRangeException>(refused);
+        }
     }
 
     /// <summary>A start that fails after the connection is open closes the connection.</summary>
@@ -143,5 +210,15 @@ public sealed class ConnectTests
             await deadline.CancelAsync();
             _ = await Record.ExceptionAsync(() => peer);
         }
+    }
+
+    // A negative wait: it ends early only if a connection reached the listener.
+    private static async Task AssertNothingConnectedAsync(TcpListener listener)
+    {
+        using CancellationTokenSource quiet = new(TimeSpan.FromMilliseconds(500));
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            using TcpClient opened = await listener.AcceptTcpClientAsync(quiet.Token);
+        });
     }
 }

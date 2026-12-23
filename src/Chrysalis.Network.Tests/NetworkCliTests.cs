@@ -28,6 +28,31 @@ public sealed class NetworkCliTests
         Assert.Equal("Options '--slot' and '--hash' go together.", error);
     }
 
+    /// <summary>A keep-alive interval that StartAsync would refuse is refused where the options are read, so no connection is opened for it.</summary>
+    /// <param name="seconds">The value given to --keepalive: none, a negative one, one past the longest the timer takes, and the largest int.</param>
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("4294968")]
+    [InlineData("2147483647")]
+    public void TryParseOptions_KeepAliveOutsideTheTimersRange_IsRefused(string seconds)
+    {
+        Assert.False(Program.TryParseOptions([.. GivenOptions, "--keepalive", seconds], out _, out string? error));
+        Assert.StartsWith("Invalid keepalive seconds value ", error, StringComparison.Ordinal);
+        Assert.EndsWith(". It must be from 1 to 4294967.", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>The shortest and the longest whole-second keep-alive the timer takes are read as given.</summary>
+    /// <param name="seconds">The value given to --keepalive.</param>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4_294_967)]
+    public void TryParseOptions_KeepAliveInsideTheTimersRange_IsRead(int seconds)
+    {
+        Assert.True(Program.TryParseOptions([.. GivenOptions, "--keepalive", $"{seconds}"], out Program.Options options, out string? error), error);
+        Assert.Equal(seconds, options.KeepAliveSeconds);
+    }
+
     /// <summary>A run parked at the tip, its requests answered by the node's wait, returns 0 once its token is cancelled.</summary>
     [Fact]
     public async Task ChainSyncN2N_CancelledAtTip_ReturnsZero()

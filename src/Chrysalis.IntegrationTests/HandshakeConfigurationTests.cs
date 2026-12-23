@@ -29,7 +29,7 @@ public sealed class HandshakeConfigurationTests
         Assert.False(entry.Value.Query);
     }
 
-    /// <summary>An absent force preserves the documented provisional default set.</summary>
+    /// <summary>An absent force offers the default versions 16 through 23.</summary>
     [Fact]
     [Trait("Category", "Integration")]
     public void MissingForceUsesTheDefaultOffer() => Assert.Equal(8, IntegrationEnvironment.CreateN2COffer(1, null).Value.Count);

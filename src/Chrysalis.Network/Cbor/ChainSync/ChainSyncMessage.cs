@@ -15,7 +15,7 @@ public closed partial record ChainSyncMessage : CborRecord;
 /// Intermediate union type for ChainSync responses to a next request (roll-forward, roll-backward,
 /// or await-reply). Await/RollBackward are protocol-agnostic; RollForward has two members sharing
 /// index 2 — <see cref="N2CMessageRollForward"/> (block) and <see cref="N2NMessageRollForward"/>
-/// (header) — which <see cref="ChainSync"/> picks between by its known protocol.
+/// (header) — which the reader tells apart by the payload's CBOR shape.
 /// </summary>
 [CborSerializable]
 [CborUnion]

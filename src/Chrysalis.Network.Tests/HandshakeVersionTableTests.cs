@@ -118,10 +118,20 @@ public sealed class HandshakeVersionTableTests
     [Fact]
     public void SortedFactoryTablesRemainSerializable()
     {
-        N2CVersionTable n2c = VersionTables.N2cV10AndAbove(42);
+        N2CVersionTable n2c = VersionTables.N2cV16ToV23(42);
         N2NVersionTable n2n = VersionTables.N2nV11AndAbove(42);
         Assert.Equal(n2c.Value.Keys, CborSerializer.Deserialize<N2CVersionTable>(CborSerializer.Serialize(n2c)).Value.Keys);
         Assert.Equal(n2n.Value.Keys, CborSerializer.Deserialize<N2NVersionTable>(CborSerializer.Serialize(n2n)).Value.Keys);
+    }
+
+    /// <summary>The node-to-client default offer is versions 16 through 23, each with the given magic and the query flag off.</summary>
+    [Fact]
+    public void NodeToClientDefaultOfferIsVersions16To23()
+    {
+        N2CVersionTable table = VersionTables.N2cV16ToV23(42);
+        Assert.Equal(Enumerable.Range(32784, 8), table.Value.Keys.Select(key => key.Value).Order());
+        Assert.All(table.Value.Values, data => Assert.Equal(42UL, data.NetworkMagic));
+        Assert.All(table.Value.Values, data => Assert.False(data.Query));
     }
 
     /// <summary>Both send APIs reject a duplicate-key reply, not just a hand-built offer.</summary>
@@ -138,11 +148,11 @@ public sealed class HandshakeVersionTableTests
         {
             if (generic)
             {
-                _ = await handshake.SendAsync<HandshakeMessage>(HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(2)), deadline.Token);
+                _ = await handshake.SendAsync<HandshakeMessage>(HandshakeMessages.ProposeVersions(VersionTables.N2cV16ToV23(2)), deadline.Token);
             }
             else
             {
-                _ = await handshake.SendAsync(HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(2)), deadline.Token);
+                _ = await handshake.SendAsync(HandshakeMessages.ProposeVersions(VersionTables.N2cV16ToV23(2)), deadline.Token);
             }
         });
         Assert.IsNotType<HandshakeRefusedException>(failure);

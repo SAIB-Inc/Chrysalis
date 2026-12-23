@@ -76,11 +76,11 @@ public partial record N2NVersionTable([CborDefinite] Dictionary<N2NVersion, N2NV
 public static class VersionTables
 {
     /// <summary>
-    /// Creates the provisional node-to-client default offer, targeting versions 16 through 23.
+    /// Creates the default node-to-client offer: versions 16 through 23, each with the given network magic and query mode off.
     /// </summary>
     /// <param name="networkMagic">The network magic number.</param>
-    /// <returns>A new <see cref="N2CVersionTable"/> with the matrix-qualified provisional versions V16 through V23.</returns>
-    public static N2CVersionTable N2cV10AndAbove(ulong networkMagic) => new(new()
+    /// <returns>A new <see cref="N2CVersionTable"/> offering V16 through V23.</returns>
+    public static N2CVersionTable N2cV16ToV23(ulong networkMagic) => new(new()
         {
             {N2CVersions.V16, new N2CVersionData(networkMagic, false)},
             {N2CVersions.V17, new N2CVersionData(networkMagic, false)},

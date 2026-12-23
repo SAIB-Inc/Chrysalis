@@ -317,7 +317,7 @@ public sealed partial class Ouroboros(string socketPath, ulong networkMagic) : I
         {
             OnClientConnected?.Invoke(client);
             client.ReplyTimeLimit = ReplyTimeLimit;
-            await client.StartAsync(VersionTables.N2cV10AndAbove(_networkMagic), cancellationToken).ConfigureAwait(false);
+            await client.StartAsync(VersionTables.N2cV16ToV23(_networkMagic), cancellationToken).ConfigureAwait(false);
             return client;
         }
         catch

@@ -85,7 +85,7 @@ public sealed class HandshakeTextTests
         using ProtocolReplay replay = new(ProtocolType.Handshake, frame);
         Handshake handshake = new(replay.Channel);
         HandshakeRefusedException failure = await Assert.ThrowsAsync<HandshakeRefusedException>(() =>
-            handshake.SendAsync<N2CAcceptVersion>(HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(2)), CancellationToken.None));
+            handshake.SendAsync<N2CAcceptVersion>(HandshakeMessages.ProposeVersions(VersionTables.N2cV16ToV23(2)), CancellationToken.None));
         Refused reason = Assert.IsType<Refused>(failure.Reason);
         string text = Text(reason);
         Assert.Contains("networkMagic", text, StringComparison.Ordinal);

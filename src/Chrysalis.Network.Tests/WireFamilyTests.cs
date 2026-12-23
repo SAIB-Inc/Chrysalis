@@ -75,7 +75,7 @@ public sealed class WireFamilyTests
     [InlineData("c5-out-p0-001.cbor")]
     public void OfferSubsetReproducesIndependentHaskellCliProposal(string file)
     {
-        N2CVersionTable defaults = VersionTables.N2cV10AndAbove(1);
+        N2CVersionTable defaults = VersionTables.N2cV16ToV23(1);
         N2CVersionTable subset = new(defaults.Value.Where(entry => entry.Key.Value <= 32790).ToDictionary());
         byte[] actual = CborSerializer.Serialize(HandshakeMessages.ProposeVersions(subset));
         Assert.Equal(PreprodFixtures.Read("wire/" + file), actual);
@@ -87,7 +87,7 @@ public sealed class WireFamilyTests
     {
         using ProtocolReplay replay = new(ProtocolType.Handshake, Convert.FromHexString("8202820081198017"));
         Handshake handshake = new(replay.Channel);
-        ProposeVersions proposal = HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(42));
+        ProposeVersions proposal = HandshakeMessages.ProposeVersions(VersionTables.N2cV16ToV23(42));
         Exception failure = await Assert.ThrowsAnyAsync<Exception>(() => handshake.SendAsync<N2CAcceptVersion>(proposal, CancellationToken.None));
         // Reflection keeps this pre-implementation red executable rather than failing to compile on a missing API.
         Assert.Equal("HandshakeRefusedException", failure.GetType().Name);

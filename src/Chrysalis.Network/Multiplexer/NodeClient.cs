@@ -125,7 +125,7 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
     /// <exception cref="InvalidOperationException">The accept does not match the offer.</exception>
     /// <exception cref="HandshakeRefusedException">The node supplied a typed refusal.</exception>
     public static Task<NodeClient> ConnectAsync(string socketPath, NetworkType network, CancellationToken cancellationToken = default) =>
-        ConnectAsync(socketPath, VersionTables.N2cV10AndAbove(network.GetNetworkMagic()), cancellationToken);
+        ConnectAsync(socketPath, VersionTables.N2cV16ToV23(network.GetNetworkMagic()), cancellationToken);
 
     /// <summary>Opens the connection and starts it with an explicit version offer.</summary>
     /// <param name="socketPath">The path to the node's Unix domain socket.</param>
@@ -153,7 +153,7 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
     /// <exception cref="InvalidOperationException">The accept does not match the offer.</exception>
     /// <exception cref="HandshakeRefusedException">The node supplied a typed refusal.</exception>
     public static Task<NodeClient> ConnectAsync(string host, int port, NetworkType network, CancellationToken cancellationToken = default) =>
-        ConnectAsync(host, port, VersionTables.N2cV10AndAbove(network.GetNetworkMagic()), cancellationToken);
+        ConnectAsync(host, port, VersionTables.N2cV16ToV23(network.GetNetworkMagic()), cancellationToken);
 
     /// <summary>Opens the connection over TCP and starts it with an explicit version offer.</summary>
     /// <param name="host">The host to connect to.</param>
@@ -223,7 +223,7 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
     /// <exception cref="ObjectDisposedException">The client has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown if the client is already started.</exception>
     /// <exception cref="HandshakeRefusedException">The node supplied a typed refusal.</exception>
-    public Task StartAsync(ulong networkMagic, CancellationToken cancellationToken = default) => StartAsync(VersionTables.N2cV10AndAbove(networkMagic), cancellationToken);
+    public Task StartAsync(ulong networkMagic, CancellationToken cancellationToken = default) => StartAsync(VersionTables.N2cV16ToV23(networkMagic), cancellationToken);
 
     /// <summary>Starts this connection with an explicit version offer; one entry forces one version.</summary>
     /// <param name="versions">A nonempty, same-network N2C offer with query=false. Explicit untested versions do not change the default support claim.</param>

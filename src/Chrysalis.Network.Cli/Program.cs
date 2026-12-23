@@ -674,6 +674,10 @@ internal static class Program
         int keepAlive = ParseInt(
             GetValue(map, "keepalive") ?? GetEnv("KeepAliveIntervalSeconds", "KEEPALIVE_INTERVAL_SECONDS"),
             DefaultKeepAliveSeconds, "keepalive seconds", ref error);
+        if (!PeerClient.IsKeepAliveInterval(TimeSpan.FromSeconds(keepAlive)))
+        {
+            error = $"Invalid keepalive seconds value '{keepAlive}'. It must be from 1 to {(int)ReplyLimit.Longest.TotalSeconds}.";
+        }
         int blockCount = ParseInt(
             GetValue(map, "blocks") ?? GetEnv("BLOCKS"),
             DefaultBlockCount, "block count", ref error);
