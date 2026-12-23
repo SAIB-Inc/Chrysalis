@@ -217,17 +217,7 @@ public sealed class WitnessRequirements
     }
 
     /// <summary>
-    /// Estimates the witness set size in bytes for fee calculation.
-    /// Each vkey witness is ~102 bytes (32 pubkey + 64 sig + 6 CBOR overhead).
-    /// </summary>
-    public int EstimatedWitnessSize()
-    {
-        const int vkeyWitnessSize = 102;
-        return VKeyHashes.Count * vkeyWitnessSize;
-    }
-
-    /// <summary>
     /// Returns true if any Plutus scripts are involved (redeemers, script witnesses).
     /// </summary>
-    public bool HasPlutusScripts => _redeemerData is not null || ScriptWitnesses.Count > 0;
+    internal bool HasPlutusScripts => _redeemerData is not null || ScriptWitnesses.Count > 0;
 }

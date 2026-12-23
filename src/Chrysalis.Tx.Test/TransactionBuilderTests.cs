@@ -10,6 +10,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
+using Chrysalis.Tx.Models;
 using Chrysalis.Wallet.Utils;
 using Xunit;
 
@@ -170,7 +171,7 @@ public class TransactionBuilderTests
     {
         TransactionBuilder builder = SimpleBuilder()
             .AddInput(new InputBuilder(MakeInput(1, 0), MakeOutput(10_000_000)).PlutusScriptInlineDatum(MakeScript(), PlutusInt.Create(42)));
-        _ = builder.RedeemerSet.UpdateExUnits(0, 1, ExUnits.Create(1, 1)).UpdateExUnits(0, 0, ExUnits.Create(1000, 2000));
+        _ = builder.RedeemerSet.UpdateExUnits(RedeemerTag.Spend, 1, ExUnits.Create(1, 1)).UpdateExUnits(RedeemerTag.Spend, 0, ExUnits.Create(1000, 2000));
 
         ExUnits units = OnlyRedeemer(builder).Value.ExUnits;
         Assert.Equal((1000UL, 2000UL), (units.Mem, units.Steps));
@@ -205,6 +206,23 @@ public class TransactionBuilderTests
 
         Assert.NotNull(builder.Mint);
         Assert.True(builder.RedeemerSet.HasRedeemers);
+    }
+
+    [Fact]
+    public void AddMintTwiceUnderOnePolicySumsTheSharedAssetAndKeepsTheOthers()
+    {
+        string policyHex = new('A', 56);
+        PolicyId policy = PolicyId.Parse(policyHex);
+        TransactionBuilder builder = new();
+
+        _ = builder.AddMint(MintBuilder.Create().AddToken(policy, "0A", 3).AddToken(policy, "0B", 4).Build())
+            .AddMint(MintBuilder.Create().AddToken(policy, "0B", 2).AddToken(policy, "0C", 5).Build());
+
+        Dictionary<string, long> assets = builder.Mint!.Value.SignedTokenBundleByPolicyId(policyHex)!;
+        Assert.Equal(3, assets.Count);
+        Assert.Equal(3L, assets["0A"]);
+        Assert.Equal(6L, assets["0B"]);
+        Assert.Equal(5L, assets["0C"]);
     }
 
     // ── AddCertificate with script ──

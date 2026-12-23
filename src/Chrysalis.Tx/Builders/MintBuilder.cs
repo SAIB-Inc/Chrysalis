@@ -39,19 +39,30 @@ public class MintBuilder
     public MintBuilder AddToken(PolicyId policy, byte[] assetName, long amount) =>
         AddTyped(policy, assetName, amount);
 
-    private MintBuilder AddTyped(PolicyId policyKey, byte[] assetName, long amount)
+    private MintBuilder AddTyped(PolicyId policyKey, ReadOnlyMemory<byte> assetName, long amount)
     {
-        ReadOnlyMemory<byte> nameKey = assetName;
-
         if (!_byPolicy.TryGetValue(policyKey, out Dictionary<ReadOnlyMemory<byte>, long>? bundle))
         {
             bundle = [with(ReadOnlyMemoryComparer.Instance)];
             _byPolicy[policyKey] = bundle;
         }
 
-        bundle[nameKey] = bundle.TryGetValue(nameKey, out long existing)
+        bundle[assetName] = bundle.TryGetValue(assetName, out long existing)
             ? existing + amount
             : amount;
+
+        return this;
+    }
+
+    internal MintBuilder AddMint(MultiAssetMint mint)
+    {
+        foreach (KeyValuePair<PolicyId, TokenBundleMint> policy in mint.Value)
+        {
+            foreach (KeyValuePair<ReadOnlyMemory<byte>, long> asset in policy.Value.Value)
+            {
+                _ = AddTyped(policy.Key, asset.Key, asset.Value);
+            }
+        }
 
         return this;
     }

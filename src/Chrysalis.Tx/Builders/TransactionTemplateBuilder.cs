@@ -27,11 +27,7 @@ public static class TransactionTemplateBuilder
     /// <typeparam name="T">The transaction parameter type.</typeparam>
     /// <param name="provider">The Cardano data provider.</param>
     /// <returns>A new template builder instance.</returns>
-    public static TransactionTemplateBuilder<T> Create<T>(ICardanoDataProvider provider)
-    {
-        ArgumentNullException.ThrowIfNull(provider);
-        return TransactionTemplateBuilder<T>.CreateInternal(provider);
-    }
+    public static TransactionTemplateBuilder<T> Create<T>(ICardanoDataProvider provider) => new(provider);
 }
 
 /// <summary>
@@ -40,8 +36,7 @@ public static class TransactionTemplateBuilder
 /// <typeparam name="T">The transaction parameter type.</typeparam>
 public sealed class TransactionTemplateBuilder<T>
 {
-    private ICardanoDataProvider? _provider;
-    private string? _changeAddress;
+    private readonly ICardanoDataProvider _provider;
     private readonly Dictionary<string, string> _staticParties = [];
     private readonly List<InputConfig<T>> _inputConfigs = [];
     private readonly List<ReferenceInputConfig<T>> _referenceInputConfigs = [];
@@ -61,12 +56,11 @@ public sealed class TransactionTemplateBuilder<T>
     private ulong _feePadding;
     private ulong? _minimumFee;
 
-    /// <summary>
-    /// Internal factory method called by the non-generic companion class.
-    /// </summary>
-    /// <param name="provider">The Cardano data provider.</param>
-    /// <returns>A new template builder instance.</returns>
-    internal static TransactionTemplateBuilder<T> CreateInternal(ICardanoDataProvider provider) => new TransactionTemplateBuilder<T>().SetProvider(provider);
+    internal TransactionTemplateBuilder(ICardanoDataProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _provider = provider;
+    }
 
     /// <summary>
     /// Sets a custom evaluator for computing script execution units.
@@ -123,12 +117,6 @@ public sealed class TransactionTemplateBuilder<T>
     {
         ArgumentNullException.ThrowIfNull(preBuildHook);
         _preBuildHooks.Add(preBuildHook);
-        return this;
-    }
-
-    private TransactionTemplateBuilder<T> SetProvider(ICardanoDataProvider provider)
-    {
-        _provider = provider;
         return this;
     }
 
@@ -277,19 +265,20 @@ public sealed class TransactionTemplateBuilder<T>
 
         if (isChange)
         {
-            _changeAddress = partyIdent;
+            _ = SetChangeAddress(party);
         }
         _staticParties[partyIdent] = party;
         return this;
     }
 
     /// <summary>
-    /// Sets the change address directly. Shorthand for AddStaticParty("change", address, true).
+    /// Sets the change address directly, as the party "change". AddStaticParty with isChange does the same for the party it adds.
     /// </summary>
     public TransactionTemplateBuilder<T> SetChangeAddress(string bech32Address)
     {
         ArgumentNullException.ThrowIfNull(bech32Address);
-        return AddStaticParty("change", bech32Address, true);
+        _staticParties["change"] = bech32Address;
+        return this;
     }
 
     /// <summary>
@@ -326,7 +315,7 @@ public sealed class TransactionTemplateBuilder<T>
     {
         BuildContext context = new()
         {
-            TxBuilder = TransactionBuilder.Create(run.ProtocolParams ??= await _provider!.GetParametersAsync(cancellationToken).ConfigureAwait(false))
+            TxBuilder = TransactionBuilder.Create(run.ProtocolParams ??= await _provider.GetParametersAsync(cancellationToken).ConfigureAwait(false))
         };
 
         Dictionary<string, string> parties = ResolveParties(param);
@@ -343,7 +332,7 @@ public sealed class TransactionTemplateBuilder<T>
 
         if (!parties.TryGetValue("change", out string? changeAddrBech32))
         {
-            throw new InvalidOperationException("Change address not configured. Call SetChangeAddress() or AddStaticParty(\"change\", address, true).");
+            throw new InvalidOperationException("Change address not configured. Call SetChangeAddress() or add a party with isChange: true.");
         }
         WalletAddress changeAddress = WalletAddress.FromBech32(changeAddrBech32);
 
@@ -352,12 +341,6 @@ public sealed class TransactionTemplateBuilder<T>
         ProcessInputs(param, context);
         ProcessMints(param, context);
 
-        // Mark as smart contract tx if any certificate has a redeemer
-        if (_certificateConfigs.Count > 0)
-        {
-            context.IsSmartContractTx = true;
-        }
-
         const ulong feeBuffer = 5_000_000;
         int changeIndex = 0;
         ProcessOutputs(param, context, parties, ref changeIndex, 0);
@@ -365,33 +348,34 @@ public sealed class TransactionTemplateBuilder<T>
 
         (List<ResolvedInput> utxos, List<ResolvedInput> allUtxos) = run.Utxos ??= await GetAllUtxos(parties, context, cancellationToken).ConfigureAwait(false);
 
-        Dictionary<(TxId, ulong), ResolvedInput> utxoLookup = [];
+        SortedDictionary<TransactionInput, ResolvedInput> utxoLookup = [with(TxBuilder.InputComparer)];
         foreach (ResolvedInput utxo in allUtxos)
         {
-            utxoLookup[(utxo.Outref.TransactionId, utxo.Outref.Index)] = utxo;
+            utxoLookup[utxo.Outref] = utxo;
         }
         List<ResolvedInput> specifiedInputsUtxos = GetSpecifiedInputsUtxos(context.SpecifiedInputs, utxoLookup);
 
-        HashSet<(TxId, ulong)> excludedOutRefs = [.. context.SpecifiedInputs.Concat(_excludedUtxos).Concat(context.ReferenceInputs)
-            .Select(input => (input.TransactionId, input.Index))];
-        List<ResolvedInput> pool = [.. utxos.DistinctBy(utxo => (utxo.Outref.TransactionId, utxo.Outref.Index))
-            .Where(utxo => !run.Reserved.Contains(utxo) && !excludedOutRefs.Contains((utxo.Outref.TransactionId, utxo.Outref.Index)))];
+        SortedSet<TransactionInput> excludedOutRefs = [with(TxBuilder.InputComparer), .. context.SpecifiedInputs.Concat(_excludedUtxos).Concat(context.ReferenceInputs)];
+        SortedSet<TransactionInput> seen = [with(TxBuilder.InputComparer)];
+        List<ResolvedInput> pool = [.. utxos.Where(utxo => seen.Add(utxo.Outref) && !run.Reserved.Contains(utxo) && !excludedOutRefs.Contains(utxo.Outref))];
 
         // An estimate the wallet cannot meet is not a verdict. Balance sees the later terms.
         List<ResolvedInput> selected = run.Selected ??= TxBuilder.Choose(pool,
             TransactionBuilderExtensions.Shortfall(context.TxBuilder, specifiedInputsUtxos, feeBuffer) ?? Lovelace.Create(0),
             orLargest: specifiedInputsUtxos.Count == 0, strategy: _coinSelectionStrategy);
 
+        // Template certificates join the body before the hooks; the redeemers follow the hooks.
+        AddCertificates(param, context);
+
         // Create a prioritized list of inputs for collateral selection
         List<ResolvedInput> prioritizedInputsForCollateral = [.. selected];
 
-        HashSet<(TxId, ulong)> selectedInputIds = [.. selected
-            .Select(i => (i.Outref.TransactionId, i.Outref.Index))];
+        SortedSet<TransactionInput> selectedInputIds = [with(TxBuilder.InputComparer), .. selected.Select(i => i.Outref)];
         if (context.IsSmartContractTx)
         {
             // Add remaining UTXOs that were not selected
             IOrderedEnumerable<ResolvedInput> remainingUtxos = utxos
-                .Where(u => !selectedInputIds.Contains((u.Outref.TransactionId, u.Outref.Index)))
+                .Where(u => !selectedInputIds.Contains(u.Outref))
                 .OrderByDescending(u => u.Output.Amount.Lovelace);
 
             prioritizedInputsForCollateral.AddRange(remainingUtxos);
@@ -400,7 +384,7 @@ public sealed class TransactionTemplateBuilder<T>
         // Add coin-selected inputs (change output built by Finalize)
         foreach (ResolvedInput consumedInput in selected)
         {
-            utxoLookup[(consumedInput.Outref.TransactionId, consumedInput.Outref.Index)] = consumedInput;
+            utxoLookup[consumedInput.Outref] = consumedInput;
             _ = context.TxBuilder.AddInput(consumedInput.Outref);
         }
 
@@ -427,9 +411,6 @@ public sealed class TransactionTemplateBuilder<T>
             }
         }
 
-        // Template certificates join the body before the hooks; the redeemers follow the hooks.
-        AddCertificates(param, context);
-
         if (_metadataConfig is not null)
         {
             Metadata metadata = _metadataConfig(param);
@@ -447,7 +428,7 @@ public sealed class TransactionTemplateBuilder<T>
             // Each hook reads the body the hooks before it left.
             Dictionary<string, int> inputIdToOrderedIndex = GetInputIdToOrderedIndex(context.InputsById, CreateInputLookup([.. context.TxBuilder.Inputs.Order(TxBuilder.InputComparer)]));
             Dictionary<string, (ulong inputIndex, Dictionary<string, int> outputIndices)> stringIndexedAssociations = GetIndexedAssociations(context.AssociationsByInputId, inputIdToOrderedIndex);
-            Dictionary<string, ulong> refInputIdToOrderedIndex = GetRefInputIdToOrderedIndex(context.ReferenceInputsById, [.. (context.TxBuilder.ReferenceInputs ?? []).Order(TxBuilder.InputComparer)]);
+            Dictionary<string, int> refInputIdToOrderedIndex = GetInputIdToOrderedIndex(context.ReferenceInputsById, CreateInputLookup([.. (context.TxBuilder.ReferenceInputs ?? []).Order(TxBuilder.InputComparer)]));
             InputOutputMapping mapping = new();
 
             foreach ((string inputId, int index) in inputIdToOrderedIndex)
@@ -455,9 +436,9 @@ public sealed class TransactionTemplateBuilder<T>
                 mapping.AddInput(inputId, (ulong)index);
             }
 
-            foreach ((string refInputId, ulong refInputIndex) in refInputIdToOrderedIndex)
+            foreach ((string refInputId, int refInputIndex) in refInputIdToOrderedIndex)
             {
-                mapping.AddReferenceInput(refInputId, refInputIndex);
+                mapping.AddReferenceInput(refInputId, (ulong)refInputIndex);
             }
 
             foreach ((string inputId, (ulong inputIndex, Dictionary<string, int> outputIndices) outputsDict) in stringIndexedAssociations)
@@ -482,15 +463,14 @@ public sealed class TransactionTemplateBuilder<T>
         }
         // Hooks can also change the spending set. Price exactly the inputs the body will carry.
         List<ResolvedInput> spending = [with(context.TxBuilder.Inputs.Count)];
-        HashSet<(TxId, ulong)> spendingOutrefs = [];
+        SortedSet<TransactionInput> spendingOutrefs = [with(TxBuilder.InputComparer)];
         foreach (TransactionInput input in context.TxBuilder.Inputs)
         {
-            (TxId, ulong) key = (input.TransactionId, input.Index);
-            if (!spendingOutrefs.Add(key))
+            if (!spendingOutrefs.Add(input))
             {
                 throw new InvalidOperationException($"Duplicate spending input {input.TransactionId}#{input.Index}.");
             }
-            spending.Add(utxoLookup.TryGetValue(key, out ResolvedInput? resolved)
+            spending.Add(utxoLookup.TryGetValue(input, out ResolvedInput? resolved)
                 ? resolved : TransactionBuilderExtensions.Resolve(input, allUtxos));
         }
 
@@ -508,15 +488,11 @@ public sealed class TransactionTemplateBuilder<T>
         _ = context.TxBuilder.ComputeAndSetAuxDataHash();
 
         // Keep the template's picks in each retry, but let hooks add their own inputs again.
-        List<ResolvedInput> retryPool = [.. pool.Except(reserved).Where(utxo =>
-        {
-            (TxId, ulong) key = (utxo.Outref.TransactionId, utxo.Outref.Index);
-            return !spendingOutrefs.Contains(key) || selectedInputIds.Contains(key);
-        })];
+        List<ResolvedInput> retryPool = [.. pool.Except(reserved).Where(utxo => !spendingOutrefs.Contains(utxo.Outref) || selectedInputIds.Contains(utxo.Outref))];
         List<ResolvedInput> spare = [.. retryPool.Except(selected)];
 
         // Finalize prices this attempt, or removes the inputs it needs from spare.
-        TxBuilder finalizer = run.Finalizer ??= new TxBuilder(_provider!).SetChangeAddress(changeAddrBech32);
+        TxBuilder finalizer = run.Finalizer ??= new TxBuilder(_provider).SetChangeAddress(changeAddrBech32);
         if (_evaluator is not null)
         {
             _ = finalizer.UseEvaluator(_evaluator);
@@ -551,14 +527,13 @@ public sealed class TransactionTemplateBuilder<T>
         return MergeParties(_staticParties, additionalParties);
     }
 
-    private static Dictionary<(TxId TransactionId, ulong Index), int> CreateInputLookup(List<TransactionInput> sortedInputs)
+    private static SortedDictionary<TransactionInput, int> CreateInputLookup(List<TransactionInput> sortedInputs)
     {
-        Dictionary<(TxId, ulong), int> inputLookup = [];
+        SortedDictionary<TransactionInput, int> inputLookup = [with(TxBuilder.InputComparer)];
 
         for (int i = 0; i < sortedInputs.Count; i++)
         {
-            TransactionInput input = sortedInputs[i];
-            inputLookup[(input.TransactionId, input.Index)] = i;
+            inputLookup[sortedInputs[i]] = i;
         }
 
         return inputLookup;
@@ -574,7 +549,7 @@ public sealed class TransactionTemplateBuilder<T>
 
         foreach (string address in context.InputAddresses.Distinct())
         {
-            if (address != _changeAddress && parties.TryGetValue(address, out string? resolvedAddress))
+            if (parties.TryGetValue(address, out string? resolvedAddress))
             {
                 _ = addressesToFetch.Add(resolvedAddress);
             }
@@ -582,7 +557,7 @@ public sealed class TransactionTemplateBuilder<T>
 
         // Single batched call instead of multiple sequential calls
         List<ResolvedInput> allUtxos = addressesToFetch.Count > 0
-            ? await _provider!.GetUtxosAsync([.. addressesToFetch], cancellationToken).ConfigureAwait(false)
+            ? await _provider.GetUtxosAsync([.. addressesToFetch], cancellationToken).ConfigureAwait(false)
             : [];
 
         // Add pre-resolved UTxOs (from InputOptions.Utxo / ReferenceInputOptions.Utxo)
@@ -591,7 +566,7 @@ public sealed class TransactionTemplateBuilder<T>
         // Fetch unresolved outrefs (UtxoRef without From or Utxo)
         foreach (TransactionInput outRef in context.UnresolvedOutRefs)
         {
-            ResolvedInput resolved = await _provider!.GetUtxoByOutRefAsync(outRef.TransactionId, outRef.Index, cancellationToken).ConfigureAwait(false)
+            ResolvedInput resolved = await _provider.GetUtxoByOutRefAsync(outRef.TransactionId, outRef.Index, cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"UTxO not found: {outRef.TransactionId}#{outRef.Index}. The UTxO may have been spent or the provider may not have indexed it yet.");
             allUtxos.Add(resolved);
         }
@@ -618,6 +593,7 @@ public sealed class TransactionTemplateBuilder<T>
 
                 if (certOptions.RedeemerData is { } redeemer)
                 {
+                    context.IsSmartContractTx = true;
                     _ = context.TxBuilder.RedeemerSet.AddCert(certIndex, redeemer);
                     context.CertificateRedeemers.Add((certIndex, redeemer));
                 }
@@ -630,7 +606,7 @@ public sealed class TransactionTemplateBuilder<T>
     {
         buildContext.TxBuilder.IntegrateWithdrawals();
         List<TransactionInput> sortedInputs = [.. buildContext.TxBuilder.Inputs.Order(TxBuilder.InputComparer)];
-        Dictionary<(TxId TransactionId, ulong Index), int> inputsNow = CreateInputLookup(sortedInputs);
+        SortedDictionary<TransactionInput, int> inputsNow = CreateInputLookup(sortedInputs);
         Dictionary<string, int> inputIdToIndex = GetInputIdToOrderedIndex(buildContext.InputsById, inputsNow);
 
         InputOutputMapping mapping = new();
@@ -640,9 +616,9 @@ public sealed class TransactionTemplateBuilder<T>
             mapping.AddInput(inputId, (ulong)inputIndex);
         }
 
-        foreach ((string refInputId, ulong refInputIndex) in GetRefInputIdToOrderedIndex(buildContext.ReferenceInputsById, [.. (buildContext.TxBuilder.ReferenceInputs ?? []).Order(TxBuilder.InputComparer)]))
+        foreach ((string refInputId, int refInputIndex) in GetInputIdToOrderedIndex(buildContext.ReferenceInputsById, CreateInputLookup([.. (buildContext.TxBuilder.ReferenceInputs ?? []).Order(TxBuilder.InputComparer)])))
         {
-            mapping.AddReferenceInput(refInputId, refInputIndex);
+            mapping.AddReferenceInput(refInputId, (ulong)refInputIndex);
         }
 
         // An Id whose input a hook removed passes on no outputs; "fee" names outputs tied to no input.
@@ -661,7 +637,7 @@ public sealed class TransactionTemplateBuilder<T>
 
             // An input the template placed, by Id or by UTxO reference, and a hook removed has no spend purpose: name it, whether its redeemer is a builder or a map. An Id the template never placed keeps the missing-key error.
             if ((inputOptions.Redeemer is not null || inputOptions.RedeemerBuilder is not null)
-                && (inputOptions.UtxoRef ?? inputOptions.Utxo?.Outref) is { } placed && !inputsNow.ContainsKey((placed.TransactionId, placed.Index)))
+                && (inputOptions.UtxoRef ?? inputOptions.Utxo?.Outref) is { } placed && !inputsNow.ContainsKey(placed))
             {
                 string input = string.IsNullOrEmpty(inputOptions.Id) ? $"{placed.TransactionId}#{placed.Index}" : $"\"{inputOptions.Id}\"";
                 throw new InvalidOperationException($"A pre-build hook removed the spending input {input}, which has a spend redeemer {(inputOptions.RedeemerBuilder is null ? "map" : "builder")}.");
@@ -960,14 +936,13 @@ public sealed class TransactionTemplateBuilder<T>
     }
 
     private static List<ResolvedInput> GetSpecifiedInputsUtxos(List<TransactionInput> specifiedInputs,
-        Dictionary<(TxId, ulong), ResolvedInput> utxoLookup)
+        SortedDictionary<TransactionInput, ResolvedInput> utxoLookup)
     {
         List<ResolvedInput> specifiedInputsUtxos = [with(specifiedInputs.Count)];
 
         foreach (TransactionInput input in specifiedInputs)
         {
-            (TxId TransactionId, ulong Index) key = (input.TransactionId, input.Index);
-            if (utxoLookup.TryGetValue(key, out ResolvedInput? utxo))
+            if (utxoLookup.TryGetValue(input, out ResolvedInput? utxo))
             {
                 specifiedInputsUtxos.Add(utxo);
             }
@@ -978,47 +953,19 @@ public sealed class TransactionTemplateBuilder<T>
 
     private static Dictionary<string, int> GetInputIdToOrderedIndex(
         Dictionary<string, TransactionInput> inputsById,
-        Dictionary<(TxId TransactionId, ulong Index), int> inputLookup)
+        SortedDictionary<TransactionInput, int> inputLookup)
     {
         Dictionary<string, int> inputIdToOrderedIndex = [with(inputsById.Count)];
 
         foreach ((string inputId, TransactionInput input) in inputsById)
         {
-            (TxId TransactionId, ulong Index) key = (input.TransactionId, input.Index);
-            if (inputLookup.TryGetValue(key, out int index))
+            if (inputLookup.TryGetValue(input, out int index))
             {
                 inputIdToOrderedIndex[inputId] = index;
             }
         }
 
         return inputIdToOrderedIndex;
-    }
-
-    private static Dictionary<string, ulong> GetRefInputIdToOrderedIndex(
-    Dictionary<string, TransactionInput> refInputsById,
-    List<TransactionInput> sortedRefInputs)
-    {
-        Dictionary<string, ulong> refInputIdToOrderedIndex = [];
-
-        // Create lookup dictionary to avoid nested loops
-        Dictionary<(TxId, ulong), int> refInputLookup = [];
-
-        for (int i = 0; i < sortedRefInputs.Count; i++)
-        {
-            TransactionInput refInput = sortedRefInputs[i];
-            refInputLookup[(refInput.TransactionId, refInput.Index)] = i;
-        }
-
-        foreach ((string refInputId, TransactionInput refInput) in refInputsById)
-        {
-            (TxId TransactionId, ulong Index) key = (refInput.TransactionId, refInput.Index);
-            if (refInputLookup.TryGetValue(key, out int index))
-            {
-                refInputIdToOrderedIndex[refInputId] = (ulong)index;
-            }
-        }
-
-        return refInputIdToOrderedIndex;
     }
 
     private static Dictionary<string, (ulong inputIndex, Dictionary<string, int> outputIndices)> GetIndexedAssociations(Dictionary<string, Dictionary<string, int>> associationsByInputId, Dictionary<string, int> inputIdToOrderedIndex)
@@ -1034,16 +981,16 @@ public sealed class TransactionTemplateBuilder<T>
         return indexedAssociations;
     }
 
-    private Dictionary<string, string> MergeParties(Dictionary<string, string> staticParties, Dictionary<string, (string address, bool isChange)> dynamicParties)
+    private static Dictionary<string, string> MergeParties(Dictionary<string, string> staticParties, Dictionary<string, (string address, bool isChange)> dynamicParties)
     {
         Dictionary<string, string> result = [with(staticParties)];
         foreach ((string key, (string address, bool isChange) value) in dynamicParties)
         {
+            result[key] = value.address;
             if (value.isChange)
             {
-                _changeAddress = value.address;
+                result["change"] = value.address;
             }
-            result[key] = value.address;
         }
         return result;
     }
