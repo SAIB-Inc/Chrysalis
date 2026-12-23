@@ -105,12 +105,12 @@ public partial class GeneratorIsolationTests
                   "title": "vault.vault.spend",
                   "parameters": [{ "title": "_owner", "schema": { "$ref": "#/definitions/ByteArray" } }],
                   "compiledCode": "4701000022220011",
-                  "hash": "11111111111111111111111111111111111111111111111111111111"
+                  "hash": "f630ed7a34084de8bd767d21f345c42e35b5a25165e5aba335c33766"
                 },
                 {
                   "title": "open.open.spend",
                   "compiledCode": "4701000022220011",
-                  "hash": "22222222222222222222222222222222222222222222222222222222"
+                  "hash": "f630ed7a34084de8bd767d21f345c42e35b5a25165e5aba335c33766"
                 }
               ],
               "definitions": { "ByteArray": { "dataType": "bytes" } }
@@ -320,7 +320,7 @@ public partial class GeneratorIsolationTests
         const string blueprint = /*lang=json,strict*/ """
             {
               "preamble": { "title": "sub-folder", "plutusVersion": "v3" },
-              "validators": [{ "title": "dex/pool.pool.spend", "compiledCode": "4701000022220011", "hash": "00000000000000000000000000000000000000000000000000000000" }]
+              "validators": [{ "title": "dex/pool.pool.spend", "compiledCode": "4701000022220011", "hash": "f630ed7a34084de8bd767d21f345c42e35b5a25165e5aba335c33766" }]
             }
             """;
         const string consumer = """
@@ -339,7 +339,7 @@ public partial class GeneratorIsolationTests
         const string blueprint = /*lang=json,strict*/ """
             {
               "preamble": { "title": "codec-only", "plutusVersion": "v3" },
-              "validators": [{ "title": "pool.pool.spend", "compiledCode": "4701000022220011", "hash": "00000000000000000000000000000000000000000000000000000000" }]
+              "validators": [{ "title": "pool.pool.spend", "compiledCode": "4701000022220011", "hash": "f630ed7a34084de8bd767d21f345c42e35b5a25165e5aba335c33766" }]
             }
             """;
         CSharpCompilation compilation = CreateCompilation("BlueprintCodecOnly", "");
@@ -802,6 +802,50 @@ public partial class GeneratorIsolationTests
             static generated => generated.HintName.EndsWith(".Validators.g.cs", StringComparison.Ordinal));
         _ = Assert.Single(Assert.Single(result.Results).GeneratedSources,
             static generated => generated.HintName.EndsWith(".Types.g.cs", StringComparison.Ordinal));
+    }
+
+    // V1 is the always-succeeds script of cardano-cli's examples, whose hash is published; V2 and V3 are validators of aiken-079.json and cbor-vectors.json with the hash Aiken wrote.
+    [Theory]
+    [InlineData("v1", "4d01000033222220051200120011", "67f33146617a5e61936081db3b2117cbf59bd2123748f58ac9678656")]
+    [InlineData("v2", "5853010000323232322253330033370e900018021baa00113253330043370e002902a0a4c26cac6eb40084c8c894ccc018cdc399b800030024815052613656375a600e600c6ea8008dd68012b9a5573aaae795d081", "1cb810eff560f2aa83e3bf8bc1c8bb44b5d90b3c3fa9bb5b3008ec63")]
+    [InlineData("v3", "586a01010029800aba2aba1aab9eaab9dab9a4888896600264653001300600198031803800cc0180092225980099b8748008c01cdd500144c8c96600266e1d2000300937546016601800514a314a28040c028004c020dd50014590060c018004c00cdd5003452689b2b20021", "8cd3c788bfb0226d2efa0c5775a91fd697364628cbd449315430f779")]
+    public void BlueprintValidatorWithTheHashOfItsCodeIsGenerated(string version, string compiledCode, string hash)
+    {
+        string blueprint = $$"""
+            {
+              "preamble": { "title": "hashed", "plutusVersion": "{{version}}" },
+              "validators": [{ "title": "lock.lock.spend", "compiledCode": "{{compiledCode}}", "hash": "{{hash}}" }]
+            }
+            """;
+        GeneratorDriverRunResult result = CreateBlueprintDriver("hashed.json", blueprint)
+            .RunGenerators(CreateCompilation("BlueprintHashed", ""), cancellationToken: CancellationToken.None)
+            .GetRunResult();
+        Assert.Empty(result.Diagnostics);
+        GeneratedSourceResult validators = Assert.Single(Assert.Single(result.Results).GeneratedSources,
+            static generated => generated.HintName.EndsWith(".Validators.g.cs", StringComparison.Ordinal));
+        Assert.Contains($"public const string Hash = \"{hash}\";", validators.SourceText.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BlueprintValidatorWhoseHashIsNotItsCodesReportsBlueprint001()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "wrong-hash", "plutusVersion": "v3" },
+              "validators": [{ "title": "lock.lock.spend", "compiledCode": "4701000022220011", "hash": "11111111111111111111111111111111111111111111111111111111" }]
+            }
+            """;
+        GeneratorDriverRunResult result = CreateBlueprintDriver("wrong-hash.json", blueprint)
+            .RunGenerators(CreateCompilation("BlueprintWrongHash", ""), cancellationToken: CancellationToken.None)
+            .GetRunResult();
+        Diagnostic refused = Assert.Single(result.Diagnostics);
+        Assert.Equal("BLUEPRINT001", refused.Id);
+        Assert.Equal("wrong-hash.json", refused.Location.GetLineSpan().Path);
+        Assert.Equal(
+            "Failed to generate types from blueprint: Validator 'lock.lock.spend' gives the hash 11111111111111111111111111111111111111111111111111111111, but its compiledCode hashes to f630ed7a34084de8bd767d21f345c42e35b5a25165e5aba335c33766, so an address built from the given hash could never be spent; correct the hash or remove the validator from the blueprint; this blueprint's validators are not generated.",
+            refused.GetMessage(CultureInfo.InvariantCulture));
+        Assert.DoesNotContain(Assert.Single(result.Results).GeneratedSources,
+            static generated => generated.HintName.EndsWith(".Validators.g.cs", StringComparison.Ordinal));
     }
 
     private static string[] RunBlueprintProbe(string file, string blueprint, string consumer, string probeType)
