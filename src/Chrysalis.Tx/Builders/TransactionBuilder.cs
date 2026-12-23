@@ -112,7 +112,7 @@ public class TransactionBuilder
         }
     }
 
-    /// <summary>Gets the current Plutus data set.</summary>
+    /// <summary>Gets the Plutus data added so far, each add kept; <see cref="BuildWitnessSet"/> writes each datum once.</summary>
     public IReadOnlyList<PlutusData>? PlutusDataSet => _plutusData;
 
     /// <summary>Gets the current certificates as a list.</summary>
@@ -376,23 +376,23 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Adds a collateral input.</summary>
+    /// <summary>Adds a collateral input (deduplicates).</summary>
     /// <remarks><see cref="TransactionBuilderExtensions.CalculateFee"/> adds no collateral return for it, so a failing script takes all of it unless you set one with <see cref="SetCollateralReturn(TransactionOutput)"/>; <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.</remarks>
     public TransactionBuilder AddCollateral(TransactionInput collateral)
     {
-        (_collateral ??= []).Add(collateral);
+        _collateral ??= [];
+        if (!HoldsInput(_collateral, collateral))
+        {
+            _collateral.Add(collateral);
+        }
         return this;
     }
 
-    /// <summary>Adds a collateral input from its transaction id and index.</summary>
+    /// <summary>Adds a collateral input from its transaction id and index (deduplicates).</summary>
     /// <remarks><see cref="TransactionBuilderExtensions.CalculateFee"/> adds no collateral return for it, so a failing script takes all of it unless you set one with <see cref="SetCollateralReturn(TransactionOutput)"/>; <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.</remarks>
-    public TransactionBuilder AddCollateral(TxId txId, ulong index)
-    {
-        (_collateral ??= []).Add(TransactionInput.Create(txId, index));
-        return this;
-    }
+    public TransactionBuilder AddCollateral(TxId txId, ulong index) => AddCollateral(TransactionInput.Create(txId, index));
 
-    /// <summary>Adds a collateral input from "txHash#index" format.</summary>
+    /// <summary>Adds a collateral input from "txHash#index" format (deduplicates).</summary>
     /// <remarks><see cref="TransactionBuilderExtensions.CalculateFee"/> adds no collateral return for it, so a failing script takes all of it unless you set one with <see cref="SetCollateralReturn(TransactionOutput)"/>; <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.</remarks>
     public TransactionBuilder AddCollateral(string utxoRef)
     {
@@ -429,21 +429,21 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Adds a reference input.</summary>
+    /// <summary>Adds a reference input (deduplicates).</summary>
     public TransactionBuilder AddReferenceInput(TransactionInput referenceInput)
     {
-        (_referenceInputs ??= []).Add(referenceInput);
+        _referenceInputs ??= [];
+        if (!HoldsInput(_referenceInputs, referenceInput))
+        {
+            _referenceInputs.Add(referenceInput);
+        }
         return this;
     }
 
-    /// <summary>Adds a reference input from its transaction id and index.</summary>
-    public TransactionBuilder AddReferenceInput(TxId txId, ulong index)
-    {
-        (_referenceInputs ??= []).Add(TransactionInput.Create(txId, index));
-        return this;
-    }
+    /// <summary>Adds a reference input from its transaction id and index (deduplicates).</summary>
+    public TransactionBuilder AddReferenceInput(TxId txId, ulong index) => AddReferenceInput(TransactionInput.Create(txId, index));
 
-    /// <summary>Adds a reference input from "txHash#index" format.</summary>
+    /// <summary>Adds a reference input from "txHash#index" format (deduplicates).</summary>
     public TransactionBuilder AddReferenceInput(string utxoRef)
     {
         ArgumentNullException.ThrowIfNull(utxoRef);
@@ -451,10 +451,15 @@ public class TransactionBuilder
         return AddReferenceInput(TxId.Parse(txHash), index);
     }
 
-    /// <summary>Replaces all reference inputs.</summary>
+    /// <summary>Replaces all reference inputs (deduplicates).</summary>
     public TransactionBuilder SetReferenceInputs(List<TransactionInput> referenceInputs)
     {
-        _referenceInputs = [.. referenceInputs];
+        ArgumentNullException.ThrowIfNull(referenceInputs);
+        _referenceInputs = [];
+        foreach (TransactionInput referenceInput in referenceInputs)
+        {
+            _ = AddReferenceInput(referenceInput);
+        }
         return this;
     }
 
@@ -546,10 +551,14 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Adds a VKey witness.</summary>
+    /// <summary>Adds a VKey witness (deduplicates).</summary>
     public TransactionBuilder AddVKeyWitness(VKeyWitness witness)
     {
-        (_vkeyWitnesses ??= []).Add(witness);
+        _vkeyWitnesses ??= [];
+        if (!HoldsWritten(_vkeyWitnesses, witness))
+        {
+            _vkeyWitnesses.Add(witness);
+        }
         return this;
     }
 
@@ -560,10 +569,14 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Adds a bootstrap witness.</summary>
+    /// <summary>Adds a bootstrap witness (deduplicates).</summary>
     public TransactionBuilder AddBootstrapWitness(BootstrapWitness witness)
     {
-        (_bootstrapWitnesses ??= []).Add(witness);
+        _bootstrapWitnesses ??= [];
+        if (!HoldsWritten(_bootstrapWitnesses, witness))
+        {
+            _bootstrapWitnesses.Add(witness);
+        }
         return this;
     }
 
@@ -693,35 +706,70 @@ public class TransactionBuilder
             donation: Donation);
     }
 
-    /// <summary>Builds the witness set.</summary>
+    /// <summary>Builds the witness set. A script or a datum added more than once is written once, where it was first added.</summary>
     /// <exception cref="NotSupportedException">A Plutus V4 script was added: the Conway witness set holds Plutus V1 to V3 scripts only.</exception>
     public PostAlonzoTransactionWitnessSet BuildWitnessSet()
     {
         IntegrateRedeemerSet();
 
+        // A Conway node refuses a witness set that holds a Plutus script twice (from protocol version 9) or a native script or a datum twice (from 12).
+        // A Plutus script is the same by its language and bytes, a native script or a datum by the bytes it is written as.
         List<ReadOnlyMemory<byte>>? v1 = null, v2 = null, v3 = null;
         foreach (Script script in _plutusScripts)
         {
             int version = script.Version();
-            switch (version)
+            List<ReadOnlyMemory<byte>> written = version switch
             {
-                case 1: (v1 ??= []).Add(script.Bytes()); break;
-                case 2: (v2 ??= []).Add(script.Bytes()); break;
-                case 3: (v3 ??= []).Add(script.Bytes()); break;
-                default: throw new NotSupportedException($"Unsupported Plutus version {version}.");
+                1 => v1 ??= [],
+                2 => v2 ??= [],
+                3 => v3 ??= [],
+                _ => throw new NotSupportedException($"Unsupported Plutus version {version}.")
+            };
+            ReadOnlyMemory<byte> bytes = script.Bytes();
+            if (!written.Exists(present => present.Span.SequenceEqual(bytes.Span)))
+            {
+                written.Add(bytes);
             }
         }
 
         return PostAlonzoTransactionWitnessSet.Create(
             vKeyWitnesses: WrapIfNotNull(_vkeyWitnesses),
-            nativeScripts: WrapIfNotNull(_nativeScripts),
+            nativeScripts: WrapIfNotNull(Once(_nativeScripts)),
             bootstrapWitnesses: WrapIfNotNull(_bootstrapWitnesses),
             plutusV1Scripts: WrapIfNotNull(v1),
-            plutusDataSet: WrapIfNotNull(_plutusData),
+            plutusDataSet: WrapIfNotNull(Once(_plutusData)),
             redeemers: Redeemers,
             plutusV2Scripts: WrapIfNotNull(v2),
             plutusV3Scripts: WrapIfNotNull(v3));
     }
+
+    // Each element once, where it was first added, by the bytes it is written as.
+    private static List<T>? Once<T>(List<T>? added) where T : ICborType
+    {
+        if (added is not { Count: > 1 })
+        {
+            return added;
+        }
+        List<T> written = [];
+        foreach (T item in added)
+        {
+            if (!HoldsWritten(written, item))
+            {
+                written.Add(item);
+            }
+        }
+        return written;
+    }
+
+    // Whether the list holds an element written as the same bytes as the item.
+    private static bool HoldsWritten<T>(List<T> items, T item) where T : ICborType
+    {
+        ReadOnlyMemory<byte> bytes = CborSerializer.SerializeToMemory(item);
+        return items.Exists(present => CborSerializer.SerializeToMemory(present).Span.SequenceEqual(bytes.Span));
+    }
+
+    // Whether the list holds an input of the same transaction id and index.
+    private static bool HoldsInput(List<TransactionInput> inputs, TransactionInput input) => inputs.Exists(present => TxBuilder.InputComparer.Compare(present, input) == 0);
 
     /// <summary>Builds and returns the complete transaction.</summary>
     /// <exception cref="NotSupportedException">A Plutus V4 script was added: the Conway witness set holds Plutus V1 to V3 scripts only.</exception>
