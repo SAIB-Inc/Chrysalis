@@ -6,6 +6,7 @@
     <Description>Umbrella package: one reference for the main libraries</Description>
     <Authors>Clark Alesna, Rico Quiblat, Wendell Mor Tamayo</Authors>
     <Company>SAIB Inc</Company>
+    <PackageTags>cbor;ouroboros;wallet;plutus</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

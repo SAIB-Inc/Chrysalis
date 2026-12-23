@@ -6,6 +6,7 @@
     <Description>Pure C# UPLC interpreter — 1,915/1,915 conformance tests, no native dependencies</Description>
     <Authors>Clark Alesna, Rico Quiblat</Authors>
     <Company>SAIB Inc</Company>
+    <PackageTags>uplc;plutus</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

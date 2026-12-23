@@ -7,6 +7,7 @@
     <Description>BIP-39 mnemonic, BIP-32 HD key derivation, Bech32 addresses</Description>
     <Authors>Clark Alesna, Wendell Mor Tamayo</Authors>
     <Company>SAIB Inc</Company>
+    <PackageTags>wallet;bip39;bip32</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

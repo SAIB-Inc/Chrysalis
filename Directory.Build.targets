@@ -13,7 +13,9 @@
 
   <!-- Packages: the projects that declare a PackageId, as scripts/pack.sh packs them. Third-party licence texts go under licenses/. -->
   <PropertyGroup Condition="'$(PackageId)' != ''">
-    <PackageTags>cardano;blockchain;cbor</PackageTags>
+    <!-- The project's own PackageTags are evaluated before this file and follow the common ones. -->
+    <PackageTags>cardano;blockchain;$(PackageTags)</PackageTags>
+    <PackageProjectUrl>https://github.com/SAIB-Inc/Chrysalis</PackageProjectUrl>
     <RepositoryUrl>https://github.com/SAIB-Inc/Chrysalis</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>LICENSE.md</PackageLicenseFile>

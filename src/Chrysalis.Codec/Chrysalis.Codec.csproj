@@ -6,6 +6,7 @@
     <Description>Attribute-driven CBOR serialization with source-generated encoders/decoders</Description>
     <Authors>Clark Alesna</Authors>
     <Company>SAIB Inc</Company>
+    <PackageTags>cbor</PackageTags>
     <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
