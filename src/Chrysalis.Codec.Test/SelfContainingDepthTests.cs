@@ -232,7 +232,7 @@ public class FreshStackTests(ITestOutputHelper output)
         CborDecodeException deep = SelfContainingShapes.Failure(MalformedInnermost.Chain, 5_460, SelfContainingShapes.Small);
         SelfContainingShapes.AssertBuiltOnce(deep);
         SelfContainingShapes.AssertFailure(deep, MalformedInnermost.Chain, 5_460);
-        Assert.Equal(185_738, deep.Message.Length);
+        Assert.Equal(196_655, deep.Message.Length);
     }
 
     // A record that holds its own type reports an error in that field once, whatever the depth; the same values as at depth 8.

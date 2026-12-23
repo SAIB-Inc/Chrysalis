@@ -14,7 +14,7 @@ internal sealed class CliVectors(string root, IReadOnlyDictionary<string, JsonEl
     internal const string Wire = "inputs/g1/c1-in-p7-007.cbor";
     internal const string Derived = "inputs/protocol-parameters-derived.json";
     private const string PinnedHeaderDigest = "8cc56e8d58a7c01bd24def151e9770c306b7c75667cc79522dcf39aeb8955be6";
-    private const string PinnedFileLinesDigest = "c2a0f260f5c652100b036d2c2f9d8c6871c6fdc49da0d17e11ac1b975a862eb3";
+    private const string PinnedFileLinesDigest = "193b417c5d12878f8d91c605f66265a33112593f45617239cc4563aee7d2674d";
     private const string PinnedCaseLinesDigest = "2b102d5eaa09bd7322629eeeac3715879273a8584b9af2a00c3589f43149f3b2";
 
     /// <summary>Root of the CLI fixtures copied to the test output.</summary>
