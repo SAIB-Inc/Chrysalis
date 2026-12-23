@@ -55,11 +55,29 @@ public class MnemonicTests
     }
 
     [Fact]
+    public void Restore_RunsOfWhitespace_RestoresPhrase()
+    {
+        string phrase = TestVectors.Bip39ZeroEntropy12;
+
+        Mnemonic mnemonic = Mnemonic.Restore(phrase.Replace(" ", "  ", StringComparison.Ordinal) + "\n");
+
+        Assert.Equal(phrase, string.Join(" ", mnemonic.Words));
+    }
+
+    [Fact]
     public void Restore_InvalidWord_ThrowsArgumentException()
     {
         string invalidPhrase = "invalid word here abandon abandon abandon abandon abandon abandon abandon abandon about";
 
         _ = Assert.Throws<ArgumentException>(() => Mnemonic.Restore(invalidPhrase, English.Words));
+    }
+
+    [Fact]
+    public void Restore_UnknownWord_ThrowsFormatException()
+    {
+        string invalidPhrase = "invalid word here abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+        _ = Assert.Throws<FormatException>(() => Mnemonic.Restore(invalidPhrase, English.Words));
     }
 
     [Fact]
