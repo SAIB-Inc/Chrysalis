@@ -128,17 +128,16 @@ writer.WriteEndArray(_arraySize);
 
 
 /// <summary>Creates a new <see cref="First"/> instance from values.</summary>
-public static Snapshot.First Create(int tag, int @value)
+public static Snapshot.First Create(int @value)
 {
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
-if (tag != 0) throw CborError.Validation(-1, "Snapshot.First.Tag", "index 0", "index " + tag.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 int propCount = 0;
 propCount++;
 propCount++;
 writer.WriteBeginArray(propCount);
-writer.WriteInt32(tag);
+writer.WriteInt32(0);
 
 writer.WriteInt32(@value);
 

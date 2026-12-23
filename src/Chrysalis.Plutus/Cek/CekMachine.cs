@@ -3,7 +3,6 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Chrysalis.Plutus.Types;
 
 namespace Chrysalis.Plutus.Cek;
@@ -49,11 +48,6 @@ public sealed class CekMachine
     /// <summary>Creates a machine that charges <c>CostModel.Default</c>: the Plutus V3 variant C costs of protocol versions 9 and 10, with the full case arm.</summary>
     public CekMachine(ExBudget? initialBudget = null)
         : this(initialBudget, CostModel.Default, Caser.Full)
-    {
-    }
-
-    internal CekMachine(ExBudget initialBudget, BuiltinCostModel[] builtinCosts)
-        : this(initialBudget, ImmutableCollectionsMarshal.AsImmutableArray(builtinCosts), MachineCosts.Default, Variant.C, Caser.Full)
     {
     }
 
@@ -664,7 +658,7 @@ public sealed class CekMachine
             case IntegerConstant i:
                 return (TagOf(i.Value, numBranches), null, 0);
 
-            case DataConstant { Value: PlutusDataConstr constr } when allowData:
+            case DataConstant { Value: UplcDataConstr constr } when allowData:
                 return (TagOf(constr.Tag, numBranches), [new VConstant(Builtins.DataBuiltins.ConstrFields(constr))], 1);
 
             case DataConstant:

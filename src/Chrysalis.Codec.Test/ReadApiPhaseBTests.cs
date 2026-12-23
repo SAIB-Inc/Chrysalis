@@ -128,20 +128,20 @@ public class ReadApiPhaseBTests
 
         Credential credential = Credential.Create(0, new Hash28(Filled('3', 28)));
         Anchor anchor = Anchor.Create("https://example.invalid", new Hash32(Filled('4', 32)));
-        Certificate registered = RegDrepCert.Create(16, credential, 500, anchor);
-        Certificate plain = StakeRegistration.Create(0, credential);
+        Certificate registered = RegDrepCert.Create(credential, 500, anchor);
+        Certificate plain = StakeRegistration.Create(credential);
         Assert.Equal((new string('3', 56), 500UL, "https://example.invalid", new string('4', 64)),
             (Facade.DRepCredentialOf(registered)!.Value.Hash.ToString(), Facade.CoinOf(registered), Facade.AnchorOf(registered)!.Value.Url, Facade.AnchorOf(registered)!.Value.ContentHash.ToString()));
         Assert.Equal((null, null, null), (Facade.DRepCredentialOf(plain), Facade.CoinOf(plain), Facade.AnchorOf(plain)));
 
-        GovAction change = ParameterChangeAction.Create(0, ProtocolParamUpdate.Read((byte[])[0xA0]), GovActionId.Create(new TxId(Filled('5', 32)), 7), new ScriptHash(Filled('6', 28)));
-        GovAction info = InfoAction.Create(6);
+        GovAction change = ParameterChangeAction.Create(ProtocolParamUpdate.Read((byte[])[0xA0]), GovActionId.Create(new TxId(Filled('5', 32)), 7), new ScriptHash(Filled('6', 28)));
+        GovAction info = InfoAction.Create();
         Assert.Equal((new string('5', 64), 7UL, new string('6', 56)), (Facade.GovActionIdOf(change)!.Value.TransactionId.ToString(), Facade.GovActionIdOf(change)!.Value.GovActionIndex, Facade.PolicyHashOf(change)!.Value.ToString()));
         Assert.Equal((null, null), (Facade.GovActionIdOf(info), Facade.PolicyHashOf(info)));
 
         byte[] inline = [0x41, 0x2A];
-        DatumOption hashed = DatumHashOption.Create(0, new DatumHash(Filled('7', 32)));
-        DatumOption embedded = InlineDatumOption.Create(1, new CborEncodedValue(inline));
+        DatumOption hashed = DatumHashOption.Create(new DatumHash(Filled('7', 32)));
+        DatumOption embedded = InlineDatumOption.Create(new CborEncodedValue(inline));
         Assert.Equal((0, 1, "412A", true), (Facade.OptionOf(hashed), Facade.OptionOf(embedded), ReadApiFixtures.Hex(Facade.DataOf(embedded)), Facade.DataOf(hashed).IsEmpty));
     }
 }

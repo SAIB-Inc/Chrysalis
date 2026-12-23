@@ -112,9 +112,9 @@ public sealed class NarrowSafetyTests
         using JsonDocument expected = ProtocolOracles.GoldenUtxo();
         UtxoByAddressResponse original = CborSerializer.Deserialize<UtxoByAddressResponse>(OfflineIntegrationTests.Resource("wire/c1-in-p7-009.cbor").AsMemory(2));
         KeyValuePair<TransactionInput, TransactionOutput> pair = Assert.Single(original.Utxos);
-        DatumOption? datum = field == "datum" ? DatumHashOption.Create(0, new DatumHash(new byte[32])) : null;
+        DatumOption? datum = field == "datum" ? DatumHashOption.Create(new DatumHash(new byte[32])) : null;
         CborEncodedValue? script = field == "script" ? new CborEncodedValue(Convert.FromHexString("82024101")) : null;
-        PostAlonzoTransactionOutput changed = PostAlonzoTransactionOutput.Create(new Address(pair.Value.Address.ToArray()), pair.Value.Amount, datum, script);
+        PostAlonzoTransactionOutput changed = PostAlonzoTransactionOutput.Create(new AddressBytes(pair.Value.Address.ToArray()), pair.Value.Amount, datum, script);
         UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, TransactionOutput> { [pair.Key] = changed });
         _ = Assert.ThrowsAny<XunitException>(() => ProtocolOracles.AssertUtxos(expected.RootElement.GetProperty("utxos"), actual));
     }
@@ -183,14 +183,14 @@ public sealed class NarrowSafetyTests
         {
             case "hash":
                 fields["datumhash"] = new string('0', 64);
-                datum = DatumHashOption.Create(0, new DatumHash(new byte[32]));
+                datum = DatumHashOption.Create(new DatumHash(new byte[32]));
                 break;
             case "inline":
                 _ = fields.Remove("datumhash");
                 fields["inlineDatumhash"] = new string('0', 64);
                 fields["inlineDatum"] = JsonNode.Parse("{\"int\":1}");
                 fields["inlineDatumRaw"] = "01";
-                datum = InlineDatumOption.Create(1, new CborEncodedValue(Convert.FromHexString("01")));
+                datum = InlineDatumOption.Create(new CborEncodedValue(Convert.FromHexString("01")));
                 break;
             case "script":
                 fields["referenceScript"] = JsonNode.Parse("{\"scriptLanguage\":\"PlutusScriptLanguage PlutusScriptV2\",\"script\":{\"type\":\"PlutusScriptV2\",\"cborHex\":\"01\"}}");
@@ -203,7 +203,7 @@ public sealed class NarrowSafetyTests
             default:
                 throw new InvalidOperationException("Unknown literal fixture form.");
         }
-        PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(source.Output.Address.ToArray()), source.Output.Amount, datum, script);
+        PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new AddressBytes(source.Output.Address.ToArray()), source.Output.Amount, datum, script);
         UtxoByAddressResponse actual = new(new Dictionary<TransactionInput, TransactionOutput> { [FundingSelection.ParseInputReference(outref)] = output });
         using (JsonDocument correct = JsonDocument.Parse(expected.ToJsonString()))
         {
@@ -272,6 +272,6 @@ public sealed class NarrowSafetyTests
         JsonProperty output = Assert.Single(expected.RootElement.GetProperty("utxos").EnumerateObject());
         byte[] address = Convert.FromHexString(output.Value.GetProperty("addressHex").GetString()!);
         return new ResolvedInput(TransactionInput.Create(new TxId(Enumerable.Repeat(id, 32).ToArray()), 0),
-            PostAlonzoTransactionOutput.Create(new Address(address), Lovelace.Create(amount)));
+            PostAlonzoTransactionOutput.Create(new AddressBytes(address), Lovelace.Create(amount)));
     }
 }

@@ -181,7 +181,7 @@ public sealed class CborOrderAttribute(int order) : Attribute
 /// [CborSerializable]
 /// [CborMap]
 /// public partial record PostAlonzoTransactionOutput(
-///     [CborProperty(0)] Address Address,
+///     [CborProperty(0)] AddressBytes Address,
 ///     [CborProperty(1)] OutputValue Amount,
 ///     [CborProperty(2)] DatumOption? Datum,
 ///     [CborProperty(3)] CborEncodedValue? ScriptRef

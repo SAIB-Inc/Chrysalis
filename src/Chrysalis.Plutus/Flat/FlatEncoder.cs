@@ -241,7 +241,7 @@ public static class FlatEncoder
                         break;
                     case DataConstant d:
                         // PlutusCore/FlatInstances.hs:127, Codec/Extras/FlatViaSerialise.hs:34: Data encodes via serialise (node form).
-                        byte[] cborBytes = Cbor.CborWriter.EncodePlutusData(d.Value);
+                        byte[] cborBytes = d.Value.ToCbor();
                         EncodeByteString(writer, cborBytes);
                         break;
                     case ListConstant list:

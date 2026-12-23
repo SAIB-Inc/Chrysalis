@@ -71,12 +71,12 @@ public class Tier2aTxStructWrappersTests
         CborEncodedValue? encoded = Encoded(hex);
         Script? script = string.IsNullOrEmpty(hex) ? null : CborSerializer.Deserialize<Script>(Convert.FromHexString(hex));
         byte[] hash = script?.Hash().ToArray() ?? new byte[28];
-        Func<CborEncodedValue?, PlutusDataConstr> toData = typeof(ScriptContextBuilder)
-            .GetMethod("ScriptRefToPlutusData", BindingFlags.Static | BindingFlags.NonPublic)!.CreateDelegate<Func<CborEncodedValue?, PlutusDataConstr>>();
-        PlutusDataConstr data = toData(encoded);
+        Func<CborEncodedValue?, UplcDataConstr> toData = typeof(ScriptContextBuilder)
+            .GetMethod("ScriptRefToPlutusData", BindingFlags.Static | BindingFlags.NonPublic)!.CreateDelegate<Func<CborEncodedValue?, UplcDataConstr>>();
+        UplcDataConstr data = toData(encoded);
         Assert.Equal(script is null ? 1 : 0, (int)data.Tag);
         if (script is null) { Assert.Empty(data.Fields); }
-        else { Assert.Equal(hash, Assert.IsType<PlutusDataByteString>(Assert.Single(data.Fields)).Value.ToArray()); }
+        else { Assert.Equal(hash, Assert.IsType<UplcDataByteString>(Assert.Single(data.Fields)).Value.ToArray()); }
 
         if (script is MultiSigScript) { return; } // Lookup's native-script behavior is out of scope.
         PostAlonzoTransactionWitnessSet witnesses = PostAlonzoTransactionWitnessSet.Read(new byte[] { 0xA0 });
@@ -98,5 +98,5 @@ public class Tier2aTxStructWrappersTests
 
     private static ResolvedInput Input(ulong index, byte[] hash, CborEncodedValue? script) => new(
         TransactionInput.Create(new TxId(new byte[32]), index),
-        PostAlonzoTransactionOutput.Create(new Address((byte[])[0x70, .. hash]), Lovelace.Create(5), scriptRef: script));
+        PostAlonzoTransactionOutput.Create(new AddressBytes((byte[])[0x70, .. hash]), Lovelace.Create(5), scriptRef: script));
 }

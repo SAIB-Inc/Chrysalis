@@ -36,7 +36,7 @@ public sealed class GovernanceSetUp
 
     private async Task RunAsync(DevnetChain chain, CancellationToken cancellationToken)
     {
-        ProposalProcedure info = ProposalProcedure.Create(chain.Parameters.GovernanceActionDeposit!.Value, DevnetScripts.AccountOf(DevnetScripts.Guard(2)), InfoAction.Create(6), GovernanceScriptRcTests.Evidence);
+        ProposalProcedure info = ProposalProcedure.Create(chain.Parameters.GovernanceActionDeposit!.Value, DevnetScripts.AccountOf(DevnetScripts.Guard(2)), InfoAction.Create(), GovernanceScriptRcTests.Evidence);
         PostMaryTransaction setup = await chain.BuildAsync(1, builder => builder.AddRegisterStake(DevnetScripts.CredentialOf(DevnetScripts.Guard(2))).AddRegisterStake(DevnetScripts.CredentialOf(DevnetScripts.Guard(3)))
             .AddProposal(info).PayLovelace(chain.Address, FuelLovelace + 1).PayLovelace(chain.Address, FuelLovelace + 2).PayLovelace(chain.Address, FuelLovelace + 3), cancellationToken);
         _ = await chain.AcceptAsync(1, setup, fromFunds: true, cancellationToken);
@@ -113,7 +113,7 @@ public sealed class GovernanceScriptRcTests(GovernanceSetUp setUp) : IClassFixtu
         ulong deposit = chain.Parameters.DRepDeposit!.Value;
         VotingProcedures votes = new(new() { [Voter.Create(3, new Hash28(drep.Hash().AsSpan()))] = new GovActionIdVotingProcedure(new() { [setUp.Proposal] = VotingProcedure.Create(1, null) }) });
         PostMaryTransaction registration = await ScriptStepAsync(chain, 2, setUp.Fuel[0], deposit, drep, 2, PlutusInt.Create(3),
-            builder => builder.AddCertificate(RegDrepCert.Create(16, DevnetScripts.CredentialOf(drep), deposit, null)), cancellationToken);
+            builder => builder.AddCertificate(RegDrepCert.Create(DevnetScripts.CredentialOf(drep), deposit, null)), cancellationToken);
         await chain.WaitForAsync(2, DevnetChain.Output(registration, 0).Outref, cancellationToken);
         PostMaryTransaction vote = await ScriptStepAsync(chain, 3, setUp.Fuel[1], 0, drep, 4, PlutusInt.Create(4), builder => builder.SetVotingProcedures(votes), cancellationToken);
         await chain.WaitForAsync(3, DevnetChain.Output(vote, 0).Outref, cancellationToken);
@@ -127,7 +127,7 @@ public sealed class GovernanceScriptRcTests(GovernanceSetUp setUp) : IClassFixtu
         Script constitution = DevnetScripts.Guard(0);
         ulong deposit = chain.Parameters.GovernanceActionDeposit!.Value;
         ProposalProcedure proposal = ProposalProcedure.Create(deposit, DevnetScripts.AccountOf(DevnetScripts.Guard(3)),
-            ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(minPoolCost: chain.Parameters.MinPoolCost!.Value + 1), null, constitution.Hash()), Evidence);
+            ParameterChangeAction.Create(ConwayProtocolParamUpdate.Create(minPoolCost: chain.Parameters.MinPoolCost!.Value + 1), null, constitution.Hash()), Evidence);
         PostMaryTransaction accepted = await ScriptStepAsync(chain, 2, setUp.Fuel[2], deposit, constitution, 5, PlutusInt.Create(5), builder => builder.AddProposalProcedure(proposal), cancellationToken);
         await chain.WaitForAsync(2, DevnetChain.Output(accepted, 0).Outref, cancellationToken);
         chain.Finish();

@@ -20,12 +20,12 @@ public sealed class DeployScriptTests
     public async Task DefaultBurnAddressIsOnTheChangeAddressNetwork(byte header)
     {
         byte[] address = [header, .. new byte[28]];
-        ResolvedInput funds = new(TransactionInput.Create(new TxId(new byte[32]), 0), PostAlonzoTransactionOutput.Create(new Address(address), Lovelace.Create(100_000_000)));
+        ResolvedInput funds = new(TransactionInput.Create(new TxId(new byte[32]), 0), PostAlonzoTransactionOutput.Create(new AddressBytes(address), Lovelace.Create(100_000_000)));
 
         PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await new TxBuilder(new CliSnapshotProvider(CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1), [funds], header == 0x61 ? NetworkType.Mainnet : NetworkType.Preprod))
             .AddInput(funds)
             .SetChangeAddress(CliSnapshotProvider.Bech32(funds.Output))
-            .DeployScript(PlutusV3Script.Create(3, new byte[32]))
+            .DeployScript(PlutusV3Script.Create(new byte[32]))
             .CompleteAsync(TestContext.Current.CancellationToken)).Value);
 
         TransactionOutput deployed = Assert.Single(tx.Body.Outputs, output => output.ScriptRef is not null);

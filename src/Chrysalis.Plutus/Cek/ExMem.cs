@@ -42,42 +42,42 @@ internal static class ExMem
         return count;
     }
 
-    internal static int DataExMem(PlutusData d)
+    internal static int DataExMem(UplcData d)
     {
         int total = 0;
-        Stack<PlutusData> stack = new();
+        Stack<UplcData> stack = new();
         stack.Push(d);
         while (stack.Count > 0)
         {
-            PlutusData current = stack.Pop();
+            UplcData current = stack.Pop();
             total += 4;
             switch (current)
             {
-                case PlutusDataConstr constr:
+                case UplcDataConstr constr:
                     for (int i = constr.Fields.Length - 1; i >= 0; i--)
                     {
                         stack.Push(constr.Fields[i]);
                     }
 
                     break;
-                case PlutusDataMap map:
+                case UplcDataMap map:
                     for (int i = map.Entries.Length - 1; i >= 0; i--)
                     {
                         stack.Push(map.Entries[i].Value);
                         stack.Push(map.Entries[i].Key);
                     }
                     break;
-                case PlutusDataList list:
+                case UplcDataList list:
                     for (int i = list.Values.Length - 1; i >= 0; i--)
                     {
                         stack.Push(list.Values[i]);
                     }
 
                     break;
-                case PlutusDataInteger integer:
+                case UplcDataInteger integer:
                     total += IntegerExMem(integer.Value);
                     break;
-                case PlutusDataByteString bs:
+                case UplcDataByteString bs:
                     total += ByteStringExMem(bs.Value);
                     break;
                 default:
@@ -87,32 +87,32 @@ internal static class ExMem
         return total;
     }
 
-    internal static int DataNodeCount(PlutusData d)
+    internal static int DataNodeCount(UplcData d)
     {
         int total = 0;
-        Stack<PlutusData> stack = new();
+        Stack<UplcData> stack = new();
         stack.Push(d);
         while (stack.Count > 0)
         {
-            PlutusData current = stack.Pop();
+            UplcData current = stack.Pop();
             total += 1;
             switch (current)
             {
-                case PlutusDataConstr constr:
+                case UplcDataConstr constr:
                     for (int i = constr.Fields.Length - 1; i >= 0; i--)
                     {
                         stack.Push(constr.Fields[i]);
                     }
 
                     break;
-                case PlutusDataMap map:
+                case UplcDataMap map:
                     for (int i = map.Entries.Length - 1; i >= 0; i--)
                     {
                         stack.Push(map.Entries[i].Value);
                         stack.Push(map.Entries[i].Key);
                     }
                     break;
-                case PlutusDataList list:
+                case UplcDataList list:
                     for (int i = list.Values.Length - 1; i >= 0; i--)
                     {
                         stack.Push(list.Values[i]);

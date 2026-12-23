@@ -34,7 +34,7 @@ public sealed class RedeemerPointerTests
 
     private static readonly ResolvedInput Funds = new(
         TransactionInput.Create(TxId.Parse(BlockfrostTests.Hash), 0),
-        PostAlonzoTransactionOutput.Create(new Address(WalletAddress.FromBech32(BlockfrostTests.Address).ToBytes()), Lovelace.Create(1_000_000_000)));
+        PostAlonzoTransactionOutput.Create(new AddressBytes(WalletAddress.FromBech32(BlockfrostTests.Address).ToBytes()), Lovelace.Create(1_000_000_000)));
 
     /// <summary>A certificate without a redeemer needs no script run, so the transaction has no collateral and no redeemers.</summary>
     [Fact]
@@ -50,7 +50,7 @@ public sealed class RedeemerPointerTests
     [Fact]
     public async Task CertificateWithARedeemerBuildsWithAnAdaOnlyCollateralAndTheRedeemer()
     {
-        ResolvedInput tokens = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(Funds.Output.Address), LovelaceWithMultiAsset.Create(20_000_000, TestScripts.OneToken(A))));
+        ResolvedInput tokens = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new AddressBytes(Funds.Output.Address), LovelaceWithMultiAsset.Create(20_000_000, TestScripts.OneToken(A))));
         TransactionTemplateBuilder<int> template = Template(tokens)
             .AddOutput((options, _, _) =>
             {
@@ -78,7 +78,7 @@ public sealed class RedeemerPointerTests
     {
         string account = "60" + N;
         string owner = Bech32(account);
-        ResolvedInput wallet = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new Address(Convert.FromHexString(account)), Lovelace.Create(20_000_000)));
+        ResolvedInput wallet = new(Utxo(0x20, 0).Outref, PostAlonzoTransactionOutput.Create(new AddressBytes(Convert.FromHexString(account)), Lovelace.Create(20_000_000)));
         TransactionTemplateBuilder<ChangeParameters> template = TransactionTemplateBuilder.Create<ChangeParameters>(Provider(wallet));
         ChangeParameters parameters = new([]);
         if (byParameters)
@@ -628,12 +628,12 @@ public sealed class RedeemerPointerTests
         }
     };
 
-    private static StakeDelegation Delegation(byte[] hash, int credential = 1) => StakeDelegation.Create(2, Credential.Create(credential, new Hash28(hash)), new PoolId(PoolHash));
+    private static StakeDelegation Delegation(byte[] hash, int credential = 1) => StakeDelegation.Create(Credential.Create(credential, new Hash28(hash)), new PoolId(PoolHash));
 
     private sealed record ChangeParameters(Dictionary<string, (string address, bool isChange)> Parties) : ITransactionParameters;
 
     private static ResolvedInput Utxo(byte id, ulong lovelace) => new(TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), 0),
-        PostAlonzoTransactionOutput.Create(new Address(Funds.Output.Address), Lovelace.Create(lovelace)));
+        PostAlonzoTransactionOutput.Create(new AddressBytes(Funds.Output.Address), Lovelace.Create(lovelace)));
 
     private static RedeemerMap HookMap(params (ulong Index, int Number)[] entries) => TaggedMap(1, entries);
 

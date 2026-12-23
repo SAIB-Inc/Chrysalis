@@ -142,7 +142,7 @@ The `TBinder` parameter allows the same AST to represent both:
 | `string` | `string` | Unicode string |
 | `bool` | `bool` | `True` or `False` |
 | `unit` | (singleton) | The unit value `()` |
-| `data` | `PlutusData` | Recursive structured data (see below) |
+| `data` | `UplcData` | Recursive structured data (see below) |
 | `list(t)` | `ImmutableList<T>` | Homogeneous list |
 | `pair(a,b)` | `(A, B)` | Pair of values |
 | `array(t)` | `ImmutableArray<T>` | Indexed array (Batch 6) |
@@ -152,7 +152,7 @@ The `TBinder` parameter allows the same AST to represent both:
 
 ### 2.4 PlutusData
 
-`PlutusData` (called `data` in the spec) is a **5-variant recursive algebraic type** used to pass
+`UplcData` (called `data` in the spec) is a **5-variant recursive algebraic type** used to pass
 structured arguments to scripts. It is the universal data interchange format on Cardano.
 
 ```
@@ -167,7 +167,7 @@ data Data =
 Visual structure:
 
 ```
-                        PlutusData
+                         UplcData
                             |
          +----------+------+------+----------+----------+
          |          |             |          |          |
@@ -185,15 +185,15 @@ Example: Constr 1 [I 42, B #deadbeef, List [I 1, I 2, I 3]]
                   [I(1), I(2), I(3)]
 ```
 
-**C# representation** (`Types/PlutusData.cs`):
+**C# representation** (`Types/UplcData.cs`):
 
 ```csharp
-public abstract record PlutusData;
-public sealed record ConstrData(BigInteger Tag, IReadOnlyList<PlutusData> Fields) : PlutusData;
-public sealed record MapData(IReadOnlyList<(PlutusData Key, PlutusData Value)> Pairs) : PlutusData;
-public sealed record ListData(IReadOnlyList<PlutusData> Items) : PlutusData;
-public sealed record IntegerData(BigInteger Value) : PlutusData;
-public sealed record ByteStringData(byte[] Value) : PlutusData;
+public abstract record UplcData;
+public sealed record ConstrData(BigInteger Tag, IReadOnlyList<UplcData> Fields) : UplcData;
+public sealed record MapData(IReadOnlyList<(UplcData Key, UplcData Value)> Pairs) : UplcData;
+public sealed record ListData(IReadOnlyList<UplcData> Items) : UplcData;
+public sealed record IntegerData(BigInteger Value) : UplcData;
+public sealed record ByteStringData(byte[] Value) : UplcData;
 ```
 
 ### 2.5 DeBruijn Indices
@@ -1270,7 +1270,7 @@ src/Chrysalis.Plutus/
 |   +-- Term.cs                 10-variant Term<TBinder> (abstract record + sealed subtypes)
 |   +-- Constant.cs             12-variant Constant type
 |   +-- ConstantType.cs         Recursive type tags for Flat encoding
-|   +-- PlutusData.cs           5-variant PlutusData
+|   +-- UplcData.cs             5-variant UplcData
 |   +-- DefaultFunction.cs      enum with 94 builtin tags (0-93)
 |   +-- ExBudget.cs             record struct ExBudget(long Cpu, long Mem)
 |   +-- Program.cs              Program<TBinder> with Version
@@ -1282,9 +1282,9 @@ src/Chrysalis.Plutus/
 |   +-- FlatDecoder.cs          bytes -> Program<DeBruijn>
 |   +-- FlatEncoder.cs          Program<DeBruijn> -> bytes
 |
-+-- Cbor/                       Minimal CBOR codec (PlutusData only)
-|   +-- CborWriter.cs           ~100 lines, encodes PlutusData to bytes
-|   +-- CborReader.cs           ~100 lines, decodes bytes to PlutusData
++-- Cbor/                       Minimal CBOR codec (UplcData only)
+|   +-- CborWriter.cs           ~100 lines, encodes UplcData to bytes
+|   +-- CborReader.cs           ~100 lines, decodes bytes to UplcData
 |
 +-- Text/                       Human-readable text format
 |   +-- Lexer.cs                Tokenizer for UPLC text syntax
@@ -1438,7 +1438,7 @@ public sealed record Env(CekValue Head, Env? Tail)
 | 2.4.1 (Fig 2.11) | Discharging values | `Cek/Discharge.cs` |
 | 2.5 | Cost accounting | `Cek/CostModel.cs`, `Cek/MachineCosts.cs` |
 | 4.3.1 | Batch 1 builtins | `Builtins/*.cs` |
-| 4.3.1.1 | PlutusData type | `Types/PlutusData.cs` |
+| 4.3.1.1 | PlutusData type | `Types/UplcData.cs` |
 | B.1-B.7 | CBOR for PlutusData | `Cbor/CborWriter.cs`, `Cbor/CborReader.cs` |
 | C.1 | Flat padding | `Flat/BitWriter.cs`, `Flat/BitReader.cs` |
 | C.2 | Basic Flat encodings | `Flat/BitWriter.cs`, `Flat/BitReader.cs` |

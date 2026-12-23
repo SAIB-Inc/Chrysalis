@@ -1,4 +1,3 @@
-using Chrysalis.Plutus.Cbor;
 using Chrysalis.Plutus.Cek;
 using Chrysalis.Plutus.Flat;
 using Chrysalis.Plutus.Types;
@@ -28,7 +27,7 @@ public static class Evaluator
     /// <param name="costModel">Flat cost-model array for the script's language. May be omitted only for Plutus V3 at protocol version 11 (<see cref="LatestProtocolVersion"/>).</param>
     /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure.</param>
     /// <exception cref="BudgetExceededException">A charge took CPU or memory below zero.</exception>
-    /// <returns>The evaluation result with consumed execution units.</returns>
+    /// <returns>The execution units the script consumed.</returns>
     /// <exception cref="InvalidReturnValueException">
     /// A Plutus V3 or V4 script returned a value other than built-in unit.
     /// </exception>
@@ -40,7 +39,7 @@ public static class Evaluator
     /// The script has a variable no enclosing lambda binds, outside <c>constr</c> and <c>case</c>; the node refuses it before running it.
     /// </exception>
     /// <exception cref="EvaluationException">The Plutus Core version is unavailable or the script failed during evaluation.</exception>
-    public static EvaluationResult EvaluateScript(
+    public static ExUnitsResult EvaluateScript(
         byte[] scriptBytes,
         IReadOnlyList<byte[]> argumentsCbor,
         int plutusVersion,
@@ -56,7 +55,7 @@ public static class Evaluator
         // Apply each CBOR-encoded argument as (con data ...)
         foreach (byte[] argCbor in argumentsCbor)
         {
-            PlutusData data = CborReader.DecodePlutusData(argCbor);
+            UplcData data = UplcData.FromCbor(argCbor);
             term = new ApplyTerm<DeBruijn>(term, new ConstTerm<DeBruijn>(new DataConstant(data)));
         }
 
@@ -64,17 +63,17 @@ public static class Evaluator
     }
 
     /// <summary>
-    /// Evaluates a single Flat-encoded Plutus script with VM PlutusData arguments directly.
+    /// Evaluates a single Flat-encoded Plutus script with VM UplcData arguments directly.
     /// Avoids CBOR round-trip when arguments are already in VM representation.
     /// </summary>
     /// <param name="scriptBytes">Flat-encoded script bytes.</param>
-    /// <param name="arguments">VM PlutusData arguments (datum, redeemer, script context).</param>
+    /// <param name="arguments">VM UplcData arguments (datum, redeemer, script context).</param>
     /// <param name="plutusVersion">Plutus language version of the script: 1 to 4. Plutus V4 is experimental and only at protocol version 12; it follows the node's pinned Plutus.</param>
     /// <param name="protocolVersion">Major protocol version to evaluate at.</param>
     /// <param name="costModel">Flat cost-model array for the script's language. May be omitted only for Plutus V3 at protocol version 11 (<see cref="LatestProtocolVersion"/>).</param>
     /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure.</param>
     /// <exception cref="BudgetExceededException">A charge took CPU or memory below zero.</exception>
-    /// <returns>The evaluation result with consumed execution units.</returns>
+    /// <returns>The execution units the script consumed.</returns>
     /// <exception cref="InvalidReturnValueException">
     /// A Plutus V3 or V4 script returned a value other than built-in unit.
     /// </exception>
@@ -86,9 +85,9 @@ public static class Evaluator
     /// The script has a variable no enclosing lambda binds, outside <c>constr</c> and <c>case</c>; the node refuses it before running it.
     /// </exception>
     /// <exception cref="EvaluationException">The Plutus Core version is unavailable or the script failed during evaluation.</exception>
-    public static EvaluationResult EvaluateScript(
+    public static ExUnitsResult EvaluateScript(
         byte[] scriptBytes,
-        IReadOnlyList<PlutusData> arguments,
+        IReadOnlyList<UplcData> arguments,
         int plutusVersion,
         int protocolVersion,
         IReadOnlyList<long>? costModel = null,
@@ -99,7 +98,7 @@ public static class Evaluator
 
         (Term<DeBruijn> term, CostModel model, Caser caser) = Load(scriptBytes, plutusVersion, protocolVersion, costModel);
 
-        foreach (PlutusData arg in arguments)
+        foreach (UplcData arg in arguments)
         {
             term = new ApplyTerm<DeBruijn>(term, new ConstTerm<DeBruijn>(new DataConstant(arg)));
         }
@@ -107,7 +106,7 @@ public static class Evaluator
         return Run(term, model, plutusVersion, budget, caser);
     }
 
-    internal static EvaluationResult Run(Term<DeBruijn> applied, CostModel model, int plutusVersion, ExBudget? budget, Caser caser = Caser.Full)
+    internal static ExUnitsResult Run(Term<DeBruijn> applied, CostModel model, int plutusVersion, ExBudget? budget, Caser caser = Caser.Full)
     {
         CekMachine machine = new(budget, model, caser);
         try
@@ -120,7 +119,7 @@ public static class Evaluator
             failure.Traces = TracesOf(applied, model, budget, caser);
             throw;
         }
-        return new EvaluationResult(RedeemerTag: 0, Index: 0, ExUnits: UsedUnits(budget ?? ExBudget.Unlimited, machine.RemainingBudget));
+        return UsedUnits(budget ?? ExBudget.Unlimited, machine.RemainingBudget);
     }
 
     // A script that failed runs once more with the machine's debug state on, which keeps what its trace calls said; a run that succeeds never pays for it.
@@ -150,7 +149,7 @@ public static class Evaluator
             : plutusVersion == 3 && protocolVersion == Availability.VanRossem
                 ? CostModel.LatestV3
                 : throw new ArgumentNullException(nameof(costModel), "A cost model is required except for Plutus V3 at protocol version 11.");
-        Term<DeBruijn> term = FlatDecoder.DecodeProgramCore(scriptBytes, Availability.Builtins(plutusVersion, protocolVersion), Availability.DecodeLimits(protocolVersion), out Types.Version version);
+        Term<DeBruijn> term = FlatDecoder.DecodeProgramCore(scriptBytes, Availability.Builtins(plutusVersion, protocolVersion), Availability.DecodeLimits(protocolVersion), out ProgramVersion version);
         if (!Availability.HasProgramVersion(plutusVersion, protocolVersion, version))
         {
             throw new EvaluationException($"Plutus Core {version} is not available for Plutus V{plutusVersion} at protocol version {protocolVersion}.");

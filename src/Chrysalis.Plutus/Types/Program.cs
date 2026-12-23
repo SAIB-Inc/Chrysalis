@@ -5,12 +5,12 @@ namespace Chrysalis.Plutus.Types;
 /// A UPLC program: a version triple plus a term body.
 /// Version is typically 1.1.0 for modern Plutus scripts.
 /// </summary>
-public sealed record Program<TBinder>(Version Version, Term<TBinder> Term);
+public sealed record Program<TBinder>(ProgramVersion Version, Term<TBinder> Term);
 
 /// <summary>
 /// Plutus Core version number (major.minor.patch).
 /// </summary>
-public readonly record struct Version(int Major, int Minor, int Patch)
+public readonly record struct ProgramVersion(int Major, int Minor, int Patch)
 {
     internal bool SupportsConstrAndCase => Major > 1 || (Major == 1 && Minor >= 1);
 

@@ -435,7 +435,7 @@ class GateTests(unittest.TestCase):
         audit = json.loads((gate.REPO / 'benchmarks/Chrysalis.Benchmarks/audit-allocations.json').read_text())
         rows = gate.catalogue(config, audit)
         direct = {row['id']: row['rule'] for row in rows if row['kind'] == 'direct'}
-        self.assertEqual(len(direct), 78)
+        self.assertEqual(len(direct), 76)
         for op in ('Read', 'Switch', 'Construct', 'Nested'):
             self.assertEqual(direct[f'UnionBench.{op}FirstFamily'], 'D39')
             second_row = f'UnionBench.{op}SecondFamily'
@@ -823,7 +823,7 @@ class ReviewGateTests(unittest.TestCase):
         self.assertLessEqual(set(methods), set(config['areas']['CBOR decode']['time']))
         self.assertFalse(set(methods) & set(config['time']['required']))
         catalogue = gate.catalogue(config, audit)
-        self.assertEqual([sum(row['kind'] == kind for row in catalogue) for kind in ('direct', 'time')], [78, 8])
+        self.assertEqual([sum(row['kind'] == kind for row in catalogue) for kind in ('direct', 'time')], [76, 8])
         selected = gate.select_rows(SimpleNamespace(mode='release', plan=None, only=None), config, audit, plan_entries=payload)
         self.assertEqual({row['id']: row['microFilter'] for row in gate_bundle.time_rows(selected, config)}, methods)
         unfrozen = copy.deepcopy(config)  # valid after the freeze: strip these two records

@@ -387,7 +387,6 @@ public class ByronTests
         Hash28 key = new(new byte[28]);
         KeyValuePair<Hash28, ReadOnlyMemory<byte>>[] openings = [new(key, (byte[])[1, 2, 3])];
         ByronSscOpeningsPayload built = ByronSscOpeningsPayload.Create(
-            1,
             CborMap<Hash28, ReadOnlyMemory<byte>>.Create(openings, isIndefinite: false),
             CborList.Create<ByronSscCertificate>([]));
 
@@ -697,7 +696,7 @@ public class ByronTests
         ByronDlg dlg = ByronDlg.Create(1, (byte[])[1], (byte[])[2], (byte[])[3]);
         ByronBlockBody built = ByronBlockBody.Create(
             CborList.Create<ByronTxPayload>([]),
-            new ByronSscPayload(ByronSscCertificatesPayload.Create(3, CborList.Create<ByronSscCertificate>([]))),
+            new ByronSscPayload(ByronSscCertificatesPayload.Create(CborList.Create<ByronSscCertificate>([]))),
             CborList.Create([dlg]),
             ByronUpdatePayload.Create(CborList.Create<ByronUpdateProposal>([]), CborList.Create<ByronUpdateVote>([])));
 

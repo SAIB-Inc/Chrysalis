@@ -10,9 +10,9 @@ namespace Chrysalis.Codec.Types.Plutus.Address;
 /// <param name="StakeCredential">The optional stake credential for delegation.</param>
 [CborSerializable]
 [CborConstr(0)]
-public partial record Address(
-    [CborOrder(0)] Credential PaymentCredential,
-    [CborOrder(1)] CborOption<Referenced<Credential>> StakeCredential
+public partial record PlutusAddress(
+    [CborOrder(0)] PlutusCredential PaymentCredential,
+    [CborOrder(1)] CborOption<Referenced<PlutusCredential>> StakeCredential
 ) : ICborType
 {
     public ReadOnlyMemory<byte> Raw { get; set; }

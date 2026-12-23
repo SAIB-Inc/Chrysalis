@@ -36,17 +36,17 @@ internal static class DevnetScripts
     internal static Script Fail(int language) => Make(language, "(lam d (lam r (lam c (error))))");
 
     // The enterprise address, the reward account and the credential of a script on a testnet.
-    internal static Address AddressOf(Script script) => new((byte[])[0x70, .. script.Hash().AsSpan()]);
+    internal static AddressBytes AddressOf(Script script) => new((byte[])[0x70, .. script.Hash().AsSpan()]);
 
     internal static RewardAccount AccountOf(Script script) => new((byte[])[0xf0, .. script.Hash().AsSpan()]);
 
     internal static Credential CredentialOf(Script script) => Credential.Create(1, new Hash28(script.Hash().AsSpan()));
 
     // An output with a datum, given by hash (the witness set must then carry it) or inline; with a script it is a reference output.
-    internal static TransactionOutput WithDatum(Address to, ulong lovelace, PlutusData datum, bool inline, Script? reference = null)
+    internal static TransactionOutput WithDatum(AddressBytes to, ulong lovelace, PlutusData datum, bool inline, Script? reference = null)
     {
         byte[] encoded = CborSerializer.Serialize(datum);
-        DatumOption option = inline ? InlineDatumOption.Create(1, new CborEncodedValue(encoded)) : DatumHashOption.Create(0, new DatumHash(HashUtil.Blake2b256(encoded)));
+        DatumOption option = inline ? InlineDatumOption.Create(new CborEncodedValue(encoded)) : DatumHashOption.Create(new DatumHash(HashUtil.Blake2b256(encoded)));
         return PostAlonzoTransactionOutput.Create(to, Lovelace.Create(lovelace), option, reference is { } script ? new CborEncodedValue(CborSerializer.Serialize(script)) : null);
     }
 
@@ -60,9 +60,9 @@ internal static class DevnetScripts
         byte[] wrapped = TestScripts.Wrap("(program 1.0.0 " + term + ")");
         return language switch
         {
-            1 => PlutusV1Script.Create(1, wrapped),
-            2 => PlutusV2Script.Create(2, wrapped),
-            _ => PlutusV3Script.Create(3, wrapped)
+            1 => PlutusV1Script.Create(wrapped),
+            2 => PlutusV2Script.Create(wrapped),
+            _ => PlutusV3Script.Create(wrapped)
         };
     }
 }

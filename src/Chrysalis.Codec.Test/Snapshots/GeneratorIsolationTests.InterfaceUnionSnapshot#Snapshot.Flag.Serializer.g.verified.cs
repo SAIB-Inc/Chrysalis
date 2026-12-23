@@ -137,17 +137,16 @@ writer.WriteEndArray(_arraySize);
 
 
 /// <summary>Creates a new <see cref="Flag"/> instance from values.</summary>
-public static Snapshot.Flag Create(int kind, bool @value)
+public static Snapshot.Flag Create(bool @value)
 {
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
-if (kind != 1) throw CborError.Validation(-1, "Snapshot.Flag.Kind", "index 1", "index " + kind.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 int propCount = 0;
 propCount++;
 propCount++;
 writer.WriteBeginArray(propCount);
-writer.WriteInt32(kind);
+writer.WriteInt32(1);
 
 writer.WriteBoolean(@value);
 

@@ -3,7 +3,6 @@ using System.Collections.Immutable;
 using System.Numerics;
 using Chrysalis.Plutus.Cek;
 using Chrysalis.Plutus.Types;
-using Chrysalis.Plutus.Cbor;
 using static Chrysalis.Plutus.Builtins.BuiltinHelpers;
 
 namespace Chrysalis.Plutus.Builtins;
@@ -16,8 +15,8 @@ internal static class DataBuiltins
     {
         BigInteger tag = UnwrapInteger(args[0]);
         Constant[] fieldConstants = UnwrapList(args[1]);
-        ImmutableArray<PlutusData>.Builder fields =
-            ImmutableArray.CreateBuilder<PlutusData>(fieldConstants.Length);
+        ImmutableArray<UplcData>.Builder fields =
+            ImmutableArray.CreateBuilder<UplcData>(fieldConstants.Length);
         foreach (Constant c in fieldConstants)
         {
             if (c is not DataConstant d)
@@ -29,14 +28,14 @@ internal static class DataBuiltins
             fields.Add(d.Value);
         }
 
-        return DataResult(new PlutusDataConstr(tag, fields.MoveToImmutable()));
+        return DataResult(new UplcDataConstr(tag, fields.MoveToImmutable()));
     }
 
     internal static CekValue MapData(CekValue[] args)
     {
         Constant[] pairConstants = UnwrapList(args[0]);
-        ImmutableArray<(PlutusData Key, PlutusData Value)>.Builder entries =
-            ImmutableArray.CreateBuilder<(PlutusData, PlutusData)>(pairConstants.Length);
+        ImmutableArray<(UplcData Key, UplcData Value)>.Builder entries =
+            ImmutableArray.CreateBuilder<(UplcData, UplcData)>(pairConstants.Length);
         foreach (Constant c in pairConstants)
         {
             if (c is not PairConstant p
@@ -50,14 +49,14 @@ internal static class DataBuiltins
             entries.Add((dk.Value, dv.Value));
         }
 
-        return DataResult(new PlutusDataMap(entries.MoveToImmutable()));
+        return DataResult(new UplcDataMap(entries.MoveToImmutable()));
     }
 
     internal static CekValue ListData(CekValue[] args)
     {
         Constant[] elConstants = UnwrapList(args[0]);
-        ImmutableArray<PlutusData>.Builder values =
-            ImmutableArray.CreateBuilder<PlutusData>(elConstants.Length);
+        ImmutableArray<UplcData>.Builder values =
+            ImmutableArray.CreateBuilder<UplcData>(elConstants.Length);
         foreach (Constant c in elConstants)
         {
             if (c is not DataConstant d)
@@ -69,19 +68,19 @@ internal static class DataBuiltins
             values.Add(d.Value);
         }
 
-        return DataResult(new PlutusDataList(values.MoveToImmutable()));
+        return DataResult(new UplcDataList(values.MoveToImmutable()));
     }
 
-    internal static CekValue IData(CekValue[] args) => DataResult(new PlutusDataInteger(UnwrapInteger(args[0])));
+    internal static CekValue IData(CekValue[] args) => DataResult(new UplcDataInteger(UnwrapInteger(args[0])));
 
-    internal static CekValue BData(CekValue[] args) => DataResult(new PlutusDataByteString(UnwrapByteString(args[0])));
+    internal static CekValue BData(CekValue[] args) => DataResult(new UplcDataByteString(UnwrapByteString(args[0])));
 
     // --- Deconstructors ---
 
     internal static CekValue UnConstrData(CekValue[] args)
     {
-        PlutusData d = UnwrapData(args[0]);
-        if (d is not PlutusDataConstr constr)
+        UplcData d = UnwrapData(args[0]);
+        if (d is not UplcDataConstr constr)
         {
             throw new EvaluationException(
                 $"unConstrData: expected constr data, got {d.GetType().Name}");
@@ -95,11 +94,11 @@ internal static class DataBuiltins
     }
 
     /// <summary>The fields of a constructor as the <c>list data</c> that <c>unConstrData</c> returns and a case on a Data constructor passes.</summary>
-    internal static ListConstant ConstrFields(PlutusDataConstr constr)
+    internal static ListConstant ConstrFields(UplcDataConstr constr)
     {
         ImmutableArray<Constant>.Builder fieldConstants =
             ImmutableArray.CreateBuilder<Constant>(constr.Fields.Length);
-        foreach (PlutusData f in constr.Fields)
+        foreach (UplcData f in constr.Fields)
         {
             fieldConstants.Add(new DataConstant(f));
         }
@@ -109,8 +108,8 @@ internal static class DataBuiltins
 
     internal static CekValue UnMapData(CekValue[] args)
     {
-        PlutusData d = UnwrapData(args[0]);
-        if (d is not PlutusDataMap map)
+        UplcData d = UnwrapData(args[0]);
+        if (d is not UplcDataMap map)
         {
             throw new EvaluationException(
                 $"unMapData: expected map data, got {d.GetType().Name}");
@@ -118,7 +117,7 @@ internal static class DataBuiltins
 
         ImmutableArray<Constant>.Builder pairs =
             ImmutableArray.CreateBuilder<Constant>(map.Entries.Length);
-        foreach ((PlutusData key, PlutusData value) in map.Entries)
+        foreach ((UplcData key, UplcData value) in map.Entries)
         {
             pairs.Add(new PairConstant(
                 ConstantType.PlutusData,
@@ -134,8 +133,8 @@ internal static class DataBuiltins
 
     internal static CekValue UnListData(CekValue[] args)
     {
-        PlutusData d = UnwrapData(args[0]);
-        if (d is not PlutusDataList list)
+        UplcData d = UnwrapData(args[0]);
+        if (d is not UplcDataList list)
         {
             throw new EvaluationException(
                 $"unListData: expected list data, got {d.GetType().Name}");
@@ -143,7 +142,7 @@ internal static class DataBuiltins
 
         ImmutableArray<Constant>.Builder constants =
             ImmutableArray.CreateBuilder<Constant>(list.Values.Length);
-        foreach (PlutusData v in list.Values)
+        foreach (UplcData v in list.Values)
         {
             constants.Add(new DataConstant(v));
         }
@@ -155,8 +154,8 @@ internal static class DataBuiltins
 
     internal static CekValue UnIData(CekValue[] args)
     {
-        PlutusData d = UnwrapData(args[0]);
-        return d is not PlutusDataInteger i
+        UplcData d = UnwrapData(args[0]);
+        return d is not UplcDataInteger i
             ? throw new EvaluationException(
                 $"unIData: expected integer data, got {d.GetType().Name}")
             : IntegerResult(i.Value);
@@ -164,8 +163,8 @@ internal static class DataBuiltins
 
     internal static CekValue UnBData(CekValue[] args)
     {
-        PlutusData d = UnwrapData(args[0]);
-        return d is not PlutusDataByteString bs
+        UplcData d = UnwrapData(args[0]);
+        return d is not UplcDataByteString bs
             ? throw new EvaluationException(
                 $"unBData: expected bytestring data, got {d.GetType().Name}")
             : ByteStringResult(bs.Value);
@@ -179,14 +178,14 @@ internal static class DataBuiltins
 
     internal static CekValue ChooseData(CekValue[] args)
     {
-        PlutusData d = UnwrapData(args[0]);
+        UplcData d = UnwrapData(args[0]);
         return d switch
         {
-            PlutusDataConstr => args[1],
-            PlutusDataMap => args[2],
-            PlutusDataList => args[3],
-            PlutusDataInteger => args[4],
-            PlutusDataByteString => args[5],
+            UplcDataConstr => args[1],
+            UplcDataMap => args[2],
+            UplcDataList => args[3],
+            UplcDataInteger => args[4],
+            UplcDataByteString => args[5],
             _ => throw new EvaluationException(
                 $"chooseData: unknown data type {d.GetType().Name}")
         };
@@ -196,8 +195,8 @@ internal static class DataBuiltins
 
     internal static CekValue MkPairData(CekValue[] args)
     {
-        PlutusData a = UnwrapData(args[0]);
-        PlutusData b = UnwrapData(args[1]);
+        UplcData a = UnwrapData(args[0]);
+        UplcData b = UnwrapData(args[1]);
         return new VConstant(new PairConstant(
             ConstantType.PlutusData,
             ConstantType.PlutusData,
@@ -224,17 +223,17 @@ internal static class DataBuiltins
 
     internal static CekValue SerialiseData(CekValue[] args)
     {
-        PlutusData d = UnwrapData(args[0]);
-        byte[] encoded = CborWriter.EncodePlutusData(d);
+        UplcData d = UnwrapData(args[0]);
+        byte[] encoded = d.ToCbor();
         return ByteStringResult(encoded);
     }
 
     // --- Deep equality ---
 
-    private record struct PairCursor(PlutusData A, PlutusData B, int Index, int Count);
+    private record struct PairCursor(UplcData A, UplcData B, int Index, int Count);
 
     // Iterative and depth first: stops at the first difference without queueing siblings.
-    private static bool PlutusDataEquals(PlutusData a, PlutusData b)
+    private static bool PlutusDataEquals(UplcData a, UplcData b)
     {
         if (!SameNode(a, b, out int count))
         {
@@ -260,8 +259,8 @@ internal static class DataBuiltins
                 }
 
                 int index = top.Index++;
-                PlutusData left = DataItems.At(top.A, index);
-                PlutusData right = DataItems.At(top.B, index);
+                UplcData left = DataItems.At(top.A, index);
+                UplcData right = DataItems.At(top.B, index);
                 if (!SameNode(left, right, out int childCount))
                 {
                     return false;
@@ -281,7 +280,7 @@ internal static class DataBuiltins
         }
     }
 
-    private static bool SameNode(PlutusData a, PlutusData b, out int count)
+    private static bool SameNode(UplcData a, UplcData b, out int count)
     {
         count = 0;
         if (a.GetType() != b.GetType())
@@ -291,17 +290,17 @@ internal static class DataBuiltins
 
         switch (a)
         {
-            case PlutusDataConstr ac:
-                PlutusDataConstr bc = (PlutusDataConstr)b;
+            case UplcDataConstr ac:
+                UplcDataConstr bc = (UplcDataConstr)b;
                 count = DataItems.Count(ac);
                 return ac.Tag == bc.Tag && count == DataItems.Count(bc);
-            case PlutusDataMap or PlutusDataList:
+            case UplcDataMap or UplcDataList:
                 count = DataItems.Count(a);
                 return count == DataItems.Count(b);
-            case PlutusDataInteger ai:
-                return ai.Value == ((PlutusDataInteger)b).Value;
-            case PlutusDataByteString abs:
-                return abs.Value.Span.SequenceEqual(((PlutusDataByteString)b).Value.Span);
+            case UplcDataInteger ai:
+                return ai.Value == ((UplcDataInteger)b).Value;
+            case UplcDataByteString abs:
+                return abs.Value.Span.SequenceEqual(((UplcDataByteString)b).Value.Span);
             default:
                 return false;
         }

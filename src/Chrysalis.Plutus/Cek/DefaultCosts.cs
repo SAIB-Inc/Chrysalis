@@ -86,7 +86,4 @@ internal static class DefaultCosts
         326163, 12304, 2, 4, 3, 129043, 10, 930912, 13220, 4,
         3, 335279, 57077, 32, 32, 345402, 57932, 32, 36,
     ];
-
-    // VmBench reflects on this method and expects a fresh caller-owned array.
-    internal static BuiltinCostModel[] Create() => [.. CostModelLoader.Build(VariantC, ParamNames.V3, Variant.C).Builtins];
 }

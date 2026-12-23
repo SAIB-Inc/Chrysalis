@@ -13,7 +13,6 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
-using CoreAddress = Chrysalis.Codec.Types.Cardano.Core.Common.Address;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -24,7 +23,6 @@ using Chrysalis.Network.Cbor.LocalStateQuery;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using SAIB.Cbor.Serialization;
-using Credential = Chrysalis.Codec.Types.Plutus.Address.Credential;
 
 namespace Chrysalis.Codec.Test;
 
@@ -325,16 +323,16 @@ public sealed class TypedDispatchTests
     [Fact]
     public void GenericUnionsGenericCollectionsAndAddressRoundTripThroughCache()
     {
-        GenericDispatchChoice<int> intUnion = GenericDispatchPresent<int>.Create(0, 77);
+        GenericDispatchChoice<int> intUnion = GenericDispatchPresent<int>.Create(77);
         GenericDispatchChoice<int> intRound = CborSerializer.Deserialize<GenericDispatchChoice<int>>(CborSerializer.Serialize(intUnion));
         Assert.True(intRound is GenericDispatchPresent<int> presentInt && presentInt.Value == 77);
 
-        GenericDispatchChoice<string> strUnion = GenericDispatchAbsent<string>.Create(1);
+        GenericDispatchChoice<string> strUnion = GenericDispatchAbsent<string>.Create();
         GenericDispatchChoice<string> strRound = CborSerializer.Deserialize<GenericDispatchChoice<string>>(CborSerializer.Serialize(strUnion));
         Assert.True(strRound is GenericDispatchAbsent<string> absentStr && absentStr.Tag == 1);
 
-        DRep drep = Abstain.Create(2);
-        GenericDispatchChoice<DRep> drepUnion = GenericDispatchPresent<DRep>.Create(0, drep);
+        DRep drep = Abstain.Create();
+        GenericDispatchChoice<DRep> drepUnion = GenericDispatchPresent<DRep>.Create(drep);
         GenericDispatchChoice<DRep> drepRound = CborSerializer.Deserialize<GenericDispatchChoice<DRep>>(CborSerializer.Serialize(drepUnion));
         Assert.True(drepRound is GenericDispatchPresent<DRep> presentDrep && presentDrep.Value.Raw.Span.SequenceEqual(drep.Raw.Span));
 
@@ -343,8 +341,8 @@ public sealed class TypedDispatchTests
         _ = Assert.IsType<Some<PlutusBigInt>>(CborSerializer.Deserialize<CborOption<PlutusBigInt>>(CborSerializer.Serialize(optSome)).Value);
         _ = Assert.IsType<None<PlutusBigInt>>(CborSerializer.Deserialize<CborOption<PlutusBigInt>>(CborSerializer.Serialize(optNone)).Value);
 
-        Referenced<Credential> referenced = Inline<Credential>.Create(VerificationKey.Create(new byte[28]));
-        _ = Assert.IsType<Inline<Credential>>(CborSerializer.Deserialize<Referenced<Credential>>(CborSerializer.Serialize(referenced)).Value);
+        Referenced<PlutusCredential> referenced = Inline<PlutusCredential>.Create(VerificationKeyCredential.Create(new byte[28]));
+        _ = Assert.IsType<Inline<PlutusCredential>>(CborSerializer.Deserialize<Referenced<PlutusCredential>>(CborSerializer.Serialize(referenced)).Value);
 
         Cip68<PlutusInt> cip68 = new(PlutusInt.Create(1), 1, PlutusInt.Create(99));
         Cip68<PlutusInt> cip68Round = CborSerializer.Deserialize<Cip68<PlutusInt>>(CborSerializer.Serialize(cip68));
@@ -368,14 +366,14 @@ public sealed class TypedDispatchTests
         CborMap<int, string> map = CborSerializer.Deserialize<CborMap<int, string>>(CborSerializer.Serialize(builtMap));
         Assert.Equal("one", map[1]);
 
-        Assert.NotNull(CborCodecCache.GetReader<CoreAddress>());
-        Assert.NotNull(CborCodecCache.GetWriter<CoreAddress>());
-        Assert.NotNull(CborCodecCache.GetReader<CoreAddress?>());
-        CoreAddress addr = CoreAddress.Create(new byte[] { 0x60, 0xAA, 0xBB });
-        Assert.Equal(addr.Value.ToArray(), CborSerializer.Deserialize<CoreAddress>(CborSerializer.Serialize(addr)).Value.ToArray());
+        Assert.NotNull(CborCodecCache.GetReader<AddressBytes>());
+        Assert.NotNull(CborCodecCache.GetWriter<AddressBytes>());
+        Assert.NotNull(CborCodecCache.GetReader<AddressBytes?>());
+        AddressBytes addr = AddressBytes.Create(new byte[] { 0x60, 0xAA, 0xBB });
+        Assert.Equal(addr.Value.ToArray(), CborSerializer.Deserialize<AddressBytes>(CborSerializer.Serialize(addr)).Value.ToArray());
         ArrayBufferWriter<byte> addrBuf = new();
-        GenericSerializationUtil.Write<CoreAddress?>(addrBuf, addr);
-        Assert.Equal(addr.Value.ToArray(), CborSerializer.Deserialize<CoreAddress?>(addrBuf.WrittenMemory)!.Value.Value.ToArray());
+        GenericSerializationUtil.Write<AddressBytes?>(addrBuf, addr);
+        Assert.Equal(addr.Value.ToArray(), CborSerializer.Deserialize<AddressBytes?>(addrBuf.WrittenMemory)!.Value.Value.ToArray());
 
         AbstractDispatchUnion<int> abs = AbstractDispatchCase<int>.Create(99);
         Assert.False(typeof(ICborCodecRegistrar).IsAssignableFrom(typeof(AbstractDispatchUnion<int>)));
@@ -467,11 +465,11 @@ public sealed class TypedDispatchTests
                     object? boxed = GenericSerializationUtil.Read(txListBytes, typeof(CborList<TransactionInput>));
                     if (boxed is not CborList<TransactionInput> listObj || listObj.Count != 1) { throw new InvalidOperationException("Boxed CborList<TransactionInput> failed."); }
 
-                    byte[] drepListBytes = CborSerializer.Serialize(CborList.Create<DRep>([Abstain.Create(2)]));
+                    byte[] drepListBytes = CborSerializer.Serialize(CborList.Create<DRep>([Abstain.Create()]));
                     CborList<DRep> dreps = CborSerializer.Deserialize<CborList<DRep>>(drepListBytes);
                     if (dreps.Count != 1) { throw new InvalidOperationException("CborList<DRep> failed without CodeGen."); }
 
-                    byte[] extOptBytes = CborSerializer.Serialize<ExternalOpt<int>>(ExternalOptSome<int>.Create(0, 123));
+                    byte[] extOptBytes = CborSerializer.Serialize<ExternalOpt<int>>(ExternalOptSome<int>.Create(123));
                     ExternalOpt<int> decodedOpt = CborSerializer.Deserialize<ExternalOpt<int>>(extOptBytes);
                     if (decodedOpt is not ExternalOptSome<int> someVal || someVal.Value != 123)
                     {
@@ -656,7 +654,7 @@ public sealed class TypedDispatchTests
         Assert.Equal(0, MeasureZero(() => _ = CborSerializer.GetEncodedLength(box), () => sink += CborSerializer.GetEncodedLength(box)));
 
         // A union read holds its case, so it allocates exactly the case's box.
-        byte[] drepWire = CborSerializer.Serialize<DRep>(Abstain.Create(2));
+        byte[] drepWire = CborSerializer.Serialize<DRep>(Abstain.Create());
         object? boxed = null;
         OfficialUnionFirstFamilyTests.AssertOneCaseBox(() => sink += CborSerializer.Deserialize<DRep>(drepWire).Raw.Length, () => boxed = Abstain.Read(drepWire));
 
@@ -666,7 +664,7 @@ public sealed class TypedDispatchTests
         byte[] ulongWire = [0x18, 0x2A];
         Assert.Equal(0, MeasureZero(() => _ = CborSerializer.Deserialize<ulong>(ulongWire), () => sink += (long)CborSerializer.Deserialize<ulong>(ulongWire)));
 
-        SingleHostName hostCase = SingleHostName.Create(1, "example.com", 3001);
+        SingleHostName hostCase = SingleHostName.Create("example.com", 3001);
         byte[] relayListWire = CborSerializer.Serialize(CborList.Create<Relay>([hostCase]));
         CborList<Relay> relayList = CborList<Relay>.Read(relayListWire);
         OfficialUnionFirstFamilyTests.AssertOneCaseBox(

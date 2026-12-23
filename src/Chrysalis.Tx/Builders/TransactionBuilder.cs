@@ -641,42 +641,42 @@ public class TransactionBuilder
     /// <summary>Adds a Plutus V1 script.</summary>
     public TransactionBuilder AddPlutusV1Script(ReadOnlyMemory<byte> script)
     {
-        _plutusScripts.Add(PlutusV1Script.Create(1, script));
+        _plutusScripts.Add(PlutusV1Script.Create(script));
         return this;
     }
 
     /// <summary>Adds a Plutus V1 script from hex.</summary>
     public TransactionBuilder AddPlutusV1Script(string scriptHex)
     {
-        _plutusScripts.Add(PlutusV1Script.Create(1, Convert.FromHexString(scriptHex)));
+        _plutusScripts.Add(PlutusV1Script.Create(Convert.FromHexString(scriptHex)));
         return this;
     }
 
     /// <summary>Adds a Plutus V2 script.</summary>
     public TransactionBuilder AddPlutusV2Script(ReadOnlyMemory<byte> script)
     {
-        _plutusScripts.Add(PlutusV2Script.Create(2, script));
+        _plutusScripts.Add(PlutusV2Script.Create(script));
         return this;
     }
 
     /// <summary>Adds a Plutus V2 script from hex.</summary>
     public TransactionBuilder AddPlutusV2Script(string scriptHex)
     {
-        _plutusScripts.Add(PlutusV2Script.Create(2, Convert.FromHexString(scriptHex)));
+        _plutusScripts.Add(PlutusV2Script.Create(Convert.FromHexString(scriptHex)));
         return this;
     }
 
     /// <summary>Adds a Plutus V3 script.</summary>
     public TransactionBuilder AddPlutusV3Script(ReadOnlyMemory<byte> script)
     {
-        _plutusScripts.Add(PlutusV3Script.Create(3, script));
+        _plutusScripts.Add(PlutusV3Script.Create(script));
         return this;
     }
 
     /// <summary>Adds a Plutus V3 script from hex.</summary>
     public TransactionBuilder AddPlutusV3Script(string scriptHex)
     {
-        _plutusScripts.Add(PlutusV3Script.Create(3, Convert.FromHexString(scriptHex)));
+        _plutusScripts.Add(PlutusV3Script.Create(Convert.FromHexString(scriptHex)));
         return this;
     }
 

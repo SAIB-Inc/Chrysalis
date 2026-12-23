@@ -25,7 +25,7 @@ public class RedeemerBuilderTests
 
     private static AlonzoTransactionOutput MakeOutput() =>
         AlonzoTransactionOutput.Create(
-            Address.Create(new byte[57]),
+            AddressBytes.Create(new byte[57]),
             Lovelace.Create(0),
             null);
 

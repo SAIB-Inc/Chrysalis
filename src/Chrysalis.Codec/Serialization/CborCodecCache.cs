@@ -41,7 +41,7 @@ public static class CborCodecCache
         RegisterStruct(CborEncodedValue.Read, CborEncodedValue.Write);
         Register(CborPrimitiveReaders.ReadCborAny, CborPrimitiveWriters.WriteCborAny);
         RegisterStruct(CborPrimitiveReaders.ReadCborLabel, CborPrimitiveWriters.WriteCborLabel);
-        RegisterStruct(Address.Read, Address.Write);
+        RegisterStruct(AddressBytes.Read, AddressBytes.Write);
         RegisterStruct(CborNull.Read, CborNull.Write);
     }
 

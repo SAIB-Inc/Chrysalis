@@ -18,7 +18,7 @@ public class CoinSelectionTests
         new(
             TransactionInput.Create(new TxId([id, .. new byte[31]]), 0),
             AlonzoTransactionOutput.Create(
-                Address.Create(new byte[57]),
+                AddressBytes.Create(new byte[57]),
                 Lovelace.Create(lovelace),
                 null));
 
@@ -30,7 +30,7 @@ public class CoinSelectionTests
         {
             value = value.WithToken(policy, name, quantity);
         }
-        return utxo with { Output = AlonzoTransactionOutput.Create(Address.Create(utxo.Output.Address), value, null) };
+        return utxo with { Output = AlonzoTransactionOutput.Create(AddressBytes.Create(utxo.Output.Address), value, null) };
     }
 
     [Fact]

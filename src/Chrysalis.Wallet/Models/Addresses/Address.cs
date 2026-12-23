@@ -7,7 +7,6 @@ using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Models.Keys;
 using Chrysalis.Wallet.Utils;
 using SimpleBase;
-using PlutusAddress = Chrysalis.Codec.Types.Plutus.Address.Address;
 
 namespace Chrysalis.Wallet.Models.Addresses;
 
@@ -271,7 +270,7 @@ public class Address
     /// <returns>An <see cref="Address"/> instance.</returns>
     /// <exception cref="ArgumentException">A credential is a script where <paramref name="addressType"/> names a key hash for that part, or a key where it names a script hash; the parts the type does not write are not checked.</exception>
     /// <exception cref="NotSupportedException">For a pointer or Byron address type; use <see cref="FromPointer(NetworkType, byte[], AddressPointer, bool)"/> for pointers.</exception>
-    public static Address FromCredentials(NetworkType networkType, AddressType addressType, Credential paymentBytes, Credential? stakeBytes)
+    public static Address FromCredentials(NetworkType networkType, AddressType addressType, PlutusCredential paymentBytes, PlutusCredential? stakeBytes)
     {
         if (addressType is AddressType.PaymentWithPointerDelegation or AddressType.ScriptPaymentWithPointerDelegation or AddressType.Byron)
         {
@@ -280,30 +279,30 @@ public class Address
 
         ReadOnlySpan<byte> pkh = paymentBytes switch
         {
-            VerificationKey vkey => vkey.VerificationKeyHash.Span,
-            Script script => script.ScriptHash.Span,
-            null => throw CborUnionWire.Uninitialized(nameof(Credential))
+            VerificationKeyCredential vkey => vkey.VerificationKeyHash.Span,
+            ScriptCredential script => script.ScriptHash.Span,
+            null => throw CborUnionWire.Uninitialized(nameof(PlutusCredential))
         };
 
         ReadOnlySpan<byte> skh = stakeBytes is { } stake ? stake switch
         {
-            VerificationKey vkey => vkey.VerificationKeyHash.Span,
-            Script script => script.ScriptHash.Span,
-            null => throw CborUnionWire.Uninitialized(nameof(Credential))
+            VerificationKeyCredential vkey => vkey.VerificationKeyHash.Span,
+            ScriptCredential script => script.ScriptHash.Span,
+            null => throw CborUnionWire.Uninitialized(nameof(PlutusCredential))
         } : [];
 
         // A part the address type does not write is not checked.
-        Credential stakeCredential = stakeBytes.GetValueOrDefault();
+        PlutusCredential stakeCredential = stakeBytes.GetValueOrDefault();
         (bool paymentIsOtherKind, bool stakeIsOtherKind) = addressType switch
         {
-            AddressType.Base => (paymentBytes is Script, stakeCredential is Script),
-            AddressType.ScriptPaymentWithDelegation => (paymentBytes is VerificationKey, stakeCredential is Script),
-            AddressType.PaymentWithScriptDelegation => (paymentBytes is Script, stakeCredential is VerificationKey),
-            AddressType.ScriptPaymentWithScriptDelegation => (paymentBytes is VerificationKey, stakeCredential is VerificationKey),
-            AddressType.EnterprisePayment => (paymentBytes is Script, false),
-            AddressType.EnterpriseScriptPayment => (paymentBytes is VerificationKey, false),
-            AddressType.Delegation => (false, stakeCredential is Script),
-            AddressType.ScriptDelegation => (false, stakeCredential is VerificationKey),
+            AddressType.Base => (paymentBytes is ScriptCredential, stakeCredential is ScriptCredential),
+            AddressType.ScriptPaymentWithDelegation => (paymentBytes is VerificationKeyCredential, stakeCredential is ScriptCredential),
+            AddressType.PaymentWithScriptDelegation => (paymentBytes is ScriptCredential, stakeCredential is VerificationKeyCredential),
+            AddressType.ScriptPaymentWithScriptDelegation => (paymentBytes is VerificationKeyCredential, stakeCredential is VerificationKeyCredential),
+            AddressType.EnterprisePayment => (paymentBytes is ScriptCredential, false),
+            AddressType.EnterpriseScriptPayment => (paymentBytes is VerificationKeyCredential, false),
+            AddressType.Delegation => (false, stakeCredential is ScriptCredential),
+            AddressType.ScriptDelegation => (false, stakeCredential is VerificationKeyCredential),
             AddressType.PaymentWithPointerDelegation or AddressType.ScriptPaymentWithPointerDelegation or AddressType.Byron => (false, false),
             _ => (false, false)
         };
@@ -489,20 +488,20 @@ public class Address
     /// Converts this address to a Plutus script context address.
     /// Maps payment and stake credentials to their Plutus equivalents.
     /// </summary>
-    /// <returns>A Plutus Address with the correct credential types.</returns>
+    /// <returns>A PlutusAddress with the correct credential types.</returns>
     /// <exception cref="NotSupportedException">For a pointer, stake-only, or Byron address.</exception>
     public PlutusAddress ToPlutusAddress()
     {
-        Credential paymentCred = Type switch
+        PlutusCredential paymentCred = Type switch
         {
             AddressType.Base
             or AddressType.EnterprisePayment
             or AddressType.PaymentWithScriptDelegation
-                => VerificationKey.Create(_addressBytes.AsMemory(1, CredentialHashLength)),
+                => VerificationKeyCredential.Create(_addressBytes.AsMemory(1, CredentialHashLength)),
             AddressType.ScriptPaymentWithDelegation
             or AddressType.EnterpriseScriptPayment
             or AddressType.ScriptPaymentWithScriptDelegation
-                => Script.Create(_addressBytes.AsMemory(1, CredentialHashLength)),
+                => ScriptCredential.Create(_addressBytes.AsMemory(1, CredentialHashLength)),
             AddressType.PaymentWithPointerDelegation or AddressType.ScriptPaymentWithPointerDelegation
                 => throw new NotSupportedException("Converting a pointer address to a Plutus address is not supported; use ToPlutusStakeReference() or GetPointer()."),
             AddressType.Delegation or AddressType.ScriptDelegation
@@ -518,7 +517,7 @@ public class Address
     /// <summary>Converts this address's staking component to a Plutus <see cref="CborOption{T}"/> of <see cref="Referenced{T}"/>.</summary>
     /// <returns>A Plutus optional staking reference (<see cref="Inline{T}"/>, <see cref="PointerRef{T}"/>, or <see cref="None{T}"/>).</returns>
     /// <exception cref="NotSupportedException">This is a Byron address.</exception>
-    public CborOption<Referenced<Credential>> ToPlutusStakeReference()
+    public CborOption<Referenced<PlutusCredential>> ToPlutusStakeReference()
     {
         if (Type == AddressType.Byron)
         {
@@ -528,14 +527,14 @@ public class Address
         if (Type is AddressType.PaymentWithPointerDelegation or AddressType.ScriptPaymentWithPointerDelegation)
         {
             AddressPointer ptr = AddressPointer.FromBytes(_addressBytes.AsSpan(1 + CredentialHashLength));
-            return Some<Referenced<Credential>>.Create(
-                PointerRef<Credential>.Create(ptr.Slot, ptr.TransactionIndex, ptr.CertificateIndex));
+            return Some<Referenced<PlutusCredential>>.Create(
+                PointerRef<PlutusCredential>.Create(ptr.Slot, ptr.TransactionIndex, ptr.CertificateIndex));
         }
 
-        Credential? stakeCred = CreatePlutusStakeCredential();
+        PlutusCredential? stakeCred = CreatePlutusStakeCredential();
         return stakeCred is { } stake
-            ? Some<Referenced<Credential>>.Create(Inline<Credential>.Create(stake))
-            : None<Referenced<Credential>>.Create();
+            ? Some<Referenced<PlutusCredential>>.Create(Inline<PlutusCredential>.Create(stake))
+            : None<Referenced<PlutusCredential>>.Create();
     }
 
     /// <summary>
@@ -602,14 +601,14 @@ public class Address
         return new Address(addressBytes, ValidateAndParseShelleyBytes(addressBytes));
     }
 
-    private Credential? CreatePlutusStakeCredential() => Type switch
+    private PlutusCredential? CreatePlutusStakeCredential() => Type switch
     {
         AddressType.Base or AddressType.ScriptPaymentWithDelegation
-            => VerificationKey.Create(_addressBytes.AsMemory(1 + CredentialHashLength, CredentialHashLength)),
+            => VerificationKeyCredential.Create(_addressBytes.AsMemory(1 + CredentialHashLength, CredentialHashLength)),
         AddressType.PaymentWithScriptDelegation or AddressType.ScriptPaymentWithScriptDelegation
-            => Script.Create(_addressBytes.AsMemory(1 + CredentialHashLength, CredentialHashLength)),
-        AddressType.Delegation => VerificationKey.Create(_addressBytes.AsMemory(1, CredentialHashLength)),
-        AddressType.ScriptDelegation => Script.Create(_addressBytes.AsMemory(1, CredentialHashLength)),
+            => ScriptCredential.Create(_addressBytes.AsMemory(1 + CredentialHashLength, CredentialHashLength)),
+        AddressType.Delegation => VerificationKeyCredential.Create(_addressBytes.AsMemory(1, CredentialHashLength)),
+        AddressType.ScriptDelegation => ScriptCredential.Create(_addressBytes.AsMemory(1, CredentialHashLength)),
         AddressType.PaymentWithPointerDelegation
         or AddressType.ScriptPaymentWithPointerDelegation
         or AddressType.EnterprisePayment

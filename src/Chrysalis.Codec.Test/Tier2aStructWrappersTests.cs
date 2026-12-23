@@ -11,7 +11,7 @@ using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Cbor.Common;
 using EraHistoryResponse = Chrysalis.Network.Cbor.LocalStateQuery.EraHistoryResponse;
 using EraSummary = Chrysalis.Network.Cbor.LocalStateQuery.EraSummary;
-using ExplicitNullableAddress = Chrysalis.Codec.Types.Cardano.Core.Common.Address?;
+using ExplicitNullableAddress = Chrysalis.Codec.Types.Cardano.Core.Common.AddressBytes?;
 using ReplyNextTx = Chrysalis.Network.Cbor.LocalTxMonitor.ReplyNextTx;
 
 namespace Chrysalis.Codec.Test;
@@ -19,7 +19,7 @@ namespace Chrysalis.Codec.Test;
 public class Tier2aStructWrappersTests
 {
     [Fact]
-    public void AddressIsValueType() => Assert.True(typeof(Address).IsValueType);
+    public void AddressIsValueType() => Assert.True(typeof(AddressBytes).IsValueType);
 
     [Fact]
     public void EncodedValueIsValueType() => Assert.True(typeof(CborEncodedValue).IsValueType);
@@ -92,7 +92,7 @@ public class Tier2aStructWrappersTests
     [Fact]
     public void WrapperSizeIsTwoMemoryHandles()
     {
-        Assert.Equal(32, Unsafe.SizeOf<Address>());
+        Assert.Equal(32, Unsafe.SizeOf<AddressBytes>());
         Assert.Equal(32, Unsafe.SizeOf<CborEncodedValue>());
     }
 
@@ -105,7 +105,7 @@ public class Tier2aStructWrappersTests
         PostAlonzoTransactionOutput postAlonzo = PostAlonzoTransactionOutput.Read(Convert.FromHexString("A30041AA010503D8184101"));
         AssertUnallocated(() => _ = alonzo.Address);
         AssertUnallocated(() => _ = postAlonzo.ScriptRef);
-        AssertUnallocated(() => _ = Address.Read(address));
+        AssertUnallocated(() => _ = AddressBytes.Read(address));
         AssertUnallocated(() => _ = CborEncodedValue.Read(encoded));
         Assert.Equal(1, postAlonzo.ScriptRef!.Value.Deserialize<PlutusInt>().Value);
     }
@@ -118,11 +118,11 @@ public class Tier2aStructWrappersTests
         ArgumentNullException.ThrowIfNull(addressHex);
         ArgumentNullException.ThrowIfNull(encodedHex);
         byte[] payload = Convert.FromHexString(payloadHex);
-        Address address = payload.Length == 0 ? default : new(payload);
+        AddressBytes address = payload.Length == 0 ? default : new(payload);
         CborEncodedValue encoded = payload.Length == 0 ? default : new(payload);
-        CheckFresh(address, addressHex, Address.Write);
+        CheckFresh(address, addressHex, AddressBytes.Write);
         CheckFresh(encoded, encodedHex, CborEncodedValue.Write);
-        Address ownedAddress = Address.Create(payload);
+        AddressBytes ownedAddress = AddressBytes.Create(payload);
         CborEncodedValue ownedEncoded = CborEncodedValue.Create(payload);
         Assert.Equal(addressHex, Convert.ToHexString(ownedAddress.Raw.Span));
         Assert.Equal(encodedHex, Convert.ToHexString(ownedEncoded.Raw.Span));
@@ -155,7 +155,7 @@ public class Tier2aStructWrappersTests
     public void LazyOutputCreateAndReadDistinguishNullFromEmpty(string? payload, string hex)
     {
         CborEncodedValue? script = payload switch { null => null, "" => default(CborEncodedValue), _ => new CborEncodedValue(Convert.FromHexString(payload)) };
-        PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new Address(Convert.FromHexString("AA")), Lovelace.Create(5), null, script);
+        PostAlonzoTransactionOutput output = PostAlonzoTransactionOutput.Create(new AddressBytes(Convert.FromHexString("AA")), Lovelace.Create(5), null, script);
         Assert.Equal(hex, Convert.ToHexString(output.Raw.Span));
         Assert.Equal(hex, Convert.ToHexString(CborSerializer.Serialize(output)));
         Assert.Equal(payload, PayloadHex(PostAlonzoTransactionOutput.Read(Convert.FromHexString(hex)).ScriptRef?.Value));
@@ -169,7 +169,7 @@ public class Tier2aStructWrappersTests
     public void FreshEagerMapsAndListsHonorNullableAnnotations(string? payload, string addressHex, string encodedHex)
     {
         byte[] bytes = Convert.FromHexString(payload ?? "");
-        Address? address = payload switch { null => null, "" => default(Address), _ => new Address(bytes) };
+        AddressBytes? address = payload switch { null => null, "" => default(AddressBytes), _ => new AddressBytes(bytes) };
         CborEncodedValue? encoded = payload switch { null => null, "" => default(CborEncodedValue), _ => new CborEncodedValue(bytes) };
         CheckField(new Tier2OptionalAddressMap(address), () => Tier2OptionalAddressMap.Create(address), Tier2OptionalAddressMap.Write, Tier2OptionalAddressMap.Read, x => x.Item?.Value, payload, payload is null ? "A0" : $"A100{addressHex}", "A100F6");
         CheckField(new Tier2NullableAddressMap(address), () => Tier2NullableAddressMap.Create(address), Tier2NullableAddressMap.Write, Tier2NullableAddressMap.Read, x => x.Item?.Value, payload, $"A100{addressHex}", "A0");
@@ -219,19 +219,19 @@ public class Tier2aStructWrappersTests
     [Fact]
     public void ExplicitNullableAddressMapCreateAndWriteHandleDefaultAddress()
     {
-        Tier2ExplicitNullableAddressMap created = Tier2ExplicitNullableAddressMap.Create(default(Address));
+        Tier2ExplicitNullableAddressMap created = Tier2ExplicitNullableAddressMap.Create(default(AddressBytes));
         Assert.Equal("A10040", Convert.ToHexString(created.Raw.Span));
-        Address item = Assert.IsType<Address>(created.Item);
+        AddressBytes item = Assert.IsType<AddressBytes>(created.Item);
         Assert.True(item.Value.IsEmpty);
         Assert.Equal("A10040", Convert.ToHexString(CborSerializer.Serialize(created)));
 
-        CheckFresh(new Tier2ExplicitNullableAddressMap(default(Address)), "A10040", Tier2ExplicitNullableAddressMap.Write);
+        CheckFresh(new Tier2ExplicitNullableAddressMap(default(AddressBytes)), "A10040", Tier2ExplicitNullableAddressMap.Write);
     }
 
     [Fact]
     public void ExplicitNullableAddressMapCreateAndWriteHandleNonNullAddress()
     {
-        Address address = new(new byte[] { 0xAA });
+        AddressBytes address = new(new byte[] { 0xAA });
         Tier2ExplicitNullableAddressMap created = Tier2ExplicitNullableAddressMap.Create(address);
         Assert.Equal("A10041AA", Convert.ToHexString(created.Raw.Span));
         Assert.Equal("AA", PayloadHex(created.Item?.Value));
@@ -261,7 +261,7 @@ public class Tier2aStructWrappersTests
     [InlineData(false)]
     public void FacadeReadsNullableAndNonNullableInBothOrders(bool nullableFirst)
     {
-        CheckFacade<Address>("41AA", nullableFirst);
+        CheckFacade<AddressBytes>("41AA", nullableFirst);
         CheckFacade<CborEncodedValue>("D8184101", nullableFirst);
     }
 
@@ -289,9 +289,9 @@ public class Tier2aStructWrappersTests
     {
         byte[] left = Convert.FromHexString("41AA");
         byte[] right = Convert.FromHexString("41AA");
-        CheckHandles(left, right, Address.Read, value => new Address(value));
+        CheckHandles(left, right, AddressBytes.Read, value => new AddressBytes(value));
         CheckHandles(left, right, CborEncodedValue.Read, value => new CborEncodedValue(value));
-        Assert.True(default == new Address(default));
+        Assert.True(default == new AddressBytes(default));
         Assert.True(default == new CborEncodedValue(default));
     }
 
@@ -310,7 +310,7 @@ public class Tier2aStructWrappersTests
     public void DefiniteReadsBorrowAtAnOffsetAndStopBeforeTrailingItem()
     {
         byte[] bytes = Convert.FromHexString("FFFFD81841AA00");
-        Address address = Address.Read(bytes.AsMemory(4), out int addressConsumed);
+        AddressBytes address = AddressBytes.Read(bytes.AsMemory(4), out int addressConsumed);
         CborEncodedValue encoded = CborEncodedValue.Read(bytes.AsMemory(2), out int encodedConsumed);
         Assert.Equal(2, addressConsumed);
         Assert.Equal(4, encodedConsumed);
@@ -325,12 +325,12 @@ public class Tier2aStructWrappersTests
     public void DirectWritersPreserveIndefiniteAndBareRaw()
     {
         byte[] chunks = Convert.FromHexString("5F41AA41BBFF");
-        Address address = Address.Read(chunks);
+        AddressBytes address = AddressBytes.Read(chunks);
         byte[] taggedChunks = Convert.FromHexString("D8185F41AA41BBFF");
         CborEncodedValue tagged = CborEncodedValue.Read(taggedChunks);
         CborEncodedValue bare = CborEncodedValue.Read(Convert.FromHexString("4101"));
         ArrayBufferWriter<byte> writer = new();
-        Address.Write(writer, address);
+        AddressBytes.Write(writer, address);
         CborEncodedValue.Write(writer, bare);
         Assert.Equal("5F41AA41BBFF4101", Convert.ToHexString(writer.WrittenSpan));
         Assert.Equal("4101", Convert.ToHexString(CborSerializer.Serialize(bare)));
@@ -342,14 +342,14 @@ public class Tier2aStructWrappersTests
     [Fact]
     public void DirectWritersRejectNullOutput()
     {
-        _ = Assert.Throws<ArgumentNullException>("output", () => Address.Write(null!, default));
+        _ = Assert.Throws<ArgumentNullException>("output", () => AddressBytes.Write(null!, default));
         _ = Assert.Throws<ArgumentNullException>("output", () => CborEncodedValue.Write(null!, default));
     }
 
     [Fact]
     public void MapsRejectWireNullWrapperKeysAndValues()
     {
-        Check<Address>();
+        Check<AddressBytes>();
         Check<CborEncodedValue>();
 
         static void Check<T>() where T : struct, ICborType
@@ -374,7 +374,7 @@ public class Tier2aStructWrappersTests
     public void DirectReaderErrorsPreserveTypePathAndOffset(string wire, int offset, string actual)
     {
         ReadOnlyMemory<byte> bytes = Convert.FromHexString("FF" + wire).AsMemory(1);
-        Check(Assert.Throws<CborDecodeException>(() => Address.Read(bytes)), typeof(Address).FullName!);
+        Check(Assert.Throws<CborDecodeException>(() => AddressBytes.Read(bytes)), typeof(AddressBytes).FullName!);
         Check(Assert.Throws<CborDecodeException>(() => CborEncodedValue.Read(bytes)), typeof(CborEncodedValue).FullName!);
 
         void Check(CborDecodeException error, string path)
@@ -403,13 +403,13 @@ public class Tier2aStructWrappersTests
 }
 
 [CborSerializable, CborMap]
-public partial record Tier2OptionalAddressMap([CborProperty(0)] Address? Item) : CborRecord;
+public partial record Tier2OptionalAddressMap([CborProperty(0)] AddressBytes? Item) : CborRecord;
 [CborSerializable, CborMap]
-public partial record Tier2NullableAddressMap([CborProperty(0), CborNullable] Address? Item) : CborRecord;
+public partial record Tier2NullableAddressMap([CborProperty(0), CborNullable] AddressBytes? Item) : CborRecord;
 [CborSerializable, CborList]
-public partial record Tier2OptionalAddressList([CborOrder(0)] Address? Item) : CborRecord;
+public partial record Tier2OptionalAddressList([CborOrder(0)] AddressBytes? Item) : CborRecord;
 [CborSerializable, CborList]
-public partial record Tier2NullableAddressList([CborOrder(0), CborNullable] Address? Item) : CborRecord;
+public partial record Tier2NullableAddressList([CborOrder(0), CborNullable] AddressBytes? Item) : CborRecord;
 [CborSerializable, CborMap]
 public partial record Tier2OptionalEncodedMap([CborProperty(0)] CborEncodedValue? Item) : CborRecord;
 [CborSerializable, CborMap]

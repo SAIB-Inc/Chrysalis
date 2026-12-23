@@ -28,11 +28,11 @@ public static class FlatDecoder
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Program<DeBruijn> DecodeProgram(ReadOnlyMemory<byte> data)
     {
-        Term<DeBruijn> term = DecodeProgramCore(data, KnownBuiltins, limits: false, out Types.Version version, exactIndex: true);
+        Term<DeBruijn> term = DecodeProgramCore(data, KnownBuiltins, limits: false, out ProgramVersion version, exactIndex: true);
         return new(version, term);
     }
 
-    internal static Term<DeBruijn> DecodeProgramCore(ReadOnlyMemory<byte> data, UInt128 builtins, bool limits, out Types.Version version, bool exactIndex = false)
+    internal static Term<DeBruijn> DecodeProgramCore(ReadOnlyMemory<byte> data, UInt128 builtins, bool limits, out ProgramVersion version, bool exactIndex = false)
     {
         BitReader reader = new(data);
 
@@ -615,9 +615,9 @@ public static class FlatDecoder
             : throw new InvalidOperationException("Flat: string constant is not valid UTF-8.");
     }
 
-    private static PlutusData DecodeData(BitReader reader)
+    private static UplcData DecodeData(BitReader reader)
     {
         ReadOnlyMemory<byte> cborBytes = DecodeByteString(reader);
-        return Cbor.CborReader.DecodePlutusData(cborBytes);
+        return UplcData.FromCbor(cborBytes);
     }
 }

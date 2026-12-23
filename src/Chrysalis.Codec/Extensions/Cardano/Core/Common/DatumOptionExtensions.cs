@@ -46,6 +46,6 @@ public static class DatumOptionExtensions
         ArgumentNullException.ThrowIfNull(value);
         byte[] plutusBytes = CborSerializer.Serialize(
             CborSerializer.Deserialize<PlutusData>(CborSerializer.Serialize(value)));
-        return InlineDatumOption.Create(1, new CborEncodedValue(plutusBytes));
+        return InlineDatumOption.Create(new CborEncodedValue(plutusBytes));
     }
 }

@@ -114,10 +114,10 @@ public static class ScriptExtensions
 
         return self switch
         {
-            PlutusV1Script v1 => PlutusV1Script.Create(v1.Tag, appliedCbor),
-            PlutusV2Script v2 => PlutusV2Script.Create(v2.Tag, appliedCbor),
-            PlutusV3Script v3 => PlutusV3Script.Create(v3.Tag, appliedCbor),
-            PlutusV4Script v4 => PlutusV4Script.Create(v4.Tag, appliedCbor),
+            PlutusV1Script => PlutusV1Script.Create(appliedCbor),
+            PlutusV2Script => PlutusV2Script.Create(appliedCbor),
+            PlutusV3Script => PlutusV3Script.Create(appliedCbor),
+            PlutusV4Script => PlutusV4Script.Create(appliedCbor),
             MultiSigScript => throw new UnreachableException(),
             null => throw CborUnionWire.Uninitialized(nameof(Script))
         };

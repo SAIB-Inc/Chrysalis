@@ -405,9 +405,9 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
         if (match.DatumType == "inline")
         {
             if (string.IsNullOrEmpty(match.Datum)) { throw ProviderHttp.Unusable(Provider, operation, "missing inline datum"); }
-            return InlineDatumOption.Create(1, new CborEncodedValue(HexStringCache.FromHexString(match.Datum)));
+            return InlineDatumOption.Create(new CborEncodedValue(HexStringCache.FromHexString(match.Datum)));
         }
-        return string.IsNullOrEmpty(match.DatumHash) ? null : DatumHashOption.Create(0, DatumHash.Parse(match.DatumHash));
+        return string.IsNullOrEmpty(match.DatumHash) ? null : DatumHashOption.Create(DatumHash.Parse(match.DatumHash));
     }
 
     private static CborEncodedValue? CreateScriptReference(KupoMatch match, string operation)
@@ -425,16 +425,16 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
         byte[] bytes = HexStringCache.FromHexString(script.IScript);
         Script value = script.Language switch
         {
-            "native" => MultiSigScript.Create(0, CborSerializer.Deserialize<NativeScript>(bytes)),
-            "plutus:v1" => PlutusV1Script.Create(1, bytes),
-            "plutus:v2" => PlutusV2Script.Create(2, bytes),
-            "plutus:v3" => PlutusV3Script.Create(3, bytes),
+            "native" => MultiSigScript.Create(CborSerializer.Deserialize<NativeScript>(bytes)),
+            "plutus:v1" => PlutusV1Script.Create(bytes),
+            "plutus:v2" => PlutusV2Script.Create(bytes),
+            "plutus:v3" => PlutusV3Script.Create(bytes),
             _ => throw ProviderHttp.Unusable(Provider, operation, "unknown script language")
         };
         return new(CborSerializer.Serialize(ProviderValues.RequireScriptHash(value, ScriptHash.Parse(match.ScriptHash), Provider, operation)));
     }
 
-    private static Address CreateAddress(string bech32Address) => new(Wallet.Models.Addresses.Address.FromBech32(bech32Address).ToBytes());
+    private static AddressBytes CreateAddress(string bech32Address) => new(Wallet.Models.Addresses.Address.FromBech32(bech32Address).ToBytes());
 
     /// <summary>
     /// Disposes the underlying HTTP clients.

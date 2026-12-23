@@ -519,7 +519,7 @@ public class DijkstraShapeTests
     [InlineData(true, "D8184B8204484701000022220011")]
     public void FreshPlutusVFourScriptSerialisesToTheLedgersBytes(bool reference, string expected)
     {
-        PlutusV4Script script = PlutusV4Script.Create(4, Hex("4701000022220011"));
+        PlutusV4Script script = PlutusV4Script.Create(Hex("4701000022220011"));
         byte[] bare = CborSerializer.Serialize(script);
         byte[] fresh = reference ? CborSerializer.Serialize(CborEncodedValue.Create(bare)) : bare;
         Assert.Equal(Hex(expected), fresh);

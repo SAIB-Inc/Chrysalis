@@ -10,13 +10,11 @@ namespace Chrysalis.Codec.Test;
 
 public class CG1Tests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void WrongIdxIsRefusedAtWrite(bool create)
+    [Fact]
+    public void WrongIdxIsRefusedAtWrite()
     {
         EraTx eraTx = new((int)Era.Conway, new CborEncodedValue(Convert.FromHexString("84A0A0F5F6")));
-        _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(create ? SubmitTx.Create(1, eraTx) : new SubmitTx(1, eraTx)));
+        _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(new SubmitTx(1, eraTx)));
     }
 
     [Theory]
@@ -29,13 +27,6 @@ public class CG1Tests
         Assert.Equal("required field", refused.Expected);
         Assert.Equal(offset, refused.Offset);
         Assert.EndsWith(".Fee", refused.TypePath, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void WrongIndexIsRefusedAtCreateOfAListStruct()
-    {
-        Credential credential = Credential.Read(Convert.FromHexString("8200581C" + new string('0', 56)));
-        _ = Assert.Throws<CborValidationException>(() => StakeRegistration.Create(1, credential));
     }
 
     [Fact]

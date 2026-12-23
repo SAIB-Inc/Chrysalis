@@ -94,7 +94,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
     public void Validate_ReportsACollateralReturnOnTheOtherNetworkOnce()
     {
         int without = TransactionValidator.Validate(Low(0)).Count;
-        TransactionBuilder returning = Low(0).SetCollateralReturn(PostAlonzoTransactionOutput.Create(Address.Create(Shelley(MainnetHeader)), Lovelace.Create(Payment)));
+        TransactionBuilder returning = Low(0).SetCollateralReturn(PostAlonzoTransactionOutput.Create(AddressBytes.Create(Shelley(MainnetHeader)), Lovelace.Create(Payment)));
         Assert.Equal(without + 1, TransactionValidator.Validate(returning).Count);
     }
 
@@ -140,7 +140,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
 
     // The funds sit at the change address, which is where a template looks for them.
     private static ResolvedInput Funds(byte header) => new(TransactionInput.Create(new TxId([1, .. new byte[31]]), 0),
-        PostAlonzoTransactionOutput.Create(Address.Create(Shelley(header)), Lovelace.Create(30_000_000)));
+        PostAlonzoTransactionOutput.Create(AddressBytes.Create(Shelley(header)), Lovelace.Create(30_000_000)));
 
     private CliSnapshotProvider Provider(NetworkType network, ResolvedInput funds) => new(fixture.Pp(fixture.Row("F01")), [funds], network);
 

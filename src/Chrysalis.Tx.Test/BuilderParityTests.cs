@@ -40,7 +40,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     public async Task Template_WritesAValidityStartOfZero()
     {
         ResolvedInput funds = new(TransactionInput.Create(new TxId([1, .. new byte[31]]), 0),
-            PostAlonzoTransactionOutput.Create(Address.Create(OwnAddress), Lovelace.Create(30_000_000)));
+            PostAlonzoTransactionOutput.Create(AddressBytes.Create(OwnAddress), Lovelace.Create(30_000_000)));
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(fixture.Pp(fixture.Row("F01")), [funds]))
             .SetChangeAddress(WalletAddress.FromBytes(OwnAddress).ToBech32()).AddStaticParty("payee", WalletAddress.FromBytes(OtherAddress).ToBech32())
             .AddInput((options, _) => options.Utxo = funds).SetValidFrom(0)
@@ -95,7 +95,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         ResolvedInput locked = new(TransactionInput.Create(new TxId([0x30, .. new byte[31]]), 0),
             new OutputBuilder([0x70, .. script.Hash().AsSpan()], Lovelace.Create(10_000_000)).WithInlineDatum(PlutusInt.Create(1)).Build());
         ResolvedInput collateral = new(TransactionInput.Create(new TxId([0x40, .. new byte[31]]), 0),
-            PostAlonzoTransactionOutput.Create(Address.Create(OwnAddress), LovelaceWithMultiAsset.Create(10_000_000, TestScripts.OneToken(new string('a', 56)))));
+            PostAlonzoTransactionOutput.Create(AddressBytes.Create(OwnAddress), LovelaceWithMultiAsset.Create(10_000_000, TestScripts.OneToken(new string('a', 56)))));
         TransactionBuilder draft = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
             .AddOutput(Other, Lovelace.Create(20_000_000)).AddCollateral(collateral.Outref);
         Transaction transaction = await new TxBuilder(new CliSnapshotProvider(pp, [funds, locked, collateral])).SetChangeAddress(Own).AddUnspentOutputs([funds])
@@ -166,7 +166,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     public async Task CompleteAsync_AcceptsADraftPricedAndEvaluatedOnTheLowBuilder(bool evaluated)
     {
         ResolvedInput funds = Funds(30_000_000);
-        Script policy = PlutusV3Script.Create(3, TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
+        Script policy = PlutusV3Script.Create(TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
         TransactionBuilder draft = TransactionBuilder.Create(fixture.Pp(fixture.Row("F09"))).AddInput(funds.Outref).AddOutput(Other, Lovelace.Create(5_000_000))
             .AddMint(PolicyId.Parse(policy.HashHex()), "00", 1, policy, PlutusInt.Create(0)).CalculateFee([policy]);
         if (evaluated)
@@ -212,7 +212,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     {
         PolicyId policy = new(new byte[28]);
         TransactionBuilder low = TransactionBuilder.Create(fixture.Pp(fixture.Row("F01")))
-            .AddMint(policy, "41", 1, PlutusV3Script.Create(3, new byte[] { 1, 2, 3 }), Credential.Create(0, new Hash28(new byte[28])));
+            .AddMint(policy, "41", 1, PlutusV3Script.Create(new byte[] { 1, 2, 3 }), Credential.Create(0, new Hash28(new byte[28])));
         Assert.True(low.RedeemerSet.HasRedeemers);
     }
 
@@ -306,14 +306,14 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     private static string Other => WalletAddress.FromBytes(OtherAddress).ToBech32();
 
     private static ResolvedInput Funds(ulong lovelace, byte id = 1) => new(TransactionInput.Create(new TxId([id, .. new byte[31]]), 0),
-        PostAlonzoTransactionOutput.Create(Address.Create(OwnAddress), Lovelace.Create(lovelace)));
+        PostAlonzoTransactionOutput.Create(AddressBytes.Create(OwnAddress), Lovelace.Create(lovelace)));
 
     private TxBuilder Medium(params ResolvedInput[] utxos) => new TxBuilder(new CliSnapshotProvider(fixture.Pp(fixture.Row("F01")), [.. utxos])).SetChangeAddress(Own).AddUnspentOutputs(utxos);
 
     private static TransactionBuilder Draft() => new TransactionBuilder().AddInput(Funds(30_000_000).Outref);
 
     private static Certificate StakeCertificate =>
-        StakeVoteRegDelegCert.Create(13, Credential.Create(0, new Hash28(new byte[28])), new PoolId(new byte[28]), Abstain.Create(2), 2_000_000);
+        StakeVoteRegDelegCert.Create(Credential.Create(0, new Hash28(new byte[28])), new PoolId(new byte[28]), Abstain.Create(), 2_000_000);
 
     private static Credential TypedRedeemer => Credential.Create(0, new Hash28(new byte[28]));
 

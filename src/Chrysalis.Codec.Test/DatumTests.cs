@@ -199,7 +199,7 @@ public class PlutusConstrTests
 
         static (int Alt, string Fields, Func<ReadOnlyMemory<byte>, (ICborType Wire, object Case)> Read) Shape(string kind) => kind switch
         {
-            "credential" => (0, "814101", data => { Types.Plutus.Address.Credential value = Types.Plutus.Address.Credential.Read(data); return (value, value.Value!); }),
+            "credential" => (0, "814101", data => { Types.Plutus.Address.PlutusCredential value = Types.Plutus.Address.PlutusCredential.Read(data); return (value, value.Value!); }),
             "bool" => (1, "80", data => { PlutusBool value = PlutusBool.Read(data); return (value, value.Value!); }),
             "option" => (0, "8102", data => { CborOption<int> value = CborOption<int>.Read(data); return (value, value.Value!); }),
             _ => (0, "814103", data => { MultisigScript value = MultisigScript.Read(data); return (value, value); })
@@ -207,7 +207,7 @@ public class PlutusConstrTests
 
         static object? Payload(object value) => value switch
         {
-            Types.Plutus.Address.VerificationKey key => Convert.ToHexString(key.VerificationKeyHash.Span),
+            Types.Plutus.Address.VerificationKeyCredential key => Convert.ToHexString(key.VerificationKeyHash.Span),
             Some<int> some => some.Value,
             Signature signature => Convert.ToHexString(signature.KeyHash),
             _ => null
@@ -424,7 +424,7 @@ public class PlutusConstrBytesTests
         string node = PlutusBigIntTests.NodeRows.Value[row].Bytes;
         string signature = $"d8799f{node}ff";
         Assert.Equal(signature, Convert.ToHexStringLower(CborSerializer.Serialize(new Signature(bytes))));
-        Types.Plutus.Address.VerificationKey key = Types.Plutus.Address.VerificationKey.Create(bytes);
+        Types.Plutus.Address.VerificationKeyCredential key = Types.Plutus.Address.VerificationKeyCredential.Create(bytes);
         Assert.Equal($"d87981{node}", Convert.ToHexStringLower(key.Raw.Span));
         Assert.Equal(bytes, key.VerificationKeyHash.ToArray());
         Assert.Equal($"d8798281{node}a1{node}{node}",
@@ -452,15 +452,15 @@ public class DatumTests
     public void PlutusAddressWithAPointerStakeCredentialGivesItsReference()
     {
         byte[] bytes = Convert.FromHexString("D87982D8799F581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDFFD8799FD87A83010203FF");
-        Types.Plutus.Address.Address address = Types.Plutus.Address.Address.Read(bytes);
-        Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.Credential>> some =
-            Assert.IsType<Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.Credential>>>(address.StakeCredential.Value);
-        Types.Plutus.Address.PointerRef<Types.Plutus.Address.Credential> pointer = Assert.IsType<Types.Plutus.Address.PointerRef<Types.Plutus.Address.Credential>>(some.Value.Value);
+        Types.Plutus.Address.PlutusAddress address = Types.Plutus.Address.PlutusAddress.Read(bytes);
+        Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.PlutusCredential>> some =
+            Assert.IsType<Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.PlutusCredential>>>(address.StakeCredential.Value);
+        Types.Plutus.Address.PointerRef<Types.Plutus.Address.PlutusCredential> pointer = Assert.IsType<Types.Plutus.Address.PointerRef<Types.Plutus.Address.PlutusCredential>>(some.Value.Value);
         Assert.Equal((1UL, 2UL, 3UL), (pointer.SlotNumber, pointer.TransactionIndex, pointer.CertificateIndex));
-        Types.Plutus.Address.PointerRef<Types.Plutus.Address.Credential> rebuiltPointer = Types.Plutus.Address.PointerRef<Types.Plutus.Address.Credential>.Create(
+        Types.Plutus.Address.PointerRef<Types.Plutus.Address.PlutusCredential> rebuiltPointer = Types.Plutus.Address.PointerRef<Types.Plutus.Address.PlutusCredential>.Create(
             pointer.SlotNumber, pointer.TransactionIndex, pointer.CertificateIndex);
-        Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.Credential>> rebuiltStake = Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.Credential>>.Create(rebuiltPointer);
-        Assert.Equal(bytes, Types.Plutus.Address.Address.Create(address.PaymentCredential, rebuiltStake).Raw.ToArray());
+        Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.PlutusCredential>> rebuiltStake = Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.PlutusCredential>>.Create(rebuiltPointer);
+        Assert.Equal(bytes, Types.Plutus.Address.PlutusAddress.Create(address.PaymentCredential, rebuiltStake).Raw.ToArray());
     }
 
     [Theory]

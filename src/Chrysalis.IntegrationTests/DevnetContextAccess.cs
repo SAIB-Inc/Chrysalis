@@ -9,13 +9,12 @@ using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using SAIB.Cbor.Serialization;
 using Xunit;
-using VmBytes = Chrysalis.Plutus.Types.PlutusDataByteString;
-using VmConstr = Chrysalis.Plutus.Types.PlutusDataConstr;
-using VmData = Chrysalis.Plutus.Types.PlutusData;
-using VmInt = Chrysalis.Plutus.Types.PlutusDataInteger;
-using VmList = Chrysalis.Plutus.Types.PlutusDataList;
-using VmMap = Chrysalis.Plutus.Types.PlutusDataMap;
-using VmReader = Chrysalis.Plutus.Cbor.CborReader;
+using VmBytes = Chrysalis.Plutus.Types.UplcDataByteString;
+using VmConstr = Chrysalis.Plutus.Types.UplcDataConstr;
+using VmData = Chrysalis.Plutus.Types.UplcData;
+using VmInt = Chrysalis.Plutus.Types.UplcDataInteger;
+using VmList = Chrysalis.Plutus.Types.UplcDataList;
+using VmMap = Chrysalis.Plutus.Types.UplcDataMap;
 
 namespace Chrysalis.IntegrationTests;
 
@@ -74,7 +73,7 @@ internal static class DevnetContextAccess
         while (count < 0 ? reader.Buffer[0] != 0xFF : arguments.Count < count)
         {
             byte[] item = [.. reader.ReadDataItem()];
-            arguments.Add(VmReader.DecodePlutusData(item));
+            arguments.Add(VmData.FromCbor(item));
         }
         return new Blob(language, script, arguments);
     }

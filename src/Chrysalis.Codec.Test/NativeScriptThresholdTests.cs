@@ -48,7 +48,7 @@ public class NativeScriptThresholdTests
     [InlineData(long.MaxValue, "83031B7FFFFFFFFFFFFFFF80")]
     public void AThresholdIsCreatedAtEveryValue(long n, string wire)
     {
-        ScriptNOfK script = ScriptNOfK.Create(3, n, CborList.Create<NativeScript>([]));
+        ScriptNOfK script = ScriptNOfK.Create(n, CborList.Create<NativeScript>([]));
         Assert.Equal((n, wire), (script.N, Convert.ToHexString(CborSerializer.Serialize(script))));
     }
 

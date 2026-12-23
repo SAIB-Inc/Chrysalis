@@ -57,7 +57,7 @@ public sealed class TxBuilderLedgerRcTests
         Credential credential = Credential.Create(0, new Hash28(chain.KeyHash));
         RewardAccount account = new((byte[])[0xe0, .. chain.KeyHash]);
         byte[] vrf = [.. Enumerable.Repeat((byte)0x77, 32)];
-        PoolRegistration Pool(ulong cost) => PoolRegistration.Create(3, new PoolId(chain.KeyHash), new Hash32(vrf), 0, cost, new CborRationalNumber(0, 1),
+        PoolRegistration Pool(ulong cost) => PoolRegistration.Create(new PoolId(chain.KeyHash), new Hash32(vrf), 0, cost, new CborRationalNumber(0, 1),
             account, CborList.Create([new KeyHash(chain.KeyHash)]), CborList.Create<Relay>([]), null);
 
         async Task StepAsync(int step, Func<TxBuilder, TxBuilder> configure, Func<TransactionBody, bool> holds)
@@ -69,10 +69,10 @@ public sealed class TxBuilderLedgerRcTests
 
         await StepAsync(1, b => b.AddRegisterStake(credential), body => body.Certificates?.Any(c => c is StakeRegistration) == true);
         await StepAsync(2, b => b.AddRegisterDRep(credential, drepDeposit), body => body.Certificates?.Any(c => c is RegDrepCert drep && drep.Coin == drepDeposit) == true);
-        await StepAsync(3, b => b.AddVoteDelegation(credential, Abstain.Create(2)), body => body.Certificates?.Any(c => c is VoteDelegCert) == true);
+        await StepAsync(3, b => b.AddVoteDelegation(credential, Abstain.Create()), body => body.Certificates?.Any(c => c is VoteDelegCert) == true);
         // D6: the account holds nothing on a devnet that lives one call; the step proves acceptance and the vote-delegation rule, not a withdrawn amount.
         await StepAsync(4, b => b.AddWithdrawal(Convert.ToHexStringLower(account.Value.Span), 0), body => body.Withdrawals is { Count: 1 } withdrawals && withdrawals.Single().Value == 0);
-        await StepAsync(5, b => b.AddProposal(ProposalProcedure.Create(proposalDeposit, account, InfoAction.Create(6), Anchor.Create("https://example.invalid", new Hash32(new byte[32])))),
+        await StepAsync(5, b => b.AddProposal(ProposalProcedure.Create(proposalDeposit, account, InfoAction.Create(), Anchor.Create("https://example.invalid", new Hash32(new byte[32])))),
             body => body.ProposalProcedures?.Any(p => p.GovAction is InfoAction && p.Deposit == proposalDeposit) == true);
         await StepAsync(6, b => b.AddRegisterPool(Pool(poolCost)), body => body.Certificates?.Any(c => c is PoolRegistration pool && pool.Cost == poolCost) == true);
         await StepAsync(7, b => b.AddUpdatePool(Pool(poolCost + 1)), body => body.Certificates?.Any(c => c is PoolRegistration pool && pool.Cost == poolCost + 1) == true);
@@ -89,11 +89,11 @@ public sealed class TxBuilderLedgerRcTests
         await using DevnetChain chain = await DevnetChain.OpenAsync(key, "template", cancellationToken);
         ProtocolParams pp = chain.Parameters;
         const ulong payment = 2_000_000, spare = 1_500_000;
-        NativeScript paidScript = ScriptAll.Create(1, CborList.Create<NativeScript>([]));
-        NativeScript otherScript = ScriptAll.Create(1, CborList.Create([paidScript]));
+        NativeScript paidScript = ScriptAll.Create(CborList.Create<NativeScript>([]));
+        NativeScript otherScript = ScriptAll.Create(CborList.Create([paidScript]));
         string paidPolicy = paidScript.HashHex(), otherPolicy = otherScript.HashHex();
         OutputValue change = ((OutputValue)Lovelace.Create(payment)).WithToken(otherPolicy, "01", 1).WithToken(otherPolicy, "02", 1).WithToken(otherPolicy, "03", 1);
-        ulong minimum = FeeEngine.MinLovelace(PostAlonzoTransactionOutput.Create(new Address(chain.AddressBytes), change), pp.AdaPerUTxOByte!.Value);
+        ulong minimum = FeeEngine.MinLovelace(PostAlonzoTransactionOutput.Create(new AddressBytes(chain.AddressBytes), change), pp.AdaPerUTxOByte!.Value);
         // A holds the only paid token and is the larger of the two (the first selection takes the largest); with A alone the change is short of its minimum by 1 ADA and the fee above the fixed fee, which the spare B closes.
         OutputValue held = change.WithLovelace(payment + minimum + pp.MinFeeB!.Value - 1_000_000).WithToken(paidPolicy, "00", 1);
         PostMaryTransaction mint = await chain.BuildAsync(1, t => t.AddMint(PolicyId.Parse(paidPolicy), new() { ["00"] = 1 }, paidScript).AddMint(PolicyId.Parse(otherPolicy), new() { ["01"] = 1, ["02"] = 1, ["03"] = 1 }, otherScript)
@@ -131,7 +131,7 @@ public sealed class TxBuilderLedgerRcTests
         byte[] scriptHash = [.. Enumerable.Repeat((byte)0x5c, 28)];
         PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(TransactionBuilder.Create(chain.Parameters).AddInput(chain.Funds.Outref)
             .AddOutput(chain.Address, Lovelace.FromAmount(chain.Funds.Output.Amount.Lovelace - fee))
-            .AddCertificate(StakeRegistration.Create(0, Credential.Create(1, new Hash28(scriptHash)))).SetFee(fee).Build().Value);
+            .AddCertificate(StakeRegistration.Create(Credential.Create(1, new Hash28(scriptHash)))).SetFee(fee).Build().Value);
         int[] path = await chain.RefuseAsync(1, transaction, cancellationToken);
         chain.Require(1, path is [1, 0, 6]);
         chain.Finish();

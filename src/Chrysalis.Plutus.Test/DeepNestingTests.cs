@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Chrysalis.Codec.Test;
 using Chrysalis.Plutus.Builtins;
-using Chrysalis.Plutus.Cbor;
 using Chrysalis.Plutus.Cek;
 using Chrysalis.Plutus.Flat;
 using Chrysalis.Plutus.Types;
@@ -69,8 +68,8 @@ public sealed class DeepNestingTests
         LimitRow row = limits.ById[id];
         byte[] flat = row.Flat ?? BuildProbe(row.Shape!, row.N, row.Body!);
         Assert.Equal(row.FlatSha256, Convert.ToHexStringLower(SHA256.HashData(flat)));
-        EvaluationResult result = Evaluator.EvaluateScript(flat, [new PlutusDataConstr(0, [])], 3, 11, limits.V3Model);
-        Assert.Equal(row.ExUnits, result.ExUnits);
+        ExUnitsResult result = Evaluator.EvaluateScript(flat, [new UplcDataConstr(0, [])], 3, 11, limits.V3Model);
+        Assert.Equal(row.ExUnits, result);
     }
 
     [Fact]
@@ -78,38 +77,38 @@ public sealed class DeepNestingTests
     {
         byte[] input = BuildDeepCbor(DeepLevels, nodeForm: false);
         Started(nameof(DeepDataReadsWithoutRecursion));
-        PlutusData current = CborReader.DecodePlutusData(input);
+        UplcData current = UplcData.FromCbor(input);
         for (int i = 0; i < DeepLevels; i++)
         {
             current = (i % 3) switch
             {
-                0 => current is PlutusDataList { Values.Length: 1 } l ? l.Values[0] : Fail<PlutusData>($"list mismatch at {i}"),
-                1 => current is PlutusDataConstr { Fields.Length: 1 } c && c.Tag.IsZero ? c.Fields[0] : Fail<PlutusData>($"constr mismatch at {i}"),
-                _ => current is PlutusDataMap { Entries.Length: 1 } m && m.Entries[0].Key is PlutusDataInteger { Value: var k } && k.IsZero
+                0 => current is UplcDataList { Values.Length: 1 } l ? l.Values[0] : Fail<UplcData>($"list mismatch at {i}"),
+                1 => current is UplcDataConstr { Fields.Length: 1 } c && c.Tag.IsZero ? c.Fields[0] : Fail<UplcData>($"constr mismatch at {i}"),
+                _ => current is UplcDataMap { Entries.Length: 1 } m && m.Entries[0].Key is UplcDataInteger { Value: var k } && k.IsZero
                     ? m.Entries[0].Value
-                    : Fail<PlutusData>($"map mismatch at {i}")
+                    : Fail<UplcData>($"map mismatch at {i}")
             };
         }
 
-        Assert.True(current is PlutusDataInteger { Value: var leaf } && leaf.IsZero, "Expected leaf integer 0.");
+        Assert.True(current is UplcDataInteger { Value: var leaf } && leaf.IsZero, "Expected leaf integer 0.");
     }
 
     [Fact]
     public void DeepDataWritesWithoutRecursion()
     {
-        PlutusData data = BuildDeepData(DeepLevels, leaf: 0);
+        UplcData data = BuildDeepData(DeepLevels, leaf: 0);
         byte[] expected = BuildDeepCbor(DeepLevels, nodeForm: true);
         Started(nameof(DeepDataWritesWithoutRecursion));
-        byte[] actual = CborWriter.EncodePlutusData(data);
+        byte[] actual = data.ToCbor();
         Assert.True(actual.AsSpan().SequenceEqual(expected), $"Encoded length {actual.Length}, expected {expected.Length}.");
     }
 
     [Fact]
     public void DeepDataComparesWithoutRecursion()
     {
-        PlutusData a = BuildDeepData(DeepLevels, leaf: 0);
-        PlutusData b = BuildDeepData(DeepLevels, leaf: 0);
-        PlutusData c = BuildDeepData(DeepLevels, leaf: 1);
+        UplcData a = BuildDeepData(DeepLevels, leaf: 0);
+        UplcData b = BuildDeepData(DeepLevels, leaf: 0);
+        UplcData c = BuildDeepData(DeepLevels, leaf: 1);
         Started(nameof(DeepDataComparesWithoutRecursion));
         CekValue eq = DataBuiltins.EqualsData([new VConstant(new DataConstant(a)), new VConstant(new DataConstant(b))]);
         CekValue ne = DataBuiltins.EqualsData([new VConstant(new DataConstant(a)), new VConstant(new DataConstant(c))]);
@@ -159,8 +158,8 @@ public sealed class DeepNestingTests
     [Fact]
     public void CaseWith1025BranchesEvaluatesUnderPv11Limits()
     {
-        EvaluationResult result = Evaluator.EvaluateScript(BuildCase1025(), [new PlutusDataConstr(0, [])], 3, 11, DataLimits.Value.V3Model);
-        Assert.True(result.ExUnits.Steps > 0);
+        ExUnitsResult result = Evaluator.EvaluateScript(BuildCase1025(), [new UplcDataConstr(0, [])], 3, 11, DataLimits.Value.V3Model);
+        Assert.True(result.Steps > 0);
     }
 
     [Theory]
@@ -171,24 +170,24 @@ public sealed class DeepNestingTests
     public void DeepScriptsEvaluateAsOnTheNode(string kind)
     {
         byte[] flat = BuildDeepScript(kind, DeepLevels);
-        PlutusDataConstr arg = new(0, []);
+        UplcDataConstr arg = new(0, []);
         if (kind == "v3-return-delay")
         {
             _ = Assert.Throws<InvalidReturnValueException>(() => Evaluator.EvaluateScript(flat, [arg], 3, 11, DataLimits.Value.V3Model));
             return;
         }
 
-        EvaluationResult result = kind == "v1-return-delay"
+        ExUnitsResult result = kind == "v1-return-delay"
             ? Evaluator.EvaluateScript(flat, [arg, arg], 1, 11, NodeBudgetTests.Fixture.Models[0])
             : Evaluator.EvaluateScript(flat, [arg], 3, 11, DataLimits.Value.V3Model);
-        Assert.True(result.ExUnits.Steps > 0);
+        Assert.True(result.Steps > 0);
     }
 
     [Fact]
     public void DeepEqualsDataAllocatesNothing()
     {
-        PlutusData a = BuildDeepData(1_000, leaf: 0);
-        PlutusData b = BuildDeepData(1_000, leaf: 0);
+        UplcData a = BuildDeepData(1_000, leaf: 0);
+        UplcData b = BuildDeepData(1_000, leaf: 0);
         CekValue[] args = [new VConstant(new DataConstant(a)), new VConstant(new DataConstant(b))];
         CekValue? observed = null;
         long bytes = AllocationAssert.Measure(
@@ -211,7 +210,7 @@ public sealed class DeepNestingTests
     [Trait("Category", "Integration")]
     public void DeepResultDischargesChild() => ChildProcess.OnOneMegabyteStack(static () =>
     {
-        ConstTerm<DeBruijn> arg = new(new DataConstant(new PlutusDataConstr(0, [])));
+        ConstTerm<DeBruijn> arg = new(new DataConstant(new UplcDataConstr(0, [])));
         Term<DeBruijn> script = FlatDecoder.DecodeProgram(BuildDeepScript("v1-return-delay", DeepLevels)).Term;
         Term<DeBruijn> current = Evaluator.EvaluateTerm(new ApplyTerm<DeBruijn>(new ApplyTerm<DeBruijn>(script, arg), arg)).Result;
         int depth = 0;
@@ -368,17 +367,17 @@ public sealed class DeepNestingTests
         return default!;
     }
 
-    private static PlutusData BuildDeepData(int levels, int leaf)
+    private static UplcData BuildDeepData(int levels, int leaf)
     {
-        PlutusData current = new PlutusDataInteger(leaf);
-        PlutusData zero = new PlutusDataInteger(BigInteger.Zero);
+        UplcData current = new UplcDataInteger(leaf);
+        UplcData zero = new UplcDataInteger(BigInteger.Zero);
         for (int i = levels - 1; i >= 0; i--)
         {
             current = (i % 3) switch
             {
-                0 => new PlutusDataList([current], IsDefinite: true),
-                1 => new PlutusDataConstr(BigInteger.Zero, [current], IsDefinite: true),
-                _ => new PlutusDataMap([(zero, current)])
+                0 => new UplcDataList([current]),
+                1 => new UplcDataConstr(BigInteger.Zero, [current]),
+                _ => new UplcDataMap([(zero, current)])
             };
         }
 

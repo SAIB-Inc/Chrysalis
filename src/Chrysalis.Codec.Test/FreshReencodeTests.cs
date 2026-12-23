@@ -419,7 +419,7 @@ public class FreshReencodeTests
         Assert.Equal(wire.Length, consumed);
         byte[] address = [0x47, 0xF4, 0xA4, 0xCD];
         Assert.Equal(address, relay.Ipv4!.Value.ToArray());
-        Assert.Equal(wire, SingleHostAddr.Create(relay.Tag, relay.Port, relay.Ipv4, relay.Ipv6).Raw.ToArray());
+        Assert.Equal(wire, SingleHostAddr.Create(relay.Port, relay.Ipv4, relay.Ipv6).Raw.ToArray());
     }
 
     [Fact]
@@ -433,16 +433,16 @@ public class FreshReencodeTests
         AllegraTransaction allegra = AllegraTransaction.Read(Verified(LocalPath("X8Sources/ledger/allegra.cbor"), "f99dddb6fff761878a9b275e696f60c30ad830abd38c91a842dfdfd1e3167980"));
         (string Expected, ICborType Value)[] rows =
         [
-            ("8A03581C" + h28 + "5820" + h32 + "0000D81E820001581DE0" + h28 + "8080F6", PoolRegistration.Create(3, new PoolId(new byte[28]), new Hash32(new byte[32]), 0, 0, new CborRationalNumber(0, 1), account, CborList.Create<KeyHash>([]), CborList.Create<Relay>([]), null)),
-            ("830F8200581C" + h28 + "F6", ResignCommitteeColdCert.Create(15, credential, null)),
-            ("8400F6F6F6", SingleHostAddr.Create(0, null, null, null)),
-            ("8301F663646E73", SingleHostName.Create(1, "dns", null)),
-            ("8400F6A0F6", ParameterChangeAction.Create(0, ProtocolParamUpdate.Read((byte[])[0xA0]), null, null)),
-            ("8301F6820A00", HardForkInitiationAction.Create(1, ProtocolVersion.Create(10, 0), null)),
-            ("8302A0F6", TreasuryWithdrawalsAction.Create(2, [], null)),
-            ("8203F6", NoConfidence.Create(3, null)),
-            ("8504F680A0D81E820001", UpdateCommittee.Create(4, CborList.Create<Credential>([]), new MemberTermLimits([]), new CborRationalNumber(0, 1), null)),
-            ("8305F682827768747470733A2F2F6578616D706C652E696E76616C69645820" + h32 + "F6", NewConstitution.Create(5, Constitution.Create(anchor, null), null)),
+            ("8A03581C" + h28 + "5820" + h32 + "0000D81E820001581DE0" + h28 + "8080F6", PoolRegistration.Create(new PoolId(new byte[28]), new Hash32(new byte[32]), 0, 0, new CborRationalNumber(0, 1), account, CborList.Create<KeyHash>([]), CborList.Create<Relay>([]), null)),
+            ("830F8200581C" + h28 + "F6", ResignCommitteeColdCert.Create(credential, null)),
+            ("8400F6F6F6", SingleHostAddr.Create(null, null, null)),
+            ("8301F663646E73", SingleHostName.Create("dns", null)),
+            ("8400F6A0F6", ParameterChangeAction.Create(ProtocolParamUpdate.Read((byte[])[0xA0]), null, null)),
+            ("8301F6820A00", HardForkInitiationAction.Create(ProtocolVersion.Create(10, 0), null)),
+            ("8302A0F6", TreasuryWithdrawalsAction.Create([], null)),
+            ("8203F6", NoConfidence.Create(null)),
+            ("8504F680A0D81E820001", UpdateCommittee.Create(CborList.Create<Credential>([]), new MemberTermLimits([]), new CborRationalNumber(0, 1), null)),
+            ("8305F682827768747470733A2F2F6578616D706C652E696E76616C69645820" + h32 + "F6", NewConstitution.Create(Constitution.Create(anchor, null), null)),
             ("8201F6", VotingProcedure.Create(1, null)),
             ("83" + Convert.ToHexString(shelley.Body.Raw.Span) + Convert.ToHexString(shelley.Witnesses.Raw.Span) + "F6", ShelleyTransaction.Create(shelley.Body, shelley.Witnesses, null)),
             ("83" + Convert.ToHexString(allegra.Body.Raw.Span) + Convert.ToHexString(allegra.Witnesses.Raw.Span) + "F6", AllegraTransaction.Create(allegra.Body, allegra.Witnesses, null))

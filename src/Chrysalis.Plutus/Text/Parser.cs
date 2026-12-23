@@ -18,7 +18,7 @@ internal sealed class Parser
     private Token _current;
     private readonly Dictionary<string, int> _interned = [];
     private int _nextUnique;
-    private Types.Version _version;
+    private ProgramVersion _version;
 
     internal Parser(string source)
     {
@@ -95,7 +95,7 @@ internal sealed class Parser
             }
         }
 
-        _version = new Types.Version(versionParts[0], versionParts[1], versionParts[2]);
+        _version = new ProgramVersion(versionParts[0], versionParts[1], versionParts[2]);
         Term<Name> term = ParseTerm();
         Expect(TokenType.RParen);
 
@@ -310,7 +310,7 @@ internal sealed class Parser
         if (typeSpec is DataType)
         {
             Expect(TokenType.LParen);
-            PlutusData data = ParsePlutusData();
+            UplcData data = ParsePlutusData();
             Expect(TokenType.RParen);
             Expect(TokenType.RParen);
             return new ConstTerm<Name>(new DataConstant(data));
@@ -464,7 +464,7 @@ internal sealed class Parser
 
             case DataType:
                 {
-                    PlutusData data = ParsePlutusData();
+                    UplcData data = ParsePlutusData();
                     return new DataConstant(data);
                 }
 
@@ -570,7 +570,7 @@ internal sealed class Parser
         return key;
     }
 
-    private PlutusData ParsePlutusData()
+    private UplcData ParsePlutusData()
     {
         if (Is(TokenType.DataI))
         {
@@ -582,7 +582,7 @@ internal sealed class Parser
             }
             BigInteger value = BigInteger.Parse(_current.Value, CultureInfo.InvariantCulture);
             Advance();
-            return new PlutusDataInteger(value);
+            return new UplcDataInteger(value);
         }
 
         if (Is(TokenType.DataB))
@@ -595,24 +595,24 @@ internal sealed class Parser
             }
             byte[] bytes = HexToBytes(_current.Value);
             Advance();
-            return new PlutusDataByteString(bytes);
+            return new UplcDataByteString(bytes);
         }
 
         if (Is(TokenType.DataList))
         {
             Advance();
-            return new PlutusDataList(ParseList(ParsePlutusData));
+            return new UplcDataList(ParseList(ParsePlutusData));
         }
 
         if (Is(TokenType.DataMap))
         {
             Advance();
-            return new PlutusDataMap(ParseList(() =>
+            return new UplcDataMap(ParseList(() =>
             {
                 Expect(TokenType.LParen);
-                PlutusData key = ParsePlutusData();
+                UplcData key = ParsePlutusData();
                 Expect(TokenType.Comma);
-                PlutusData value = ParsePlutusData();
+                UplcData value = ParsePlutusData();
                 Expect(TokenType.RParen);
                 return (key, value);
             }));
@@ -628,7 +628,7 @@ internal sealed class Parser
             }
             BigInteger tag = BigInteger.Parse(_current.Value, CultureInfo.InvariantCulture);
             Advance();
-            return new PlutusDataConstr(tag, ParseList(ParsePlutusData));
+            return new UplcDataConstr(tag, ParseList(ParsePlutusData));
         }
 
         throw new ParseException(

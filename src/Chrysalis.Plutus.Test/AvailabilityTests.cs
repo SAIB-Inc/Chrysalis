@@ -11,7 +11,7 @@ namespace Chrysalis.Plutus.Test;
 
 public sealed class AvailabilityTests
 {
-    private static readonly PlutusData[] Args = [new PlutusDataConstr(0, [])];
+    private static readonly UplcData[] Args = [new UplcDataConstr(0, [])];
     private static readonly (string Pin, Lazy<Oracle> Source)[] Oracles =
     [
         ("1.70.0.0", new(() => ReadOracle("1.70.0.0"))),
@@ -190,7 +190,7 @@ public sealed class AvailabilityTests
         }
         Assert.True(mismatches.Count == 0, $"{mismatches.Count} mismatches:\n{string.Join('\n', mismatches)}");
 
-        ExUnitsResult Run(byte[] flat, int pv) => Evaluator.EvaluateScript(flat, Args, language, pv, costs).ExUnits;
+        ExUnitsResult Run(byte[] flat, int pv) => Evaluator.EvaluateScript(flat, Args, language, pv, costs);
         ulong Slope(string builtin, string dimension) => (ulong)costs[Array.IndexOf(names, $"{builtin}-{dimension}-arguments-slope")];
         void CheckDelta(string name, ExUnitsResult lower, ExUnitsResult higher, ulong cpu, ulong mem)
         {

@@ -228,7 +228,7 @@ public class TxBuilder
     /// <summary>Delegate stake credential to a pool.</summary>
     public TxBuilder AddDelegation(Credential delegator, PoolId pool)
     {
-        Certificate cert = StakeDelegation.Create(2, delegator, pool);
+        Certificate cert = StakeDelegation.Create(delegator, pool);
         _certificateDirectives.Add(new CertificateDirective(cert));
         return this;
     }
@@ -237,7 +237,7 @@ public class TxBuilder
     public TxBuilder AddDelegation(Credential delegator, PoolId pool, Script script, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(redeemer);
-        Certificate cert = StakeDelegation.Create(2, delegator, pool);
+        Certificate cert = StakeDelegation.Create(delegator, pool);
         _certificateDirectives.Add(new CertificateDirective(cert, script, ToPlutusData(redeemer)));
         return this;
     }
@@ -245,14 +245,14 @@ public class TxBuilder
     /// <summary>Register a stake credential.</summary>
     public TxBuilder AddRegisterStake(Credential credential)
     {
-        _certificateDirectives.Add(new CertificateDirective(StakeRegistration.Create(0, credential)));
+        _certificateDirectives.Add(new CertificateDirective(StakeRegistration.Create(credential)));
         return this;
     }
 
     /// <summary>Deregister a stake credential.</summary>
     public TxBuilder AddDeregisterStake(Credential credential)
     {
-        _certificateDirectives.Add(new CertificateDirective(StakeDeregistration.Create(1, credential)));
+        _certificateDirectives.Add(new CertificateDirective(StakeDeregistration.Create(credential)));
         return this;
     }
 
@@ -260,14 +260,14 @@ public class TxBuilder
     public TxBuilder AddDeregisterStake(Credential credential, Script script, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(redeemer);
-        _certificateDirectives.Add(new CertificateDirective(StakeDeregistration.Create(1, credential), script, ToPlutusData(redeemer)));
+        _certificateDirectives.Add(new CertificateDirective(StakeDeregistration.Create(credential), script, ToPlutusData(redeemer)));
         return this;
     }
 
     /// <summary>Deregister a stake credential and state the deposit it paid.</summary>
     public TxBuilder AddDeregisterStake(Credential credential, ulong deposit)
     {
-        _certificateDirectives.Add(new CertificateDirective(UnRegCert.Create(8, credential, deposit)));
+        _certificateDirectives.Add(new CertificateDirective(UnRegCert.Create(credential, deposit)));
         return this;
     }
 
@@ -275,7 +275,7 @@ public class TxBuilder
     public TxBuilder AddDeregisterStake(Credential credential, ulong deposit, Script script, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(redeemer);
-        _certificateDirectives.Add(new CertificateDirective(UnRegCert.Create(8, credential, deposit), script, ToPlutusData(redeemer)));
+        _certificateDirectives.Add(new CertificateDirective(UnRegCert.Create(credential, deposit), script, ToPlutusData(redeemer)));
         return this;
     }
 
@@ -297,7 +297,7 @@ public class TxBuilder
     /// <summary>Retire a pool at a given epoch.</summary>
     public TxBuilder AddRetirePool(PoolId pool, ulong epoch)
     {
-        _certificateDirectives.Add(new CertificateDirective(PoolRetirement.Create(4, pool, epoch)));
+        _certificateDirectives.Add(new CertificateDirective(PoolRetirement.Create(pool, epoch)));
         return this;
     }
 
@@ -346,28 +346,28 @@ public class TxBuilder
     /// <summary>Register a delegate representative.</summary>
     public TxBuilder AddRegisterDRep(Credential drep, ulong deposit)
     {
-        _certificateDirectives.Add(new CertificateDirective(RegDrepCert.Create(16, drep, deposit, null)));
+        _certificateDirectives.Add(new CertificateDirective(RegDrepCert.Create(drep, deposit, null)));
         return this;
     }
 
     /// <summary>Unregister a delegate representative.</summary>
     public TxBuilder AddUnregisterDRep(Credential drep, ulong refund)
     {
-        _certificateDirectives.Add(new CertificateDirective(UnRegDrepCert.Create(17, drep, refund)));
+        _certificateDirectives.Add(new CertificateDirective(UnRegDrepCert.Create(drep, refund)));
         return this;
     }
 
     /// <summary>Update a delegate representative.</summary>
     public TxBuilder AddUpdateDRep(Credential drep)
     {
-        _certificateDirectives.Add(new CertificateDirective(UpdateDrepCert.Create(18, drep, null)));
+        _certificateDirectives.Add(new CertificateDirective(UpdateDrepCert.Create(drep, null)));
         return this;
     }
 
     /// <summary>Delegate voting power to a DRep.</summary>
     public TxBuilder AddVoteDelegation(Credential delegator, DRep drep)
     {
-        _certificateDirectives.Add(new CertificateDirective(VoteDelegCert.Create(9, delegator, drep)));
+        _certificateDirectives.Add(new CertificateDirective(VoteDelegCert.Create(delegator, drep)));
         return this;
     }
 
@@ -375,7 +375,7 @@ public class TxBuilder
     public TxBuilder AddVoteDelegation(Credential delegator, DRep drep, Script script, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(redeemer);
-        _certificateDirectives.Add(new CertificateDirective(VoteDelegCert.Create(9, delegator, drep), script, ToPlutusData(redeemer)));
+        _certificateDirectives.Add(new CertificateDirective(VoteDelegCert.Create(delegator, drep), script, ToPlutusData(redeemer)));
         return this;
     }
 

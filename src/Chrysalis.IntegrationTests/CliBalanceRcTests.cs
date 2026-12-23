@@ -125,7 +125,7 @@ public sealed class CliBalanceRcTests
 
     // The input is a throw-away output of the wallet's address for a dry build, or the real output of the set-up transaction.
     private static ResolvedInput Input(DevnetChain chain, ulong lovelace) =>
-        new(TransactionInput.Create(new TxId(new byte[32]), 0), PostAlonzoTransactionOutput.Create(new Address(chain.AddressBytes), Lovelace.Create(lovelace)));
+        new(TransactionInput.Create(new TxId(new byte[32]), 0), PostAlonzoTransactionOutput.Create(new AddressBytes(chain.AddressBytes), Lovelace.Create(lovelace)));
 
     private static async Task<PostMaryTransaction> Build(DevnetChain chain, ResolvedInput input, CancellationToken cancellationToken)
     {

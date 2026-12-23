@@ -21,7 +21,7 @@ namespace Chrysalis.Tx.Test;
 public sealed partial class LegacyScriptContextTests
 {
     // A script with no normal form: it runs until a budget stops it.
-    private static Script Omega => PlutusV3Script.Create(3, TestScripts.Wrap("(program 1.0.0 (lam ctx [ (lam x [ x x ]) (lam x [ x x ]) ]))"));
+    private static Script Omega => PlutusV3Script.Create(TestScripts.Wrap("(program 1.0.0 (lam ctx [ (lam x [ x x ]) (lam x [ x x ]) ]))"));
 
     private ProtocolParams Parameters => fixture.Pp(fixture.Row("F09"));
 
@@ -37,9 +37,9 @@ public sealed partial class LegacyScriptContextTests
         byte[] bytes = [.. Probe(language, language == 3 ? "ctx" : "red ctx").Bytes().Span, 0x00];
         return language switch
         {
-            1 => PlutusV1Script.Create(1, bytes),
-            2 => PlutusV2Script.Create(2, bytes),
-            _ => PlutusV3Script.Create(3, bytes)
+            1 => PlutusV1Script.Create(bytes),
+            2 => PlutusV2Script.Create(bytes),
+            _ => PlutusV3Script.Create(bytes)
         };
     }
 

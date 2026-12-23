@@ -4,11 +4,11 @@ using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Models.Cbor;
 using Xunit;
-using VmBytes = Chrysalis.Plutus.Types.PlutusDataByteString;
-using VmConstr = Chrysalis.Plutus.Types.PlutusDataConstr;
-using VmData = Chrysalis.Plutus.Types.PlutusData;
-using VmInt = Chrysalis.Plutus.Types.PlutusDataInteger;
-using VmList = Chrysalis.Plutus.Types.PlutusDataList;
+using VmBytes = Chrysalis.Plutus.Types.UplcDataByteString;
+using VmConstr = Chrysalis.Plutus.Types.UplcDataConstr;
+using VmData = Chrysalis.Plutus.Types.UplcData;
+using VmInt = Chrysalis.Plutus.Types.UplcDataInteger;
+using VmList = Chrysalis.Plutus.Types.UplcDataList;
 
 namespace Chrysalis.IntegrationTests;
 
@@ -97,5 +97,5 @@ public sealed class DevnetChainSafetyRcTests
 
     private static ResolvedInput Utxo(byte id, ulong lovelace) => new(TransactionInput.Create(new TxId((byte[])[.. Enumerable.Repeat(id, 32)]), 0), Output(lovelace));
 
-    private static TransactionOutput Output(ulong lovelace, byte[]? to = null) => PostAlonzoTransactionOutput.Create(new Address(to ?? Wallet), Lovelace.Create(lovelace));
+    private static TransactionOutput Output(ulong lovelace, byte[]? to = null) => PostAlonzoTransactionOutput.Create(new AddressBytes(to ?? Wallet), Lovelace.Create(lovelace));
 }

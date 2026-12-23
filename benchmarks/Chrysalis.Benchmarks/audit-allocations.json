@@ -226,16 +226,6 @@
       "maximum": 28664.0,
       "kind": "exact"
     },
-    "VmBench.CreateMachineSharedCosts": {
-      "minimum": 18592.0,
-      "maximum": 18592.0,
-      "kind": "exact"
-    },
-    "VmBench.EvaluateSharedCosts": {
-      "minimum": 495936.0,
-      "maximum": 495936.0,
-      "kind": "exact"
-    },
     "VmBench.FlatDecode": {
       "minimum": 227392.0,
       "maximum": 227392.0,

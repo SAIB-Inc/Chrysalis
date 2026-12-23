@@ -422,18 +422,18 @@ public class BlockfrostTests
     {
         byte[] key = new byte[28];
         string signature = $$"""{"type":"sig","keyHash":"{{Convert.ToHexStringLower(key)}}"}""";
-        ScriptPubKey leaf = ScriptPubKey.Create(0, new KeyHash(key));
+        ScriptPubKey leaf = ScriptPubKey.Create(new KeyHash(key));
         CborList<NativeScript> scripts = CborList.Create<NativeScript>([leaf]);
         (string Json, NativeScript Script) example = kind switch
         {
             "sig" => (signature, leaf),
-            "all" => ($$"""{"type":"all","scripts":[{{signature}}]}""", ScriptAll.Create(1, scripts)),
-            "any" => ($$"""{"type":"any","scripts":[{{signature}}]}""", ScriptAny.Create(2, scripts)),
-            "atLeast" => ($$"""{"type":"atLeast","required":1,"scripts":[{{signature}}]}""", ScriptNOfK.Create(3, 1, scripts)),
-            "after" => ("""{"type":"after","slot":42}""", InvalidBefore.Create(4, 42)),
-            _ => ("""{"type":"before","slot":43}""", InvalidHereafter.Create(5, 43))
+            "all" => ($$"""{"type":"all","scripts":[{{signature}}]}""", ScriptAll.Create(scripts)),
+            "any" => ($$"""{"type":"any","scripts":[{{signature}}]}""", ScriptAny.Create(scripts)),
+            "atLeast" => ($$"""{"type":"atLeast","required":1,"scripts":[{{signature}}]}""", ScriptNOfK.Create(1, scripts)),
+            "after" => ("""{"type":"after","slot":42}""", InvalidBefore.Create(42)),
+            _ => ("""{"type":"before","slot":43}""", InvalidHereafter.Create(43))
         };
-        Script expected = MultiSigScript.Create(0, example.Script);
+        Script expected = MultiSigScript.Create(example.Script);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = ScriptHandler("timelock", $$"""{"json":{{example.Json}}}""");
         using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: stub);

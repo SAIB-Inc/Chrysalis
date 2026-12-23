@@ -1,4 +1,3 @@
-using Chrysalis.Plutus.Cbor;
 using Chrysalis.Plutus.Flat;
 using Chrysalis.Plutus.Types;
 
@@ -46,7 +45,7 @@ public static class ScriptApplicator
         {
             ArgumentNullException.ThrowIfNull(parameterCbor);
 
-            PlutusData vmData = CborReader.DecodePlutusData(parameterCbor);
+            UplcData vmData = UplcData.FromCbor(parameterCbor);
             applied = new ApplyTerm<DeBruijn>(
                 applied,
                 new ConstTerm<DeBruijn>(new DataConstant(vmData)));

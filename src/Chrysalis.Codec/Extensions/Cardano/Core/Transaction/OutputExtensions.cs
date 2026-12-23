@@ -60,7 +60,7 @@ public static class OutputExtensions
         public DatumOption? DatumOption => self switch
         {
             PostAlonzoTransactionOutput postAlonzoTxOutput => postAlonzoTxOutput.Datum,
-            AlonzoTransactionOutput alonzoTxOutput => alonzoTxOutput.DatumHash is { } datumHash ? DatumHashOption.Create(0, datumHash) : null,
+            AlonzoTransactionOutput alonzoTxOutput => alonzoTxOutput.DatumHash is { } datumHash ? DatumHashOption.Create(datumHash) : null,
             ByronTxOut => null,
             null => UnionRefusal.Default<DatumOption?>(nameof(TransactionOutput))
         };

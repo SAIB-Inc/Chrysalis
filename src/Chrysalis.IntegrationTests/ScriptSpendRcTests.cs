@@ -17,7 +17,7 @@ using Xunit;
 using Env = Chrysalis.IntegrationTests.IntegrationEnvironment;
 using EvaluationResult = Chrysalis.Plutus.VM.Models.EvaluationResult;
 using ExUnitsResult = Chrysalis.Plutus.VM.Models.ExUnitsResult;
-using VmData = Chrysalis.Plutus.Types.PlutusData;
+using VmData = Chrysalis.Plutus.Types.UplcData;
 
 namespace Chrysalis.IntegrationTests;
 
@@ -41,7 +41,7 @@ public sealed class SpendSetUp
 
     private async Task RunAsync(DevnetChain chain, CancellationToken cancellationToken)
     {
-        Address wallet = new(chain.AddressBytes);
+        AddressBytes wallet = new(chain.AddressBytes);
         (Script Lock, bool Inline)[] kinds = [(DevnetScripts.Spend(1), false), (DevnetScripts.Spend(2), true), (DevnetScripts.Fail(1), false), (DevnetScripts.Fail(2), true),
             (DevnetScripts.Spend(1), false), (DevnetScripts.Guard(10), false), (DevnetScripts.Spend(2), false), (DevnetScripts.Guard(11), false)];
         List<(string Name, TransactionOutput Output)> outputs = [.. Locks.Select((name, index) => (name, DevnetScripts.WithDatum(DevnetScripts.AddressOf(kinds[index].Lock), 10_000_001 + (ulong)index, Datum(name), kinds[index].Inline)))];
@@ -165,7 +165,7 @@ public sealed partial class ScriptSpendRcTests(SpendSetUp setUp) : IClassFixture
         await using Ouroboros provider = new(Env.Required(Env.Socket), Env.NetworkMagic);
         SlotNetworkConfig slots = await provider.GetSlotNetworkConfigAsync(cancellationToken);
         ulong tip = (await OracleCli.QueryJsonAsync("rc-tip", cancellationToken, "tip")).GetProperty("slot").GetUInt64();
-        NativeScript mint = ScriptAll.Create(1, CborList.Create<NativeScript>([]));
+        NativeScript mint = ScriptAll.Create(CborList.Create<NativeScript>([]));
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(chain.Parameters, [fuel, locked, reference])).AddInput(fuel).ProvideScript(fail).AddReferenceInput(reference).ProvideCollateral([fuel])
             .SetValidFrom(tip - Math.Min(tip, 100)).SetValidTo(Math.Min(tip + 3000, (slots.EndSlot ?? throw new InvalidOperationException("The node's era history has no end.")) - 1))
             .AddRequiredSigner(new KeyHash(chain.KeyHash)).AddMint(PolicyId.Parse(mint.HashHex()), new() { ["00"] = 1 }, mint)
@@ -218,7 +218,7 @@ public sealed partial class ScriptSpendRcTests(SpendSetUp setUp) : IClassFixture
     {
         await using DevnetChain chain = await DevnetChain.OpenAsync(key, "datum", cancellationToken);
         PlutusData datum = PlutusInt.Create(99);
-        PostMaryTransaction transaction = await chain.BuildAsync(1, builder => builder.ProvideDatum(datum).AddOutput(DevnetScripts.WithDatum(new Address(chain.AddressBytes), 3_000_007, datum, inline: false)), cancellationToken);
+        PostMaryTransaction transaction = await chain.BuildAsync(1, builder => builder.ProvideDatum(datum).AddOutput(DevnetScripts.WithDatum(new AddressBytes(chain.AddressBytes), 3_000_007, datum, inline: false)), cancellationToken);
         PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(transaction.Witnesses.Value);
         chain.Require(1, witnesses.PlutusDataSet is { Count: 1 } && witnesses.Redeemers is null);
         _ = await chain.AcceptAsync(1, transaction, fromFunds: true, cancellationToken);

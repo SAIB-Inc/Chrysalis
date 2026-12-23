@@ -51,7 +51,7 @@ public sealed class SlotNetworkConfigTests
         CliSnapshotProvider provider = new(KoiosTests.Vectors.Value.Parameters(CliVectors.G1), [], NetworkType.Testnet);
         await Assert.ThrowsAsync<OperationCanceledException>(() => ((ICardanoDataProvider)provider).GetSlotNetworkConfigAsync(cancelled.Token));
         _ = await Builder(provider).PayLovelace(BlockfrostTests.Address, 2_000_000).CompleteAsync(TestContext.Current.CancellationToken);
-        Script policy = PlutusV3Script.Create(3, TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
+        Script policy = PlutusV3Script.Create(TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
         _ = await Builder(provider).AddMint(PolicyId.Parse(policy.HashHex()), new() { ["00"] = 1 }, policy, PlutusInt.Create(0)).CompleteAsync(TestContext.Current.CancellationToken);
         await Assert.ThrowsAsync<SlotConversionException>(() =>
             Builder(provider).AddMint(PolicyId.Parse(policy.HashHex()), new() { ["00"] = 1 }, policy, PlutusInt.Create(0)).SetValidFrom(1).CompleteAsync(TestContext.Current.CancellationToken));
@@ -95,5 +95,5 @@ public sealed class SlotNetworkConfigTests
         new TxBuilder(provider).AddUnspentOutputs([Funds]).ProvideCollateral([Collateral]).SetChangeAddress(BlockfrostTests.Address);
 
     private static ResolvedInput Utxo(ulong index, ulong lovelace) => new(TransactionInput.Create(new TxId((byte[])[.. Enumerable.Repeat((byte)0x31, 32)]), index),
-        PostAlonzoTransactionOutput.Create(new Address(WalletAddress.FromBech32(BlockfrostTests.Address).ToBytes()), Lovelace.Create(lovelace)));
+        PostAlonzoTransactionOutput.Create(new AddressBytes(WalletAddress.FromBech32(BlockfrostTests.Address).ToBytes()), Lovelace.Create(lovelace)));
 }

@@ -22,7 +22,7 @@ internal static class CliUtxo
         {
             string[] outref = entry.Name.Split('#');
             TransactionInput input = TransactionInput.Create(TxId.Parse(outref[0]), ulong.Parse(outref[1], CultureInfo.InvariantCulture));
-            Address address = new(Bech32Util.Decode(CliVectors.Text(entry.Value, "address")).data);
+            AddressBytes address = new(Bech32Util.Decode(CliVectors.Text(entry.Value, "address")).data);
             CborEncodedValue? script = entry.Value.GetProperty("referenceScript") is { ValueKind: JsonValueKind.Object } reference
                 ? ReadScript(reference.GetProperty("script")) : null;
             return new ResolvedInput(input, PostAlonzoTransactionOutput.Create(address, ReadValue(entry.Value.GetProperty("value")), scriptRef: script));

@@ -120,7 +120,7 @@ public sealed class OfficialUnionTxTests
     private static readonly byte[] AddressBytes = [0x60, .. new byte[28]];
     private static readonly ResolvedInput Funds = new(
         TransactionInput.Create(new TxId(new byte[32]), 0),
-        PostAlonzoTransactionOutput.Create(new Address(AddressBytes), Lovelace.Create(5_000_000)));
+        PostAlonzoTransactionOutput.Create(new AddressBytes(AddressBytes), Lovelace.Create(5_000_000)));
 
     [Fact]
     public void ToPlutusDataPreservesBoxedUnionAndReadsBoxedCases()
@@ -166,10 +166,10 @@ public sealed class OfficialUnionTxTests
 
         (DRep Union, string ExpectedLabel, long[] ExpectedTags)[] cases =
         [
-            (DRepAddrKeyHash.Create(0, keyHash), "addr", [0, 0]),
-            (DRepScriptHash.Create(1, scriptHash), "script", [0, 1]),
-            (Abstain.Create(2), "abstain", [1]),
-            (DRepNoConfidence.Create(3), "noconf", [2])
+            (DRepAddrKeyHash.Create(keyHash), "addr", [0, 0]),
+            (DRepScriptHash.Create(scriptHash), "script", [0, 1]),
+            (Abstain.Create(), "abstain", [1]),
+            (DRepNoConfidence.Create(), "noconf", [2])
         ];
 
         ProtocolParams pp = new(
@@ -191,18 +191,18 @@ public sealed class OfficialUnionTxTests
             Assert.Equal(drep.Raw.ToArray(), cert.DRep.Raw.ToArray());
             Assert.True(cert.DRep.Equals(cert.DRep));
 
-            PlutusDataConstr txInfo = Assert.IsType<PlutusDataConstr>(
+            UplcDataConstr txInfo = Assert.IsType<UplcDataConstr>(
                 ScriptContextBuilder.BuildTxInfoV3(body, Assert.IsType<PostAlonzoTransactionWitnessSet>(built.Witnesses.Value), [Funds], SlotNetworkConfig.Preprod));
-            PlutusDataList certs = Assert.IsType<PlutusDataList>(txInfo.Fields[5]);
-            PlutusDataConstr txCert = Assert.IsType<PlutusDataConstr>(Assert.Single(certs.Values));
+            UplcDataList certs = Assert.IsType<UplcDataList>(txInfo.Fields[5]);
+            UplcDataConstr txCert = Assert.IsType<UplcDataConstr>(Assert.Single(certs.Values));
             Assert.Equal(2, (long)txCert.Tag);
-            PlutusDataConstr delegatee = Assert.IsType<PlutusDataConstr>(txCert.Fields[1]);
+            UplcDataConstr delegatee = Assert.IsType<UplcDataConstr>(txCert.Fields[1]);
             Assert.Equal(1, (long)delegatee.Tag);
-            PlutusDataConstr drepData = Assert.IsType<PlutusDataConstr>(Assert.Single(delegatee.Fields));
+            UplcDataConstr drepData = Assert.IsType<UplcDataConstr>(Assert.Single(delegatee.Fields));
             Assert.Equal(expectedTags[0], (long)drepData.Tag);
             if (expectedTags.Length == 2)
             {
-                PlutusDataConstr inner = Assert.IsType<PlutusDataConstr>(Assert.Single(drepData.Fields));
+                UplcDataConstr inner = Assert.IsType<UplcDataConstr>(Assert.Single(drepData.Fields));
                 Assert.Equal(expectedTags[1], (long)inner.Tag);
             }
             else
@@ -214,7 +214,7 @@ public sealed class OfficialUnionTxTests
 
         // Verify implicit conversion overload directly on TxBuilder.AddVoteDelegation and default(DRep) rejection in DRepToPlutusData.
         TxBuilder direct = new TxBuilder(new CliSnapshotProvider(pp, [Funds]))
-            .AddVoteDelegation(delegator, Abstain.Create(2));
+            .AddVoteDelegation(delegator, Abstain.Create());
         Assert.NotNull(direct);
 
         // A wrongly built case keeps its stored bytes through CborSerializer.Serialize and is refused where its parent writes it.
@@ -222,7 +222,7 @@ public sealed class OfficialUnionTxTests
         Assert.Equal(Convert.FromHexString("8103"), CborSerializer.Serialize(wrong));
         _ = Assert.Throws<CborValidationException>(() => new TxBuilder(new CliSnapshotProvider(pp, [Funds])).AddVoteDelegation(delegator, wrong));
 
-        Address address = new(AddressBytes);
+        AddressBytes address = new(AddressBytes);
         DatumHashOption wrongDatumCase = DatumHashOption.Read(Convert.FromHexString("82015820" + new string('0', 64)));
         DatumOption wrongDatum = wrongDatumCase;
         Assert.Equal(wrongDatumCase.Raw.ToArray(), CborSerializer.Serialize(wrongDatum));
@@ -286,7 +286,7 @@ public sealed class OfficialUnionTxTests
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBigInt"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBool"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.CborPrimitive"), unionTypes);
-        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Plutus.Address.Credential"), unionTypes);
+        Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Plutus.Address.PlutusCredential"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.Plutus.Address.Referenced`1"), unionTypes);
         Assert.Contains(("Chrysalis.Codec", "Chrysalis.Codec.Types.CborOption`1"), unionTypes);
 
@@ -359,8 +359,8 @@ public sealed class OfficialUnionTxTests
         // 4. Positive and negative self-tests on real Roslyn-compiled methods in this test assembly.
         Assert.Equal(-1, PositiveSwitchProbe.TagSwitch(default));
         Assert.Null(PositiveSwitchProbe.HashSwitch(default));
-        Assert.Equal(typeof(DRep), NegativeViolationProbe.BoxViaGetType(Abstain.Create(2)));
-        Assert.Equal(Abstain.Create(2).ConstrIndex, NegativeViolationProbe.BoxViaInterface(true, Abstain.Create(2), Abstain.Create(2)));
+        Assert.Equal(typeof(DRep), NegativeViolationProbe.BoxViaGetType(Abstain.Create()));
+        Assert.Equal(Abstain.Create().ConstrIndex, NegativeViolationProbe.BoxViaInterface(true, Abstain.Create(), Abstain.Create()));
 
         string selfDll = typeof(OfficialUnionTxTests).Assembly.Location;
         using FileStream selfFs = File.OpenRead(selfDll);

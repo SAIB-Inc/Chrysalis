@@ -32,7 +32,7 @@ public class DijkstraArmTests
     {
         PlutusData parameter = CborSerializer.Deserialize<PlutusData>(Convert.FromHexString("01"));
         Script four = CborSerializer.Deserialize<Script>(Convert.FromHexString(ScriptHex));
-        Script three = PlutusV3Script.Create(3, Convert.FromHexString(ScriptPayload));
+        Script three = PlutusV3Script.Create(Convert.FromHexString(ScriptPayload));
         Script appliedFour = four.ApplyParameters(parameter);
         Assert.Equal("PlutusV4Script", appliedFour.Value!.GetType().Name);
         Assert.Equal(three.ApplyParameters(parameter).Bytes().ToArray(), appliedFour.Bytes().ToArray());

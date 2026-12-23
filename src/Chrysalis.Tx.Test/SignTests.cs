@@ -82,7 +82,7 @@ public sealed class SignTests(BuilderFeeFixture fixture) : IClassFixture<Builder
     private static PrivateKey Key(byte seed) => new([.. Enumerable.Repeat(seed, 32)], new byte[32]);
 
     private static ResolvedInput Utxo(byte id, ulong coin) => new(TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), 0),
-        PostAlonzoTransactionOutput.Create(Address.Create(PaymentAddress), Lovelace.FromAmount(coin)));
+        PostAlonzoTransactionOutput.Create(AddressBytes.Create(PaymentAddress), Lovelace.FromAmount(coin)));
 
     private static string Hex<T>(T value) where T : ICborType => Convert.ToHexStringLower(CborSerializer.Serialize(value));
 }

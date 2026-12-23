@@ -30,14 +30,14 @@ public sealed class VerdictCaptureRcTests
 {
     private const string Unit = "(con unit ())";
     private const ulong RawFee = 600_000;
-    private static readonly Script V2 = PlutusV2Script.Create(2, TestScripts.Wrap("(program 1.0.0 (lam d (lam r (lam c " + Unit + "))))"));
-    private static readonly Script V3 = PlutusV3Script.Create(3, TestScripts.Wrap("(program 1.0.0 (lam c " + Unit + "))"));
+    private static readonly Script V2 = PlutusV2Script.Create(TestScripts.Wrap("(program 1.0.0 (lam d (lam r (lam c " + Unit + "))))"));
+    private static readonly Script V3 = PlutusV3Script.Create(TestScripts.Wrap("(program 1.0.0 (lam c " + Unit + "))"));
     // RC-GATE 37a (TCTX plan section 8): the V2 program and one byte after it, as a V2 script and, byte for byte, as a V3 script; the ledger keeps the byte for V2 and refuses it from V3 on (plutus SerialisedScript.hs:261-264).
     private static readonly byte[] Tail = [.. V2.Bytes().Span, 0x00];
-    private static readonly Script V2Tail = PlutusV2Script.Create(2, Tail);
-    private static readonly Script V3Tail = PlutusV3Script.Create(3, Tail);
-    private static readonly NativeScript Native = ScriptAll.Create(1, CborList.Create<NativeScript>([]));
-    private static readonly MultiSigScript NativeReference = MultiSigScript.Create(0, Native);
+    private static readonly Script V2Tail = PlutusV2Script.Create(Tail);
+    private static readonly Script V3Tail = PlutusV3Script.Create(Tail);
+    private static readonly NativeScript Native = ScriptAll.Create(CborList.Create<NativeScript>([]));
+    private static readonly MultiSigScript NativeReference = MultiSigScript.Create(Native);
 
     // The ledger's verdicts, from T8 section 4 (L1 and L2), never from the code under test: a shape's outputs and what it does with them, then whether the node accepts it at version 10 and at 11.
     // Overlap: its first spent output is also a reference input; Elsewhere: another output (the reference-script output) is its reference input; a native spend names the reference-script output as its script.
@@ -116,7 +116,7 @@ public sealed class VerdictCaptureRcTests
         string suffix = "_v" + version.ToString(CultureInfo.InvariantCulture);
 
         // One confirmed set-up: the shared collateral and reference-script outputs, then each shape's own spent outputs, every one with a lovelace of its own so that it is found again by it.
-        Address wallet = new(chain.AddressBytes);
+        AddressBytes wallet = new(chain.AddressBytes);
         ulong lovelace = 2_000_000;
         List<(string Name, TransactionOutput Output)> outputs =
         [
@@ -279,7 +279,7 @@ public sealed class VerdictCaptureRcTests
     private static string Text(ResolvedInput input) => Convert.ToHexStringLower(input.Outref.TransactionId.AsSpan()) + "#" + input.Outref.Index.ToString(CultureInfo.InvariantCulture);
 
     // An output locked by a public script (an inline datum for a Plutus one) or at the wallet's key.
-    private static TransactionOutput Locked(Lock kind, Address wallet, ulong lovelace) => kind switch
+    private static TransactionOutput Locked(Lock kind, AddressBytes wallet, ulong lovelace) => kind switch
     {
         Lock.V2 => DevnetScripts.WithDatum(DevnetScripts.AddressOf(V2), lovelace, PlutusInt.Create(42), inline: true),
         Lock.V3 => DevnetScripts.WithDatum(DevnetScripts.AddressOf(V3), lovelace, PlutusInt.Create(42), inline: true),
