@@ -22,8 +22,8 @@ public class NativeScriptThresholdTests
     {
         byte[] bytes = Convert.FromHexString(wire);
         NativeScript script = NativeScript.Read(bytes);
-        _ = Assert.IsType<ScriptNOfK>(script.Value);
-        long actual = script.N;
+        ScriptNOfK threshold = Assert.IsType<ScriptNOfK>(script.Value);
+        long actual = threshold.N;
         Assert.Equal(n, actual);
         Assert.Equal(bytes, CborSerializer.Serialize(script));
     }
@@ -36,7 +36,8 @@ public class NativeScriptThresholdTests
         byte[] bytes = Convert.FromHexString(wire);
         NativeScript script = NativeScript.Read(bytes);
         Assert.Equal(bytes, CborSerializer.Serialize(script));
-        _ = Assert.Throws<CborDecodeException>(() => script.N);
+        ScriptNOfK threshold = Assert.IsType<ScriptNOfK>(script.Value);
+        _ = Assert.Throws<CborDecodeException>(() => threshold.N);
     }
 
     [Theory]

@@ -6,7 +6,7 @@ Members of the `Chrysalis.Codec` extensions took one name for one meaning. The s
 witness set and of auxiliary data lose their `Set` suffix, header, governance and Byron members take
 the name of the field they read, the dictionary conversions of a value share the name
 `ToDictionary()`, the two redeemer conversions become one `Entries()`, and three factory methods move
-onto the type they build. Every call below needs `using Chrysalis.Codec;`. Three behaviours also
+onto the type they build. Every call below needs `using Chrysalis.Codec;`. Four behaviours also
 change (last section).
 
 ## Which members changed
@@ -18,7 +18,6 @@ change (last section).
 | `TransactionBody` | `CollateralChange` | `CollateralReturn` |
 | `TransactionBody` | `GetVotingProcedures()` | property `VotingProcedures`, an `IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>?` |
 | `BlockHeaderBody` | `IssuerVKey`, `VrfKey`, `BlockBodySize`, `BlockBodyHash` | `IssuerVkey`, `VrfVkey`, `BodySize`, `BodyHash` |
-| `NativeScript` | `AddressKeyHash` | `KeyHash` |
 | `GovAction` | `GovActionId` | `ActionId` |
 | `DRep` | `KeyHash` | `Hash` |
 | `ByronMainBlock` | `Slot` | `SlotInEpoch` |
@@ -68,6 +67,5 @@ var minted = mint.ToDictionary();
   valid; before, it threw `FormatException`.
 - `WithToken` (the hex and the `byte[]` overloads) with an amount of 0 returns the value unchanged;
   before, it stored a zero amount, which wrote different bytes.
-- The `NotSupportedException` that `KeyHash`, `N` and `Slot` throw for a native script of another
-  kind, `VrfResult` for a Shelley-to-Alonzo header body and `Header` for a Byron block now names the
-  member; the exception type is the same.
+- The `NotSupportedException` that `VrfResult` for a Shelley-to-Alonzo header body and `Header` for a
+  Byron block throw now names the member; the exception type is the same.

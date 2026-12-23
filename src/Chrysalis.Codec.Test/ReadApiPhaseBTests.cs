@@ -36,9 +36,6 @@ internal static partial class Facade
         return n;
     }
 
-    internal static KeyHash AddressKeyHash(NativeScript script) => script.KeyHash;
-    internal static long N(NativeScript script) => script.N;
-    internal static ulong SlotOf(NativeScript script) => script.Slot;
     internal static Credential? DRepCredentialOf(Certificate certificate) => certificate.DRepCredential;
     internal static ulong? CoinOf(Certificate certificate) => certificate.Coin;
     internal static Anchor? AnchorOf(Certificate certificate) => certificate.Anchor;
@@ -110,20 +107,11 @@ public class ReadApiPhaseBTests
     public void FacadeHasOneNamespace() => Assert.Empty(typeof(CborList<>).Assembly.GetExportedTypes()
         .Where(static type => type.Namespace?.StartsWith("Chrysalis.Codec.Extensions", StringComparison.Ordinal) is true).Select(static type => type.FullName));
 
-    // The answers the move keeps: each member reads its case's value, answers null or empty where the case has none, and the three native-script members
-    // refuse every other kind, and a default script, with NotSupportedException.
+    // The answers the move keeps: each member reads its case's value and answers null or empty where the case has none.
     [Fact]
     public void PhaseBAnswersAreKept()
     {
         NativeScript key = NativeScript.Read(Convert.FromHexString(PubKey('1')));
-        NativeScript all = NativeScript.Read(ScriptAllWire);
-        NativeScript nOfK = NativeScript.Read(Convert.FromHexString("8303" + "02" + "80"));
-        NativeScript before = NativeScript.Read(Convert.FromHexString("8204" + "1864"));
-        NativeScript after = NativeScript.Read(Convert.FromHexString("8205" + "18C8"));
-        Assert.Equal((new string('1', 56), 2L, 100UL, 200UL), (Facade.AddressKeyHash(key).ToString(), Facade.N(nOfK), Facade.SlotOf(before), Facade.SlotOf(after)));
-        foreach (NativeScript other in (NativeScript[])[all, nOfK, before, after, default]) { _ = Assert.Throws<NotSupportedException>(() => Facade.AddressKeyHash(other)); }
-        foreach (NativeScript other in (NativeScript[])[key, all, before, after, default]) { _ = Assert.Throws<NotSupportedException>(() => Facade.N(other)); }
-        foreach (NativeScript other in (NativeScript[])[key, all, nOfK, default]) { _ = Assert.Throws<NotSupportedException>(() => Facade.SlotOf(other)); }
         Assert.Equal(0L, Facade.WalkChildScripts(key) + Facade.WalkChildScripts(default));
 
         Credential credential = Credential.Create(0, new Hash28(Filled('3', 28)));

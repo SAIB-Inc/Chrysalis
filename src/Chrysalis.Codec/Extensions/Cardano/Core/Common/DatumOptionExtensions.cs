@@ -42,13 +42,14 @@ public static class DatumOptionExtensions
     {
         /// <summary>
         /// Creates an <see cref="InlineDatumOption"/> from a typed CBOR value.
-        /// Handles the serialize → PlutusData roundtrip → tag-24 wrapping automatically.
+        /// Serializes the value once, checks that those bytes read as PlutusData, and wraps the same bytes in tag 24.
         /// </summary>
+        /// <exception cref="CborDecodeException">The value's encoding is not PlutusData.</exception>
         public static InlineDatumOption From<T>(T value) where T : ICborType
         {
             ArgumentNullException.ThrowIfNull(value);
-            byte[] plutusBytes = CborSerializer.Serialize(
-                CborSerializer.Deserialize<PlutusData>(CborSerializer.Serialize(value)));
+            byte[] plutusBytes = CborSerializer.Serialize(value);
+            _ = CborSerializer.Deserialize<PlutusData>(plutusBytes);
             return InlineDatumOption.Create(new CborEncodedValue(plutusBytes));
         }
     }

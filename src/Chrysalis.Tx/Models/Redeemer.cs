@@ -35,11 +35,10 @@ public enum RedeemerTag
 public delegate TData RedeemerDataBuilder<TContext, TData>(InputOutputMapping mapping, TContext context, TransactionBuilder transactionBuilder) where TData : ICborType;
 
 /// <summary>
-/// Represents a typed redeemer with its tag, index, data, and execution units.
+/// Represents a typed redeemer with its tag, data, and execution units.
 /// </summary>
 /// <typeparam name="T">The redeemer data type.</typeparam>
 /// <param name="Tag">The redeemer tag identifying its purpose.</param>
-/// <param name="Index">The index into the sorted inputs/mints/etc.</param>
 /// <param name="Data">The redeemer data payload.</param>
 /// <param name="ExUnits">The execution units budget.</param>
-public record Redeemer<T>(RedeemerTag Tag, ulong Index, T Data, ExUnits ExUnits) where T : ICborType;
+public record Redeemer<T>(RedeemerTag Tag, T Data, ExUnits ExUnits) where T : ICborType;

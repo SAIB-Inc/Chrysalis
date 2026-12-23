@@ -408,7 +408,7 @@ public class TransactionBuilderTests
     {
         // Conway UnRegCert (tag 8) carries refund in the certificate
         Certificate cert = UnRegCert.Create(Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
-        Assert.Equal(2_000_000UL, cert.GetRefund(2_000_000, 500_000_000));
+        Assert.Equal(2_000_000UL, cert.GetRefund(2_000_000));
     }
 
     [Fact]
@@ -416,7 +416,7 @@ public class TransactionBuilderTests
     {
         // Legacy StakeDeregistration refunds keyDeposit from protocol params
         Certificate cert = StakeDeregistration.Create(Credential.Create(0, new Hash28(FakeCredentialHash)));
-        Assert.Equal(2_000_000UL, cert.GetRefund(2_000_000, 500_000_000));
+        Assert.Equal(2_000_000UL, cert.GetRefund(2_000_000));
     }
 
     [Fact]
@@ -424,7 +424,7 @@ public class TransactionBuilderTests
     {
         // The pool deposit is returned at the retirement epoch, not in the transaction.
         Certificate cert = PoolRetirement.Create(new PoolId(FakeCredentialHash), 10);
-        Assert.Equal(0UL, cert.GetRefund(2_000_000, 500_000_000));
+        Assert.Equal(0UL, cert.GetRefund(2_000_000));
     }
 
     [Fact]
@@ -432,7 +432,7 @@ public class TransactionBuilderTests
     {
         // Registration certs do not produce refunds
         Certificate cert = RegCert.Create(Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
-        Assert.Equal(0UL, cert.GetRefund(2_000_000, 500_000_000));
+        Assert.Equal(0UL, cert.GetRefund(2_000_000));
     }
 
     [Fact]

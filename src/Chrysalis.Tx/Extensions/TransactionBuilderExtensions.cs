@@ -340,15 +340,6 @@ public static class TransactionBuilderExtensions
     private static CborList<long> Costs(CborList<long>? costs, int version) =>
         costs ?? throw new InvalidOperationException($"The protocol parameters have no Plutus V{version} cost model.");
 
-    /// <summary>
-    /// Computes the script execution fee from the builder's current redeemers and protocol parameters.
-    /// </summary>
-    public static ulong ComputeScriptExecutionFee(this TransactionBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        return FeeEngine.ScriptFee(builder.Redeemers, builder.ProtocolParams!);
-    }
-
     /// <summary>Computes the auxiliary-data hash without building a transaction body.</summary>
     public static TransactionBuilder ComputeAndSetAuxDataHash(this TransactionBuilder builder)
     {
@@ -367,13 +358,6 @@ public static class TransactionBuilderExtensions
     /// </summary>
     internal static bool TrySelectCollateral(TransactionBuilder builder, ulong fee, List<ResolvedInput> availableInputs)
     {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentNullException.ThrowIfNull(availableInputs);
-        if (availableInputs.Count == 0)
-        {
-            throw new ArgumentException("Available inputs for collateral selection cannot be empty.", nameof(availableInputs));
-        }
-
         // Prefer ADA-only UTxOs, falling back to the full pool (including token-bearing UTxOs) when needed.
         List<ResolvedInput> adaOnlyInputs = [.. availableInputs.Where(u => u.Output.Amount is Lovelace)];
         if (adaOnlyInputs.Count > 0 && TryPickCollateral(builder, fee, adaOnlyInputs, out bool changed))
@@ -389,9 +373,9 @@ public static class TransactionBuilderExtensions
         TransactionBuilder builder, ulong fee, List<ResolvedInput> collateralCandidates, out bool changed)
     {
         changed = false;
-        ulong totalCollateral = FeeEngine.RequiredCollateral(fee, builder.ProtocolParams!.CollateralPercentage!.Value);
-        ulong cost = builder.ProtocolParams.AdaPerUTxOByte!.Value;
-        int maxCollateralInputs = (int)(builder.ProtocolParams.MaxCollateralInputs ?? 3);
+        ulong totalCollateral = FeeEngine.RequiredCollateral(fee, FeeEngine.Parameter(builder.ProtocolParams?.CollateralPercentage, nameof(ProtocolParams.CollateralPercentage)));
+        ulong cost = FeeEngine.Parameter(builder.ProtocolParams?.AdaPerUTxOByte, nameof(ProtocolParams.AdaPerUTxOByte));
+        int maxCollateralInputs = (int)(builder.ProtocolParams?.MaxCollateralInputs ?? 3);
 
         List<ResolvedInput> selected = [];
         foreach (ResolvedInput candidate in collateralCandidates
@@ -445,9 +429,6 @@ public static class TransactionBuilderExtensions
         TransactionBuilder builder, List<ResolvedInput> resolvedInputs, string changeAddress,
         HashSet<PoolId>? registeredPools = null)
     {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentNullException.ThrowIfNull(resolvedInputs);
-        ArgumentNullException.ThrowIfNull(changeAddress);
         RemoveChange(builder);
 
         NetValue net = Net(builder, resolvedInputs, registeredPools);
@@ -541,7 +522,7 @@ public static class TransactionBuilderExtensions
                 ? FeeEngine.Parameter(builder.ProtocolParams?.KeyDeposit, nameof(ProtocolParams.KeyDeposit)) : 0;
             ulong poolDeposit = certificate is PoolRegistration
                 ? FeeEngine.Parameter(builder.ProtocolParams?.PoolDeposit, nameof(ProtocolParams.PoolDeposit)) : 0;
-            coin += (Int128)certificate.GetRefund(keyDeposit, poolDeposit) - certificate.GetDeposit(keyDeposit, poolDeposit);
+            coin += (Int128)certificate.GetRefund(keyDeposit) - certificate.GetDeposit(keyDeposit, poolDeposit);
         }
         return coin;
     }
