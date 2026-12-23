@@ -15,13 +15,7 @@ public class TypedIdSurfaceTests
 
     private static readonly string[] IdNames = ["hash", "txid", "policy", "poolid", "signer", "pkh"];
 
-    // Types and members that keep text or bytes on purpose, one reason each. Types and members by name, never a namespace.
-    private static readonly HashSet<string> AllowedTypes =
-    [
-        "BlockfrostUtxo", // the Blockfrost JSON answer, as the service spells it
-        "KupoMatch", "KupoSpentAt", "KupoCreatedAt" // the Kupo JSON answers, as the service spells them
-    ];
-
+    // Members that keep text or bytes on purpose, one reason each. Members by name, never a namespace.
     private static readonly HashSet<string> AllowedMembers =
     [
         "TransactionTemplateBuilder`1.AddRequiredSigner", // a party name, not an id
@@ -35,7 +29,6 @@ public class TypedIdSurfaceTests
         string[] hits =
         [
             .. Surface.SelectMany(assembly => assembly.GetExportedTypes())
-                .Where(type => !AllowedTypes.Contains(type.Name))
                 .SelectMany(Hits)
                 .Where(hit => !AllowedMembers.Contains(hit.Split('(')[0]))
                 .Distinct()

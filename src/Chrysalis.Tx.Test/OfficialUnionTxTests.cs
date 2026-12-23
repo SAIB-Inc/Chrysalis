@@ -232,7 +232,7 @@ public sealed class OfficialUnionTxTests
         Assert.Null(PostAlonzoTransactionOutput.Create(address, Lovelace.Create(1), new DatumOption?(default)).Datum);
         Assert.Null(PostAlonzoTransactionWitnessSet.Create(redeemers: new Redeemers?(default)).Redeemers);
         _ = Assert.Throws<CborValidationException>(() => PostAlonzoTransactionWitnessSet.Create(redeemers: new Redeemers(default(RedeemerList))));
-        _ = Assert.Throws<CborValidationException>(() => MultiAssetExtensions.PolicyId(default));
+        _ = Assert.Throws<CborValidationException>(() => MultiAssetExtensions.PolicyIds(default));
         _ = Assert.Throws<CborValidationException>(() => MultiAssetExtensions.TokenBundleByPolicyId(default, new string('a', 56)));
         _ = Assert.Throws<CborValidationException>(() => ScriptContextBuilder.ExtractRedeemers(new Redeemers?(default)));
         _ = Assert.Throws<CborValidationException>(() => FeeEngine.ScriptFee(new Redeemers?(default), pp));

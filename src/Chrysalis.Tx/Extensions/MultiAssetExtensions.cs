@@ -15,7 +15,7 @@ public static class MultiAssetExtensions
     /// </summary>
     /// <param name="self">The multi-asset value.</param>
     /// <returns>An enumerable of policy ID hex strings.</returns>
-    public static IEnumerable<string> PolicyId(this MultiAsset self) => self switch
+    public static IEnumerable<string> PolicyIds(this MultiAsset self) => self switch
     {
         MultiAssetOutput multiAssetOutput => multiAssetOutput.Value.Select(kv => Convert.ToHexString(kv.Key.AsSpan())),
         MultiAssetMint multiAssetMint => multiAssetMint.Value.Select(kv => Convert.ToHexString(kv.Key.AsSpan())),
@@ -53,7 +53,7 @@ public static class MultiAssetExtensions
     private static PolicyId? DecodePolicyId(string policyId)
     {
         ArgumentNullException.ThrowIfNull(policyId);
-        return Codec.Types.PolicyId.TryParse(policyId, out PolicyId policy) ? policy : null;
+        return PolicyId.TryParse(policyId, out PolicyId policy) ? policy : null;
     }
 
     private static Dictionary<string, TQuantity>? FindTokenBundle<TBundle, TQuantity>(

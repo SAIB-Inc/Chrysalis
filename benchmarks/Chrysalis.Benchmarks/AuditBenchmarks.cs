@@ -191,8 +191,11 @@ public class BlockBench
 public class TxBench
 {
     internal CoreBench core = new(); internal ProtocolParams pp = null!; internal PlutusV3Script script; internal RedeemerList redeemers;
+#if CHRYSALIS_PINNED_HARNESS
     internal Tx.Models.RationalNumber step = new(721, 10000000), memory = new(577, 10000);
-#if !CHRYSALIS_PINNED_HARNESS
+#else
+    internal sealed record RationalNumber(ulong Numerator, ulong Denominator);
+    internal RationalNumber step = new(721, 10000000), memory = new(577, 10000);
     private PostMaryTransaction transferDraft, scriptDraft, referenceDraft;
     private FeeInputs transferInputs, scriptInputs, referenceInputs;
     private FeeDraft prepared;

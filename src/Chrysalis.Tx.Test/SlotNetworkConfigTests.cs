@@ -30,7 +30,7 @@ public sealed class SlotNetworkConfigTests
     [InlineData(NetworkType.Preview, 0L, "2022-10-25T00:00:00Z")]
     public void BuiltInProfilesConvertEveryEraBothWays(NetworkType network, long slot, string time)
     {
-        SlotNetworkConfig config = SlotUtil.GetSlotNetworkConfig(network);
+        SlotNetworkConfig config = SlotNetworkConfig.FromNetworkType(network);
         DateTimeOffset expected = DateTimeOffset.Parse(time, CultureInfo.InvariantCulture);
         Assert.Equal(expected.UtcDateTime, SlotUtil.GetUtcTimeFromSlot(config, slot));
         Assert.Equal(slot, SlotUtil.GetSlotFromUtcTime(config, expected.UtcDateTime));
@@ -41,7 +41,7 @@ public sealed class SlotNetworkConfigTests
     [InlineData(NetworkType.Testnet)]
     [InlineData(NetworkType.Unknown)]
     public void NetworksWithoutABuiltInProfileThrow(NetworkType network) =>
-        Assert.Throws<SlotConversionException>(() => SlotUtil.GetSlotNetworkConfig(network));
+        Assert.Throws<SlotConversionException>(() => SlotNetworkConfig.FromNetworkType(network));
 
     [Fact]
     public async Task WithoutAProfileOnlyValidityBoundsFailWithTheTypedError()
