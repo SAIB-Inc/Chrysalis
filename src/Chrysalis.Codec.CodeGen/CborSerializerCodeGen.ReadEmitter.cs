@@ -1075,7 +1075,7 @@ public sealed partial class CborSerializerCodeGen
 
             _ = sb.AppendLine($"bytesConsumed = data.Length - reader.Buffer.Length;");
 
-            // Every type keeps the bytes it was read from, except a record class whose serialized members can change unseen (Parser.KeepsReadBytes).
+            // Every type keeps the bytes it was read from, except one whose serialized members can change unseen (Parser.KeepsReadBytes).
             if (metadata.ShouldPreserveRaw)
             {
                 _ = sb.AppendLine($"{resultName}.Raw = data[..bytesConsumed];");

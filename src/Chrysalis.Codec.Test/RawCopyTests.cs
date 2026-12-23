@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Chrysalis.Codec.Test;
 
-/// <summary>A decoded record class keeps its bytes until a field is assigned; then it writes the change (#262). One that declares a settable member in its body keeps none.</summary>
+/// <summary>A decoded record class keeps its bytes until a field is assigned; then it writes the change (#262). A type with a member that can be set any other way, a record's body member or a class's setter, keeps none.</summary>
 public class RawCopyTests
 {
     [Theory]
@@ -97,6 +97,28 @@ public class RawCopyTests
         Assert.Equal(Paths("A201010305"), Paths(decoded with { }, BodyKeyed.Write));
         Assert.Equal(Paths("A201010306"), Paths(decoded with { Extra = 6 }, BodyKeyed.Write));
     }
+
+    // A class has no with; a setter of its own assigned in place is written, and the first member, read as a two-byte 1, in one byte.
+    [Fact]
+    public void AClassSetterAssignedAfterReadIsWritten()
+    {
+        SetterClass decoded = CborSerializer.Deserialize<SetterClass>(Convert.FromHexString("82180102"));
+        decoded.Second = 4;
+        Assert.Equal(Paths("820104"), Paths(decoded, SetterClass.Write));
+    }
+
+    [Fact]
+    public void AClassSetterAssignedAfterCreateIsWritten()
+    {
+        SetterClass created = SetterClass.Create(1, 2);
+        created.Second = 4;
+        Assert.Equal(Paths("820104"), Paths(created, SetterClass.Write));
+    }
+
+    // InitClass has no setter, and no with reaches the init of a class: nothing can change it after Read, so it writes the bytes it was read from.
+    [Fact]
+    public void AClassWithoutASetterStillWritesItsOriginalBytes() =>
+        Assert.Equal(Paths("82180102"), Paths(CborSerializer.Deserialize<InitClass>(Convert.FromHexString("82180102")), InitClass.Write));
 
     [Fact]
     public void OnlyThePositionalPropertiesTheCompilerWouldMakeAreDeclared()
@@ -193,4 +215,26 @@ public partial record BodyKeyed([CborProperty(1)] int Value) : CborRecord
     [CborProperty(3)] public int Extra { get; init; }
 
     public BodyKeyed(int value, int extra) : this(value) => Extra = extra;
+}
+
+// A class cannot derive from CborRecord, and the generator reads every property a class declares, so Raw and its kin come from a base class.
+public abstract class ClassBytes : ICborType
+{
+    public ReadOnlyMemory<byte> Raw { get; set; }
+    public ulong ConstrIndex => 0;
+    public bool IsIndefinite { get; set; }
+}
+
+[CborSerializable, CborList]
+public partial class SetterClass(long first, long second) : ClassBytes
+{
+    [CborOrder(0)] public long First { get; } = first;
+    [CborOrder(1)] public long Second { get; set; } = second;
+}
+
+[CborSerializable, CborList]
+public partial class InitClass(long first, long second) : ClassBytes
+{
+    [CborOrder(0)] public long First { get; init; } = first;
+    [CborOrder(1)] public long Second { get; } = second;
 }
