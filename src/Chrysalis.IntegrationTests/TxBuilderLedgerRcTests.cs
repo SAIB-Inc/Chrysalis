@@ -109,14 +109,14 @@ public sealed class TxBuilderLedgerRcTests
         int attempts = 0;
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(chain.Address)
             .AddOutput((options, _, _) => { attempts++; options.To = "change"; options.Amount = paid; })
-            .SetPreBuildHook((builder, _, _) =>
+            .AddPreBuildHook((builder, _, _) =>
             {
                 if (attempts == 1)
                 {
                     chain.Require(2, builder.Inputs.Count == 1 && builder.Inputs[0].Index == holder.Outref.Index && builder.Inputs[0].TransactionId.AsSpan().SequenceEqual(holder.Outref.TransactionId.AsSpan()));
                 }
             }).Build();
-        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>((await template(0)).Value);
+        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>((await template(0, cancellationToken)).Value);
         chain.Require(2, attempts == 2 && provider.UtxoQueries == 1 && transaction.Body.Inputs.Count() == 2);
         _ = await chain.AcceptAsync(2, transaction, fromFunds: false, cancellationToken);
         await chain.WaitForAsync(2, DevnetChain.Output(transaction, 0).Outref, cancellationToken);

@@ -33,13 +33,13 @@ public class ProviderCallerTests
             .Build(eval: false);
         if (forbidden)
         {
-            ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(() => template(0));
+            ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(() => template(0, TestContext.Current.CancellationToken));
             Assert.Same(provider.OutrefFailure, error);
             Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
         }
         else
         {
-            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0));
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0, TestContext.Current.CancellationToken));
             Assert.StartsWith("UTxO not found:", error.Message, StringComparison.Ordinal);
         }
         Assert.Equal(["/", change, outref], stub.Requests.Select(r => r.Uri));

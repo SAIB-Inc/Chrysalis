@@ -54,9 +54,12 @@ public sealed class TransactionTemplateBuilder<T>
     private readonly List<string> _requiredSigners = [];
     private NativeScriptBuilder<T>? _nativeScriptBuilder;
     private readonly List<TransactionInput> _excludedUtxos = [];
-    private ulong _validFrom;
+    private ulong? _validFrom;
     private ulong _validTo;
     private Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>>? _evaluator;
+    private CoinSelectionStrategy _coinSelectionStrategy = CoinSelectionStrategy.LargestFirst;
+    private ulong _feePadding;
+    private ulong? _minimumFee;
 
     /// <summary>
     /// Internal factory method called by the non-generic companion class.
@@ -78,12 +81,45 @@ public sealed class TransactionTemplateBuilder<T>
     }
 
     /// <summary>
+    /// Sets the coin selection strategy of every selection the template makes.
+    /// </summary>
+    /// <param name="strategy">The strategy to select inputs by.</param>
+    /// <returns>This builder for chaining.</returns>
+    public TransactionTemplateBuilder<T> UseCoinSelector(CoinSelectionStrategy strategy)
+    {
+        _coinSelectionStrategy = strategy;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a padding to every fee the template calculates.
+    /// </summary>
+    /// <param name="padding">The padding in lovelace.</param>
+    /// <returns>This builder for chaining.</returns>
+    public TransactionTemplateBuilder<T> SetFeePadding(ulong padding)
+    {
+        _feePadding = padding;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets a floor under the fee.
+    /// </summary>
+    /// <param name="minFee">The least fee in lovelace.</param>
+    /// <returns>This builder for chaining.</returns>
+    public TransactionTemplateBuilder<T> SetMinimumFee(ulong minFee)
+    {
+        _minimumFee = minFee;
+        return this;
+    }
+
+    /// <summary>
     /// Adds a pre-build hook for custom transaction modifications.
     /// The template's generated redeemers are built after every hook, against the inputs, reference inputs, mint and withdrawals the hooks leave.
     /// </summary>
     /// <param name="preBuildHook">The hook to execute before building.</param>
     /// <returns>This builder for chaining.</returns>
-    public TransactionTemplateBuilder<T> SetPreBuildHook(PreBuildHook<T> preBuildHook)
+    public TransactionTemplateBuilder<T> AddPreBuildHook(PreBuildHook<T> preBuildHook)
     {
         ArgumentNullException.ThrowIfNull(preBuildHook);
         _preBuildHooks.Add(preBuildHook);
@@ -133,11 +169,11 @@ public sealed class TransactionTemplateBuilder<T>
     }
 
     /// <summary>
-    /// Adds metadata configuration to the template.
+    /// Sets the template's metadata configuration, replacing any set before.
     /// </summary>
     /// <param name="config">The metadata configuration delegate.</param>
     /// <returns>This builder for chaining.</returns>
-    public TransactionTemplateBuilder<T> AddMetadata(MetadataConfig<T> config)
+    public TransactionTemplateBuilder<T> SetMetadata(MetadataConfig<T> config)
     {
         ArgumentNullException.ThrowIfNull(config);
         _metadataConfig = config;
@@ -182,11 +218,11 @@ public sealed class TransactionTemplateBuilder<T>
     }
 
     /// <summary>
-    /// Adds a native script builder to the template.
+    /// Sets the template's native script builder, replacing any set before.
     /// </summary>
     /// <param name="nativeScriptBuilder">The native script builder delegate.</param>
     /// <returns>This builder for chaining.</returns>
-    public TransactionTemplateBuilder<T> AddNativeScript(NativeScriptBuilder<T> nativeScriptBuilder)
+    public TransactionTemplateBuilder<T> SetNativeScript(NativeScriptBuilder<T> nativeScriptBuilder)
     {
         ArgumentNullException.ThrowIfNull(nativeScriptBuilder);
         _nativeScriptBuilder = nativeScriptBuilder;
@@ -269,13 +305,13 @@ public sealed class TransactionTemplateBuilder<T>
         return this;
     }
 
-    private async Task<PostMaryTransaction> EvaluateTemplate(T param, bool eval)
+    private async Task<PostMaryTransaction> EvaluateTemplate(T param, bool eval, CancellationToken cancellationToken)
     {
         BuildRun run = new();
         while (true)
         {
             (int, int) before = run.Progress;
-            if (await Attempt(param, eval, run).ConfigureAwait(false) is { } tx)
+            if (await Attempt(param, eval, run, cancellationToken).ConfigureAwait(false) is { } tx)
             {
                 return tx;
             }
@@ -286,23 +322,23 @@ public sealed class TransactionTemplateBuilder<T>
         }
     }
 
-    private async Task<PostMaryTransaction?> Attempt(T param, bool eval, BuildRun run)
+    private async Task<PostMaryTransaction?> Attempt(T param, bool eval, BuildRun run, CancellationToken cancellationToken)
     {
         BuildContext context = new()
         {
-            TxBuilder = TransactionBuilder.Create(run.ProtocolParams ??= await _provider!.GetParametersAsync().ConfigureAwait(false))
+            TxBuilder = TransactionBuilder.Create(run.ProtocolParams ??= await _provider!.GetParametersAsync(cancellationToken).ConfigureAwait(false))
         };
 
         Dictionary<string, string> parties = ResolveParties(param);
 
-        if (_validFrom > 0)
+        if (_validFrom is { } validFrom)
         {
-            _ = context.TxBuilder.SetValidityIntervalStart(_validFrom);
+            _ = context.TxBuilder.SetValidFrom(validFrom);
         }
 
         if (_validTo > 0)
         {
-            _ = context.TxBuilder.SetTtl(_validTo);
+            _ = context.TxBuilder.SetValidTo(_validTo);
         }
 
         if (!parties.TryGetValue("change", out string? changeAddrBech32))
@@ -327,7 +363,7 @@ public sealed class TransactionTemplateBuilder<T>
         ProcessOutputs(param, context, parties, ref changeIndex, 0);
         ProcessWithdrawals(param, context, parties);
 
-        (List<ResolvedInput> utxos, List<ResolvedInput> allUtxos) = run.Utxos ??= await GetAllUtxos(parties, context).ConfigureAwait(false);
+        (List<ResolvedInput> utxos, List<ResolvedInput> allUtxos) = run.Utxos ??= await GetAllUtxos(parties, context, cancellationToken).ConfigureAwait(false);
 
         Dictionary<(TxId, ulong), ResolvedInput> utxoLookup = [];
         foreach (ResolvedInput utxo in allUtxos)
@@ -344,7 +380,7 @@ public sealed class TransactionTemplateBuilder<T>
         // An estimate the wallet cannot meet is not a verdict. Balance sees the later terms.
         List<ResolvedInput> selected = run.Selected ??= TxBuilder.Choose(pool,
             TransactionBuilderExtensions.Shortfall(context.TxBuilder, specifiedInputsUtxos, feeBuffer) ?? Lovelace.Create(0),
-            orLargest: specifiedInputsUtxos.Count == 0);
+            orLargest: specifiedInputsUtxos.Count == 0, strategy: _coinSelectionStrategy);
 
         // Create a prioritized list of inputs for collateral selection
         List<ResolvedInput> prioritizedInputsForCollateral = [.. selected];
@@ -464,7 +500,7 @@ public sealed class TransactionTemplateBuilder<T>
             BuildRedeemers(context, param, parties, spending);
             if (context.Redeemers.Count > 0 && context.TxBuilder.Redeemers is not RedeemerList)
             {
-                _ = context.TxBuilder.SetRedeemers(RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(context.Redeemers)));
+                _ = context.TxBuilder.WriteRedeemers(RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(context.Redeemers)));
             }
         }
 
@@ -485,8 +521,13 @@ public sealed class TransactionTemplateBuilder<T>
         {
             _ = finalizer.UseEvaluator(_evaluator);
         }
+        _ = finalizer.UseCoinSelector(_coinSelectionStrategy).SetFeePadding(_feePadding);
+        if (_minimumFee is { } minimumFee)
+        {
+            _ = finalizer.SetMinimumFee(minimumFee);
+        }
         PostMaryTransaction? result = await finalizer.Finalize(context.TxBuilder, changeAddrBech32, spending, allUtxos,
-            prioritizedInputsForCollateral, spare, eval).ConfigureAwait(false);
+            prioritizedInputsForCollateral, spare, eval, cancellationToken).ConfigureAwait(false);
         if (!result.HasValue)
         {
             run.Selected = [.. retryPool.Except(spare)];
@@ -499,8 +540,8 @@ public sealed class TransactionTemplateBuilder<T>
     /// </summary>
     /// <param name="eval">Whether to evaluate Plutus scripts.</param>
     /// <returns>A delegate that builds transactions from parameters.</returns>
-    public TransactionTemplate<T> Build(bool eval = true) => async param =>
-        await EvaluateTemplate(param, eval).ConfigureAwait(false);
+    public TransactionTemplate<T> Build(bool eval = true) => async (param, cancellationToken) =>
+        await EvaluateTemplate(param, eval, cancellationToken).ConfigureAwait(false);
 
     private Dictionary<string, string> ResolveParties(T param)
     {
@@ -525,7 +566,8 @@ public sealed class TransactionTemplateBuilder<T>
 
     private async Task<(List<ResolvedInput> changeUtxos, List<ResolvedInput> allUtxos)> GetAllUtxos(
     Dictionary<string, string> parties,
-    BuildContext context)
+    BuildContext context,
+    CancellationToken cancellationToken)
     {
         // Collect all unique addresses that need UTxO fetching
         HashSet<string> addressesToFetch = [parties["change"]!];
@@ -540,7 +582,7 @@ public sealed class TransactionTemplateBuilder<T>
 
         // Single batched call instead of multiple sequential calls
         List<ResolvedInput> allUtxos = addressesToFetch.Count > 0
-            ? await _provider!.GetUtxosAsync([.. addressesToFetch]).ConfigureAwait(false)
+            ? await _provider!.GetUtxosAsync([.. addressesToFetch], cancellationToken).ConfigureAwait(false)
             : [];
 
         // Add pre-resolved UTxOs (from InputOptions.Utxo / ReferenceInputOptions.Utxo)
@@ -549,7 +591,7 @@ public sealed class TransactionTemplateBuilder<T>
         // Fetch unresolved outrefs (UtxoRef without From or Utxo)
         foreach (TransactionInput outRef in context.UnresolvedOutRefs)
         {
-            ResolvedInput resolved = await _provider!.GetUtxoByOutRefAsync(outRef.TransactionId, outRef.Index).ConfigureAwait(false)
+            ResolvedInput resolved = await _provider!.GetUtxoByOutRefAsync(outRef.TransactionId, outRef.Index, cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"UTxO not found: {outRef.TransactionId}#{outRef.Index}. The UTxO may have been spent or the provider may not have indexed it yet.");
             allUtxos.Add(resolved);
         }
