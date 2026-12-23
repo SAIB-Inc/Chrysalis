@@ -13,6 +13,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core;
 [Union]
 public readonly partial struct Block : ICborType;
 
+/// <summary>A block of Shelley, Allegra, Mary or Alonzo: those eras share one shape.</summary>
 [CborSerializable]
 [CborList]
 public readonly partial record struct AlonzoCompatibleBlock : ICborType

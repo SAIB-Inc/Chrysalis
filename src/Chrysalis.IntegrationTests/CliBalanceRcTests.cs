@@ -46,7 +46,7 @@ public sealed class CliBalanceRcTests
         chain.Facts.Set("fee_b", pp.MinFeeB!.Value);
         chain.Facts.Set("utxo_cost_per_byte", pp.AdaPerUTxOByte!.Value);
         chain.Facts.Set("protocol_major", pp.ProtocolVersion!.Value.Major);
-        chain.Facts.Set("protocol_minor", pp.ProtocolVersion!.Value.SequenceNumber);
+        chain.Facts.Set("protocol_minor", pp.ProtocolVersion!.Value.Minor);
         chain.Facts.Set("node_version", Env.Required(Env.NodeVersion).Split('.').Select(part => int.Parse(part, CultureInfo.InvariantCulture)));
         chain.Facts.Set("cli_version", OracleCli.SourceForNode(Env.Required(Env.NodeVersion)).GetProperty("version").GetString()!.Split('.').Select(part => int.Parse(part, CultureInfo.InvariantCulture)));
         string parameterFile = chain.TempFile("parameters.json");

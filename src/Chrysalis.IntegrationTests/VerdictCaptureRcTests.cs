@@ -110,7 +110,7 @@ public sealed class VerdictCaptureRcTests
         await using DevnetChain chain = await DevnetChain.OpenAsync(key, "verdicts", cancellationToken);
         int version = (int)chain.Parameters.ProtocolVersion!.Value.Major;
         chain.Facts.Set("protocol_major", version);
-        chain.Facts.Set("protocol_minor", chain.Parameters.ProtocolVersion!.Value.SequenceNumber);
+        chain.Facts.Set("protocol_minor", chain.Parameters.ProtocolVersion!.Value.Minor);
         Shape[] shapes = [.. Shapes.Where(shape => shape.Accepted(version) is not null)];
         chain.Require(1, shapes.Length != 0);
         string suffix = "_v" + version.ToString(CultureInfo.InvariantCulture);

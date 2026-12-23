@@ -148,7 +148,7 @@ public sealed class DijkstraParameterTests
         Assert.Null(parameters.MaxPledgeLeverage);
         Assert.True(parameters.PerasBootstrapRound is { Count: 0 });
         Assert.Equal(12UL, parameters.ProtocolVersion?.Major);
-        Assert.Equal(0UL, parameters.ProtocolVersion?.SequenceNumber);
+        Assert.Equal(0UL, parameters.ProtocolVersion?.Minor);
     }
 
     // SYNTHETIC: this row proves that each new member is read at the place the code gives it, one place per member after the 31 old ones, in the order of the [CborOrder] values.

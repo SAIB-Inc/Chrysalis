@@ -287,7 +287,7 @@ public class DijkstraShapeTests
         DijkstraBlock block = Assert.IsType<DijkstraBlock>(CborSerializer.Deserialize<BlockWithEra>(Golden(file, sha256)).Block.Value);
         BabbageHeaderBody header = Assert.IsType<BabbageHeaderBody>(block.Header.HeaderBody.Value);
         Assert.Equal(12UL, header.ProtocolVersion.Major);
-        Assert.Equal(0UL, header.ProtocolVersion.SequenceNumber);
+        Assert.Equal(0UL, header.ProtocolVersion.Minor);
         Assert.Empty(block.Body.Transactions);
         Assert.Null(block.Body.LeiosCertificate);
         Assert.Null(block.Body.PerasCertificate);

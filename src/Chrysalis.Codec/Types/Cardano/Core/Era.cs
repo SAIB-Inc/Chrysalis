@@ -1,5 +1,6 @@
 namespace Chrysalis.Codec.Types.Cardano.Core;
 
+/// <summary>A ledger era, Byron 0 to Dijkstra 7: not the era number a block carries on the wire.</summary>
 public enum Era
 {
     Byron = 0,

@@ -353,7 +353,7 @@ public class OfficialUnionFirstFamilyTests
         byte[] versionWire = Convert.FromHexString("A10E820900");
         BabbageProtocolParamUpdate versionUpdate = BabbageProtocolParamUpdate.Read(versionWire);
         Assert.Equal(9UL, versionUpdate.ProtocolVersion?.Major);
-        Assert.Equal(0UL, versionUpdate.ProtocolVersion?.SequenceNumber);
+        Assert.Equal(0UL, versionUpdate.ProtocolVersion?.Minor);
         Assert.Equal(versionWire, BabbageProtocolParamUpdate.Create(protocolVersion: ProtocolVersion.Create(9, 0)).Raw.ToArray());
     }
 

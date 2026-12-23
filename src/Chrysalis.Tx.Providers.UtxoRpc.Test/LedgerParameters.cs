@@ -26,7 +26,7 @@ internal static class LedgerParameters
         ["poolPledgeInfluence"] = p.PoolPledgeInfluence,
         ["monetaryExpansion"] = p.ExpansionRate,
         ["treasuryCut"] = p.TreasuryGrowthRate,
-        ["protocolVersion"] = new Dictionary<string, object?> { ["major"] = p.ProtocolVersion?.Major, ["minor"] = p.ProtocolVersion?.SequenceNumber },
+        ["protocolVersion"] = new Dictionary<string, object?> { ["major"] = p.ProtocolVersion?.Major, ["minor"] = p.ProtocolVersion?.Minor },
         ["minPoolCost"] = p.MinPoolCost,
         ["utxoCostPerByte"] = p.AdaPerUTxOByte,
         ["costModels"] = new Dictionary<string, object?>
