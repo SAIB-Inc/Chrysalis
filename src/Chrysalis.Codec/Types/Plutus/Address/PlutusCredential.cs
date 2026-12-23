@@ -4,7 +4,7 @@ using Chrysalis.Codec.Serialization.Attributes;
 namespace Chrysalis.Codec.Types.Plutus.Address;
 
 /// <summary>
-/// Abstract base for Plutus credential types used in addresses.
+/// A Plutus credential: a verification key credential or a script credential.
 /// </summary>
 [CborSerializable]
 [CborUnion]
