@@ -2,6 +2,7 @@
 root = true
 
 [*.cs]
+end_of_line = lf
 
 # ── Style preferences ──
 csharp_style_namespace_declarations = file_scoped
