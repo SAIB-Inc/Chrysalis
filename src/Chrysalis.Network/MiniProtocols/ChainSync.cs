@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Network.Cbor.ChainSync;
-using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.Core;
 using Chrysalis.Network.Multiplexer;
 using Point = Chrysalis.Network.Cbor.Common.Point;
@@ -28,7 +27,7 @@ public enum ChainSyncState
 /// <summary>
 /// Implementation of the Ouroboros ChainSync mini-protocol.
 /// </summary>
-public class ChainSync : IMiniProtocol
+public class ChainSync
 {
     private readonly ChannelBuffer _buffer;
     private readonly ReadOnlyMemory<byte> _preEncodedNextRequest;
@@ -101,8 +100,7 @@ public class ChainSync : IMiniProtocol
 
         EnsureNoneOwed("find an intersection");
 
-        Points message = new([.. points]);
-        MessageFindIntersect messageCbor = ChainSyncMessages.FindIntersect(message);
+        MessageFindIntersect messageCbor = ChainSyncMessages.FindIntersect([.. points]);
         using ReplyLimit.Wait? wait = _replies?.Start(Protocol);
         await _buffer.SendFullMessageAsync<ChainSyncMessage>(messageCbor, cancellationToken).ConfigureAwait(false);
 

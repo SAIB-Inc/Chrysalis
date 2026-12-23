@@ -37,10 +37,6 @@ internal static class HandshakeWireValidation
 
     private static void ValidateTable(VersionTable table)
     {
-        if (!HandshakeVersionTables.ValidateWire(table))
-        {
-            throw new FormatException("Handshake version tables require definite, strictly ascending, distinct keys.");
-        }
         switch (table)
         {
             case N2CVersionTable n2c:

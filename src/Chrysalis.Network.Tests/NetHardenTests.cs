@@ -36,7 +36,7 @@ public sealed class NetHardenTests
             {
                 _ = await Assert.ThrowsAsync<InvalidOperationException>(() => start.WaitAsync(N5Wire.Deadline, CancellationToken.None));
                 Assert.Null(client.NegotiatedVersion);
-                Assert.False(client.IsKeepAliveHealthy());
+                Assert.False(client.IsKeepAliveRunning);
                 _ = await Assert.ThrowsAsync<ConnectionClosedException>(() => client.ChainSync.DoneAsync(CancellationToken.None));
             }
         }
@@ -81,7 +81,7 @@ public sealed class NetHardenTests
             Assert.True(next.IsFaulted, "A second request did not fault while the cancelled request's reply was still owed.");
             _ = await Assert.ThrowsAsync<InvalidOperationException>(() => next);
             Assert.Equal(written, bearer.Output.Bytes.Length);
-            Assert.True(client.IsPlexerHealthy());
+            Assert.True(client.IsConnected);
 
             if (call == "submit")
             {
@@ -209,14 +209,14 @@ public sealed class NetHardenTests
                 Assert.False(release.IsCompleted);
                 timer.Fire();
                 await release.WaitAsync(N5Wire.Deadline, CancellationToken.None);
-                Assert.Equal(ProtocolType.LocalStateQuery, Assert.IsType<ReplyTimeoutException>(client.GetPlexerException()).Protocol);
+                Assert.Equal(ProtocolType.LocalStateQuery, Assert.IsType<ReplyTimeoutException>(client.ConnectionException).Protocol);
             }
             else
             {
                 await release.WaitAsync(N5Wire.Deadline, CancellationToken.None);
                 Assert.True(timer.Disposed);
                 timer.Fire();
-                Assert.True(client.IsPlexerHealthy());
+                Assert.True(client.IsConnected);
             }
         }
         finally

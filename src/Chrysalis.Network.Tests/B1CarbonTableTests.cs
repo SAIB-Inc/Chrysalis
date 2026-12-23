@@ -57,22 +57,20 @@ public sealed class B1CarbonTableTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void DirectWriterRejectsDuplicateWireVersionsAndSerializerPreservesCause(bool n2c)
+    public void DuplicateWireVersionsAreRejectedBeforeWriting(bool n2c)
     {
         VersionTable table = DuplicateTable(n2c);
         ArrayBufferWriter<byte> output = new();
         if (table is N2CVersionTable clientTable)
         {
-            _ = Assert.Throws<ArgumentException>(() => N2CVersionTable.Write(output, clientTable));
-            CborValidationException wrapped = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(clientTable));
-            _ = Assert.IsType<ArgumentException>(wrapped.InnerException);
+            _ = Assert.Throws<CborValidationException>(() => N2CVersionTable.Write(output, clientTable));
+            _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(clientTable));
         }
         else
         {
             N2NVersionTable nodeTable = Assert.IsType<N2NVersionTable>(table);
-            _ = Assert.Throws<ArgumentException>(() => N2NVersionTable.Write(output, nodeTable));
-            CborValidationException wrapped = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(nodeTable));
-            _ = Assert.IsType<ArgumentException>(wrapped.InnerException);
+            _ = Assert.Throws<CborValidationException>(() => N2NVersionTable.Write(output, nodeTable));
+            _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(nodeTable));
         }
         Assert.Equal(0, output.WrittenCount);
     }

@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <Compile Include="../Chrysalis.Codec.Test/AllocationAssert.cs" Link="AllocationAssert.cs" />
+    <Compile Include="../Chrysalis.Tx.Providers.UtxoRpc.Test/LedgerParameters.cs" Link="LedgerParameters.cs" />
     <EmbeddedResource Include="Fixtures/Preprod/**/*" />
     <EmbeddedResource Include="Fixtures/Receive/*.cbor" />
     <EmbeddedResource Include="Fixtures/Receive/manifest.json" />
@@ -18,6 +19,8 @@
     <EmbeddedResource Include="Receive/Frozen/*.cs" />
     <EmbeddedResource Include="Receive/Frozen/SOURCE.json" />
     <EmbeddedResource Include="../Chrysalis.Tx.Test/TestData/cli/inputs/cardano-cli/preview-era-history.json" LogicalName="Cli/preview-era-history.json" />
+    <EmbeddedResource Include="../Chrysalis.IntegrationTests/Golden/Dijkstra/parameters.json" LogicalName="Chrysalis.Network.Tests.Fixtures.Dijkstra.parameters.json" />
+    <EmbeddedResource Include="../Chrysalis.IntegrationTests/Golden/Dijkstra/parameters.node-answer.cbor" LogicalName="Chrysalis.Network.Tests.Fixtures.Dijkstra.parameters.node-answer.cbor" />
     <EmbeddedResource Include="Fixtures/Handshake/**/*">
       <LogicalName>$([System.String]::Copy('Chrysalis.Network.Tests.%(Identity)').Replace('\', '.').Replace('/', '.'))</LogicalName>
     </EmbeddedResource>

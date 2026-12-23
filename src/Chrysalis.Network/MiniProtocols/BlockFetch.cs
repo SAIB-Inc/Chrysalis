@@ -25,7 +25,7 @@ public enum BlockFetchState
 /// <summary>
 /// Implementation of the Ouroboros BlockFetch mini-protocol (N2N, channel 3).
 /// </summary>
-public class BlockFetch(AgentChannel channel) : IMiniProtocol
+public class BlockFetch(AgentChannel channel)
 {
     private readonly ChannelBuffer _buffer = new(channel);
     private bool _held;

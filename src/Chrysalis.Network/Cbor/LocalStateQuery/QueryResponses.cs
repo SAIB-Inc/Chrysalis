@@ -19,6 +19,7 @@ public partial record CurrentEraQueryResponse(
 
 /// <summary>
 /// Represents the response to a UTxO-by-address query in the LocalStateQuery mini-protocol.
+/// The one-item list is consensus's era-match wrapper, <c>[utxos]</c>; <c>[queryEra, ledgerEra]</c> is an era mismatch.
 /// </summary>
 /// <param name="Utxos">A map of transaction inputs to their corresponding transaction outputs.</param>
 [CborSerializable]
@@ -29,6 +30,8 @@ public partial record UtxoByAddressResponse(
 
 /// <summary>
 /// Represents the response to a current protocol parameters query in the LocalStateQuery mini-protocol.
+/// A Dijkstra node answers with 54 places, a Conway node with 31 and a Babbage node with 22.
+/// The one-item list is consensus's era-match wrapper, <c>[params]</c>; <c>[queryEra, ledgerEra]</c> is an era mismatch.
 /// </summary>
 /// <param name="ProtocolParams">The current protocol parameters of the Cardano network.</param>
 [CborSerializable]
@@ -36,13 +39,6 @@ public partial record UtxoByAddressResponse(
 public partial record CurrentProtocolParamsResponse(
     [CborOrder(0)] ProtocolParams ProtocolParams
 ) : CborRecord;
-
-/// <summary>
-/// Represents a Cardano era identifier used in LocalStateQuery responses.
-/// </summary>
-/// <param name="Era">The numeric identifier of the era.</param>
-[CborSerializable]
-public partial record CurrentEra(ulong Era) : CborRecord;
 
 /// <summary>
 /// The answer to the system-start query: the UTC time of slot zero, in the node's three fields.

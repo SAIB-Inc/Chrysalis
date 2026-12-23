@@ -2327,7 +2327,8 @@ public partial class GeneratorIsolationTests
                             || !CborSerializer.Serialize(new LaterDiscUnion(LaterDiscA.Read(wireA))).AsSpan().SequenceEqual(wireA))
                             throw new InvalidOperationException("LaterDiscA round-trip failed.");
                     }
-                    if (!CborSerializer.Serialize(new LaterDiscUnion(LaterDiscA.Create(0, 7, "a"))).AsSpan().SequenceEqual(fullA))
+                    if (!CborSerializer.Serialize(new LaterDiscUnion(LaterDiscA.Create(0, 7, "a"))).AsSpan().SequenceEqual(fullA)
+                        || !CborSerializer.Serialize(new LaterDiscUnion(LaterDiscA.Create(0, 7))).AsSpan().SequenceEqual(nullA))
                         throw new InvalidOperationException("LaterDiscA.Create round-trip failed.");
 
                     foreach (byte[] wireB in new byte[][] { nullB, fullB, indefNullB })

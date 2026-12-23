@@ -56,7 +56,7 @@
   },
   "dijkstranet": {
     "manifest": "Dijkstra/manifest.json",
-    "manifest_sha256": "8afe054af26deafbea9f660fd40dc3e5d4b55202481c1df7d9e7bd678984d692",
+    "manifest_sha256": "cf731c6fed3fdf7b5d2f9482b76f17808269fd4e0893004b0dddc81e36b8f892",
     "golden_class": "DJ",
     "notice": "Pinned independent DijkstraNet fork window, CLI queries and acceptance of one Chrysalis-built Conway transaction; replayed without a node.",
     "repository": "https://github.com/input-output-hk/cardano-playground",

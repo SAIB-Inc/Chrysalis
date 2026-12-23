@@ -11,8 +11,6 @@ namespace Chrysalis.Network.Multiplexer;
 /// Represents a bidirectional communication channel for a specific protocol.
 /// </summary>
 /// <remarks>
-/// Read path consumes queue items: Demuxer/Plexer items hold complete messages; caller-made items follow their producer.
-/// Caller-made channels must not change an item after queuing it: received messages may keep slices of it.
 /// All sends serialize on the bearer write lock and flush the bearer directly.
 /// </remarks>
 public sealed class AgentChannel
@@ -30,7 +28,7 @@ public sealed class AgentChannel
     /// share its write lock (and thereby share their send state). The caller owns transport disposal.
     /// A send fault is permanent for the lock; use a new lock for a new bearer.
     /// </summary>
-    public AgentChannel(ProtocolType protocolId, PipeWriter bearerWriter,
+    internal AgentChannel(ProtocolType protocolId, PipeWriter bearerWriter,
         ChannelReader<ReadOnlyMemory<byte>> demuxReader, SemaphoreSlim bearerWriteLock, ProtocolMode mode = ProtocolMode.Initiator)
         : this(protocolId, bearerWriter, demuxReader,
             GetStandaloneConnection(bearerWriter, demuxReader, bearerWriteLock), mode) => WholeMessages = false;

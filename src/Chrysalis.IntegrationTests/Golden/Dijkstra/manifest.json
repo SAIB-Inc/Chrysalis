@@ -139,6 +139,10 @@
       "sha256": "0fa3f47de768dd1e216ae98f76f9e682bff06610a7dd791bae81fe67609ded3a"
     },
     {
+      "path": "parameters.node-answer.cbor",
+      "sha256": "53223834b0afc978bbf3dd6addab73bbde221c99c4d1af461e5b3b0a47e53769"
+    },
+    {
       "path": "shelley-genesis.json",
       "sha256": "f1b29cfa42145f242c47fa7ace438f3cea1b7045b0f2bff61521d7f4cead7e9b"
     },

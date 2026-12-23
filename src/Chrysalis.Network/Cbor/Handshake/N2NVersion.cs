@@ -8,14 +8,6 @@ namespace Chrysalis.Network.Cbor.Handshake;
 /// </summary>
 public static class N2NVersions
 {
-    /// <summary>Node-to-node protocol version 7.</summary>
-    public static N2NVersion V7 => new(7);
-    /// <summary>Node-to-node protocol version 8.</summary>
-    public static N2NVersion V8 => new(8);
-    /// <summary>Node-to-node protocol version 9.</summary>
-    public static N2NVersion V9 => new(9);
-    /// <summary>Node-to-node protocol version 10.</summary>
-    public static N2NVersion V10 => new(10);
     /// <summary>Node-to-node protocol version 11.</summary>
     public static N2NVersion V11 => new(11);
     /// <summary>Node-to-node protocol version 12.</summary>

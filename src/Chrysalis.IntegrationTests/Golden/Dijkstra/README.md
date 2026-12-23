@@ -36,6 +36,16 @@ public transaction id, 2,000,000-lovelace transfer and 168,493-lovelace fee.
 `utxos-before.json` and `utxos-after.json` retain the independent node results.
 The signing file stayed on the PC; only its test process read it in place.
 
+## Node answer to the parameters query
+
+`parameters.node-answer.cbor` is the whole reply message `[4, result]` of a
+cardano-node 11.2.1 synced to public DijkstraNet (network magic 6), to the era-7
+current-parameters query `820082078103`. It was captured on 2026-12-15 (UTC), in
+epoch 58, and is 3,777 bytes with SHA-256
+`53223834b0afc978bbf3dd6addab73bbde221c99c4d1af461e5b3b0a47e53769`.
+`DijkstraParameterQueryTests` reads it through the parameters helper and compares
+it with `parameters.json` over all 54 parameters.
+
 ## Replay
 
 `B1GoldenProvenanceTests.DijkstraGoldensPinBothSidesOfTheForkAndTheAcceptedConwayTransaction`

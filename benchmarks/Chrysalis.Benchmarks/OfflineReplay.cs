@@ -32,7 +32,7 @@ internal static class OfflineReplay
             BlockWithEra block = CborSerializer.Deserialize<BlockWithEra>(blocks[i]);
             Tip tip = new(Point.Specific(ReadApi.Slot(block.Block), new(Convert.FromHexString(ReadApi.HeaderHashText(block.Block)))), 1);
             n2c[i] = Segment(ProtocolType.ClientChainSync, CborSerializer.Serialize(new N2CMessageRollForward(2, new CborEncodedValue(blocks[i]), tip)));
-            N2NBlockHeader header = N2NBlockHeader.Create(6, new ShelleyN2NHeader(new CborEncodedValue(ReadApi.HeaderOf(block.Block).Raw)));
+            N2NBlockHeader header = N2NBlockHeader.Create(6, CborAny.From(new CborEncodedValue(ReadApi.HeaderOf(block.Block).Raw)));
             headers[i] = Segment(ProtocolType.NodeChainSync, CborSerializer.Serialize(new N2NMessageRollForward(2, header, tip)));
             bodies[i] = Segment(ProtocolType.BlockFetch, CborSerializer.Serialize(new BlockBody(4, new CborEncodedValue(blocks[i]))));
         }
