@@ -126,7 +126,7 @@ Drop an Aiken-compiled `plutus.json` into your project and get fully typed, seri
 </ItemGroup>
 ```
 
-The source generator reads [CIP-0057](https://cips.cardano.org/cip/CIP-0057) blueprint schemas and emits records with full CBOR serialization — types appear in IntelliSense immediately:
+The source generator reads [CIP-0057](https://cips.cardano.org/cip/CIP-0057) blueprint schemas and emits records with full CBOR serialization (an inline list, map, constructor or anyOf field is `PlutusData`) — types appear in IntelliSense immediately:
 
 ```csharp
 using MyProject.Blueprint;
@@ -143,7 +143,7 @@ byte[] cbor = CborSerializer.Serialize(datum);
 SimpleDatum decoded = CborSerializer.Deserialize<SimpleDatum>(cbor);
 ```
 
-Each validator becomes a class named after its title (`pool.pool.spend` → `PoolPoolSpend`) with `CompiledCode`, `PlutusVersion`, `Script`, `Hash` and its addresses (`MainnetAddress`, `TestnetAddress`, `GetAddress`); the addresses are generated when the project references `Chrysalis.Wallet`. A validator without parameters has them as static members. A validator with parameters is created with them, in blueprint order, and its script, hash and addresses are those of the code with the parameters applied; this needs `Chrysalis.Tx` as well (the `Chrysalis` package brings both). A project without `Chrysalis.Tx` still builds: such a validator then keeps only `CompiledCode` and `PlutusVersion`, and the generator reports warning `BLUEPRINT003`.
+Each validator becomes a class named after its title (`pool.pool.spend` → `PoolPoolSpend`) with `CompiledCode`, `PlutusVersion`, `Script`, `Hash` and its addresses (`MainnetAddress`, `TestnetAddress`, `GetAddress`); the addresses are generated when the project references `Chrysalis.Wallet`. `Script`, and the constructor of a validator with parameters, exist only when `preamble.plutusVersion` is `v1`, `v2` or `v3`; otherwise the generator reports warning `BLUEPRINT004`. A validator without parameters has them as static members. A validator with parameters is created with them, in blueprint order, and its script, hash and addresses are those of the code with the parameters applied; this needs `Chrysalis.Tx` as well (the `Chrysalis` package brings both). A project without `Chrysalis.Tx` still builds: such a validator then keeps only `CompiledCode` and `PlutusVersion`, and the generator reports warning `BLUEPRINT003`.
 
 ```csharp
 // Without parameters: static members

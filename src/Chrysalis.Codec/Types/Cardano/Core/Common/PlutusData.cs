@@ -20,6 +20,13 @@ public readonly partial record struct PlutusMap : ICborType
     public partial List<KeyValuePair<PlutusData, PlutusData>> Value { get; }
 }
 
+/// <summary>A Plutus map with typed keys and values: a list of pairs in their order, equal keys kept.</summary>
+[CborSerializable]
+public readonly partial record struct PlutusMap<TKey, TValue> : ICborType
+{
+    public partial List<KeyValuePair<TKey, TValue>> Value { get; }
+}
+
 [CborSerializable]
 public readonly partial record struct PlutusList : ICborType
 {

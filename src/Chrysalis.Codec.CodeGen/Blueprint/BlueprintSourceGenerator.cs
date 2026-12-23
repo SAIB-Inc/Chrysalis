@@ -30,24 +30,56 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                 compilation.GetTypeByMetadataName("Chrysalis.Tx.Extensions.ScriptExtensions") is not null,
                 compilation.GetTypeByMetadataName("Chrysalis.Wallet.Models.Addresses.Address") is not null));
 
-        context.RegisterSourceOutput(blueprints.Combine(references), static (ctx, input) =>
+        context.RegisterSourceOutput(blueprints.Collect().Combine(references), static (ctx, input) =>
         {
-            try
+            DiagnosticDescriptor failed = new(
+                "BLUEPRINT001",
+                "Blueprint generation failed",
+                "Failed to generate types from blueprint: {0}",
+                "Chrysalis.Blueprint",
+                DiagnosticSeverity.Warning,
+                isEnabledByDefault: true);
+
+            List<(string Path, BlueprintFile Blueprint)> parsed = [];
+            foreach ((string path, string json) in input.Left)
             {
-                GenerateSource(ctx, BlueprintParser.Parse(input.Left.Json), input.Right.HasTx, input.Right.HasWallet);
+                try
+                {
+                    parsed.Add((path, BlueprintParser.Parse(json)));
+                }
+                catch (Exception ex)
+                {
+                    ctx.ReportDiagnostic(Diagnostic.Create(failed, Location.Create(path, default, default), ex.Message));
+                }
             }
-            catch (Exception ex)
+
+            foreach (IGrouping<string, (string Path, BlueprintFile Blueprint)> sameNamespace in parsed.GroupBy(static file => NamingConventions.NamespaceFromTitle(file.Blueprint.Preamble?.Title), StringComparer.OrdinalIgnoreCase))
             {
-                ctx.ReportDiagnostic(Diagnostic.Create(
-                    new DiagnosticDescriptor(
-                        "BLUEPRINT001",
-                        "Blueprint generation failed",
-                        "Failed to generate types from blueprint: {0}",
-                        "Chrysalis.Blueprint",
-                        DiagnosticSeverity.Warning,
-                        isEnabledByDefault: true),
-                    Location.Create(input.Left.Path, default, default),
-                    ex.Message));
+                (string Path, BlueprintFile Blueprint)[] files = [.. sameNamespace];
+                if (files.Length > 1)
+                {
+                    ctx.ReportDiagnostic(Diagnostic.Create(
+                        new DiagnosticDescriptor(
+                            "BLUEPRINT005",
+                            "Blueprints share a namespace",
+                            "Blueprints {0} give the namespace '{1}' (equal ignoring case), so none of them is generated; give each blueprint a preamble.title of its own",
+                            "Chrysalis.Blueprint",
+                            DiagnosticSeverity.Warning,
+                            isEnabledByDefault: true),
+                        Location.None,
+                        string.Join(", ", files.Select(static file => file.Path)),
+                        sameNamespace.Key));
+                    continue;
+                }
+
+                try
+                {
+                    GenerateSource(ctx, files[0].Blueprint, input.Right.HasTx, input.Right.HasWallet);
+                }
+                catch (Exception ex)
+                {
+                    ctx.ReportDiagnostic(Diagnostic.Create(failed, Location.Create(files[0].Path, default, default), ex.Message));
+                }
             }
         });
     }
@@ -57,7 +89,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         // Phase 1: Resolve type-level name collisions
         ResolveTypeCollisions(resolvedTypes);
 
-        // Phase 2: Resolve constructor name collisions across different unions
+        // Phase 2: Resolve constructor name collisions within one union or across unions
         ResolveConstructorCollisions(resolvedTypes);
 
         // Phase 3: Fix fields where name matches enclosing record name (CS0542)
@@ -66,8 +98,10 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
 
     private static void ResolveTypeCollisions(Dictionary<string, ResolvedType> resolvedTypes)
     {
+        // Only a type that is written can collide.
+        KeyValuePair<string, ResolvedType>[] emitted = [.. resolvedTypes.Where(static kv => kv.Value.Category is TypeCategory.SingleConstructor or TypeCategory.Tuple or TypeCategory.Union)];
         Dictionary<string, List<string>> nameToKeys = [with(StringComparer.OrdinalIgnoreCase)];
-        foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
+        foreach (KeyValuePair<string, ResolvedType> kv in emitted)
         {
             string name = kv.Value.TypeName;
             if (!nameToKeys.TryGetValue(name, out List<string>? list))
@@ -97,7 +131,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
 
         // Handle remaining collisions with numeric suffix
         Dictionary<string, int> seen = [with(StringComparer.OrdinalIgnoreCase)];
-        foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
+        foreach (KeyValuePair<string, ResolvedType> kv in emitted)
         {
             string name = kv.Value.TypeName;
             if (seen.TryGetValue(name, out int count))
@@ -150,6 +184,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                 case TypeCategory.PrimitiveData:
                 case TypeCategory.Option:
                 case TypeCategory.List:
+                case TypeCategory.Map:
                 case TypeCategory.Ref:
                     break;
                 case TypeCategory.SingleConstructor:
@@ -175,12 +210,12 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
             }
 
             // Prefix colliding constructors with their parent union's TypeName
+            Dictionary<ResolvedType, int> prefixed = [];
             foreach ((string _, ResolvedType parent, ResolvedConstructor ctor) in kv.Value)
             {
-                if (hasCtorCollision || hasTypeCollision)
-                {
-                    ctor.Name = parent.TypeName + ctor.Name;
-                }
+                _ = prefixed.TryGetValue(parent, out int earlier);
+                prefixed[parent] = earlier + 1;
+                ctor.Name = earlier == 0 ? parent.TypeName + ctor.Name : parent.TypeName + ctor.Name + (earlier + 1);
             }
         }
     }
@@ -239,16 +274,13 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
     private static void GenerateSource(SourceProductionContext context, BlueprintFile blueprint, bool hasTx, bool hasWallet)
     {
         string ns = NamingConventions.NamespaceFromTitle(blueprint.Preamble?.Title);
-        string plutusVersion = blueprint.Preamble?.PlutusVersion ?? "v3";
+        string plutusVersion = blueprint.Preamble?.PlutusVersion ?? "";
 
         SchemaResolver resolver = new(blueprint.Definitions);
         Dictionary<string, ResolvedType> resolvedTypes = resolver.ResolveAll();
 
         // Resolve name collisions (e.g., two different Tuple definitions)
         ResolveNameCollisions(resolvedTypes);
-
-        // Re-derive all field type strings now that names are final
-        UpdateAllReferences(resolvedTypes, blueprint.Definitions);
 
         CSharpEmitter typeEmitter = new(ns);
         string typesSource = typeEmitter.EmitAllTypes(resolvedTypes);
@@ -295,128 +327,23 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
 
             ValidatorEmitter validatorEmitter = new(ns, plutusVersion, resolver, hasTx, hasWallet);
             string validatorsSource = validatorEmitter.EmitAllValidators(blueprint.Validators);
+
+            if (!validatorEmitter.HasScript)
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    new DiagnosticDescriptor(
+                        "BLUEPRINT004",
+                        "Blueprint without a Plutus version",
+                        "Blueprint '{0}' has plutusVersion '{1}', not v1, v2 or v3, so its validators get no Script member and no constructor that applies parameters; set preamble.plutusVersion to the version its code was compiled for",
+                        "Chrysalis.Blueprint",
+                        DiagnosticSeverity.Warning,
+                        isEnabledByDefault: true),
+                    Location.None,
+                    blueprint.Preamble?.Title,
+                    plutusVersion));
+            }
+
             context.AddSource($"{ns}.Validators.g.cs", SourceText.From(validatorsSource, System.Text.Encoding.UTF8));
-        }
-    }
-
-    /// <summary>
-    /// Re-derives all field type strings after collision resolution so references
-    /// match the final type names (handles renamed tuples, list wrappers, etc.).
-    /// </summary>
-    private static void UpdateAllReferences(
-        Dictionary<string, ResolvedType> resolvedTypes,
-        Dictionary<string, SchemaNode> definitions)
-    {
-        // Phase 1: Fix OptionInnerType and ListElementType to point to actual resolved types
-        // instead of stale copies from cycle detection
-        foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
-        {
-            ResolvedType type = kv.Value;
-            if (!definitions.TryGetValue(kv.Key, out SchemaNode? schema))
-            {
-                continue;
-            }
-
-            List<SchemaNode>? optionFields = schema.AnyOf != null && schema.AnyOf.Count >= 1
-                ? schema.AnyOf[0].Fields : null;
-            if (type.Category == TypeCategory.Option && type.OptionInnerType != null
-                && optionFields != null && optionFields.Count == 1)
-            {
-                SchemaNode innerField = optionFields[0];
-                if (innerField.Ref != null)
-                {
-                    string? innerDefKey = SchemaResolver.ResolveRef(innerField.Ref);
-                    if (innerDefKey != null && resolvedTypes.TryGetValue(innerDefKey, out ResolvedType? innerResolved))
-                    {
-                        type.OptionInnerType = innerResolved;
-                    }
-                }
-            }
-
-            if (type.Category == TypeCategory.List && type.ListElementType != null
-                && schema.ItemsSchema?.Ref != null)
-            {
-                string? elemDefKey = SchemaResolver.ResolveRef(schema.ItemsSchema.Ref);
-                if (elemDefKey != null && resolvedTypes.TryGetValue(elemDefKey, out ResolvedType? elemResolved))
-                {
-                    type.ListElementType = elemResolved;
-                }
-            }
-        }
-
-        // Phase 2: Rebuild field type strings using final resolved type map
-        Dictionary<string, string> defKeyToFinalType = [];
-        foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
-        {
-            HashSet<ResolvedType> chain = [];
-            ResolvedType? link = kv.Value;
-            while (link is { Category: TypeCategory.Option or TypeCategory.List })
-            {
-                if (!chain.Add(link))
-                {
-                    throw new InvalidOperationException($"Definition '{link.DefinitionKey}' is a list or an option of itself, which has no C# type; put a constructor (a schema with fields) between it and itself.");
-                }
-
-                link = link.Category == TypeCategory.Option ? link.OptionInnerType : link.ListElementType;
-            }
-
-            defKeyToFinalType[kv.Key] = SchemaResolver.GetCSharpTypeName(kv.Value);
-        }
-
-        foreach (KeyValuePair<string, ResolvedType> kv in resolvedTypes)
-        {
-            ResolvedType type = kv.Value;
-            if (!definitions.TryGetValue(kv.Key, out SchemaNode? schema))
-            {
-                continue;
-            }
-
-            if (type.Constructors != null && schema.AnyOf != null)
-            {
-                for (int ci = 0; ci < type.Constructors.Count && ci < schema.AnyOf.Count; ci++)
-                {
-                    UpdateConstructorFields(type.Constructors[ci], schema.AnyOf[ci], defKeyToFinalType);
-                }
-            }
-
-            if (type.TupleFields != null && schema.Items != null)
-            {
-                for (int fi = 0; fi < type.TupleFields.Count && fi < schema.Items.Count; fi++)
-                {
-                    UpdateFieldFromSchema(type.TupleFields[fi], schema.Items[fi], defKeyToFinalType);
-                }
-            }
-        }
-    }
-
-    private static void UpdateConstructorFields(
-        ResolvedConstructor ctor, SchemaNode ctorSchema,
-        Dictionary<string, string> defKeyToFinalType)
-    {
-        if (ctorSchema.Fields == null)
-        {
-            return;
-        }
-
-        for (int fi = 0; fi < ctor.Fields.Count && fi < ctorSchema.Fields.Count; fi++)
-        {
-            UpdateFieldFromSchema(ctor.Fields[fi], ctorSchema.Fields[fi], defKeyToFinalType);
-        }
-    }
-
-    private static void UpdateFieldFromSchema(
-        ResolvedField field, SchemaNode fieldSchema,
-        Dictionary<string, string> defKeyToFinalType)
-    {
-        if (fieldSchema.Ref == null)
-        {
-            return;
-        }
-
-        string? defKey = SchemaResolver.ResolveRef(fieldSchema.Ref);
-        if (defKey != null && defKeyToFinalType.TryGetValue(defKey, out string? finalType))
-        {
-            field.CSharpType = finalType;
         }
     }
 }

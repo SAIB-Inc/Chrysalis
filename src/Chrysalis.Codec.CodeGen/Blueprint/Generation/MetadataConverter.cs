@@ -30,6 +30,7 @@ internal static class MetadataConverter
                 case TypeCategory.PrimitiveData:
                 case TypeCategory.Option:
                 case TypeCategory.List:
+                case TypeCategory.Map:
                 case TypeCategory.Ref:
                 default: break;
             }
@@ -114,17 +115,12 @@ internal static class MetadataConverter
         string csharpType = field.CSharpType;
         string fqn = ResolveFullyQualifiedName(csharpType);
         string typeNs = ExtractNamespace(fqn);
-        bool isNullable = field.IsNullable || csharpType.EndsWith("?", StringComparison.Ordinal);
-        string baseType = isNullable && csharpType.EndsWith("?", StringComparison.Ordinal)
-            ? csharpType.TrimEnd('?') : csharpType;
 
-        // Use FQN for propertyType so generated serializer code resolves all types
-        string propertyType = fqn + (isNullable ? "?" : "");
-
+        // Use FQN for the property type so generated serializer code resolves all types
         return new SerializablePropertyMetadata(
             PropertyName: field.Name,
-            PropertyType: propertyType,
-            PropertyTypeFullName: propertyType,
+            PropertyType: fqn,
+            PropertyTypeFullName: fqn,
             PropertyTypeNamespace: typeNs,
             IsList: false,
             IsMap: false,
@@ -140,22 +136,16 @@ internal static class MetadataConverter
             MapValueTypeFullName: null,
             MapKeyTypeNamespace: null,
             MapValueTypeNamespace: null,
-            IsNullable: isNullable,
+            IsNullable: false,
             Size: null,
             IsIndefinite: false,
             IsDefinite: false,
             Order: field.Order,
             PropertyKeyString: null,
             PropertyKeyInt: null,
-            IsOpenGeneric: false,
-            IsPropertyTypeUnion: IsUnionType(baseType)
+            IsOpenGeneric: false
         );
     }
-
-    private static bool IsUnionType(string typeName) =>
-        typeName.StartsWith("I", StringComparison.Ordinal) &&
-        typeName.Length > 1 &&
-        char.IsUpper(typeName[1]);
 
     private static bool TryResolveGlobalRegistrationName(string csharpType, string ns, HashSet<string> emittedLocalTypes, out string globalFqn)
     {
@@ -163,19 +153,18 @@ internal static class MetadataConverter
         int genericStart = baseType.IndexOf('<');
         if (genericStart > 0 && baseType.EndsWith(">", StringComparison.Ordinal))
         {
-            string resolvedOuter = ResolveSimpleType(baseType.Substring(0, genericStart));
-            if (resolvedOuter.StartsWith("global::", StringComparison.Ordinal)
-                && TryResolveGlobalRegistrationName(baseType.Substring(genericStart + 1, baseType.Length - genericStart - 2), ns, emittedLocalTypes, out string resolvedInner))
+            string outer = baseType.Substring(0, genericStart);
+            List<string> resolvedArgs = [.. SplitTypeArguments(baseType.Substring(genericStart + 1, baseType.Length - genericStart - 2)).Select(arg => TryResolveGlobalRegistrationName(arg, ns, emittedLocalTypes, out string resolvedArg) ? resolvedArg : "")];
+            if (outer.StartsWith("global::", StringComparison.Ordinal) && !resolvedArgs.Contains(""))
             {
-                globalFqn = $"{resolvedOuter}<{resolvedInner}>";
+                globalFqn = $"{outer}<{string.Join(", ", resolvedArgs)}>";
                 return true;
             }
             globalFqn = string.Empty;
             return false;
         }
-        string resolved = ResolveSimpleType(baseType);
-        if (resolved.StartsWith("global::", StringComparison.Ordinal)) { globalFqn = resolved; return true; }
-        if (emittedLocalTypes.Contains(resolved)) { globalFqn = $"global::{ns}.{resolved}"; return true; }
+        if (baseType.StartsWith("global::", StringComparison.Ordinal)) { globalFqn = baseType; return true; }
+        if (emittedLocalTypes.Contains(baseType)) { globalFqn = $"global::{ns}.{baseType}"; return true; }
         globalFqn = string.Empty;
         return false;
     }
@@ -190,21 +179,28 @@ internal static class MetadataConverter
         {
             string outer = baseType.Substring(0, genericStart);
             string inner = baseType.Substring(genericStart + 1, baseType.Length - genericStart - 2);
-            string resolvedOuter = ResolveSimpleType(outer);
-            string resolvedInner = ResolveFullyQualifiedName(inner);
-            return $"{resolvedOuter}<{resolvedInner}>";
+            string resolvedInner = string.Join(", ", SplitTypeArguments(inner).Select(ResolveFullyQualifiedName));
+            return $"{outer}<{resolvedInner}>";
         }
 
-        return ResolveSimpleType(baseType);
+        return baseType;
     }
 
-    private static string ResolveSimpleType(string typeName) => typeName switch
+    private static string[] SplitTypeArguments(string inner)
     {
-        "PlutusBoundedBytes" => "global::Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes",
-        "CborOption" => "global::Chrysalis.Codec.Types.CborOption",
-        "CborList" => "global::Chrysalis.Codec.Types.CborList",
-        _ => typeName,
-    };
+        int depth = 0;
+        for (int i = 0; i < inner.Length; i++)
+        {
+            if (inner[i] == ',' && depth == 0)
+            {
+                return [inner.Substring(0, i).Trim(), inner.Substring(i + 1).Trim()];
+            }
+
+            depth += inner[i] switch { '<' => 1, '>' => -1, _ => 0 };
+        }
+
+        return [inner.Trim()];
+    }
 
     private static string ExtractNamespace(string fqn)
     {
