@@ -103,4 +103,4 @@ The constructors still take the index, and a wrong one is refused when the value
 - A text that prints a type name prints the new one: an error for a malformed address byte string names the field path `Chrysalis.Codec.Types.Cardano.Core.Common.AddressBytes.Value`; an error that names a data value prints `UplcDataConstr` where it printed `PlutusDataConstr`, and likewise for the other four records; `typeof(AddressBytes).FullName` and the other full names that reflection gives change with the types. A string in your code or in a stored snapshot that holds an old full name must follow.
 - No encoded or decoded byte changes: the CBOR and Flat codecs, the builtins and the evaluator read and write the same values.
 - `UplcDataList` and `UplcDataConstr` have no `IsDefinite` member; `UplcData.ToCbor()` writes the form the node writes.
-- Older notes under `docs/migration/` name the old types and stay as they were.
+- Older notes under `docs/migration/` may name the old types; the tables above give the new names.
