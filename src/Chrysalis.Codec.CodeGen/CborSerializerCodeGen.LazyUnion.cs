@@ -85,21 +85,6 @@ public sealed partial class CborSerializerCodeGen
         internal static StringBuilder EmitValidateView(StringBuilder sb, SerializableTypeMetadata metadata) =>
             sb.AppendLine($"internal void __ValidateView() {{ if (!new {metadata.Validator}().Validate(this)) {{ throw __CborValidationError(_raw.Length); }} }}");
 
-        // The check Write makes of a case's stored bytes: the call UnionEmitter.EmitCaseCheck makes for a struct case, over the union's own bytes
-        // (the declared index, item count and tag of a list case, else that bytes exist). That helper is private to UnionEmitter, so the call is repeated here once;
-        // LazyWriteChecksEachCaseAsAKeywordUnionDoes fails if the two drift apart.
-        private static string LazyCaseCheck(SerializableTypeMetadata child, string path)
-        {
-            if (child.SerializationType != SerializationType.List || child.CborIndex is not >= 0)
-            {
-                return $"{UnionWire}.CheckCase(data._raw, \"{path}\");";
-            }
-
-            TryGetListArityBounds(child, out int min, out int max);
-            string tag = child.CborTag is int value ? value.ToString(CultureInfo.InvariantCulture) : "null";
-            return $"{UnionWire}.CheckCase(data._raw, \"{path}\", {child.CborIndex.Value.ToString(CultureInfo.InvariantCulture)}, {min.ToString(CultureInfo.InvariantCulture)}, {max.ToString(CultureInfo.InvariantCulture)}, {tag});";
-        }
-
         private static GeneratedType EmitLazyUnion(SerializableTypeMetadata metadata, ImmutableDictionary<string, SerializableTypeMetadata>? typeRegistry)
         {
             string name = metadata.Indentifier;
@@ -163,7 +148,8 @@ public sealed partial class CborSerializerCodeGen
                 {
                     _ = checks.AppendLine($"if (data._raw.IsEmpty) {{ {type}.Write(output, default({type})); return; }}");
                 }
-                _ = checks.AppendLine(LazyCaseCheck(child, path)).AppendLine("break;");
+                UnionEmitter.EmitCaseCheck(checks, child, "data._raw", path, writesStoredBytes: true);
+                _ = checks.AppendLine("break;");
 
 
                 _ = members.AppendLine($"/// <summary>Gives the <c>{EscapeXml(child.Indentifier)}</c> case without boxing{(viewAtMatch ? ", as a view of the bytes." : ", indexed.")}</summary>");

@@ -325,7 +325,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"case {childType.FullyQualifiedName} {varName}:");
                 if (structUnion)
                 {
-                    EmitCaseCheck(sb, childType, varName, unionPath);
+                    EmitCaseCheck(sb, childType, $"{varName}.Raw", unionPath, writesStoredBytes: false);
                 }
                 _ = sb.AppendLine($"{childType.FullyQualifiedName}.Write(output, {varName});");
                 _ = sb.AppendLine($"break;");
@@ -339,18 +339,18 @@ public sealed partial class CborSerializerCodeGen
         }
 
         // A struct union is not checked when built, so Write refuses a case that has no bytes to write
-        // and an indexed list case whose stored header is not the one its declaration gives.
-        private static void EmitCaseCheck(StringBuilder sb, SerializableTypeMetadata caseMeta, string varName, string unionPath)
+        // and an indexed list case whose stored header is not the one its declaration gives. The bytes are the case's Raw for a keyword union and the union's own for a lazy one, which writes those stored bytes alone and so refuses every case that has none (writesStoredBytes).
+        internal static void EmitCaseCheck(StringBuilder sb, SerializableTypeMetadata caseMeta, string bytes, string unionPath, bool writesStoredBytes)
         {
-            string check = $"global::Chrysalis.Codec.Serialization.CborUnionWire.CheckCase({varName}.Raw, \"{unionPath}\"";
+            string check = $"global::Chrysalis.Codec.Serialization.CborUnionWire.CheckCase({bytes}, \"{unionPath}\"";
             if (caseMeta.SerializationType == SerializationType.List && caseMeta.CborIndex is >= 0)
             {
                 Emitter.TryGetListArityBounds(caseMeta, out int min, out int max);
                 string tag = caseMeta.CborTag is int value ? value.ToString(CultureInfo.InvariantCulture) : "null";
                 string call = $"{check}, {caseMeta.CborIndex.Value}, {min}, {max}, {tag});";
-                _ = sb.AppendLine(caseMeta.IsValueType ? call : $"if (!{varName}.Raw.IsEmpty) {call}");
+                _ = sb.AppendLine(caseMeta.IsValueType ? call : $"if (!{bytes}.IsEmpty) {call}");
             }
-            else if (caseMeta.IsValueType && caseMeta.Properties.Any(static property => !property.IsTypeNullable))
+            else if (writesStoredBytes || (caseMeta.IsValueType && caseMeta.Properties.Any(static property => !property.IsTypeNullable)))
             {
                 _ = sb.AppendLine($"{check});");
             }
