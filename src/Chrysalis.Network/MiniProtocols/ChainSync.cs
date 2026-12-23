@@ -30,6 +30,7 @@ public enum ChainSyncState
 public class ChainSync
 {
     private readonly ChannelBuffer _buffer;
+    private readonly AgentChannel _channel;
     private readonly ReadOnlyMemory<byte> _preEncodedNextRequest;
     private readonly ReplyLimit? _replies;
     private int _owed;
@@ -63,6 +64,7 @@ public class ChainSync
     public ChainSync(AgentChannel channel, ProtocolType protocol = ProtocolType.ClientChainSync)
     {
         ArgumentNullException.ThrowIfNull(channel);
+        _channel = channel;
         _buffer = new ChannelBuffer(channel);
         Protocol = protocol;
         Follows = new OwedReply(channel);
@@ -131,7 +133,7 @@ public class ChainSync
         {
             case ChainSyncState.Idle:
                 // Fast-path: write pre-encoded segment directly to bearer
-                await _buffer.SendPreEncodedSegmentAsync(_preEncodedNextRequest, cancellationToken).ConfigureAwait(false);
+                await _channel.WriteRawSegmentAsync(_preEncodedNextRequest, cancellationToken).ConfigureAwait(false);
                 State = ChainSyncState.CanAwait;
                 response = await _buffer.ReceiveFullMessageAsync<MessageNextResponse>(cancellationToken).ConfigureAwait(false);
                 break;
@@ -172,7 +174,7 @@ public class ChainSync
     /// </summary>
     public async Task SendNextRequestAsync(CancellationToken cancellationToken = default)
     {
-        await _buffer.SendPreEncodedSegmentAsync(_preEncodedNextRequest, cancellationToken).ConfigureAwait(false);
+        await _channel.WriteRawSegmentAsync(_preEncodedNextRequest, cancellationToken).ConfigureAwait(false);
         _ = Interlocked.Increment(ref _owed);
     }
 
@@ -188,7 +190,7 @@ public class ChainSync
     /// </exception>
     public async Task SendNextRequestBatchAsync(int count, CancellationToken cancellationToken = default)
     {
-        await _buffer.SendPreEncodedSegmentBatchAsync(_preEncodedNextRequest, count, cancellationToken).ConfigureAwait(false);
+        await _channel.WriteBatchRawSegmentsAsync(_preEncodedNextRequest, count, cancellationToken).ConfigureAwait(false);
         _ = Interlocked.Add(ref _owed, count);
     }
 

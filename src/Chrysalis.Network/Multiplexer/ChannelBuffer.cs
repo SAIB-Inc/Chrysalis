@@ -22,18 +22,6 @@ public sealed class ChannelBuffer(AgentChannel channel)
     private object? _waiter;
 
     /// <summary>
-    /// Writes a pre-encoded mux segment directly to the bearer, bypassing serialization and muxer.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task SendPreEncodedSegmentAsync(ReadOnlyMemory<byte> preEncodedSegment, CancellationToken cancellationToken) => _channel.WriteRawSegmentAsync(preEncodedSegment, cancellationToken);
-
-    /// <summary>
-    /// Writes N copies of a pre-encoded mux segment in a single batched write.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Task SendPreEncodedSegmentBatchAsync(ReadOnlyMemory<byte> preEncodedSegment, int count, CancellationToken cancellationToken) => _channel.WriteBatchRawSegmentsAsync(preEncodedSegment, count, cancellationToken);
-
-    /// <summary>
     /// Sends a complete CBOR message as segments of at most <see cref="ProtocolConstants.SendSegmentPayloadLength"/> bytes,
     /// written in one commit: a cancelled send writes none or all of the message.
     /// </summary>
