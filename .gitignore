@@ -9,14 +9,8 @@
 *.log
 **/bin/
 **/obj/
-**/bin-debug/
-**/obj-debug/
 .DS_Store
 **/target
-
-# Native build artifacts
-*.so
-*.dylib
 
 # Output folders
 /out/
@@ -27,7 +21,6 @@
 # Local secrets
 .env
 .env.*
-.fake.env
 
 # Benchmark artifacts
 **/BenchmarkDotNet.Artifacts/

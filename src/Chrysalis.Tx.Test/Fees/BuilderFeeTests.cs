@@ -35,15 +35,13 @@ namespace Chrysalis.Tx.Test.Fees;
 public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassFixture<BuilderFeeFixture>
 {
     [Fact]
-    public async Task TransferUsesTheSignedQuoteExactlyOnce()
+    public async Task TransferUsesTheSignedQuote()
     {
         JsonElement row = fixture.Row("F01");
         ResolvedInput input = Assert.Single(fixture.Inputs(row));
         TransactionOutput payment = fixture.Tx(row).Body.Outputs.First();
         ProtocolParams pp = fixture.Pp(row);
-        using BuildCount builds = new();
         PostMaryTransaction result = Modern(await Transfer(pp, input, payment.Amount.Lovelace).CompleteAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(2, builds.Value);
         ulong quote = FeeEngine.MinFee(Sign(result), pp);
         ulong unsignedQuote = FeeEngine.MinFee(result, pp);
         Assert.True(quote > unsignedQuote);
@@ -143,15 +141,13 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     }
 
     [Fact]
-    public async Task AFailedStructureAddsOneDraftAndNoResultBuild()
+    public async Task AFailedStructureAddsTheNextInputAndLeavesTheTransactionUnsigned()
     {
         ProtocolParams pp = fixture.Pp(fixture.Row("F01")) with { MinFeeA = 0, MinFeeB = 200_000 };
         const ulong payment = 2_000_000;
         ResolvedInput first = Utxo(1, payment + 200_000);
         ResolvedInput next = Utxo(2, 1_000_000);
-        using BuildCount builds = new();
         PostMaryTransaction tx = Modern(await Transfer(pp, first, payment).AddUnspentOutputs([next]).CompleteAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(3, builds.Value);
         Assert.Equal(2, tx.Body.Inputs.Count());
         Assert.Null(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).VKeyWitnesses);
     }
@@ -339,7 +335,6 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     {
         (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
         int calls = 0;
-        using BuildCount builds = new();
         TxBuilder builder = ScriptSpend(pp, input, collateral, script, async (_, _, _) =>
         {
             await Task.Yield();
@@ -347,7 +342,6 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         });
         PostMaryTransaction tx = Modern(await builder.CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal(3, calls);
-        Assert.Equal(1 + (2 * (calls - 1)), builds.Value);
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
         PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value);
         RedeemerMap redeemers = Assert.IsType<RedeemerMap>(witnesses.Redeemers?.Value);

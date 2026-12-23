@@ -1,8 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
     <!-- The record sits beside the top-level statements, outside a namespace (CA1050). -->
     <NoWarn>$(NoWarn);CA1050</NoWarn>
   </PropertyGroup>

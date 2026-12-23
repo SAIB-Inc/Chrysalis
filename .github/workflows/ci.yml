@@ -66,13 +66,15 @@ jobs:
         if: steps.changes.outputs.code != 'false'
         run: dotnet restore
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Cache the conformance corpora
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.changes.outputs.code != 'false'
         with:
           path: src/Chrysalis.Plutus.Test/plutus-conformance
           key: plutus-conformance-${{ hashFiles('src/Chrysalis.Plutus.Test/conformance*.json', 'src/Chrysalis.Plutus.Test/fetch_conformance.py') }}
 
-      - if: steps.changes.outputs.code != 'false'
+      - name: Fetch the conformance corpora
+        if: steps.changes.outputs.code != 'false'
         run: python3 src/Chrysalis.Plutus.Test/fetch_conformance.py
 
       - name: Build
@@ -103,12 +105,7 @@ jobs:
         if: steps.changes.outputs.code == 'false'
         run: echo "No source code changes detected — skipping build/test/pack."
 
-  # Apple-silicon macOS on a self-hosted runner, one throwaway VM per job. Advisory only: build
-  # does not need it and continue-on-error keeps its failure from failing the run; unserved, it
-  # stays queued until GitHub cancels it at 24 hours. It runs only when the repository variable
-  # MACOS_RUNNER is set, for pushes to our branches and pull requests whose head is in this
-  # repository, never for Dependabot's pull requests. This condition is not a fork barrier (a fork's
-  # pull request runs the fork's own workflow file); the runner's own checks are.
+  # Optional Apple-silicon run on a self-hosted runner; advisory, never blocks.
   mac-mini:
     if: >-
       vars.MACOS_RUNNER != '' &&
@@ -127,6 +124,7 @@ jobs:
         shell: bash
     steps: *unit-steps
 
+  # The required status check: it passes only when unit passes.
   build:
     needs: unit
     if: always()

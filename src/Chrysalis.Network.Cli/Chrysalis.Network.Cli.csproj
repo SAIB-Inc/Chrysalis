@@ -8,5 +8,6 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
+    <Description>Node-to-node chain-sync driver for benchmarks/chainsync.sh; not packed.</Description>
   </PropertyGroup>
 </Project>

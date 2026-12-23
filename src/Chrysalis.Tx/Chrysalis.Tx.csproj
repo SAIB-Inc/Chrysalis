@@ -24,6 +24,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Chrysalis.Tx.Test" />
+    <InternalsVisibleTo Include="Chrysalis.Tx.Providers.Blockfrost" />
+    <InternalsVisibleTo Include="Chrysalis.Tx.Providers.Koios" />
+    <InternalsVisibleTo Include="Chrysalis.Tx.Providers.Kupmios" />
+    <InternalsVisibleTo Include="Chrysalis.Tx.Providers.Ouroboros" />
+    <InternalsVisibleTo Include="Chrysalis.Tx.Providers.UtxoRpc" />
+    <InternalsVisibleTo Include="Chrysalis.Tx.Providers.UtxoRpc.Test" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="build/Chrysalis.Tx.props" Pack="true" PackagePath="build/" />
   </ItemGroup>
 
