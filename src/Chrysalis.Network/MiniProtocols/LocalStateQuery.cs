@@ -56,24 +56,12 @@ public class LocalStateQuery : IAsyncDisposable
     public async Task<Result> QueryAsync(QueryReq query, CancellationToken cancellationToken = default)
     {
         EnsureBuiltInQueryVersion();
-        using OwedReply.Turn turn = _owed.Take();
-        if (!IsAcquired)
-        {
-            throw new InvalidOperationException("Must acquire state before querying. Call AcquireAsync first.");
-        }
-
-        using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalStateQuery);
-        await _buffer.SendFullMessageAsync(QueryRequest.New(query), cancellationToken).ConfigureAwait(false);
-        _owed.Sent();
-        return _owed.Read(await _buffer.ReceiveFullMessageAsync<Result>(cancellationToken).ConfigureAwait(false));
+        return await QueryCoreAsync(query, cancellationToken).ConfigureAwait(false);
     }
 
     // Shared with the fresh-state helpers, before they can release or acquire.
     internal void EnsureBuiltInQueryVersion() => _versions?.EnsureMinimum(32784, nameof(QueryAsync));
 
-    // The custom-minimum path has the same one-state-machine send/receive body,
-    // without calling the legacy overload's V16 guard. Keep the legacy overload's
-    // guards inside its own async body to preserve its Task exception boundary.
     private async Task<Result> QueryCoreAsync(QueryReq query, CancellationToken cancellationToken)
     {
         using OwedReply.Turn turn = _owed.Take();
