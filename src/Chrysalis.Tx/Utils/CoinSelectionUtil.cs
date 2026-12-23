@@ -124,7 +124,7 @@ public static class CoinSelectionUtil
             });
         }
 
-        Dictionary<string, ulong> requestedAssets = new(requiredAssets);
+        Dictionary<string, ulong> requestedAssets = [with(requiredAssets)];
         ulong selectedLovelace = 0;
         int selectedCount = 0;
         foreach (UtxoInfo info in utxoInfo)
@@ -210,7 +210,7 @@ public static class CoinSelectionUtil
     {
         List<ResolvedInput> selected = [];
         List<int> left = [.. Enumerable.Range(0, availableUtxos.Count)];
-        Dictionary<string, ulong> missing = new(requestedAssets);
+        Dictionary<string, ulong> missing = [with(requestedAssets)];
         ulong lovelace = 0;
 
         while (selected.Count < maxInputs && left.Count > 0 && (lovelace < requestedLovelace || missing.Count > 0))
