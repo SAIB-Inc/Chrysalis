@@ -120,9 +120,9 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
     {
         TransactionBuilder builder = Priced(Mint(3, "(con unit ())"));
         List<Script> scripts = [Assert.Single(builder.PlutusScripts)];
-        byte[] unmeasured = Assert.NotNull(builder.CalculateFee(scripts).BuildBody().ScriptDataHash?.ToArray());
+        byte[] unmeasured = Assert.NotNull(builder.CalculateFee(scripts).BuildBody().ScriptDataHash).ToArray();
         Assert.Null(builder.Evaluate([Funds], null).BuildBody().ScriptDataHash);
-        byte[] measured = Assert.NotNull(builder.CalculateFee(scripts).BuildBody().ScriptDataHash?.ToArray());
+        byte[] measured = Assert.NotNull(builder.CalculateFee(scripts).BuildBody().ScriptDataHash).ToArray();
         Assert.NotEqual(unmeasured, measured);
         _ = builder.Build();
     }
