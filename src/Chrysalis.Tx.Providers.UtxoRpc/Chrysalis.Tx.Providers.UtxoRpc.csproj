@@ -6,6 +6,7 @@
     <RootNamespace>Chrysalis.Tx.Providers</RootNamespace>
     <Authors>Clark Alesna, Rico Quiblat</Authors>
     <Company>SAIB Inc</Company>
+    <PackageTags>utxorpc</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="UtxoRpcBench" />

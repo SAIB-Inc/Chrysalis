@@ -15,6 +15,7 @@
     <Description>Ouroboros N2C/N2N mini-protocols with pipelined ChainSync + BlockFetch</Description>
     <Authors>Clark Alesna</Authors>
     <Company>SAIB Inc</Company>
+    <PackageTags>ouroboros</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

@@ -6,6 +6,7 @@
     <Description>Ed25519 signatures and BLS12-381 for Plutus</Description>
     <Authors>Clark Alesna</Authors>
     <Company>SAIB Inc</Company>
+    <PackageTags>ed25519;bls12-381</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

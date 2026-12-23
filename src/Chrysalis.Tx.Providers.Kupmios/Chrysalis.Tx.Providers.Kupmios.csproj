@@ -4,8 +4,9 @@
     <PackageId>Chrysalis.Tx.Providers.Kupmios</PackageId>
     <Description>Kupo/Ogmios data provider for Chrysalis.Tx</Description>
     <RootNamespace>Chrysalis.Tx.Providers</RootNamespace>
-    <Authors>SAIB Inc</Authors>
+    <Authors>Clark Alesna, Rico Quiblat</Authors>
     <Company>SAIB Inc</Company>
+    <PackageTags>kupo;ogmios</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Chrysalis.Tx/Chrysalis.Tx.csproj" />

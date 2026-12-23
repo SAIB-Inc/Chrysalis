@@ -6,6 +6,7 @@
     <Description>Transaction building, fee and collateral calculation, Plutus script evaluation</Description>
     <Authors>Clark Alesna, Rico Quiblat</Authors>
     <Company>SAIB Inc</Company>
+    <PackageTags>plutus;uplc</PackageTags>
     <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>
   </PropertyGroup>
 

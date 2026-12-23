@@ -68,7 +68,16 @@ jobs:
       - name: Push to NuGet
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push ./out/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        run: |
+          files=()
+          for id in Chrysalis.Codec Chrysalis.Crypto Chrysalis.Plutus Chrysalis.Wallet Chrysalis.Network Chrysalis.Tx \
+            Chrysalis.Tx.Providers.{Blockfrost,Koios,Kupmios,Ouroboros,UtxoRpc} Chrysalis; do
+            files+=("out/$id.${GITHUB_REF_NAME#v}.nupkg")
+          done
+          [ "$(ls out | wc -l)" -eq "${#files[@]}" ] && ls "${files[@]}" > /dev/null || { echo "out/ is not the ${#files[@]} packages to push" >&2; exit 1; }
+          for file in "${files[@]}"; do
+            dotnet nuget push "$file" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
 
   github-release:
     needs: publish
