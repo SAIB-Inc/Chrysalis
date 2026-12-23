@@ -44,6 +44,47 @@ public sealed class ParserTests
         Assert.Equal(new VarTerm<DeBruijn>(new DeBruijn(1)), lambda.Body);
     }
 
+    // Plutus reserves no word (Parser/ParserCommon.hs:215-222): each word of the lexer's keyword table is a name, as a binder and as a variable in every term form.
+    [Theory]
+    [InlineData("lam")]
+    [InlineData("delay")]
+    [InlineData("force")]
+    [InlineData("builtin")]
+    [InlineData("con")]
+    [InlineData("error")]
+    [InlineData("program")]
+    [InlineData("constr")]
+    [InlineData("case")]
+    [InlineData("True")]
+    [InlineData("False")]
+    [InlineData("I")]
+    [InlineData("B")]
+    [InlineData("List")]
+    [InlineData("Map")]
+    [InlineData("Constr")]
+    [InlineData("list")]
+    [InlineData("pair")]
+    [InlineData("array")]
+    public void KeywordsAreNames(string keyword)
+    {
+        ArgumentNullException.ThrowIfNull(keyword);
+        LambdaTerm<DeBruijn> lambda = Assert.IsType<LambdaTerm<DeBruijn>>(UplcParser.ParseToDeBruijn($"(program 1.0.0 (lam {keyword} {keyword}))").Term);
+        Assert.Equal(new VarTerm<DeBruijn>(new DeBruijn(1)), lambda.Body);
+        string expected = PrettyPrinter.Print(UplcParser.ParseToDeBruijn(NameInEveryForm("x")));
+        Assert.Equal(expected, PrettyPrinter.Print(UplcParser.ParseToDeBruijn(NameInEveryForm(keyword))));
+    }
+
+    private static string NameInEveryForm(string name) => $"(program 1.1.0 (lam {name} [ (force {name}) (delay {name}) (constr 0 {name}) (case {name} {name}) ]))";
+
+    [Fact]
+    public void ErrorInParenthesesIsStillTheErrorTerm()
+    {
+        LambdaTerm<DeBruijn> lambda = Assert.IsType<LambdaTerm<DeBruijn>>(UplcParser.ParseToDeBruijn("(program 1.0.0 (lam error [ (error) error ]))").Term);
+        ApplyTerm<DeBruijn> apply = Assert.IsType<ApplyTerm<DeBruijn>>(lambda.Body);
+        _ = Assert.IsType<ErrorTerm<DeBruijn>>(apply.Function);
+        Assert.Equal(new VarTerm<DeBruijn>(new DeBruijn(1)), apply.Argument);
+    }
+
     // Plutus reads a string literal character by character as Haskell's readLitChar does; the second value is the one plutus gives.
     [Theory]
     [InlineData(@"""X\xD800Z""", "X\uFFFDZ")]
