@@ -969,7 +969,7 @@ public class OfficialUnionTests
                         BabbageProtocolParamUpdate b => BabbageProtocolParamUpdate.Create(
                             b.MinFeeA, b.MinFeeB, b.MaxBlockBodySize, b.MaxTransactionSize, b.MaxBlockHeaderSize,
                             b.KeyDeposit, b.PoolDeposit, b.MaxEpoch, b.NOpt, b.PoolPledgeInfluence, b.ExpansionRate,
-                            b.TreasuryGrowthRate, b.ProtocolVersion, b.MinPoolCost,
+                            b.TreasuryGrowthRate, b.DecentralisationParam, b.ExtraEntropy, b.ProtocolVersion, b.MinUtxoValue, b.MinPoolCost,
                             b.AdaPerUtxoByte, b.CostModels, b.ExecutionCosts, b.MaxTxExUnits, b.MaxBlockExUnits,
                             b.MaxValueSize, b.CollateralPercentage, b.MaxCollateralInputs),
                         DijkstraProtocolParamUpdate => throw new InvalidOperationException(),
