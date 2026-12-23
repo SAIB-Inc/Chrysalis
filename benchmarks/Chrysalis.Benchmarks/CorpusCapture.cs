@@ -93,7 +93,7 @@ internal static class CorpusCapture
                 throw new InvalidDataException("The relay did not intersect at the requested point.");
             }
             _ = TipPoint(found.Tip);
-            int blockNumber = found.Tip.BlockNumber!.Value;
+            int blockNumber = found.Tip.BlockNumber;
             RequirePoint(found.Point, anchor!);
             if (capture && blockNumber < (long)anchorNumber + 3160)
             {
