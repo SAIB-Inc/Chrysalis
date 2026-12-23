@@ -15,6 +15,7 @@ public static class ScriptApplicator
     /// <param name="scriptBytes">The Flat-encoded script bytes.</param>
     /// <param name="parameterCbor">CBOR-encoded PlutusData parameter.</param>
     /// <returns>The Flat-encoded script with the parameter applied.</returns>
+    /// <exception cref="InvalidOperationException">The script's Flat bytes are malformed, or the parameter is not one PlutusData item with nothing after it.</exception>
     public static byte[] ApplyParameter(byte[] scriptBytes, byte[] parameterCbor)
     {
         ArgumentNullException.ThrowIfNull(scriptBytes);
@@ -29,6 +30,7 @@ public static class ScriptApplicator
     /// <param name="scriptBytes">The Flat-encoded script bytes.</param>
     /// <param name="parametersCbor">CBOR-encoded PlutusData parameters to apply in order.</param>
     /// <returns>The Flat-encoded script with all parameters applied.</returns>
+    /// <exception cref="InvalidOperationException">A parameter is given and the script's Flat bytes are malformed, or a parameter is not one PlutusData item with nothing after it.</exception>
     public static byte[] ApplyParameters(byte[] scriptBytes, IReadOnlyList<byte[]> parametersCbor)
     {
         ArgumentNullException.ThrowIfNull(scriptBytes);

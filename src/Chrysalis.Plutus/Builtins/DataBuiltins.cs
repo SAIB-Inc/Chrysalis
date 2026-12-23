@@ -166,7 +166,7 @@ internal static class DataBuiltins
             : ByteStringResult(bs.Value);
     }
 
-    internal static CekValue EqualsData(CekValue[] args) => BoolResult(PlutusDataEquals(UnwrapData(args[0]), UnwrapData(args[1])));
+    internal static CekValue EqualsData(CekValue[] args) => BoolResult(UnwrapData(args[0]).Equals(UnwrapData(args[1])));
 
     internal static CekValue ChooseData(CekValue[] args)
     {
@@ -212,81 +212,5 @@ internal static class DataBuiltins
         UplcData d = UnwrapData(args[0]);
         byte[] encoded = d.ToCbor();
         return ByteStringResult(encoded);
-    }
-
-    private record struct PairCursor(UplcData A, UplcData B, int Index, int Count);
-
-    // Iterative and depth first: stops at the first difference without queueing siblings.
-    private static bool PlutusDataEquals(UplcData a, UplcData b)
-    {
-        if (!SameNode(a, b, out int count))
-        {
-            return false;
-        }
-
-        if (count == 0)
-        {
-            return true;
-        }
-
-        PooledStack<PairCursor> open = new(16);
-        try
-        {
-            open.Push(new(a, b, 0, count));
-            while (open.Count > 0)
-            {
-                ref PairCursor top = ref open.Top;
-                if (top.Index == top.Count)
-                {
-                    _ = open.Pop();
-                    continue;
-                }
-
-                int index = top.Index++;
-                UplcData left = DataItems.At(top.A, index);
-                UplcData right = DataItems.At(top.B, index);
-                if (!SameNode(left, right, out int childCount))
-                {
-                    return false;
-                }
-
-                if (childCount > 0)
-                {
-                    open.Push(new(left, right, 0, childCount));
-                }
-            }
-
-            return true;
-        }
-        finally
-        {
-            open.Dispose();
-        }
-    }
-
-    private static bool SameNode(UplcData a, UplcData b, out int count)
-    {
-        count = 0;
-        if (a.GetType() != b.GetType())
-        {
-            return false;
-        }
-
-        switch (a)
-        {
-            case UplcDataConstr ac:
-                UplcDataConstr bc = (UplcDataConstr)b;
-                count = DataItems.Count(ac);
-                return ac.Tag == bc.Tag && count == DataItems.Count(bc);
-            case UplcDataMap or UplcDataList:
-                count = DataItems.Count(a);
-                return count == DataItems.Count(b);
-            case UplcDataInteger ai:
-                return ai.Value == ((UplcDataInteger)b).Value;
-            case UplcDataByteString abs:
-                return abs.Value.Span.SequenceEqual(((UplcDataByteString)b).Value.Span);
-            default:
-                return false;
-        }
     }
 }

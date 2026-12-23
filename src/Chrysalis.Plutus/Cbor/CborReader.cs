@@ -20,7 +20,18 @@ internal static class CborReader
 
     private readonly record struct Frame(Kind Kind, int Start, long Remaining, ulong Index, bool BreakAfter);
 
+    // One item and nothing after it: the ledger refuses a datum or a redeemer with bytes left over.
     internal static UplcData Decode(ReadOnlyMemory<byte> data)
+    {
+        int offset = 0;
+        UplcData value = ReadData(data.Span, ref offset);
+        return offset == data.Length
+            ? value
+            : throw new InvalidOperationException($"CBOR: {data.Length - offset} bytes after the data item.");
+    }
+
+    // The node reads a Flat data constant's bytes as their first item and drops the rest, so this does too.
+    internal static UplcData DecodeFirst(ReadOnlyMemory<byte> data)
     {
         int offset = 0;
         return ReadData(data.Span, ref offset);
