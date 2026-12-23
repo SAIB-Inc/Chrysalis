@@ -39,8 +39,8 @@ public sealed class NetworkCliTests
         async Task<int> RunAsync() => await Program.RunChainSyncN2N(peer, 2, true, cancel.Token).ConfigureAwait(false);
         Task<int> run = RunAsync();
         await Receive.SharedReaderRiskTests.UntilAsync(() => bearer.Output.Bytes.Length > sent);
-        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830580828000"));
         sent = bearer.Output.Bytes.Length;
+        await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830580828000"));
         await Receive.SharedReaderRiskTests.UntilAsync(() => bearer.Output.Bytes.Length > sent);
         sent = bearer.Output.Bytes.Length;
         await N5Wire.ReplyAsync(bearer, ProtocolType.NodeChainSync, Convert.FromHexString("830380828000"));

@@ -21,6 +21,7 @@ using Chrysalis.Network.Cbor.LocalStateQuery.Messages;
 using Chrysalis.Network.Cbor.LocalTxMonitor;
 using Chrysalis.Network.Cbor.LocalTxSubmit;
 using Chrysalis.Network.Core;
+using Chrysalis.Network.Following;
 using Chrysalis.Network.MiniProtocols;
 using Chrysalis.Network.Multiplexer;
 using Chrysalis.Tx.Builders;
@@ -394,6 +395,31 @@ public sealed class DevnetIntegrationTests
         catch (ProviderException error) { throw new InvalidOperationException(error.Message + ": " + error.Detail, error); }
         Assert.Equal(transfer.TxId, submitted, StringComparer.OrdinalIgnoreCase);
         await FundedIntegrationTests.WaitForOutputAsync(transfer.TxId + "#" + transfer.Index.ToString(CultureInfo.InvariantCulture), 2_000_000, deadline.Token);
+    }
+
+    /// <summary>Follows the node's chain from its tip twice, leaving the follow between events: each follow starts with a rollback to that tip and then yields the same two blocks.</summary>
+    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output])]
+    [Trait("Category", "Integration")]
+    public async Task FollowReplaysTheSameBlocksAfterARollback()
+    {
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(2));
+        JsonElement tip = await OracleCli.QueryJsonAsync("follow-rollback-tip", deadline.Token, "tip");
+        await using NodeClient client = await NodeConnections.OpenAsync(deadline.Token);
+        List<List<byte[]>> rounds = [];
+        for (int round = 0; round < 2; round++)
+        {
+            await using IAsyncEnumerator<ChainEvent> events = client.Follow(ProtocolOracles.Point(tip), deadline.Token).GetAsyncEnumerator(deadline.Token);
+            Assert.True(await events.MoveNextAsync());
+            ProtocolOracles.AssertPoint(tip, Assert.IsType<RollBackward>(events.Current).Point);
+            List<byte[]> blocks = [];
+            while (blocks.Count < 2 && await events.MoveNextAsync())
+            {
+                blocks.Add(Assert.IsType<RollForward>(events.Current).Block.Raw.ToArray());
+            }
+            Assert.Equal(2, blocks.Count);
+            rounds.Add(blocks);
+        }
+        Assert.Equal(rounds[0], rounds[1]);
     }
 
     private static async Task<(FundedIntegrationTests.SelfTransfer Transfer, int OutputCount, string[] CliArgs)> SubmitReadBackTransferAsync(
