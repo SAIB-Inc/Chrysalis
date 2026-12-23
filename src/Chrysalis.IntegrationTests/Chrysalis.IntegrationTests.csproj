@@ -16,9 +16,12 @@
     <ProjectReference Include="../Chrysalis.Tx.Providers.Kupmios/Chrysalis.Tx.Providers.Kupmios.csproj" />
     <ProjectReference Include="../Chrysalis.Tx.Providers.Ouroboros/Chrysalis.Tx.Providers.Ouroboros.csproj" />
     <ProjectReference Include="../Chrysalis.Wallet/Chrysalis.Wallet.csproj" />
-    <EmbeddedResource Include="Golden/**/*" LogicalName="Golden/%(RecursiveDir)%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../Chrysalis.Network.Tests/Fixtures/Preprod/**/*"
-                      LogicalName="Preprod/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Golden/**/*">
+      <LogicalName>$([System.String]::Copy('Golden/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="../Chrysalis.Network.Tests/Fixtures/Preprod/**/*">
+      <LogicalName>$([System.String]::Copy('Preprod/%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="../../test/devnet/shelley-spec.json" LogicalName="Devnet/shelley-spec.json" />
   </ItemGroup>
   <ItemGroup>
