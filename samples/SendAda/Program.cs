@@ -30,7 +30,7 @@ Console.WriteLine($"TxBuilder: submitted {await provider.SubmitTransactionAsync(
 ResolvedInput input = utxos.MaxBy(utxo => utxo.Output.Amount.Lovelace) ?? throw new InvalidOperationException("The wallet has no UTxO.");
 Transaction low = TransactionBuilder.Create(await provider.GetParametersAsync())
     .AddInput(input.Outref)
-    .AddOutput(args[2], Lovelace.Create(lovelace))
+    .AddOutput(new OutputBuilder(args[2], Lovelace.Create(lovelace)))
     .CalculateFee([], changeAddress: sender, resolvedInputs: [input])
     .Build();
 Console.WriteLine($"TransactionBuilder: fee {low.Body.Fee}");
@@ -40,7 +40,7 @@ TransactionTemplate<ulong> template = TransactionTemplateBuilder.Create<ulong>(p
     .AddStaticParty("sender", sender, isChange: true)
     .AddStaticParty("payee", args[2])
     .AddInput((options, _) => options.From = "sender")
-    .AddOutput((options, amount, _) =>
+    .AddOutput((options, amount) =>
     {
         options.To = "payee";
         options.Amount = Lovelace.Create(amount);

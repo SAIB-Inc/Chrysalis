@@ -15,12 +15,6 @@ public static class ByronBlockExtensions
     extension(ByronMainBlock self)
     {
         /// <summary>
-        /// Gets the protocol magic number from a Byron main block.
-        /// </summary>
-        /// <value>The protocol magic number.</value>
-        public ulong ProtocolMagic => self.Header.ProtocolMagic;
-
-        /// <summary>
         /// Gets the previous block hash from a Byron main block.
         /// </summary>
         /// <value>The previous block hash.</value>
@@ -37,12 +31,6 @@ public static class ByronBlockExtensions
         /// </summary>
         /// <value>The slot number within the epoch.</value>
         public ulong SlotInEpoch => self.Header.ConsensusData.SlotId.Slot;
-
-        /// <summary>
-        /// Gets the Byron transactions from a Byron main block.
-        /// </summary>
-        /// <value>The Byron transaction payloads.</value>
-        public CborList<ByronTxPayload> ByronTransactions => self.Body.TxPayload;
     }
 
     /// <summary>
@@ -51,12 +39,6 @@ public static class ByronBlockExtensions
     /// <param name="self">The Byron epoch boundary block instance.</param>
     extension(ByronEbBlock self)
     {
-        /// <summary>
-        /// Gets the protocol magic number from a Byron epoch boundary block.
-        /// </summary>
-        /// <value>The protocol magic number.</value>
-        public ulong ProtocolMagic => self.Header.ProtocolMagic;
-
         /// <summary>
         /// Gets the previous block hash from a Byron epoch boundary block.
         /// </summary>

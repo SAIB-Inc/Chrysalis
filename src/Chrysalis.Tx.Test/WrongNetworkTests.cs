@@ -46,7 +46,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         ResolvedInput funds = Funds(own);
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(Provider(mainnetProvider ? NetworkType.Mainnet : NetworkType.Preprod, funds))
             .SetChangeAddress(Bech32(own)).AddStaticParty("payee", Bech32(other))
-            .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(Payment); }).Build();
+            .AddOutput((options, _) => { options.To = "payee"; options.Amount = Lovelace.Create(Payment); }).Build();
         _ = await Assert.ThrowsAsync<TransactionRuleException>(() => template(0, TestContext.Current.CancellationToken));
     }
 
@@ -154,7 +154,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         }
         foreach (byte[] address in outputs)
         {
-            _ = builder.AddOutput(address, Lovelace.Create(Payment));
+            _ = builder.AddOutput(new OutputBuilder(address, Lovelace.Create(Payment)));
         }
         return builder;
     }
@@ -176,7 +176,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         ResolvedInput funds = Funds(TestnetHeader);
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(Provider(NetworkType.Preprod, funds))
             .SetChangeAddress(Bech32(TestnetHeader)).AddStaticParty("payee", Bech32(MainnetHeader))
-            .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(Payment); }).Build();
+            .AddOutput((options, _) => { options.To = "payee"; options.Amount = Lovelace.Create(Payment); }).Build();
         TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => template(0, TestContext.Current.CancellationToken));
         Assert.Equal(TransactionRule.WrongNetwork, refusal.Rule);
     }

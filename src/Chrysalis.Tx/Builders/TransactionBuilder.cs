@@ -129,9 +129,6 @@ public class TransactionBuilder
     /// <summary>Gets the current Plutus data set.</summary>
     public IReadOnlyList<PlutusData>? PlutusDataSet => _plutusData;
 
-    /// <summary>Gets the current certificates.</summary>
-    public CborList<Certificate>? Certificates => WrapIfNotNull(_certificates);
-
     /// <summary>Gets the current certificates as a list.</summary>
     public IReadOnlyList<Certificate>? CertificatesList => _certificates;
 
@@ -227,35 +224,11 @@ public class TransactionBuilder
     /// <summary>Adds a raw transaction output.</summary>
     public TransactionBuilder AddOutput(TransactionOutput output, bool isChange = false) => AddOutputInternal(output, isChange);
 
-    /// <summary>Adds an output with a bech32 address and value.</summary>
-    public TransactionBuilder AddOutput(string bech32Address, OutputValue amount, bool isChange = false) =>
-        AddOutput(new OutputBuilder(bech32Address, amount) { }, isChange);
-
-    /// <summary>Adds an output with raw address bytes and value.</summary>
-    public TransactionBuilder AddOutput(byte[] addressBytes, OutputValue amount, bool isChange = false) =>
-        AddOutput(new OutputBuilder(addressBytes, amount), isChange);
-
-    /// <summary>Adds an output with an inline datum.</summary>
-    public TransactionBuilder AddOutput<T>(string bech32Address, OutputValue amount, T datum, bool isChange = false) where T : ICborType =>
-        AddOutput(new OutputBuilder(bech32Address, amount).WithInlineDatum(datum), isChange);
-
-    /// <summary>Adds an output with an inline datum (byte[] address).</summary>
-    public TransactionBuilder AddOutput<T>(byte[] addressBytes, OutputValue amount, T datum, bool isChange = false) where T : ICborType =>
-        AddOutput(new OutputBuilder(addressBytes, amount).WithInlineDatum(datum), isChange);
-
-    /// <summary>Adds an output with an inline datum and script reference.</summary>
-    public TransactionBuilder AddOutput<T>(string bech32Address, OutputValue amount, T datum, Script scriptRef, bool isChange = false) where T : ICborType =>
-        AddOutput(new OutputBuilder(bech32Address, amount).WithInlineDatum(datum).WithScriptRef(scriptRef), isChange);
-
-    /// <summary>Adds an output with an inline datum and script reference (byte[] address).</summary>
-    public TransactionBuilder AddOutput<T>(byte[] addressBytes, OutputValue amount, T datum, Script scriptRef, bool isChange = false) where T : ICborType =>
-        AddOutput(new OutputBuilder(addressBytes, amount).WithInlineDatum(datum).WithScriptRef(scriptRef), isChange);
-
     /// <summary>Adds a fully configured output from an OutputBuilder.</summary>
-    public TransactionBuilder AddOutput(OutputBuilder output, bool isChange = false)
+    public TransactionBuilder AddOutput(OutputBuilder output)
     {
         ArgumentNullException.ThrowIfNull(output);
-        return AddOutputInternal(output.Build(ProtocolParams?.AdaPerUTxOByte), isChange || output.IsChange);
+        return AddOutputInternal(output.Build(ProtocolParams?.AdaPerUTxOByte), output.IsChange);
     }
 
     internal TransactionBuilder AddOutputInternal(TransactionOutput output, bool isChange)
@@ -912,7 +885,6 @@ public class TransactionBuilder
 
     private static (string TxHash, ulong Index) ParseUtxoRef(string utxoRef)
     {
-        ArgumentNullException.ThrowIfNull(utxoRef);
         int hashIndex = utxoRef.IndexOf('#', StringComparison.Ordinal);
         if (hashIndex <= 0 || hashIndex >= utxoRef.Length - 1)
         {

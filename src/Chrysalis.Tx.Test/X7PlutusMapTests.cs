@@ -102,7 +102,7 @@ public class X7PlutusMapTests
             new AddressBytes(scriptAddress), Lovelace.Create(5_000_000), InlineDatumOption.Create(new CborEncodedValue(bytes)));
         TransactionBuilder builder = new TransactionBuilder()
             .AddInput(new InputBuilder(outref, utxo).PlutusScriptInlineDatum(script, PlutusInt.Create(0)))
-            .AddOutput([0x60, .. new byte[28]], Lovelace.Create(4_800_000))
+            .AddOutput(new OutputBuilder([0x60, .. new byte[28]], Lovelace.Create(4_800_000)))
             .SetFee(200_000);
         IReadOnlyList<EvaluationResult> results = OnDefaultStack(() =>
             ScriptContextBuilder.EvaluateTx(builder.BuildBody(), builder.BuildWitnessSet(), [new ResolvedInput(outref, utxo)], SlotNetworkConfig.Preview));

@@ -160,7 +160,7 @@ public sealed class TypedIdBuilderTests
 
     private static TransactionTemplateBuilder<int> Template() => TransactionTemplateBuilder.Create<int>(Provider())
         .SetChangeAddress(BlockfrostTests.Address)
-        .AddOutput((options, _, _) =>
+        .AddOutput((options, _) =>
         {
             options.To = "change";
             options.Amount = Lovelace.Create(2_000_000);

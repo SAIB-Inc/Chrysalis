@@ -8,7 +8,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Models.Cbor;
-using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 
@@ -26,14 +25,8 @@ public record InputOptions<T>
     /// <summary>Gets or sets a pre-resolved UTxO to consume directly (skips provider fetch).</summary>
     public ResolvedInput? Utxo { get; set; }
 
-    /// <summary>Gets or sets the minimum required value for the input.</summary>
-    public OutputValue? MinAmount { get; set; }
-
     /// <summary>Gets or sets a specific UTxO reference to consume.</summary>
     public TransactionInput? UtxoRef { get; set; }
-
-    /// <summary>Gets or sets the datum option for script inputs.</summary>
-    public DatumOption? Datum { get; set; }
 
     /// <summary>Gets or sets the identifier for this input configuration.</summary>
     public string? Id { get; set; }
@@ -59,7 +52,7 @@ public record InputOptions<T>
         RedeemerBuilder = (mapping, context, transactionBuilder) =>
         {
             TData data = factory(mapping, context, transactionBuilder);
-            return new Redeemer<ICborType>(tag, 0, data, ExUnits.Create(14_000_000, 10_000_000_000));
+            return new Redeemer<ICborType>(tag, data, TxBuilder.PlaceholderExUnits);
         };
         return this;
     }
@@ -183,7 +176,7 @@ public record MintOptions<T>
         RedeemerBuilder = (mapping, context, transactionBuilder) =>
         {
             TData data = factory(mapping, context, transactionBuilder);
-            return new Redeemer<ICborType>(RedeemerTag.Mint, 0, data, ExUnits.Create(98397, 25938682));
+            return new Redeemer<ICborType>(RedeemerTag.Mint, data, TxBuilder.PlaceholderExUnits);
         };
         return this;
     }
@@ -201,9 +194,6 @@ public record MintOptions<T>
 
         return SetRedeemerBuilder((_, context, _) => factory(context));
     }
-
-    /// <summary>Gets or sets the identifier for this mint configuration.</summary>
-    public string? Id { get; set; }
 }
 
 /// <summary>
@@ -217,9 +207,6 @@ public record WithdrawalOptions<T>
 
     /// <summary>Gets or sets the withdrawal amount.</summary>
     public ulong Amount { get; set; }
-
-    /// <summary>Gets or sets the identifier for this withdrawal.</summary>
-    public string? Id { get; set; }
 
     /// <summary>
     /// Gets or sets an inline witness script for this withdrawal. When set, the
@@ -250,7 +237,7 @@ public record WithdrawalOptions<T>
         RedeemerBuilder = (mapping, context, transactionBuilder) =>
         {
             TData data = factory(mapping, context, transactionBuilder);
-            return new Redeemer<ICborType>(RedeemerTag.Reward, 0, data, ExUnits.Create(1648071, 497378507));
+            return new Redeemer<ICborType>(RedeemerTag.Reward, data, TxBuilder.PlaceholderExUnits);
         };
         return this;
     }

@@ -140,7 +140,7 @@ public sealed class OfficialUnionTxTests
         Assert.Throws<CborValidationException>(() => ScriptContextBuilder.CodecPlutusDataToVm(default));
 
     [Fact]
-    public async Task TemplateRejectsInvalidUnionButSkipsUndecodableRedeemer()
+    public async Task TemplateRejectsInvalidUnionAndUndecodableRedeemer()
     {
         ProtocolParams pp = CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1);
         TransactionTemplate<int> Template(ICborType data) => TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [Funds]))
@@ -153,8 +153,7 @@ public sealed class OfficialUnionTxTests
             })
             .Build(eval: false);
         _ = await Assert.ThrowsAsync<CborValidationException>(() => Template(default(CodecPlutusData))(0, TestContext.Current.CancellationToken));
-        PostMaryTransaction built = Assert.IsType<PostMaryTransaction>((await Template(CborString.Create("not Plutus data"))(0, TestContext.Current.CancellationToken)).Value);
-        Assert.Null(Assert.IsType<PostAlonzoTransactionWitnessSet>(built.Witnesses.Value).Redeemers);
+        _ = await Assert.ThrowsAsync<CborDecodeException>(() => Template(CborString.Create("not Plutus data"))(0, TestContext.Current.CancellationToken));
     }
 
     [Fact]

@@ -129,7 +129,7 @@ public static class ValueExtensions
 
         ulong lovelace = self.Lovelace;
         Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];
-        CollectTokens(self, byPolicy);
+        MergeTokens(self, byPolicy);
 
         PolicyId policyKey = new(policyId);
         ReadOnlyMemory<byte> nameKey = assetName;
@@ -223,7 +223,7 @@ public static class ValueExtensions
         ulong lovelace = checked(self.Lovelace + other.Lovelace);
         Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];
 
-        CollectTokens(self, byPolicy);
+        MergeTokens(self, byPolicy);
         MergeTokens(other, byPolicy);
 
         return OutputValue.FromPolicyMap(lovelace, byPolicy);
@@ -243,7 +243,7 @@ public static class ValueExtensions
         ulong lovelace = selfLovelace > otherLovelace ? selfLovelace - otherLovelace : 0;
 
         Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];
-        CollectTokens(self, byPolicy);
+        MergeTokens(self, byPolicy);
 
         if (other is LovelaceWithMultiAsset otherMulti)
         {
@@ -292,22 +292,6 @@ public static class ValueExtensions
             return byPolicy.Count == 0
                 ? Types.Cardano.Core.Common.Lovelace.Create(lovelace)
                 : LovelaceWithMultiAsset.Create(lovelace, BuildMultiAsset(byPolicy));
-        }
-    }
-
-    private static void CollectTokens(OutputValue value, Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
-    {
-        if (value is LovelaceWithMultiAsset existing)
-        {
-            foreach (KeyValuePair<PolicyId, TokenBundleOutput> policyEntry in existing.MultiAsset.Value)
-            {
-                Dictionary<ReadOnlyMemory<byte>, ulong> tokens = [with(ReadOnlyMemoryComparer.Instance)];
-                foreach (KeyValuePair<ReadOnlyMemory<byte>, ulong> token in policyEntry.Value.Value)
-                {
-                    tokens[token.Key] = token.Value;
-                }
-                byPolicy[policyEntry.Key] = tokens;
-            }
         }
     }
 

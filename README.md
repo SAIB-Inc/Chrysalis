@@ -186,21 +186,19 @@ TransactionBuilder builder = TransactionBuilder.Create(pparams);
 
 builder.AddInput("a1b2c3d4...#0");
 
-builder.AddOutput("addr_test1qz...", Lovelace.Create(5_000_000))
-    .WithInlineDatum(myDatum)
-    .WithMinAda(pparams.AdaPerUTxOByte)
-    .Add();
+builder.AddOutput(new OutputBuilder("addr_test1qz...", Lovelace.Create(5_000_000))
+    .WithInlineDatum(myDatum));
 
 // Multi-asset outputs
 OutputValue value = Lovelace.Create(2_000_000);
 value = value.WithToken(policyHex, assetNameHex, 100);
-builder.AddOutput("addr_test1qz...", value).Add();
+builder.AddOutput(new OutputBuilder("addr_test1qz...", value));
 
 // Minting
 builder.AddMint(PolicyId.Parse(policyHex), assetNameHex, 1_000);
 
 // Sign and submit
-Transaction signed = tx.Sign(paymentKey, stakeKey);
+Transaction signed = builder.Build().Sign(paymentKey, stakeKey);
 TxId txId = await provider.SubmitTransactionAsync(signed);
 ```
 

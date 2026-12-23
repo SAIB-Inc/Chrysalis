@@ -14,7 +14,7 @@ List<ResolvedInput> utxos = await provider.GetUtxosAsync([args[2]]);
 ResolvedInput funds = utxos.MaxBy(utxo => utxo.Output.Amount.Lovelace) ?? throw new InvalidOperationException("The wallet has no UTxO.");
 
 // A bare draft holds only an output: TxBuilder chooses the inputs, prices the fee and adds the change.
-TransactionBuilder bare = new TransactionBuilder().AddOutput(args[3], Lovelace.Create(2_000_000));
+TransactionBuilder bare = new TransactionBuilder().AddOutput(new OutputBuilder(args[3], Lovelace.Create(2_000_000)));
 Transaction first = await new TxBuilder(provider)
     .AddUnspentOutputs(utxos)
     .SetChangeAddress(args[2])
@@ -23,7 +23,7 @@ Transaction first = await new TxBuilder(provider)
 // A priced draft holds an input, an output and a fee from CalculateFee: TxBuilder keeps the input and the output and prices them again.
 TransactionBuilder priced = TransactionBuilder.Create(await provider.GetParametersAsync())
     .AddInput(funds.Outref)
-    .AddOutput(args[3], Lovelace.Create(2_000_000))
+    .AddOutput(new OutputBuilder(args[3], Lovelace.Create(2_000_000)))
     .CalculateFee([], resolvedInputs: [funds]);
 ulong draftFee = priced.Fee;
 Transaction second = await new TxBuilder(provider)

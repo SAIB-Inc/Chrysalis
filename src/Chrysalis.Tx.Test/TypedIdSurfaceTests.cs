@@ -19,8 +19,7 @@ public class TypedIdSurfaceTests
     private static readonly HashSet<string> AllowedMembers =
     [
         "TransactionTemplateBuilder`1.AddRequiredSigner", // a party name, not an id
-        "MultiAssetExtensions.TokenBundleByPolicyId", "MultiAssetExtensions.SignedTokenBundleByPolicyId", // a text view keyed by asset-name hex
-        "InputBuilder.PlutusScriptRef" // the one text overload kept for the frozen benchmark line
+        "MultiAssetExtensions.TokenBundleByPolicyId", "MultiAssetExtensions.SignedTokenBundleByPolicyId" // a text view keyed by asset-name hex
     ];
 
     [Fact]

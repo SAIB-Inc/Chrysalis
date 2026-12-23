@@ -65,6 +65,11 @@ public class CoinSelectionTests
     }
 
     [Fact]
+    public void SelectRefusesAnUndefinedStrategy() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            CoinSelectionUtil.Select([], [], (CoinSelectionStrategy)99));
+
+    [Fact]
     public void RandomImproveSelectsSufficientInputs()
     {
         List<ResolvedInput> utxos =

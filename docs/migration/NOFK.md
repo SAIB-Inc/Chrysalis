@@ -1,7 +1,7 @@
 # NOFK: the native-script threshold is a signed 64-bit integer
 
 ## Changed (breaking)
-- `ScriptNOfK.N` and `NativeScriptExtensions.N()` return `long` (before: `int`), and `ScriptNOfK.Create(tag, n, scripts)` takes a `long` n. Passing an `int` still compiles; change `int n = script.N();` to `long`. Rebuild compiled callers.
+- `ScriptNOfK.N` and `NativeScriptExtensions.N()` (gone since: see `REMOVED-UNUSED-MEMBERS.md`) return `long` (before: `int`), and `ScriptNOfK.Create(tag, n, scripts)` takes a `long` n. Passing an `int` still compiles; change `int n = script.N();` to `long`. Rebuild compiled callers.
 - `ProviderValues.NativeScript` no longer throws `OverflowException`; a `required` that is not a whole signed 64-bit number is a `FormatException`.
 
 ## Fixed

@@ -156,15 +156,11 @@ public static class CertificateExtensions
     /// Returns the refund amount this certificate returns, or 0.
     /// Deregistration certificates refund the original deposit.
     /// </summary>
-    public static ulong GetRefund(this CCertificate self, ulong keyDeposit, ulong poolDeposit)
+    public static ulong GetRefund(this CCertificate self, ulong keyDeposit) => self switch
     {
-        _ = poolDeposit; // Retained for source compatibility; retirement does not refund coin here.
-        return self switch
-        {
-            StakeDeregistration => keyDeposit,
-            UnRegCert r => r.Coin,
-            UnRegDrepCert r => r.Coin,
-            _ => 0
-        };
-    }
+        StakeDeregistration => keyDeposit,
+        UnRegCert r => r.Coin,
+        UnRegDrepCert r => r.Coin,
+        _ => 0
+    };
 }

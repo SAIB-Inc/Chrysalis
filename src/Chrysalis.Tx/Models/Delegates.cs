@@ -27,8 +27,7 @@ public delegate void ReferenceInputConfig<T>(ReferenceInputOptions options, T pa
 /// <typeparam name="T">The transaction parameter type.</typeparam>
 /// <param name="options">The output options to configure.</param>
 /// <param name="parameter">The transaction parameters.</param>
-/// <param name="fee">The current estimated fee.</param>
-public delegate void OutputConfig<T>(OutputOptions options, T parameter, ulong fee);
+public delegate void OutputConfig<T>(OutputOptions options, T parameter);
 
 /// <summary>
 /// Configures minting operations for a transaction template.

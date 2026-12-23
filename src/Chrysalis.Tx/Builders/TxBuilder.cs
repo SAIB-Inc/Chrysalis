@@ -679,11 +679,6 @@ public class TxBuilder
                 allScripts.Add(mintScript);
                 _ = builder.AddMint(mintValue, mintScript, redeemer);
             }
-            else if (mint.ScriptRefHash is not null && mint.Redeemer is { })
-            {
-                // Mint via reference script — add mint only, redeemer built from directives in stabilization loop
-                _ = builder.AddMint(mintValue);
-            }
             else if (mint.NativeScript is { } nativeScript)
             {
                 _ = builder.AddNativeScript(nativeScript);
@@ -716,11 +711,6 @@ public class TxBuilder
             {
                 allScripts.Add(withdrawalScript);
                 _ = builder.AddWithdrawal(wd.RewardAddressHex, wd.Amount, withdrawalScript, redeemer);
-            }
-            else if (wd.ScriptRefHash is not null && wd.Redeemer is { })
-            {
-                // Withdrawal via reference script — add withdrawal only, redeemer built from directives
-                _ = builder.AddWithdrawal(wd.RewardAddressHex, wd.Amount);
             }
             else
             {
@@ -1120,6 +1110,9 @@ public class TxBuilder
     // Reuse the codec's ledger comparer even for newly created redeemer keys.
     internal static readonly IEqualityComparer<RedeemerKey> RedeemerKeyComparer = CborMap<RedeemerKey, RedeemerValue>.KeyComparer;
 
+    // The units a redeemer carries until the evaluator prices it: the mainnet limit for one transaction.
+    internal static readonly ExUnits PlaceholderExUnits = ExUnits.Create(14_000_000, 10_000_000_000);
+
     /// <summary>
     /// Each distinct key's place among the keys in the given order, by the key's hex in any case:
     /// the index a redeemer for that key points at (the ledger's indexOf on a body map or set).
@@ -1143,7 +1136,6 @@ public class TxBuilder
     {
         List<TransactionInput> sorted = [.. builder.Inputs.Order(InputComparer)];
         RedeemerMap? old = builder.Redeemers is RedeemerMap map ? map : null;
-        ExUnits placeholderExUnits = ExUnits.Create(14_000_000, 10_000_000_000);
         Dictionary<RedeemerKey, RedeemerValue> redeemerMap = [with(RedeemerKeyComparer)];
         RedeemerBuilder directives = new();
 
@@ -1194,7 +1186,7 @@ public class TxBuilder
                     }
                 }
             }
-            return placeholderExUnits;
+            return PlaceholderExUnits;
         }
     }
 

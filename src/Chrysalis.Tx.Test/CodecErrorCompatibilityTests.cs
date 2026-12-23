@@ -41,9 +41,9 @@ public class CodecErrorCompatibilityTests
         _ = Assert.ThrowsAny<CborDecodeException>(() => DataHashUtil.CalculateScriptDataHash(redeemers, witnesses.PlutusDataSet, [0xA0]));
     }
 
-    /// <summary>A payload the CBOR codec can write but Plutus cannot read is still skipped.</summary>
+    /// <summary>A payload the CBOR codec can write but Plutus cannot read is refused, not skipped.</summary>
     [Fact]
-    public void TemplateBuilderSkipsANonPlutusRedeemer()
+    public void TemplateBuilderRefusesANonPlutusRedeemer()
     {
         NonPlutusPayload payload = new(new byte[] { 0x1C });
         _ = Assert.ThrowsAny<CborDecodeException>(() => CborSerializer.Deserialize<PlutusData>(CborSerializer.Serialize(payload)));
@@ -51,7 +51,8 @@ public class CodecErrorCompatibilityTests
         Type contextType = builder.GetNestedType("BuildContext", BindingFlags.NonPublic)!.MakeGenericType(typeof(int));
         object context = Activator.CreateInstance(contextType, nonPublic: true)!;
         MethodInfo process = builder.GetMethod("ProcessRedeemer", BindingFlags.Static | BindingFlags.NonPublic)!;
-        _ = process.Invoke(null, [context, new Redeemer<NonPlutusPayload>(RedeemerTag.Spend, 0, payload, ExUnits.Create(0, 0)), 0UL]);
+        TargetInvocationException refused = Assert.Throws<TargetInvocationException>(() => process.Invoke(null, [context, new Redeemer<ICborType>(RedeemerTag.Spend, payload, ExUnits.Create(0, 0)), 0UL]));
+        _ = Assert.IsAssignableFrom<CborDecodeException>(refused.InnerException);
         IDictionary redeemers = Assert.IsAssignableFrom<IDictionary>(contextType.GetProperty("Redeemers")!.GetValue(context));
         Assert.Empty(redeemers);
     }

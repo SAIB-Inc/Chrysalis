@@ -18,7 +18,7 @@ string payee = Address.FromPublicKeys(NetworkType.Preview, AddressType.Enterpris
 Transaction tx = new TransactionBuilder()
     .AddInput(new TxId(new byte[32]), 0)
     .AddInput(new TxId(new byte[32]), 1)
-    .AddOutput(payee, Lovelace.Create(9_000_000))
+    .AddOutput(new OutputBuilder(payee, Lovelace.Create(9_000_000)))
     .SetFee(200_000)
     .AddRequiredSigner(alice.GetPublicKey().ToKeyHash())
     .AddRequiredSigner(bob.GetPublicKey().ToKeyHash())

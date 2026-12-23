@@ -144,13 +144,6 @@ internal static partial class Facade
         return n;
     }
 
-    internal static long WalkByronTransactions(ByronMainBlock block)
-    {
-        long n = 0;
-        foreach (ByronTxPayload item in block.ByronTransactions) { n += item.Raw.Length; }
-        return n;
-    }
-
     internal static long WalkCertificates(TransactionBody body)
     {
         if (body.Certificates is not { } list) { return -1; }
@@ -340,7 +333,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.True(sink > 0);
     }
 
-    // The 11 lists of plain elements (structs and bytes) allocate nothing when walked.
+    // The 10 lists of plain elements (structs and bytes) allocate nothing when walked.
     [Theory]
     [InlineData("InvalidTransactions")]
     [InlineData("Collateral")]
@@ -352,13 +345,11 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
     [InlineData("PlutusV1Scripts")]
     [InlineData("PlutusV2Scripts")]
     [InlineData("PlutusV3Scripts")]
-    [InlineData("ByronTransactions")]
     public void ListsOfPlainElementsAllocateNothing(string member)
     {
         TransactionBody body = LedgerConway.Body;
         TransactionWitnessSet set = LedgerConway.Witnesses;
         Block withInvalid = ConwayWithInvalidTransaction();
-        ByronMainBlock byron = Assert.IsType<ByronMainBlock>(ReadApiFixtures.Load("byron2.block").Value);
         Func<long> walk = member switch
         {
             "InvalidTransactions" => () => Facade.WalkInvalidTransactions(withInvalid),
@@ -371,7 +362,6 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
             "PlutusV1Scripts" => () => Facade.WalkPlutusV1Scripts(set),
             "PlutusV2Scripts" => () => Facade.WalkPlutusV2Scripts(set),
             "PlutusV3Scripts" => () => Facade.WalkPlutusV3Scripts(set),
-            "ByronTransactions" => () => Facade.WalkByronTransactions(byron),
             _ => throw new InvalidOperationException(member)
         };
         Assert.True(walk() > 0, $"{member} is present and not empty on its fixture.");

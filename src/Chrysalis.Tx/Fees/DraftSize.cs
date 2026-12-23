@@ -4,7 +4,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using SAIB.Cbor.Serialization;
-using SAIB.Cbor.Util;
 
 namespace Chrysalis.Tx.Fees;
 
@@ -12,17 +11,14 @@ internal static class DraftSize
 {
     private static readonly ulong VKeyWidth = EncodedLength(VKeyWitness.Create(new byte[32], new byte[64]));
 
-    [ThreadStatic]
-    private static CountingBufferWriter? _sink;
-
-    internal static ulong Width(ulong value)
+    internal static ulong Width(ulong value) => value switch
     {
-        CountingBufferWriter sink = _sink ??= new CountingBufferWriter();
-        sink.Reset();
-        CborWriter writer = new(sink);
-        writer.WriteUInt64(value);
-        return (ulong)sink.WrittenCount;
-    }
+        < 24 => 1UL,
+        <= byte.MaxValue => 2UL,
+        <= ushort.MaxValue => 3UL,
+        <= uint.MaxValue => 5UL,
+        _ => 9UL,
+    };
 
     internal static ulong EncodedLength<T>(T value) where T : ICborType => (ulong)CborSerializer.GetEncodedLength(value);
 

@@ -130,7 +130,7 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
         string policy = script.HashHex();
         return new TransactionBuilder()
             .AddInput(Funds.Outref)
-            .AddOutput(AddressBytes, LovelaceWithMultiAsset.Create(4_800_000, TestScripts.OneToken(policy)))
+            .AddOutput(new OutputBuilder(AddressBytes, LovelaceWithMultiAsset.Create(4_800_000, TestScripts.OneToken(policy))))
             .SetFee(200_000)
             .AddMint(PolicyId.Parse(policy), asset, 1, script, PlutusInt.Create(0));
     }

@@ -44,7 +44,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(fixture.Pp(fixture.Row("F01")), [funds]))
             .SetChangeAddress(WalletAddress.FromBytes(OwnAddress).ToBech32()).AddStaticParty("payee", WalletAddress.FromBytes(OtherAddress).ToBech32())
             .AddInput((options, _) => options.Utxo = funds).SetValidFrom(0)
-            .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(5_000_000); }).Build();
+            .AddOutput((options, _) => { options.To = "payee"; options.Amount = Lovelace.Create(5_000_000); }).Build();
         PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0, TestContext.Current.CancellationToken)).Value);
         ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(tx.Body.Value);
         Assert.Equal(0UL, body.ValidityIntervalStart);
@@ -97,7 +97,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         ResolvedInput collateral = new(TransactionInput.Create(new TxId([0x40, .. new byte[31]]), 0),
             PostAlonzoTransactionOutput.Create(AddressBytes.Create(OwnAddress), LovelaceWithMultiAsset.Create(10_000_000, TestScripts.OneToken(new string('a', 56)))));
         TransactionBuilder draft = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
-            .AddOutput(Other, Lovelace.Create(20_000_000)).AddCollateral(collateral.Outref);
+            .AddOutput(new OutputBuilder(Other, Lovelace.Create(20_000_000))).AddCollateral(collateral.Outref);
         Transaction transaction = await new TxBuilder(new CliSnapshotProvider(pp, [funds, locked, collateral])).SetChangeAddress(Own).AddUnspentOutputs([funds])
             .UseEvaluator(NoUnits)
             .CompleteAsync(draft, TestContext.Current.CancellationToken);
@@ -167,7 +167,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     {
         ResolvedInput funds = Funds(30_000_000);
         Script policy = PlutusV3Script.Create(TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
-        TransactionBuilder draft = TransactionBuilder.Create(fixture.Pp(fixture.Row("F09"))).AddInput(funds.Outref).AddOutput(Other, Lovelace.Create(5_000_000))
+        TransactionBuilder draft = TransactionBuilder.Create(fixture.Pp(fixture.Row("F09"))).AddInput(funds.Outref).AddOutput(new OutputBuilder(Other, Lovelace.Create(5_000_000)))
             .AddMint(PolicyId.Parse(policy.HashHex()), "00", 1, policy, PlutusInt.Create(0)).CalculateFee([policy]);
         if (evaluated)
         {
@@ -188,7 +188,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json("[]"));
         using Kupmios provider = KupmiosTests.Create(stub);
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Own).AddStaticParty("payee", Other)
-            .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(5_000_000); }).Build();
+            .AddOutput((options, _) => { options.To = "payee"; options.Amount = Lovelace.Create(5_000_000); }).Build();
         OperationCanceledException failure = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => template(0, cancelled.Token));
         Assert.Equal(cancelled.Token, failure.CancellationToken);
         Assert.Empty(stub.Requests);
@@ -220,7 +220,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     public void LowBuilder_AddCertificateAndAddWithdrawalTakeATypedRedeemer()
     {
         Script script = TestScripts.ValidityRange;
-        Transaction transaction = Draft().AddOutput(Own, Lovelace.Create(5_000_000)).SetFee(200_000)
+        Transaction transaction = Draft().AddOutput(new OutputBuilder(Own, Lovelace.Create(5_000_000))).SetFee(200_000)
             .AddCertificate(StakeCertificate, script, TypedRedeemer).AddWithdrawal($"f0{script.HashHex()}", 0, script, TypedRedeemer).Build();
         AssertTyped(2, Assert.Single(RedeemersOf(transaction).Value, entry => entry.Key.Tag == 2));
         AssertTyped(3, Assert.Single(RedeemersOf(transaction).Value, entry => entry.Key.Tag == 3));
@@ -233,7 +233,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         Script script = TestScripts.ValidityRange;
         Credential redeemer = Credential.Create(0, new Hash28(new byte[28]));
         MultiAssetMint mint = MintBuilder.Create().AddToken(PolicyId.Parse(script.HashHex()), "00", 1).AddToken(PolicyId.Parse(script.HashHex()), "01", 5).Build();
-        Transaction transaction = Draft().AddOutput(Own, Lovelace.Create(5_000_000)).SetFee(200_000).AddMint(mint, script, redeemer).Build();
+        Transaction transaction = Draft().AddOutput(new OutputBuilder(Own, Lovelace.Create(5_000_000))).SetFee(200_000).AddMint(mint, script, redeemer).Build();
         KeyValuePair<RedeemerKey, RedeemerValue> minted = Assert.Single(RedeemersOf(transaction).Value);
         Assert.Equal(TxBuilder.ToPlutusData(redeemer).Raw.ToArray(), minted.Value.Data.Raw.ToArray());
     }
@@ -267,22 +267,12 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         Assert.Equal(TxBuilder.ToPlutusData(redeemer).Raw.ToArray(), Assert.NotNull(result.Requirements.RedeemerData).Raw.ToArray());
     }
 
-    [Fact]
-    public void InputBuilder_PlutusScriptRefByTextTakesATypedRedeemer()
-    {
-        ResolvedInput funds = Funds(10_000_000);
-        Script script = TestScripts.ValidityRange;
-        Credential redeemer = Credential.Create(0, new Hash28(new byte[28]));
-        InputBuilderResult result = new InputBuilder(funds.Outref, funds.Output).PlutusScriptRef(script.HashHex(), redeemer);
-        Assert.Equal(TxBuilder.ToPlutusData(redeemer).Raw.ToArray(), Assert.NotNull(result.Requirements.RedeemerData).Raw.ToArray());
-    }
-
     // A draft output marked as change stays as written; the change goes to the TxBuilder's own address.
     [Fact]
     public async Task CompleteAsync_KeepsADraftChangeMarkedOutputAsWritten()
     {
         ResolvedInput funds = Funds(30_000_000);
-        TransactionBuilder draft = new TransactionBuilder().AddInput(funds.Outref).AddOutput(Other, Lovelace.Create(5_000_000), isChange: true);
+        TransactionBuilder draft = new TransactionBuilder().AddInput(funds.Outref).AddOutput(new OutputBuilder(Other, Lovelace.Create(5_000_000)).AsChange());
         ConwayTransactionBody body = Body(await Medium(funds).CompleteAsync(draft, TestContext.Current.CancellationToken));
         Assert.Equal(2, body.Outputs.Count);
         _ = Assert.Single(body.Outputs, output => output.Address.Span.SequenceEqual(OtherAddress) && output.Amount.Lovelace == 5_000_000UL);
@@ -295,7 +285,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     {
         ResolvedInput large = Funds(30_000_000);
         ResolvedInput small = Funds(10_000_000, 2);
-        TransactionBuilder draft = new TransactionBuilder().AddInput(large.Outref).AddOutput(Other, Lovelace.Create(35_000_000));
+        TransactionBuilder draft = new TransactionBuilder().AddInput(large.Outref).AddOutput(new OutputBuilder(Other, Lovelace.Create(35_000_000)));
         ConwayTransactionBody body = Body(await Medium(small, large).CompleteAsync(draft, TestContext.Current.CancellationToken));
         Assert.Equal(2, body.Inputs.Count);
         Assert.Equal(2, body.Inputs.Select(input => input.TransactionId.ToString()).Distinct().Count());
@@ -327,7 +317,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
 
     private TransactionTemplateBuilder<int> Template(ResolvedInput funds) => TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(fixture.Pp(fixture.Row("F01")), [funds]))
         .SetChangeAddress(Own).AddStaticParty("payee", Other).AddInput((options, _) => options.Utxo = funds)
-        .AddOutput((options, _, _) => { options.To = "payee"; options.Amount = Lovelace.Create(5_000_000); });
+        .AddOutput((options, _) => { options.To = "payee"; options.Amount = Lovelace.Create(5_000_000); });
 
     private static ConwayTransactionBody Body(Transaction transaction) =>
         Assert.IsType<ConwayTransactionBody>(Assert.IsType<PostMaryTransaction>(transaction.Value).Body.Value);

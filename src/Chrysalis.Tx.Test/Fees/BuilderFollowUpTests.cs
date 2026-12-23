@@ -30,7 +30,7 @@ public sealed class BuilderFollowUpTests
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider)
             .SetChangeAddress(CliSnapshotProvider.Bech32(small.Output))
             .ExcludeUtxo(excluded.Outref)
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(needed ? 25_000_000UL : 2_000_000UL); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(needed ? 25_000_000UL : 2_000_000UL); })
             .Build();
 
         if (needed)
@@ -56,7 +56,7 @@ public sealed class BuilderFollowUpTests
         CliSnapshotProvider provider = new(KoiosTests.Vectors.Value.Parameters(CliVectors.G1), [hooked, other]);
         TransactionTemplateBuilder<int> builder = TransactionTemplateBuilder.Create<int>(provider)
             .SetChangeAddress(CliSnapshotProvider.Bech32(hooked.Output))
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
             .AddPreBuildHook((transaction, _, _) => transaction.AddInput(hooked.Outref));
         if (excluded)
         {

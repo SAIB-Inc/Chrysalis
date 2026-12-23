@@ -118,7 +118,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         const ulong bound = uint.MaxValue;
         const ulong payment = 2_000_000;
         // Price the shape at the narrower width before setting the input budget.
-        TransactionBuilder shape = Low(pp, Utxo(0x11, 0), payment).AddOutput(Recipient, Lovelace.Create(bound), isChange: true);
+        TransactionBuilder shape = Low(pp, Utxo(0x11, 0), payment).AddOutput(new OutputBuilder(Recipient, Lovelace.Create(bound)).AsChange());
         ulong narrow = FeeEngine.MinFee(Sign(shape.Build()), pp);
         ResolvedInput input = Utxo(0x11, payment + bound + narrow);
         PostMaryTransaction tx = Modern(await Transfer(pp, input, payment).CompleteAsync(TestContext.Current.CancellationToken));
@@ -133,7 +133,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
         const ulong payment = 2_000_000, budget = uint.MaxValue + 100_000UL;
         ResolvedInput input = Utxo(1, payment + budget);
-        TransactionBuilder builder = Low(pp, input, payment).AddOutput(Recipient, Lovelace.Create(budget), isChange: true);
+        TransactionBuilder builder = Low(pp, input, payment).AddOutput(new OutputBuilder(Recipient, Lovelace.Create(budget)).AsChange());
         FeeDraft draft = TransactionBuilderExtensions.PrepareStructure(builder, [input], new FeeInputs(Budget: budget), 0);
         FeeResult result = default;
         void Solve() => result = FeeSolver.Solve(draft);
@@ -178,7 +178,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ProtocolParams pp = fixture.Pp(row);
         TransactionOutput[] outputs = [.. seed.Body.Outputs];
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(seed.Body.Inputs.Single()).AddOutput(outputs[0])
-            .AddOutput(Recipient, outputs[1].Amount, isChange: true);
+            .AddOutput(new OutputBuilder(Recipient, outputs[1].Amount).AsChange());
         _ = builder.CalculateFee([]);
         PostMaryTransaction tx = Modern(builder.Build());
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
@@ -274,7 +274,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             .AddInput((options, _) => options.Utxo = input)
             .SetValidFrom(from).SetValidTo(until)
             .AddRequiredSigner("recipient")
-            .AddOutput((options, _, _) =>
+            .AddOutput((options, _) =>
             {
                 options.To = "recipient";
                 options.Amount = Lovelace.Create(10_000_000);
@@ -448,7 +448,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ResolvedInput carrier = new(TransactionInput.Create(new TxId([.. Enumerable.Repeat((byte)0x44, 32)]), 0),
             new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(2_000_000)).WithScriptRef(CliProgram(2)).Build());
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(input.Outref, input.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
-            .AddReferenceInput(carrier.Outref).AddOutput(Recipient, Lovelace.Create(2_000_000));
+            .AddReferenceInput(carrier.Outref).AddOutput(new OutputBuilder(Recipient, Lovelace.Create(2_000_000)));
         PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [input, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
             .Finalize(builder, Recipient, [input], [input, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
         Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 3), tx.Body.ScriptDataHash?.ToArray());
@@ -564,7 +564,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
         const ulong budget = 1_000_000;
         TransactionBuilder low = Low(pp, Utxo(1, 5_000_000), 2_000_000)
-            .AddOutput(Recipient, Lovelace.Create(budget), isChange: true);
+            .AddOutput(new OutputBuilder(Recipient, Lovelace.Create(budget)).AsChange());
         if (throws)
         {
             Assert.Throws<InvalidOperationException>(() => low.CalculateFee([], defaultFee: fixedFee));
@@ -603,7 +603,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ProtocolParams pp = fixture.Pp(fixture.Row("F01")) with { MinFeeA = 0, MinFeeB = 200_000 };
         MultiAssetOutput assets = Assert.IsType<LovelaceWithMultiAsset>(fixture.Tx(fixture.Row("F03")).Body.Outputs.Last().Amount.Value).MultiAsset;
         OutputValue Value(ulong coin) => tokens ? LovelaceWithMultiAsset.Create(coin, assets) : Lovelace.Create(coin);
-        TransactionOutput shape = TransactionBuilder.Create(pp).AddOutput(Recipient, Value(1_000_000)).Outputs[0];
+        TransactionOutput shape = TransactionBuilder.Create(pp).AddOutput(new OutputBuilder(Recipient, Value(1_000_000))).Outputs[0];
         ulong min = FeeEngine.MinLovelace(shape, pp.AdaPerUTxOByte!.Value);
         ResolvedInput input = Utxo(1, payment + 200_000 + min - 2);
         input = new(input.Outref, PostAlonzoTransactionOutput.Create(PayAddress, Value(input.Output.Amount.Lovelace)));
@@ -738,7 +738,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             Lovelace.Create(required + minReturn)));
         TransactionBuilder draftBuilder = Low(pp, spend, payment).AddCollateral(tight.Outref).SetTotalCollateral(0)
             .SetCollateralReturn(new OutputBuilder(tight.Output.Address.ToArray(), tight.Output.Amount).Build())
-            .AddOutput(Recipient, Lovelace.Create(200_000), isChange: true);
+            .AddOutput(new OutputBuilder(Recipient, Lovelace.Create(200_000)).AsChange());
         FeeDraft draft = TransactionBuilderExtensions.PrepareStructure(draftBuilder, [spend, tight], new FeeInputs(Budget: 200_000), 0);
         Assert.Equal(FeeStatus.SpendingShort | FeeStatus.CollateralShort, FeeSolver.Solve(draft).Status);
         ResolvedInput additional = Utxo(0xf1, 1_000_000);
@@ -766,7 +766,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
                 options.Utxo = input;
                 _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(42));
             })
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
             .AddPreBuildHook((builder, _, _) => builder.AddPlutusScript(script))
             .UseEvaluator((_, resolved, _) =>
             {
@@ -855,7 +855,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
                 options.Utxo = input;
                 _ = options.SetRedeemerBuilder(_ => new OutputReference(new TransactionId(new byte[32]), 7));
             })
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
             .AddPreBuildHook((builder, _, _) => builder.AddPlutusScript(script))
             .UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
             .Build();
@@ -896,7 +896,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(fixedFee, fromChange.Fee);
         AssertConservation(fromChange.Build(), payment + fixedFee);
         const ulong suppliedFee = 1_000_000;
-        TransactionBuilder supplied = Low(pp, Utxo(0xe2, payment + suppliedFee), payment).AddOutput(Recipient, Lovelace.Create(suppliedFee), isChange: true);
+        TransactionBuilder supplied = Low(pp, Utxo(0xe2, payment + suppliedFee), payment).AddOutput(new OutputBuilder(Recipient, Lovelace.Create(suppliedFee)).AsChange());
         _ = supplied.CalculateFee([], defaultFee: suppliedFee);
         Assert.Null(supplied.ChangeOutputIndex);
         Assert.Equal(suppliedFee, supplied.Fee);
@@ -1000,7 +1000,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ResolvedInput input = Assert.Single(fixture.Inputs(row));
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(fixture.Pp(row), [input]))
             .SetChangeAddress(CliSnapshotProvider.Bech32(input.Output))
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
             .Build();
         Assert.Equal(Convert.ToHexStringLower(fixture.Vectors.Bytes(Text(row, "tx"))), Hex(await template(0, TestContext.Current.CancellationToken)));
     }
@@ -1130,7 +1130,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         CliSnapshotProvider provider = new(pp, [hooked, spare]);
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
             .AddInput((options, _) => options.Utxo = specified)
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(retry ? 25_000_000UL : 5_000_000UL); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(retry ? 25_000_000UL : 5_000_000UL); })
             .AddPreBuildHook((builder, _, _) => builder.AddInput(hooked.Outref)).Build();
 
         PostMaryTransaction tx = Modern(await template(0, TestContext.Current.CancellationToken));
@@ -1153,7 +1153,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         TransactionInput outref = Utxo(duplicate ? (byte)1 : (byte)2, 0).Outref;
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
             .AddInput((options, _) => options.Utxo = specified)
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(5_000_000); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(5_000_000); })
             .AddPreBuildHook((builder, _, _) => builder.AddInput(outref)).Build();
 
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0, TestContext.Current.CancellationToken));
@@ -1171,7 +1171,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
             .AddInput((options, _) => options.Utxo = specified)
             .AddInput((options, _) => options.Utxo = specified)
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(5_000_000); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(5_000_000); })
             .AddPreBuildHook((builder, _, _) => builder.SetInputs([builder.Inputs[0]])).Build();
 
         PostMaryTransaction tx = Modern(await template(0, TestContext.Current.CancellationToken));
@@ -1202,7 +1202,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
         ResolvedInput spend = Utxo(1, 10_000_000);
         OutputValue payment = ((OutputValue)Lovelace.Create(2_000_000)).WithToken(Key(1), [0], 1);
-        TransactionBuilder b = TransactionBuilder.Create(pp).AddInput(spend.Outref).AddOutput(Recipient, payment);
+        TransactionBuilder b = TransactionBuilder.Create(pp).AddInput(spend.Outref).AddOutput(new OutputBuilder(Recipient, payment));
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
             b.CalculateFee([], changeAddress: Recipient, resolvedInputs: [spend]));
         Assert.StartsWith("Insufficient spending funds: short ", error.Message, StringComparison.Ordinal);
@@ -1228,7 +1228,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         CliSnapshotProvider provider = new(pp, [a, b]);
         int outputs = 0;
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
-            .AddOutput((options, _, _) => { outputs++; options.To = "change"; options.Amount = paid; })
+            .AddOutput((options, _) => { outputs++; options.To = "change"; options.Amount = paid; })
             .AddPreBuildHook((builder, _, _) =>
             {
                 if (outputs == 1) { Assert.True(SameOutref(a.Outref, Assert.Single(builder.Inputs))); }
@@ -1243,7 +1243,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             Assert.True(returned.Amount.Lovelace >= FeeEngine.MinLovelace(returned, pp.AdaPerUTxOByte!.Value));
             CliSnapshotProvider control = new(pp, [new(a.Outref, PostAlonzoTransactionOutput.Create(PayAddress, value.WithLovelace(coin + 1_000_000)))]);
             _ = await TransactionTemplateBuilder.Create<int>(control).SetChangeAddress(Recipient)
-                .AddOutput((options, _, _) => { options.To = "change"; options.Amount = paid; }).Build()(0, TestContext.Current.CancellationToken);
+                .AddOutput((options, _) => { options.To = "change"; options.Amount = paid; }).Build()(0, TestContext.Current.CancellationToken);
             Assert.Equal(control.ParameterQueries, provider.ParameterQueries);
         }
         else
@@ -1280,7 +1280,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
                 options.Id = "script";
                 _ = options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("script").InputIndex));
             })
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = paid; })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = paid; })
             .AddPreBuildHook((builder, mapping, ignored) =>
             {
                 hookIndices.Add(mapping.GetInput("script").InputIndex);
@@ -1321,7 +1321,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
                 options.Id = "script";
                 _ = options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("script").InputIndex));
             })
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
             .AddPreBuildHook((builder, _, _) => builder.AddInput(added.Outref).AddPlutusScript(script))
             .Build(eval: false);
 
@@ -1350,7 +1350,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
                 _ = options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("locked").InputIndex));
             })
             .AddInput((options, _) => options.Utxo = key)
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
             .AddPreBuildHook((builder, _, _) => builder.SetInputs([key.Outref]))
             .Build(eval: false);
 
@@ -1382,7 +1382,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         CliSnapshotProvider provider = new(pp, wallet);
         int hooks = 0;
         TransactionTemplateBuilder<int> builder = TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = paid; });
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = paid; });
         if (hook)
         {
             _ = builder.AddPreBuildHook((draft, _, _) => { hooks++; _ = draft.AddReferenceInput(reference.Outref); });
@@ -1406,7 +1406,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ResolvedInput input = Utxo(1, 30_000_000);
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [input]))
             .SetChangeAddress(Recipient).AddInput((options, _) => options.Utxo = input)
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(10_000_000); }).Build();
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(10_000_000); }).Build();
         PostMaryTransaction tx = Modern(await template(0, TestContext.Current.CancellationToken));
         Assert.True(SameOutref(input.Outref, Assert.Single(tx.Body.Inputs)));
         AssertConservation(tx, 30_000_000);
@@ -1424,7 +1424,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             .SetChangeAddress(Recipient)
             .AddCertificate((options, _) => options.Certificate = pool)
             .AddCertificate((options, _) => options.Certificate = update)
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); }).Build();
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); }).Build();
         AssertConservation(Modern(await template(0, TestContext.Current.CancellationToken)), 100_000_000);
     }
 
@@ -1438,7 +1438,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ResolvedInput holder = new(Utxo(2, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, token));
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [Utxo(1, 30_000_000), holder]))
             .SetChangeAddress(Recipient).AddMint((options, _) => { options.Policy = PolicyId.Parse(policy); options.Assets["00"] = -1; })
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
             .AddPreBuildHook((builder, _, _) => builder.AddNativeScript(script)).Build();
         PostMaryTransaction tx = Modern(await template(0, TestContext.Current.CancellationToken));
         Assert.Contains(tx.Body.Inputs, input => SameOutref(input, holder.Outref));
@@ -1583,7 +1583,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             ? Modern(await TransactionTemplateBuilder.Create<int>(provider).SetChangeAddress(Recipient)
                 .AddStaticParty("rewards", WalletAddress.FromBytes(Convert.FromHexString(reward)).ToBech32())
                 .AddWithdrawal((options, _) => { options.From = "rewards"; options.Amount = withdrawal; })
-                .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(payment); }).Build()(0, TestContext.Current.CancellationToken))
+                .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(payment); }).Build()(0, TestContext.Current.CancellationToken))
             : Modern(await new TxBuilder(provider).SetChangeAddress(Recipient).AddUnspentOutputs(pool)
                 .AddWithdrawal(reward, withdrawal).PayLovelace(Recipient, payment).CompleteAsync(TestContext.Current.CancellationToken));
 
@@ -1612,7 +1612,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             Utxo((byte)id, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, token)))];
         TransactionTemplateBuilder<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, wallet))
             .SetChangeAddress(Recipient)
-            .AddOutput((options, _, _) => { options.To = "change"; options.Amount = Lovelace.Create(450_000_000); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(450_000_000); })
             .AddCertificate((options, _) => options.Certificate = UnRegDrepCert.Create(Credential.Create(0, new Hash28(Key(1))), 500_000_000));
         if (explicitInput) { _ = template.AddInput((options, _) => options.Utxo = largest); }
         PostMaryTransaction tx = Modern(await template.Build()(0, TestContext.Current.CancellationToken));
@@ -1675,7 +1675,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     private static ResolvedInput Utxo(byte id, ulong coin) => new(TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), 0),
         PostAlonzoTransactionOutput.Create(PayAddress, Lovelace.Create(coin)));
     private static TransactionBuilder Low(ProtocolParams pp, ResolvedInput input, ulong payment) => TransactionBuilder.Create(pp)
-        .AddInput(input.Outref).AddOutput(Recipient, Lovelace.Create(payment)).SetFee(200_000);
+        .AddInput(input.Outref).AddOutput(new OutputBuilder(Recipient, Lovelace.Create(payment))).SetFee(200_000);
     private static TxBuilder Transfer(ProtocolParams pp, ResolvedInput input, ulong payment) => new TxBuilder(new CliSnapshotProvider(pp, [input]))
         .AddInput(input).SetChangeAddress(Recipient).PayLovelace(Recipient, payment);
     private static void AssertConservation(Transaction tx, ulong input) => Assert.Equal(input,

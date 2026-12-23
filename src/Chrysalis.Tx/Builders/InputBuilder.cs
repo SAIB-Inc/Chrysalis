@@ -107,7 +107,6 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
         PlutusData? datum = null,
         params KeyHash[] requiredSigners)
     {
-        ArgumentNullException.ThrowIfNull(requiredSigners);
         WitnessRequirements reqs = new() { RedeemerData = redeemer };
         _ = reqs.ScriptRefHashes.Add(scriptHash);
         if (datum is { } present)
@@ -127,21 +126,6 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
         ICborType redeemer,
         PlutusData? datum = null,
         params KeyHash[] requiredSigners)
-    {
-        ArgumentNullException.ThrowIfNull(redeemer);
-        return PlutusScriptRef(scriptHash, TxBuilder.ToPlutusData(redeemer), datum, requiredSigners);
-    }
-
-    /// <summary>
-    /// Text form of the <see cref="ScriptHash"/> overload, kept for callers that hold the hash as text; use the typed form.
-    /// </summary>
-    public InputBuilderResult PlutusScriptRef(string scriptHash, PlutusData redeemer, PlutusData? datum = null, params string[] requiredSigners) =>
-        PlutusScriptRef(ScriptHash.Parse(scriptHash), redeemer, datum, [.. requiredSigners.Select(KeyHash.Parse)]);
-
-    /// <summary>
-    /// Text form of the <see cref="ScriptHash"/> overload with a typed redeemer; use the typed form.
-    /// </summary>
-    public InputBuilderResult PlutusScriptRef(string scriptHash, ICborType redeemer, PlutusData? datum = null, params string[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(redeemer);
         return PlutusScriptRef(scriptHash, TxBuilder.ToPlutusData(redeemer), datum, requiredSigners);
