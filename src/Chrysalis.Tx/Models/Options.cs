@@ -129,7 +129,7 @@ public record OutputOptions
     /// <param name="datum">The datum value to serialize.</param>
     public void SetDatum<TDatum>(TDatum datum)
         where TDatum : ICborType =>
-        Datum = DatumOptionExtensions.InlineDatumFrom(datum);
+        Datum = InlineDatumOption.From(datum);
 
     /// <summary>
     /// Builds a transaction output from these options.

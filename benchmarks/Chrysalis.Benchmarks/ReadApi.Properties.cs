@@ -62,5 +62,5 @@ public static class ReadApi
     /// <summary>Gets the block body size of a header body.</summary>
     /// <param name="body">The header body.</param>
     /// <returns>The size in bytes.</returns>
-    public static ulong BlockBodySize(BlockHeaderBody body) => body.BlockBodySize;
+    public static ulong BlockBodySize(BlockHeaderBody body) => body.BodySize;
 }

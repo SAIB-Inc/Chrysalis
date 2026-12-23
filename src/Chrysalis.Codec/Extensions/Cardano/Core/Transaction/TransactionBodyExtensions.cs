@@ -198,7 +198,7 @@ public static class TransactionBodyExtensions
         /// Gets the collateral return output from the transaction body, if set.
         /// </summary>
         /// <value>The collateral return output, or null.</value>
-        public TransactionOutput? CollateralChange => self switch
+        public TransactionOutput? CollateralReturn => self switch
         {
             BabbageTransactionBody babbageTxBody => babbageTxBody.CollateralReturn,
             ConwayTransactionBody conwayTxBody => conwayTxBody.CollateralReturn,
@@ -231,6 +231,18 @@ public static class TransactionBodyExtensions
             DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.ReferenceInputs,
             AlonzoTransactionBody or ByronTx => null,
             null => UnionRefusal.Default<CborList<TransactionInput>?>(nameof(TransactionBody))
+        };
+
+        /// <summary>
+        /// Gets the voting procedures from the transaction body, if any.
+        /// </summary>
+        /// <value>The voting procedures by voter, or null.</value>
+        public IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? VotingProcedures => self switch
+        {
+            ConwayTransactionBody conwayTxBody => conwayTxBody.VotingProcedures?.Value,
+            DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.VotingProcedures?.Value,
+            BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
+            null => UnionRefusal.Default<IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>?>(nameof(TransactionBody))
         };
 
         /// <summary>
@@ -339,19 +351,6 @@ public static class TransactionBodyExtensions
             }
         }
     }
-
-    /// <summary>
-    /// Gets the voting procedures from the transaction body, if any.
-    /// </summary>
-    /// <param name="self">The transaction body instance.</param>
-    /// <returns>The voting procedures dictionary, or null.</returns>
-    public static IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? GetVotingProcedures(this TransactionBody self) => self switch
-    {
-        ConwayTransactionBody conwayTxBody => conwayTxBody.VotingProcedures?.Value,
-        DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.VotingProcedures?.Value,
-        BabbageTransactionBody or AlonzoTransactionBody or ByronTx => null,
-        null => throw CborUnionWire.Uninitialized(nameof(TransactionBody))
-    };
 
     /// <summary>
     /// Gets the required top-level guards (key 24) of a Dijkstra body. Experimental until node 12.0.

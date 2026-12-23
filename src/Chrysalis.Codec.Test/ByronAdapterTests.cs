@@ -32,7 +32,7 @@ public class ByronAdapterTests
     public void RoundtripBase58(int index)
     {
         string vector = AddressTestVectors[index];
-        ByronAddress addr = ByronAddressExtensions.FromBase58(vector);
+        ByronAddress addr = ByronAddress.FromBase58(vector);
         string ours = addr.ToBase58();
         Assert.Equal(vector, ours);
     }
@@ -47,7 +47,7 @@ public class ByronAdapterTests
         ByronAddress address = ByronAddress.Create(new(payload), Crc32.HashToUInt32(payload));
         string encoded = address.ToBase58();
         Assert.Equal(3653, encoded.Length); // SimpleBase 5.6.0 estimates 2674 bytes, one short.
-        Assert.Equal(CborSerializer.Serialize(address), CborSerializer.Serialize(ByronAddressExtensions.FromBase58(encoded)));
+        Assert.Equal(CborSerializer.Serialize(address), CborSerializer.Serialize(ByronAddress.FromBase58(encoded)));
     }
 
     [Theory]
@@ -57,7 +57,7 @@ public class ByronAdapterTests
     public void PayloadCrcMatches(int index)
     {
         string vector = AddressTestVectors[index];
-        ByronAddress addr = ByronAddressExtensions.FromBase58(vector);
+        ByronAddress addr = ByronAddress.FromBase58(vector);
 
         byte[] payloadBytes = addr.Payload.GetValue();
         uint crc = BitConverter.ToUInt32(Crc32.Hash(payloadBytes));
@@ -197,7 +197,7 @@ public class ByronAdapterTests
         Assert.Null(firstTx.Collateral);
         Assert.Null(firstTx.RequiredSigners);
         Assert.Null(firstTx.NetworkId);
-        Assert.Null(firstTx.CollateralChange);
+        Assert.Null(firstTx.CollateralReturn);
         Assert.Null(firstTx.TotalCollateral);
         Assert.Null(firstTx.ReferenceInputs);
     }

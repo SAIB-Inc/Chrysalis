@@ -832,7 +832,7 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(0, Bytes(() => sink = SwitchPpu(default)));
         Assert.Equal(0, Bytes(() => sink = SwitchDRep(drepKey) + SwitchDRep(drepScript) + SwitchDRep(drepNoConf)));
         Assert.Equal(0, Bytes(() => sink = drepKey.Tag + drepScript.Tag + drepVal.Tag + drepNoConf.Tag));
-        Assert.Equal(0, Bytes(() => sink = (drepKey.KeyHash?.AsSpan().Length ?? 0) + (drepScript.KeyHash?.AsSpan().Length ?? 0) + (drepVal.KeyHash?.AsSpan().Length ?? 0) + (drepNoConf.KeyHash?.AsSpan().Length ?? 0) + (default(DRep).KeyHash?.AsSpan().Length ?? 0)));
+        Assert.Equal(0, Bytes(() => sink = (drepKey.Hash?.AsSpan().Length ?? 0) + (drepScript.Hash?.AsSpan().Length ?? 0) + (drepVal.Hash?.AsSpan().Length ?? 0) + (drepNoConf.Hash?.AsSpan().Length ?? 0) + (default(DRep).Hash?.AsSpan().Length ?? 0)));
 
         // CborList<Relay> foreach allocates one case box per element (the pool holds one relay).
         AssertOneCaseBox(
@@ -1097,8 +1097,8 @@ public class OfficialUnionFirstFamilyTests
         _ = Assert.Throws<CborValidationException>(() => default(OutputValue).WithLovelace(1));
         _ = Assert.Throws<CborValidationException>(() => default(OutputValue).ToAssetDictionary());
         _ = Assert.Throws<CborValidationException>(() => default(DatumOption).Option);
-        Assert.Empty(default(OutputValue).MultiAsset());
-        Assert.Empty(default(Redeemers).ToList());
+        Assert.Empty(default(OutputValue).ToDictionary());
+        Assert.Empty(default(Redeemers).Entries());
         Assert.True(default(DatumOption).Data.IsEmpty);
 
         byte[] hash = new byte[28];
@@ -1115,11 +1115,11 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(3, noConf.Tag);
         _ = Assert.Throws<CborValidationException>(() => empty.Tag);
 
-        Assert.Equal(hash, addr.KeyHash!.Value.ToArray());
-        Assert.Equal(hash, script.KeyHash!.Value.ToArray());
-        Assert.Null(abstain.KeyHash);
-        Assert.Null(noConf.KeyHash);
-        Assert.Null(empty.KeyHash);
+        Assert.Equal(hash, addr.Hash!.Value.ToArray());
+        Assert.Equal(hash, script.Hash!.Value.ToArray());
+        Assert.Null(abstain.Hash);
+        Assert.Null(noConf.Hash);
+        Assert.Null(empty.Hash);
 
         Credential cred = Credential.Create(0, new Hash28(hash));
         Certificate voteCert = VoteDelegCert.Create(cred, abstain);

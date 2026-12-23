@@ -51,7 +51,7 @@ public static class HeaderBodyExtensions
         /// Gets the issuer verification key from the header body.
         /// </summary>
         /// <value>The issuer verification key bytes.</value>
-        public ReadOnlyMemory<byte> IssuerVKey => self switch
+        public ReadOnlyMemory<byte> IssuerVkey => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.IssuerVkey,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.IssuerVkey,
@@ -62,7 +62,7 @@ public static class HeaderBodyExtensions
         /// Gets the VRF verification key from the header body.
         /// </summary>
         /// <value>The VRF verification key bytes.</value>
-        public ReadOnlyMemory<byte> VrfKey => self switch
+        public ReadOnlyMemory<byte> VrfVkey => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.VrfVkey,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.VrfVkey,
@@ -76,7 +76,7 @@ public static class HeaderBodyExtensions
         public VrfCert VrfResult => self switch
         {
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.VrfResult,
-            AlonzoHeaderBody => throw new NotSupportedException(),
+            AlonzoHeaderBody => throw new NotSupportedException("A Shelley-to-Alonzo header body has no VrfResult."),
             null => UnionRefusal.Default<VrfCert>(nameof(BlockHeaderBody))
         };
 
@@ -84,7 +84,7 @@ public static class HeaderBodyExtensions
         /// Gets the block body size from the header body.
         /// </summary>
         /// <value>The block body size in bytes.</value>
-        public ulong BlockBodySize => self switch
+        public ulong BodySize => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.BodySize,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.BodySize,
@@ -95,7 +95,7 @@ public static class HeaderBodyExtensions
         /// Gets the block body hash from the header body.
         /// </summary>
         /// <value>The block body hash.</value>
-        public Hash32 BlockBodyHash => self switch
+        public Hash32 BodyHash => self switch
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.BodyHash,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.BodyHash,

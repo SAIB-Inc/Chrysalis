@@ -1,6 +1,7 @@
 using Blake2Fast;
 using Blake2Fast.Implementation;
 using CBlock = Chrysalis.Codec.Types.Cardano.Core.Block;
+using CEra = Chrysalis.Codec.Types.Cardano.Core.Era;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
@@ -63,19 +64,18 @@ public static class BlockExtensions
         };
 
         /// <summary>
-        /// Gets the era from any block type.
-        /// Note: <see cref="AlonzoCompatibleBlock"/> covers Shelley through Alonzo and returns <c>Era.Alonzo</c>.
+        /// Gets the era from any block type, or null for an <see cref="AlonzoCompatibleBlock"/>, which covers Shelley through Alonzo.
         /// Use the era of a <see cref="BlockWithEra"/> for precise era identification.
         /// </summary>
-        /// <value>The era.</value>
-        public Era Era => self.Views switch
+        /// <value>The era, or null for a Shelley-to-Alonzo block.</value>
+        public CEra? Era => self.Views switch
         {
-            ByronMainBlock or ByronEbBlock => Era.Byron,
-            AlonzoCompatibleBlock => Era.Alonzo,
-            BabbageBlock => Era.Babbage,
-            ConwayBlock => Era.Conway,
-            DijkstraBlock => Era.Dijkstra,
-            null => UnionRefusal.Default<Era>(nameof(Block))
+            ByronMainBlock or ByronEbBlock => CEra.Byron,
+            AlonzoCompatibleBlock => null,
+            BabbageBlock => CEra.Babbage,
+            ConwayBlock => CEra.Conway,
+            DijkstraBlock => CEra.Dijkstra,
+            null => UnionRefusal.Default<CEra?>(nameof(Block))
         };
 
         /// <summary>
@@ -88,7 +88,7 @@ public static class BlockExtensions
             BabbageBlock babbageBlock => babbageBlock.Header,
             ConwayBlock conwayBlock => conwayBlock.Header,
             DijkstraBlock dijkstraBlock => dijkstraBlock.Header,
-            ByronMainBlock or ByronEbBlock => throw new NotSupportedException(),
+            ByronMainBlock or ByronEbBlock => throw new NotSupportedException("A Byron block has no Header."),
             null => UnionRefusal.Default<BlockHeader>(nameof(Block))
         };
 
@@ -110,20 +110,6 @@ public static class BlockExtensions
         {
             null => UnionRefusal.Default<TransactionWitnessSetList>(nameof(Block)),
             _ => new TransactionWitnessSetList(self)
-        };
-
-        /// <summary>
-        /// Gets the indices of invalid transactions in the block, if any.
-        /// </summary>
-        /// <value>The invalid transaction indices, or null. For a Dijkstra block the list is built from the transactions' flags on every read, which walks them and allocates a new list, so keep it.</value>
-        public CborList<int>? InvalidTransactions => self.Views switch
-        {
-            AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.InvalidTransactions,
-            BabbageBlock babbageBlock => babbageBlock.InvalidTransactions,
-            ConwayBlock conwayBlock => conwayBlock.InvalidTransactions,
-            DijkstraBlock dijkstraBlock => InvalidFlags(dijkstraBlock),
-            ByronMainBlock or ByronEbBlock => null,
-            null => UnionRefusal.Default<CborList<int>?>(nameof(Block))
         };
     }
 
@@ -226,6 +212,21 @@ public static class BlockExtensions
         BabbageBlock babbageBlock => babbageBlock.AuxiliaryDataSet.Value.ToDictionary(),
         ConwayBlock conwayBlock => conwayBlock.AuxiliaryDataSet.Value.ToDictionary(),
         DijkstraBlock dijkstraBlock => AuxiliaryDataByPosition(dijkstraBlock),
+        ByronMainBlock or ByronEbBlock => [],
+        null => throw CborUnionWire.Uninitialized(nameof(Block))
+    };
+
+    /// <summary>
+    /// Gets the indices of invalid transactions in the block, if any.
+    /// </summary>
+    /// <param name="self">The block instance.</param>
+    /// <returns>The invalid transaction indices, or an empty list for a Byron block. For a Dijkstra block the list is built from the transactions' flags on every read, which walks them and allocates a new list, so keep it.</returns>
+    public static CborList<int>? InvalidTransactions(this CBlock self) => self.Views switch
+    {
+        AlonzoCompatibleBlock alonzoCompatibleBlock => alonzoCompatibleBlock.InvalidTransactions,
+        BabbageBlock babbageBlock => babbageBlock.InvalidTransactions,
+        ConwayBlock conwayBlock => conwayBlock.InvalidTransactions,
+        DijkstraBlock dijkstraBlock => InvalidFlags(dijkstraBlock),
         ByronMainBlock or ByronEbBlock => [],
         null => throw CborUnionWire.Uninitialized(nameof(Block))
     };

@@ -221,6 +221,7 @@ public class EraTests
         Exception? exception = Record.Exception(() => _ = ReadEraEnvelope(bytes, header, rawMode));
         Assert.NotNull(exception);
         Assert.IsNotType<UnknownEraException>(exception);
+        _ = Assert.IsAssignableFrom<CborDecodeException>(exception);
     }
 
     [Theory]

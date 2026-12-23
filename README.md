@@ -220,7 +220,7 @@ Dictionary<string, ulong> assets = value.ToAssetDictionary();
 <summary>Read inline datums</summary>
 
 ```csharp
-MyDatum? datum = output.InlineDatum<MyDatum>();
+if (output.TryGetInlineDatum<MyDatum>(out MyDatum? datum)) { /* use datum */ }
 ReadOnlyMemory<byte>? rawCbor = output.InlineDatumRaw;
 ```
 

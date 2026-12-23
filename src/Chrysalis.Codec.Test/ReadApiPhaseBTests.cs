@@ -15,17 +15,17 @@ internal static partial class Facade
     internal static long WalkAuxiliaryPlutusScripts(AuxiliaryData data, int version)
     {
         long n = 0;
-        if (version == 1 && data.PlutusV1ScriptSet is { } v1) { foreach (ReadOnlyMemory<byte> item in v1) { n += item.Span[0]; } }
-        if (version == 2 && data.PlutusV2ScriptSet is { } v2) { foreach (ReadOnlyMemory<byte> item in v2) { n += item.Span[0]; } }
-        if (version == 3 && data.PlutusV3ScriptSet is { } v3) { foreach (ReadOnlyMemory<byte> item in v3) { n += item.Span[0]; } }
-        if (version == 4 && data.PlutusV4ScriptSet is { } v4) { foreach (ReadOnlyMemory<byte> item in v4) { n += item.Span[0]; } }
+        if (version == 1 && data.PlutusV1Scripts is { } v1) { foreach (ReadOnlyMemory<byte> item in v1) { n += item.Span[0]; } }
+        if (version == 2 && data.PlutusV2Scripts is { } v2) { foreach (ReadOnlyMemory<byte> item in v2) { n += item.Span[0]; } }
+        if (version == 3 && data.PlutusV3Scripts is { } v3) { foreach (ReadOnlyMemory<byte> item in v3) { n += item.Span[0]; } }
+        if (version == 4 && data.PlutusV4Scripts is { } v4) { foreach (ReadOnlyMemory<byte> item in v4) { n += item.Span[0]; } }
         return n;
     }
 
     internal static long WalkAuxiliaryNativeScripts(AuxiliaryData data)
     {
         long n = 0;
-        if (data.NativeScriptSet is { } list) { foreach (NativeScript item in list) { n += item.Raw.Length; } }
+        if (data.NativeScripts is { } list) { foreach (NativeScript item in list) { n += item.Raw.Length; } }
         return n;
     }
 
@@ -36,13 +36,13 @@ internal static partial class Facade
         return n;
     }
 
-    internal static KeyHash AddressKeyHash(NativeScript script) => script.AddressKeyHash;
+    internal static KeyHash AddressKeyHash(NativeScript script) => script.KeyHash;
     internal static long N(NativeScript script) => script.N;
     internal static ulong SlotOf(NativeScript script) => script.Slot;
     internal static Credential? DRepCredentialOf(Certificate certificate) => certificate.DRepCredential;
     internal static ulong? CoinOf(Certificate certificate) => certificate.Coin;
     internal static Anchor? AnchorOf(Certificate certificate) => certificate.Anchor;
-    internal static GovActionId? GovActionIdOf(GovAction action) => action.GovActionId;
+    internal static GovActionId? GovActionIdOf(GovAction action) => action.ActionId;
     internal static ScriptHash? PolicyHashOf(GovAction action) => action.PolicyHash;
     internal static int OptionOf(DatumOption option) => option.Option;
     internal static ReadOnlyMemory<byte> DataOf(DatumOption option) => option.Data;
@@ -133,6 +133,8 @@ public class ReadApiPhaseBTests
         Assert.Equal((new string('3', 56), 500UL, "https://example.invalid", new string('4', 64)),
             (Facade.DRepCredentialOf(registered)!.Value.Hash.ToString(), Facade.CoinOf(registered), Facade.AnchorOf(registered)!.Value.Url, Facade.AnchorOf(registered)!.Value.ContentHash.ToString()));
         Assert.Equal((null, null, null), (Facade.DRepCredentialOf(plain), Facade.CoinOf(plain), Facade.AnchorOf(plain)));
+        Assert.Equal(new Uri("https://example.invalid"), anchor.ToUri());
+        Assert.Null(Anchor.Create("not a uri", anchor.ContentHash).ToUri());
 
         GovAction change = ParameterChangeAction.Create(ProtocolParamUpdate.Read((byte[])[0xA0]), GovActionId.Create(new TxId(Filled('5', 32)), 7), new ScriptHash(Filled('6', 28)));
         GovAction info = InfoAction.Create();

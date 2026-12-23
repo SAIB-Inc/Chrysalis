@@ -107,14 +107,14 @@ public class KoiosTests
         Assert.Equal(0UL, results[0].Outref.Index);
         Assert.Equal(mainBytes, results[0].Output.Address.ToArray());
         Assert.Equal(2_000_000UL, results[0].Output.Amount.Lovelace);
-        Assert.Empty(results[0].Output.Amount.MultiAsset());
+        Assert.Empty(results[0].Output.Amount.ToDictionary());
         Assert.Null(Assert.IsType<PostAlonzoTransactionOutput>(results[0].Output.Value).Datum);
         Assert.Null(results[0].Output.ScriptRef);
 
         // Row 1: multi-asset from number, empty asset name, u64-max quantity
         Assert.Equal(1UL, results[1].Outref.Index);
         Assert.Equal(3_500_000UL, results[1].Output.Amount.Lovelace);
-        Dictionary<string, TokenBundleOutput> assets = results[1].Output.Amount.MultiAsset();
+        Dictionary<string, TokenBundleOutput> assets = results[1].Output.Amount.ToDictionary();
         Assert.Equal(2, assets.Count);
         KeyValuePair<ReadOnlyMemory<byte>, ulong> emptyAsset = Assert.Single(assets[new string('1', 56)].Value);
         Assert.Empty(emptyAsset.Key.ToArray());

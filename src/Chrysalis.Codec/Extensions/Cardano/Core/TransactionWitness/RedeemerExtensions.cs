@@ -3,29 +3,19 @@ using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 namespace Chrysalis.Codec;
 
 /// <summary>
-/// Extension methods for <see cref="Redeemers"/> to convert to list or dictionary form.
+/// Extension methods for <see cref="Redeemers"/> to read the redeemer entries.
 /// </summary>
 public static class RedeemerExtensions
 {
     /// <summary>
-    /// Converts the redeemers to a list of redeemer entries.
+    /// Reads the redeemers of either form as a list of redeemer entries.
     /// </summary>
     /// <param name="self">The redeemers instance.</param>
-    /// <returns>The read-only list of redeemer entries, or empty if not a list format.</returns>
-    public static IReadOnlyList<RedeemerEntry> ToList(this Redeemers self) => self switch
+    /// <returns>The read-only list of redeemer entries; the map form joins each key and value into one entry. Empty if the redeemers are unset.</returns>
+    public static IReadOnlyList<RedeemerEntry> Entries(this Redeemers self) => self switch
     {
         RedeemerList list => list.Value,
-        _ => Array.Empty<RedeemerEntry>()
-    };
-
-    /// <summary>
-    /// Converts the redeemers to a dictionary of redeemer key-value pairs.
-    /// </summary>
-    /// <param name="self">The redeemers instance.</param>
-    /// <returns>The dictionary of redeemer entries, or empty if not a map format.</returns>
-    public static Dictionary<RedeemerKey, RedeemerValue> ToDict(this Redeemers self) => self switch
-    {
-        RedeemerMap map => map.Value.ToDictionary(),
+        RedeemerMap map => [.. map.Value.Select(pair => InputExtensions.CombineRedeemerEntry(pair.Key, pair.Value))],
         _ => []
     };
 }

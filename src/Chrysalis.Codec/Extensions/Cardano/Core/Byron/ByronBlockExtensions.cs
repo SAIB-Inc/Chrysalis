@@ -33,10 +33,10 @@ public static class ByronBlockExtensions
         public ulong Epoch => self.Header.ConsensusData.SlotId.Epoch;
 
         /// <summary>
-        /// Gets the slot number from a Byron main block.
+        /// Gets the slot number within the epoch from a Byron main block.
         /// </summary>
-        /// <value>The slot number.</value>
-        public ulong Slot => self.Header.ConsensusData.SlotId.Slot;
+        /// <value>The slot number within the epoch.</value>
+        public ulong SlotInEpoch => self.Header.ConsensusData.SlotId.Slot;
 
         /// <summary>
         /// Gets the Byron transactions from a Byron main block.
