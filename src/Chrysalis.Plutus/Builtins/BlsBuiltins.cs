@@ -22,8 +22,6 @@ internal static class BlsBuiltins
     private static readonly BigInteger MsmScalarUb = (BigInteger.One << 4095) - 1;
     private static readonly BigInteger MsmScalarLb = -(BigInteger.One << 4095);
 
-    // --- G1 operations ---
-
     internal static CekValue Bls12_381_G1_Add(CekValue[] args)
     {
         byte[] a = UnwrapG1(args[0]).ToArray();
@@ -90,8 +88,6 @@ internal static class BlsBuiltins
             : WrapBlsCall(() => G1Result(MultiScalarMul(
                 scalars, points, n, static p => ((Bls12381G1Constant)p).Value.ToArray(), Bls12381.G1ScalarMul, Bls12381.G1Add)));
     }
-
-    // --- G2 operations ---
 
     internal static CekValue Bls12_381_G2_Add(CekValue[] args)
     {
@@ -160,8 +156,6 @@ internal static class BlsBuiltins
                 scalars, points, n, static p => ((Bls12381G2Constant)p).Value.ToArray(), Bls12381.G2ScalarMul, Bls12381.G2Add)));
     }
 
-    // --- Pairing operations ---
-
     internal static CekValue Bls12_381_MillerLoop(CekValue[] args)
     {
         byte[] g1 = UnwrapG1(args[0]).ToArray();
@@ -194,8 +188,6 @@ internal static class BlsBuiltins
             throw new EvaluationException($"BLS12-381 error: {ex.Message}", ex);
         }
     }
-
-    // --- Private helpers ---
 
     // Compressed representations of identity points
     private static readonly byte[] G1ZeroCompressed = CreateG1Zero();

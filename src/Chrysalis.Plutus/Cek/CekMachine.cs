@@ -142,8 +142,6 @@ public sealed class CekMachine
         }
     }
 
-    // --- Budget tracking ---
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool StepAndMaybeSpend(int stepKind)
     {
@@ -199,8 +197,6 @@ public sealed class CekMachine
         _env = null;
         return false;
     }
-
-    // --- Compute step: evaluate a term in the current environment ---
 
     private void ComputeStep()
     {
@@ -393,8 +389,6 @@ public sealed class CekMachine
         }
     }
 
-    // --- Return step: pop continuation frame and apply to current value ---
-
     private void ReturnStep()
     {
         CekValue value = _returnValue!;
@@ -528,8 +522,6 @@ public sealed class CekMachine
         }
     }
 
-    // --- Apply: function application ---
-
     private void ApplyEvaluate(CekValue fun, CekValue arg)
     {
         switch (fun)
@@ -575,8 +567,6 @@ public sealed class CekMachine
         }
     }
 
-    // --- Force: polymorphic instantiation ---
-
     private void ForceEvaluate(CekValue value)
     {
         switch (value)
@@ -608,8 +598,6 @@ public sealed class CekMachine
                     $"NonPolymorphicInstantiation: cannot force {value.GetType().Name}");
         }
     }
-
-    // --- Builtin invocation with cost tracking ---
 
     private CekValue? CallBuiltin(DefaultFunction func, CekValue[] args)
     {
@@ -647,8 +635,6 @@ public sealed class CekMachine
         Builtins.BuiltinBounds.CheckCharged(func, args, _variant);
         return Builtins.BuiltinRuntime.Call(func, args, _variant);
     }
-
-    // --- Constant case decomposition (UPLC 1.1.0) ---
 
     private static (ulong Tag, CekValue[]? Fields, int FieldCount) ConstantToConstr(
         Constant c, int numBranches, bool allowData)

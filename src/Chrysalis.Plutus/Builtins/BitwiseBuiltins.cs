@@ -12,8 +12,6 @@ internal static class BitwiseBuiltins
     internal const int MaxInputLength = 4096;
     private const int MaxOutputLength = 8192;
 
-    // --- Logical bitwise ops ---
-
     internal static CekValue AndByteString(CekValue[] args) => BitwiseOp(args, (a, b) => (byte)(a & b), 0xFF);
 
     internal static CekValue OrByteString(CekValue[] args) => BitwiseOp(args, (a, b) => (byte)(a | b), 0x00);
@@ -31,8 +29,6 @@ internal static class BitwiseBuiltins
 
         return ByteStringResult(result);
     }
-
-    // --- Shift & Rotate ---
 
     internal static CekValue ShiftByteString(CekValue[] args)
     {
@@ -124,8 +120,6 @@ internal static class BitwiseBuiltins
         return ByteStringResult(result);
     }
 
-    // --- Bit access ---
-
     internal static CekValue ReadBit(CekValue[] args)
     {
         ReadOnlySpan<byte> bs = UnwrapByteString(args[0]).Span;
@@ -186,8 +180,6 @@ internal static class BitwiseBuiltins
         return ByteStringResult(result);
     }
 
-    // --- Count / Find ---
-
     internal static CekValue CountSetBits(CekValue[] args)
     {
         ReadOnlySpan<byte> bs = UnwrapByteString(args[0]).Span;
@@ -219,8 +211,6 @@ internal static class BitwiseBuiltins
         return IntegerResult(-1);
     }
 
-    // --- Replicate ---
-
     internal static CekValue ReplicateByte(CekValue[] args)
     {
         BigInteger size = UnwrapInteger(args[0]);
@@ -240,8 +230,6 @@ internal static class BitwiseBuiltins
         Array.Fill(result, (byte)byteVal);
         return ByteStringResult(result);
     }
-
-    // --- Integer/ByteString conversion ---
 
     internal static CekValue IntegerToByteString(CekValue[] args)
     {
@@ -317,8 +305,6 @@ internal static class BitwiseBuiltins
         bool bigEndian = UnwrapBool(args[0]);
         return IntegerResult(new BigInteger(UnwrapByteString(args[1]).Span, isUnsigned: true, isBigEndian: bigEndian));
     }
-
-    // --- Private helpers ---
 
     private static CekValue BitwiseOp(
         CekValue[] args,

@@ -33,8 +33,6 @@ internal static class ValueBuiltins
     private static int FindToken(ImmutableArray<TokenEntry> tokens, ReadOnlyMemory<byte> name) =>
         tokens.AsSpan().BinarySearch(new ByteKey<TokenEntry>(name, static token => token.Name));
 
-    // --- lookupCoin ---
-
     private static BigInteger LookupCoinImpl(
         ReadOnlyMemory<byte> ccy, ReadOnlyMemory<byte> token, LedgerValue v)
     {
@@ -55,8 +53,6 @@ internal static class ValueBuiltins
         LedgerValue v = UnwrapValue(args[2]);
         return IntegerResult(LookupCoinImpl(ccy, token, v));
     }
-
-    // --- insertCoin ---
 
     private static LedgerValue DeleteToken(
         LedgerValue v, ReadOnlyMemory<byte> ccy, ReadOnlyMemory<byte> token)
@@ -126,8 +122,6 @@ internal static class ValueBuiltins
 
         return ValueResult(InsertToken(v, ccy, token, qty));
     }
-
-    // --- unionValue ---
 
     private static ImmutableArray<TokenEntry> MergeTokenLists(
         ImmutableArray<TokenEntry> a, ImmutableArray<TokenEntry> b)
@@ -225,8 +219,6 @@ internal static class ValueBuiltins
         return ValueResult(new LedgerValue(result.ToImmutable()));
     }
 
-    // --- valueContains ---
-
     // Value.hs:532-543: a negative count fails, in the first value and then in the second; a first value with fewer tokens than the second
     // is False at once, since the second then holds a token the first lacks and no quantity is zero or negative.
     internal static CekValue ValueContains(CekValue[] args)
@@ -262,8 +254,6 @@ internal static class ValueBuiltins
         return BoolResult(true);
     }
 
-    // --- scaleValue ---
-
     internal static CekValue ScaleValue(CekValue[] args)
     {
         BigInteger scalar = UnwrapInteger(args[0]);
@@ -297,8 +287,6 @@ internal static class ValueBuiltins
 
         return ValueResult(new LedgerValue(newEntries.ToImmutable()));
     }
-
-    // --- batch 7: policies, assetCount, keepPolicies, dropPolicies ---
 
     // Value.hs:462-469: the currency symbols in ascending order.
     internal static CekValue Policies(CekValue[] args)
@@ -374,8 +362,6 @@ internal static class ValueBuiltins
         return ValueResult(new LedgerValue(result.DrainToImmutable()));
     }
 
-    // --- valueData ---
-
     // Value.hs:585-598: valueData fails when the value holds more tokens than this.
     private const int ValueDataMaxSize = 40_000;
 
@@ -407,8 +393,6 @@ internal static class ValueBuiltins
 
         return DataResult(new UplcDataMap(outerEntries.ToImmutable()));
     }
-
-    // --- unValueData ---
 
     internal static CekValue UnValueData(CekValue[] args)
     {

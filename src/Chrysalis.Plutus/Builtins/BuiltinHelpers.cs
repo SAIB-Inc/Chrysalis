@@ -10,8 +10,6 @@ namespace Chrysalis.Plutus.Builtins;
 /// </summary>
 internal static class BuiltinHelpers
 {
-    // --- Unwrap helpers ---
-
     internal static BigInteger UnwrapInteger(CekValue val) => val is VConstant { Value: IntegerConstant i }
             ? i.Value
             : throw new EvaluationException(
@@ -87,8 +85,6 @@ internal static class BuiltinHelpers
         }
     }
 
-    // --- Cached singleton CekValues for common constants ---
-
     private static readonly CekValue CekTrue = new VConstant(BoolConstant.True);
     private static readonly CekValue CekFalse = new VConstant(BoolConstant.False);
 
@@ -105,8 +101,6 @@ internal static class BuiltinHelpers
         }
         return cache;
     }
-
-    // --- Result builders ---
 
     internal static CekValue IntegerResult(BigInteger n) => n >= SmallIntMin && n <= SmallIntMax
             ? SmallIntegers[(int)n - SmallIntMin]
@@ -132,8 +126,6 @@ internal static class BuiltinHelpers
                 $"expected value constant, got {DescribeValue(val)}");
 
     internal static CekValue ValueResult(LedgerValue v) => new VConstant(new ValueConstant(v));
-
-    // --- Description ---
 
     private static string DescribeValue(CekValue val) => val is VConstant vc ? vc.Value.GetType().Name : val.GetType().Name;
 }
