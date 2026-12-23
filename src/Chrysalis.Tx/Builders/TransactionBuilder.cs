@@ -70,9 +70,6 @@ public class TransactionBuilder
     /// <summary>Gets the redeemer builder for deferred index computation.</summary>
     public RedeemerBuilder RedeemerSet { get; } = new();
 
-    /// <summary>Gets the aggregate witness requirements.</summary>
-    public WitnessRequirements WitnessReqs { get; } = new();
-
     /// <summary>Gets the current transaction inputs.</summary>
     public IReadOnlyList<TransactionInput> Inputs => _inputs;
 
@@ -168,14 +165,13 @@ public class TransactionBuilder
 
     /// <summary>
     /// Adds an input built with <see cref="InputBuilder"/>, automatically tracking
-    /// witness requirements, scripts, datums, and redeemers.
+    /// scripts, datums, required signers, and redeemers.
     /// </summary>
     /// <exception cref="InvalidOperationException">The builder already spends this input (the same transaction id and index).</exception>
     public TransactionBuilder AddInput(InputBuilderResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
         _ = AddInput(result.Input);
-        WitnessReqs.Add(result.Requirements);
         _ = RedeemerSet.AddSpend(result);
 
         foreach (Script script in result.Requirements.ScriptWitnesses)
