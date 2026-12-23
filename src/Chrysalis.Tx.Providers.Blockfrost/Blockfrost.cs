@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -15,21 +14,11 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Codec.Types.Cardano.Core;
-using Chrysalis.Tx.Utils;
 using Chrysalis.Codec;
 using CborReader = SAIB.Cbor.Serialization.CborReader;
 using ChrysalisWallet = Chrysalis.Wallet.Models.Addresses;
 
 namespace Chrysalis.Tx.Providers;
-
-/// <summary>
-/// Represents a metadata response item from the Blockfrost API.
-/// </summary>
-/// <param name="Label">The metadata label.</param>
-/// <param name="Metadata">The hexadecimal CBOR of the single-label map.</param>
-public record BlockfrostMetadataResponse(
-    [property: JsonPropertyName("label")] ulong? Label,
-    [property: JsonPropertyName("metadata")] string? Metadata);
 
 /// <summary>
 /// Blockfrost data provider. Ratios preserve the published decimals, not non-terminating ledger fractions.
@@ -222,14 +211,14 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
             else
             {
                 if (unit.Length < 56) { throw ProviderHttp.Unusable(Provider, operation, "invalid asset unit"); }
-                assets.Add((HexStringCache.FromHexString(unit[..56]), HexStringCache.FromHexString(unit[56..]), quantity));
+                assets.Add((Convert.FromHexString(unit[..56]), Convert.FromHexString(unit[56..]), quantity));
             }
         }
         OutputValue value = ProviderValues.Create(lovelace ?? throw ProviderHttp.Unusable(Provider, operation, "missing lovelace"), assets, Provider, operation);
         TransactionInput outref = TransactionInput.Create(TxId.Parse(hash), index);
         DatumOption? datum = utxo switch
         {
-            { InlineDatum: { } inline } => InlineDatumOption.Create(new CborEncodedValue(HexStringCache.FromHexString(inline))),
+            { InlineDatum: { } inline } => InlineDatumOption.Create(new CborEncodedValue(Convert.FromHexString(inline))),
             { DataHash: { Length: 64 } dataHash } => DatumHashOption.Create(DatumHash.Parse(dataHash)),
             { DataHash: not null } => throw ProviderHttp.Unusable(Provider, operation, "invalid datum hash"),
             _ => null
@@ -274,7 +263,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
                 if (native.ValueKind != JsonValueKind.Object) { throw ProviderHttp.Unusable(Provider, operation, "missing native script object"); }
                 return MultiSigScript.Create(ProviderValues.NativeScript(native));
             }
-            byte[] bytes = HexStringCache.FromHexString(element.GetProperty("cbor").GetString()
+            byte[] bytes = Convert.FromHexString(element.GetProperty("cbor").GetString()
                 ?? throw ProviderHttp.Unusable(Provider, operation, "missing script bytes"));
             return language switch
             {
@@ -341,14 +330,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
         const string operation = nameof(GetUtxoByOutRefAsync);
         BlockfrostUtxo? utxo = await ReadTxOutputAsync(txId, index, operation, cancellationToken).ConfigureAwait(false);
         if (utxo is null) { return null; }
-        if (utxo.ConsumedByTx is { } consumed)
-        {
-            if (consumed.Length != 64 || !consumed.All(Uri.IsHexDigit))
-            {
-                throw ProviderHttp.Unusable(Provider, operation, "invalid consumed-by transaction hash");
-            }
-            return null;
-        }
+        if (utxo.ConsumedByTx is not null) { return null; }
         return await ProcessUtxoAsync(utxo, index, operation, cancellationToken).ConfigureAwait(false);
     }
 
@@ -540,12 +522,6 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
         reader.SkipDataItem();
         return reader.Buffer is [0xff];
     }
-
-    /// <summary>
-    /// Gets cache statistics for monitoring.
-    /// </summary>
-    public (int ScriptCacheSize, (int BytesToHex, int HexToBytes) HexCacheStats) CacheStats =>
-        (_scriptCache.Count, HexStringCache.CacheStats);
 
     /// <summary>
     /// Disposes the underlying HTTP client and handler.

@@ -11,7 +11,6 @@ using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
-using Chrysalis.Tx.Utils;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.Tx.Builders;
@@ -870,7 +869,7 @@ public sealed class TransactionTemplateBuilder<T>
                 PolicyId policy = mintOptions.Policy ?? throw new InvalidOperationException("A mint option has assets but no policy: set MintOptions.Policy.");
                 _ = context.TxBuilder.AddMint(MultiAssetMint.Create(CborMap<PolicyId, TokenBundleMint>.Create([new(
                     policy,
-                    TokenBundleMint.Create(CborMap<ReadOnlyMemory<byte>, long>.Create([new(HexStringCache.FromHexString(assetName), amount)])))])));
+                    TokenBundleMint.Create(CborMap<ReadOnlyMemory<byte>, long>.Create([new(Convert.FromHexString(assetName), amount)])))])));
             }
         }
     }
