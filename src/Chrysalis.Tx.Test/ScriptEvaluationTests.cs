@@ -1,3 +1,4 @@
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
@@ -22,6 +23,8 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
     private static readonly byte[] AddressBytes = [0x60, .. new byte[28]];
     private static readonly ResolvedInput Funds = new(TransactionInput.Create(new TxId(new byte[32]), 0),
         PostAlonzoTransactionOutput.Create(new AddressBytes(AddressBytes), Lovelace.Create(5_000_000)));
+    private static readonly ResolvedInput Extra = new(TransactionInput.Create(new TxId([.. Enumerable.Repeat((byte)1, 32)]), 0),
+        PostAlonzoTransactionOutput.Create(new AddressBytes(AddressBytes), Lovelace.Create(3_000_000)));
 
     [Fact]
     public void EvaluateRejectsANonUnitV3MintResult()
@@ -151,6 +154,46 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
         _ = builder.CalculateFee(scripts).Build();
     }
 
+    // The first CalculateFee took its fee from the change and Evaluate raised the units from 0: the second gives the change that fee back before it takes the new one, so the body is the one a single CalculateFee after Evaluate makes.
+    [Fact]
+    public void CalculateFeeAfterEvaluateTakesTheFeeFromTheChangeOnce()
+    {
+        TransactionBuilder builder = Changed(3_200_000).AddInput(Extra.Outref);
+        List<Script> scripts = [Assert.Single(builder.PlutusScripts)];
+        _ = builder.CalculateFee(scripts).Evaluate([Funds, Extra], null).CalculateFee(scripts);
+        TransactionBuilder fresh = Changed(3_200_000).AddInput(Extra.Outref).Evaluate([Funds, Extra], null).CalculateFee(scripts);
+        Assert.Equal(CborSerializer.Serialize(fresh.BuildBody()), CborSerializer.Serialize(builder.BuildBody()));
+        BuilderFeeTests.AssertConservation(builder.Build(), 8_000_000);
+    }
+
+    // A change too small to stand beside the fee is dropped and all of it paid as fee: after Evaluate, the second CalculateFee keeps that leftover as the fee.
+    [Fact]
+    public void CalculateFeeAfterEvaluateKeepsADroppedChangeAsTheFee()
+    {
+        TransactionBuilder builder = Changed(200_000);
+        List<Script> scripts = [Assert.Single(builder.PlutusScripts)];
+        _ = builder.CalculateFee(scripts).Evaluate([Funds], null).CalculateFee(scripts);
+        TransactionBuilder fresh = Changed(200_000).Evaluate([Funds], null).CalculateFee(scripts);
+        Assert.Null(builder.ChangeOutputIndex);
+        Assert.Equal(CborSerializer.Serialize(fresh.BuildBody()), CborSerializer.Serialize(builder.BuildBody()));
+        BuilderFeeTests.AssertConservation(builder.Build(), 5_000_000);
+    }
+
+    // SetOutputs of a list that still holds the change moves the mark, and the fee taken from it with it: pricing again after Evaluate takes the fee once.
+    [Fact]
+    public void CalculateFeeAfterSetOutputsThatKeepsTheChangeTakesTheFeeOnce()
+    {
+        TransactionBuilder builder = Changed(3_200_000).AddInput(Extra.Outref);
+        List<Script> scripts = [Assert.Single(builder.PlutusScripts)];
+        _ = builder.CalculateFee(scripts);
+        _ = builder.SetOutputs([builder.Outputs[1], builder.Outputs[0]]).Evaluate([Funds, Extra], null).CalculateFee(scripts);
+        TransactionBuilder fresh = Changed(3_200_000).AddInput(Extra.Outref);
+        _ = fresh.SetOutputs([fresh.Outputs[1], fresh.Outputs[0]]).Evaluate([Funds, Extra], null).CalculateFee(scripts);
+        Assert.Equal(0, builder.ChangeOutputIndex);
+        Assert.Equal(CborSerializer.Serialize(fresh.BuildBody()), CborSerializer.Serialize(builder.BuildBody()));
+        BuilderFeeTests.AssertConservation(builder.Build(), 8_000_000);
+    }
+
     // A witness datum needs the hash as a redeemer does: Build refuses until ComputeAndSetScriptDataHash, which CalculateFee calls, makes it.
     [Fact]
     public void BuildRefusesAWitnessDatumWithoutAScriptDataHash()
@@ -222,6 +265,9 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
         builder.ProtocolParams = fixture.Pp(fixture.Row("F09"));
         return builder;
     }
+
+    // Mint's transaction with an ada-only change output marked by AsChange, added before the parameters so that its coin stands as given: Funds leaves 200,000 beside the minted output, and Extra pays for a larger change.
+    private TransactionBuilder Changed(ulong coin) => Priced(Mint(3, "(con unit ())").AddOutput(new OutputBuilder(AddressBytes, Lovelace.Create(coin)).AsChange()));
 
     private static TransactionBuilder Mint(int language, string result)
     {

@@ -58,7 +58,8 @@ public static class TransactionBuilderExtensions
 
         List<ResolvedInput>? resolutions = resolvedInputs is null && availableInputs is null && referenceInputs is null ? null
             : [.. resolvedInputs ?? [], .. availableInputs ?? [], .. referenceInputs ?? []];
-        ulong? budget = builder.ChangeOutputIndex is { } i ? builder.Outputs[i].Amount.Lovelace : null;
+        // The change as it was before the last CalculateFee took its fee, or the change that call dropped: pricing again takes the fee once.
+        ulong? budget = builder.ChangeOutputIndex is { } i ? builder.Outputs[i].Amount.Lovelace + (builder.ChangeFee ?? 0) : builder.ChangeFee;
         if (changeAddress is not null && resolvedInputs is not null)
         {
             List<ResolvedInput> spending = [.. builder.Inputs.Select(input => Resolve(input, resolutions!))];
@@ -87,6 +88,7 @@ public static class TransactionBuilderExtensions
             FeeResult fee = PriceStructure(builder, resolutions, new FeeInputs(Budget: budget, FixedFee: fixedFee), mockWitnessFee, out _);
             if (fee.Status == FeeStatus.Balanced)
             {
+                builder.ChangeFee = budget.HasValue ? fee.Fee : null;
                 return builder;
             }
             (earlier, later) = (later, fee.FeeHint);
