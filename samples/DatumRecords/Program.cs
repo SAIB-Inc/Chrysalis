@@ -1,7 +1,4 @@
 // A Plutus datum as a C# record: written to CBOR and read back. Exit code 0 means nothing was lost.
-using Chrysalis.Codec.Serialization;
-using Chrysalis.Codec.Serialization.Attributes;
-using Chrysalis.Codec.Types;
 
 Payment before = new(Convert.FromHexString("00112233445566778899aabbccddeeff00112233445566778899aabb"), 5_000_000);
 byte[] cbor = CborSerializer.Serialize(before);

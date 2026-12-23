@@ -1,8 +1,3 @@
-using Chrysalis.Codec.Serialization;
-using Chrysalis.Codec.Serialization.Attributes;
-using Chrysalis.Codec.Types;
-using Chrysalis.Tx.Extensions;
-using Chrysalis.Tx.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

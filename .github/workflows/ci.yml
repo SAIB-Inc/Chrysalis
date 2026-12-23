@@ -58,6 +58,7 @@ jobs:
               - 'scripts/test-manifest.py'
               - 'scripts/test.sh'
               - 'scripts/pack.sh'
+              - 'scripts/aot-sample.sh'
               - '.github/workflows/ci.yml'
 
       - name: Setup .NET
@@ -112,6 +113,10 @@ jobs:
       - name: Pack (dry run)
         if: steps.changes.outputs.code != 'false' && runner.os == 'Linux'
         run: bash scripts/pack.sh
+
+      - name: AOT sample
+        if: steps.changes.outputs.code != 'false' && runner.os == 'Linux'
+        run: bash scripts/aot-sample.sh
 
       - name: Skip reason
         if: steps.changes.outputs.code == 'false'

@@ -1,0 +1,10 @@
+<Project>
+  <ItemGroup Condition="('$(ImplicitUsings)' == 'enable' or '$(ImplicitUsings)' == 'true') and '$(ChrysalisImplicitUsings)' != 'false'">
+    <Using Include="Chrysalis.Tx.Builders" />
+    <Using Include="Chrysalis.Tx.Extensions" />
+    <Using Include="Chrysalis.Tx.Models" />
+    <Using Include="Chrysalis.Tx.Models.Cbor" />
+    <Using Include="Chrysalis.Tx.Providers" />
+    <Using Include="Chrysalis.Tx.Utils" />
+  </ItemGroup>
+</Project>

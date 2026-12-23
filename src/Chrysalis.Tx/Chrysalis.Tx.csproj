@@ -22,4 +22,8 @@
     <ProjectReference Include="../Chrysalis.Plutus/Chrysalis.Plutus.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="build/Chrysalis.Tx.props" Pack="true" PackagePath="build/" />
+  </ItemGroup>
+
 </Project>

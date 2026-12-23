@@ -11,6 +11,8 @@
     <ProjectReference Include="../../src/Chrysalis.Plutus/Chrysalis.Plutus.csproj" />
   </ItemGroup>
 
+  <Import Project="../../src/Chrysalis.Codec/build/Chrysalis.Codec.props" />
+
   <ItemGroup>
     <None Include="../../src/Chrysalis.Network.Tests/Fixtures/Preprod/blocks/block-139039773.cbor"
           Link="block.cbor" CopyToOutputDirectory="PreserveNewest" />

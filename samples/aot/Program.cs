@@ -1,7 +1,4 @@
 // The NativeAOT sample: decodes a block and evaluates a script. Exit code 0 means both gave the expected result.
-using Chrysalis.Codec;
-using Chrysalis.Codec.Serialization;
-using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Plutus.Text;
 using Chrysalis.Plutus.Types;
 using Chrysalis.Plutus.VM.EvalTx;

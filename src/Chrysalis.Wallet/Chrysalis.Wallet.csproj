@@ -26,4 +26,8 @@
     <InternalsVisibleTo Include="Chrysalis.Tx" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="build/Chrysalis.Wallet.props" Pack="true" PackagePath="build/" />
+  </ItemGroup>
+
 </Project>
