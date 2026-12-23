@@ -492,7 +492,7 @@ public sealed class SharedReaderRiskTests
             Assert.True(SpinWait.SpinUntil(() => (cancellation.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0, TimeSpan.FromSeconds(10)));
             ProtocolQueue.Delivery delivery = queue.EnqueueLocked(new byte[] { 0 });
             delivery.Complete(false);
-            Assert.Equal(new byte[] { 0 }, ConsumeCompleted(first).ToArray());
+            Assert.Equal(new byte[] { 0 }, Recv1Mr4DefectTests.ConsumeCompleted(first).ToArray());
             second = queue.ReadAsync(CancellationToken.None);
         }
         Assert.True(cancellation.Join(TimeSpan.FromSeconds(10)));
@@ -522,13 +522,6 @@ public sealed class SharedReaderRiskTests
             Assert.False(demuxer.ReaderRoleHeld);
             Assert.False(demuxer.Gate.IsHeldByCurrentThread);
         }
-    }
-
-    // The cancellation race must consume this already-completed value while holding Gate.
-    private static ReadOnlyMemory<byte> ConsumeCompleted(ValueTask<ReadOnlyMemory<byte>> read)
-    {
-        Assert.True(read.IsCompletedSuccessfully);
-        return read.GetAwaiter().GetResult();
     }
 
     internal static async Task UntilAsync(Func<bool> condition)

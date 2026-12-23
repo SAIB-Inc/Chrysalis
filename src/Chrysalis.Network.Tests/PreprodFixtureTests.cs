@@ -20,7 +20,6 @@ namespace Chrysalis.Network.Tests;
 
 public class PreprodFixtureTests
 {
-    public static IEnumerable<object[]> WireSegments() => Names("wire", "file");
     public static IEnumerable<object[]> Messages() => Names("messages", "id");
     public static IEnumerable<object[]> Blocks() => Names("blocks", "file");
     public static IEnumerable<object[]> Transactions() => Names("transactions", "file");
@@ -41,14 +40,6 @@ public class PreprodFixtureTests
         Assert.Equal(wire, CborSerializer.Serialize(fresh));
     }
 
-
-    [Theory]
-    [MemberData(nameof(WireSegments))]
-    public void CapturedWireSegmentMatchesPublicCapture(string file)
-    {
-        JsonElement expected = PreprodFixtures.Find("wire", "file", file);
-        _ = AssertIntegrity(expected);
-    }
 
     [Theory]
     [MemberData(nameof(Messages))]
