@@ -415,17 +415,17 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         string account = header + new string('0', tail * 2);
         TransactionBuilder builder = new TransactionBuilder().SetFee(Fee);
         if (what == "mint lookup beside an invalid withdrawal") { builder = Mint(Probe(3, "ctx")); }
-        bool proposal = what is "payment header on a return account" or "short return account";
+        bool proposal = what is "payment header on a return account" or "short return account" or "too long" or "too short";
         if (proposal)
         {
             _ = builder.AddProposalProcedure(ProposalProcedure.Create(7, new RewardAccount(Convert.FromHexString(account)), InfoAction.Create(6), GovAnchor));
         }
-        else { _ = builder.AddWithdrawal(account, 1); }
+        else if (what != "empty in a legacy view") { _ = builder.AddWithdrawal(account, 1); }
         ConwayTransactionBody body = builder.BuildBody();
         PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
         {
-            if (proposal || what is "reserved network bit" or "too long" or "too short")
+            if (proposal || what == "reserved network bit")
             { _ = ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [], null); }
             else if (what == "empty in a legacy view")
             { _ = ScriptContextBuilder.BuildLegacyTxInfo(2, body, witnesses, [], null, [], null, [], [(new RewardAccount(ReadOnlyMemory<byte>.Empty), 1)], []); }
