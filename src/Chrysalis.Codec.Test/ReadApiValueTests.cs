@@ -348,6 +348,23 @@ public class ReadApiValueTests(ITestOutputHelper output)
         }
     }
 
+    // The ledger writes a VRF certificate as [output, proof]: a 64-byte output, then an 80-byte proof.
+    [Theory]
+    [InlineData("babbage.block")]
+    [InlineData("conway.block")]
+    public void AVrfResultNamesItsOutputAndProof(string file)
+    {
+        VrfCert result = Facade.VrfResult(ReadApiFixtures.CaseHeader(ReadApiFixtures.Load(file)).HeaderBody);
+        Assert.Equal((64, 80), (result.Output.Length, result.Proof.Length));
+    }
+
+    [Fact]
+    public void AShelleyHeaderNamesTheOutputAndProofOfBothVrfCertificates()
+    {
+        AlonzoHeaderBody shelley = Assert.IsType<AlonzoHeaderBody>(ReadApiFixtures.CaseHeader(ReadApiFixtures.Load("shelley1.block")).HeaderBody.Value);
+        Assert.Equal((64, 80, 64, 80), (shelley.NonceVrf.Output.Length, shelley.NonceVrf.Proof.Length, shelley.LeaderVrf.Output.Length, shelley.LeaderVrf.Proof.Length));
+    }
+
     // What is absent or refused stays so; an Alonzo-shaped header answers OperationalCert and ProtocolVersion from its own fields.
     [Fact]
     public void AbsentAndDefaultAnswersAreKept()

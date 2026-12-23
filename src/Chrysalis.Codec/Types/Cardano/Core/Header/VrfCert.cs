@@ -7,6 +7,6 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Header;
 [CborList]
 public readonly partial record struct VrfCert : ICborType
 {
-    [CborOrder(0)] public partial ReadOnlyMemory<byte> Proof { get; }
-    [CborOrder(1)] public partial ReadOnlyMemory<byte> Output { get; }
+    [CborOrder(0)] public partial ReadOnlyMemory<byte> Output { get; }
+    [CborOrder(1)] public partial ReadOnlyMemory<byte> Proof { get; }
 }
