@@ -93,6 +93,6 @@ jobs:
             CHRYSALIS_DEVNET_PART=SystemStartHelperMatchesCliSlotNumber bash scripts/integration/run.sh --devnet -c Release
           ' | tee "$RUNNER_TEMP/devnet-11.2.1.log"
           # Two runs of one test each: both must have run it, passed it and skipped nothing.
-          [ "$(grep -Ec '^ *total: 1$' "$RUNNER_TEMP/devnet-11.2.1.log")" -eq 2 ]
-          [ "$(grep -Ec '^ *succeeded: 1$' "$RUNNER_TEMP/devnet-11.2.1.log")" -eq 2 ]
-          [ "$(grep -Ec '^ *skipped: 0$' "$RUNNER_TEMP/devnet-11.2.1.log")" -eq 2 ]
+          [ "$(sed -n 's/.* total: //p' "$RUNNER_TEMP/devnet-11.2.1.log" | grep -c '^1$')" -eq 2 ]
+          [ "$(sed -n 's/.* succeeded: //p' "$RUNNER_TEMP/devnet-11.2.1.log" | grep -c '^1$')" -eq 2 ]
+          [ "$(sed -n 's/.* skipped: //p' "$RUNNER_TEMP/devnet-11.2.1.log" | grep -c '^0$')" -eq 2 ]
