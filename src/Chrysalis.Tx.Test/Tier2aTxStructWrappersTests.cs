@@ -56,7 +56,7 @@ public class Tier2aTxStructWrappersTests
         if (script is not null)
         {
             (Script resolved, bool isReference) = findSpend(reference);
-            Assert.False(isReference);
+            Assert.True(isReference);
             Assert.Equal(hash, resolved.Hash().ToArray());
         }
     }

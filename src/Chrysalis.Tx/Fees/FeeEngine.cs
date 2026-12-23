@@ -4,6 +4,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Models.Cbor;
 using SAIB.Cbor.Serialization;
 
@@ -86,13 +87,14 @@ public static class FeeEngine
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(referenceInputs);
         ArgumentNullException.ThrowIfNull(utxos);
-        Dictionary<TransactionInput, ResolvedInput> resolved = new(utxos.Count, OutrefComparer.Instance);
+        SortedDictionary<TransactionInput, ResolvedInput> resolved = [with(TxBuilder.InputComparer)];
         foreach (ResolvedInput item in utxos)
         {
             _ = resolved.TryAdd(item.Outref, item);
         }
         ulong size = 0;
-        foreach (TransactionInput input in inputs.Union(referenceInputs, OutrefComparer.Instance))
+        SortedSet<TransactionInput> seen = [with(TxBuilder.InputComparer)];
+        foreach (TransactionInput input in inputs.Concat(referenceInputs).Where(seen.Add))
         {
             if (!resolved.TryGetValue(input, out ResolvedInput? item))
             {
@@ -197,19 +199,4 @@ public static class FeeEngine
 
     internal static T Parameter<T>(T? value, string name) where T : struct => value
         ?? throw new InvalidDataException($"Missing protocol parameter {name}.");
-
-    private sealed class OutrefComparer : IEqualityComparer<TransactionInput>
-    {
-        internal static readonly OutrefComparer Instance = new();
-
-        public bool Equals(TransactionInput x, TransactionInput y) => x.Index == y.Index && x.TransactionId == y.TransactionId;
-
-        public int GetHashCode(TransactionInput input)
-        {
-            HashCode hash = new();
-            hash.AddBytes(input.TransactionId.AsSpan());
-            hash.Add(input.Index);
-            return hash.ToHashCode();
-        }
-    }
 }

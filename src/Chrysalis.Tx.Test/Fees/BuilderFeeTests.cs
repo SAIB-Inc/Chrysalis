@@ -4,6 +4,7 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Test;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -1488,6 +1489,21 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.False(TransactionBuilderExtensions.TrySelectCollateral(b, fee, [candidate]));
         Assert.Null(b.CollateralInputs);
         Assert.Null(b.CollateralReturn);
+    }
+
+    [Fact]
+    public void AByronCollateralInputReturnsItsCollateralAtItsByronAddress()
+    {
+        const ulong fee = 200_000;
+        JsonElement row = fixture.Row("F01b");
+        using JsonDocument entries = JsonDocument.Parse(fixture.Vectors.Bytes(Text(row, "utxo")));
+        ByronAddress address = ByronAddressExtensions.FromBase58(Text(entries.RootElement.EnumerateObject().Single().Value, "address"));
+        ResolvedInput candidate = new(Utxo(1, 0).Outref, ByronTxOut.Create(address, 20_000_000));
+        TransactionBuilder b = TransactionBuilder.Create(fixture.Pp(row));
+        Assert.True(TransactionBuilderExtensions.TrySelectCollateral(b, fee, [candidate]));
+        TransactionOutput returned = b.CollateralReturn!.Value;
+        Assert.Equal(CborSerializer.Serialize(address), returned.Address.ToArray());
+        Assert.Equal(20_000_000UL - b.TotalCollateral!.Value, returned.Amount.Lovelace);
     }
 
     [Fact]
