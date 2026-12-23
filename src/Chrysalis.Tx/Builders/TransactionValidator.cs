@@ -8,6 +8,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Fees;
+using Chrysalis.Wallet.Models.Enums;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.Tx.Builders;
@@ -28,7 +29,7 @@ internal static class TransactionValidator
     // an asset name over 32 bytes (Mary Value.hs:130-139), a metadata text or bytes over 64 bytes (core Metadata.hs, validMetadatum), a stake pool target of 0 (Conway PParams.hs:936-955)
     // and a minor protocol version over 32 bits (BaseTypes.hs:212).
     // runsPlutusV3 is called only for an overlap at protocol version 11 or later, or when the parameters name no version.
-    // network is the provider's and changeAddress the builder's, for WrongNetwork.
+    // network is the provider's, for WrongNetwork, and changeAddress the builder's, for WrongNetwork and WithoutPaymentPart.
     internal static IEnumerable<TransactionRuleException> Structure(TransactionBuilder builder, Func<bool> runsPlutusV3, NetworkType? network, string? changeAddress)
     {
         ulong? version = builder.ProtocolParams?.ProtocolVersion?.Major;
@@ -86,6 +87,10 @@ internal static class TransactionValidator
         if (WrongNetwork(builder, network, changeAddress) is { } wrongNetwork)
         {
             yield return wrongNetwork;
+        }
+        if (WithoutPaymentPart(builder, changeAddress) is { } stakeAddress)
+        {
+            yield return stakeAddress;
         }
     }
 
@@ -186,6 +191,30 @@ internal static class TransactionValidator
             return new(TransactionRule.WrongNetwork, $"{what} names network {found}, not network {expected} of {basis}.");
         }
     }
+
+    // An output's address must have a payment part, which a stake address does not: the ledger cannot read an output, the collateral return included, paid to one,
+    // and no key or script could spend it. The change address is checked as an address, as WrongNetwork checks it. A Byron address has a payment part and goes on.
+    private static TransactionRuleException? WithoutPaymentPart(TransactionBuilder builder, string? changeAddress)
+    {
+        for (int i = 0; i < builder.Outputs.Count; i++)
+        {
+            if (IsStakeAddress(builder.Outputs[i].Address.Span))
+            {
+                return Refusal($"Output {i}");
+            }
+        }
+        if (builder.CollateralReturn is { } returned && IsStakeAddress(returned.Address.Span))
+        {
+            return Refusal("The collateral return");
+        }
+        return changeAddress is { } && IsStakeAddress(WalletAddress.FromBech32(changeAddress).BytesNoCopy) ? Refusal("The change address") : null;
+
+        static TransactionRuleException Refusal(string what) =>
+            new(TransactionRule.AddressWithoutPaymentPart, $"{what} is a stake address, which has no payment part; an output cannot be paid to it.");
+    }
+
+    // A stake address: the header's high nibble, which the wallet reads as the address type, is AddressType.Delegation (14) or ScriptDelegation (15).
+    private static bool IsStakeAddress(ReadOnlySpan<byte> address) => address is [var header, ..] && (AddressType)(header >> 4) is AddressType.Delegation or AddressType.ScriptDelegation;
 
     // The network id in the header of an address or a reward account; a Byron address (header type 8) has none.
     private static int? NetworkOf(ReadOnlySpan<byte> address) => address is [var header, ..] && (header >> 4) != ByronHeaderType ? header & 0x0F : null;

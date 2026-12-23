@@ -38,7 +38,10 @@ public enum TransactionRule
     MetadatumTooLong,
 
     /// <summary>The redeemers' execution units together, in memory or in steps, are more than the protocol's maximum for one transaction.</summary>
-    ExecutionUnitsTooLarge
+    ExecutionUnitsTooLarge,
+
+    /// <summary>An output, the collateral return included, or the change address is a stake address, which has no payment part: the ledger cannot read it as an output's address. A Byron address goes on.</summary>
+    AddressWithoutPaymentPart
 }
 
 /// <summary>
