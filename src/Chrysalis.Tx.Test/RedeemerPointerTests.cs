@@ -434,7 +434,7 @@ public sealed class RedeemerPointerTests
         Assert.Equal(duplicate ? -1 : bindSecond ? 1 : 0, oracle); // -1: no redeemer builder ran
     }
 
-    /// <summary>An input config must give the same answer on every call (docs/migration/T4.md). One that places another input under its Id once a hook has swapped the two fails the build with the missing key, as an Id the template never placed does.</summary>
+    /// <summary>An input config must give the same answer on every call. One that places another input under its Id once a hook has swapped the two fails the build with the missing key, as an Id the template never placed does.</summary>
     [Fact]
     public async Task AnInputConfigThatChangesItsAnswerAfterAHookFailsWithTheMissingKey()
     {

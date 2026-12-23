@@ -63,7 +63,7 @@ dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO R
 
 These are SAIB's NuGet ids. SAIB also owns the older `Chrysalis.Cbor.CodeGen`, which the generator inside `Chrysalis.Codec` replaces. `Chrysalis.Cbor` on NuGet belongs to another owner and is not part of Chrysalis.
 
-See [Packages](docs/migration/X23.md) for the package and namespace changes.
+Moving from 1.x? The [migration guide](docs/MIGRATION.md) lists the package, namespace and API changes.
 
 ## UTxO RPC
 
