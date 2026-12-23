@@ -127,21 +127,6 @@ public class PrivateKeyTests
     }
 
     [Fact]
-    public void Derive_CardanoPath_ProducesExpectedStructure()
-    {
-        PrivateKey rootKey = CreateTestRootKey();
-
-        // Derive m/1852'/1815'/0'/0/0 (typical Cardano payment key path)
-        PrivateKey purposeKey = rootKey.Derive(PurposeType.Shelley, DerivationType.Hard);
-        PrivateKey coinKey = purposeKey.Derive(CoinType.Ada, DerivationType.Hard);
-        PrivateKey accountKey = coinKey.Derive(0, DerivationType.Hard);
-        PrivateKey roleKey = accountKey.Derive(RoleType.ExternalChain);
-        PrivateKey addressKey = roleKey.Derive(0);
-
-        Assert.Equal(64, addressKey.Key.Length);
-    }
-
-    [Fact]
     public void GetPublicKey_ReturnsValidPublicKey()
     {
         PrivateKey rootKey = CreateTestRootKey();

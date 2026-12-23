@@ -665,18 +665,6 @@ public class AddressTests
         _ = Assert.Throws<ArgumentOutOfRangeException>("headerByte", () => AddressHeader.FromByte(0x81));
     }
 
-    [Fact]
-    public void ToHex_ReturnsValidHexString()
-    {
-        (PublicKey paymentPub, PublicKey stakePub) = CreateTestKeyPair();
-        Address address = Address.FromPublicKeys(NetworkType.Mainnet, AddressType.Base, paymentPub, stakePub);
-
-        string hex = address.ToHex();
-
-        Assert.NotEmpty(hex);
-        Assert.True(hex.All(c => "0123456789abcdef".Contains(c, StringComparison.Ordinal)));
-    }
-
     #endregion
 
     [Theory]

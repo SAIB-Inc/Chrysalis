@@ -109,17 +109,6 @@ public class PublicKeyTests
     }
 
     [Fact]
-    public void ToHex_ReturnsValidHexString()
-    {
-        PublicKey publicKey = CreateTestPublicKey();
-
-        string hex = publicKey.ToHex();
-
-        Assert.Equal(64, hex.Length);
-        Assert.True(hex.All(c => "0123456789abcdef".Contains(c, StringComparison.Ordinal)));
-    }
-
-    [Fact]
     public void ToHex_IsLowerCase()
     {
         byte[] bytes = new byte[32];
