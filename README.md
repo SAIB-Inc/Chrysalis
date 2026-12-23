@@ -1,25 +1,8 @@
-<div align="center">
-  <h1>Chrysalis</h1>
-  <p><strong>A native .NET toolkit for Cardano blockchain development</strong></p>
+# Chrysalis
 
-  <a href="https://www.nuget.org/packages/Chrysalis">
-    <img src="https://img.shields.io/nuget/vpre/Chrysalis.svg?style=flat-square" alt="NuGet">
-  </a>
-  <a href="https://github.com/SAIB-Inc/Chrysalis/blob/main/LICENSE.md">
-    <img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" alt="License">
-  </a>
-  <a href="https://github.com/SAIB-Inc/Chrysalis/stargazers">
-    <img src="https://img.shields.io/github/stars/SAIB-Inc/Chrysalis.svg?style=flat-square" alt="Stars">
-  </a>
-  <a href="https://dotnet.microsoft.com/download">
-    <img src="https://img.shields.io/badge/.NET-11.0-512BD4?style=flat-square" alt=".NET">
-  </a>
-  <a href="https://cardano.org/">
-    <img src="https://img.shields.io/badge/Cardano-Compatible-0033AD?style=flat-square" alt="Cardano">
-  </a>
-</div>
+**A native .NET toolkit for Cardano blockchain development**
 
-<br>
+[![NuGet](https://img.shields.io/nuget/vpre/Chrysalis.svg?style=flat-square)](https://www.nuget.org/packages/Chrysalis) [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](https://github.com/SAIB-Inc/Chrysalis/blob/main/LICENSE.md) [![Stars](https://img.shields.io/github/stars/SAIB-Inc/Chrysalis.svg?style=flat-square)](https://github.com/SAIB-Inc/Chrysalis/stargazers) [![.NET](https://img.shields.io/badge/.NET-11.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/download) [![Cardano](https://img.shields.io/badge/Cardano-Compatible-0033AD?style=flat-square)](https://cardano.org/)
 
 CBOR serialization, transaction building, wallet management, Ouroboros mini-protocols, and a pure managed Plutus VM — everything you need to build on Cardano in .NET.
 
@@ -61,9 +44,9 @@ dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO R
 | **Chrysalis.Wallet** | BIP-39 mnemonic, BIP-32 HD key derivation, Bech32 addresses |
 | **Chrysalis.Crypto** | Ed25519 signatures and BLS12-381 for Plutus |
 
-These are SAIB's NuGet ids. SAIB also owns the older `Chrysalis.Cbor.CodeGen`, which the generator inside `Chrysalis.Codec` replaces. `Chrysalis.Cbor` on NuGet belongs to another owner and is not part of Chrysalis.
+These are SAIB's NuGet ids. `Chrysalis.Cbor` on NuGet belongs to another owner and is not part of Chrysalis.
 
-Moving from 1.x? The [migration guide](docs/MIGRATION.md) lists the package, namespace and API changes.
+Moving from 1.x? The [migration guide](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/MIGRATION.md) lists the package, namespace and API changes.
 
 ## UTxO RPC
 
@@ -154,8 +137,7 @@ var pool = new PoolPoolSpend(PlutusBoundedBytes.Create(policyId));
 var poolAddress = pool.TestnetAddress;
 ```
 
-<details>
-<summary>Define types manually (without a blueprint)</summary>
+### Define types without a blueprint
 
 ```csharp
 [PlutusData(0)]
@@ -176,8 +158,6 @@ public partial record Cancel() : MyRedeemer;
 ```
 
 If a `[CborUnion]` needs a wire discriminator the generator cannot infer, declare `public static MyRedeemer Read(ReadOnlyMemory<byte> data, out int bytesConsumed)` on that partial union type. Return the union type by value and select the concrete reader from the wire bytes. The generator still supplies `Read(data)` and `Write`; a declared reader with the wrong signature reports `CHCB003`. A generated parent union selects among the flattened concrete cases without calling a child union’s declared reader; declare the parent reader too if it must use the child’s discriminator.
-
-</details>
 
 ## Transaction Building
 
@@ -202,8 +182,7 @@ Transaction signed = builder.Build().Sign(paymentKey, stakeKey);
 TxId txId = await provider.SubmitTransactionAsync(signed);
 ```
 
-<details>
-<summary>Value arithmetic</summary>
+### Value arithmetic
 
 ```csharp
 OutputValue total = value1.Merge(value2);
@@ -212,17 +191,12 @@ ulong? qty = value.QuantityOf(policyHex, assetNameHex);
 Dictionary<string, ulong> assets = value.ToAssetDictionary();
 ```
 
-</details>
-
-<details>
-<summary>Read inline datums</summary>
+### Read inline datums
 
 ```csharp
 if (output.TryGetInlineDatum<MyDatum>(out MyDatum? datum)) { /* use datum */ }
 ReadOnlyMemory<byte>? rawCbor = output.InlineDatumRaw;
 ```
-
-</details>
 
 ## Wallet
 
@@ -236,6 +210,21 @@ PublicKey stakingPub = accountKey.DeriveStakeKey().GetPublicKey();
 Address address = Address.FromPublicKeys(
     NetworkType.Testnet, AddressType.BasePayment,
     paymentKey.GetPublicKey(), stakingPub);
+```
+
+### Sign and verify a CIP-8 message
+
+```csharp
+using Chrysalis.Wallet.CIPs.CIP8.Extensions;
+using Chrysalis.Wallet.CIPs.CIP8.Models;
+using Chrysalis.Wallet.CIPs.CIP8.Signers;
+
+EdDsaCoseSigner signer = new();
+byte[] payload = "Hello, Cardano!"u8.ToArray();
+CoseSign1 message = signer.BuildCoseSign1(payload, paymentKey, address: address);
+string text = message.ToCip8Format(); // "cms_..."
+CoseSign1 parsed = CoseSign1.FromCip8Format(text);
+bool valid = signer.VerifyCoseSign1(parsed, paymentKey.GetPublicKey(), payload: payload);
 ```
 
 ## Node Communication
@@ -253,6 +242,23 @@ PeerClient peer = await PeerClient.ConnectAsync("relay.cardano.org", 3001, Netwo
 await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
 ```
 
+## Node Compatibility
+
+`NodeClient` offers node-to-client versions 16 to 23 and the node picks one. Each row is proved by tests that read bytes captured from that node and committed to this repository.
+
+| Node | Connection | Era, protocol version | What works |
+|---|---|---|---|
+| 11.1.3 on Preprod | node-to-client, versions 20 and 22 | Conway, 11.0 | Chain sync, the tip, era, protocol parameter and UTxO queries, transaction submission and the mempool monitor ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/src/Chrysalis.Network.Tests/Fixtures/Preprod/README.md)) |
+| 11.1.3 on Preprod | node-to-node | Conway, 11.0 | Block fetch (same captures) |
+| 11.2.1 on a private network | node-to-client, version 23 only | | The handshake; the node refuses Chrysalis 1.7.14, which stops at version 20 ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/src/Chrysalis.Network.Tests/Fixtures/Handshake/README.md)) |
+| 11.2.1 on DijkstraNet | both | Conway, then Dijkstra, 12.0 | Blocks on both sides of the fork and the protocol parameter query ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/src/Chrysalis.IntegrationTests/Golden/Dijkstra/README.md)) |
+
+The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/src/Chrysalis.IntegrationTests/README.md) make the same calls against a running node and compare its answers with `cardano-cli`. The [devnet workflow](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/.github/workflows/devnet.yml) runs them on every pull request against node 11.1.3, at protocol versions 10 and 11.
+
+- `LocalTxMonitor.GetMeasuresAsync` needs version 20. On versions 16 to 19 it throws `N2CVersionNotSupportedException` and sends nothing.
+- In the Dijkstra era the tip and UTxO helpers throw `InvalidOperationException` and send nothing; the protocol parameter helper reads that era.
+- Limits of the CBOR codec are in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/known-issues.md).
+
 ## Plutus VM
 
 Pure managed UPLC interpreter — no Haskell, no Rust, no FFI. **1,915/1,915 conformance tests**, including BLS12-381 cryptographic primitives.
@@ -269,36 +275,12 @@ The transaction builder uses the VM automatically — no external evaluator need
 
 ## Performance
 
-Benchmarks against [Pallas](https://github.com/txpipe/pallas) (Rust) and [Gouroboros](https://github.com/blinklabs-io/gouroboros) (Go) on Conway-era blocks.
-
-**N2N (TCP) — Pipelined ChainSync from origin:**
-
-| | Headers Only | Full Blocks + Deser |
-|---|---|---|
-| **Chrysalis (.NET)** | **~35,000 blk/s** | **~9,500 blk/s** |
-| **Gouroboros (Go)** | ~15,000 blk/s | N/A |
-| **Pallas (Rust)** | N/A | ~720 blk/s |
-
-**N2C (Unix Socket) — 10,000 blocks, sequential:**
-
-| | With Deserialization | Network Only |
-|---|---|---|
-| **Chrysalis (.NET)** | ~3,050 blk/s | ~3,080 blk/s |
-| **Pallas (Rust)** | ~3,040 blk/s | ~3,010 blk/s |
-| **Gouroboros (Go)** | ~2,600 blk/s | — |
-
-N2C is bottlenecked by the node — all three converge around the same throughput. Chrysalis and Pallas are neck and neck.
-
-<details>
-<summary>How it's fast</summary>
-
 - **Batch burst pipelining** — send N header requests, drain N responses, BlockFetch the batch
 - **Zero-copy deserialization** — `ReadOnlyMemory<byte>` throughout, no intermediate allocations
 - **Source-generated CBOR dispatch** — compile-time probe-based union resolution via PeekState/PeekTag
 - **System.IO.Pipelines** — backpressure-aware async I/O with minimal buffer copies
 
-AMD Ryzen 9 9900X3D, .NET 10. Full results in [`benchmarks/BENCHMARKS.md`](benchmarks/BENCHMARKS.md).
-</details>
+The benchmarks and how to run them are in [`benchmarks/README.md`](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/benchmarks/README.md).
 
 ## Era Support
 
@@ -321,10 +303,4 @@ AMD Ryzen 9 9900X3D, .NET 10. Full results in [`benchmarks/BENCHMARKS.md`](bench
 
 ## License
 
-MIT — see [LICENSE.md](LICENSE.md).
-
----
-
-<div align="center">
-  <p>Built by <a href="https://saib.dev">SAIB Inc</a> for the Cardano community</p>
-</div>
+MIT — see [LICENSE.md](https://github.com/SAIB-Inc/Chrysalis/blob/main/LICENSE.md).
