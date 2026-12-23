@@ -1,9 +1,10 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
-using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Builders;
+using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Fees;
 using Xunit;
@@ -20,7 +21,7 @@ public sealed class BalancedScriptRunTests(BuilderFeeFixture fixture) : IClassFi
     private static readonly byte[] CollateralAddress = [0x60, .. Enumerable.Repeat((byte)0x0B, 28)];
 
     // The owner's address as a script sees it: a key credential and no stake credential.
-    private static readonly PlutusData Owner = Constr(0, Constr(0, PlutusBoundedBytes.Create(OwnerAddress[1..])), Constr(1));
+    private static readonly PlutusData Owner = Constr(0, Constr(0, PlutusBoundedBytes.Create(OwnerAddress.AsMemory(1))), Constr(1));
 
     // A V3 spend that succeeds when the transaction's first output is paid to the address its redeemer gives; with no output it fails.
     private static readonly Script PaysTheRedeemer = PlutusV3Script.Create(TestScripts.Wrap(PaysTheRedeemerProgram()));
