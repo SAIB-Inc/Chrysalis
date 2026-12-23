@@ -12,7 +12,6 @@ public sealed class B1CarbonProvenanceTests
     [Theory]
     [InlineData("src/Chrysalis.Network.Tests/Fixtures/Handshake/manifest.json")]
     [InlineData("src/Chrysalis.Network.Tests/Fixtures/Handshake/README.md")]
-    [InlineData("docs/MANIFEST.md")]
     [InlineData("src/Chrysalis.IntegrationTests/README.md")]
     public void ProvenanceDocumentsAreRepositoryNeutral(string relativePath)
     {

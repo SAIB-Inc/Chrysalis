@@ -227,7 +227,7 @@ public class CborWriterTests
         Assert.Equal("20", Hex(data.ToCbor()));
     }
 
-    // --- Spec example: Constr 0 [I 42] from docs/UPLC.md §6.3 ---
+    // --- Example: Constr 0 [I 42], one integer field in an indefinite array ---
 
     [Fact]
     public void SpecExample_Constr0_I42()
