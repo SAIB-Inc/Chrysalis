@@ -343,7 +343,7 @@ public class TransactionBuilder
         return AddWithdrawal(rewardAddressHex, amount, script, TxBuilder.ToPlutusData(redeemer), requiredSigners);
     }
 
-    private static RewardAccount Account(ReadOnlyMemory<byte> bytes) =>
+    internal static RewardAccount Account(ReadOnlyMemory<byte> bytes) =>
         bytes.Length == 29 ? new RewardAccount(bytes) : throw new ArgumentException("A reward account is 29 bytes.");
 
     /// <summary>Adds a mint operation, merging with any existing mints.</summary>
