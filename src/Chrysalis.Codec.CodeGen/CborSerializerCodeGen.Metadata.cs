@@ -88,12 +88,10 @@ public sealed partial class CborSerializerCodeGen
         string PropertyName,
         string PropertyType,
         string PropertyTypeFullName,
-        string PropertyTypeNamespace,
         bool IsList,
         bool IsMap,
         string? ListItemType,
         string? ListItemTypeFullName,
-        string? ListItemTypeNamespace,
         bool IsListItemTypeOpenGeneric,
         bool IsMapKeyTypeOpenGeneric,
         bool IsMapValueTypeOpenGeneric,
@@ -101,8 +99,6 @@ public sealed partial class CborSerializerCodeGen
         string? MapValueType,
         string? MapKeyTypeFullName,
         string? MapValueTypeFullName,
-        string? MapKeyTypeNamespace,
-        string? MapValueTypeNamespace,
         bool IsNullable,
         int? Size,
         bool IsIndefinite,
@@ -131,8 +127,7 @@ public sealed partial class CborSerializerCodeGen
         // A C#-nullable field is left out when null, unless it is marked [CborNullable] (then it is written as null); in a list, one before a later field that is written is written as null in its place.
         public bool IsOmittedWhenNull => IsTypeNullable && !IsNullable;
 
-
-        // Default ties preserve wire-list order for X7 signatures. Split records may differ.
+        // Default ties preserve wire-list order for Create signatures. Split records may differ.
         public int CreateParameterOrder { get; init; }
         public bool IsLedgerText { get; init; }
         // A positional property of a record class that the compiler would make: the generator declares it, so that assigning it drops the kept bytes.

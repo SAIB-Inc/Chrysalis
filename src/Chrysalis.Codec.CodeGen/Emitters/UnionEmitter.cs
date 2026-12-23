@@ -73,7 +73,6 @@ public sealed partial class CborSerializerCodeGen
             {
                 "Chrysalis.Codec.Types.Cardano.Core.Block" => "; use BlockWithEra.Read or a concrete block reader",
                 "Chrysalis.Codec.Types.Cardano.Core.Common.MultiAsset" => "; use MultiAssetOutput.Read or MultiAssetMint.Read",
-                "Chrysalis.Codec.Types.Cardano.Core.Common.TokenBundle" => "; use TokenBundleOutput.Read or TokenBundleMint.Read",
                 _ => ""
             };
             return $"throw CborError.Decode(data, 0, \"{union.FullyQualifiedName}\", \"unambiguous union case among {alternatives}{help}\");";

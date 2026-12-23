@@ -536,7 +536,7 @@ public sealed partial class CborSerializerCodeGen
         }
 
         // Only ledger dictionaries change policy. Network protocol maps and consumer
-        // dictionaries retain their pre-X7 first-wins behavior.
+        // dictionaries retain their first-wins behavior.
         private static bool IsLedgerMap(string typePath) =>
             NormalizeTypeName(typePath).StartsWith("Chrysalis.Codec.Types.Cardano.Core.", StringComparison.Ordinal);
 

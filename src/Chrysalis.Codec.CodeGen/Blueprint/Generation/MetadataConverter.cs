@@ -114,19 +114,16 @@ internal static class MetadataConverter
     {
         string csharpType = field.CSharpType;
         string fqn = ResolveFullyQualifiedName(csharpType);
-        string typeNs = ExtractNamespace(fqn);
 
         // Use FQN for the property type so generated serializer code resolves all types
         return new SerializablePropertyMetadata(
             PropertyName: field.Name,
             PropertyType: fqn,
             PropertyTypeFullName: fqn,
-            PropertyTypeNamespace: typeNs,
             IsList: false,
             IsMap: false,
             ListItemType: null,
             ListItemTypeFullName: null,
-            ListItemTypeNamespace: null,
             IsListItemTypeOpenGeneric: false,
             IsMapKeyTypeOpenGeneric: false,
             IsMapValueTypeOpenGeneric: false,
@@ -134,8 +131,6 @@ internal static class MetadataConverter
             MapValueType: null,
             MapKeyTypeFullName: null,
             MapValueTypeFullName: null,
-            MapKeyTypeNamespace: null,
-            MapValueTypeNamespace: null,
             IsNullable: false,
             Size: null,
             IsIndefinite: false,
@@ -203,16 +198,5 @@ internal static class MetadataConverter
         }
 
         return [inner.Trim()];
-    }
-
-    private static string ExtractNamespace(string fqn)
-    {
-        if (fqn.StartsWith("global::", StringComparison.Ordinal))
-        {
-            fqn = fqn.Substring("global::".Length);
-        }
-
-        int lastDot = fqn.LastIndexOf('.');
-        return lastDot > 0 ? fqn.Substring(0, lastDot) : "";
     }
 }
