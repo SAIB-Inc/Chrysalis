@@ -127,7 +127,7 @@ public static class TransactionExtensions
         }
 
         (WitnessRequirements requirements, List<NativeScript> required) = WitnessRequirements.Collect(body.Inputs, body.Collateral ?? [], body.ReferenceInputs ?? [], body.Withdrawals,
-            body.Certificates ?? [], body.VotingProcedures?.Keys ?? [], body.RequiredSigners ?? [], body.Mint, body.ProposalProcedures ?? [], witnesses.NativeScripts ?? [], utxos);
+            body.Certificates ?? [], body.GetVotingProcedures()?.Keys ?? [], body.RequiredSigners ?? [], body.Mint, body.ProposalProcedures ?? [], witnesses.NativeScripts ?? [], utxos);
         if (requirements.BootstrapAttributes.Count > 0)
         {
             throw new ArgumentException("An input at a Byron address has a bootstrap witness, which has no key hash.", nameof(self));

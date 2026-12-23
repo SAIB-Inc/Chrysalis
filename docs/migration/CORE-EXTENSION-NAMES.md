@@ -16,7 +16,6 @@ change (last section).
 | `TransactionWitnessSet` | `VKeyWitnessSet`, `NativeScriptSet`, `BootstrapWitnessSet`, `PlutusV1ScriptSet` to `PlutusV4ScriptSet` | `VKeyWitnesses`, `NativeScripts`, `BootstrapWitnesses`, `PlutusV1Scripts` to `PlutusV4Scripts` |
 | `AuxiliaryData` | `NativeScriptSet`, `PlutusV1ScriptSet` to `PlutusV4ScriptSet` | `NativeScripts`, `PlutusV1Scripts` to `PlutusV4Scripts` |
 | `TransactionBody` | `CollateralChange` | `CollateralReturn` |
-| `TransactionBody` | `GetVotingProcedures()` | property `VotingProcedures`, an `IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>?` |
 | `BlockHeaderBody` | `IssuerVKey`, `VrfKey`, `BlockBodySize`, `BlockBodyHash` | `IssuerVkey`, `VrfVkey`, `BodySize`, `BodyHash` |
 | `GovAction` | `GovActionId` | `ActionId` |
 | `DRep` | `KeyHash` | `Hash` |
