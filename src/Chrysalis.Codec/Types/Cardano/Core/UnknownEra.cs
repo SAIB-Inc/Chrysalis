@@ -25,7 +25,7 @@ public readonly record struct UnknownEra(
     ReadOnlyMemory<byte> Raw,
     (ulong Slot, ReadOnlyMemory<byte> Hash)? Point = null) : ICborType
 {
-    private const string EnvelopeShapeError = "An era envelope must contain exactly a tag and a body.";
+    private const string EnvelopeShapeError = "exactly a tag and a body";
 
     /// <inheritdoc />
     public ulong ConstrIndex => 0;
@@ -58,7 +58,7 @@ public readonly record struct UnknownEra(
     public static bool Validate<T>(T value, EraEnvelope envelope, ulong maximumTag) where T : ICborType
     {
         CborReader reader = new(value.Raw.Span);
-        ulong tag = ReadTag(ref reader, out bool indefinite);
+        ulong tag = ReadTag(value.Raw, ref reader, out bool indefinite);
         if (tag <= maximumTag)
         {
             return true;
@@ -72,7 +72,7 @@ public readonly record struct UnknownEra(
         (ulong Slot, ReadOnlyMemory<byte> Hash)? point = null)
     {
         CborReader reader = new(data.Span);
-        ulong tag = ReadTag(ref reader, out bool indefinite);
+        ulong tag = ReadTag(data, ref reader, out bool indefinite);
         ReadOnlyMemory<byte> raw = ReadEnvelopeBody(data, ref reader, indefinite);
         if (tag <= maximumTag)
         {
@@ -95,13 +95,13 @@ public readonly record struct UnknownEra(
         }
     }
 
-    private static ulong ReadTag(ref CborReader reader, out bool indefinite)
+    private static ulong ReadTag(ReadOnlyMemory<byte> data, ref CborReader reader, out bool indefinite)
     {
         reader.ReadBeginArray();
         int size = reader.ReadSize();
         if (size is not (2 or -1))
         {
-            throw new FormatException(EnvelopeShapeError);
+            throw CborError.Decode(data, 0, nameof(UnknownEra), EnvelopeShapeError);
         }
         indefinite = size == -1;
         return reader.ReadUInt64();
@@ -111,14 +111,14 @@ public readonly record struct UnknownEra(
     {
         if (reader.Buffer.IsEmpty || reader.Buffer[0] == 0xff)
         {
-            throw new FormatException(EnvelopeShapeError);
+            throw CborError.Decode(data, data.Length - reader.Buffer.Length, nameof(UnknownEra), EnvelopeShapeError);
         }
         reader.SkipDataItem();
         if (indefinite)
         {
             if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xff)
             {
-                throw new FormatException(EnvelopeShapeError);
+                throw CborError.Decode(data, data.Length - reader.Buffer.Length, nameof(UnknownEra), EnvelopeShapeError);
             }
             _ = reader.ReadDataItem();
         }

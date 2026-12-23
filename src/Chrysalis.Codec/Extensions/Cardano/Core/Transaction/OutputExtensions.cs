@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
@@ -93,12 +94,20 @@ public static class OutputExtensions
 
     /// <summary>
     /// Deserializes the inline datum from the output as <typeparamref name="T"/>.
-    /// Returns default if the output has no inline datum.
     /// </summary>
-    public static T? InlineDatum<T>(this TransactionOutput self) where T : ICborType => self switch
+    /// <typeparam name="T">The type of the datum.</typeparam>
+    /// <param name="self">The transaction output.</param>
+    /// <param name="datum">The datum, or default if the output has no inline datum.</param>
+    /// <returns><see langword="true"/> if the output has an inline datum; otherwise <see langword="false"/>.</returns>
+    public static bool TryGetInlineDatum<T>(this TransactionOutput self, [MaybeNullWhen(false)] out T datum) where T : ICborType
     {
-        PostAlonzoTransactionOutput post => post.Datum is InlineDatumOption inline ? inline.Data.Deserialize<T>() : default,
-        AlonzoTransactionOutput or ByronTxOut => default,
-        null => throw CborUnionWire.Uninitialized(nameof(TransactionOutput))
-    };
+        if (self.InlineDatumRaw is not { } raw)
+        {
+            datum = default;
+            return false;
+        }
+
+        datum = CborSerializer.Deserialize<T>(raw);
+        return true;
+    }
 }

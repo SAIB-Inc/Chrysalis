@@ -376,9 +376,9 @@ public class Tier2aCborMapTests
         Assert.Equal(7UL, withAssets.QuantityOf(policy));
         Assert.Equal(9UL, withAssets.QuantityOf(policy + name64));
 
-        Assert.True(ValueExtensions.FromPolicyMap(7, []) is Lovelace { Amount: 7 });
+        Assert.True(OutputValue.FromPolicyMap(7, []) is Lovelace { Amount: 7 });
         Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> singlePolicy = new() { [new PolicyId(new byte[28])] = new() { [new byte[] { 1 }] = 2 } };
-        Assert.True(ValueExtensions.FromPolicyMap(7, singlePolicy) is LovelaceWithMultiAsset);
+        Assert.True(OutputValue.FromPolicyMap(7, singlePolicy) is LovelaceWithMultiAsset);
         // A typed key is equal by content, so a second entry for one policy needs a comparer that keeps both.
         Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> duplicatePolicies = new(EqualityComparer<PolicyId>.Create(static (_, _) => false, static _ => 0))
         {
@@ -387,8 +387,8 @@ public class Tier2aCborMapTests
         };
         Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> duplicateNames = new() { [new PolicyId(new byte[28])] = new() { [new byte[] { 1 }] = 2, [new byte[] { 1 }] = 3 } };
         Assert.Multiple(
-            () => Assert.Throws<ArgumentException>(() => ValueExtensions.FromPolicyMap(7, duplicatePolicies)),
-            () => Assert.Throws<ArgumentException>(() => ValueExtensions.FromPolicyMap(7, duplicateNames)));
+            () => Assert.Throws<ArgumentException>(() => OutputValue.FromPolicyMap(7, duplicatePolicies)),
+            () => Assert.Throws<ArgumentException>(() => OutputValue.FromPolicyMap(7, duplicateNames)));
     }
 
     [Fact]
@@ -401,6 +401,20 @@ public class Tier2aCborMapTests
             () => Assert.Throws<OverflowException>(() => token.WithToken(AaPolicy, "00", 1)),
             () => Assert.Throws<OverflowException>(() => coin.Merge(Lovelace.Create(1))),
             () => Assert.Throws<OverflowException>(() => token.Merge(token)));
+    }
+
+    [Fact]
+    public void WithTokenOfAmountZeroReturnsTheValueUnchanged()
+    {
+        OutputValue coin = Lovelace.Create(5);
+        Assert.Equal(CborSerializer.Serialize(coin), CborSerializer.Serialize(coin.WithToken(AaPolicy, "00", 0)));
+    }
+
+    [Fact]
+    public void QuantityOfHexThatIsNotHexIsNull()
+    {
+        OutputValue coin = Lovelace.Create(1);
+        Assert.Null(coin.QuantityOf(AaPolicy, "zz"));
     }
 
     [Fact]

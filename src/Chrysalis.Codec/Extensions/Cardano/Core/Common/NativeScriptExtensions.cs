@@ -35,10 +35,10 @@ public static class NativeScriptExtensions
         /// Gets the address key hash for a ScriptPubKey script.
         /// </summary>
         /// <value>The address key hash bytes.</value>
-        public KeyHash AddressKeyHash => self switch
+        public KeyHash KeyHash => self switch
         {
             ScriptPubKey scriptPubKey => scriptPubKey.KeyHash,
-            _ => throw new NotSupportedException()
+            _ => throw new NotSupportedException("KeyHash is defined only for a ScriptPubKey script.")
         };
 
         /// <summary>
@@ -60,7 +60,7 @@ public static class NativeScriptExtensions
         public long N => self switch
         {
             ScriptNOfK scriptNOfK => scriptNOfK.N,
-            _ => throw new NotSupportedException()
+            _ => throw new NotSupportedException("N is defined only for a ScriptNOfK script.")
         };
 
         /// <summary>
@@ -71,7 +71,7 @@ public static class NativeScriptExtensions
         {
             InvalidBefore invalidBefore => invalidBefore.Slot,
             InvalidHereafter invalidHereAfter => invalidHereAfter.Slot,
-            _ => throw new NotSupportedException()
+            _ => throw new NotSupportedException("Slot is defined only for an InvalidBefore or InvalidHereafter script.")
         };
     }
 }

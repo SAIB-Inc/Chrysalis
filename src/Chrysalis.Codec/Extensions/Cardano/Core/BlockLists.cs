@@ -9,19 +9,6 @@ using CBlock = Chrysalis.Codec.Types.Cardano.Core.Block;
 namespace Chrysalis.Codec;
 
 /// <summary>
-/// The one place that refuses a union that holds no case. A property getter may not raise the factory's exception itself (CA1065),
-/// so each getter that refuses a default receiver does it through here; the exception and its text are those of <c>CborUnionWire.Uninitialized</c>.
-/// </summary>
-internal static class UnionRefusal
-{
-    /// <summary>Raises the error for a union that holds no case.</summary>
-    /// <typeparam name="T">The type the caller would have returned.</typeparam>
-    /// <param name="unionPath">The union's name.</param>
-    /// <returns>Never returns.</returns>
-    internal static T Default<T>(string unionPath) => throw CborUnionWire.Uninitialized(unionPath);
-}
-
-/// <summary>
 /// The transaction bodies of a block, read in place. <c>foreach</c> walks them without a list or an enumerator on the heap and allocates nothing.
 /// The list is also an <see cref="IEnumerable{T}"/>, for LINQ.
 /// </summary>

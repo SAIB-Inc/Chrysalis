@@ -86,6 +86,16 @@ public class RedeemerIndexTests
     public void AnInputListedTwiceCountsOnce(string redeemers) =>
         Assert.Equal("8400011865820100", Resolve(Input(0x22, 0), BlockOf(Tx(redeemers, Input(0x11, 0), Input(0x11, 0), Input(0x22, 0)))));
 
+    // Entries reads the list form as it is and joins each key and value of the map form into one entry, in wire order.
+    [Theory]
+    [InlineData("82" + Mint0 + Spend0)]
+    [InlineData("A2820100821864820100820000821865820100")]
+    public void EntriesReadBothFormsAsOneList(string redeemers)
+    {
+        string[] expected = [Mint0, Spend0];
+        Assert.Equal(expected, Redeemers.Read(Convert.FromHexString(redeemers)).Entries().Select(entry => Convert.ToHexString(entry.Raw.Span)));
+    }
+
     // The comparer, signs from the ledger rule (derived Ord TxIn: TxId bytes unsigned, then TxIx as a number; Ledger/TxIn.hs:70-71, BaseTypes.hs:925).
     [Theory]
     [InlineData(0x11, 2, 0x11, 10, -1)]

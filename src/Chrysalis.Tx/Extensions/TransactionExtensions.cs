@@ -78,7 +78,7 @@ public static class TransactionExtensions
         ArgumentNullException.ThrowIfNull(witnesses);
 
         PostMaryTransaction tx = PostMary(self);
-        List<VKeyWitness> vkeyWitnessSet = tx.Witnesses.VKeyWitnessSet is { } existing ?
+        List<VKeyWitness> vkeyWitnessSet = tx.Witnesses.VKeyWitnesses is { } existing ?
             [.. existing] : [];
         foreach (VKeyWitness witness in witnesses)
         {
@@ -127,14 +127,14 @@ public static class TransactionExtensions
         }
 
         (WitnessRequirements requirements, List<NativeScript> required) = WitnessRequirements.Collect(body.Inputs, body.Collateral ?? [], body.ReferenceInputs ?? [], body.Withdrawals,
-            body.Certificates ?? [], body.GetVotingProcedures()?.Keys ?? [], body.RequiredSigners ?? [], body.Mint, body.ProposalProcedures ?? [], witnesses.NativeScriptSet ?? [], utxos);
+            body.Certificates ?? [], body.VotingProcedures?.Keys ?? [], body.RequiredSigners ?? [], body.Mint, body.ProposalProcedures ?? [], witnesses.NativeScripts ?? [], utxos);
         if (requirements.BootstrapAttributes.Count > 0)
         {
             throw new ArgumentException("An input at a Byron address has a bootstrap witness, which has no key hash.", nameof(self));
         }
 
         HashSet<KeyHash> signed = [];
-        foreach (VKeyWitness witness in witnesses.VKeyWitnessSet ?? [])
+        foreach (VKeyWitness witness in witnesses.VKeyWitnesses ?? [])
         {
             _ = signed.Add(new KeyHash(HashUtil.Blake2b224(witness.VKey.Span)));
         }

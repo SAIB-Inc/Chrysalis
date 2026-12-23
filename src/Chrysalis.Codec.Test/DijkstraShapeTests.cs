@@ -62,7 +62,7 @@ public class DijkstraShapeTests
         Assert.Equal(hash, block.Block.Hash.ToString());
         Assert.Empty(block.Block.TransactionBodies);
         Assert.Empty(block.Block.TransactionWitnessSets);
-        Assert.Equal(0, block.Block.InvalidTransactions!.Value.Count);
+        Assert.Equal(0, block.Block.InvalidTransactions()!.Value.Count);
         Assert.Empty(block.Block.AuxiliaryDataSet());
         Assert.Equal(bytes, CborSerializer.Serialize(block));
         _ = Assert.Throws<ArgumentException>(() => BlockWithEra.ReadUnknownEra(bytes));
@@ -204,7 +204,7 @@ public class DijkstraShapeTests
         }
         _ = Assert.Single(block.Block.TransactionBodies);
         int[] invalid = expectation == "valid" ? [] : [0];
-        int[] seen = [.. block.Block.InvalidTransactions!.Value];
+        int[] seen = [.. block.Block.InvalidTransactions()!.Value];
         Assert.Equal(invalid, seen);
     }
 
@@ -367,7 +367,7 @@ public class DijkstraShapeTests
 
         // The witness set: V4 scripts (key 8) and the guarding redeemer, key (6, 3), added to the example's other purposes (LE `:319-322`, `<>~`): units (5000, 5000), data `Constr 1 [[1], {2: h'32'}]` (LE `:300-305`).
         TransactionWitnessSet witnesses = transaction.Witnesses;
-        Assert.Equal(Hex("4701000022220011"), Assert.Single(witnesses.PlutusV4ScriptSet!.Value).ToArray());
+        Assert.Equal(Hex("4701000022220011"), Assert.Single(witnesses.PlutusV4Scripts!.Value).ToArray());
         RedeemerMap redeemers = Assert.IsType<RedeemerMap>(witnesses.Redeemers!.Value.Value);
         KeyValuePair<RedeemerKey, RedeemerValue> redeemer = Assert.Single(redeemers.Value, static entry => entry.Key.Tag == 6);
         Assert.Equal((6, 3UL), (redeemer.Key.Tag, redeemer.Key.Index));
@@ -375,7 +375,7 @@ public class DijkstraShapeTests
         Assert.Equal(Hex("D87A9F9F01FFA1024132FF"), CborSerializer.Serialize(redeemer.Value.Data));
 
         // The auxiliary data: key 5, after keys 0 to 4, holds one script (the scan of the raw bytes finds it).
-        Assert.Equal(Hex("4701000022220011"), Assert.Single(transaction.AuxiliaryData!.Value.PlutusV4ScriptSet!.Value).ToArray());
+        Assert.Equal(Hex("4701000022220011"), Assert.Single(transaction.AuxiliaryData!.Value.PlutusV4Scripts!.Value).ToArray());
     }
 
     // W4: the ledger hashes a Dijkstra transaction as Blake2b-256 of the hashes of its body, its witness set and its auxiliary data, then the flag byte
@@ -449,17 +449,17 @@ public class DijkstraShapeTests
     public void DijkstraWitnessSetGivesItsPlutusV4Scripts()
     {
         TransactionWitnessSet set = DijkstraTransactionWitnessSet.Read(Hex("A108D9010281484701000022220011"));
-        Assert.Equal(Hex("4701000022220011"), Assert.Single(set.PlutusV4ScriptSet!.Value).ToArray());
+        Assert.Equal(Hex("4701000022220011"), Assert.Single(set.PlutusV4Scripts!.Value).ToArray());
     }
 
     [Fact]
     public void ConwayWitnessSetHasNoPlutusV4Scripts()
     {
         TransactionWitnessSet set = PostAlonzoTransactionWitnessSet.Read(Hex("A0"));
-        Assert.Null(set.PlutusV4ScriptSet);
+        Assert.Null(set.PlutusV4Scripts);
     }
 
-    // Key 5 of the auxiliary data has no generated member, so it stays in the map's raw bytes: the map re-encodes exactly and PlutusV4ScriptSet() scans the scripts out.
+    // Key 5 of the auxiliary data has no generated member, so it stays in the map's raw bytes: the map re-encodes exactly and PlutusV4Scripts() scans the scripts out.
     // Keys 4 and 5 hold different scripts in the hand-written rows, so a scan of the wrong key fails; the row with `nil` at key 5 reads as no scripts, as a member did.
     [Theory]
     [InlineData("D90103A2" + "04" + "8141AA" + "05" + "8141BB", "BB")]
@@ -473,7 +473,7 @@ public class DijkstraShapeTests
         AuxiliaryData data = AuxiliaryData.Read(bytes);
         Assert.True(data is PostAlonzoAuxiliaryDataMap);
         Assert.Equal(bytes, CborSerializer.Serialize(data));
-        Assert.Equal(scripts, data.PlutusV4ScriptSet is { } set ? string.Join(',', set.Select(static script => Convert.ToHexString(script.Span))) : null);
+        Assert.Equal(scripts, data.PlutusV4Scripts is { } set ? string.Join(',', set.Select(static script => Convert.ToHexString(script.Span))) : null);
     }
 
     // A repeated key 5 is refused, as a repeated key of a member is.

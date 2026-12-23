@@ -541,7 +541,7 @@ public class KupmiosTests
         using Kupmios provider = Create(stub);
         ResolvedInput output = Assert.Single(await provider.GetUtxosAsync([BlockfrostTests.Address], timeout.Token));
         Assert.Equal(9_223_372_036_854_775_808UL, output.Output.Amount.Lovelace);
-        KeyValuePair<ReadOnlyMemory<byte>, ulong> token = Assert.Single(Assert.Single(output.Output.Amount.MultiAsset()).Value.Value);
+        KeyValuePair<ReadOnlyMemory<byte>, ulong> token = Assert.Single(Assert.Single(output.Output.Amount.ToDictionary()).Value.Value);
         Assert.Equal(ulong.MaxValue, token.Value);
     }
 

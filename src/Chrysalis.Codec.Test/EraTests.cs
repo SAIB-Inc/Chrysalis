@@ -221,6 +221,7 @@ public class EraTests
         Exception? exception = Record.Exception(() => _ = ReadEraEnvelope(bytes, header, rawMode));
         Assert.NotNull(exception);
         Assert.IsNotType<UnknownEraException>(exception);
+        _ = Assert.IsAssignableFrom<CborDecodeException>(exception);
     }
 
     [Theory]
@@ -244,7 +245,7 @@ public class EraTests
         {
             return header ? N2NBlockHeader.ReadUnknownEra(bytes) : BlockWithEra.ReadUnknownEra(bytes);
         }
-        return header ? N2NBlockHeader.Read(bytes) : BlockWithEra.Read(bytes);
+        return header ? CborSerializer.Deserialize<N2NBlockHeader>(bytes) : CborSerializer.Deserialize<BlockWithEra>(bytes);
     }
 
     [Theory]

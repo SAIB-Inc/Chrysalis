@@ -77,7 +77,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         string purpose = $"Constr 1 [Constr 0 [Constr 0 [B #{Funds.Outref.TransactionId}], I 7]]";
         Script probe = Probe(language, "datum red ctx", EqualsData("datum", Data("I 42")), EqualsData("red", Data("I 9")),
             EqualsData(Field("ctx", 1), Data(purpose)));
-        DatumOption option = language == 1 ? DatumHashOption.Create(new DatumHash(DatumHash)) : DatumOptionExtensions.InlineDatumFrom(Datum);
+        DatumOption option = language == 1 ? DatumHashOption.Create(new DatumHash(DatumHash)) : InlineDatumOption.From(Datum);
         (TransactionBuilder builder, ResolvedInput input) = Spend(probe, option, language == 1 ? Datum : null);
         _ = Assert.Single(Evaluate(builder, [input]));
         (builder, input) = Spend(Probe(language, "datum red"), option, language == 1 ? Datum : null);
@@ -556,7 +556,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     {
         JsonElement row = fixture.Row("F01b");
         using JsonDocument entries = JsonDocument.Parse(fixture.Vectors.Bytes(Text(row, "utxo")));
-        AddressBytes byron = new(CborSerializer.Serialize(ByronAddressExtensions.FromBase58(Text(entries.RootElement.EnumerateObject().Single().Value, "address"))));
+        AddressBytes byron = new(CborSerializer.Serialize(ByronAddress.FromBase58(Text(entries.RootElement.EnumerateObject().Single().Value, "address"))));
         TransactionBuilder builder = Mint(Probe(language, language == 3 ? "ctx" : "red ctx")).AddOutput(PostAlonzoTransactionOutput.Create(byron, Lovelace.Create(1)));
         Assert.Contains("Byron address", Assert.Throws<NotSupportedException>(() => Evaluate(builder, [Funds])).Message, StringComparison.Ordinal);
     }
@@ -865,7 +865,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     {
         JsonElement row = fixture.Row("F01b");
         using JsonDocument entries = JsonDocument.Parse(fixture.Vectors.Bytes(Text(row, "utxo")));
-        ByronAddress address = ByronAddressExtensions.FromBase58(Text(entries.RootElement.EnumerateObject().Single().Value, "address"));
+        ByronAddress address = ByronAddress.FromBase58(Text(entries.RootElement.EnumerateObject().Single().Value, "address"));
         ResolvedInput reference = new(Reference.Outref, ByronTxOut.Create(address, 5_000_000));
         TransactionBuilder builder = Mint(Probe(language, language == 2 ? "red ctx" : "ctx")).AddReferenceInput(reference.Outref);
         NotSupportedException error = Assert.Throws<NotSupportedException>(() => Evaluate(builder, [Funds, reference]));
@@ -889,7 +889,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         Credential key = Credential.Create(0, new Hash28(keyReward.Value.Span[1..]));
         Credential script = Credential.Create(1, new Hash28(scriptReward.Value.Span[1..]));
         ResolvedInput later = new(TransactionInput.Create(TxId.Parse(new string('c', 64)), 1), Funds.Output);
-        ResolvedInput reference = new(Reference.Outref, PostAlonzoTransactionOutput.Create(new AddressBytes(PayAddress), Funds.Output.Amount, DatumOptionExtensions.InlineDatumFrom(Datum)));
+        ResolvedInput reference = new(Reference.Outref, PostAlonzoTransactionOutput.Create(new AddressBytes(PayAddress), Funds.Output.Amount, InlineDatumOption.From(Datum)));
         TransactionBuilder builder = new TransactionBuilder().AddInput(later.Outref).AddInput(Funds.Outref).SetFee(Fee).SetValidFrom(2)
             .AddOutput(PostAlonzoTransactionOutput.Create(new AddressBytes(PayAddress), LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(PolicyHex)),
                 DatumHashOption.Create(new DatumHash(Convert.FromHexString(DatumOne)))))
@@ -1085,7 +1085,7 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
 
     private static (TransactionBuilder, ResolvedInput[]) InlineMint(int language, string where)
     {
-        PostAlonzoTransactionOutput inline = PostAlonzoTransactionOutput.Create(new AddressBytes(PayAddress), Funds.Output.Amount, DatumOptionExtensions.InlineDatumFrom(Datum));
+        PostAlonzoTransactionOutput inline = PostAlonzoTransactionOutput.Create(new AddressBytes(PayAddress), Funds.Output.Amount, InlineDatumOption.From(Datum));
         TransactionBuilder builder = Mint(Probe(language, "red ctx")).AddReferenceInput(Reference.Outref)
             .AddOutput(where is "output" or "all" ? inline : Funds.Output);
         return (builder, [where is "input" or "all" ? new(Funds.Outref, inline) : Funds,

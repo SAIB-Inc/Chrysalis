@@ -13,5 +13,5 @@ public static class TokenBundleOutputExtensions
     /// </summary>
     /// <param name="self">The token bundle output instance.</param>
     /// <returns>The dictionary mapping hex-encoded asset names to quantities.</returns>
-    public static Dictionary<string, ulong> ToDict(this TokenBundleOutput self) => self.Value.ToHexKeyDictionary();
+    public static Dictionary<string, ulong> ToDictionary(this TokenBundleOutput self) => self.Value.ToHexKeyDictionary();
 }

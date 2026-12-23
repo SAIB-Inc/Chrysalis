@@ -23,7 +23,7 @@ internal static class VectorBlocks
             tx.WriteByte(0x84);
             tx.Write(bodies[i].Raw.Span);
             tx.Write(witnesses[i].Raw.Span);
-            tx.WriteByte(block.InvalidTransactions?.Contains(i) == true ? (byte)0xf4 : (byte)0xf5);
+            tx.WriteByte(block.InvalidTransactions()?.Contains(i) == true ? (byte)0xf4 : (byte)0xf5);
             if (auxiliary.TryGetValue(i, out AuxiliaryData data)) { tx.Write(data.Raw.Span); }
             else { tx.WriteByte(0xf6); }
             result.Add(tx.ToArray());

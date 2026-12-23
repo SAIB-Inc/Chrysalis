@@ -47,7 +47,7 @@ public class BlockfrostRecordedTests
                 Assert.Equal(quantity, unit == "lovelace" ? output.Amount.Lovelace
                     : output.Amount.QuantityOf(PolicyId.Parse(unit[..56]), Convert.FromHexString(unit[56..])));
             }
-            Assert.Equal(amounts.GetArrayLength() - 1, output.Amount.MultiAsset().Values.Sum(bundle => bundle.Value.Count));
+            Assert.Equal(amounts.GetArrayLength() - 1, output.Amount.ToDictionary().Values.Sum(bundle => bundle.Value.Count));
             string? inline = item.GetProperty("inline_datum").GetString();
             Assert.Equal(inline, Hex(output.InlineDatumRaw));
             Assert.Equal(inline is null ? item.GetProperty("data_hash").GetString() : null, output.DatumHash?.ToString());

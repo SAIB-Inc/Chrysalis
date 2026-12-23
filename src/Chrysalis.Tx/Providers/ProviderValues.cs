@@ -33,7 +33,7 @@ internal static class ProviderValues
             }
             if (!bundle.TryAdd(name, quantity)) { throw ProviderHttp.Unusable(provider, operation, "repeated asset"); }
         }
-        return ValueExtensions.FromPolicyMap(lovelace, byPolicy);
+        return OutputValue.FromPolicyMap(lovelace, byPolicy);
     }
 
     /// <summary>Converts a published decimal to an exact, reduced unsigned ledger ratio.</summary>

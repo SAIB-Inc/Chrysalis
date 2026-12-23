@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Blake2Fast;
 using Chrysalis.Codec.Serialization;
-using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
@@ -38,7 +37,7 @@ public class X16UnionTests
     public void AlonzoHeaderBodyGivesItsIssuerKey()
     {
         AlonzoHeaderBody header = AlonzoHeaderBody.Read(Convert.FromHexString(AlonzoHeaderWire));
-        Assert.Equal(Convert.FromHexString(IssuerKey), ((BlockHeaderBody)header).IssuerVKey.ToArray());
+        Assert.Equal(Convert.FromHexString(IssuerKey), ((BlockHeaderBody)header).IssuerVkey.ToArray());
 
         CborDecodeException refusal = Assert.Throws<CborDecodeException>(() => BlockHeaderBody.Read(Convert.FromHexString("D864" + AlonzoHeaderWire)));
         Assert.Equal(0, refusal.Offset);
@@ -309,10 +308,10 @@ public class X16UnionTests
         Assert.Equal(0UL, header.BlockNumber);
         Assert.Equal(0UL, header.Slot);
         Assert.Null(header.PrevHash);
-        Assert.Equal(Convert.FromHexString(IssuerKey), header.IssuerVKey.ToArray());
-        Assert.Equal(Convert.FromHexString(VrfKey), header.VrfKey.ToArray());
-        Assert.Equal(0UL, header.BlockBodySize);
-        Assert.Equal(Convert.FromHexString(Hash32), header.BlockBodyHash.ToArray());
+        Assert.Equal(Convert.FromHexString(IssuerKey), header.IssuerVkey.ToArray());
+        Assert.Equal(Convert.FromHexString(VrfKey), header.VrfVkey.ToArray());
+        Assert.Equal(0UL, header.BodySize);
+        Assert.Equal(Convert.FromHexString(Hash32), header.BodyHash.ToArray());
         Assert.Equal(0UL, header.OperationalCertSequenceNumber);
         Assert.Equal(0UL, header.OperationalCertKesPeriod);
         Assert.Empty(header.OperationalCertSigma.ToArray());
@@ -329,7 +328,7 @@ public class X16UnionTests
             (typeof(BlockExtensions), typeof(Block), 9),
             (typeof(HeaderBodyExtensions), typeof(BlockHeaderBody), 13),
             (typeof(TransactionBodyExtensions), typeof(TransactionBody), 27),
-            (typeof(OutputExtensions), typeof(TransactionOutput), 7),
+            (typeof(OutputExtensions), typeof(TransactionOutput), 6),
             (typeof(TransactionWitnessSetExtensions), typeof(TransactionWitnessSet), 9),
         ];
         foreach ((Type extensions, Type union, int count) in accessors)
@@ -340,10 +339,9 @@ public class X16UnionTests
             object?[] arguments = [Activator.CreateInstance(union)];
             foreach (MethodInfo method in methods)
             {
-                MethodInfo accessor = method.IsGenericMethodDefinition ? method.MakeGenericMethod(typeof(CborEncodedValue)) : method;
                 Exception? error = Record.Exception(() =>
                 {
-                    if (accessor.Invoke(null, arguments) is IEnumerable values)
+                    if (method.Invoke(null, arguments) is IEnumerable values)
                     {
                         foreach (object? value in values)
                         {
