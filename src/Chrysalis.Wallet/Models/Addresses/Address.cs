@@ -323,15 +323,17 @@ public class Address
 
     /// <summary>
     /// Creates an <see cref="Address"/> from public key(s) with an explicit address type.
-    /// For the stake address type <see cref="AddressType.Delegation"/> (14), <paramref name="paymentPub"/> is used as the stake credential.
+    /// For the stake address type <see cref="AddressType.Delegation"/> (14), <paramref name="paymentPub"/> is used as the stake credential
+    /// and <paramref name="stakePub"/> must be <see langword="null"/>.
     /// For all other types, <paramref name="paymentPub"/> is the payment credential and
     /// <paramref name="stakePub"/> is the optional stake credential.
     /// </summary>
     /// <param name="networkType">The Cardano network type (e.g., Mainnet or Testnet).</param>
     /// <param name="addressType">The address type to create.</param>
     /// <param name="paymentPub">The public key for the payment credential (or the stake credential for <see cref="AddressType.Delegation"/>).</param>
-    /// <param name="stakePub">Optional public key for the stake credential.</param>
+    /// <param name="stakePub">Optional public key for the stake credential; it must be <see langword="null"/> for <see cref="AddressType.Delegation"/>.</param>
     /// <returns>An <see cref="Address"/> instance.</returns>
+    /// <exception cref="ArgumentException"><paramref name="addressType"/> is <see cref="AddressType.Delegation"/> and <paramref name="stakePub"/> is not <see langword="null"/>; the one key of that address goes in <paramref name="paymentPub"/> (parameter name: <c>stakePub</c>).</exception>
     /// <exception cref="NotSupportedException">For any address type other than <see cref="AddressType.Base"/>, <see cref="AddressType.EnterprisePayment"/> and <see cref="AddressType.Delegation"/>, the types that hold key hashes only; use <see cref="FromPointer(NetworkType, byte[], AddressPointer, bool)"/> for a pointer address and <see cref="FromCredentials"/> with a script credential for any other script address.</exception>
     public static Address FromPublicKeys(NetworkType networkType, AddressType addressType, PublicKey paymentPub, PublicKey? stakePub = null)
     {
@@ -343,6 +345,11 @@ public class Address
 
         if (addressType == AddressType.Delegation)
         {
+            if (stakePub is not null)
+            {
+                throw new ArgumentException("A Delegation address holds one key; pass it as paymentPub and leave stakePub null.", nameof(stakePub));
+            }
+
             return new Address(networkType, addressType, [], paymentPub.ToBlake2b224());
         }
 

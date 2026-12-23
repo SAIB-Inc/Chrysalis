@@ -126,13 +126,14 @@ public class PublicKey
     /// </summary>
     /// <param name="message">The original message bytes.</param>
     /// <param name="signature">The signature bytes to verify.</param>
-    /// <returns>True if the signature is valid; otherwise false.</returns>
+    /// <returns><see langword="true"/> if the signature is valid; <see langword="false"/> if it is not, including a signature that is not 64 bytes.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="message"/> or <paramref name="signature"/> is <see langword="null"/>.</exception>
     public bool Verify(byte[] message, byte[] signature)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(signature);
 
-        return Ed25519.Verify(signature, message, Key.Span);
+        return signature.Length == Ed25519.SignatureSizeInBytes && Ed25519.Verify(signature, message, Key.Span);
     }
 
     /// <summary>
