@@ -14,7 +14,6 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
-using Chrysalis.Tx.Utils;
 
 namespace Chrysalis.Tx.Providers;
 
@@ -384,8 +383,8 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
         IEnumerable<(ReadOnlyMemory<byte> Policy, ReadOnlyMemory<byte> Name, ulong Quantity)> assets = (match.Value.Assets ?? []).Select(pair =>
         {
             string[] parts = pair.Key.Split('.', 2);
-            byte[] policy = HexStringCache.FromHexString(parts[0]);
-            byte[] name = parts.Length == 2 ? HexStringCache.FromHexString(parts[1]) : [];
+            byte[] policy = Convert.FromHexString(parts[0]);
+            byte[] name = parts.Length == 2 ? Convert.FromHexString(parts[1]) : [];
             return ((ReadOnlyMemory<byte>)policy, (ReadOnlyMemory<byte>)name, pair.Value);
         });
         TransactionInput outref = TransactionInput.Create(TxId.Parse(match.TransactionId), (ulong)match.OutputIndex);
@@ -405,24 +404,24 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
         if (match.DatumType == "inline")
         {
             if (string.IsNullOrEmpty(match.Datum)) { throw ProviderHttp.Unusable(Provider, operation, "missing inline datum"); }
-            return InlineDatumOption.Create(new CborEncodedValue(HexStringCache.FromHexString(match.Datum)));
+            return InlineDatumOption.Create(new CborEncodedValue(Convert.FromHexString(match.Datum)));
         }
         return string.IsNullOrEmpty(match.DatumHash) ? null : DatumHashOption.Create(DatumHash.Parse(match.DatumHash));
     }
 
     private static CborEncodedValue? CreateScriptReference(KupoMatch match, string operation)
     {
-        KupoScript? script = match.IScript;
+        KupoScript? script = match.Script;
         if (script is null && match.ScriptHash is null) { return null; }
         if (script is null || string.IsNullOrEmpty(match.ScriptHash))
         {
             throw ProviderHttp.Unusable(Provider, operation, "unresolved reference script");
         }
-        if (string.IsNullOrEmpty(script.IScript) || string.IsNullOrEmpty(script.Language))
+        if (string.IsNullOrEmpty(script.Script) || string.IsNullOrEmpty(script.Language))
         {
             throw ProviderHttp.Unusable(Provider, operation, "missing script language or bytes");
         }
-        byte[] bytes = HexStringCache.FromHexString(script.IScript);
+        byte[] bytes = Convert.FromHexString(script.Script);
         Script value = script.Language switch
         {
             "native" => MultiSigScript.Create(CborSerializer.Deserialize<NativeScript>(bytes)),

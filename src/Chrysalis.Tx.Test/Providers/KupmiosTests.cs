@@ -113,6 +113,29 @@ public class KupmiosTests
     }
 
     [Fact]
+    public async Task GetUtxosByOutRefsKeepsAtMostFiveRequestsInFlightAndAnswersInRequestOrder()
+    {
+        Lock gate = new();
+        int inFlight = 0;
+        int peak = 0;
+        using StubHttpHandler stub = new(async (request, ct) =>
+        {
+            int index = int.Parse(string.Concat(request.RequestUri!.Segments[^1].TakeWhile(char.IsAsciiDigit)), CultureInfo.InvariantCulture);
+            lock (gate) { peak = Math.Max(peak, ++inFlight); }
+            await Task.Delay((12 - index) * 10, ct);
+            lock (gate) { inFlight--; }
+            string output = string.Create(CultureInfo.InvariantCulture, $"\"output_index\":{index},");
+            return StubHttpHandler.Json($"[{Match(output)}]");
+        });
+        using Kupmios provider = Create(stub);
+        ulong[] indexes = [.. Enumerable.Range(0, 12).Select(n => (ulong)n)];
+        List<ResolvedInput> found = await provider.GetUtxosByOutRefsAsync([.. indexes.Select(n => TransactionInput.Create(BlockfrostTests.HashId, n))], TestContext.Current.CancellationToken);
+        Assert.Equal(12, stub.Requests.Count);
+        Assert.InRange(peak, 1, 5);
+        Assert.Equal(indexes, found.Select(input => input.Outref.Index));
+    }
+
+    [Fact]
     public async Task CancelsDuringMatchBodyRead()
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
