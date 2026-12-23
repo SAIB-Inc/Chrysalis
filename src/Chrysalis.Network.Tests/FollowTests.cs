@@ -586,7 +586,7 @@ public sealed class FollowTests
         ChainSyncHeader.Decode(Assert.IsType<N2NMessageRollForward>(CborSerializer.Deserialize<MessageNextResponse>(headerReply)).Payload.Raw).ExtractPoint();
 
     /// <summary>The recorded preprod chain: the intersect reply, the rollback to the anchor, the headers and bodies of A and B.</summary>
-    private sealed record Wire(byte[] Found, byte[] Rollback, byte[] HeaderA, byte[] HeaderB, byte[] BodyA, byte[] BodyB, byte[] RollbackA, string PointA, string PointB)
+    internal sealed record Wire(byte[] Found, byte[] Rollback, byte[] HeaderA, byte[] HeaderB, byte[] BodyA, byte[] BodyB, byte[] RollbackA, string PointA, string PointB)
     {
         internal static Wire Load()
         {

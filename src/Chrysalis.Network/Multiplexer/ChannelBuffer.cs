@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
-using System.Threading.Channels;
 using System.Threading.Tasks.Sources;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
@@ -13,13 +12,11 @@ namespace Chrysalis.Network.Multiplexer;
 /// </summary>
 /// <remarks>
 /// Every returned message owns its bytes, as part of an item this buffer never reuses.
-/// Caller-made channels must not modify items after queuing them; a message can be a slice of one.
 /// </remarks>
 public sealed class ChannelBuffer(AgentChannel channel)
 {
     private readonly AgentChannel _channel = channel;
     private ReadOnlyMemory<byte> _cursor;
-    private readonly MessageAssembler? _assembler = channel.WholeMessages ? null : new(ProtocolLimits.Get(channel.ProtocolId));
     private bool _failed;
     private int _receiving;
     private object? _waiter;
@@ -51,10 +48,8 @@ public sealed class ChannelBuffer(AgentChannel channel)
     /// <summary>
     /// Receives and deserializes the next complete CBOR message.
     /// </summary>
-    /// <remarks>Demuxer/Plexer channels supply whole-message items. Caller-made channels assemble
-    /// their producer's items and preserve that reader's completion errors. On a deserialization error,
-    /// the receive cursor is cleared; on Demuxer/Plexer channels the connection ends with that error,
-    /// and on caller-made channels the error remains sticky for later receives. At most one receive may
+    /// <remarks>Demuxer/Plexer channels supply whole-message items. On a deserialization error,
+    /// the receive cursor is cleared and the connection ends with that error. At most one receive may
     /// be outstanding per buffer at a time: await the returned <see cref="ValueTask{TResult}"/> at most
     /// once and before starting the next receive, or the overlapping call faults with
     /// <see cref="InvalidOperationException"/> without disturbing the active receive. One reusable waiter
@@ -99,10 +94,7 @@ public sealed class ChannelBuffer(AgentChannel channel)
         while (_cursor.IsEmpty)
         {
             if (_failed) { _channel.ThrowIfEnded(); }
-            _assembler?.ThrowIfFailed();
-            ValueTask<ReadOnlyMemory<byte>> read;
-            try { read = _assembler is null ? _channel.ReadMessageAsync(cancellationToken) : _channel.ReadSegmentAsync(cancellationToken); }
-            catch (ChannelClosedException error) { _ = _assembler?.Fail(error); throw; }
+            ValueTask<ReadOnlyMemory<byte>> read = _channel.ReadSegmentAsync(cancellationToken);
             ConfiguredValueTaskAwaitable<ReadOnlyMemory<byte>>.ConfiguredValueTaskAwaiter awaiter = read.ConfigureAwait(false).GetAwaiter();
             if (!awaiter.IsCompleted)
             {
@@ -115,13 +107,7 @@ public sealed class ChannelBuffer(AgentChannel channel)
         return true;
     }
 
-    private void CompleteRead(ConfiguredValueTaskAwaitable<ReadOnlyMemory<byte>>.ConfiguredValueTaskAwaiter awaiter)
-    {
-        ReadOnlyMemory<byte> item;
-        try { item = awaiter.GetResult(); }
-        catch (ChannelClosedException error) { _ = _assembler?.Fail(error); throw; }
-        _cursor = _assembler is null ? item : _assembler.Append(item, callerOwned: true);
-    }
+    private void CompleteRead(ConfiguredValueTaskAwaitable<ReadOnlyMemory<byte>>.ConfiguredValueTaskAwaiter awaiter) => _cursor = awaiter.GetResult();
 
     private T DeserializeFromCursor<T>() where T : CborRecord
     {
@@ -131,15 +117,8 @@ public sealed class ChannelBuffer(AgentChannel channel)
         catch (Exception error)
         {
             _cursor = default;
-            if (_assembler is null)
-            {
-                _failed = true;
-                _channel.End(error);
-            }
-            else
-            {
-                _ = _assembler.Fail(error);
-            }
+            _failed = true;
+            _channel.End(error);
             throw;
         }
         _cursor = _cursor[consumed..];

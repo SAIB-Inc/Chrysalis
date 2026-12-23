@@ -33,7 +33,7 @@ public class Handshake(AgentChannel channel)
     /// This raw API returns the union alternative chosen by the decoder without interpreting the proposal's family.
     /// Use the generic overload to interpret an empty query reply using that proposal context.
     /// </remarks>
-    public async Task<HandshakeMessage> SendAsync(ProposeVersions propose, CancellationToken cancellationToken)
+    public async Task<HandshakeMessage> SendAsync(ProposeVersions propose, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(propose);
         propose = new ProposeVersions(propose.Idx, HandshakeVersionTables.Normalize(propose.VersionTable));
@@ -53,7 +53,7 @@ public class Handshake(AgentChannel channel)
     /// <returns>The decoded accept or query reply of the requested type.</returns>
     /// <remarks>Empty query-reply tables use the proposed version table's family, never the requested type, to resolve their wire ambiguity.</remarks>
     /// <exception cref="HandshakeRefusedException">The peer supplied a decoded refusal reason.</exception>
-    public async Task<T> SendAsync<T>(ProposeVersions propose, CancellationToken cancellationToken) where T : HandshakeMessage
+    public async Task<T> SendAsync<T>(ProposeVersions propose, CancellationToken cancellationToken = default) where T : HandshakeMessage
     {
         ArgumentNullException.ThrowIfNull(propose);
         propose = new ProposeVersions(propose.Idx, HandshakeVersionTables.Normalize(propose.VersionTable));

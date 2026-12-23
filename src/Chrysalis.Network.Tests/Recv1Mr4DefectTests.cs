@@ -74,16 +74,6 @@ public sealed class Recv1Mr4DefectTests
     }
 
     [Fact]
-    public async Task DecodeErrorOnCallerChannelClearsCursorAndStaysFailed()
-    {
-        using ProtocolReplay replay = new(ProtocolType.KeepAlive, BatchDoneCbor);
-        ChannelBuffer buffer = new(replay.Channel);
-        CborDecodeException decodeError = await Assert.ThrowsAsync<CborDecodeException>(async () => _ = await buffer.ReceiveFullMessageAsync<KeepAliveMessage>(CancellationToken.None));
-        CborDecodeException second = await Assert.ThrowsAsync<CborDecodeException>(async () => _ = await buffer.ReceiveFullMessageAsync<BlockFetchMessage>(CancellationToken.None));
-        Assert.Same(decodeError, second);
-    }
-
-    [Fact]
     public async Task ReplyLimitExpirySwallowsSecondaryCleanupError()
     {
         using SendBearer bearer = new();
@@ -458,12 +448,11 @@ public sealed class Recv1Mr4DefectTests
     }
 
     [Fact]
-    public async Task OverlappingReceiveOnCallerChannelFaultsWithoutDisturbingFirst()
+    public async Task OverlappingReceiveFaultsWithoutDisturbingFirst()
     {
         Channel<ReadOnlyMemory<byte>> input = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
         Pipe unused = new();
-        using SemaphoreSlim gate = new(1, 1);
-        ChannelBuffer buffer = new(new AgentChannel(ProtocolType.BlockFetch, unused.Writer, input.Reader, gate));
+        ChannelBuffer buffer = new(new AgentChannel(ProtocolType.BlockFetch, unused.Writer, input.Reader, new Connection(null), ProtocolMode.Initiator));
         bool secondFaulted = false;
         try
         {

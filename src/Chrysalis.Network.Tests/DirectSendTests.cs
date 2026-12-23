@@ -31,38 +31,6 @@ public sealed class DirectSendTests
     }
 
     [Fact]
-    public async Task StandaloneResponderModeSetsTheWireHeaderBit()
-    {
-        SendWriter writer = new();
-        using SemaphoreSlim gate = new(1, 1);
-        AgentChannel channel = new(ProtocolType.KeepAlive, writer, Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, gate, ProtocolMode.Responder);
-
-        await channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None);
-        Assert.Equal((ushort)(0x8000 | (ushort)ProtocolType.KeepAlive), BinaryPrimitives.ReadUInt16BigEndian(writer.Bytes.AsSpan(4)));
-    }
-
-    [Theory]
-    [InlineData("bearerWriter")]
-    [InlineData("demuxReader")]
-    [InlineData("bearerWriteLock")]
-    public async Task StandaloneConstructorRejectsNullBeforeItCanAffectSiblingSends(string parameter)
-    {
-        SendWriter writer = new();
-        using SemaphoreSlim gate = new(1, 1);
-        ChannelReader<ReadOnlyMemory<byte>> reader = Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader;
-        AgentChannel sibling = new(ProtocolType.KeepAlive, writer, reader, gate);
-
-        ArgumentNullException rejected = Assert.Throws<ArgumentNullException>(() => new AgentChannel(ProtocolType.BlockFetch,
-            parameter == "bearerWriter" ? null! : writer,
-            parameter == "demuxReader" ? null! : reader,
-            parameter == "bearerWriteLock" ? null! : gate));
-        Assert.Equal(parameter, rejected.ParamName);
-        await sibling.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None);
-        Assert.Equal(Payload, writer.Bytes[ProtocolConstants.SegmentHeaderSize..]);
-        Assert.Equal(1, writer.Flushes);
-    }
-
-    [Fact]
     public async Task EmptyPayloadWritesNoSegment()
     {
         using SendBearer bearer = new();
@@ -114,12 +82,11 @@ public sealed class DirectSendTests
     [InlineData(int.MaxValue)]
     public async Task OversizedBatchIsRejectedBeforeItsFirstCommit(int count)
     {
-        using SemaphoreSlim gate = new(1, 1);
         SendWriter writer = new(capacity: Payload.Length)
         {
             OnAdvance = static () => throw new InvalidOperationException("Over-limit batch reached Advance.")
         };
-        AgentChannel channel = new(ProtocolType.KeepAlive, writer, Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, gate);
+        AgentChannel channel = new(ProtocolType.KeepAlive, writer, Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, new Connection(null), ProtocolMode.Initiator);
 
         ArgumentOutOfRangeException rejected = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
             () => channel.WriteBatchRawSegmentsAsync(Payload, count, CancellationToken.None));
@@ -190,16 +157,15 @@ public sealed class DirectSendTests
     }
 
     [Fact]
-    public async Task StandaloneChannelsOnOneLockShareTheFirstSendFailure()
+    public async Task ChannelsOnOneConnectionShareTheFirstSendFailure()
     {
-        using SemaphoreSlim gate = new(1, 1);
-        using SemaphoreSlim otherGate = new(1, 1);
+        Connection connection = new(null);
         ChannelReader<ReadOnlyMemory<byte>> reader = Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader;
         IOException failure = new("standalone bearer failure");
         SendWriter writer = new() { Flush = () => throw failure };
-        AgentChannel first = new(ProtocolType.BlockFetch, writer, reader, gate);
-        AgentChannel sibling = new(ProtocolType.KeepAlive, writer, reader, gate, ProtocolMode.Responder);
-        AgentChannel independent = new(ProtocolType.KeepAlive, new SendWriter(), reader, otherGate);
+        AgentChannel first = new(ProtocolType.BlockFetch, writer, reader, connection, ProtocolMode.Initiator);
+        AgentChannel sibling = new(ProtocolType.KeepAlive, writer, reader, connection, ProtocolMode.Responder);
+        AgentChannel independent = new(ProtocolType.KeepAlive, new SendWriter(), reader, new Connection(null), ProtocolMode.Initiator);
         ConnectionClosedException initial = await Assert.ThrowsAsync<ConnectionClosedException>(() => first.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None));
         ConnectionClosedException later = await Assert.ThrowsAsync<ConnectionClosedException>(() => sibling.WriteRawSegmentAsync(Payload, CancellationToken.None));
         Assert.Same(failure, initial.InnerException);

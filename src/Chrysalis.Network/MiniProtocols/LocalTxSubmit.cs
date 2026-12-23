@@ -22,7 +22,7 @@ public class LocalTxSubmit(AgentChannel channel)
     /// <param name="submit">The transaction submission message containing the serialized transaction.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The submission response indicating acceptance or rejection with reason.</returns>
-    public async Task<LocalTxSubmissionMessage> SubmitTxAsync(SubmitTx submit, CancellationToken cancellationToken)
+    public async Task<LocalTxSubmissionMessage> SubmitTxAsync(SubmitTx submit, CancellationToken cancellationToken = default)
     {
         using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalTxSubmission);

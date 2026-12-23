@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Chrysalis.Codec;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -8,6 +9,7 @@ using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.MiniProtocols;
 using Chrysalis.Network.Multiplexer;
+using SAIB.Cbor;
 
 internal static class Program
 {
@@ -18,6 +20,7 @@ internal static class Program
     private const int DefaultBlockCount = 100;
     private const int DefaultPipelineDepth = 50;
     private const int BlockFetchBatch = 100; // headers collected then fetched per batch; matches Pallas bench default
+    private static int _undecodable;
 
     internal sealed record Options(
         string Command,
@@ -54,36 +57,43 @@ internal static class Program
             cts.Cancel();
         };
 
-        if (options.Socket is not null)
+        try
         {
-            Console.WriteLine($"Connecting to {options.Socket} (N2C, magic {options.NetworkMagic})...");
+            if (options.Socket is not null)
+            {
+                Console.WriteLine($"Connecting to {options.Socket} (N2C, magic {options.NetworkMagic})...");
 
-            using NodeClient node = await NodeClient.OpenAsync(options.Socket, cts.Token).ConfigureAwait(false);
-            await node.StartAsync(options.NetworkMagic).ConfigureAwait(false);
+                using NodeClient node = await NodeClient.OpenAsync(options.Socket, cts.Token).ConfigureAwait(false);
+                await node.StartAsync(options.NetworkMagic).ConfigureAwait(false);
+
+                Console.WriteLine("Connected.");
+
+                return options.Command switch
+                {
+                    "CHAINSYNC" => await RunChainSyncN2C(node.ChainSync, cts.Token).ConfigureAwait(false),
+                    "BLOCKFETCH" => throw new InvalidOperationException("BlockFetch is not available over N2C. Use N2N (--tcp-host/--tcp-port) instead."),
+                    _ => throw new InvalidOperationException($"Unknown command: {options.Command}")
+                };
+            }
+
+            Console.WriteLine($"Connecting to {options.Host}:{options.Port} (N2N, magic {options.NetworkMagic})...");
+
+            using PeerClient peer = await PeerClient.OpenAsync(options.Host, options.Port, cts.Token).ConfigureAwait(false);
+            await peer.StartAsync(options.NetworkMagic, TimeSpan.FromSeconds(options.KeepAliveSeconds)).ConfigureAwait(false);
 
             Console.WriteLine("Connected.");
 
             return options.Command switch
             {
-                "CHAINSYNC" => await RunChainSyncN2C(node.ChainSync, cts.Token).ConfigureAwait(false),
-                "BLOCKFETCH" => throw new InvalidOperationException("BlockFetch is not available over N2C. Use N2N (--tcp-host/--tcp-port) instead."),
+                "CHAINSYNC" => await RunChainSyncN2N(peer, options.PipelineDepth, options.HeadersOnly, cts.Token).ConfigureAwait(false),
+                "BLOCKFETCH" => await RunBlockFetch(peer, options, cts.Token).ConfigureAwait(false),
                 _ => throw new InvalidOperationException($"Unknown command: {options.Command}")
             };
         }
-
-        Console.WriteLine($"Connecting to {options.Host}:{options.Port} (N2N, magic {options.NetworkMagic})...");
-
-        using PeerClient peer = await PeerClient.OpenAsync(options.Host, options.Port, cts.Token).ConfigureAwait(false);
-        await peer.StartAsync(options.NetworkMagic, TimeSpan.FromSeconds(options.KeepAliveSeconds)).ConfigureAwait(false);
-
-        Console.WriteLine("Connected.");
-
-        return options.Command switch
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            "CHAINSYNC" => await RunChainSyncN2N(peer, options.PipelineDepth, options.HeadersOnly, cts.Token).ConfigureAwait(false),
-            "BLOCKFETCH" => await RunBlockFetch(peer, options, cts.Token).ConfigureAwait(false),
-            _ => throw new InvalidOperationException($"Unknown command: {options.Command}")
-        };
+            return 0;
+        }
     }
 
     #region ChainSync N2C
@@ -110,42 +120,48 @@ internal static class Program
         Point tipPoint = Point.Origin;
         bool atTip = false;
 
-        while (!ct.IsCancellationRequested)
+        try
         {
-            MessageNextResponse? response = await chainSync.NextRequestAsync(ct).ConfigureAwait(false);
-
-            switch (response)
+            while (!ct.IsCancellationRequested)
             {
-                case N2CMessageRollForward rollForward:
-                    atTip = false;
-                    totalBlocks++;
-                    windowBlocks++;
-                    tipPoint = rollForward.Tip.Point;
-                    ExtractBlockInfo(rollForward, ref lastEra, ref lastSlot, ref lastBlockNumber);
+                MessageNextResponse? response = await chainSync.NextRequestAsync(ct).ConfigureAwait(false);
 
-                    if (windowTimer.Elapsed.TotalSeconds >= 3)
-                    {
-                        PrintProgress(totalTimer, windowTimer, totalBlocks, windowBlocks, lastSlot, lastBlockNumber, lastEra, tipPoint);
-                        windowTimer.Restart();
-                        windowBlocks = 0;
-                    }
-                    break;
+                switch (response)
+                {
+                    case N2CMessageRollForward rollForward:
+                        atTip = false;
+                        totalBlocks++;
+                        windowBlocks++;
+                        tipPoint = rollForward.Tip.Point;
+                        ExtractBlockInfo(rollForward, ref lastEra, ref lastSlot, ref lastBlockNumber);
 
-                case MessageRollBackward rollBackward:
-                    atTip = false;
-                    Console.WriteLine($"rollback to {FormatPoint(rollBackward.Point)}");
-                    break;
+                        if (windowTimer.Elapsed.TotalSeconds >= 3)
+                        {
+                            PrintProgress(totalTimer, windowTimer, totalBlocks, windowBlocks, lastSlot, lastBlockNumber, lastEra, tipPoint);
+                            windowTimer.Restart();
+                            windowBlocks = 0;
+                        }
+                        break;
 
-                case MessageAwaitReply:
-                    if (!atTip)
-                    {
-                        PrintAtTip(totalTimer, totalBlocks, tipPoint);
-                        atTip = true;
-                    }
-                    break;
-                default:
-                    break;
+                    case MessageRollBackward rollBackward:
+                        atTip = false;
+                        Console.WriteLine($"rollback to {FormatPoint(rollBackward.Point)}");
+                        break;
+
+                    case MessageAwaitReply:
+                        if (!atTip)
+                        {
+                            PrintAtTip(totalTimer, totalBlocks, tipPoint);
+                            atTip = true;
+                        }
+                        break;
+                    default:
+                        break;
+                }
             }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
         }
 
         PrintStopped(totalTimer, totalBlocks);
@@ -157,7 +173,7 @@ internal static class Program
 
     #region ChainSync N2N
 
-    private static async Task<int> RunChainSyncN2N(PeerClient peer, int pipelineDepth, bool headersOnly, CancellationToken ct)
+    internal static async Task<int> RunChainSyncN2N(PeerClient peer, int pipelineDepth, bool headersOnly, CancellationToken ct)
     {
         string mode = headersOnly ? "headers only" : "headers + BlockFetch + deser";
         Console.WriteLine($"Starting pipelined ChainSync from origin (N2N, pipeline depth {pipelineDepth}, {mode})...");
@@ -183,183 +199,166 @@ internal static class Program
         int maxPipelineDepth = Math.Max(1, pipelineDepth);
         ulong lastHeaderSlot = 0;
         bool tipBackoffLogged = false;
+        int inFlight = 0;
 
-        while (!ct.IsCancellationRequested)
+        try
         {
-            // Phase 1: Send a burst of pipelined NextRequest messages
-            int toSend = maxPipelineDepth;
-            if (tipPoint is SpecificPoint tip && lastHeaderSlot > 0)
+            while (!ct.IsCancellationRequested)
             {
-                ulong tipGap = tip.Slot > lastHeaderSlot ? tip.Slot - lastHeaderSlot : 0;
-                toSend = ComputeAdaptivePipelineDepth(maxPipelineDepth, tipGap);
-            }
-
-            await peer.ChainSync.SendNextRequestBatchAsync(toSend, ct).ConfigureAwait(false);
-
-            // Phase 2: Drain all responses and collect header points
-            List<Point> batch = [];
-            bool reachedTip = false;
-            int received = 0;
-
-            while (received < toSend && !ct.IsCancellationRequested)
-            {
-                MessageNextResponse response = await peer.ChainSync.ReceiveNextResponseAsync(ct).ConfigureAwait(false);
-                received++;
-
-                switch (response)
+                // Phase 1: Top the pipeline up to its depth with NextRequest messages
+                int toSend = maxPipelineDepth;
+                if (tipPoint is SpecificPoint tip && lastHeaderSlot > 0)
                 {
-                    case N2NMessageRollForward rollForward:
-                        tipPoint = rollForward.Tip.Point;
-                        ExtractHeaderPoint(rollForward, out Point? headerPoint);
-                        if (headerPoint is not null)
-                        {
-                            batch.Add(headerPoint);
-                            if (headerPoint is SpecificPoint sp)
+                    ulong tipGap = tip.Slot > lastHeaderSlot ? tip.Slot - lastHeaderSlot : 0;
+                    toSend = ComputeAdaptivePipelineDepth(maxPipelineDepth, tipGap);
+                }
+
+                toSend -= inFlight;
+                if (toSend > 0)
+                {
+                    await peer.ChainSync.SendNextRequestBatchAsync(toSend, ct).ConfigureAwait(false);
+                    inFlight += toSend;
+                }
+
+                // Phase 2: Drain all responses and collect header points
+                List<Point> batch = [];
+                bool reachedTip = false;
+
+                while (inFlight > 0 && !ct.IsCancellationRequested)
+                {
+                    MessageNextResponse response = await peer.ChainSync.ReceiveNextResponseAsync(ct).ConfigureAwait(false);
+
+                    switch (response)
+                    {
+                        case N2NMessageRollForward rollForward:
+                            inFlight--;
+                            tipPoint = rollForward.Tip.Point;
+                            ExtractHeaderPoint(rollForward, out Point? headerPoint);
+                            if (headerPoint is not null)
                             {
-                                lastHeaderSlot = sp.Slot;
+                                batch.Add(headerPoint);
+                                if (headerPoint is SpecificPoint sp)
+                                {
+                                    lastHeaderSlot = sp.Slot;
+                                }
                             }
-                        }
-                        else
-                        {
-                            Console.WriteLine($"  WARN: skipped unparseable header (payload {rollForward.Payload.Raw.Length} bytes)");
-                        }
-                        break;
-                    case MessageRollBackward rollBackward:
-                        Console.WriteLine($"rollback to {FormatPoint(rollBackward.Point)}");
-                        batch.Clear();
-                        break;
-                    case MessageAwaitReply:
-                        reachedTip = true;
-                        break;
-                    default:
-                        break;
-                }
-
-                if (reachedTip)
-                {
-                    break;
-                }
-            }
-
-            if (headersOnly)
-            {
-                // Headers-only mode: just count headers, no BlockFetch
-                totalBlocks += batch.Count;
-                windowBlocks += batch.Count;
-
-                if (batch.Count > 0)
-                {
-                    Point last = batch[^1];
-                    if (last is SpecificPoint sp)
-                    {
-                        lastSlot = sp.Slot;
-                    }
-                }
-
-                if (windowTimer.Elapsed.TotalSeconds >= 3)
-                {
-                    PrintProgress(totalTimer, windowTimer, totalBlocks, windowBlocks, lastSlot, lastBlockNumber, lastEra, tipPoint);
-                    windowTimer.Restart();
-                    windowBlocks = 0;
-                }
-            }
-            else if (batch.Count > 0)
-            {
-                // Full mode: BlockFetch + deserialization
-                await peer.BlockFetch.RequestRangeAsync(batch[0], batch[^1], ct).ConfigureAwait(false);
-                await foreach (BlockFetchMessage msg in peer.BlockFetch.ReceiveBlockMessagesAsync(ct).ConfigureAwait(false))
-                {
-                    if (msg is not BlockBody blockBody)
-                    {
-                        continue;
-                    }
-
-                    totalBlocks++;
-                    windowBlocks++;
-
-                    try
-                    {
-                        BlockWithEra block = blockBody.Body.Deserialize<BlockWithEra>();
-                        if (block.Block is not null)
-                        {
-                            lastEra = block.Era;
-                            lastSlot = block.Block.Slot;
-                            lastBlockNumber = block.Block.Height;
-                            int txCount = 0;
-                            foreach (TransactionBody _ in block.Block.TransactionBodies)
+                            else
                             {
-                                txCount++;
+                                Console.WriteLine($"  WARN: skipped unparseable header (payload {rollForward.Payload.Raw.Length} bytes)");
                             }
-                            totalTxs += txCount;
-                            windowTxs += txCount;
-                        }
+                            break;
+                        case MessageRollBackward rollBackward:
+                            inFlight--;
+                            Console.WriteLine($"rollback to {FormatPoint(rollBackward.Point)}");
+                            batch.Clear();
+                            break;
+                        case MessageAwaitReply:
+                            reachedTip = true;
+                            break;
+                        default:
+                            break;
                     }
-                    catch
+
+                    if (reachedTip)
                     {
-                        // Skip blocks that fail to deserialize but keep streaming
+                        break;
+                    }
+                }
+
+                if (headersOnly)
+                {
+                    // Headers-only mode: just count headers, no BlockFetch
+                    totalBlocks += batch.Count;
+                    windowBlocks += batch.Count;
+
+                    if (batch.Count > 0)
+                    {
+                        Point last = batch[^1];
+                        if (last is SpecificPoint sp)
+                        {
+                            lastSlot = sp.Slot;
+                        }
                     }
 
                     if (windowTimer.Elapsed.TotalSeconds >= 3)
                     {
-                        double tps = windowTxs / windowTimer.Elapsed.TotalSeconds;
-                        PrintProgress(totalTimer, windowTimer, totalBlocks, windowBlocks, lastSlot, lastBlockNumber, lastEra, tipPoint,
-                            $"{tps:F0} tx/s ({totalTxs} total)");
+                        PrintProgress(totalTimer, windowTimer, totalBlocks, windowBlocks, lastSlot, lastBlockNumber, lastEra, tipPoint);
                         windowTimer.Restart();
                         windowBlocks = 0;
-                        windowTxs = 0;
                     }
+                }
+                else if (batch.Count > 0)
+                {
+                    // Full mode: BlockFetch + deserialization
+                    await peer.BlockFetch.RequestRangeAsync(batch[0], batch[^1], ct).ConfigureAwait(false);
+                    await foreach (BlockFetchMessage msg in peer.BlockFetch.ReceiveBlockMessagesAsync(ct).ConfigureAwait(false))
+                    {
+                        if (msg is not BlockBody blockBody)
+                        {
+                            continue;
+                        }
+
+                        totalBlocks++;
+                        windowBlocks++;
+
+                        try
+                        {
+                            BlockWithEra block = blockBody.Body.Deserialize<BlockWithEra>();
+                            if (block.Block is not null)
+                            {
+                                lastEra = block.Era;
+                                lastSlot = block.Block.Slot;
+                                lastBlockNumber = block.Block.Height;
+                                int txCount = 0;
+                                foreach (TransactionBody _ in block.Block.TransactionBodies)
+                                {
+                                    txCount++;
+                                }
+                                totalTxs += txCount;
+                                windowTxs += txCount;
+                            }
+                        }
+                        catch (Exception error) when (error is CborException or CborDecodeException or OverflowException)
+                        {
+                            // Skip blocks that fail to deserialize but keep streaming
+                            _undecodable++;
+                        }
+
+                        if (windowTimer.Elapsed.TotalSeconds >= 3)
+                        {
+                            double tps = windowTxs / windowTimer.Elapsed.TotalSeconds;
+                            PrintProgress(totalTimer, windowTimer, totalBlocks, windowBlocks, lastSlot, lastBlockNumber, lastEra, tipPoint,
+                                $"{tps:F0} tx/s ({totalTxs} total)");
+                            windowTimer.Restart();
+                            windowBlocks = 0;
+                            windowTxs = 0;
+                        }
+                    }
+                }
+
+                if (reachedTip)
+                {
+                    if (!tipBackoffLogged)
+                    {
+                        Console.WriteLine("at tip: reducing pipeline depth to 1");
+                        tipBackoffLogged = true;
+                    }
+
+                    PrintAtTip(totalTimer, totalBlocks, tipPoint);
+                    Console.WriteLine("awaiting new blocks...");
                 }
             }
-
-            if (reachedTip)
-            {
-                if (!tipBackoffLogged)
-                {
-                    Console.WriteLine("at tip: reducing pipeline depth to 1");
-                    tipBackoffLogged = true;
-                }
-
-                PrintAtTip(totalTimer, totalBlocks, tipPoint);
-                Console.WriteLine("awaiting new blocks...");
-
-                // We already got AwaitReply for a pending request; wait for its response
-                // before sending any new request to avoid over-requesting at the tip.
-                while (!ct.IsCancellationRequested)
-                {
-                    MessageNextResponse response = await peer.ChainSync.ReceiveNextResponseAsync(ct).ConfigureAwait(false);
-                    if (response is MessageAwaitReply)
-                    {
-                        PrintAtTip(totalTimer, totalBlocks, tipPoint);
-                        Console.WriteLine("awaiting new blocks...");
-                        continue;
-                    }
-
-                    if (response is MessageRollBackward rollBackward)
-                    {
-                        Console.WriteLine($"rollback to {FormatPoint(rollBackward.Point)}");
-                    }
-
-                    if (response is N2NMessageRollForward rollForward)
-                    {
-                        tipPoint = rollForward.Tip.Point;
-                    }
-
-                    if (response is N2NMessageRollForward or MessageRollBackward)
-                    {
-                        tipBackoffLogged = false;
-                        break;
-                    }
-                }
-            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
         }
 
         PrintStopped(totalTimer, totalBlocks);
         await TryDoneAsync(peer.ChainSync).ConfigureAwait(false);
 
-        if (!headersOnly && peer.BlockFetch.HasAgency)
+        if (!headersOnly)
         {
-            try { await peer.BlockFetch.DoneAsync(CancellationToken.None).ConfigureAwait(false); }
-            catch (InvalidOperationException) { /* Best-effort shutdown */ }
+            await TryDoneAsync(peer.BlockFetch).ConfigureAwait(false);
         }
 
         return 0;
@@ -439,69 +438,72 @@ internal static class Program
         // Interleave header collection and block fetch in batches — identical structure to the Pallas
         // benchmark (collect a batch of header points via ChainSync, then fetch that batch). The only
         // difference between the modes is single (one RequestRange per block) vs range (one per batch).
-        while (totalFetched < options.BlockCount && !atTip && !ct.IsCancellationRequested)
+        try
         {
-            int target = Math.Min(BlockFetchBatch, options.BlockCount - totalFetched);
-            List<Point> batch = [with(target)];
-
-            while (batch.Count < target && !ct.IsCancellationRequested)
+            while (totalFetched < options.BlockCount && !atTip && !ct.IsCancellationRequested)
             {
-                MessageNextResponse? response = await peer.ChainSync.NextRequestAsync(ct).ConfigureAwait(false);
-                if (response is N2NMessageRollForward rollForward)
+                int target = Math.Min(BlockFetchBatch, options.BlockCount - totalFetched);
+                List<Point> batch = [with(target)];
+
+                while (batch.Count < target && !ct.IsCancellationRequested)
                 {
-                    ExtractHeaderPoint(rollForward, out Point? headerPoint);
-                    if (headerPoint is not null)
+                    MessageNextResponse? response = await peer.ChainSync.NextRequestAsync(ct).ConfigureAwait(false);
+                    if (response is N2NMessageRollForward rollForward)
                     {
-                        batch.Add(headerPoint);
+                        ExtractHeaderPoint(rollForward, out Point? headerPoint);
+                        if (headerPoint is not null)
+                        {
+                            batch.Add(headerPoint);
+                        }
                     }
-                }
-                else if (response is MessageAwaitReply)
-                {
-                    atTip = true;
-                    break;
-                }
-            }
-
-            if (batch.Count == 0)
-            {
-                break;
-            }
-
-            if (options.SingleFetch)
-            {
-                foreach (Point point in batch)
-                {
-                    if (ct.IsCancellationRequested)
+                    else if (response is MessageAwaitReply)
                     {
+                        atTip = true;
                         break;
                     }
+                }
 
-                    BlockWithEra? block = await peer.BlockFetch.FetchSingleAsync<BlockWithEra>(point, ct).ConfigureAwait(false);
-                    if (block is { } fetched)
+                if (batch.Count == 0)
+                {
+                    break;
+                }
+
+                if (options.SingleFetch)
+                {
+                    foreach (Point point in batch)
                     {
-                        Record(fetched);
+                        if (ct.IsCancellationRequested)
+                        {
+                            break;
+                        }
+
+                        BlockWithEra? block = await peer.BlockFetch.FetchSingleAsync<BlockWithEra>(point, ct).ConfigureAwait(false);
+                        if (block is { } fetched)
+                        {
+                            Record(fetched);
+                        }
+                    }
+                }
+                else
+                {
+                    await foreach (BlockWithEra block in peer.BlockFetch.FetchRangeAsync<BlockWithEra>(batch[0], batch[^1], ct).ConfigureAwait(false))
+                    {
+                        Record(block);
                     }
                 }
             }
-            else
-            {
-                await foreach (BlockWithEra block in peer.BlockFetch.FetchRangeAsync<BlockWithEra>(batch[0], batch[^1], ct).ConfigureAwait(false))
-                {
-                    Record(block);
-                }
-            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
         }
 
         timer.Stop();
         Console.WriteLine();
         Console.WriteLine($"Fetched {totalFetched} blocks in {timer.Elapsed.TotalSeconds:F1}s ({totalFetched / timer.Elapsed.TotalSeconds:F1} blk/s)");
         Console.WriteLine($"Last: slot {lastSlot} block {lastHeight} [{lastEra}]");
+        Console.WriteLine($"Undecodable headers and blocks skipped: {_undecodable}");
 
-        if (peer.BlockFetch.HasAgency)
-        {
-            try { await peer.BlockFetch.DoneAsync(CancellationToken.None).ConfigureAwait(false); }
-            catch (InvalidOperationException) { /* Best-effort shutdown */ }
-        }
+        await TryDoneAsync(peer.BlockFetch).ConfigureAwait(false);
 
         return 0;
     }
@@ -516,9 +518,10 @@ internal static class Program
             ChainPoint cp = header.ExtractPoint();
             point = Point.Specific(cp.Slot, new BlockHash(cp.Hash));
         }
-        catch
+        catch (Exception error) when (error is CborException or CborDecodeException or OverflowException)
         {
             // skip unparseable headers
+            _undecodable++;
         }
     }
 
@@ -539,9 +542,10 @@ internal static class Program
             slot = block.Block.Slot;
             blockNumber = block.Block.Height;
         }
-        catch
+        catch (Exception error) when (error is CborException or CborDecodeException or OverflowException)
         {
             // keep previous era value
+            _undecodable++;
         }
     }
 
@@ -571,6 +575,7 @@ internal static class Program
         totalTimer.Stop();
         Console.WriteLine();
         Console.WriteLine($"Stopped after {totalBlocks} blocks in {totalTimer.Elapsed.TotalSeconds:F1}s ({totalBlocks / totalTimer.Elapsed.TotalSeconds:F1} avg blk/s)");
+        Console.WriteLine($"Undecodable headers and blocks skipped: {_undecodable}");
     }
 
     private static async Task TryDoneAsync(ChainSync chainSync)
@@ -578,6 +583,15 @@ internal static class Program
         if (chainSync.HasAgency)
         {
             try { await chainSync.DoneAsync(CancellationToken.None).ConfigureAwait(false); }
+            catch (InvalidOperationException) { /* Best-effort shutdown */ }
+        }
+    }
+
+    private static async Task TryDoneAsync(BlockFetch blockFetch)
+    {
+        if (blockFetch.HasAgency)
+        {
+            try { await blockFetch.DoneAsync(CancellationToken.None).ConfigureAwait(false); }
             catch (InvalidOperationException) { /* Best-effort shutdown */ }
         }
     }
@@ -603,7 +617,7 @@ internal static class Program
         }
 
         // First positional arg is the command (default: chainsync)
-        string command = "chainsync";
+        string command = "CHAINSYNC";
         int startIdx = 0;
         if (args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal))
         {
@@ -686,6 +700,11 @@ internal static class Program
 
         hash = GetValue(map, "hash");
 
+        if ((slot is null) != (hash is null))
+        {
+            error = "Options '--slot' and '--hash' go together.";
+        }
+
         if (!string.IsNullOrWhiteSpace(error))
         {
             return false;
@@ -757,11 +776,12 @@ internal static class Program
         Console.WriteLine("Common options:");
         Console.WriteLine("  --magic <magic>              NetworkMagic / NETWORK_MAGIC (default 2)");
         Console.WriteLine("  --keepalive <seconds>        KeepAliveIntervalSeconds (default 20, N2N only)");
-        Console.WriteLine("  --slot <slot>                Start slot (default: origin)");
-        Console.WriteLine("  --hash <hex>                 Start block hash (hex-encoded)");
+        Console.WriteLine("  --slot <slot>                Start slot, needs --hash (default: origin, blockfetch only)");
+        Console.WriteLine("  --hash <hex>                 Start block hash (hex-encoded, blockfetch only)");
         Console.WriteLine("  --blocks <count>             Number of blocks to fetch (default 100, blockfetch only)");
         Console.WriteLine($"  --pipeline <depth>           Pipeline depth for N2N chainsync (default 50, at most {ChainSync.MaxNextRequestBatch})");
         Console.WriteLine("  --headers-only               Skip BlockFetch, count headers only (N2N chainsync)");
+        Console.WriteLine("  --single                     Fetch one block per request, not one range per batch (blockfetch only)");
         Console.WriteLine();
         Console.WriteLine("Examples:");
         Console.WriteLine("  dotnet run -- chainsync --socket /path/to/node.socket");
