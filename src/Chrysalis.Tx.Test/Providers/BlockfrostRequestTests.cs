@@ -9,7 +9,7 @@ namespace Chrysalis.Tx.Test.Providers;
 
 public class BlockfrostRequestTests
 {
-    private const string EvaluationAnswer = "{\"type\":\"jsonwsp/response\",\"methodname\":\"EvaluateTx\",\"result\":{\"EvaluationResult\":{\"spend:0\":{\"memory\":1,\"steps\":2}}}}";
+    private const string EvaluationAnswer = /*lang=json,strict*/ """{"type":"jsonwsp/response","methodname":"EvaluateTx","result":{"EvaluationResult":{"spend:0":{"memory":1,"steps":2}}}}""";
 
     [Fact]
     public async Task EvaluationSendsTheTransactionAsLowerCaseHexText()
