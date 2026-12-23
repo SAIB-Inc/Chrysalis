@@ -14,7 +14,7 @@ namespace Chrysalis.Network.Multiplexer;
 /// - 2 bytes: Protocol ID and mode flag (uint16, big endian, high bit = mode)
 /// - 2 bytes: Payload length (uint16, big endian)
 ///
-/// Performance is prioritized through aggressive inlining and avoiding struct copies.
+/// Performance is prioritized through aggressive inlining.
 /// </remarks>
 public static class MuxSegmentCodec
 {
@@ -25,7 +25,7 @@ public static class MuxSegmentCodec
     /// <returns>A sequence containing the binary representation of the segment.</returns>
     /// <exception cref="ArgumentException">The payload's length differs from the header's payload length.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ReadOnlySequence<byte> Encode(in MuxSegment segment)
+    public static ReadOnlySequence<byte> Encode(MuxSegment segment)
     {
         ArgumentNullException.ThrowIfNull(segment);
 
