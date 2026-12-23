@@ -65,6 +65,31 @@ public sealed class TransactionTemplateBuilder<T>
         _provider = provider;
     }
 
+    // The copy that Build takes, so that a built template never reads the lists and settings this builder gets later.
+    private TransactionTemplateBuilder(TransactionTemplateBuilder<T> source)
+        : this(source._provider)
+    {
+        _staticParties = [with(source._staticParties)];
+        _changeParty = source._changeParty;
+        _inputConfigs = [.. source._inputConfigs];
+        _referenceInputConfigs = [.. source._referenceInputConfigs];
+        _outputConfigs = [.. source._outputConfigs];
+        _mintConfigs = [.. source._mintConfigs];
+        _withdrawalConfigs = [.. source._withdrawalConfigs];
+        _certificateConfigs = [.. source._certificateConfigs];
+        _metadataConfig = source._metadataConfig;
+        _preBuildHooks = [.. source._preBuildHooks];
+        _requiredSigners = [.. source._requiredSigners];
+        _nativeScriptBuilder = source._nativeScriptBuilder;
+        _excludedUtxos = [.. source._excludedUtxos];
+        _validFrom = source._validFrom;
+        _validTo = source._validTo;
+        _evaluator = source._evaluator;
+        _coinSelectionStrategy = source._coinSelectionStrategy;
+        _feePadding = source._feePadding;
+        _minimumFee = source._minimumFee;
+    }
+
     /// <summary>
     /// Sets a custom evaluator for computing script execution units.
     /// Use this to delegate evaluation to an external service (e.g., Blockfrost/Ogmios)
@@ -513,12 +538,16 @@ public sealed class TransactionTemplateBuilder<T>
 
     /// <summary>
     /// Builds the transaction template into an executable delegate.
+    /// The template runs on a copy of this builder that <c>Build</c> takes: it holds the configs, hooks, parties and settings set before <c>Build</c>, and a later call on the builder reaches only the templates built after that call.
     /// If what is left over is ADA alone, too little for a change output on top of the fee, and no further UTxO can be added, the change output is left out and all of it is paid as fee.
     /// </summary>
     /// <param name="eval">Whether to evaluate Plutus scripts.</param>
     /// <returns>A delegate that builds transactions from parameters.</returns>
-    public TransactionTemplate<T> Build(bool eval = true) => async (param, cancellationToken) =>
-        await EvaluateTemplate(param, eval, cancellationToken).ConfigureAwait(false);
+    public TransactionTemplate<T> Build(bool eval = true)
+    {
+        TransactionTemplateBuilder<T> built = new(this);
+        return async (param, cancellationToken) => await built.EvaluateTemplate(param, eval, cancellationToken).ConfigureAwait(false);
+    }
 
     private Dictionary<string, string> ResolveParties(T param)
     {

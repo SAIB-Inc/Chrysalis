@@ -393,6 +393,30 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         static async Task<ulong> Fee(TransactionTemplateBuilder<int> builder) => Body(await builder.Build()(0, TestContext.Current.CancellationToken)).Fee;
     }
 
+    // A built template stays what it was built from: an output and a change address set on the builder after Build do not reach it.
+    [Fact]
+    public async Task Template_IsNotChangedByCallsAfterBuild()
+    {
+        TransactionTemplateBuilder<int> builder = Template(Funds(30_000_000));
+        TransactionTemplate<int> template = builder.Build();
+        _ = builder.AddOutput((options, _) => { options.To = "payee"; options.Amount = Lovelace.Create(7_000_000); }).SetChangeAddress(Other);
+        ConwayTransactionBody body = Body(await template(0, TestContext.Current.CancellationToken));
+        Assert.Equal(2, body.Outputs.Count);
+        _ = Assert.Single(body.Outputs, output => output.Address.Span.SequenceEqual(OtherAddress) && output.Amount.Lovelace == 5_000_000UL);
+        _ = Assert.Single(body.Outputs, output => output.Address.Span.SequenceEqual(OwnAddress));
+    }
+
+    // Two templates built from one builder, with an output added between the two builds, each pay what was set before its own build.
+    [Fact]
+    public async Task Template_BuiltTwiceFromOneBuilderGivesTwoTemplates()
+    {
+        TransactionTemplateBuilder<int> builder = Template(Funds(30_000_000));
+        TransactionTemplate<int> first = builder.Build();
+        TransactionTemplate<int> second = builder.AddOutput((options, _) => { options.To = "payee"; options.Amount = Lovelace.Create(7_000_000); }).Build();
+        Assert.Equal(2, Body(await first(0, TestContext.Current.CancellationToken)).Outputs.Count);
+        Assert.Equal(3, Body(await second(0, TestContext.Current.CancellationToken)).Outputs.Count);
+    }
+
     [Fact]
     public void LowBuilder_AddMintTakesATypedRedeemer()
     {
