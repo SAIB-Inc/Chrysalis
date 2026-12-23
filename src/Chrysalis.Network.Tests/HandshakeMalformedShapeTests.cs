@@ -43,7 +43,7 @@ public sealed class HandshakeMalformedShapeTests
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(1));
         _ = await Assert.ThrowsAsync<CborDecodeException>(async () =>
         {
-            ProposeVersions proposal = HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(42));
+            ProposeVersions proposal = HandshakeMessages.ProposeVersions(VersionTables.N2cV16ToV23(42));
             if (generic)
             {
                 _ = await handshake.SendAsync<HandshakeMessage>(proposal, deadline.Token);
@@ -63,7 +63,7 @@ public sealed class HandshakeMalformedShapeTests
         using ProtocolReplay replay = new(ProtocolType.Handshake, Convert.FromHexString("840119"), Convert.FromHexString("801782182af4656578747261"));
         Handshake handshake = new(replay.Channel);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(1));
-        _ = await Assert.ThrowsAsync<CborDecodeException>(() => handshake.SendAsync<N2CAcceptVersion>(HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(42)), deadline.Token));
+        _ = await Assert.ThrowsAsync<CborDecodeException>(() => handshake.SendAsync<N2CAcceptVersion>(HandshakeMessages.ProposeVersions(VersionTables.N2cV16ToV23(42)), deadline.Token));
         Assert.False(handshake.IsDone);
     }
 

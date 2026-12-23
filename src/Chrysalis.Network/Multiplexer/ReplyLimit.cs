@@ -9,8 +9,8 @@ internal sealed class ReplyLimit(AgentChannel channel)
     internal static readonly TimeSpan Handshake = TimeSpan.FromSeconds(10);
     /// <summary>The keep-alive reply's limit on a node-to-node connection: the node's own figure.</summary>
     internal static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(60);
-    // The longest due time a timer accepts.
-    private static readonly TimeSpan Longest = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+    /// <summary>The longest due time or period a timer accepts.</summary>
+    internal static readonly TimeSpan Longest = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
     // Kept as ticks, so that a set and a read on two threads never see half a value.
     private long _ticks = TimeSpan.FromSeconds(180).Ticks;
 

@@ -9,7 +9,7 @@ public class HandshakeOfferAndRefusalTests
     [Fact]
     public void DefaultNodeToClientOfferIncludesV16ThroughV23()
     {
-        N2CVersionTable table = VersionTables.N2cV10AndAbove(1);
+        N2CVersionTable table = VersionTables.N2cV16ToV23(1);
         Assert.Equal(Enumerable.Range(32784, 8), table.Value.Keys.Select(version => version.Value).Order());
         Assert.All(table.Value.Values, data => Assert.Equal(1UL, data.NetworkMagic));
     }

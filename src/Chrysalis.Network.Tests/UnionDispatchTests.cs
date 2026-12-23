@@ -194,7 +194,7 @@ public sealed class UnionDispatchTests
     {
         using ProtocolReplay replay = new(Chrysalis.Network.Core.ProtocolType.Handshake, Convert.FromHexString(hex));
         MiniProtocols.Handshake handshake = new(replay.Channel);
-        ProposeVersions offer = HandshakeMessages.ProposeVersions(VersionTables.N2cV10AndAbove(1));
+        ProposeVersions offer = HandshakeMessages.ProposeVersions(VersionTables.N2cV16ToV23(1));
         _ = await Assert.ThrowsAnyAsync<CborDecodeException>(() =>
             handshake.SendAsync<N2CAcceptVersion>(offer, CancellationToken.None));
         Assert.False(handshake.IsDone);

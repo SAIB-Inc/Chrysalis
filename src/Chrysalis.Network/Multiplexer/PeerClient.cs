@@ -91,15 +91,16 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// </summary>
     /// <param name="socketPath">The path to the node's Unix domain socket.</param>
     /// <param name="network">Mainnet, Preprod or Preview.</param>
-    /// <param name="keepAliveInterval">Interval between keepalive roundtrips.</param>
+    /// <param name="keepAliveInterval">Interval between keepalive roundtrips, from 1 millisecond to 4,294,967,294 milliseconds; 20 seconds when null.</param>
     /// <param name="cancellationToken">Cancels the connect and the handshake.</param>
     /// <returns>The started client. It is disposed if the start fails.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="network"/> is not Mainnet, Preprod or Preview.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="keepAliveInterval"/> is below 1 millisecond or above 4,294,967,294 milliseconds; no connection is opened.</exception>
     /// <exception cref="System.Net.Sockets.SocketException">The socket connect fails.</exception>
     /// <exception cref="InvalidOperationException">The accept does not match the offer.</exception>
     /// <exception cref="HandshakeRefusedException">The peer supplied a typed refusal.</exception>
     public static Task<PeerClient> ConnectAsync(string socketPath, NetworkType network, TimeSpan? keepAliveInterval = null, CancellationToken cancellationToken = default) =>
-        StartedAsync(network.GetNetworkMagic(), keepAliveInterval, () => OpenAsync(socketPath, cancellationToken), cancellationToken);
+        StartedAsync(network.GetNetworkMagic(), ValidKeepAliveInterval(keepAliveInterval), () => OpenAsync(socketPath, cancellationToken), cancellationToken);
 
     /// <summary>
     /// Opens the connection over TCP and starts it on a public network; a private network uses
@@ -108,15 +109,16 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// <param name="host">The host to connect to.</param>
     /// <param name="port">The port to connect to.</param>
     /// <param name="network">Mainnet, Preprod or Preview.</param>
-    /// <param name="keepAliveInterval">Interval between keepalive roundtrips.</param>
+    /// <param name="keepAliveInterval">Interval between keepalive roundtrips, from 1 millisecond to 4,294,967,294 milliseconds; 20 seconds when null.</param>
     /// <param name="cancellationToken">Cancels the connect and the handshake.</param>
     /// <returns>The started client. It is disposed if the start fails.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="network"/> is not Mainnet, Preprod or Preview.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="keepAliveInterval"/> is below 1 millisecond or above 4,294,967,294 milliseconds; no connection is opened.</exception>
     /// <exception cref="System.Net.Sockets.SocketException">The TCP connect fails.</exception>
     /// <exception cref="InvalidOperationException">The accept does not match the offer.</exception>
     /// <exception cref="HandshakeRefusedException">The peer supplied a typed refusal.</exception>
     public static Task<PeerClient> ConnectAsync(string host, int port, NetworkType network, TimeSpan? keepAliveInterval = null, CancellationToken cancellationToken = default) =>
-        StartedAsync(network.GetNetworkMagic(), keepAliveInterval, () => OpenAsync(host, port, cancellationToken), cancellationToken);
+        StartedAsync(network.GetNetworkMagic(), ValidKeepAliveInterval(keepAliveInterval), () => OpenAsync(host, port, cancellationToken), cancellationToken);
 
     // Owns the bearer from its creation until the client holds it.
     private static async Task<PeerClient> OpenBearerAsync<TBearer>(Func<Task<TBearer>> create)
@@ -134,8 +136,8 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
         }
     }
 
-    // The magic leads the arguments so that a network without one throws before a connection is opened.
-    private static async Task<PeerClient> StartedAsync(ulong networkMagic, TimeSpan? keepAliveInterval, Func<Task<PeerClient>> open, CancellationToken cancellationToken)
+    // The magic and the interval lead the arguments so that a network without a magic, or an interval a timer refuses, throws before a connection is opened.
+    private static async Task<PeerClient> StartedAsync(ulong networkMagic, TimeSpan keepAliveInterval, Func<Task<PeerClient>> open, CancellationToken cancellationToken)
     {
         PeerClient client = await open().ConfigureAwait(false);
         try
@@ -148,6 +150,19 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
             await client.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+    }
+
+    // The period a PeriodicTimer takes: a whole millisecond or more, and no more than a timer's longest.
+    internal static bool IsKeepAliveInterval(TimeSpan interval) => interval >= TimeSpan.FromMilliseconds(1) && interval <= ReplyLimit.Longest;
+
+    private static TimeSpan ValidKeepAliveInterval(TimeSpan? keepAliveInterval)
+    {
+        TimeSpan interval = keepAliveInterval ?? TimeSpan.FromSeconds(20);
+        if (!IsKeepAliveInterval(interval))
+        {
+            throw new ArgumentOutOfRangeException(nameof(keepAliveInterval), interval, "The keep-alive interval is from 1 millisecond to 4,294,967,294 milliseconds.");
+        }
+        return interval;
     }
 
     internal static PeerClient CreateFromBearer(IBearer bearer)
@@ -169,7 +184,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// Starts the client: the handshake, then the keep-alive loop.
     /// </summary>
     /// <param name="networkMagic">Network magic for handshake.</param>
-    /// <param name="keepAliveInterval">Interval between keepalive roundtrips.</param>
+    /// <param name="keepAliveInterval">Interval between keepalive roundtrips, from 1 millisecond to 4,294,967,294 milliseconds; 20 seconds when null.</param>
     /// <param name="cancellationToken">Cancels startup; it does not change the lifetime of an accepted connection.</param>
     /// <remarks>
     /// The peer has 10 seconds to answer the handshake and 60 seconds to answer each keep-alive; a limit that passes ends the
@@ -177,11 +192,13 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// A keep-alive protocol error also ends the connection. Pending and later mini-protocol calls on an ended connection throw
     /// <see cref="ConnectionClosedException"/>. A start that fails, or is cancelled after it has begun, disposes the connection.
     /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="keepAliveInterval"/> is below 1 millisecond or above 4,294,967,294 milliseconds; nothing is sent.</exception>
     /// <exception cref="ObjectDisposedException">The client has been disposed.</exception>
     /// <exception cref="InvalidOperationException">The client was already started or the accept does not match the offer.</exception>
     /// <exception cref="HandshakeRefusedException">The peer supplied a typed refusal.</exception>
     public async Task StartAsync(ulong networkMagic, TimeSpan? keepAliveInterval = null, CancellationToken cancellationToken = default)
     {
+        TimeSpan interval = ValidKeepAliveInterval(keepAliveInterval);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         cancellationToken.ThrowIfCancellationRequested();
         if (Interlocked.Exchange(ref _started, 1) != 0)
@@ -209,7 +226,6 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
             throw;
         }
 
-        TimeSpan interval = keepAliveInterval ?? TimeSpan.FromSeconds(20);
         _keepAliveTask = RunKeepAliveLoop(interval, _keepAliveToken);
     }
 

@@ -3,8 +3,9 @@ using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Network.Cbor.Handshake;
 
-// The general generated list reader does not check exhaustion. Handshake replies
-// are one-shot: validate their original array headers before interpreting them.
+// The generated list reader checks a definite item count against the range its type allows, and it also
+// reads an indefinite-length array. A handshake message is a definite array of one exact length, so its
+// original array headers are checked before it is interpreted.
 internal static class HandshakeWireValidation
 {
     internal static void Validate(HandshakeMessage message)

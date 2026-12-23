@@ -17,6 +17,7 @@ internal static class Program
     private const int DefaultPort = 3001;
     private const ulong DefaultNetworkMagic = 2;
     private const int DefaultKeepAliveSeconds = 20;
+    private const int LongestKeepAliveSeconds = 4_294_967; // a timer's longest period, 4,294,967,294 milliseconds, in whole seconds
     private const int DefaultBlockCount = 100;
     private const int DefaultPipelineDepth = 50;
     private const int BlockFetchBatch = 100; // headers collected then fetched per batch; matches Pallas bench default
@@ -674,6 +675,10 @@ internal static class Program
         int keepAlive = ParseInt(
             GetValue(map, "keepalive") ?? GetEnv("KeepAliveIntervalSeconds", "KEEPALIVE_INTERVAL_SECONDS"),
             DefaultKeepAliveSeconds, "keepalive seconds", ref error);
+        if (keepAlive is < 1 or > LongestKeepAliveSeconds)
+        {
+            error = $"Invalid keepalive seconds value '{keepAlive}'. It must be from 1 to {LongestKeepAliveSeconds}.";
+        }
         int blockCount = ParseInt(
             GetValue(map, "blocks") ?? GetEnv("BLOCKS"),
             DefaultBlockCount, "block count", ref error);
