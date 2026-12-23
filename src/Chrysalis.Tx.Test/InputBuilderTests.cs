@@ -29,14 +29,11 @@ public class InputBuilderTests
     {
         WitnessRequirements requirements = new();
         Assert.Null(requirements.RedeemerData);
-        Assert.False(requirements.HasPlutusScripts);
         PlutusData redeemer = PlutusInt.Create(42);
         requirements.RedeemerData = redeemer;
         Assert.Equal(redeemer, Assert.NotNull(requirements.RedeemerData));
-        Assert.True(requirements.HasPlutusScripts);
         requirements.RedeemerData = null;
         Assert.Null(requirements.RedeemerData);
-        Assert.False(requirements.HasPlutusScripts);
         _ = Assert.Throws<CborValidationException>(() => { requirements.RedeemerData = default(PlutusData); });
     }
 
@@ -50,7 +47,6 @@ public class InputBuilderTests
         Assert.Empty(result.Requirements.ScriptWitnesses);
         Assert.Empty(result.Requirements.Datums);
         Assert.Null(result.Requirements.RedeemerData);
-        Assert.False(result.Requirements.HasPlutusScripts);
     }
 
     [Fact]
@@ -67,7 +63,6 @@ public class InputBuilderTests
         Assert.Single(result.Requirements.Datums);
         _ = Assert.NotNull(result.Requirements.RedeemerData);
         Assert.Single(result.Requirements.RequiredSigners);
-        Assert.True(result.Requirements.HasPlutusScripts);
     }
 
     [Fact]

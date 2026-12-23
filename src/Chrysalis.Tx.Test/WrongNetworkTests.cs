@@ -69,15 +69,6 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         _ = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
     }
 
-    // Validate: it has no provider, so it holds the outputs to the body's own network id, and reports the one disagreement once.
-    [Fact]
-    public void Validate_ReportsAnOutputOnTheOtherNetworkOnce()
-    {
-        int without = TransactionValidator.Validate(Low(0)).Count;
-        int with = TransactionValidator.Validate(Low(0, Shelley(MainnetHeader))).Count;
-        Assert.Equal(without + 1, with);
-    }
-
     // The body's own network id is held to the provider's network.
     [Fact]
     public async Task Complete_RefusesABodyNetworkIdOnTheOtherNetwork()
@@ -89,13 +80,17 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         Assert.Contains("The body's network id", refusal.Message, StringComparison.Ordinal);
     }
 
-    // Validate holds the collateral return to the body's own network id as well.
+    // A collateral return that a pre-build hook sets is held to the provider's network as well.
     [Fact]
-    public void Validate_ReportsACollateralReturnOnTheOtherNetworkOnce()
+    public async Task Template_RefusesACollateralReturnOnTheOtherNetwork()
     {
-        int without = TransactionValidator.Validate(Low(0)).Count;
-        TransactionBuilder returning = Low(0).SetCollateralReturn(PostAlonzoTransactionOutput.Create(AddressBytes.Create(Shelley(MainnetHeader)), Lovelace.Create(Payment)));
-        Assert.Equal(without + 1, TransactionValidator.Validate(returning).Count);
+        ResolvedInput funds = Funds(TestnetHeader);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(Provider(NetworkType.Preprod, funds))
+            .SetChangeAddress(Bech32(TestnetHeader)).AddStaticParty("payee", Bech32(TestnetHeader))
+            .AddPreBuildHook((builder, _, _) => builder.SetCollateralReturn(PostAlonzoTransactionOutput.Create(AddressBytes.Create(Shelley(MainnetHeader)), Lovelace.Create(Payment))))
+            .AddOutput((options, _) => { options.To = "payee"; options.Amount = Lovelace.Create(Payment); }).Build();
+        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => template(0, TestContext.Current.CancellationToken));
+        Assert.Contains("The collateral return", refusal.Message, StringComparison.Ordinal);
     }
 
     // A provider of a network the library does not know holds the body's id, else the outputs and the change address to each other.
@@ -119,17 +114,23 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         _ = await builder.CompleteAsync(TestContext.Current.CancellationToken);
     }
 
-    // A Byron output has no network to compare, so it adds no finding beside a Shelley output of the body's own network, or beside one with no body id.
+    // A Byron output has no network to compare, so a draft that pays one beside a Shelley output of the body's own network id, or of no body id, is completed.
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(null)]
-    public void ByronOutput_AddsNoFindingOnAnyNetwork(int? bodyId)
+    public async Task UnknownProvider_ByronOutputBesideAShelleyOne_Passes(int? bodyId)
     {
         byte shelley = bodyId == 0 ? TestnetHeader : MainnetHeader;
-        int without = TransactionValidator.Validate(Low(bodyId, Shelley(shelley))).Count;
-        int with = TransactionValidator.Validate(Low(bodyId, Shelley(shelley), ByronAddress)).Count;
-        Assert.Equal(without, with);
+        ResolvedInput funds = Funds(TestnetHeader);
+        TransactionBuilder draft = new TransactionBuilder().AddInput(funds.Outref)
+            .AddOutput(new OutputBuilder(Shelley(shelley), Lovelace.Create(Payment))).AddOutput(new OutputBuilder(ByronAddress, Lovelace.Create(Payment)));
+        if (bodyId is { } id)
+        {
+            _ = draft.SetNetworkId(id);
+        }
+        _ = await new TxBuilder(Provider(NetworkType.Unknown, funds)).SetChangeAddress(Bech32(shelley)).AddUnspentOutputs([funds])
+            .CompleteAsync(draft, TestContext.Current.CancellationToken);
     }
 
     private static (byte Own, byte Other) Headers(bool mainnetProvider) => mainnetProvider ? (MainnetHeader, TestnetHeader) : (TestnetHeader, MainnetHeader);
@@ -143,21 +144,6 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         PostAlonzoTransactionOutput.Create(AddressBytes.Create(Shelley(header)), Lovelace.Create(30_000_000)));
 
     private CliSnapshotProvider Provider(NetworkType network, ResolvedInput funds) => new(fixture.Pp(fixture.Row("F01")), [funds], network);
-
-    // A low builder with an input, a fee, the body's network id when there is one, and a plain 5 ADA output for each address given (well above any minimum).
-    private TransactionBuilder Low(int? bodyId, params byte[][] outputs)
-    {
-        TransactionBuilder builder = TransactionBuilder.Create(fixture.Pp(fixture.Row("F01"))).AddInput(Funds(TestnetHeader).Outref).SetFee(200_000);
-        if (bodyId is { } id)
-        {
-            _ = builder.SetNetworkId(id);
-        }
-        foreach (byte[] address in outputs)
-        {
-            _ = builder.AddOutput(new OutputBuilder(address, Lovelace.Create(Payment)));
-        }
-        return builder;
-    }
 
     // The refusals above name the rule, from Complete() and from a template.
     [Fact]

@@ -74,29 +74,6 @@ public sealed class RedeemerBuilder
     }
 
     /// <summary>
-    /// Updates execution units for a redeemer after script evaluation.
-    /// <paramref name="index"/> counts only the redeemers of <paramref name="tag"/> held here, in the order of their keys
-    /// (inputs by transaction id and index, policies and reward accounts by their bytes; certificates by position, skipping positions without one).
-    /// It is not the ledger index an evaluator reports for a transaction <see cref="TransactionBuilder"/> built, which
-    /// counts every input, policy, reward account or certificate of the body.
-    /// </summary>
-    internal RedeemerBuilder UpdateExUnits(RedeemerTag tag, int index, ExUnits exUnits)
-    {
-        IEnumerable<UntaggedRedeemer> redeemers = tag switch
-        {
-            RedeemerTag.Spend => _spend.Values,
-            RedeemerTag.Mint => _mint.Values,
-            RedeemerTag.Cert => _cert.OfType<UntaggedRedeemer>(),
-            RedeemerTag.Reward => _reward.Values,
-            RedeemerTag.Vote or RedeemerTag.Propose or _ => []
-        };
-
-        UntaggedRedeemer? target = redeemers.ElementAtOrDefault(index);
-        target?.SetExUnits(exUnits);
-        return this;
-    }
-
-    /// <summary>
     /// Builds the redeemers for the body of <paramref name="builder"/>: each points at its item's place there, in the
     /// ledger's order, and one whose item the body lacks is left out. Null when none is left.
     /// </summary>
@@ -136,7 +113,7 @@ public sealed class RedeemerBuilder
         {
             if (place >= 0 && redeemer is not null)
             {
-                map[RedeemerKey.Create(tag, (ulong)place)] = RedeemerValue.Create(redeemer.Data, redeemer.ExUnits ?? DefaultExUnits());
+                map[RedeemerKey.Create(tag, (ulong)place)] = RedeemerValue.Create(redeemer.Data, DefaultExUnits());
             }
         }
     }
@@ -144,13 +121,10 @@ public sealed class RedeemerBuilder
     internal static ExUnits DefaultExUnits() => ExUnits.Create(0, 0);
 
     /// <summary>
-    /// Untagged redeemer — stores data and optional execution units (set after evaluation).
+    /// Untagged redeemer — stores its data; it is built with the default units.
     /// </summary>
     internal sealed class UntaggedRedeemer(PlutusData data)
     {
         public PlutusData Data { get; } = data;
-        public ExUnits? ExUnits { get; private set; }
-
-        public void SetExUnits(ExUnits units) => ExUnits = units;
     }
 }

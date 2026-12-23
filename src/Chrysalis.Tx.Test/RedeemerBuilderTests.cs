@@ -1,11 +1,9 @@
 // Contains code adapted from cardano-multiplatform-lib (MIT), Copyright (c) 2022 dcSpark; changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
-using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Builders;
-using Chrysalis.Tx.Models;
 using Xunit;
 
 namespace Chrysalis.Tx.Test;
@@ -96,38 +94,20 @@ public class RedeemerBuilderTests
     }
 
     [Fact]
-    public void UpdateExUnitsAppliesCorrectly()
-    {
-        RedeemerBuilder builder = new();
-        TransactionBuilder body = new();
-        _ = body.AddInput(MakeInput(0, 0));
-
-        builder.AddSpend(new InputBuilderResult(MakeInput(0, 0), MakeOutput(), new() { RedeemerData = MakeRedeemer(1) }));
-        builder.UpdateExUnits(RedeemerTag.Spend, 0, ExUnits.Create(1000, 2000));
-
-        RedeemerMap map = Assert.IsType<RedeemerMap>(builder.Build(body)?.Value);
-
-        RedeemerValue val = GetValue(map, 0, 0);
-        Assert.Equal(1000UL, val.ExUnits.Mem);
-        Assert.Equal(2000UL, val.ExUnits.Steps);
-    }
-
-    [Fact]
-    public void ExUnitsStayOnTheLedgerIndexWhenAnInputHoldsNoRedeemer()
+    public void RedeemerStaysOnTheLedgerIndexWhenAnInputHoldsNoRedeemer()
     {
         RedeemerBuilder builder = new();
         TransactionBuilder body = new();
         _ = body.AddInput(MakeInput(0, 0)).AddInput(MakeInput(1, 0));
 
         _ = builder.AddSpend(new InputBuilderResult(MakeInput(1, 0), MakeOutput(), new() { RedeemerData = MakeRedeemer(1) }));
-        _ = builder.UpdateExUnits(RedeemerTag.Spend, 0, ExUnits.Create(1000, 2000));
 
         RedeemerMap map = Assert.IsType<RedeemerMap>(builder.Build(body)?.Value);
 
         Assert.Single(map.Value);
         RedeemerValue val = GetValue(map, 0, 1);
-        Assert.Equal(1000UL, val.ExUnits.Mem);
-        Assert.Equal(2000UL, val.ExUnits.Steps);
+        Assert.Equal(0UL, val.ExUnits.Mem);
+        Assert.Equal(0UL, val.ExUnits.Steps);
     }
 
     [Fact]
