@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Chrysalis.Codec/Chrysalis.Codec.csproj" />
+    <ProjectReference Include="../../src/Chrysalis.Wallet/Chrysalis.Wallet.csproj" />
+  </ItemGroup>
+
+  <Import Project="../../src/Chrysalis.Codec/build/Chrysalis.Codec.props" />
+  <Import Project="../../src/Chrysalis.Wallet/build/Chrysalis.Wallet.props" />
+
+</Project>
