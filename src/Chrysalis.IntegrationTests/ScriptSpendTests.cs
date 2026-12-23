@@ -57,7 +57,7 @@ public sealed class SpendSetUp
 
 /// <summary>
 /// V1 and V2 script spends built by TxBuilder.Complete are accepted by the devnet's node with the units Chrysalis computed
-/// (equal to Ogmios's), the contexts Chrysalis builds for V1 and V2 are the node's own, and the mixed-language and witness-datum transactions are accepted.
+/// (equal to Ogmios's), the contexts Chrysalis builds for V1 and V2 are the node's own, and the mixed-language and witness-datum transactions and one that runs one provided script three times are accepted.
 /// </summary>
 public sealed partial class ScriptSpendTests(SpendSetUp setUp) : IClassFixture<SpendSetUp>
 {
@@ -135,6 +135,15 @@ public sealed partial class ScriptSpendTests(SpendSetUp setUp) : IClassFixture<S
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
         await FundedIntegrationTests.WithWalletKeyAsync(RunDatumAsync, deadline.Token);
+    }
+
+    /// <summary>One Complete-built transaction spends two outputs of one V3 script, locked with one datum by hash, and mints by the same script, given once by ProvideScript: its witness set holds the script and the datum once.</summary>
+    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.WalletFile, Env.WalletAddress, Env.FundedOptIn, Env.CollateralTxIn])]
+    [Trait("Category", "Integration")]
+    public async Task TwoSpendsAndAMintByOneProvidedScriptAreAccepted()
+    {
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
+        await FundedIntegrationTests.WithWalletKeyAsync(RunOneScriptThriceAsync, deadline.Token);
     }
 
     [GeneratedRegex("[A-Za-z0-9+/]{200,}={0,2}")]
@@ -265,6 +274,38 @@ public sealed partial class ScriptSpendTests(SpendSetUp setUp) : IClassFixture<S
         chain.Require(1, witnesses.PlutusDataSet is { Count: 1 } && witnesses.Redeemers is null);
         _ = await chain.AcceptAsync(1, transaction, fromFunds: true, cancellationToken);
         await chain.WaitForAsync(1, chain.Funds.Outref, cancellationToken);
+        chain.Finish();
+    }
+
+    private static async Task RunOneScriptThriceAsync(PrivateKey key, CancellationToken cancellationToken)
+    {
+        await using DevnetChain chain = await DevnetChain.OpenAsync(key, "one_script_thrice", cancellationToken);
+        AddressBytes wallet = new(chain.AddressBytes);
+        Script guard = DevnetScripts.Guard(13);
+        string policy = guard.HashHex();
+        PlutusData datum = PlutusInt.Create(31);
+        static ResolvedInput Made(PostMaryTransaction transaction, ulong lovelace) => DevnetChain.Output(transaction, DevnetChain.IndexOfLovelace(transaction, lovelace));
+
+        // Stage 1 locks two outputs at the script, both with the one datum by hash, and makes one fuel output.
+        chain.Stage(1);
+        PostMaryTransaction setup = await chain.BuildAsync(1, builder => builder.AddOutput(DevnetScripts.WithDatum(DevnetScripts.AddressOf(guard), 10_000_031, datum, inline: false))
+            .AddOutput(DevnetScripts.WithDatum(DevnetScripts.AddressOf(guard), 10_000_032, datum, inline: false))
+            .AddOutput(PostAlonzoTransactionOutput.Create(wallet, Lovelace.Create(SpendSetUp.FuelLovelace + 31))), cancellationToken);
+        _ = await chain.AcceptAsync(1, setup, fromFunds: true, cancellationToken);
+        ResolvedInput first = Made(setup, 10_000_031), second = Made(setup, 10_000_032), fuel = Made(setup, SpendSetUp.FuelLovelace + 31);
+        await chain.WaitForAsync(1, fuel.Outref, cancellationToken);
+
+        // Stage 2 spends both outputs by the script's spending case (redeemer 1) and mints one token by its minting case (redeemer 0), the script provided once;
+        // the node refuses a witness set that holds a Plutus script twice, so its acceptance shows the one copy.
+        chain.Stage(2);
+        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>((await new TxBuilder(new CliSnapshotProvider(chain.Parameters, [fuel, first, second])).AddInput(fuel)
+            .AddInput(first, PlutusInt.Create(1), datum).AddInput(second, PlutusInt.Create(1), datum).AddMint(PolicyId.Parse(policy), new() { ["00"] = 1 }, guard, PlutusInt.Create(0))
+            .ProvideScript(guard).PayAssets(chain.Address, LovelaceWithMultiAsset.Create(3_000_000, TestScripts.OneToken(policy)))
+            .ProvideCollateral([fuel]).SetChangeAddress(chain.Address).CompleteAsync(cancellationToken)).Value);
+        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(transaction.Witnesses.Value);
+        chain.Require(2, witnesses.PlutusV3Scripts is { Count: 1 } && witnesses.PlutusDataSet is { Count: 1 } && ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers).Count == 3);
+        _ = await chain.AcceptAsync(2, transaction, fromFunds: false, cancellationToken);
+        await chain.WaitForAsync(2, DevnetChain.Output(transaction, 0).Outref, cancellationToken);
         chain.Finish();
     }
 }
