@@ -364,7 +364,7 @@ public class PreprodFixtureTests
                 Assert.Equal(5, Decode<State.Release>(bytes).Idx);
                 break;
             case 7:
-                Assert.Equal(7, Decode<State.IsMessageDone>(bytes).Idx);
+                Assert.Equal(7, Decode<State.Done>(bytes).Idx);
                 break;
             case 8:
                 Assert.Equal(8, Decode<State.VolatileTip>(bytes).Idx);

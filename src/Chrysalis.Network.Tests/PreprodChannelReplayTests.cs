@@ -30,7 +30,7 @@ public class PreprodChannelReplayTests
         using ProtocolReplay replay = new(ProtocolType.LocalStateQuery, PreprodFixtures.Read("wire/c4-out-p7-004.cbor"));
         ChannelBuffer buffer = new(replay.Channel);
         State.Release release = await buffer.ReceiveFullMessageAsync<State.Release>(deadline.Token);
-        State.IsMessageDone done = await buffer.ReceiveFullMessageAsync<State.IsMessageDone>(deadline.Token);
+        State.Done done = await buffer.ReceiveFullMessageAsync<State.Done>(deadline.Token);
         Assert.Equal(5, release.Idx);
         Assert.Equal(7, done.Idx);
     }
