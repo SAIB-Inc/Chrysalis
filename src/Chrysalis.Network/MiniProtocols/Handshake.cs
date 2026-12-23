@@ -55,12 +55,7 @@ public class Handshake(AgentChannel channel)
     /// <exception cref="HandshakeRefusedException">The peer supplied a decoded refusal reason.</exception>
     public async Task<T> SendAsync<T>(ProposeVersions propose, CancellationToken cancellationToken = default) where T : HandshakeMessage
     {
-        ArgumentNullException.ThrowIfNull(propose);
-        propose = new ProposeVersions(propose.Idx, HandshakeVersionTables.Normalize(propose.VersionTable));
-        await _buffer.SendFullMessageAsync<HandshakeMessage>(propose, cancellationToken).ConfigureAwait(false);
-        HandshakeMessage response = await _buffer.ReceiveFullMessageAsync<HandshakeMessage>(cancellationToken).ConfigureAwait(false);
-        HandshakeWireValidation.Validate(response);
-        IsDone = true;
+        HandshakeMessage response = await SendAsync(propose, cancellationToken).ConfigureAwait(false);
         if (response is Refuse refused)
         {
             throw new HandshakeRefusedException(refused.Reason);
