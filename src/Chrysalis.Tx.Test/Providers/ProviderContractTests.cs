@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -39,6 +40,45 @@ public class ProviderContractTests
         });
         Assert.Contains("the transaction may have been accepted", error.Message, StringComparison.Ordinal);
         Assert.False(error.IsTransient);
+        Assert.Null(error.InnerException);
+        Assert.Single(stub.Requests);
+    }
+
+    // The answers to a submission and whether each leaves its outcome unknown: a gateway may time out or fail after it passed the transaction on.
+    private static readonly (int Status, bool Marked)[] SubmissionAnswers =
+        [(408, true), (500, true), (502, true), (504, true), (524, true), (599, true), (400, false), (404, false), (429, false)];
+
+    // Providers 0, 1 and 2 are Blockfrost, Kupmios and Koios.
+    public static IEnumerable<object[]> SubmissionStatuses => Enumerable.Range(0, 3)
+        .SelectMany(provider => SubmissionAnswers.Select(answer => new object[] { provider, answer.Status, answer.Marked }));
+
+    [Theory]
+    [MemberData(nameof(SubmissionStatuses))]
+    public async Task SubmissionAnsweredWithATimeoutOrServerErrorHasAnUnknownOutcome(int provider, int status, bool marked)
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        using StubHttpHandler stub = new(_ =>
+        {
+            HttpResponseMessage response = StubHttpHandler.Json("gateway down", (HttpStatusCode)status);
+            response.Headers.RetryAfter = new(TimeSpan.FromSeconds(7));
+            return response;
+        });
+        using Blockfrost b = new("CANARY-test-project", NetworkType.Preprod, url: "https://blockfrost.test/", handler: stub);
+        using Kupmios k = KupmiosTests.Create(stub);
+        using Koios koios = new(NetworkType.Preprod, url: "https://koios.test/", handler: stub);
+        ProviderStatusException error = await Assert.ThrowsAsync<ProviderStatusException>(() => provider switch
+        {
+            0 => b.SubmitTransactionAsync(BlockfrostTests.Transaction, timeout.Token),
+            1 => k.SubmitTransactionAsync(BlockfrostTests.Transaction, timeout.Token),
+            _ => koios.SubmitTransactionAsync(BlockfrostTests.Transaction, timeout.Token)
+        });
+        string name = provider switch { 0 => nameof(Blockfrost), 1 => nameof(Kupmios), _ => nameof(Koios) };
+        string reason = $"{name} SubmitTransactionAsync: HTTP {status.ToString(CultureInfo.InvariantCulture)}: gateway down";
+        Assert.Equal(marked ? reason + "; the transaction may have been accepted" : reason, error.Message);
+        Assert.Equal((HttpStatusCode)status, error.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(7), error.RetryAfter);
+        Assert.Equal("gateway down", error.Detail);
+        Assert.Equal(status is 408 or 429 or >= 500, error.IsTransient);
         Assert.Null(error.InnerException);
         Assert.Single(stub.Requests);
     }

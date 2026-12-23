@@ -70,6 +70,27 @@ public sealed class SubmitTests
         Assert.Null(error.InnerException);
     }
 
+    /// <summary>A reference that is not 32 bytes is unusable, and the server may still have accepted the transaction.</summary>
+    /// <param name="length">The number of bytes in the reference the server returns.</param>
+    /// <returns>A task for the response check.</returns>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(31)]
+    [InlineData(33)]
+    public async Task UnusableSubmissionReferenceHasAnUnknownOutcome(int length)
+    {
+        await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
+        fake.Submit.Handler = (_, _) => Task.FromResult(new SubmitTxResponse { Ref = ByteString.CopyFrom(new byte[length]) });
+        using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
+        UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.SubmitTransactionAsync(TestData.Transaction(), TestContext.Current.CancellationToken));
+        Assert.Equal("SubmitTx: The submitted transaction ref must be 32 bytes; the transaction may have been accepted", error.Message);
+        Assert.Null(error.StatusCode);
+        Assert.False(error.IsTransient);
+        Assert.Empty(error.Detail);
+        Assert.Null(error.InnerException);
+        Assert.Equal(1, fake.RequestCount);
+    }
+
     /// <summary>A submission never resumes on the caller's synchronization context.</summary>
     /// <returns>A task for the accepted submission.</returns>
     [Fact]
