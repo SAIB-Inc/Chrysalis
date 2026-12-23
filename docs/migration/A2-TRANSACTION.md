@@ -1,6 +1,6 @@
 # A2-TRANSACTION: one general `Transaction`
 
-`TxBuilder.Complete()` is now `CompleteAsync()` and, like `TransactionBuilder.Build()`, returns a `Transaction`, so code that declared the result as `PostMaryTransaction` declares `Transaction` (or uses `var`) and reads `tx.Body` and `tx.Witnesses` from it. `body.Mint()` and `body.Withdrawals()` are properties that return a `CborMap`: the keys of `Mint` are `PolicyId` values, no longer hex strings, and `ToDictionary()` on the map gives a dictionary. `VotingProcedures()` is the property `VotingProcedures` and `RequiredTopLevelGuards` is `GetRequiredTopLevelGuards()`, `Sign(List<VKeyWitness>)` is `AddWitnesses`, evaluators take a `Transaction` and a token, and `Transaction` values are equal only for the same case, era and bytes. A template input config whose Id is `"fee"` is refused at build.
+`TxBuilder.Complete()` is now `CompleteAsync()` and, like `TransactionBuilder.Build()`, returns a `Transaction`, so code that declared the result as `PostMaryTransaction` declares `Transaction` (or uses `var`) and reads `tx.Body` and `tx.Witnesses` from it. `body.Mint()` and `body.Withdrawals()` are properties that return a `CborMap`: the keys of `Mint` are `PolicyId` values, no longer hex strings, and `ToDictionary()` on the map gives a dictionary. `VotingProcedures()` is `GetVotingProcedures()` and `RequiredTopLevelGuards` is `GetRequiredTopLevelGuards()`, `Sign(List<VKeyWitness>)` is `AddWitnesses`, evaluators take a `Transaction` and a token, and `Transaction` values are equal only for the same case, era and bytes. A template input config whose Id is `"fee"` is refused at build.
 
 This note replaces what `C6.md` says of `RequiredTopLevelGuards` and what `X19.md` says of `Withdrawals()`, `Mint()` and `VotingProcedures()`; those two notes stay as they are, as history.
 
@@ -34,7 +34,7 @@ The token is optional and reaches the provider calls and the evaluator. A method
 | --- | --- |
 | `Dictionary<RewardAccount, ulong>? Withdrawals()` | property `CborMap<RewardAccount, ulong>? Withdrawals` |
 | `Dictionary<string, TokenBundleMint>? Mint()` | property `CborMap<PolicyId, TokenBundleMint>? Mint` |
-| `Dictionary<Voter, GovActionIdVotingProcedure>? VotingProcedures()` | property `IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? VotingProcedures` |
+| `Dictionary<Voter, GovActionIdVotingProcedure>? VotingProcedures()` | `IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? GetVotingProcedures()` (builds a new dictionary on each call) |
 | property `Dictionary<Credential, RequiredGuardDatum>? RequiredTopLevelGuards` | `IReadOnlyDictionary<Credential, RequiredGuardDatum>? GetRequiredTopLevelGuards()` (builds a new dictionary on each call) |
 
 ## Signing and the new extensions

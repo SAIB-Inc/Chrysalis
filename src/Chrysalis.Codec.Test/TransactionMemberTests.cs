@@ -76,11 +76,11 @@ public sealed class TransactionMemberTests
     }
 
     [Fact]
-    public void VotingProceduresReturnsTheEntriesOfTheBody()
+    public void GetVotingProceduresReturnsTheEntriesOfTheBody()
     {
         TransactionBody body = ConwayBody().Body;
 
-        IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? votes = body.VotingProcedures;
+        IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? votes = body.GetVotingProcedures();
         Assert.NotNull(votes);
         KeyValuePair<Voter, GovActionIdVotingProcedure> vote = Assert.Single(votes);
         Assert.Equal(2, vote.Key.Tag);
@@ -92,7 +92,7 @@ public sealed class TransactionMemberTests
         Assert.Null(procedure.Value.Anchor);
 
         Transaction early = Transaction.Read(Convert.FromHexString("84" + EarlyBody + "A0F5F6"), Era.Conway);
-        Assert.Null(early.Body.VotingProcedures);
+        Assert.Null(early.Body.GetVotingProcedures());
     }
 
     [Fact]

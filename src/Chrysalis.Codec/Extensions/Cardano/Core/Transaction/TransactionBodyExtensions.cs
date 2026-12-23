@@ -15,7 +15,7 @@ namespace Chrysalis.Codec;
 public static class TransactionBodyExtensions
 {
     /// <summary>
-    /// A member that builds a collection is a method with a verb name; a hash is a documented property; everything else on a body or transaction is a property over the bytes: it decodes nothing and allocates nothing, and finding and skipping bytes counts as reading a field. The one exception is <c>VotingProcedures</c>, which decodes and allocates on each read.
+    /// A member that builds a collection is a method with a verb name; a hash is a documented property; everything else on a body or transaction is a property over the bytes: it decodes nothing and allocates nothing, and finding and skipping bytes counts as reading a field.
     /// </summary>
     extension(TransactionBody self)
     {
@@ -217,9 +217,9 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the voting procedures from the transaction body, if any. Each read decodes the field and builds a new dictionary (it allocates).
+        /// Gets the voting procedures from the transaction body, if any. Each call decodes the field and builds a new dictionary (it allocates).
         /// </summary>
-        public IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? VotingProcedures => self switch
+        public IReadOnlyDictionary<Voter, GovActionIdVotingProcedure>? GetVotingProcedures() => self switch
         {
             ConwayTransactionBody conwayTxBody => conwayTxBody.VotingProcedures?.Value,
             DijkstraTransactionBody dijkstraTxBody => dijkstraTxBody.VotingProcedures?.Value,
