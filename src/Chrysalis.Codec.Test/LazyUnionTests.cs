@@ -9,7 +9,7 @@ using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 
 namespace Chrysalis.Codec.Test;
 
-// Block and TransactionBody as lazy unions. A matched body is a view of the caller's bytes; a matched block is indexed at the match. No expected value comes from
+// Block, TransactionBody, BlockHeaderBody, TransactionWitnessSet and TransactionOutput as lazy unions. A matched case is a view of the caller's bytes; a matched block is indexed at the match. No expected value comes from
 // the code under test: a view is compared with the indexed read of the same bytes, and offsets, refusals and bytes are written out as hex.
 public class LazyUnionTests
 {

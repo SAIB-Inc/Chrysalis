@@ -207,13 +207,25 @@ public sealed class RedeemerPointerTests
 
     /// <summary>A withdrawal from a party whose address is not a 29-byte reward account is refused when the template builds.</summary>
     [Fact]
-    public async Task TemplateWithdrawalFromAPartyThatIsNotARewardAccountIsRefused()
+    public async Task TemplateWithdrawalFromAPartyWhoseAddressIsNot29BytesIsRefused()
     {
         TransactionTemplateBuilder<int> template = Template()
             .AddStaticParty("base", Bech32("00" + A + B))
             .AddWithdrawal((options, _) => options.From = "base");
 
-        _ = await Assert.ThrowsAnyAsync<ArgumentException>(() => Build(template));
+        _ = await Assert.ThrowsAsync<ArgumentException>(() => Build(template));
+    }
+
+    /// <summary>A TxBuilder withdrawal from an account that is not 29 bytes is refused when the transaction is completed.</summary>
+    [Fact]
+    public async Task TxBuilderWithdrawalFromAnAccountThatIsNot29BytesIsRefusedWhenTheTransactionIsCompleted()
+    {
+        TxBuilder builder = new TxBuilder(Provider())
+            .AddUnspentOutputs([Funds])
+            .SetChangeAddress(BlockfrostTests.Address)
+            .AddWithdrawal(new string('E', 56), 1);
+
+        _ = await Assert.ThrowsAsync<ArgumentException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>A policy a hook adds moves the mint redeemer to its place in the final mint (ledger: the policy's index in the sorted policy set, Conway/TxBody.hs:713-728; policy ids ascend, Mary/Value.hs:142-146).</summary>

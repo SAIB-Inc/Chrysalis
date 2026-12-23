@@ -6,7 +6,7 @@
 that holds the bytes of its value and the number of its case, and nothing else (`Transaction` is a lazy union too). A value read from a block
 or a transaction is no longer boxed: `foreach` over `block.TransactionBodies` and over `body.Inputs`,
 `blockWithEra.Block` and `tx.Body` allocate 0 bytes. The facade of X19 is unchanged: no member of it, and
-no member of its four lists, changes its name, its type or its meaning, and the code that calls it needs no edit.
+no member of its four lists, changes its name or its type, and the code that calls it compiles unchanged; items 6, 7 and 9 say what else changes.
 Every decoded value, every byte written and every hash is the same.
 
 The language keeps working as before. `switch` and `is` over the five unions still list every case, and a
@@ -24,7 +24,7 @@ matters to a caller: the compiler reads a case through `TryGetValue` and never b
 
 ## New
 
-- `foreach` over `block.TransactionBodies`, `block.TransactionWitnessSets`, `body.Inputs` and `body.Outputs` allocates nothing, and so do `block.Slot` and `block.Height`. `blockWithEra.Block`
+- `foreach` over `block.TransactionBodies`, `block.TransactionWitnessSets`, `body.Inputs` and `body.Outputs` allocates nothing, and so does `block.Slot`. `blockWithEra.Block`
   and `tx.Body` build no index and no box.
 - `HasValue` (a union that holds a case), `TryGetValue(out TCase)` for each case, and `Detach()`.
 - One public helper type, `CborViewWalk`, for the code the generator writes: it is not for callers.
