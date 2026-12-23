@@ -20,7 +20,6 @@ Please be respectful and constructive in all interactions. We're building softwa
 ### Prerequisites
 
 - .NET 11.0 SDK
-- Rust toolchain (for Plutus module)
 - Git
 
 ### Setup
@@ -40,14 +39,6 @@ Please be respectful and constructive in all interactions. We're building softwa
    dotnet restore
    dotnet build
    ```
-
-### Building the Plutus Native Libraries
-
-```bash
-cd src/Chrysalis.Plutus
-chmod +x build-rs.sh
-./build-rs.sh
-```
 
 ## Development Workflow
 
@@ -74,7 +65,7 @@ dotnet build -c Release -warnaserror -m:8
 bash scripts/test.sh
 ```
 
-The script excludes integration tests and prints a fresh results folder. Set
+The script skips the integration tests that need a node and prints a fresh results folder. Set
 `results` to the printed folder (for example, `results=out/test-results.ABC123`).
 Run `python3 scripts/test-manifest.py "$results" > "$results/manifest.txt"`,
 then `diff -u before.txt after.txt` to compare names and outcomes on the same OS.
@@ -83,6 +74,21 @@ For a focused run, pass the filter after `--`, for example:
 Use `--report-xunit-trx` to write a TRX report and `--timeout` to limit the whole run.
 For coverage on projects referencing `coverlet.MTP`, pass `-- --coverlet` (or
 add `--coverlet` after an existing `--`). Plain `dotnet test` also includes integration tests.
+
+### Code Quality
+
+`.editorconfig` raises every Roslyn style rule to a warning and `Directory.Build.props` turns warnings
+into errors (`EnforceCodeStyleInBuild`, `TreatWarningsAsErrors`; `GenerateDocumentationFile` enables CS1591), so a style violation fails the build.
+Before committing, fix style violations automatically:
+
+```bash
+dotnet format Chrysalis.slnx
+```
+
+- File-scoped namespaces: `namespace Foo;`
+- No unused usings, parameters, variables or private members
+- `/// <summary>` documentation on every public type and member, except in projects that set CS1591 to none in `.editorconfig` (most test projects, `Chrysalis.Plutus`, both CLIs, benchmarks) or in `NoWarn` (`Chrysalis.Codec`) or that generate no documentation file (`test/install-check`); `Chrysalis.IntegrationTests` and `Chrysalis.Tx.Providers.UtxoRpc.Test` are not exempt
+- Test classes are `public` (xUnit requirement)
 
 ## Commit Conventions
 
@@ -109,26 +115,28 @@ We use [Conventional Commits](https://www.conventionalcommits.org/) for clear an
 | `refactor` | Code refactoring without feature changes |
 | `perf` | Performance improvements |
 | `test` | Adding or updating tests |
-| `chore` | Maintenance tasks (dependencies, builds, etc.) |
+| `build` | Changes to build system or dependencies |
+| `ci` | CI/CD configuration changes |
+| `chore` | Other maintenance tasks |
 
 ### Scopes
 
 Common scopes for this project:
 
-- `cbor` - Chrysalis.Cbor module
-- `codegen` - Chrysalis.Cbor.CodeGen module
-- `network` - Chrysalis.Network module
-- `tx` - Chrysalis.Tx module
-- `plutus` - Chrysalis.Plutus module
-- `wallet` - Chrysalis.Wallet module
+- `codec` - Chrysalis.Codec
+- `codegen` - Chrysalis.Codec.CodeGen
+- `network` - Chrysalis.Network
+- `tx` - Chrysalis.Tx and its providers
+- `plutus` - Chrysalis.Plutus
+- `wallet` - Chrysalis.Wallet
+- `crypto` - Chrysalis.Crypto
 - `release` - Release-related changes
 
 ### Examples
 
 ```
 feat(tx): add methods to retrieve UTXOs by payment key
-fix(cbor): handle empty asset name in deserialization
-chore(release): bump version to v1.0.4-alpha
+fix(codec): handle empty asset name in deserialization
 docs: update README with new examples
 ```
 
@@ -143,6 +151,7 @@ docs: update README with new examples
 4. **Request review** from maintainers
 5. **Address feedback** promptly
 6. **Squash and merge** when approved
+7. **Always delete the branch** after merging
 
 ### PR Requirements
 
