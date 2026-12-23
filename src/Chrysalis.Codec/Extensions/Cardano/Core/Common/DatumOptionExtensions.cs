@@ -37,15 +37,19 @@ public static class DatumOptionExtensions
         };
     }
 
-    /// <summary>
-    /// Creates an <see cref="InlineDatumOption"/> from a typed CBOR value.
-    /// Handles the serialize → PlutusData roundtrip → tag-24 wrapping automatically.
-    /// </summary>
-    public static InlineDatumOption InlineDatumFrom<T>(T value) where T : ICborType
+    /// <summary>Inline datum option factories.</summary>
+    extension(InlineDatumOption)
     {
-        ArgumentNullException.ThrowIfNull(value);
-        byte[] plutusBytes = CborSerializer.Serialize(
-            CborSerializer.Deserialize<PlutusData>(CborSerializer.Serialize(value)));
-        return InlineDatumOption.Create(new CborEncodedValue(plutusBytes));
+        /// <summary>
+        /// Creates an <see cref="InlineDatumOption"/> from a typed CBOR value.
+        /// Handles the serialize → PlutusData roundtrip → tag-24 wrapping automatically.
+        /// </summary>
+        public static InlineDatumOption From<T>(T value) where T : ICborType
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            byte[] plutusBytes = CborSerializer.Serialize(
+                CborSerializer.Deserialize<PlutusData>(CborSerializer.Serialize(value)));
+            return InlineDatumOption.Create(new CborEncodedValue(plutusBytes));
+        }
     }
 }

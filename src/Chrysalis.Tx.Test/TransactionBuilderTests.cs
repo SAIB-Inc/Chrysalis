@@ -362,7 +362,7 @@ public class TransactionBuilderTests
         Transaction tx = (addFirst ? builder : builder.AddMetadata(674, message)).ComputeAndSetAuxDataHash().Build();
         AuxiliaryData aux = Assert.NotNull(tx.AuxiliaryData);
         Assert.Equal(labels, aux.Metadata?.Value.Keys.Order());
-        Assert.Equal(auxiliaryData, aux.NativeScriptSet is not null);
+        Assert.Equal(auxiliaryData, aux.NativeScripts is not null);
         Assert.Equal(new Hash32(HashUtil.Blake2b256(CborSerializer.Serialize(aux))), tx.Body.AuxiliaryDataHash);
     }
 

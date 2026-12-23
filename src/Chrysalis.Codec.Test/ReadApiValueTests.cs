@@ -15,7 +15,7 @@ internal static partial class Facade
 
     internal static ulong Height(Block block) => block.Height;
 
-    internal static Era EraOf(Block block) => block.Era;
+    internal static Era? EraOf(Block block) => block.Era;
 
     internal static Era PreciseEra(BlockWithEra block) => block.Era;
 
@@ -213,13 +213,13 @@ public class ReadApiValueTests(ITestOutputHelper output)
     [InlineData("byron7.block", Era.Byron, Era.Byron)]
     [InlineData("byron8.block", Era.Byron, Era.Byron)]
     [InlineData("genesis.block", Era.Byron, Era.Byron)]
-    [InlineData("shelley1.block", Era.Alonzo, Era.Shelley)]
-    [InlineData("allegra1.block", Era.Alonzo, Era.Allegra)]
-    [InlineData("mary1.block", Era.Alonzo, Era.Mary)]
-    [InlineData("alonzo.block", Era.Alonzo, null)]
+    [InlineData("shelley1.block", null, Era.Shelley)]
+    [InlineData("allegra1.block", null, Era.Allegra)]
+    [InlineData("mary1.block", null, Era.Mary)]
+    [InlineData("alonzo.block", null, null)]
     [InlineData("babbage.block", Era.Babbage, null)]
     [InlineData("conway.block", Era.Conway, null)]
-    public void FacadeEqualsTheCaseMembers(string file, Era blockEra, Era? preciseEra)
+    public void FacadeEqualsTheCaseMembers(string file, Era? blockEra, Era? preciseEra)
     {
         Block block = ReadApiFixtures.Load(file, out BlockWithEra? envelope);
 

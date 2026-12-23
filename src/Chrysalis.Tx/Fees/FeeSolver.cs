@@ -19,7 +19,7 @@ internal static class FeeSolver
             throw new ArgumentException("Without change the fee must consume the spending budget.", nameof(inputs));
         }
 
-        TransactionOutput? collateralReturn = inputs.CollateralBalance.HasValue ? draft.Body.CollateralChange : null;
+        TransactionOutput? collateralReturn = inputs.CollateralBalance.HasValue ? draft.Body.CollateralReturn : null;
         if (inputs.ReturnPresent != collateralReturn.HasValue
             || (inputs.ReturnPresent && draft.Body.TotalCollateral is null))
         {

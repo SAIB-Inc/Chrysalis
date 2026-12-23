@@ -47,7 +47,7 @@ public sealed class KupmiosGoldenValueTests
                 using Kupmios provider = new("https://kupo.test/", "https://ogmios.test/", NetworkType.Preprod, handler: stub);
                 ResolvedInput result = Assert.Single(await provider.GetUtxosAsync([address], timeout.Token));
                 Assert.Equal(Unsigned(output.Coin), result.Output.Amount.Lovelace);
-                Dictionary<string, ulong> actual = result.Output.Amount.MultiAsset().SelectMany(group => group.Value.Value.Select(asset =>
+                Dictionary<string, ulong> actual = result.Output.Amount.ToDictionary().SelectMany(group => group.Value.Value.Select(asset =>
                     KeyValuePair.Create(AssetKey(Convert.FromHexString(group.Key), asset.Key.Span), asset.Value))).ToDictionary(StringComparer.Ordinal);
                 foreach ((string key, ulong quantity) in expected)
                 {

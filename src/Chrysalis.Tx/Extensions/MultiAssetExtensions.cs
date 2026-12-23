@@ -34,7 +34,7 @@ public static class MultiAssetExtensions
         if (DecodePolicyId(policyId) is not { } policy) { return null; }
         return self switch
         {
-            MultiAssetOutput output => FindTokenBundle(output.Value, policy, static bundle => bundle.ToDict()),
+            MultiAssetOutput output => FindTokenBundle(output.Value, policy, static bundle => bundle.ToDictionary()),
             MultiAssetMint mint => FindTokenBundle(mint.Value, policy, static bundle =>
             {
                 CborMap<ReadOnlyMemory<byte>, long> entries = bundle.Value;
@@ -48,7 +48,7 @@ public static class MultiAssetExtensions
 
     /// <summary>Gets signed mint quantities (negative for burns) by hex asset name, or null for an invalid or absent policy ID.</summary>
     public static Dictionary<string, long>? SignedTokenBundleByPolicyId(this MultiAssetMint self, string policyId) =>
-        DecodePolicyId(policyId) is { } policy ? FindTokenBundle(self.Value, policy, TokenBundleMintExtensions.Value) : null;
+        DecodePolicyId(policyId) is { } policy ? FindTokenBundle(self.Value, policy, TokenBundleMintExtensions.ToDictionary) : null;
 
     private static PolicyId? DecodePolicyId(string policyId)
     {

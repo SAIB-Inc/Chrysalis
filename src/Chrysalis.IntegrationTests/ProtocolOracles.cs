@@ -183,7 +183,7 @@ internal static class ProtocolOracles
             AssertDatumAndScript(input.Value, output);
             JsonElement value = input.Value.GetProperty("value");
             Assert.Equal(value.GetProperty("lovelace").GetUInt64(), output.Amount.Lovelace);
-            Dictionary<string, TokenBundleOutput> assets = output.Amount.MultiAsset();
+            Dictionary<string, TokenBundleOutput> assets = output.Amount.ToDictionary();
             Assert.Equal(value.EnumerateObject().Count(property => property.Name != "lovelace"), assets.Count);
             foreach (JsonProperty policy in value.EnumerateObject().Where(property => property.Name != "lovelace"))
             {

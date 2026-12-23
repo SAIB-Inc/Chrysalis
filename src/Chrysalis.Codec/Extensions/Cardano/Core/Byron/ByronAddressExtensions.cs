@@ -20,15 +20,19 @@ public static class ByronAddressExtensions
         return Base58.Bitcoin.Encode(cborBytes);
     }
 
-    /// <summary>
-    /// Decodes a base58 string to a <see cref="ByronAddress"/>.
-    /// </summary>
-    /// <param name="base58">The base58-encoded Byron address string.</param>
-    /// <returns>The decoded Byron address.</returns>
-    public static ByronAddress FromBase58(string base58)
+    /// <summary>Byron address factories.</summary>
+    extension(ByronAddress)
     {
-        ArgumentNullException.ThrowIfNull(base58);
-        byte[] cborBytes = Base58.Bitcoin.Decode(base58);
-        return CborSerializer.Deserialize<ByronAddress>(cborBytes);
+        /// <summary>
+        /// Decodes a base58 string to a <see cref="ByronAddress"/>.
+        /// </summary>
+        /// <param name="base58">The base58-encoded Byron address string.</param>
+        /// <returns>The decoded Byron address.</returns>
+        public static ByronAddress FromBase58(string base58)
+        {
+            ArgumentNullException.ThrowIfNull(base58);
+            byte[] cborBytes = Base58.Bitcoin.Decode(base58);
+            return CborSerializer.Deserialize<ByronAddress>(cborBytes);
+        }
     }
 }

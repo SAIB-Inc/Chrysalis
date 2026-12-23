@@ -41,7 +41,7 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             ResolvedInput? largest = null;
             foreach (ResolvedInput item in utxos)
             {
-                if (item.Output.Amount.MultiAsset().Count == 0 && (largest is null || item.Output.Amount.Lovelace > largest.Output.Amount.Lovelace)) { largest = item; }
+                if (item.Output.Amount.ToDictionary().Count == 0 && (largest is null || item.Output.Amount.Lovelace > largest.Output.Amount.Lovelace)) { largest = item; }
             }
             Assert.NotNull(largest);
             phase = "build";
@@ -56,7 +56,7 @@ public sealed class FundedTransferTests(ITestOutputHelper output)
             foreach (TransactionOutput item in unsigned.Body.Outputs)
             {
                 Assert.True(item.Address.Span.SequenceEqual(self), "An output pays another address.");
-                if (item.Amount.Lovelace == 2_000_000 && item.Amount.MultiAsset().Count == 0) { paymentIndex ??= index; }
+                if (item.Amount.Lovelace == 2_000_000 && item.Amount.ToDictionary().Count == 0) { paymentIndex ??= index; }
                 index++;
             }
             _ = Assert.NotNull(paymentIndex);

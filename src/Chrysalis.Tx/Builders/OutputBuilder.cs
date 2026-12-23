@@ -46,7 +46,7 @@ public sealed class OutputBuilder
     /// <summary>Attaches an inline datum.</summary>
     public OutputBuilder WithInlineDatum<T>(T datum) where T : ICborType
     {
-        _datum = DatumOptionExtensions.InlineDatumFrom(datum);
+        _datum = InlineDatumOption.From(datum);
         return this;
     }
 

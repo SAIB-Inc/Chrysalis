@@ -83,7 +83,7 @@ public sealed class DijkstraIntegrationTests
         _ = block.Block.TransactionBodies.Select(body => (body.Inputs.Count(), body.Outputs.Count(), body.Fee)).ToArray();
         _ = block.Block.TransactionWitnessSets.Count();
         _ = block.Block.AuxiliaryDataSet();
-        _ = block.Block.InvalidTransactions?.Count;
+        _ = block.Block.InvalidTransactions()?.Count;
         return $"{block.Era} {block.Block.Height} {block.Block.Slot} {block.Block.Hash}";
     }
 

@@ -25,7 +25,7 @@ public sealed class SignTests(BuilderFeeFixture fixture) : IClassFixture<Builder
         PrivateKey key = Key(1);
         Transaction signed = completed.Sign(key);
         PostMaryTransaction modern = Assert.IsType<PostMaryTransaction>(signed.Value);
-        VKeyWitness witness = Assert.Single(modern.Witnesses.VKeyWitnessSet!.Value);
+        VKeyWitness witness = Assert.Single(modern.Witnesses.VKeyWitnesses!.Value);
         Assert.Equal(Hex(completed.CreateWitness(key)), Hex(witness));
         Assert.Equal(completed.Id, signed.Id);
     }
@@ -48,7 +48,7 @@ public sealed class SignTests(BuilderFeeFixture fixture) : IClassFixture<Builder
         PrivateKey second = Key(2);
         Transaction added = completed.AddWitnesses([completed.CreateWitness(first), completed.CreateWitness(second)]);
         Assert.Equal(added.ToCbor(), completed.Sign(first, second).ToCbor());
-        VKeyWitness[] witnesses = [.. Assert.IsType<PostMaryTransaction>(added.Value).Witnesses.VKeyWitnessSet!.Value];
+        VKeyWitness[] witnesses = [.. Assert.IsType<PostMaryTransaction>(added.Value).Witnesses.VKeyWitnesses!.Value];
         Assert.Equal(2, witnesses.Length);
     }
 

@@ -38,7 +38,7 @@ public class X16UnionTests
     public void AlonzoHeaderBodyGivesItsIssuerKey()
     {
         AlonzoHeaderBody header = AlonzoHeaderBody.Read(Convert.FromHexString(AlonzoHeaderWire));
-        Assert.Equal(Convert.FromHexString(IssuerKey), ((BlockHeaderBody)header).IssuerVKey.ToArray());
+        Assert.Equal(Convert.FromHexString(IssuerKey), ((BlockHeaderBody)header).IssuerVkey.ToArray());
 
         CborDecodeException refusal = Assert.Throws<CborDecodeException>(() => BlockHeaderBody.Read(Convert.FromHexString("D864" + AlonzoHeaderWire)));
         Assert.Equal(0, refusal.Offset);
@@ -309,10 +309,10 @@ public class X16UnionTests
         Assert.Equal(0UL, header.BlockNumber);
         Assert.Equal(0UL, header.Slot);
         Assert.Null(header.PrevHash);
-        Assert.Equal(Convert.FromHexString(IssuerKey), header.IssuerVKey.ToArray());
-        Assert.Equal(Convert.FromHexString(VrfKey), header.VrfKey.ToArray());
-        Assert.Equal(0UL, header.BlockBodySize);
-        Assert.Equal(Convert.FromHexString(Hash32), header.BlockBodyHash.ToArray());
+        Assert.Equal(Convert.FromHexString(IssuerKey), header.IssuerVkey.ToArray());
+        Assert.Equal(Convert.FromHexString(VrfKey), header.VrfVkey.ToArray());
+        Assert.Equal(0UL, header.BodySize);
+        Assert.Equal(Convert.FromHexString(Hash32), header.BodyHash.ToArray());
         Assert.Equal(0UL, header.OperationalCertSequenceNumber);
         Assert.Equal(0UL, header.OperationalCertKesPeriod);
         Assert.Empty(header.OperationalCertSigma.ToArray());

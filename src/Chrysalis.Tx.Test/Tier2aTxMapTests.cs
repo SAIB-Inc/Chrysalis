@@ -143,7 +143,7 @@ public class Tier2aTxMapTests
         MultiAssetOutput dupOut = MultiAssetOutput.Read(Convert.FromHexString($"A1581C{policyHex}A2416102416109"));
         MultiAsset dupMint = MultiAssetMint.Read(Convert.FromHexString($"A1581C{policyHex}A2416102416108"));
         TokenBundleOutput bundle = dupOut.Value[PolicyId.Parse(policyHex)];
-        Assert.Equal(new KeyValuePair<string, ulong>("61", 9UL), Assert.Single(bundle.ToDict()));
+        Assert.Equal(new KeyValuePair<string, ulong>("61", 9UL), Assert.Single(bundle.ToDictionary()));
         Assert.Equal(9UL, MultiAssetExtensions.TokenBundleByPolicyId(dupOut, policyHex)!["61"]);
         Assert.Equal(8UL, dupMint.TokenBundleByPolicyId(policyHex)!["61"]);
         Assert.Equal([policyHex], MultiAssetExtensions.PolicyId(dupOut));

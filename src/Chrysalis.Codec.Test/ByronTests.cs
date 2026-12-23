@@ -223,6 +223,7 @@ public class ByronTests
 
         Assert.NotEqual(default, byron.Header.PrevBlock);
         Assert.False(byron.Header.ConsensusData.PublicKey.IsEmpty);
+        Assert.Equal(byron.Header.ConsensusData.SlotId.Slot, byron.SlotInEpoch);
     }
 
     // the eight real Byron main blocks hold the extra proof as a bare 32-byte hash, the premise the Hash32 member rests on.

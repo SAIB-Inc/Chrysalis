@@ -412,7 +412,7 @@ public static class TransactionBuilderExtensions
                 value.Add(input.Output.Amount, 1);
             }
 
-            OutputValue returnValue = ValueExtensions.FromPolicyMap(returnLovelace, value.Tokens(1));
+            OutputValue returnValue = OutputValue.FromPolicyMap(returnLovelace, value.Tokens(1));
 
             TransactionOutput returnOutput = new OutputBuilder(selected[0].Output.Address.ToArray(), returnValue).Build();
             if (returnLovelace < FeeEngine.MinLovelace(returnOutput, cost))
@@ -602,7 +602,7 @@ public static class TransactionBuilderExtensions
         {
             ulong coin = Int128.Sign(Coin) == sign ? checked((ulong)(Coin * sign)) : 0;
             Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> tokens = Tokens(sign);
-            return coin == 0 && tokens.Count == 0 ? null : ValueExtensions.FromPolicyMap(coin, tokens);
+            return coin == 0 && tokens.Count == 0 ? null : OutputValue.FromPolicyMap(coin, tokens);
         }
     }
 

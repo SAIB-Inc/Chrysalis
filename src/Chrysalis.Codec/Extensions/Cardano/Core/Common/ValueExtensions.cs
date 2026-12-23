@@ -34,9 +34,9 @@ public static class ValueExtensions
     /// </summary>
     /// <param name="self">The value instance.</param>
     /// <returns>The multi-asset dictionary mapping hex-encoded policy IDs to token bundles.</returns>
-    public static Dictionary<string, TokenBundleOutput> MultiAsset(this OutputValue self) => self switch
+    public static Dictionary<string, TokenBundleOutput> ToDictionary(this OutputValue self) => self switch
     {
-        LovelaceWithMultiAsset lovelaceWithMultiAsset => lovelaceWithMultiAsset.MultiAsset.ToDict(),
+        LovelaceWithMultiAsset lovelaceWithMultiAsset => lovelaceWithMultiAsset.MultiAsset.ToDictionary(),
         _ => []
     };
 
@@ -81,20 +81,24 @@ public static class ValueExtensions
     /// <param name="self">The value instance.</param>
     /// <param name="policyIdHex">The hex-encoded policy ID (56 characters).</param>
     /// <param name="assetNameHex">The hex-encoded asset name.</param>
-    /// <returns>The quantity, or null if the asset is not present.</returns>
+    /// <returns>The quantity, or null if the asset is not present or a hex string is not valid.</returns>
     public static ulong? QuantityOf(this OutputValue self, string policyIdHex, string assetNameHex)
     {
         ArgumentNullException.ThrowIfNull(policyIdHex);
         ArgumentNullException.ThrowIfNull(assetNameHex);
-        byte[] policy = Convert.FromHexString(policyIdHex);
-        byte[] name = Convert.FromHexString(assetNameHex);
-        return policy.Length == PolicyId.Size ? self.QuantityOf(new PolicyId(policy), name) : null;
+        byte[] policy = new byte[PolicyId.Size];
+        byte[] name = new byte[assetNameHex.Length / 2];
+        return policyIdHex.Length == PolicyId.Size * 2
+            && Convert.FromHexString(policyIdHex, policy, out _, out _) == OperationStatus.Done
+            && Convert.FromHexString(assetNameHex, name, out _, out _) == OperationStatus.Done
+            ? self.QuantityOf(new PolicyId(policy), name)
+            : null;
     }
 
     /// <summary>
     /// Adds a token to the value, returning a new <see cref="LovelaceWithMultiAsset"/>.
     /// If the value is <see cref="Lovelace"/>, promotes it automatically.
-    /// If a token with the same policy and name already exists, the quantities are added.
+    /// If a token with the same policy and name already exists, the quantities are added. A zero amount returns the value unchanged.
     /// </summary>
     /// <param name="self">The value to extend.</param>
     /// <param name="policyIdHex">The hex-encoded policy ID (56 characters).</param>
@@ -110,13 +114,18 @@ public static class ValueExtensions
     }
 
     /// <summary>
-    /// Adds a token to the value using raw byte arrays for policy ID and asset name.
+    /// Adds a token to the value using raw byte arrays for policy ID and asset name. A zero amount returns the value unchanged.
     /// </summary>
     /// <exception cref="OverflowException">A token sum exceeds ulong.MaxValue.</exception>
     public static OutputValue WithToken(this OutputValue self, byte[] policyId, byte[] assetName, ulong amount)
     {
         ArgumentNullException.ThrowIfNull(policyId);
         ArgumentNullException.ThrowIfNull(assetName);
+
+        if (amount == 0)
+        {
+            return self;
+        }
 
         ulong lovelace = self.Lovelace;
         Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy = [];
@@ -217,7 +226,7 @@ public static class ValueExtensions
         CollectTokens(self, byPolicy);
         MergeTokens(other, byPolicy);
 
-        return FromPolicyMap(lovelace, byPolicy);
+        return OutputValue.FromPolicyMap(lovelace, byPolicy);
     }
 
     /// <summary>
@@ -266,20 +275,24 @@ public static class ValueExtensions
             }
         }
 
-        return FromPolicyMap(lovelace, byPolicy);
+        return OutputValue.FromPolicyMap(lovelace, byPolicy);
     }
 
-    /// <summary>
-    /// Creates a value from a lovelace amount and quantities grouped by policy ID and asset name.
-    /// Returns lovelace alone if the policy map is empty.
-    /// </summary>
-    /// <exception cref="ArgumentException">A policy ID or asset name appears twice by byte content.</exception>
-    public static OutputValue FromPolicyMap(ulong lovelace, Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
+    /// <summary>Output value factories.</summary>
+    extension(OutputValue)
     {
-        ArgumentNullException.ThrowIfNull(byPolicy);
-        return byPolicy.Count == 0
-            ? Types.Cardano.Core.Common.Lovelace.Create(lovelace)
-            : LovelaceWithMultiAsset.Create(lovelace, BuildMultiAsset(byPolicy));
+        /// <summary>
+        /// Creates a value from a lovelace amount and quantities grouped by policy ID and asset name.
+        /// Returns lovelace alone if the policy map is empty.
+        /// </summary>
+        /// <exception cref="ArgumentException">A policy ID or asset name appears twice by byte content.</exception>
+        public static OutputValue FromPolicyMap(ulong lovelace, Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
+        {
+            ArgumentNullException.ThrowIfNull(byPolicy);
+            return byPolicy.Count == 0
+                ? Types.Cardano.Core.Common.Lovelace.Create(lovelace)
+                : LovelaceWithMultiAsset.Create(lovelace, BuildMultiAsset(byPolicy));
+        }
     }
 
     private static void CollectTokens(OutputValue value, Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)

@@ -37,7 +37,7 @@ public static class AuxiliaryDataExtensions
         /// Gets the native script set from the auxiliary data, if present.
         /// </summary>
         /// <value>The native scripts, or null if not present.</value>
-        public CborList<NativeScript>? NativeScriptSet => self switch
+        public CborList<NativeScript>? NativeScripts => self switch
         {
             PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.NativeScripts,
             ShelleyMaAuxiliaryData shelleyMaAuxiliaryData => shelleyMaAuxiliaryData.AuxiliaryScripts,
@@ -48,7 +48,7 @@ public static class AuxiliaryDataExtensions
         /// Gets the Plutus V1 script set from the auxiliary data, if present.
         /// </summary>
         /// <value>The Plutus V1 scripts, or null if not present.</value>
-        public CborList<ReadOnlyMemory<byte>>? PlutusV1ScriptSet => self switch
+        public CborList<ReadOnlyMemory<byte>>? PlutusV1Scripts => self switch
         {
             PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.PlutusV1Scripts,
             _ => null
@@ -58,7 +58,7 @@ public static class AuxiliaryDataExtensions
         /// Gets the Plutus V2 script set from the auxiliary data, if present.
         /// </summary>
         /// <value>The Plutus V2 scripts, or null if not present.</value>
-        public CborList<ReadOnlyMemory<byte>>? PlutusV2ScriptSet => self switch
+        public CborList<ReadOnlyMemory<byte>>? PlutusV2Scripts => self switch
         {
             PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.PlutusV2Scripts,
             _ => null
@@ -68,7 +68,7 @@ public static class AuxiliaryDataExtensions
         /// Gets the Plutus V3 script set from the auxiliary data, if present.
         /// </summary>
         /// <value>The Plutus V3 scripts, or null if not present.</value>
-        public CborList<ReadOnlyMemory<byte>>? PlutusV3ScriptSet => self switch
+        public CborList<ReadOnlyMemory<byte>>? PlutusV3Scripts => self switch
         {
             PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => postAlonzoAuxiliaryDataMap.PlutusV3Scripts,
             _ => null
@@ -82,7 +82,7 @@ public static class AuxiliaryDataExtensions
         /// and each read scans the map for the key and reads the list: keep the result.
         /// </remarks>
         /// <value>The Plutus V4 scripts (key 5), or null if not present.</value>
-        public CborList<ReadOnlyMemory<byte>>? PlutusV4ScriptSet => self switch
+        public CborList<ReadOnlyMemory<byte>>? PlutusV4Scripts => self switch
         {
             PostAlonzoAuxiliaryDataMap postAlonzoAuxiliaryDataMap => ScanForPlutusV4Scripts(postAlonzoAuxiliaryDataMap.Raw),
             _ => null
