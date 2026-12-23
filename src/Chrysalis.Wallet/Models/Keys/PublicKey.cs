@@ -69,7 +69,7 @@ public class PublicKey
         {
             return new PublicKey(Ed25519.PointAdd(Key.Span, zPoint), childChaincode, copy: false);
         }
-        catch (ArgumentException ex) when (ex.ParamName == "firstPoint")
+        catch (ArgumentException ex)
         {
             throw new InvalidOperationException("The public key is not a valid canonical Ed25519 curve point.", ex);
         }
@@ -78,19 +78,11 @@ public class PublicKey
     /// <summary>
     /// Derives a soft child public key using a CIP-1852 role type.
     /// </summary>
-    /// <param name="roleType">The defined CIP-1852 role type.</param>
+    /// <param name="roleType">The CIP-1852 role type.</param>
     /// <returns>The derived role-level public key.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="roleType"/> is not a defined <see cref="RoleType"/> value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="roleType"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">This key is not a valid 32-byte canonical Ed25519 extended public key with a 32-byte chain code.</exception>
-    public PublicKey Derive(RoleType roleType)
-    {
-        if (!Enum.IsDefined(roleType))
-        {
-            throw new ArgumentOutOfRangeException(nameof(roleType), roleType, "Must be a defined CIP-1852 role type.");
-        }
-
-        return Derive((int)roleType);
-    }
+    public PublicKey Derive(RoleType roleType) => Derive((int)roleType);
 
     /// <summary>
     /// Derives a payment public key at role=ExternalChain for the given index.
@@ -145,12 +137,6 @@ public class PublicKey
     /// </summary>
     /// <returns>The key hash.</returns>
     public KeyHash ToKeyHash() => new(ToBlake2b224());
-
-    /// <summary>
-    /// Returns the hex-encoded Blake2b-224 hash of the public key (the key hash).
-    /// </summary>
-    /// <returns>The 56-character lowercase hex key hash string.</returns>
-    public string ToKeyHashHex() => Convert.ToHexStringLower(ToBlake2b224());
 
     /// <inheritdoc/>
     public override bool Equals(object? obj)

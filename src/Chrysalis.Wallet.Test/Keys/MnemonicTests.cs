@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Chrysalis.Wallet.Models.Keys;
 using Chrysalis.Wallet.Test.CIPs;
 using Chrysalis.Wallet.Words;
@@ -15,7 +16,7 @@ public class MnemonicTests
     public void Generate_ValidWordLength_ReturnsCorrectWordCount(int wordLength)
     {
         Mnemonic mnemonic = Mnemonic.Generate(English.Words, wordLength);
-        Assert.Equal(wordLength, mnemonic.Words.Length);
+        Assert.Equal(wordLength, mnemonic.Words.Count);
     }
 
     [Theory]
@@ -28,7 +29,7 @@ public class MnemonicTests
     [Fact]
     public void Generate_InvalidWordList_ThrowsArgumentOutOfRangeException()
     {
-        string[] invalidWordList = new string[100];
+        ImmutableArray<string> invalidWordList = [.. English.Words.Take(100)];
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Mnemonic.Generate(invalidWordList, 12));
     }
 
@@ -39,7 +40,7 @@ public class MnemonicTests
 
         Mnemonic mnemonic = Mnemonic.Restore(phrase, English.Words);
 
-        Assert.Equal(12, mnemonic.Words.Length);
+        Assert.Equal(12, mnemonic.Words.Count);
         Assert.Equal(phrase, string.Join(" ", mnemonic.Words));
     }
 
@@ -50,7 +51,7 @@ public class MnemonicTests
 
         Mnemonic mnemonic = Mnemonic.Restore(phrase, English.Words);
 
-        Assert.Equal(24, mnemonic.Words.Length);
+        Assert.Equal(24, mnemonic.Words.Count);
         Assert.Equal(phrase, string.Join(" ", mnemonic.Words));
     }
 
@@ -62,14 +63,6 @@ public class MnemonicTests
         Mnemonic mnemonic = Mnemonic.Restore(phrase.Replace(" ", "  ", StringComparison.Ordinal) + "\n");
 
         Assert.Equal(phrase, string.Join(" ", mnemonic.Words));
-    }
-
-    [Fact]
-    public void Restore_InvalidWord_ThrowsArgumentException()
-    {
-        string invalidPhrase = "invalid word here abandon abandon abandon abandon abandon abandon abandon abandon about";
-
-        _ = Assert.Throws<ArgumentException>(() => Mnemonic.Restore(invalidPhrase, English.Words));
     }
 
     [Fact]
@@ -95,9 +88,9 @@ public class MnemonicTests
         string phrase = TestVectors.Bip39ZeroEntropy12;
         Mnemonic mnemonic = Mnemonic.Restore(phrase, English.Words);
 
-        string[] words = mnemonic.Words;
+        IReadOnlyList<string> words = mnemonic.Words;
 
-        Assert.Equal(12, words.Length);
+        Assert.Equal(12, words.Count);
         Assert.All(words.Take(11), w => Assert.Equal("abandon", w));
         Assert.Equal("about", words[11]);
     }
@@ -115,12 +108,12 @@ public class MnemonicTests
     {
         Mnemonic original = Mnemonic.Generate(English.Words, 24);
         string phrase = string.Join(" ", original.Words);
-        byte[] originalEntropy = original.Entropy;
+        ReadOnlyMemory<byte> originalEntropy = original.Entropy;
 
         Mnemonic restored = Mnemonic.Restore(phrase, English.Words);
-        byte[] restoredEntropy = restored.Entropy;
+        ReadOnlyMemory<byte> restoredEntropy = restored.Entropy;
 
-        Assert.Equal(originalEntropy, restoredEntropy);
+        Assert.True(originalEntropy.Span.SequenceEqual(restoredEntropy.Span));
     }
 
     [Fact]
@@ -150,8 +143,8 @@ public class MnemonicTests
 
         Mnemonic mnemonic = Mnemonic.CreateMnemonicFromEntropy(entropy, English.Words);
 
-        Assert.Equal(wordCount, mnemonic.Words.Length);
-        Assert.Equal(entropy, Mnemonic.Restore(mnemonic.Words, English.Words).Entropy);
+        Assert.Equal(wordCount, mnemonic.Words.Count);
+        Assert.True(Mnemonic.Restore(string.Join(" ", mnemonic.Words), English.Words).Entropy.Span.SequenceEqual(entropy));
     }
 
     // L1-T7: the refusal says where the first bad word is, never what it says.
@@ -160,7 +153,7 @@ public class MnemonicTests
     {
         string phrase = "abandon abandon qqqqqx abandon abandon abandon abandon abandon abandon abandon wwwwwy about";
 
-        ArgumentException error = Assert.Throws<ArgumentException>(() => Mnemonic.Restore(phrase, English.Words));
+        FormatException error = Assert.Throws<FormatException>(() => Mnemonic.Restore(phrase, English.Words));
 
         Assert.Contains("word 3 ", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("word 11", error.Message, StringComparison.Ordinal);

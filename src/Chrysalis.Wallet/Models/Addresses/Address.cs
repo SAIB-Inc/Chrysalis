@@ -47,7 +47,7 @@ public class Address
 
     /// <summary>
     /// Creates an Address from raw address bytes, validating CIP-0019 lengths or Byron CBOR/CRC-32 structure.
-    /// The bytes are copied into an owned array after validation; later changes to the caller's array do not reach the address.
+    /// The bytes are copied into an owned array; later changes to the caller's array do not reach the address.
     /// </summary>
     /// <param name="addressBytes">The raw byte representation of the address.</param>
     /// <exception cref="ArgumentNullException"><paramref name="addressBytes"/> is <see langword="null"/>.</exception>
@@ -70,7 +70,7 @@ public class Address
     }
 
     /// <summary>
-    /// Creates an Address from raw address bytes, copying the bytes into an owned array after validation.
+    /// Creates an Address from raw address bytes, copying the bytes into an owned array.
     /// </summary>
     /// <param name="addressBytes">The raw byte representation of the address.</param>
     /// <exception cref="ArgumentException"><paramref name="addressBytes"/> is empty, fails CIP-0019 validation, or is malformed Byron CBOR.</exception>
@@ -179,13 +179,13 @@ public class Address
 
     #region Public Static Factory Methods
 
-    /// <summary>Creates an <see cref="Address"/> from raw address bytes, copying into an owned array after validation.</summary>
+    /// <summary>Creates an <see cref="Address"/> from raw address bytes, copying into an owned array.</summary>
     /// <param name="addressBytes">The raw byte representation of the address.</param>
     /// <returns>An <see cref="Address"/> instance.</returns>
     /// <exception cref="ArgumentException"><paramref name="addressBytes"/> is empty, fails CIP-0019 validation, or is malformed Byron CBOR.</exception>
     public static Address FromBytes(byte[] addressBytes) => new(addressBytes);
 
-    /// <summary>Creates an <see cref="Address"/> from raw address bytes, copying into an owned array after validation.</summary>
+    /// <summary>Creates an <see cref="Address"/> from raw address bytes, copying into an owned array.</summary>
     /// <param name="addressBytes">The raw byte representation of the address.</param>
     /// <returns>An <see cref="Address"/> instance.</returns>
     /// <exception cref="ArgumentException"><paramref name="addressBytes"/> is empty, fails CIP-0019 validation, or is malformed Byron CBOR.</exception>
@@ -214,12 +214,12 @@ public class Address
         try { raw = Base58.Bitcoin.Decode(base58Address); }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException) { throw new FormatException("Invalid Base58 address encoding.", ex); }
 
-        if (!ByronAddressInfo.TryDecode(raw, out ByronAddressSlice slice, out string? error))
+        if (!ByronAddressInfo.TryDecode(raw, out ByronAddressInfo? byron, out string? error))
         {
             throw new FormatException(error);
         }
 
-        return new Address(raw, slice.Materialize(raw));
+        return new Address(raw, byron);
     }
 
     /// <summary>Creates a CIP-0019 pointer address from a 28-byte payment hash and stake-registration pointer.</summary>
@@ -342,13 +342,11 @@ public class Address
 
         if (addressType == AddressType.Delegation)
         {
-            byte[] stakeHash = HashUtil.Blake2b224(paymentPub.Key.Span);
-            return new Address(networkType, addressType, [], stakeHash);
+            return new Address(networkType, addressType, [], paymentPub.ToBlake2b224());
         }
 
         byte[] paymentHash = HashUtil.Blake2b224(paymentPub.Key.Span);
-        byte[]? stakeHash2 = stakePub is not null ? HashUtil.Blake2b224(stakePub.Key.Span) : null;
-        return new Address(networkType, addressType, paymentHash, stakeHash2);
+        return new Address(networkType, addressType, paymentHash, stakePub?.ToBlake2b224());
     }
 
     /// <summary>
@@ -384,7 +382,7 @@ public class Address
     /// <param name="hex">The hex-encoded address bytes (Shelley, pointer, or Byron).</param>
     /// <returns>An <see cref="Address"/> instance.</returns>
     /// <exception cref="ArgumentException">The hex string holds no bytes, fails CIP-0019 validation, or is malformed Byron CBOR (parameter name: <c>addressBytes</c>).</exception>
-    public static Address FromHex(string hex) => FromOwnedBytes(Convert.FromHexString(hex));
+    public static Address FromHex(string hex) => new(Convert.FromHexString(hex));
 
     /// <summary>
     /// Creates a base script address (script payment + stake delegation) from a script hash and stake key hash.
@@ -543,7 +541,7 @@ public class Address
     /// </summary>
     /// <param name="headerByte">The header byte to parse.</param>
     /// <returns>An AddressHeader representing the parsed type and network.</returns>
-    public static AddressHeader GetAddressHeader(byte headerByte)
+    internal static AddressHeader GetAddressHeader(byte headerByte)
     {
         int typeValue = (headerByte & 0xF0) >> 4;
         AddressType type = typeValue switch
@@ -580,25 +578,13 @@ public class Address
 
     private static ByronAddressInfo DecodeByronAndCopy(ReadOnlySpan<byte> addressBytes, out byte[] owned)
     {
-        if (!ByronAddressInfo.TryDecode(addressBytes, out ByronAddressSlice slice, out string? error))
+        owned = addressBytes.ToArray();
+        if (!ByronAddressInfo.TryDecode(owned, out ByronAddressInfo? byron, out string? error))
         {
             throw new ArgumentException(error, nameof(addressBytes));
         }
 
-        owned = addressBytes.ToArray();
-        return slice.Materialize(owned);
-    }
-
-    private static Address FromOwnedBytes(byte[] addressBytes)
-    {
-        if (addressBytes.Length > 0 && addressBytes[0] == ByronEnvelopeHeader)
-        {
-            return ByronAddressInfo.TryDecode(addressBytes, out ByronAddressSlice slice, out string? error)
-                ? new Address(addressBytes, slice.Materialize(addressBytes))
-                : throw new ArgumentException(error, nameof(addressBytes));
-        }
-
-        return new Address(addressBytes, ValidateAndParseShelleyBytes(addressBytes));
+        return byron;
     }
 
     private PlutusCredential? CreatePlutusStakeCredential() => Type switch

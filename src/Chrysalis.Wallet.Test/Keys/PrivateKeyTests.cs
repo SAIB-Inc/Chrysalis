@@ -75,6 +75,15 @@ public class PrivateKeyTests
     }
 
     [Fact]
+    public void GetRootKey_NullPassword_Throws()
+    {
+        Mnemonic mnemonic = Mnemonic.Restore(TestVectors.Bip39ZeroEntropy12, English.Words);
+
+        _ = Assert.Throws<ArgumentNullException>("password", () => mnemonic.GetRootKey(null!));
+        _ = Assert.Throws<ArgumentNullException>(() => HdWallet.FromMnemonic(mnemonic, NetworkType.Mainnet, null!));
+    }
+
+    [Fact]
     public void Derive_SoftDerivation_ProducesValidChildKey()
     {
         PrivateKey rootKey = CreateTestRootKey();

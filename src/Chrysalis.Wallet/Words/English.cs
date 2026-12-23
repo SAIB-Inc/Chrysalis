@@ -1,4 +1,6 @@
 // Contains code adapted from CardanoSharp.Wallet (MIT), Copyright (c) 2021 CardanoSharp, and the BIP-39 English word list (MIT); changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
+using System.Collections.Immutable;
+
 namespace Chrysalis.Wallet.Words;
 
 /// <summary>
@@ -10,7 +12,7 @@ public static class English
     /// The BIP-39 English word list containing 2048 words for mnemonic generation.
     /// Words obtained from https://github.com/bitcoin/bips/blob/master/bip-0039/bip-0039-wordlists.md
     /// </summary>
-    public static readonly string[] Words =
+    public static readonly ImmutableArray<string> Words =
     [
         "abandon",
         "ability",

@@ -43,7 +43,9 @@ public sealed class HdWallet
     /// <param name="account">The CIP-1852 account index.</param>
     /// <param name="addressIndex">The payment key's address index.</param>
     /// <returns>The restored wallet.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="words"/> or <paramref name="passphrase"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="account"/> or <paramref name="addressIndex"/> is negative.</exception>
+    /// <exception cref="FormatException"><paramref name="words"/> holds a word that is not in the English word list, a number of words other than 12, 15, 18, 21 or 24, or a checksum that does not match.</exception>
     public static HdWallet FromMnemonic(string words, NetworkType network, string passphrase = "", int account = 0, int addressIndex = 0) =>
         FromMnemonic(Mnemonic.Restore(words), network, passphrase, account, addressIndex);
 
@@ -54,6 +56,7 @@ public sealed class HdWallet
     /// <param name="account">The CIP-1852 account index.</param>
     /// <param name="addressIndex">The payment key's address index.</param>
     /// <returns>The restored wallet.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="mnemonic"/> or <paramref name="passphrase"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="account"/> or <paramref name="addressIndex"/> is negative.</exception>
     public static HdWallet FromMnemonic(Mnemonic mnemonic, NetworkType network, string passphrase = "", int account = 0, int addressIndex = 0)
     {

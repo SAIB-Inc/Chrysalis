@@ -156,7 +156,7 @@ public class PublicKeyTests
         KeyHash keyHash = publicKey.ToKeyHash();
 
         Assert.Equal(new KeyHash(publicKey.ToBlake2b224()), keyHash);
-        Assert.Equal(publicKey.ToKeyHashHex(), keyHash.ToString());
+        Assert.Equal(Convert.ToHexStringLower(publicKey.ToBlake2b224()), keyHash.ToString());
     }
 
     [Fact]
@@ -319,8 +319,7 @@ public class PublicKeyTests
     [Theory]
     [InlineData("payment-negative", "index")]
     [InlineData("stake-negative", "index")]
-    [InlineData("role-negative", "roleType")]
-    [InlineData("role-undefined-positive", "roleType")]
+    [InlineData("role-negative", "index")]
     public void DeriveHelpers_InvalidArgument_ThrowsArgumentOutOfRangeException(string caseName, string expectedParam)
     {
         PublicKey accPub = DecodePrivateKey(AccXPrv0).GetPublicKey();
@@ -330,7 +329,6 @@ public class PublicKeyTests
             "payment-negative" => () => accPub.DerivePaymentKey(-1),
             "stake-negative" => () => accPub.DeriveStakeKey(-1),
             "role-negative" => () => accPub.Derive((RoleType)(-1)),
-            "role-undefined-positive" => () => accPub.Derive((RoleType)6),
             _ => throw new ArgumentOutOfRangeException(nameof(caseName))
         };
 
