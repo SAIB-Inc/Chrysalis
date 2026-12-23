@@ -385,7 +385,7 @@ public sealed class TransactionTemplateBuilder<T>
         List<TransactionInput> sortedInputs = [.. context.TxBuilder.Inputs
             .OrderBy(e => e.TransactionId)
             .ThenBy(e => e.Index)];
-        _ = context.TxBuilder.SetInputs(sortedInputs);
+        _ = context.TxBuilder.ReplaceInputs(sortedInputs);
 
         if (context.TxBuilder.ReferenceInputs != null)
         {

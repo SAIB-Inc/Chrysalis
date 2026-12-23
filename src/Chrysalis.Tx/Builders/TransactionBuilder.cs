@@ -149,10 +149,7 @@ public class TransactionBuilder
     /// <exception cref="InvalidOperationException">The builder already spends this input (the same transaction id and index).</exception>
     public TransactionBuilder AddInput(TransactionInput input)
     {
-        if (HoldsInput(_inputs, input))
-        {
-            throw TransactionBuilderExtensions.DuplicateInput(input);
-        }
+        RefuseRepeat(_inputs, input);
         return AppendInput(input);
     }
 
@@ -208,7 +205,21 @@ public class TransactionBuilder
     }
 
     /// <summary>Replaces all transaction inputs.</summary>
+    /// <exception cref="InvalidOperationException">The list holds the same input twice (the same transaction id and index).</exception>
     public TransactionBuilder SetInputs(List<TransactionInput> inputs)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        List<TransactionInput> given = [];
+        foreach (TransactionInput input in inputs)
+        {
+            RefuseRepeat(given, input);
+            given.Add(input);
+        }
+        return ReplaceInputs(given);
+    }
+
+    // Does not refuse a repeat, as AppendInput does not: a template sets its inputs, a repeat among them, before its hooks and refuses it after them.
+    internal TransactionBuilder ReplaceInputs(List<TransactionInput> inputs)
     {
         Retarget();
         _inputs = [.. inputs];
@@ -792,6 +803,15 @@ public class TransactionBuilder
 
     // Whether the list holds an input of the same transaction id and index.
     private static bool HoldsInput(List<TransactionInput> inputs, TransactionInput input) => inputs.Exists(present => TxBuilder.InputComparer.Compare(present, input) == 0);
+
+    // The one refusal of a spending input that the list already holds: AddInput and SetInputs both raise it.
+    private static void RefuseRepeat(List<TransactionInput> held, TransactionInput input)
+    {
+        if (HoldsInput(held, input))
+        {
+            throw TransactionBuilderExtensions.DuplicateInput(input);
+        }
+    }
 
     /// <summary>Builds and returns the complete transaction.</summary>
     /// <exception cref="NotSupportedException">A Plutus V4 script was added: the Conway witness set holds Plutus V1 to V3 scripts only.</exception>

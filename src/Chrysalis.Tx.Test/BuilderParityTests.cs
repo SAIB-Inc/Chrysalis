@@ -140,6 +140,19 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         Assert.Single(builder.Inputs);
     }
 
+    // A list that holds the same input twice, given to SetInputs of the low builder, is refused in the same words, and the inputs it held stay.
+    [Fact]
+    public void TransactionBuilder_RefusesAnInputSetTwice()
+    {
+        TransactionInput input = Funds(30_000_000).Outref;
+        TransactionInput other = TransactionInput.Create(input.TransactionId, input.Index + 1);
+        TransactionBuilder builder = new TransactionBuilder().AddInput(other);
+        string words = $"Duplicate spending input {input.TransactionId}#{input.Index}.";
+        Assert.Equal(words, Assert.Throws<InvalidOperationException>(() => builder.SetInputs([input, other, input])).Message);
+        Assert.Equal(other.Index, Assert.Single(builder.Inputs).Index);
+        Assert.Equal(2, builder.SetInputs([input, other]).Inputs.Count);
+    }
+
     // One intent (a payment, a native mint, a V3 script spend, a certificate and metadata inside a validity window) through the low builder with CalculateFee, TxBuilder and a template:
     // the same fee and the same inputs, outputs, mint, certificates, metadata hash, validity, script data hash, redeemers and collateral.
     [Fact]
