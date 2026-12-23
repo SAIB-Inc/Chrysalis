@@ -57,7 +57,7 @@ public sealed partial class CborSerializerCodeGen
                     public byte[] ToArray() => AsSpan().ToArray();
 
                     /// <inheritdoc/>
-                    public bool Equals({{n}} other) => AsSpan().SequenceEqual(other.AsSpan());
+                    public bool Equals({{n}} other) => global::System.MemoryExtensions.SequenceEqual(AsSpan(), other.AsSpan());
 
                     /// <inheritdoc/>
                     public override bool Equals([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => obj is {{n}} other && Equals(other);
@@ -71,7 +71,7 @@ public sealed partial class CborSerializerCodeGen
                     }
 
                     /// <inheritdoc/>
-                    public int CompareTo({{n}} other) => AsSpan().SequenceCompareTo(other.AsSpan());
+                    public int CompareTo({{n}} other) => global::System.MemoryExtensions.SequenceCompareTo(AsSpan(), other.AsSpan());
 
                     /// <summary>Whether the two values hold the same bytes.</summary>
                     public static bool operator ==({{n}} left, {{n}} right) => left.Equals(right);

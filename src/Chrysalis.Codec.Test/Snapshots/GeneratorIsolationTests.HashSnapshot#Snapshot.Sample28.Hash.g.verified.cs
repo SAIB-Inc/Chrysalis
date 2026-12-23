@@ -41,7 +41,7 @@ public readonly partial struct Sample28 : global::System.IEquatable<Sample28>, g
     public byte[] ToArray() => AsSpan().ToArray();
 
     /// <inheritdoc/>
-    public bool Equals(Sample28 other) => AsSpan().SequenceEqual(other.AsSpan());
+    public bool Equals(Sample28 other) => global::System.MemoryExtensions.SequenceEqual(AsSpan(), other.AsSpan());
 
     /// <inheritdoc/>
     public override bool Equals([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => obj is Sample28 other && Equals(other);
@@ -55,7 +55,7 @@ public readonly partial struct Sample28 : global::System.IEquatable<Sample28>, g
     }
 
     /// <inheritdoc/>
-    public int CompareTo(Sample28 other) => AsSpan().SequenceCompareTo(other.AsSpan());
+    public int CompareTo(Sample28 other) => global::System.MemoryExtensions.SequenceCompareTo(AsSpan(), other.AsSpan());
 
     /// <summary>Whether the two values hold the same bytes.</summary>
     public static bool operator ==(Sample28 left, Sample28 right) => left.Equals(right);
