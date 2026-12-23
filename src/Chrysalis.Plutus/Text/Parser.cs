@@ -18,7 +18,7 @@ internal sealed class Parser
     private Token _current;
     private readonly Dictionary<string, int> _interned = [];
     private int _nextUnique;
-    private Types.Version _version;
+    private ProgramVersion _version;
 
     internal Parser(string source)
     {
@@ -95,7 +95,7 @@ internal sealed class Parser
             }
         }
 
-        _version = new Types.Version(versionParts[0], versionParts[1], versionParts[2]);
+        _version = new ProgramVersion(versionParts[0], versionParts[1], versionParts[2]);
         Term<Name> term = ParseTerm();
         Expect(TokenType.RParen);
 

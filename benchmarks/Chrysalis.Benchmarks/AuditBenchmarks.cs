@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Reflection;
-using System.Reflection.Emit;
 using System.IO.Pipelines;
 using System.Security.Cryptography;
 using BenchmarkDotNet.Attributes;
@@ -214,7 +213,7 @@ public class TxBench
             pp = CborSerializer.Deserialize<CurrentProtocolParamsResponse>(File.ReadAllBytes(Path.Combine(Fixtures.Root, "fixtures/protocol-parameters.cbor"))).ProtocolParams;
         }
 
-        script = PlutusV3Script.Create(3, File.ReadAllBytes(Path.Combine(Fixtures.Root, "../data/plutus_use_cases/escrow-redeem_1-1.flat"))); redeemers = RedeemerList.Create([RedeemerEntry.Create(0, 0, PlutusInt.Create(1), ExUnits.Create(1000, 2000))]);
+        script = PlutusV3Script.Create(File.ReadAllBytes(Path.Combine(Fixtures.Root, "../data/plutus_use_cases/escrow-redeem_1-1.flat"))); redeemers = RedeemerList.Create([RedeemerEntry.Create(0, 0, PlutusInt.Create(1), ExUnits.Create(1000, 2000))]);
 #if !CHRYSALIS_PINNED_HARNESS
         Address address = Address.Create(core.address);
         AlonzoTransactionOutput change = AlonzoTransactionOutput.Create(address, Lovelace.Create(4_800_000), null);
@@ -315,15 +314,12 @@ public class TxBench
 public class VmBench
 {
     private readonly ExBudget budget = ExBudget.Unlimited;
-    private byte[] data = null!; private Program<DeBruijn> program = null!; private object sharedCosts = null!; private Func<ExBudget, object, CekMachine> sharedFactory = null!;
+    private byte[] data = null!; private Program<DeBruijn> program = null!;
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [GlobalSetup]
     public void Setup()
     {
         data = File.ReadAllBytes(Path.Combine(Fixtures.Root, "../data/plutus_use_cases/escrow-redeem_1-1.flat")); program = FlatDecoder.DecodeProgram(data);
-        Assembly a = typeof(CekMachine).Assembly; Type costsType = a.GetType("Chrysalis.Plutus.Cek.BuiltinCostModel")!.MakeArrayType(); sharedCosts = a.GetType("Chrysalis.Plutus.Cek.DefaultCosts")!.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null)!;
-        ConstructorInfo ctor = typeof(CekMachine).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null, [typeof(ExBudget), costsType], null)!;
-        DynamicMethod dm = new("SharedCostsMachine", typeof(CekMachine), [typeof(ExBudget), typeof(object)], typeof(VmBench).Module, true); ILGenerator il = dm.GetILGenerator(); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Castclass, costsType); il.Emit(OpCodes.Newobj, ctor); il.Emit(OpCodes.Ret); sharedFactory = (Func<ExBudget, object, CekMachine>)dm.CreateDelegate(typeof(Func<ExBudget, object, CekMachine>));
     }
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public Term<DeBruijn> DecodeAndEvaluate() => new CekMachine(ExBudget.Unlimited).Run(FlatDecoder.DecodeProgram(data).Term);
@@ -331,10 +327,6 @@ public class VmBench
     [Benchmark] public Term<DeBruijn> EvaluateOnly() => new CekMachine(ExBudget.Unlimited).Run(program.Term);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public CekMachine CreateMachine() => new(budget);
-    /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public CekMachine CreateMachineSharedCosts() => sharedFactory(ExBudget.Unlimited, sharedCosts);
-    /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
-    [Benchmark] public Term<DeBruijn> EvaluateSharedCosts() => sharedFactory(ExBudget.Unlimited, sharedCosts).Run(program.Term);
     /// <summary>Runs the named benchmark operation or its untimed setup/cleanup.</summary>
     [Benchmark] public Program<DeBruijn> FlatDecode() => FlatDecoder.DecodeProgram(data);
 }

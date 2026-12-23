@@ -190,6 +190,16 @@ public class OfficialUnionFirstFamilyTests
     }
 
     [Fact]
+    public void ScriptPubKeyCreateWritesTagZeroAndInvalidHereafterCreateWritesTagFive()
+    {
+        ScriptPubKey key = ScriptPubKey.Create(new KeyHash(Convert.FromHexString(Hash28Hex)));
+        InvalidHereafter deadline = InvalidHereafter.Create(100_000_000);
+        byte[] deadlineWire = Convert.FromHexString("82051A05F5E100");
+        Assert.Equal(NativeScriptWire, CborSerializer.Serialize(key));
+        Assert.Equal(deadlineWire, CborSerializer.Serialize(deadline));
+    }
+
+    [Fact]
     public void ThirdFamilyReadsAsItsCaseAndSerializesItsBytes()
     {
         Assert.True(OutputValue.Read(LovelaceWire) is Lovelace);
@@ -276,7 +286,7 @@ public class OfficialUnionFirstFamilyTests
     public void UnionConstructorsCheckNothingAndWriteRefusesWhatCannotBeWritten()
     {
         // The implicit union conversion and the nullable union conversion work cleanly.
-        Abstain preparedAbstain = Abstain.Create(2);
+        Abstain preparedAbstain = Abstain.Create();
         DRep implicitConverted = preparedAbstain;
         Assert.True(implicitConverted is Abstain);
         DRep? nullableDRep = preparedAbstain;
@@ -293,9 +303,6 @@ public class OfficialUnionFirstFamilyTests
         AssertWriteRefused(w => Nonce.Write(w, new Nonce(default(NonceWithoutHash))));
         AssertWriteRefused(w => Relay.Write(w, new Relay(default(SingleHostAddr))));
         AssertWriteRefused(w => Target.Write(w, new Target(default(OtherAccountingPot))));
-        AssertWriteRefused(w => DRep.Write(w, new DRep(Abstain.Create(3))));
-        AssertWriteRefused(w => Nonce.Write(w, new Nonce(NonceWithoutHash.Create(9))));
-        AssertWriteRefused(w => Relay.Write(w, new Relay(MultiHostName.Create(0, "a.invalid"))));
 
         // Truncated optional-before-required [1, null] SingleHostName: Write refuses it (minItems = 3).
         object truncatedHost = default(SingleHostName);
@@ -307,7 +314,7 @@ public class OfficialUnionFirstFamilyTests
         SyntheticClassCaseUnion nullWrapped = new((CborClassCase)null!);
         Assert.Null(nullWrapped.Value);
 
-        CborClassCase validClassCase = CborClassCase.Create(0);
+        CborClassCase validClassCase = CborClassCase.Create();
         Assert.True(new SyntheticClassCaseUnion(validClassCase) is CborClassCase);
         AssertWriteRefused(w => SyntheticClassCaseUnion.Write(w, new SyntheticClassCaseUnion(validClassCase with { Raw = Convert.FromHexString("8109") })));
         AssertWriteRefused(w => SyntheticClassCaseUnion.Write(w, new SyntheticClassCaseUnion(validClassCase with { Raw = Convert.FromHexString("816178") })));
@@ -474,8 +481,6 @@ public class OfficialUnionFirstFamilyTests
         _ = Assert.Throws<CborDecodeException>(() => GovAction.Read(new byte[] { 0x82, 6, 0 }));
 
         AssertWriteRefused(w => Certificate.Write(w, new Certificate(default(StakeRegistration))));
-        Credential credential = Credential.Create(0, new Hash28(new byte[28]));
-        AssertWriteRefused(w => Certificate.Write(w, StakeRegistration.Create(1, credential)));
         byte[] positive = CborSerializer.Serialize<TransactionMetadatum>(MetadatumIntLong.Create(5));
         Assert.True(TransactionMetadatum.Read(positive) is MetadatumIntUlong { Value: 5 });
     }
@@ -554,7 +559,6 @@ public class OfficialUnionFirstFamilyTests
         _ = Assert.Throws<CborDecodeException>(() => DatumOption.Read((byte[])[0x83, .. DatumHashWire.AsSpan(1), 0]));
         _ = Assert.Throws<CborDecodeException>(() => Redeemers.Read(Convert.FromHexString("60")));
         AssertWriteRefused(w => DatumOption.Write(w, new DatumOption(default(InlineDatumOption))));
-        AssertWriteRefused(w => DatumOption.Write(w, DatumHashOption.Create(1, new DatumHash(new byte[32]))));
     }
 
     [Fact]
@@ -833,9 +837,9 @@ public class OfficialUnionFirstFamilyTests
 
         // Exhaustive switch statements on default(Union) and all 4 DRep variants + extensions = 0 B.
         byte[] drepHash = new byte[28];
-        DRep drepKey = DRepAddrKeyHash.Create(0, new KeyHash(drepHash));
-        DRep drepScript = DRepScriptHash.Create(1, new ScriptHash(drepHash));
-        DRep drepNoConf = DRepNoConfidence.Create(3);
+        DRep drepKey = DRepAddrKeyHash.Create(new KeyHash(drepHash));
+        DRep drepScript = DRepScriptHash.Create(new ScriptHash(drepHash));
+        DRep drepNoConf = DRepNoConfidence.Create();
         Assert.Equal(-1, SwitchNonce(default));
         Assert.Equal(-1, SwitchTarget(default));
         Assert.Equal(-1, SwitchRelay(default));
@@ -891,10 +895,10 @@ public class OfficialUnionFirstFamilyTests
         byte[] nonce1 = Convert.FromHexString("82015820" + new string('A', 64));
         Nonce n0 = Nonce.Read(nonce0);
         Nonce n1 = Nonce.Read(nonce1);
-        NonceWithoutHash n0Case = Assert.IsType<NonceWithoutHash>(n0.Value);
+        _ = Assert.IsType<NonceWithoutHash>(n0.Value);
         NonceWithHash n1Case = Assert.IsType<NonceWithHash>(n1.Value);
-        Assert.Equal(nonce0, CborSerializer.Serialize(new Nonce(NonceWithoutHash.Create(n0Case.Tag))));
-        Assert.Equal(nonce1, CborSerializer.Serialize(new Nonce(NonceWithHash.Create(n1Case.Tag, n1Case.Hash))));
+        Assert.Equal(nonce0, CborSerializer.Serialize(new Nonce(NonceWithoutHash.Create())));
+        Assert.Equal(nonce1, CborSerializer.Serialize(new Nonce(NonceWithHash.Create(n1Case.Hash))));
 
         // 2. Target via MoveInstantaneousReward (allegra.cddl:223, incl. negative delta_coin).
         byte[] mirPotWire = Convert.FromHexString("82001A000F4240");
@@ -916,13 +920,13 @@ public class OfficialUnionFirstFamilyTests
         Assert.Equal(6000, rAddr.Port);
         Assert.Equal([0x47, 0xF4, 0xA4, 0xCD], rAddr.Ipv4!.Value.ToArray());
         Assert.Null(rAddr.Ipv6);
-        byte[] rebuiltAlonzo = CborSerializer.Serialize(new Relay(SingleHostAddr.Create(rAddr.Tag, rAddr.Port, rAddr.Ipv4, rAddr.Ipv6)));
+        byte[] rebuiltAlonzo = CborSerializer.Serialize(new Relay(SingleHostAddr.Create(rAddr.Port, rAddr.Ipv4, rAddr.Ipv6)));
         SingleHostAddr rebuiltAddr = Assert.IsType<SingleHostAddr>(Relay.Read(rebuiltAlonzo).Value);
         Assert.Equal(rAddr.Ipv4!.Value.ToArray(), rebuiltAddr.Ipv4!.Value.ToArray());
 
         byte[] ipv6Relay = Convert.FromHexString("8400190BB9447F00000150" + new string('1', 32));
         SingleHostAddr fullAddr = Assert.IsType<SingleHostAddr>(Relay.Read(ipv6Relay).Value);
-        Assert.Equal(ipv6Relay, CborSerializer.Serialize(new Relay(SingleHostAddr.Create(fullAddr.Tag, fullAddr.Port, fullAddr.Ipv4, fullAddr.Ipv6))));
+        Assert.Equal(ipv6Relay, CborSerializer.Serialize(new Relay(SingleHostAddr.Create(fullAddr.Port, fullAddr.Ipv4, fullAddr.Ipv6))));
 
         // 4. DRep & ProtocolParamUpdate from ledger/conway.cbor, ledger/babbage.cbor, and X7CliGoldens.json.
         byte[] conwayTxBytes = VerifiedOracle("TestData/X8Sources/ledger/conway.cbor", "af8e6ddbe10cf726dd56ffb41a92830bca723954c287413a4c1077774d5679b3");
@@ -940,10 +944,10 @@ public class OfficialUnionFirstFamilyTests
                     drepCount++;
                     DRep rebuilt = drep switch
                     {
-                        DRepAddrKeyHash k => DRepAddrKeyHash.Create(k.Tag, k.KeyHash),
-                        DRepScriptHash s => DRepScriptHash.Create(s.Tag, s.ScriptHash),
-                        Abstain a => Abstain.Create(a.Tag),
-                        DRepNoConfidence nc => DRepNoConfidence.Create(nc.Tag),
+                        DRepAddrKeyHash k => DRepAddrKeyHash.Create(k.KeyHash),
+                        DRepScriptHash s => DRepScriptHash.Create(s.ScriptHash),
+                        Abstain => Abstain.Create(),
+                        DRepNoConfidence => DRepNoConfidence.Create(),
                         null => throw new InvalidOperationException()
                     };
                     Assert.Equal(drep.Raw.ToArray(), CborSerializer.Serialize(rebuilt));
@@ -955,9 +959,9 @@ public class OfficialUnionFirstFamilyTests
                         relayCount++;
                         Relay rebuilt = relay switch
                         {
-                            SingleHostAddr a => SingleHostAddr.Create(a.Tag, a.Port, a.Ipv4, a.Ipv6),
-                            SingleHostName s => SingleHostName.Create(s.Tag, s.DnsName, s.Port),
-                            MultiHostName m => MultiHostName.Create(m.Tag, m.DnsName),
+                            SingleHostAddr a => SingleHostAddr.Create(a.Port, a.Ipv4, a.Ipv6),
+                            SingleHostName s => SingleHostName.Create(s.DnsName, s.Port),
+                            MultiHostName m => MultiHostName.Create(m.DnsName),
                             null => throw new InvalidOperationException()
                         };
                         Assert.Equal(relay.Raw.ToArray(), CborSerializer.Serialize(rebuilt));
@@ -1119,10 +1123,10 @@ public class OfficialUnionFirstFamilyTests
 
         byte[] hash = new byte[28];
         hash[0] = 0xAA;
-        DRep addr = DRepAddrKeyHash.Create(0, new KeyHash(hash));
-        DRep script = DRepScriptHash.Create(1, new ScriptHash(hash));
-        DRep abstain = Abstain.Create(2);
-        DRep noConf = DRepNoConfidence.Create(3);
+        DRep addr = DRepAddrKeyHash.Create(new KeyHash(hash));
+        DRep script = DRepScriptHash.Create(new ScriptHash(hash));
+        DRep abstain = Abstain.Create();
+        DRep noConf = DRepNoConfidence.Create();
         DRep empty = default;
 
         Assert.Equal(0, addr.Tag);
@@ -1138,11 +1142,11 @@ public class OfficialUnionFirstFamilyTests
         Assert.Null(empty.KeyHash);
 
         Credential cred = Credential.Create(0, new Hash28(hash));
-        Certificate voteCert = VoteDelegCert.Create(9, cred, abstain);
-        Certificate svCert = StakeVoteDelegCert.Create(10, cred, new PoolId(hash), addr);
-        Certificate vrCert = VoteRegDelegCert.Create(12, cred, script, 500);
-        Certificate svrCert = StakeVoteRegDelegCert.Create(13, cred, new PoolId(hash), noConf, 500);
-        Certificate nonVoteCert = StakeRegistration.Create(0, cred);
+        Certificate voteCert = VoteDelegCert.Create(cred, abstain);
+        Certificate svCert = StakeVoteDelegCert.Create(cred, new PoolId(hash), addr);
+        Certificate vrCert = VoteRegDelegCert.Create(cred, script, 500);
+        Certificate svrCert = StakeVoteRegDelegCert.Create(cred, new PoolId(hash), noConf, 500);
+        Certificate nonVoteCert = StakeRegistration.Create(cred);
 
         Assert.True(voteCert.DRep is Abstain);
         Assert.True(svCert.DRep is DRepAddrKeyHash);

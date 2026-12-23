@@ -153,13 +153,13 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         {
             string? inlineBytes = inlineDatum.GetProperty("bytes").GetString();
             if (string.IsNullOrEmpty(inlineBytes)) { throw ProviderHttp.Unusable(Provider, operation, "missing inline datum bytes"); }
-            datum = InlineDatumOption.Create(1, new CborEncodedValue(HexStringCache.FromHexString(inlineBytes)));
+            datum = InlineDatumOption.Create(new CborEncodedValue(HexStringCache.FromHexString(inlineBytes)));
         }
         else if (row.TryGetProperty("datum_hash", out JsonElement datumHashElement) && datumHashElement.ValueKind != JsonValueKind.Null)
         {
             string? datumHash = datumHashElement.GetString();
             if (datumHash is not { Length: 64 }) { throw ProviderHttp.Unusable(Provider, operation, "invalid datum hash"); }
-            datum = DatumHashOption.Create(0, DatumHash.Parse(datumHash));
+            datum = DatumHashOption.Create(DatumHash.Parse(datumHash));
         }
         CborEncodedValue? scriptRef = row.TryGetProperty("reference_script", out JsonElement referenceScript)
             && referenceScript.ValueKind != JsonValueKind.Null
@@ -182,7 +182,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         {
             JsonElement value = reference.GetProperty("value");
             if (value.ValueKind != JsonValueKind.Object) { throw ProviderHttp.Unusable(Provider, operation, "missing native script object"); }
-            return ProviderValues.RequireScriptHash(MultiSigScript.Create(0, ProviderValues.NativeScript(value)), expected, Provider, operation);
+            return ProviderValues.RequireScriptHash(MultiSigScript.Create(ProviderValues.NativeScript(value)), expected, Provider, operation);
         }
         if (type is not ("plutusV1" or "plutusV2" or "plutusV3"))
         {
@@ -203,9 +203,9 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
 
         static Script CreatePlutus(string kind, byte[] scriptBytes) => kind switch
         {
-            "plutusV1" => PlutusV1Script.Create(1, scriptBytes),
-            "plutusV2" => PlutusV2Script.Create(2, scriptBytes),
-            _ => PlutusV3Script.Create(3, scriptBytes)
+            "plutusV1" => PlutusV1Script.Create(scriptBytes),
+            "plutusV2" => PlutusV2Script.Create(scriptBytes),
+            _ => PlutusV3Script.Create(scriptBytes)
         };
     }
 

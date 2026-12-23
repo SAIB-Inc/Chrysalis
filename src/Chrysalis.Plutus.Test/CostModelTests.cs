@@ -258,15 +258,15 @@ public sealed class CostModelTests
         {
             CostModel model = CostModelLoader.FromFlat([.. Enumerable.Repeat(hostile, 350)], 3, Variant.E);
             ulong expected = hostile > 0 ? (ulong)long.MaxValue : 0;
-            Assert.Equal(new ExUnitsResult(expected, expected), Evaluator.Run(Unit, model, 3, null).ExUnits);
+            Assert.Equal(new ExUnitsResult(expected, expected), Evaluator.Run(Unit, model, 3, null));
             ApplyTerm<DeBruijn> applied = new(new LambdaTerm<DeBruijn>(new(0), Unit), Unit);
-            Assert.Equal(new ExUnitsResult(expected, expected), Evaluator.Run(applied, model, 3, null).ExUnits);
+            Assert.Equal(new ExUnitsResult(expected, expected), Evaluator.Run(applied, model, 3, null));
         }
         string[] v3Names = DeployedNames(3);
         long[] twice = new long[v3Names.Length];
         twice[Array.IndexOf(v3Names, "cekConstCost-exBudgetCPU")] = 1L << 62;
         CostModel twoConst = CostModelLoader.FromFlat(twice, 3, Variant.E);
-        Assert.Equal((ulong)long.MaxValue, Evaluator.Run(new ApplyTerm<DeBruijn>(new LambdaTerm<DeBruijn>(new(0), Unit), Unit), twoConst, 3, null).ExUnits.Steps);
+        Assert.Equal((ulong)long.MaxValue, Evaluator.Run(new ApplyTerm<DeBruijn>(new LambdaTerm<DeBruijn>(new(0), Unit), Unit), twoConst, 3, null).Steps);
         Assert.Equal(new ExBudget(long.MaxValue, long.MinValue), new ExBudget(long.MaxValue, long.MinValue) + new ExBudget(1, -1));
         Assert.Equal(new ExBudget(long.MaxValue, long.MinValue), ExBudget.Zero - new ExBudget(long.MinValue, long.MaxValue) - new ExBudget(0, 2));
     }
@@ -333,7 +333,8 @@ public sealed class CostModelTests
     [Fact]
     public void MachinesShareOneImmutableDefault()
     {
-        BuiltinCostModel[] independent = DefaultCosts.Create();
+        BuiltinCostModel[] independent = [.. CostModel.Default.Builtins];
+        CostModel owned = CostModel.Default with { Builtins = [.. independent] };
         _ = Measure(); // Warm up the constructors and the allocation counter.
         (long ordinary, long prebuilt) = Measure();
         Assert.Equal(prebuilt, ordinary);
@@ -359,7 +360,7 @@ public sealed class CostModelTests
             long start = GC.GetAllocatedBytesForCurrentThread();
             GC.KeepAlive(new CekMachine());
             long middle = GC.GetAllocatedBytesForCurrentThread();
-            GC.KeepAlive(new CekMachine(ExBudget.Unlimited, independent));
+            GC.KeepAlive(new CekMachine(ExBudget.Unlimited, owned));
             return (middle - start, GC.GetAllocatedBytesForCurrentThread() - middle);
         }
     }

@@ -58,12 +58,12 @@ internal static class ProviderValues
     /// <exception cref="KeyNotFoundException">A required JSON property is missing.</exception>
     public static NativeScript NativeScript(JsonElement json) => json.GetProperty("type").GetString() switch
     {
-        "sig" => ScriptPubKey.Create(0, ScriptKeyHash(json.GetProperty("keyHash").GetString())),
-        "all" => ScriptAll.Create(1, Children(json)),
-        "any" => ScriptAny.Create(2, Children(json)),
-        "atLeast" => ScriptNOfK.Create(3, json.GetProperty("required").GetInt64(), Children(json)),
-        "after" => InvalidBefore.Create(4, json.GetProperty("slot").GetUInt64()),
-        "before" => InvalidHereafter.Create(5, json.GetProperty("slot").GetUInt64()),
+        "sig" => ScriptPubKey.Create(ScriptKeyHash(json.GetProperty("keyHash").GetString())),
+        "all" => ScriptAll.Create(Children(json)),
+        "any" => ScriptAny.Create(Children(json)),
+        "atLeast" => ScriptNOfK.Create(json.GetProperty("required").GetInt64(), Children(json)),
+        "after" => InvalidBefore.Create(json.GetProperty("slot").GetUInt64()),
+        "before" => InvalidHereafter.Create(json.GetProperty("slot").GetUInt64()),
         _ => throw new InvalidOperationException("Unknown native script type.")
     };
 

@@ -119,7 +119,7 @@ public class TypedIdTests
         Assert.Multiple(
             () => Assert.Equal("825820" + Convert.ToHexString(tx.Value) + "07", Convert.ToHexString(CborSerializer.Serialize(TransactionInput.Create(tx, 7)))),
             () => Assert.Equal("8200581C" + Convert.ToHexString(hash28.Value), Convert.ToHexString(CborSerializer.Serialize(Credential.Create(0, hash28)))),
-            () => Assert.Equal("82005820" + Convert.ToHexString(datum.Value), Convert.ToHexString(CborSerializer.Serialize(DatumHashOption.Create(0, datum)))),
+            () => Assert.Equal("82005820" + Convert.ToHexString(datum.Value), Convert.ToHexString(CborSerializer.Serialize(DatumHashOption.Create(datum)))),
             () => Assert.Equal("A1581C" + Convert.ToHexString(policy.Value) + "A1416101",
                 Convert.ToHexString(CborSerializer.Serialize(MultiAssetOutput.Create([new(policy, TokenBundleOutput.Create([new(Convert.FromHexString("61"), 1UL)]))])))));
     }

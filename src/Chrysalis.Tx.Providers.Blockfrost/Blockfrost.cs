@@ -229,8 +229,8 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
         TransactionInput outref = TransactionInput.Create(TxId.Parse(hash), index);
         DatumOption? datum = utxo switch
         {
-            { InlineDatum: { } inline } => InlineDatumOption.Create(1, new CborEncodedValue(HexStringCache.FromHexString(inline))),
-            { DataHash: { Length: 64 } dataHash } => DatumHashOption.Create(0, DatumHash.Parse(dataHash)),
+            { InlineDatum: { } inline } => InlineDatumOption.Create(new CborEncodedValue(HexStringCache.FromHexString(inline))),
+            { DataHash: { Length: 64 } dataHash } => DatumHashOption.Create(DatumHash.Parse(dataHash)),
             { DataHash: not null } => throw ProviderHttp.Unusable(Provider, operation, "invalid datum hash"),
             _ => null
         };
@@ -272,15 +272,15 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
             {
                 JsonElement native = element.GetProperty("json");
                 if (native.ValueKind != JsonValueKind.Object) { throw ProviderHttp.Unusable(Provider, operation, "missing native script object"); }
-                return MultiSigScript.Create(0, ProviderValues.NativeScript(native));
+                return MultiSigScript.Create(ProviderValues.NativeScript(native));
             }
             byte[] bytes = HexStringCache.FromHexString(element.GetProperty("cbor").GetString()
                 ?? throw ProviderHttp.Unusable(Provider, operation, "missing script bytes"));
             return language switch
             {
-                "plutusV1" => PlutusV1Script.Create(1, bytes),
-                "plutusV2" => PlutusV2Script.Create(2, bytes),
-                _ => PlutusV3Script.Create(3, bytes)
+                "plutusV1" => PlutusV1Script.Create(bytes),
+                "plutusV2" => PlutusV2Script.Create(bytes),
+                _ => PlutusV3Script.Create(bytes)
             };
         }, Provider, operation);
         return ProviderValues.RequireScriptHash(script, scriptHash, Provider, operation);

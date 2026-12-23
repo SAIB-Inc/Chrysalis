@@ -25,7 +25,7 @@ public sealed class DeployScriptTests
         PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await new TxBuilder(new CliSnapshotProvider(CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1), [funds], header == 0x61 ? NetworkType.Mainnet : NetworkType.Preprod))
             .AddInput(funds)
             .SetChangeAddress(CliSnapshotProvider.Bech32(funds.Output))
-            .DeployScript(PlutusV3Script.Create(3, new byte[32]))
+            .DeployScript(PlutusV3Script.Create(new byte[32]))
             .CompleteAsync(TestContext.Current.CancellationToken)).Value);
 
         TransactionOutput deployed = Assert.Single(tx.Body.Outputs, output => output.ScriptRef is not null);

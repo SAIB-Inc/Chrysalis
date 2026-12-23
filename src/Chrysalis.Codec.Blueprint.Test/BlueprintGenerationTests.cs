@@ -245,7 +245,7 @@ public class ShapesBlueprintTests
         WalletAddress testnetAddress = created.TestnetAddress;
         WalletAddress mainnetAddress = created.MainnetAddress;
 
-        Script unapplied = PlutusV3Script.Create(3, Convert.FromHexString(compiledCode));
+        Script unapplied = PlutusV3Script.Create(Convert.FromHexString(compiledCode));
         Script applied = unapplied.ApplyParameters(policy);
         byte[] testnetBytes = [0x70, .. Convert.FromHexString(applied.HashHex())];
         byte[] mainnetBytes = [0x71, .. Convert.FromHexString(applied.HashHex())];
@@ -344,7 +344,7 @@ public class ParamsBlueprintTests
         string hash = created.Hash;
         Script script = created.Script;
 
-        Script unapplied = PlutusV3Script.Create(3, Convert.FromHexString(Params.ParamsParamsSpend.CompiledCode));
+        Script unapplied = PlutusV3Script.Create(Convert.FromHexString(Params.ParamsParamsSpend.CompiledCode));
         Script applied = unapplied.ApplyParameters(bytes).ApplyParameters(number);
         Assert.Equal(applied.HashHex(), hash);
         Assert.Equal(applied.Bytes().ToArray(), script.Bytes().ToArray());

@@ -54,7 +54,7 @@ public sealed class OutputBuilder
     /// <summary>Attaches a datum hash.</summary>
     public OutputBuilder WithDatumHash(DatumHash datumHash)
     {
-        _datum = DatumHashOption.Create(0, datumHash);
+        _datum = DatumHashOption.Create(datumHash);
         return this;
     }
 

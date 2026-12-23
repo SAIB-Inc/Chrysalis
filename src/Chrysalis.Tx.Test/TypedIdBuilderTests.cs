@@ -52,7 +52,7 @@ public sealed class TypedIdBuilderTests
         ("AddMint policy, one signer", () => Task.FromResult(Bytes(Simple().AddMint(PolicyId.Parse(PolicyText), "00", 1, Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).Build()))),
         ("AddMint multi-asset, one signer", () => Task.FromResult(Bytes(Simple().AddMint(MintBuilder.Create().AddToken(PolicyId.Parse(PolicyText), "01", 2).Build(), Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).Build()))),
         ("AddWithdrawal script, one signer", () => Task.FromResult(Bytes(Simple().AddWithdrawal(Account, 0, Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).Build()))),
-        ("AddCertificate script, one signer", () => Task.FromResult(Bytes(Simple().AddCertificate(StakeRegistration.Create(0, Credential.Create(1, new Hash28(new byte[28]))), Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).Build()))),
+        ("AddCertificate script, one signer", () => Task.FromResult(Bytes(Simple().AddCertificate(StakeRegistration.Create(Credential.Create(1, new Hash28(new byte[28]))), Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).Build()))),
         ("WithDatumHash", () => Task.FromResult(Bytes(Simple().AddOutput(new OutputBuilder(BlockfrostTests.Address, Lovelace.FromAmount(2_000_000)).WithDatumHash(DatumHash.Parse(Hash32Text))).Build()))),
         ("PlutusScriptRef, one signer", () => Task.FromResult(Bytes(new TransactionBuilder()
             .AddInput(new InputBuilder(Input(2, 0), Output(10_000_000)).PlutusScriptRef(ScriptHash.Parse(PolicyText), PlutusInt.Create(0), PlutusInt.Create(1), KeyHash.Parse(SignerText)))
@@ -145,11 +145,11 @@ public sealed class TypedIdBuilderTests
     {
         byte[] bytes = new byte[32];
         bytes[0] = 0xAA;
-        return PlutusV3Script.Create(3, bytes);
+        return PlutusV3Script.Create(bytes);
     }
 
     // A policy the evaluator runs and accepts: for the rows that complete.
-    private static Script Policy() => PlutusV3Script.Create(3, TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
+    private static Script Policy() => PlutusV3Script.Create(TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
 
     private static TransactionBuilder Simple() => new TransactionBuilder().AddInput(Input(1, 0)).AddOutput(Output(4_000_000)).SetFee(200_000);
 

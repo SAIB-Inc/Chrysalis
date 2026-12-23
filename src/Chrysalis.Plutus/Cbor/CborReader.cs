@@ -12,15 +12,15 @@ namespace Chrysalis.Plutus.Cbor;
 /// Implements spec Appendix B (sections B.3–B.7) and PlutusCore/Data.hs:209-307.
 /// Works over ReadOnlyMemory to avoid copying.
 /// </summary>
-public static class CborReader
+internal static class CborReader
 {
     private const int MaxByteStringChunk = 64;
 
     private enum Kind : byte { List, Map, Constr }
 
-    private readonly record struct Frame(Kind Kind, int Start, long Remaining, ulong Index, bool Definite, bool BreakAfter);
+    private readonly record struct Frame(Kind Kind, int Start, long Remaining, ulong Index, bool BreakAfter);
 
-    public static UplcData DecodePlutusData(ReadOnlyMemory<byte> data)
+    internal static UplcData Decode(ReadOnlyMemory<byte> data)
     {
         int offset = 0;
         return ReadData(data.Span, ref offset);
@@ -114,12 +114,12 @@ public static class CborReader
                 if (At(span, offset) == 0xBF)
                 {
                     offset++;
-                    frames.Push(new(Kind.Map, valueCount, -1, 0, Definite: false, BreakAfter: false));
+                    frames.Push(new(Kind.Map, valueCount, -1, 0, BreakAfter: false));
                 }
                 else
                 {
                     int count = ReadCount(span, ref offset, 5);
-                    frames.Push(new(Kind.Map, valueCount, (long)count * 2, 0, Definite: true, BreakAfter: false));
+                    frames.Push(new(Kind.Map, valueCount, (long)count * 2, 0, BreakAfter: false));
                 }
 
                 return null;
@@ -165,12 +165,12 @@ public static class CborReader
         if (At(span, offset) == 0x9F)
         {
             offset++;
-            frames.Push(new(kind, valueCount, -1, index, Definite: false, BreakAfter: breakAfter));
+            frames.Push(new(kind, valueCount, -1, index, BreakAfter: breakAfter));
         }
         else
         {
             int count = ReadCount(span, ref offset, 4);
-            frames.Push(new(kind, valueCount, count, index, Definite: true, BreakAfter: breakAfter));
+            frames.Push(new(kind, valueCount, count, index, BreakAfter: breakAfter));
         }
     }
 
@@ -179,9 +179,9 @@ public static class CborReader
         ReadOnlySpan<UplcData> items = values.From(frame.Start);
         UplcData built = frame.Kind switch
         {
-            Kind.List => new UplcDataList(items.IsEmpty ? [] : ImmutableArray.Create(items), frame.Definite),
+            Kind.List => new UplcDataList(items.IsEmpty ? [] : ImmutableArray.Create(items)),
             Kind.Map => new UplcDataMap(Pairs(items)),
-            Kind.Constr => new UplcDataConstr(new BigInteger(frame.Index), items.IsEmpty ? [] : ImmutableArray.Create(items), frame.Definite),
+            Kind.Constr => new UplcDataConstr(new BigInteger(frame.Index), items.IsEmpty ? [] : ImmutableArray.Create(items)),
             _ => throw new InvalidOperationException($"CBOR: unknown frame kind {frame.Kind}.")
         };
         values.Truncate(frame.Start);

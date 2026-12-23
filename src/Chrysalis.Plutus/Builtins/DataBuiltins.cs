@@ -3,7 +3,6 @@ using System.Collections.Immutable;
 using System.Numerics;
 using Chrysalis.Plutus.Cek;
 using Chrysalis.Plutus.Types;
-using Chrysalis.Plutus.Cbor;
 using static Chrysalis.Plutus.Builtins.BuiltinHelpers;
 
 namespace Chrysalis.Plutus.Builtins;
@@ -225,7 +224,7 @@ internal static class DataBuiltins
     internal static CekValue SerialiseData(CekValue[] args)
     {
         UplcData d = UnwrapData(args[0]);
-        byte[] encoded = CborWriter.EncodePlutusData(d);
+        byte[] encoded = d.ToCbor();
         return ByteStringResult(encoded);
     }
 

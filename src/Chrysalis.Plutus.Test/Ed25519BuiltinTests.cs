@@ -75,12 +75,12 @@ public sealed class Ed25519BuiltinTests
         Assert.Equal(BoolConstant.True, Assert.IsType<ConstTerm<DeBruijn>>(validEval).Value);
         Assert.True(validUnits.Steps > 0);
 
-        EvaluationResult validScriptResult = Evaluator.EvaluateScript(
+        ExUnitsResult validScriptResult = Evaluator.EvaluateScript(
             EncodeBranchScript(validTerm, expectTrue: true),
             Array.Empty<UplcData>(),
             3,
             11);
-        Assert.True(validScriptResult.ExUnits.Steps > 0);
+        Assert.True(validScriptResult.Steps > 0);
 
         byte[] smallRSig = CreateSmallOrderRSig(IdentityHex, validPk, Convert.FromHexString(Rfc8032Test1SeedHex));
         (byte[] mixedPk, byte[] mixedMsg, byte[] mixedSig) = CreateMixedOrderForgery();
@@ -97,12 +97,12 @@ public sealed class Ed25519BuiltinTests
             Assert.Equal(BoolConstant.False, Assert.IsType<ConstTerm<DeBruijn>>(eval).Value);
             Assert.True(units.Steps > 0);
 
-            EvaluationResult falseScriptResult = Evaluator.EvaluateScript(
+            ExUnitsResult falseScriptResult = Evaluator.EvaluateScript(
                 EncodeBranchScript(term, expectTrue: false),
                 Array.Empty<UplcData>(),
                 3,
                 11);
-            Assert.True(falseScriptResult.ExUnits.Steps > 0);
+            Assert.True(falseScriptResult.Steps > 0);
 
             _ = Assert.Throws<EvaluationException>(() => Evaluator.EvaluateScript(
                 EncodeBranchScript(term, expectTrue: true),

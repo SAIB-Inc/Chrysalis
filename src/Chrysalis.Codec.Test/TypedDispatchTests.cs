@@ -325,16 +325,16 @@ public sealed class TypedDispatchTests
     [Fact]
     public void GenericUnionsGenericCollectionsAndAddressRoundTripThroughCache()
     {
-        GenericDispatchChoice<int> intUnion = GenericDispatchPresent<int>.Create(0, 77);
+        GenericDispatchChoice<int> intUnion = GenericDispatchPresent<int>.Create(77);
         GenericDispatchChoice<int> intRound = CborSerializer.Deserialize<GenericDispatchChoice<int>>(CborSerializer.Serialize(intUnion));
         Assert.True(intRound is GenericDispatchPresent<int> presentInt && presentInt.Value == 77);
 
-        GenericDispatchChoice<string> strUnion = GenericDispatchAbsent<string>.Create(1);
+        GenericDispatchChoice<string> strUnion = GenericDispatchAbsent<string>.Create();
         GenericDispatchChoice<string> strRound = CborSerializer.Deserialize<GenericDispatchChoice<string>>(CborSerializer.Serialize(strUnion));
         Assert.True(strRound is GenericDispatchAbsent<string> absentStr && absentStr.Tag == 1);
 
-        DRep drep = Abstain.Create(2);
-        GenericDispatchChoice<DRep> drepUnion = GenericDispatchPresent<DRep>.Create(0, drep);
+        DRep drep = Abstain.Create();
+        GenericDispatchChoice<DRep> drepUnion = GenericDispatchPresent<DRep>.Create(drep);
         GenericDispatchChoice<DRep> drepRound = CborSerializer.Deserialize<GenericDispatchChoice<DRep>>(CborSerializer.Serialize(drepUnion));
         Assert.True(drepRound is GenericDispatchPresent<DRep> presentDrep && presentDrep.Value.Raw.Span.SequenceEqual(drep.Raw.Span));
 
@@ -467,11 +467,11 @@ public sealed class TypedDispatchTests
                     object? boxed = GenericSerializationUtil.Read(txListBytes, typeof(CborList<TransactionInput>));
                     if (boxed is not CborList<TransactionInput> listObj || listObj.Count != 1) { throw new InvalidOperationException("Boxed CborList<TransactionInput> failed."); }
 
-                    byte[] drepListBytes = CborSerializer.Serialize(CborList.Create<DRep>([Abstain.Create(2)]));
+                    byte[] drepListBytes = CborSerializer.Serialize(CborList.Create<DRep>([Abstain.Create()]));
                     CborList<DRep> dreps = CborSerializer.Deserialize<CborList<DRep>>(drepListBytes);
                     if (dreps.Count != 1) { throw new InvalidOperationException("CborList<DRep> failed without CodeGen."); }
 
-                    byte[] extOptBytes = CborSerializer.Serialize<ExternalOpt<int>>(ExternalOptSome<int>.Create(0, 123));
+                    byte[] extOptBytes = CborSerializer.Serialize<ExternalOpt<int>>(ExternalOptSome<int>.Create(123));
                     ExternalOpt<int> decodedOpt = CborSerializer.Deserialize<ExternalOpt<int>>(extOptBytes);
                     if (decodedOpt is not ExternalOptSome<int> someVal || someVal.Value != 123)
                     {
@@ -656,7 +656,7 @@ public sealed class TypedDispatchTests
         Assert.Equal(0, MeasureZero(() => _ = CborSerializer.GetEncodedLength(box), () => sink += CborSerializer.GetEncodedLength(box)));
 
         // A union read holds its case, so it allocates exactly the case's box.
-        byte[] drepWire = CborSerializer.Serialize<DRep>(Abstain.Create(2));
+        byte[] drepWire = CborSerializer.Serialize<DRep>(Abstain.Create());
         object? boxed = null;
         OfficialUnionFirstFamilyTests.AssertOneCaseBox(() => sink += CborSerializer.Deserialize<DRep>(drepWire).Raw.Length, () => boxed = Abstain.Read(drepWire));
 
@@ -666,7 +666,7 @@ public sealed class TypedDispatchTests
         byte[] ulongWire = [0x18, 0x2A];
         Assert.Equal(0, MeasureZero(() => _ = CborSerializer.Deserialize<ulong>(ulongWire), () => sink += (long)CborSerializer.Deserialize<ulong>(ulongWire)));
 
-        SingleHostName hostCase = SingleHostName.Create(1, "example.com", 3001);
+        SingleHostName hostCase = SingleHostName.Create("example.com", 3001);
         byte[] relayListWire = CborSerializer.Serialize(CborList.Create<Relay>([hostCase]));
         CborList<Relay> relayList = CborList<Relay>.Read(relayListWire);
         OfficialUnionFirstFamilyTests.AssertOneCaseBox(

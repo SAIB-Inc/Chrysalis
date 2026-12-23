@@ -4,7 +4,6 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
-using Chrysalis.Plutus.Cbor;
 using Chrysalis.Plutus.Types;
 using Chrysalis.Plutus.VM.Models;
 using Chrysalis.Tx.Builders;
@@ -96,11 +95,11 @@ public class X7PlutusMapTests
             "[(force (builtin headList)) [(force (force (builtin sndPair))) [(builtin unConstrData) " +
             "[(force (builtin headList)) [(force (builtin tailList)) [(force (force (builtin sndPair))) [(builtin unConstrData) " +
             "[(force (builtin headList)) [(force (builtin tailList)) [(force (builtin tailList)) [(force (force (builtin sndPair))) [(builtin unConstrData) ctx]]]]]]]]]]]]]))";
-        PlutusV3Script script = PlutusV3Script.Create(3, TestScripts.Wrap(source));
+        PlutusV3Script script = PlutusV3Script.Create(TestScripts.Wrap(source));
         byte[] scriptAddress = [0x70, .. Convert.FromHexString(((Script)script).HashHex())];
         TransactionInput outref = TransactionInput.Create(new TxId(new byte[32]), 0);
         PostAlonzoTransactionOutput utxo = PostAlonzoTransactionOutput.Create(
-            new Address(scriptAddress), Lovelace.Create(5_000_000), InlineDatumOption.Create(1, new CborEncodedValue(bytes)));
+            new Address(scriptAddress), Lovelace.Create(5_000_000), InlineDatumOption.Create(new CborEncodedValue(bytes)));
         TransactionBuilder builder = new TransactionBuilder()
             .AddInput(new InputBuilder(outref, utxo).PlutusScriptInlineDatum(script, PlutusInt.Create(0)))
             .AddOutput([0x60, .. new byte[28]], Lovelace.Create(4_800_000))
@@ -120,7 +119,7 @@ public class X7PlutusMapTests
     public void ConvertsLikeTheVmReader(string hex)
     {
         byte[] bytes = Convert.FromHexString(hex);
-        UplcData expected = CborReader.DecodePlutusData(bytes);
+        UplcData expected = UplcData.FromCbor(bytes);
         UplcData converted = ScriptContextBuilder.CodecPlutusDataToVm(CodecPlutusData.Read(bytes));
         Assert.True(SameData(expected, converted), $"Converted datum differed from VM reader for {hex}.");
     }
@@ -198,7 +197,7 @@ public class X7PlutusMapTests
             switch (left, right)
             {
                 case (UplcDataConstr a, UplcDataConstr b)
-                    when a.Tag == b.Tag && a.Fields.Length == b.Fields.Length && !b.IsDefinite:
+                    when a.Tag == b.Tag && a.Fields.Length == b.Fields.Length:
                     for (int i = 0; i < a.Fields.Length; i++)
                     {
                         pairs.Push((a.Fields[i], b.Fields[i]));
@@ -206,7 +205,7 @@ public class X7PlutusMapTests
 
                     break;
                 case (UplcDataList a, UplcDataList b)
-                    when a.Values.Length == b.Values.Length && b.IsDefinite == b.Values.IsEmpty:
+                    when a.Values.Length == b.Values.Length:
                     for (int i = 0; i < a.Values.Length; i++)
                     {
                         pairs.Push((a.Values[i], b.Values[i]));

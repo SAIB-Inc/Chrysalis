@@ -81,7 +81,7 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
     [Fact]
     public void FailedScript_MessageNamesTheScriptByItsHash()
     {
-        Script script = PlutusV3Script.Create(3, TestScripts.Wrap($"(program 1.0.0 (lam redeemer {TracedError}))"));
+        Script script = PlutusV3Script.Create(TestScripts.Wrap($"(program 1.0.0 (lam redeemer {TracedError}))"));
         TransactionBuilder builder = WithMaximum(Mint(3, TracedError));
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => builder.Evaluate([Funds], null));
         Assert.Contains(script.HashHex(), failure.Message, StringComparison.OrdinalIgnoreCase);
@@ -122,9 +122,9 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
         byte[] wrapped = TestScripts.Wrap($"(program 1.0.0 (lam redeemer {result}))");
         Script script = language switch
         {
-            1 => PlutusV1Script.Create(1, wrapped),
-            2 => PlutusV2Script.Create(2, wrapped),
-            _ => PlutusV3Script.Create(3, wrapped)
+            1 => PlutusV1Script.Create(wrapped),
+            2 => PlutusV2Script.Create(wrapped),
+            _ => PlutusV3Script.Create(wrapped)
         };
         const string asset = "00";
         string policy = script.HashHex();

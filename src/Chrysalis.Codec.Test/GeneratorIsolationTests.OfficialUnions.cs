@@ -119,7 +119,7 @@ public partial class GeneratorIsolationTests
                     byte[] chunk = new byte[64];
                     byte[] payload = [..chunk, 0x2A];
                     byte[] wire = [0x83, 0x01, 0x02, 0x5F, 0x58, 0x40, ..chunk, 0x41, 0x2A, 0xFF];
-                    RoundTrip(new U7(Positional.Create(1, 2, payload)), U7.Read, wire);
+                    RoundTrip(new U7(Positional.Create(2, payload)), U7.Read, wire);
                     if (U7.Read(wire) is not Positional { Index: 1, Count: 2, Payload.Length: 65 })
                         throw new InvalidOperationException("Positional properties did not round-trip in wire order.");
                     RoundTrip(new U8(Constr.Create(2)), U8.Read, [0xD8, 0x7A, 0x81, 0x02]);
@@ -391,8 +391,8 @@ public partial class GeneratorIsolationTests
             {
                 public static string Exercise()
                 {
-                    Opt<int> some = OptSome<int>.Create(0, 99);
-                    Opt<int> none = OptNone<int>.Create(1);
+                    Opt<int> some = OptSome<int>.Create(99);
+                    Opt<int> none = OptNone<int>.Create();
                     Opt<int> empty = new OptEmpty<int>();
                     if (!empty.Raw.IsEmpty || !CborSerializer.Serialize(empty).AsSpan().SequenceEqual(Convert.FromHexString("D87A80")))
                         throw new InvalidOperationException("0-field OptEmpty<int> writes its own bytes mismatch.");
@@ -402,7 +402,7 @@ public partial class GeneratorIsolationTests
                     Opt<int> backSome = Opt<int>.Read(someWire);
                     Opt<int> backNone = Opt<int>.Read(CborSerializer.Serialize(none));
                     Opt<int> backEmpty = Opt<int>.Read(CborSerializer.Serialize(empty));
-                    IntOption closed = OptSome<int>.Create(0, 7);
+                    IntOption closed = OptSome<int>.Create(7);
                     byte[] hintedBytes = CborSerializer.Serialize(HintedContainer.Create(0, closed));
                     HintedContainer hinted = HintedContainer.Read(hintedBytes);
                     TwoBoxes pos = TwoBoxes.Read(Convert.FromHexString("182A"));
@@ -1066,8 +1066,8 @@ public partial class GeneratorIsolationTests
         Assert.Equal("Probe.S1", u1.Value!.GetType().FullName);
         Assert.Equal("Probe.S2", u2.Value!.GetType().FullName);
 
-        object s1 = asm.GetType("Probe.S1", true)!.GetMethod("Create")!.Invoke(null, [0, 5])!;
-        object s2 = asm.GetType("Probe.S2", true)!.GetMethod("Create")!.Invoke(null, [0, "a"])!;
+        object s1 = asm.GetType("Probe.S1", true)!.GetMethod("Create")!.Invoke(null, [5])!;
+        object s2 = asm.GetType("Probe.S2", true)!.GetMethod("Create")!.Invoke(null, ["a"])!;
         Assert.Equal(new byte[] { 0x82, 0x00, 0x05 }, ((ICborType)s1).Raw.ToArray());
         Assert.Equal(new byte[] { 0x82, 0x00, 0x61, 0x61 }, ((ICborType)s2).Raw.ToArray());
 
@@ -2260,9 +2260,9 @@ public partial class GeneratorIsolationTests
                         if (SecNullUnion.Read(okB) is not SecNullB { Tag: 0, Num: 5 } b || !CborSerializer.Serialize(new SecNullUnion(b)).AsSpan().SequenceEqual(okB))
                             throw new InvalidOperationException("SecNullB valid wire failed.");
                     }
-                    if (!CborSerializer.Serialize(new SecNullUnion(SecNullA.Create(0, "a"))).AsSpan().SequenceEqual(new byte[] { 0x82, 0x00, 0x61, 0x61 }))
+                    if (!CborSerializer.Serialize(new SecNullUnion(SecNullA.Create("a"))).AsSpan().SequenceEqual(new byte[] { 0x82, 0x00, 0x61, 0x61 }))
                         throw new InvalidOperationException("SecNullA.Create failed.");
-                    if (!CborSerializer.Serialize(new SecNullUnion(SecNullB.Create(0, 5))).AsSpan().SequenceEqual(new byte[] { 0x82, 0x00, 0x05 }))
+                    if (!CborSerializer.Serialize(new SecNullUnion(SecNullB.Create(5))).AsSpan().SequenceEqual(new byte[] { 0x82, 0x00, 0x05 }))
                         throw new InvalidOperationException("SecNullB.Create failed.");
                     if (SecNullUnion.Read(new byte[] { 0x82, 0x00, 0x61, 0x61, 0x05 }, out int consumedA) is not SecNullA { Tag: 0, Text: "a" } || consumedA != 4)
                         throw new InvalidOperationException("SecNullA streaming slice failed.");
@@ -2329,8 +2329,8 @@ public partial class GeneratorIsolationTests
                             || !CborSerializer.Serialize(new LaterDiscUnion(LaterDiscA.Read(wireA))).AsSpan().SequenceEqual(wireA))
                             throw new InvalidOperationException("LaterDiscA round-trip failed.");
                     }
-                    if (!CborSerializer.Serialize(new LaterDiscUnion(LaterDiscA.Create(0, 7, "a"))).AsSpan().SequenceEqual(fullA)
-                        || !CborSerializer.Serialize(new LaterDiscUnion(LaterDiscA.Create(0, 7))).AsSpan().SequenceEqual(nullA))
+                    if (!CborSerializer.Serialize(new LaterDiscUnion(LaterDiscA.Create(7, "a"))).AsSpan().SequenceEqual(fullA)
+                        || !CborSerializer.Serialize(new LaterDiscUnion(LaterDiscA.Create(7))).AsSpan().SequenceEqual(nullA))
                         throw new InvalidOperationException("LaterDiscA.Create round-trip failed.");
 
                     foreach (byte[] wireB in new byte[][] { nullB, fullB, indefNullB })
@@ -2340,7 +2340,7 @@ public partial class GeneratorIsolationTests
                             || !CborSerializer.Serialize(new LaterDiscUnion(LaterDiscB.Read(wireB))).AsSpan().SequenceEqual(wireB))
                             throw new InvalidOperationException("LaterDiscB round-trip failed.");
                     }
-                    if (!CborSerializer.Serialize(new LaterDiscUnion(LaterDiscB.Create(0, "hi", 3))).AsSpan().SequenceEqual(fullB))
+                    if (!CborSerializer.Serialize(new LaterDiscUnion(LaterDiscB.Create("hi", 3))).AsSpan().SequenceEqual(fullB))
                         throw new InvalidOperationException("LaterDiscB.Create round-trip failed.");
 
                     if (LaterDiscUnion.Read(new byte[] { 0x83, 0x00, 0xF6, 0x07, 0x01 }, out int consumedA) is not LaterDiscA { Count: 7 } || consumedA != 4)

@@ -1,7 +1,7 @@
 using Chrysalis.Plutus.Cek;
+using Chrysalis.Plutus.Types;
 using static Chrysalis.Plutus.Types.DefaultFunction;
 using DefaultFunction = Chrysalis.Plutus.Types.DefaultFunction;
-using Version = Chrysalis.Plutus.Types.Version;
 
 namespace Chrysalis.Plutus.VM.EvalTx;
 
@@ -61,16 +61,16 @@ internal static class Availability
         return mask;
     }
 
-    internal static bool HasProgramVersion(int language, int pv, Version version) =>
-        version == new Version(1, 0, 0) || ((language == 3 || pv >= VanRossem) && version == new Version(1, 1, 0))
-        || (pv >= Dijkstra && version == new Version(1, 2, 0));
+    internal static bool HasProgramVersion(int language, int pv, ProgramVersion version) =>
+        version == new ProgramVersion(1, 0, 0) || ((language == 3 || pv >= VanRossem) && version == new ProgramVersion(1, 1, 0))
+        || (pv >= Dijkstra && version == new ProgramVersion(1, 2, 0));
 
     internal static Variant VariantFor(int language, int pv) => language >= 3
         ? (pv < VanRossem ? Variant.C : pv < Dijkstra ? Variant.E : Variant.G)
         : pv < 9 ? Variant.A : pv < VanRossem ? Variant.B : pv < Dijkstra ? Variant.D : Variant.F;
 
     // PlutusLedgerApi/Common/Eval.hs:144-148 (defaultCaserBuiltinFor).
-    internal static Caser CaserFor(int pv, Version version) => pv < VanRossem ? Caser.Unavailable
+    internal static Caser CaserFor(int pv, ProgramVersion version) => pv < VanRossem ? Caser.Unavailable
         : pv < Dijkstra || version.Major < 1 || (version.Major == 1 && version.Minor < 2) ? Caser.NoData : Caser.Full;
 
     // PlutusLedgerApi/Common/Versions.hs:389-399: maxBoundsByPV applies from vanRossem (PV 11).

@@ -22,28 +22,28 @@ public sealed class CertificateCredentialTests
         Credential author = Credential.Create(1, new Hash28(new byte[28]));
         Credential hot = Credential.Create(0, new Hash28(Enumerable.Repeat((byte)1, 28).ToArray()));
         PoolId pool = new([.. Enumerable.Repeat((byte)2, 28)]);
-        Abstain drep = Abstain.Create(2);
+        Abstain drep = Abstain.Create();
         (Certificate Certificate, string Rule)[] cases =
         [
-            (StakeRegistration.Create(0, author), "none"),
-            (StakeDeregistration.Create(1, author), "author"),
-            (StakeDelegation.Create(2, author, pool), "author"),
+            (StakeRegistration.Create(author), "none"),
+            (StakeDeregistration.Create(author), "author"),
+            (StakeDelegation.Create(author, pool), "author"),
             (PoolRegistration.Read(Convert.FromHexString($"8A03{Hash28}{Hash32}0000D81E82011864581DE0{new string('0', 56)}8080F6")), "none"),
-            (PoolRetirement.Create(4, pool, 1), "none"),
+            (PoolRetirement.Create(pool, 1), "none"),
             (GenesisKeyDelegation.Read(GenesisWire), "reject"),
             (MoveInstantaneousRewardsCert.Read(Convert.FromHexString("820682001A004C4B40")), "reject"),
-            (RegCert.Create(7, author, 1), "author"),
-            (UnRegCert.Create(8, author, 1), "author"),
-            (VoteDelegCert.Create(9, author, drep), "author"),
-            (StakeVoteDelegCert.Create(10, author, pool, drep), "author"),
-            (StakeRegDelegCert.Create(11, author, pool, 1), "author"),
-            (VoteRegDelegCert.Create(12, author, drep, 1), "author"),
-            (StakeVoteRegDelegCert.Create(13, author, pool, drep, 1), "author"),
-            (AuthCommitteeHotCert.Create(14, author, hot), "author"),
-            (ResignCommitteeColdCert.Create(15, author, null), "author"),
-            (RegDrepCert.Create(16, author, 1, null), "author"),
-            (UnRegDrepCert.Create(17, author, 1), "author"),
-            (UpdateDrepCert.Create(18, author, null), "author"),
+            (RegCert.Create(author, 1), "author"),
+            (UnRegCert.Create(author, 1), "author"),
+            (VoteDelegCert.Create(author, drep), "author"),
+            (StakeVoteDelegCert.Create(author, pool, drep), "author"),
+            (StakeRegDelegCert.Create(author, pool, 1), "author"),
+            (VoteRegDelegCert.Create(author, drep, 1), "author"),
+            (StakeVoteRegDelegCert.Create(author, pool, drep, 1), "author"),
+            (AuthCommitteeHotCert.Create(author, hot), "author"),
+            (ResignCommitteeColdCert.Create(author, null), "author"),
+            (RegDrepCert.Create(author, 1, null), "author"),
+            (UnRegDrepCert.Create(author, 1), "author"),
+            (UpdateDrepCert.Create(author, null), "author"),
             (PoolRegistrationWithBlsKey.Read(Convert.FromHexString($"8B03{Hash28}{Hash32}F60000D81E82011864581DE0{new string('0', 56)}8080F6")), "none")
         ];
         Assert.Equal(typeof(Certificate).GetConstructors().Where(c => c.GetParameters().Length == 1)

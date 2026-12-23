@@ -1,5 +1,4 @@
 using System.Numerics;
-using Chrysalis.Plutus.Cbor;
 using Chrysalis.Plutus.Types;
 using Xunit;
 
@@ -24,7 +23,7 @@ public sealed class CborReaderTests
     [InlineData("d86683008000")]
     [InlineData("d8669f008000ff")]
     public void CborReaderRefusesWhatTheNodeRefuses(string hex) =>
-        _ = Assert.Throws<InvalidOperationException>(() => CborReader.DecodePlutusData(Convert.FromHexString(hex)));
+        _ = Assert.Throws<InvalidOperationException>(() => UplcData.FromCbor(Convert.FromHexString(hex)));
 
     public static TheoryData<string, byte[], UplcData> ValidCases()
     {
@@ -37,7 +36,7 @@ public sealed class CborReaderTests
             { "chunked small bignum", Convert.FromHexString("c25f41014102ff"), new UplcDataInteger(258) },
             { "64-byte definite byte string", definite64, new UplcDataByteString(sixtyFour) },
             { "65-byte chunked bignum", Convert.FromHexString("c25f5840" + new string('f', 128) + "41ffff"), new UplcDataInteger(pow520Minus1) },
-            { "writer round-trip 65-byte bignum", CborWriter.EncodePlutusData(new UplcDataInteger(pow520Minus1)), new UplcDataInteger(pow520Minus1) }
+            { "writer round-trip 65-byte bignum", new UplcDataInteger(pow520Minus1).ToCbor(), new UplcDataInteger(pow520Minus1) }
         };
     }
 
@@ -47,7 +46,7 @@ public sealed class CborReaderTests
     {
         _ = name;
         ArgumentNullException.ThrowIfNull(expected);
-        UplcData actual = CborReader.DecodePlutusData(input);
+        UplcData actual = UplcData.FromCbor(input);
         switch (expected)
         {
             case UplcDataConstr ec:

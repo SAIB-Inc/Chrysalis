@@ -628,7 +628,7 @@ public sealed class RedeemerPointerTests
         }
     };
 
-    private static StakeDelegation Delegation(byte[] hash, int credential = 1) => StakeDelegation.Create(2, Credential.Create(credential, new Hash28(hash)), new PoolId(PoolHash));
+    private static StakeDelegation Delegation(byte[] hash, int credential = 1) => StakeDelegation.Create(Credential.Create(credential, new Hash28(hash)), new PoolId(PoolHash));
 
     private sealed record ChangeParameters(Dictionary<string, (string address, bool isChange)> Parties) : ITransactionParameters;
 

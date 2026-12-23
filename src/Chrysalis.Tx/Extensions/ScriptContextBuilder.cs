@@ -41,13 +41,9 @@ public static class ScriptContextBuilder
 
     private static VmConstr EmptyConstr(long tag) => new(new BigInteger(tag), []);
 
-    private static VmList List(IEnumerable<VmPlutusData> items)
-    {
-        ImmutableArray<VmPlutusData> arr = [.. items];
-        return new VmList(arr, IsDefinite: arr.IsEmpty);
-    }
+    private static VmList List(IEnumerable<VmPlutusData> items) => new([.. items]);
 
-    private static VmList EmptyList() => new([], IsDefinite: true);
+    private static VmList EmptyList() => new([]);
 
     private static VmMap Map(IEnumerable<(VmPlutusData Key, VmPlutusData Value)> entries) => new([.. entries]);
 
@@ -266,7 +262,7 @@ public static class ScriptContextBuilder
         ? option switch
         {
             DatumHashOption dh => Constr(1, CopyBytes(dh.DatumHash.AsSpan())),
-            InlineDatumOption inline => Constr(2, Plutus.Cbor.CborReader.DecodePlutusData(inline.Data.GetValue())),
+            InlineDatumOption inline => Constr(2, VmPlutusData.FromCbor(inline.Data.GetValue())),
             null => throw CborUnionWire.Uninitialized(nameof(DatumOption))
         }
         : EmptyConstr(0);
@@ -666,7 +662,7 @@ public static class ScriptContextBuilder
 
         DatumOption? datum = output is PostAlonzoTransactionOutput postAlonzo ? postAlonzo.Datum : null;
         return datum is DatumHashOption datumHash ? ResolveDatum(datumHash.DatumHash, lookupTable)
-            : datum is InlineDatumOption inline ? Plutus.Cbor.CborReader.DecodePlutusData(inline.Data.GetValue()) : null;
+            : datum is InlineDatumOption inline ? VmPlutusData.FromCbor(inline.Data.GetValue()) : null;
     }
 
     private static VmPlutusData? ResolveDatum(DatumHash datumHash, DataLookupTable lookupTable)
@@ -1356,13 +1352,13 @@ public static class ScriptContextBuilder
                     2 => FlatCosts(costModels?.PlutusV2),
                     _ => FlatCosts(costModels?.PlutusV3),
                 };
-                Plutus.VM.Models.EvaluationResult result =
+                Plutus.VM.Models.ExUnitsResult result =
                     Plutus.VM.EvalTx.Evaluator.EvaluateScript(flatBytes, arguments, version, protocolVersion, langCosts, budget: budget);
 
                 results.Add(new Plutus.VM.Models.EvaluationResult(
                     redeemer.Tag,
                     redeemer.Index,
-                    result.ExUnits));
+                    result));
             }
             catch (Exception ex)
             {

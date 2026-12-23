@@ -11,7 +11,7 @@ namespace Chrysalis.Plutus.Cbor;
 /// Implements spec Appendix B (sections B.3–B.7).
 /// Uses ArrayBufferWriter for efficient output.
 /// </summary>
-public static class CborWriter
+internal static class CborWriter
 {
     // An open container: Index counts the items written; Break closes an indefinite array.
     private record struct Cursor(UplcData Container, int Index, int Count, bool Break);
@@ -19,27 +19,15 @@ public static class CborWriter
     /// <summary>
     /// Encodes as the node's serialiseData: non-empty lists and constr fields indefinite, empty ones definite, maps definite.
     /// </summary>
-    public static byte[] EncodePlutusData(UplcData data)
+    internal static byte[] Encode(UplcData data)
     {
-        ArgumentNullException.ThrowIfNull(data);
         ArrayBufferWriter<byte> buffer = new();
-        WriteData(buffer, data, nodeForm: true);
-        return buffer.WrittenSpan.ToArray();
-    }
-
-    /// <summary>
-    /// Encodes UplcData to CBOR using definite-length Constr arrays and keeping each list's IsDefinite flag.
-    /// </summary>
-    public static byte[] EncodePlutusDataDefinite(UplcData data)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        ArrayBufferWriter<byte> buffer = new();
-        WriteData(buffer, data, nodeForm: false);
+        WriteData(buffer, data);
         return buffer.WrittenSpan.ToArray();
     }
 
     // Iterative and depth first: no nesting depth can overflow the stack (the node has no depth limit).
-    private static void WriteData(ArrayBufferWriter<byte> buffer, UplcData data, bool nodeForm)
+    private static void WriteData(ArrayBufferWriter<byte> buffer, UplcData data)
     {
         PooledStack<Cursor> open = new(16);
         try
@@ -56,7 +44,7 @@ public static class CborWriter
                         WritePlutusByteString(buffer, bs.Value.Span);
                         break;
                     case UplcDataList list:
-                        Open(buffer, ref open, list, list.Values.Length, nodeForm ? list.Values.IsEmpty : list.IsDefinite);
+                        Open(buffer, ref open, list, list.Values.Length, list.Values.IsEmpty);
                         break;
                     case UplcDataMap map:
                         WriteUnsigned(buffer, (ulong)map.Entries.Length, 5);
@@ -67,7 +55,7 @@ public static class CborWriter
                         break;
                     case UplcDataConstr constr:
                         WriteConstrTag(buffer, constr.Tag);
-                        Open(buffer, ref open, constr, constr.Fields.Length, !nodeForm || constr.Fields.IsEmpty);
+                        Open(buffer, ref open, constr, constr.Fields.Length, constr.Fields.IsEmpty);
                         break;
                     default:
                         throw new InvalidOperationException($"CBOR: cannot encode {next.GetType().Name}.");

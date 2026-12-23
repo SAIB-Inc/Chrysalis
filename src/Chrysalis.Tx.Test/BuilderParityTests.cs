@@ -166,7 +166,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     public async Task CompleteAsync_AcceptsADraftPricedAndEvaluatedOnTheLowBuilder(bool evaluated)
     {
         ResolvedInput funds = Funds(30_000_000);
-        Script policy = PlutusV3Script.Create(3, TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
+        Script policy = PlutusV3Script.Create(TestScripts.Wrap("(program 1.0.0 (lam ctx (con unit ())))"));
         TransactionBuilder draft = TransactionBuilder.Create(fixture.Pp(fixture.Row("F09"))).AddInput(funds.Outref).AddOutput(Other, Lovelace.Create(5_000_000))
             .AddMint(PolicyId.Parse(policy.HashHex()), "00", 1, policy, PlutusInt.Create(0)).CalculateFee([policy]);
         if (evaluated)
@@ -212,7 +212,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     {
         PolicyId policy = new(new byte[28]);
         TransactionBuilder low = TransactionBuilder.Create(fixture.Pp(fixture.Row("F01")))
-            .AddMint(policy, "41", 1, PlutusV3Script.Create(3, new byte[] { 1, 2, 3 }), Credential.Create(0, new Hash28(new byte[28])));
+            .AddMint(policy, "41", 1, PlutusV3Script.Create(new byte[] { 1, 2, 3 }), Credential.Create(0, new Hash28(new byte[28])));
         Assert.True(low.RedeemerSet.HasRedeemers);
     }
 
@@ -313,7 +313,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     private static TransactionBuilder Draft() => new TransactionBuilder().AddInput(Funds(30_000_000).Outref);
 
     private static Certificate StakeCertificate =>
-        StakeVoteRegDelegCert.Create(13, Credential.Create(0, new Hash28(new byte[28])), new PoolId(new byte[28]), Abstain.Create(2), 2_000_000);
+        StakeVoteRegDelegCert.Create(Credential.Create(0, new Hash28(new byte[28])), new PoolId(new byte[28]), Abstain.Create(), 2_000_000);
 
     private static Credential TypedRedeemer => Credential.Create(0, new Hash28(new byte[28]));
 

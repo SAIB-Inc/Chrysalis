@@ -15,7 +15,6 @@ using VmData = Chrysalis.Plutus.Types.UplcData;
 using VmInt = Chrysalis.Plutus.Types.UplcDataInteger;
 using VmList = Chrysalis.Plutus.Types.UplcDataList;
 using VmMap = Chrysalis.Plutus.Types.UplcDataMap;
-using VmReader = Chrysalis.Plutus.Cbor.CborReader;
 
 namespace Chrysalis.IntegrationTests;
 
@@ -74,7 +73,7 @@ internal static class DevnetContextAccess
         while (count < 0 ? reader.Buffer[0] != 0xFF : arguments.Count < count)
         {
             byte[] item = [.. reader.ReadDataItem()];
-            arguments.Add(VmReader.DecodePlutusData(item));
+            arguments.Add(VmData.FromCbor(item));
         }
         return new Blob(language, script, arguments);
     }

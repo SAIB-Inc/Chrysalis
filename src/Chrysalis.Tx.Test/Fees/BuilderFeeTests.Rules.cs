@@ -79,7 +79,7 @@ public sealed partial class BuilderFeeTests
     // A native-script mint of one token whose name is the given hex, paid out as change.
     private (TxBuilder Builder, string Policy) NativeMint(string nameHex)
     {
-        NativeScript script = ScriptPubKey.Create(0, new KeyHash(Key(0x22)));
+        NativeScript script = ScriptPubKey.Create(new KeyHash(Key(0x22)));
         string policy = script.HashHex();
         return (Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000).AddMint(PolicyId.Parse(policy), new() { [nameHex] = 1 }, script), policy);
     }
@@ -113,8 +113,8 @@ public sealed partial class BuilderFeeTests
     // A UTxO at a native script's address, and a reference input carrying the script. The script needs two keys.
     private static (NativeScript Script, ResolvedInput Spend, ResolvedInput Carrier) NativeScriptInput(byte id)
     {
-        NativeScript script = ScriptAll.Create(1, CborList.Create<NativeScript>(
-            [ScriptPubKey.Create(0, new KeyHash(Key(0x11))), ScriptPubKey.Create(0, new KeyHash(Key(0x22)))]));
+        NativeScript script = ScriptAll.Create(CborList.Create<NativeScript>(
+            [ScriptPubKey.Create(new KeyHash(Key(0x11))), ScriptPubKey.Create(new KeyHash(Key(0x22)))]));
         ResolvedInput spend = new(Utxo(id, 0).Outref, new OutputBuilder([0x70, .. script.Hash().AsSpan()], Lovelace.FromAmount(30_000_000)).Build());
         return (script, spend, NativeReference(Utxo(2, 5_000_000), script));
     }
@@ -152,7 +152,7 @@ public sealed partial class BuilderFeeTests
     public async Task FinalizeIgnoresAV3ReferenceScriptThatIsNotRun()
     {
         (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
-        PlutusV2Script v2 = PlutusV2Script.Create(2, script.ScriptBytes);
+        PlutusV2Script v2 = PlutusV2Script.Create(script.ScriptBytes);
         ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new Address((byte[])[input.Output.Address.Span[0], .. ((Script)v2).Hash().AsSpan()]),
             input.Output.Amount, DatumOptionExtensions.InlineDatumFrom(PlutusInt.Create(42))));
         ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.FromAmount(2_000_000)).WithScriptRef(script).Build());
@@ -277,7 +277,7 @@ public sealed partial class BuilderFeeTests
     public async Task NOptZeroBuildsBeforeVersion11()
     {
         PostMaryTransaction tx = Modern(await Transfer(Parameters(10), Utxo(1, 30_000_000), 2_000_000)
-            .AddProposal(Proposal(ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(nOpt: 0), null, null))).CompleteAsync(TestContext.Current.CancellationToken));
+            .AddProposal(Proposal(ParameterChangeAction.Create(ConwayProtocolParamUpdate.Create(nOpt: 0), null, null))).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ProposalProcedures!.Value);
     }
 
@@ -285,7 +285,7 @@ public sealed partial class BuilderFeeTests
     public async Task AMinorOf32BitsBuilds()
     {
         PostMaryTransaction tx = Modern(await Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
-            .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, uint.MaxValue), null))).CompleteAsync(TestContext.Current.CancellationToken));
+            .AddProposal(Proposal(HardForkInitiationAction.Create(ProtocolVersion.Create(11, uint.MaxValue), null))).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ProposalProcedures!.Value);
     }
 
@@ -333,7 +333,7 @@ public sealed partial class BuilderFeeTests
         (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
         byte[] other = [.. script.ScriptBytes.Span, 0x00];
         TransactionOutput carrying = new OutputBuilder(input.Output.Address.ToArray(), input.Output.Amount).WithInlineDatum(PlutusInt.Create(42))
-            .WithScriptRef(PlutusV3Script.Create(3, other)).Build();
+            .WithScriptRef(PlutusV3Script.Create(other)).Build();
         PostMaryTransaction tx = Modern(await ScriptSpend(pp, new ResolvedInput(input.Outref, carrying), collateral, script, (_, _, _) => Result(units.Mem, units.Steps))
             .CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal(script.ScriptBytes.ToArray(), Assert.Single(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).PlutusV3Scripts!.Value).ToArray());
@@ -393,7 +393,7 @@ public sealed partial class BuilderFeeTests
     public async Task NOptZeroIsRefused(ulong? major, string update)
     {
         ProtocolParamUpdate zero = update == "conway" ? ConwayProtocolParamUpdate.Create(nOpt: 0) : BabbageProtocolParamUpdate.Create(nOpt: 0);
-        TxBuilder builder = Transfer(Parameters(major), Utxo(1, 30_000_000), 2_000_000).AddProposal(Proposal(ParameterChangeAction.Create(0, zero, null, null)));
+        TxBuilder builder = Transfer(Parameters(major), Utxo(1, 30_000_000), 2_000_000).AddProposal(Proposal(ParameterChangeAction.Create(zero, null, null)));
         await Refused(() => builder.CompleteAsync(TestContext.Current.CancellationToken), "Proposal 0 sets the stake pool target to 0; protocol version 11 refuses that.");
     }
 
@@ -411,7 +411,7 @@ public sealed partial class BuilderFeeTests
     public async Task AMinorOver32BitsIsRefused()
     {
         TxBuilder builder = Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
-            .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, 1UL << 32), null)));
+            .AddProposal(Proposal(HardForkInitiationAction.Create(ProtocolVersion.Create(11, 1UL << 32), null)));
         await Refused(() => builder.CompleteAsync(TestContext.Current.CancellationToken), "Proposal 0 names protocol version 11.4294967296; the minor version must fit in 32 bits.");
     }
 
@@ -488,9 +488,9 @@ public sealed partial class BuilderFeeTests
             TransactionRule.OutputValueTooLarge => ValueTransfer(Parameters(11) with { MaxValueSize = CanonicalValue - 1 }),
             TransactionRule.TransactionTooLarge => Transfer(Parameters(11) with { MaxTransactionSize = size - 1 }, Utxo(1, 30_000_000), 2_000_000),
             TransactionRule.StakePoolTargetZero => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
-                .AddProposal(Proposal(ParameterChangeAction.Create(0, ConwayProtocolParamUpdate.Create(nOpt: 0), null, null))),
+                .AddProposal(Proposal(ParameterChangeAction.Create(ConwayProtocolParamUpdate.Create(nOpt: 0), null, null))),
             TransactionRule.ProtocolVersionMinorTooLarge => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
-                .AddProposal(Proposal(HardForkInitiationAction.Create(1, ProtocolVersion.Create(11, 1UL << 32), null))),
+                .AddProposal(Proposal(HardForkInitiationAction.Create(ProtocolVersion.Create(11, 1UL << 32), null))),
             TransactionRule.None or TransactionRule.ScriptTrailingBytes or TransactionRule.WrongNetwork or _ => throw new ArgumentOutOfRangeException(nameof(rule))
         };
         Assert.Equal(rule, (await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken))).Rule);

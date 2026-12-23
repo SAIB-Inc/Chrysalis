@@ -41,9 +41,9 @@ public class X40DeepBlockTests(ITestOutputHelper output)
         Leaf: Key("BA386209C0F81F9570B6FEB45CEDC2649144440157677C720BFD314A"),
         Reach: static block => (block.Block.TransactionWitnessSets.ElementAt(3).NativeScriptSet ?? throw new InvalidOperationException("Transaction 3 has no native scripts.")).MaxBy(static script => script.Raw.Length),
         Children: static node => node is ScriptAll ? node.Scripts : [],
-        Wrap: static child => ScriptAll.Create(1, CborList.Create([child])),
+        Wrap: static child => ScriptAll.Create(CborList.Create([child])),
         FreshLeaf: static leaf => leaf is ScriptPubKey key
-            ? ScriptPubKey.Create(0, key.KeyHash)
+            ? ScriptPubKey.Create(key.KeyHash)
             : throw new InvalidOperationException($"Unexpected native script leaf head {leaf.Raw.Span[0]:x2}."));
 
     [Theory]

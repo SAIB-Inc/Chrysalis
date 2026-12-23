@@ -494,11 +494,11 @@ public sealed class DevnetIntegrationTests
         Lovelace value = Lovelace.Create(3_000_000);
         byte[] datumHash = [.. Enumerable.Repeat((byte)0x11, 32)];
         CborEncodedValue inlineDatum = new(Convert.FromHexString("d87980"));
-        CborEncodedValue plutusV3 = new(CborSerializer.Serialize(PlutusV3Script.Create(3, Convert.FromHexString("450101002499"))));
-        CborEncodedValue native = new(CborSerializer.Serialize(MultiSigScript.Create(0, CborSerializer.Deserialize<NativeScript>(Convert.FromHexString("820180")))));
+        CborEncodedValue plutusV3 = new(CborSerializer.Serialize(PlutusV3Script.Create(Convert.FromHexString("450101002499"))));
+        CborEncodedValue native = new(CborSerializer.Serialize(MultiSigScript.Create(CborSerializer.Deserialize<NativeScript>(Convert.FromHexString("820180")))));
         _ = builder
-            .AddOutput(PostAlonzoTransactionOutput.Create(to, value, DatumHashOption.Create(0, new DatumHash(datumHash)), null))
-            .AddOutput(PostAlonzoTransactionOutput.Create(to, value, InlineDatumOption.Create(1, inlineDatum), null))
+            .AddOutput(PostAlonzoTransactionOutput.Create(to, value, DatumHashOption.Create(new DatumHash(datumHash)), null))
+            .AddOutput(PostAlonzoTransactionOutput.Create(to, value, InlineDatumOption.Create(inlineDatum), null))
             .AddOutput(PostAlonzoTransactionOutput.Create(to, value, null, plutusV3))
             .AddOutput(PostAlonzoTransactionOutput.Create(to, value, null, native));
     }

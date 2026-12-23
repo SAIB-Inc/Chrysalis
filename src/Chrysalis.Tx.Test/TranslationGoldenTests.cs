@@ -19,8 +19,6 @@ using VmData = Chrysalis.Plutus.Types.UplcData;
 using VmInt = Chrysalis.Plutus.Types.UplcDataInteger;
 using VmList = Chrysalis.Plutus.Types.UplcDataList;
 using VmMap = Chrysalis.Plutus.Types.UplcDataMap;
-using VmReader = Chrysalis.Plutus.Cbor.CborReader;
-using VmWriter = Chrysalis.Plutus.Cbor.CborWriter;
 
 namespace Chrysalis.Tx.Test;
 
@@ -282,7 +280,7 @@ public sealed class TranslationGoldenTests
                             Require(!header.TryReadSemanticTag(out _) && header.GetCurrentDataItemType() == CborDataItemType.ByteString
                                 && header.ReadSize() >= 0, "definite byte string", start);
                         }
-                        VmData data = VmReader.DecodePlutusData(Slice());
+                        VmData data = VmData.FromCbor(Slice());
                         Require((shape.Kind != Kind.Int || data is VmInt) && (shape.Kind != Kind.Bytes || data is VmBytes), shape.Kind.ToString(), start);
                         return data;
                     default: throw new ArgumentOutOfRangeException(nameof(shape));
@@ -333,7 +331,7 @@ public sealed class TranslationGoldenTests
 
     private static string Hex(VmData data)
     {
-        byte[] bytes = VmWriter.EncodePlutusData(data);
+        byte[] bytes = data.ToCbor();
         return Convert.ToHexStringLower(bytes.AsSpan(0, Math.Min(32, bytes.Length)));
     }
 }

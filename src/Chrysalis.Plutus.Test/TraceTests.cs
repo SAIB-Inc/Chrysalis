@@ -39,7 +39,7 @@ public sealed class TraceTests
     public void TraceRefusesANonStringMessage(string message) =>
         Assert.ThrowsAny<EvaluationException>(() => Evaluate($"[{Trace} {message} (con unit ())]"));
 
-    private static EvaluationResult Evaluate(string term)
+    private static ExUnitsResult Evaluate(string term)
     {
         byte[][] none = [];
         return Evaluator.EvaluateScript(FlatEncoder.EncodeProgram(UplcParser.NameToDeBruijn(UplcParser.Parse($"(program 1.0.0 {term})"))), none, 3, 11);

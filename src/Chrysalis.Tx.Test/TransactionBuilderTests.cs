@@ -37,11 +37,11 @@ public class TransactionBuilderTests
     {
         byte[] bytes = new byte[32];
         bytes[0] = 0xAA;
-        return PlutusV3Script.Create(3, bytes);
+        return PlutusV3Script.Create(bytes);
     }
 
     private static StakeRegistration MakeCertificate() =>
-        StakeRegistration.Create(0, Credential.Create(0, new Hash28(new byte[28])));
+        StakeRegistration.Create(Credential.Create(0, new Hash28(new byte[28])));
 
     // ── Auto-integrate RedeemerSet ──
 
@@ -356,7 +356,7 @@ public class TransactionBuilderTests
         TransactionBuilder builder = addFirst ? SimpleBuilder().AddMetadata(674, message) : SimpleBuilder();
         builder = auxiliaryData
             ? builder.SetAuxiliaryData(PostAlonzoAuxiliaryDataMap.Create(
-                transactionMetadata: nft, nativeScripts: CborList.Create<NativeScript>([ScriptPubKey.Create(0, new KeyHash(new byte[28]))])))
+                transactionMetadata: nft, nativeScripts: CborList.Create<NativeScript>([ScriptPubKey.Create(new KeyHash(new byte[28]))])))
             : builder.SetMetadata(nft);
 
         Transaction tx = (addFirst ? builder : builder.AddMetadata(674, message)).ComputeAndSetAuxDataHash().Build();
@@ -371,7 +371,7 @@ public class TransactionBuilderTests
     [Fact]
     public void PlutusV4ScriptIsRefusedNotFiledAsV3()
     {
-        TransactionBuilder builder = new TransactionBuilder().AddPlutusScript(PlutusV4Script.Create(4, new byte[32]));
+        TransactionBuilder builder = new TransactionBuilder().AddPlutusScript(PlutusV4Script.Create(new byte[32]));
         Assert.Equal("Unsupported Plutus version 4.", Assert.Throws<NotSupportedException>(() => builder.BuildWitnessSet()).Message);
     }
 
@@ -383,7 +383,7 @@ public class TransactionBuilderTests
     public void GetDeposit_RegCert_ReturnsCoinValue()
     {
         // Conway RegCert (tag 7) carries deposit in the certificate itself
-        Certificate cert = RegCert.Create(7, Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
+        Certificate cert = RegCert.Create(Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
         Assert.Equal(2_000_000UL, cert.GetDeposit(2_000_000, 500_000_000));
     }
 
@@ -391,7 +391,7 @@ public class TransactionBuilderTests
     public void GetDeposit_StakeRegistration_ReturnsKeyDeposit()
     {
         // Legacy StakeRegistration uses protocol parameter keyDeposit
-        Certificate cert = StakeRegistration.Create(0, Credential.Create(0, new Hash28(FakeCredentialHash)));
+        Certificate cert = StakeRegistration.Create(Credential.Create(0, new Hash28(FakeCredentialHash)));
         Assert.Equal(2_000_000UL, cert.GetDeposit(2_000_000, 500_000_000));
     }
 
@@ -399,7 +399,7 @@ public class TransactionBuilderTests
     public void GetDeposit_StakeDelegation_ReturnsZero()
     {
         // Non-registration certs return 0 deposit
-        Certificate cert = StakeDelegation.Create(2, Credential.Create(0, new Hash28(FakeCredentialHash)), new PoolId(new byte[28]));
+        Certificate cert = StakeDelegation.Create(Credential.Create(0, new Hash28(FakeCredentialHash)), new PoolId(new byte[28]));
         Assert.Equal(0UL, cert.GetDeposit(2_000_000, 500_000_000));
     }
 
@@ -407,7 +407,7 @@ public class TransactionBuilderTests
     public void GetRefund_UnRegCert_ReturnsCoinValue()
     {
         // Conway UnRegCert (tag 8) carries refund in the certificate
-        Certificate cert = UnRegCert.Create(8, Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
+        Certificate cert = UnRegCert.Create(Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
         Assert.Equal(2_000_000UL, cert.GetRefund(2_000_000, 500_000_000));
     }
 
@@ -415,7 +415,7 @@ public class TransactionBuilderTests
     public void GetRefund_StakeDeregistration_ReturnsKeyDeposit()
     {
         // Legacy StakeDeregistration refunds keyDeposit from protocol params
-        Certificate cert = StakeDeregistration.Create(1, Credential.Create(0, new Hash28(FakeCredentialHash)));
+        Certificate cert = StakeDeregistration.Create(Credential.Create(0, new Hash28(FakeCredentialHash)));
         Assert.Equal(2_000_000UL, cert.GetRefund(2_000_000, 500_000_000));
     }
 
@@ -423,7 +423,7 @@ public class TransactionBuilderTests
     public void GetRefund_PoolRetirement_ReturnsZero()
     {
         // The pool deposit is returned at the retirement epoch, not in the transaction.
-        Certificate cert = PoolRetirement.Create(4, new PoolId(FakeCredentialHash), 10);
+        Certificate cert = PoolRetirement.Create(new PoolId(FakeCredentialHash), 10);
         Assert.Equal(0UL, cert.GetRefund(2_000_000, 500_000_000));
     }
 
@@ -431,7 +431,7 @@ public class TransactionBuilderTests
     public void GetRefund_RegCert_ReturnsZero()
     {
         // Registration certs do not produce refunds
-        Certificate cert = RegCert.Create(7, Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
+        Certificate cert = RegCert.Create(Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
         Assert.Equal(0UL, cert.GetRefund(2_000_000, 500_000_000));
     }
 
@@ -439,7 +439,7 @@ public class TransactionBuilderTests
     public void GetDeposit_UnRegCert_ReturnsZero()
     {
         // Deregistration certs do not require deposits
-        Certificate cert = UnRegCert.Create(8, Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
+        Certificate cert = UnRegCert.Create(Credential.Create(0, new Hash28(FakeCredentialHash)), 2_000_000);
         Assert.Equal(0UL, cert.GetDeposit(2_000_000, 500_000_000));
     }
 

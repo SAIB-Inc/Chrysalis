@@ -129,7 +129,7 @@ public sealed partial class NodeBudgetTests
                 ExUnitsResult expected = (script.Units ?? script.Budget)!;
                 try
                 {
-                    ExUnitsResult actual = EvaluateRecordedScript(script, pv).ExUnits;
+                    ExUnitsResult actual = EvaluateRecordedScript(script, pv);
                     if (actual != expected)
                     {
                         mismatches[i] = $"PV{pv} {script.Id} V{script.Language}: expected {Show(expected)}; got {Show(actual)}";
@@ -155,7 +155,7 @@ public sealed partial class NodeBudgetTests
         CheckWitness("BI-expMod-mod-hugeexp-control-V2", new(1701, 1148094));
         CheckWitness("EXP-e0-V3", new(1401, 1100094));
 
-        EvaluationResult EvaluateRecordedScript(Script script, int pv) => Evaluator.EvaluateScript(script.Flat,
+        ExUnitsResult EvaluateRecordedScript(Script script, int pv) => Evaluator.EvaluateScript(script.Flat,
             Enumerable.Repeat<UplcData>(new UplcDataConstr(0, []), ArgumentCount(script.Language, script.Purpose)).ToArray(),
             script.Language, pv, fixture.Models[script.Language - 1]);
 
@@ -225,7 +225,7 @@ public sealed partial class NodeBudgetTests
         }
         else
         {
-            Assert.True(Evaluator.EvaluateScript(script.Flat, args, script.Language, 10, model).ExUnits.Steps > 0);
+            Assert.True(Evaluator.EvaluateScript(script.Flat, args, script.Language, 10, model).Steps > 0);
         }
     }
 
@@ -503,8 +503,8 @@ public sealed partial class NodeBudgetTests
         foreach (BudgetCase entry in exact)
         {
             ExUnitsResult expected = new((ulong)entry.Budget.Mem, (ulong)entry.Budget.Cpu);
-            Assert.Equal(expected, Evaluator.EvaluateScript(entry.Flat, cbor, 3, 11, costs, budget: entry.Budget).ExUnits);
-            Assert.Equal(expected, Evaluator.EvaluateScript(entry.Flat, arguments, 3, 11, costs, budget: entry.Budget).ExUnits);
+            Assert.Equal(expected, Evaluator.EvaluateScript(entry.Flat, cbor, 3, 11, costs, budget: entry.Budget));
+            Assert.Equal(expected, Evaluator.EvaluateScript(entry.Flat, arguments, 3, 11, costs, budget: entry.Budget));
         }
         foreach (BudgetCase entry in fixture.Cases.Where(c => c.Language == 3 && c.Outcome == "budget" &&
             (c.Id.EndsWith("-cpu-1", StringComparison.Ordinal) || c.Id.EndsWith("-mem-1", StringComparison.Ordinal) ||
@@ -514,8 +514,8 @@ public sealed partial class NodeBudgetTests
         }
 
         BudgetCase i2b = FindBudgetCase("X-i2b-exact");
-        Assert.Equal(new ExUnitsResult(2424, 1530707), Evaluator.EvaluateScript(i2b.Flat, cbor, 3, 11, costs).ExUnits);
-        Assert.Equal(new ExUnitsResult(2424, 1530707), Evaluator.EvaluateScript(i2b.Flat, arguments, 3, 11, costs).ExUnits);
+        Assert.Equal(new ExUnitsResult(2424, 1530707), Evaluator.EvaluateScript(i2b.Flat, cbor, 3, 11, costs));
+        Assert.Equal(new ExUnitsResult(2424, 1530707), Evaluator.EvaluateScript(i2b.Flat, arguments, 3, 11, costs));
         Reject(i2b.Flat, new(long.MaxValue, 2423));
         Reject(i2b.Flat, new(1530706, long.MaxValue));
 

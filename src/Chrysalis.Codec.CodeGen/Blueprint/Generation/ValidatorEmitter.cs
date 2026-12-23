@@ -52,7 +52,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         }
 
         string className = NamingConventions.ValidatorClassName(validator.Title);
-        string? createScript = HasScript ? $"PlutusV{plutusVersion[1]}Script.Create({plutusVersion[1]}, System.Convert.FromHexString(CompiledCode))" : null;
+        string? createScript = HasScript ? $"PlutusV{plutusVersion[1]}Script.Create(System.Convert.FromHexString(CompiledCode))" : null;
 
         _ = sb.AppendLine($"/// <summary>");
         _ = sb.AppendLine($"/// Validator: {validator.Title}");

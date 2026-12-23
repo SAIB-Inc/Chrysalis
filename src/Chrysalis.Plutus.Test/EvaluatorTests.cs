@@ -46,8 +46,8 @@ public class EvaluatorTests
         byte[][] cbor = [];
         UplcData[] vm = [];
         long[] costs = NodeBudgetTests.Fixture.Models[version - 1];
-        ExUnitsResult expected = Evaluator.EvaluateScript(script, cbor, version, 11, costs).ExUnits;
-        Assert.Equal(expected, Evaluator.EvaluateScript(script, vm, version, 11, costs).ExUnits);
+        ExUnitsResult expected = Evaluator.EvaluateScript(script, cbor, version, 11, costs);
+        Assert.Equal(expected, Evaluator.EvaluateScript(script, vm, version, 11, costs));
         Assert.True(expected.Steps > 0);
     }
 
@@ -106,10 +106,10 @@ public class EvaluatorTests
 
         void Check(ExUnitsResult expected)
         {
-            Assert.Equal(expected, Evaluator.EvaluateScript(script, cborArguments, 3, 11, costs).ExUnits);
-            Assert.Equal(expected, Evaluator.EvaluateScript(script, vmArguments, 3, 11, costs).ExUnits);
-            Assert.Equal(expected, Evaluator.EvaluateScript(script, cborArguments, 4, 12, costs).ExUnits);
-            Assert.Equal(expected, Evaluator.EvaluateScript(script, vmArguments, 4, 12, costs).ExUnits);
+            Assert.Equal(expected, Evaluator.EvaluateScript(script, cborArguments, 3, 11, costs));
+            Assert.Equal(expected, Evaluator.EvaluateScript(script, vmArguments, 3, 11, costs));
+            Assert.Equal(expected, Evaluator.EvaluateScript(script, cborArguments, 4, 12, costs));
+            Assert.Equal(expected, Evaluator.EvaluateScript(script, vmArguments, 4, 12, costs));
         }
     }
 
@@ -134,10 +134,10 @@ public class EvaluatorTests
         byte[] script = Encode(term);
         byte[][] cbor = [];
         UplcData[] vm = [];
-        ExUnitsResult expected = Evaluator.EvaluateScript(script, vm, 3, 11, DefaultCosts.LatestV3).ExUnits;
-        Assert.NotEqual(expected, Evaluator.Run(term, CostModel.Default, 3, null).ExUnits);
-        Assert.Equal(expected, Evaluator.EvaluateScript(script, cbor, 3, 11, costModel: null).ExUnits);
-        Assert.Equal(expected, Evaluator.EvaluateScript(script, vm, 3, 11, costModel: null).ExUnits);
+        ExUnitsResult expected = Evaluator.EvaluateScript(script, vm, 3, 11, DefaultCosts.LatestV3);
+        Assert.NotEqual(expected, Evaluator.Run(term, CostModel.Default, 3, null));
+        Assert.Equal(expected, Evaluator.EvaluateScript(script, cbor, 3, 11, costModel: null));
+        Assert.Equal(expected, Evaluator.EvaluateScript(script, vm, 3, 11, costModel: null));
     }
 
     [Fact]
@@ -148,11 +148,11 @@ public class EvaluatorTests
         byte[][] cborArguments = [[0x00]];
         UplcData[] vmArguments = [new UplcDataInteger(0)];
 
-        EvaluationResult fromCbor = Evaluator.EvaluateScript(script, cborArguments, 3, 11);
-        EvaluationResult fromVm = Evaluator.EvaluateScript(script, vmArguments, 3, 11);
+        ExUnitsResult fromCbor = Evaluator.EvaluateScript(script, cborArguments, 3, 11);
+        ExUnitsResult fromVm = Evaluator.EvaluateScript(script, vmArguments, 3, 11);
 
-        Assert.Equal(fromCbor.ExUnits, fromVm.ExUnits);
-        Assert.True(fromVm.ExUnits.Steps > 0);
+        Assert.Equal(fromCbor, fromVm);
+        Assert.True(fromVm.Steps > 0);
     }
 
     [Fact]
@@ -198,8 +198,8 @@ public class EvaluatorTests
             Assert.Equal(message, Assert.IsType<UnboundVariableException>(Record.Exception(() => Evaluator.EvaluateScript(script, vm, language, pv, costs))).Message);
             return;
         }
-        ExUnitsResult expected = Evaluator.EvaluateScript(script, cbor, language, pv, costs).ExUnits;
-        Assert.Equal(expected, Evaluator.EvaluateScript(script, vm, language, pv, costs).ExUnits);
+        ExUnitsResult expected = Evaluator.EvaluateScript(script, cbor, language, pv, costs);
+        Assert.Equal(expected, Evaluator.EvaluateScript(script, vm, language, pv, costs));
         Assert.True(expected.Steps > 0);
     }
 

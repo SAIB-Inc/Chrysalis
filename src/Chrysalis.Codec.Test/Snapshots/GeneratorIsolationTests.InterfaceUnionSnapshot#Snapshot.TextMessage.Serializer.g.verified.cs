@@ -137,17 +137,16 @@ writer.WriteEndArray(_arraySize);
 
 
 /// <summary>Creates a new <see cref="TextMessage"/> instance from values.</summary>
-public static Snapshot.TextMessage Create(int kind, string @value)
+public static Snapshot.TextMessage Create(string @value)
 {
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
-if (kind != 0) throw CborError.Validation(-1, "Snapshot.TextMessage.Kind", "index 0", "index " + kind.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 int propCount = 0;
 propCount++;
 propCount++;
 writer.WriteBeginArray(propCount);
-writer.WriteInt32(kind);
+writer.WriteInt32(0);
 
 writer.WriteString(@value);
 

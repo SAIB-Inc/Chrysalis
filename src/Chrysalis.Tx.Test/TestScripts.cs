@@ -29,7 +29,7 @@ internal static class TestScripts
               [ (force (force (builtin sndPair))) [ (builtin unConstrData) ctx ] ] ]))
         """;
 
-    internal static PlutusV3Script ValidityRange { get; } = PlutusV3Script.Create(3, Wrap(ValidityRangeProgram));
+    internal static PlutusV3Script ValidityRange { get; } = PlutusV3Script.Create(Wrap(ValidityRangeProgram));
 
     // The Flat encoding of a UPLC program inside a CBOR byte string, as a script carries it.
     internal static byte[] Wrap(string program)

@@ -1,5 +1,4 @@
 using System.Numerics;
-using Chrysalis.Plutus.Cbor;
 using Chrysalis.Plutus.Flat;
 using Chrysalis.Plutus.Types;
 using Chrysalis.Plutus.VM.EvalTx;
@@ -8,7 +7,7 @@ using Xunit;
 namespace Chrysalis.Plutus.Test;
 
 /// <summary>
-/// Verifies CborWriter.EncodePlutusData produces spec-compliant CBOR
+/// Verifies UplcData.ToCbor produces spec-compliant CBOR
 /// matching the Cardano node's serialiseData builtin (Plutus Core Spec Appendix B).
 /// </summary>
 public class CborWriterTests
@@ -24,7 +23,7 @@ public class CborWriterTests
     {
         // Constr 0 [I 42] → tag 121 + 9F 18 2A FF
         UplcData data = new UplcDataConstr(0, [new UplcDataInteger(42)]);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
         Assert.Equal("D8799F182AFF", Hex(result));
     }
 
@@ -33,7 +32,7 @@ public class CborWriterTests
     {
         // Constr 1 [] → tag 122 + 80
         UplcData data = new UplcDataConstr(1, []);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
         Assert.Equal("D87A80", Hex(result));
     }
 
@@ -42,7 +41,7 @@ public class CborWriterTests
     {
         // Constr 6 [I 1] → tag 127 + 9F 01 FF
         UplcData data = new UplcDataConstr(6, [new UplcDataInteger(1)]);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
         Assert.Equal("D87F9F01FF", Hex(result));
     }
 
@@ -51,7 +50,7 @@ public class CborWriterTests
     {
         // Constr 7 [I 1] → tag 1280 + 9F 01 FF
         UplcData data = new UplcDataConstr(7, [new UplcDataInteger(1)]);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
         Assert.Equal("D905009F01FF", Hex(result));
     }
 
@@ -60,7 +59,7 @@ public class CborWriterTests
     {
         // Constr 200 [B #CAFE] → tag 102 + definite [200, indef [42 CAFE FF]]
         UplcData data = new UplcDataConstr(200, [new UplcDataByteString(new byte[] { 0xCA, 0xFE })]);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
         Assert.Equal("D8668218C89F42CAFEFF", Hex(result));
     }
 
@@ -70,20 +69,36 @@ public class CborWriterTests
     public void EmptyList_UsesDefiniteArray()
     {
         UplcData data = new UplcDataList([]);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
         Assert.Equal("80", Hex(result));
     }
 
     [Theory]
-    [InlineData("820102", "820102")]
+    [InlineData("820102", "9f0102ff")]
     [InlineData("9f0102ff", "9f0102ff")]
-    [InlineData("9fff", "9fff")]
-    [InlineData("d879820102", "d879820102")]
-    [InlineData("d8799f0102ff", "d879820102")]
-    public void DefiniteFormIsUnchanged(string inputHex, string expectedHex)
+    [InlineData("9fff", "80")]
+    [InlineData("d879820102", "d8799f0102ff")]
+    [InlineData("d8799f0102ff", "d8799f0102ff")]
+    public void ToCborWritesTheNodesFormWhicheverFormWasRead(string inputHex, string expectedHex) =>
+        Assert.Equal(Convert.FromHexString(expectedHex), UplcData.FromCbor(Convert.FromHexString(inputHex)).ToCbor());
+
+    [Fact]
+    public void FromCborReadsWhatToCborWrites()
     {
-        UplcData data = CborReader.DecodePlutusData(Convert.FromHexString(inputHex));
-        Assert.Equal(Convert.FromHexString(expectedHex), CborWriter.EncodePlutusDataDefinite(data));
+        UplcData[] cases =
+        [
+            new UplcDataConstr(1, [new UplcDataInteger(2)]),
+            new UplcDataMap([(new UplcDataInteger(1), new UplcDataByteString(new byte[] { 3 }))]),
+            new UplcDataList([new UplcDataInteger(4)]),
+            new UplcDataInteger(-5),
+            new UplcDataByteString(new byte[] { 6 })
+        ];
+        foreach (UplcData data in cases)
+        {
+            UplcData read = UplcData.FromCbor(data.ToCbor());
+            Assert.IsType(data.GetType(), read);
+            Assert.Equal(data.ToCbor(), read.ToCbor());
+        }
     }
 
     [Fact]
@@ -94,7 +109,7 @@ public class CborWriterTests
             new UplcDataInteger(2),
             new UplcDataInteger(3)
         ]);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
         Assert.Equal("9F010203FF", Hex(result));
     }
 
@@ -104,7 +119,7 @@ public class CborWriterTests
     public void SingleEntryMap_UsesDefiniteLength()
     {
         UplcData data = new UplcDataMap([(new UplcDataInteger(1), new UplcDataInteger(2))]);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
         Assert.Equal("A10102", Hex(result));
     }
 
@@ -114,7 +129,7 @@ public class CborWriterTests
     public void ShortByteString_UsesDefiniteLength()
     {
         UplcData data = new UplcDataByteString(new byte[] { 0xCA, 0xFE });
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
         Assert.Equal("42CAFE", Hex(result));
     }
 
@@ -128,7 +143,7 @@ public class CborWriterTests
         }
 
         UplcData data = new UplcDataByteString(payload);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
 
         // 58 40 = definite bytestring, length 64; no chunking
         Assert.Equal(2 + 64, result.Length);
@@ -146,7 +161,7 @@ public class CborWriterTests
         }
 
         UplcData data = new UplcDataByteString(payload);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
 
         // 5F (indef) + 5840 <64 bytes> + 41 <1 byte> + FF (break)
         Assert.Equal(1 + 2 + 64 + 1 + 1 + 1, result.Length);
@@ -167,7 +182,7 @@ public class CborWriterTests
         }
 
         UplcData data = new UplcDataByteString(payload);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
 
         // 5F + 5840 <64 bytes> + 4D <13 bytes> + FF
         Assert.Equal(1 + 2 + 64 + 1 + 13 + 1, result.Length);
@@ -186,7 +201,7 @@ public class CborWriterTests
         }
 
         UplcData data = new UplcDataByteString(payload);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
 
         // 5F + 5840 <64 bytes> + 5840 <64 bytes> + FF
         Assert.Equal(1 + 2 + 64 + 2 + 64 + 1, result.Length);
@@ -202,14 +217,14 @@ public class CborWriterTests
     public void SmallInteger()
     {
         UplcData data = new UplcDataInteger(0);
-        Assert.Equal("00", Hex(CborWriter.EncodePlutusData(data)));
+        Assert.Equal("00", Hex(data.ToCbor()));
     }
 
     [Fact]
     public void NegativeInteger()
     {
         UplcData data = new UplcDataInteger(-1);
-        Assert.Equal("20", Hex(CborWriter.EncodePlutusData(data)));
+        Assert.Equal("20", Hex(data.ToCbor()));
     }
 
     // --- Spec example: Constr 0 [I 42] from docs/UPLC.md §6.3 ---
@@ -219,7 +234,7 @@ public class CborWriterTests
     {
         // Non-empty: D8 79 9F 18 2A FF (indefinite array, matching Aiken)
         UplcData data = new UplcDataConstr(0, [new UplcDataInteger(42)]);
-        byte[] result = CborWriter.EncodePlutusData(data);
+        byte[] result = data.ToCbor();
         Assert.Equal("D8799F182AFF", Hex(result));
     }
 
@@ -256,7 +271,7 @@ public class CborWriterTests
         }
         else
         {
-            actual = CborWriter.EncodePlutusData(new UplcDataConstr(sourceTag!.Value, []));
+            actual = new UplcDataConstr(sourceTag!.Value, []).ToCbor();
         }
         Assert.Equal(expected, actual);
     }
@@ -281,47 +296,8 @@ public class CborWriterTests
         Program<DeBruijn> decoded = FlatDecoder.DecodeProgram(plutus);
         ApplyTerm<DeBruijn> outer = Assert.IsType<ApplyTerm<DeBruijn>>(decoded.Term);
         UplcData parameter = Assert.IsType<DataConstant>(Assert.IsType<ConstTerm<DeBruijn>>(outer.Argument).Value).Value;
-        ApplyTerm<DeBruijn> scriptApp = Assert.IsType<ApplyTerm<DeBruijn>>(outer.Function);
-        UplcData owned = Assert.IsType<DataConstant>(Assert.IsType<ConstTerm<DeBruijn>>(scriptApp.Argument).Value).Value;
+        byte[] input = FlatEncoder.EncodeProgram(new(decoded.Version, outer.Function));
 
-        byte[] node = FlatBytes(CborWriter.EncodePlutusData(owned));
-        byte[] def = FlatBytes(CborWriter.EncodePlutusDataDefinite(owned));
-        Assert.NotEqual(node, def);
-
-        byte[] encoded = FlatEncoder.EncodeProgram(new(decoded.Version, outer.Function));
-        byte[] input = encoded.AsSpan().IndexOf(def) >= 0 ? encoded : Replace(encoded, node, def);
-        _ = Once(input, def);
-
-        byte[] paramDef = CborWriter.EncodePlutusDataDefinite(parameter);
-        Assert.NotEqual(CborWriter.EncodePlutusData(parameter), paramDef);
-
-        Assert.Equal(plutus, ScriptApplicator.ApplyParameter(input, paramDef));
-    }
-
-    private static byte[] FlatBytes(byte[] cbor)
-    {
-        BitWriter writer = new();
-        FlatEncoder.EncodeByteString(writer, cbor);
-        byte[] padded = writer.ToArray();
-        Assert.Equal(1, padded[0]);
-        return padded[1..];
-    }
-
-    private static byte[] Replace(byte[] source, byte[] oldSpan, byte[] newSpan)
-    {
-        int index = Once(source, oldSpan);
-        byte[] result = new byte[source.Length - oldSpan.Length + newSpan.Length];
-        source.AsSpan(0, index).CopyTo(result);
-        newSpan.CopyTo(result.AsSpan(index));
-        source.AsSpan(index + oldSpan.Length).CopyTo(result.AsSpan(index + newSpan.Length));
-        return result;
-    }
-
-    private static int Once(byte[] source, byte[] span)
-    {
-        int first = source.AsSpan().IndexOf(span);
-        Assert.True(first >= 0, "Expected data constant span not found.");
-        Assert.True(source.AsSpan(first + 1).IndexOf(span) < 0, "Expected data constant span to appear only once.");
-        return first;
+        Assert.Equal(plutus, ScriptApplicator.ApplyParameter(input, parameter.ToCbor()));
     }
 }

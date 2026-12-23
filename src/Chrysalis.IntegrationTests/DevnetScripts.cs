@@ -46,7 +46,7 @@ internal static class DevnetScripts
     internal static TransactionOutput WithDatum(Address to, ulong lovelace, PlutusData datum, bool inline, Script? reference = null)
     {
         byte[] encoded = CborSerializer.Serialize(datum);
-        DatumOption option = inline ? InlineDatumOption.Create(1, new CborEncodedValue(encoded)) : DatumHashOption.Create(0, new DatumHash(HashUtil.Blake2b256(encoded)));
+        DatumOption option = inline ? InlineDatumOption.Create(new CborEncodedValue(encoded)) : DatumHashOption.Create(new DatumHash(HashUtil.Blake2b256(encoded)));
         return PostAlonzoTransactionOutput.Create(to, Lovelace.Create(lovelace), option, reference is { } script ? new CborEncodedValue(CborSerializer.Serialize(script)) : null);
     }
 
@@ -60,9 +60,9 @@ internal static class DevnetScripts
         byte[] wrapped = TestScripts.Wrap("(program 1.0.0 " + term + ")");
         return language switch
         {
-            1 => PlutusV1Script.Create(1, wrapped),
-            2 => PlutusV2Script.Create(2, wrapped),
-            _ => PlutusV3Script.Create(3, wrapped)
+            1 => PlutusV1Script.Create(wrapped),
+            2 => PlutusV2Script.Create(wrapped),
+            _ => PlutusV3Script.Create(wrapped)
         };
     }
 }

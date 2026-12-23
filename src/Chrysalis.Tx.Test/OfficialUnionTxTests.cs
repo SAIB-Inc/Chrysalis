@@ -166,10 +166,10 @@ public sealed class OfficialUnionTxTests
 
         (DRep Union, string ExpectedLabel, long[] ExpectedTags)[] cases =
         [
-            (DRepAddrKeyHash.Create(0, keyHash), "addr", [0, 0]),
-            (DRepScriptHash.Create(1, scriptHash), "script", [0, 1]),
-            (Abstain.Create(2), "abstain", [1]),
-            (DRepNoConfidence.Create(3), "noconf", [2])
+            (DRepAddrKeyHash.Create(keyHash), "addr", [0, 0]),
+            (DRepScriptHash.Create(scriptHash), "script", [0, 1]),
+            (Abstain.Create(), "abstain", [1]),
+            (DRepNoConfidence.Create(), "noconf", [2])
         ];
 
         ProtocolParams pp = new(
@@ -214,7 +214,7 @@ public sealed class OfficialUnionTxTests
 
         // Verify implicit conversion overload directly on TxBuilder.AddVoteDelegation and default(DRep) rejection in DRepToPlutusData.
         TxBuilder direct = new TxBuilder(new CliSnapshotProvider(pp, [Funds]))
-            .AddVoteDelegation(delegator, Abstain.Create(2));
+            .AddVoteDelegation(delegator, Abstain.Create());
         Assert.NotNull(direct);
 
         // A wrongly built case keeps its stored bytes through CborSerializer.Serialize and is refused where its parent writes it.
@@ -359,8 +359,8 @@ public sealed class OfficialUnionTxTests
         // 4. Positive and negative self-tests on real Roslyn-compiled methods in this test assembly.
         Assert.Equal(-1, PositiveSwitchProbe.TagSwitch(default));
         Assert.Null(PositiveSwitchProbe.HashSwitch(default));
-        Assert.Equal(typeof(DRep), NegativeViolationProbe.BoxViaGetType(Abstain.Create(2)));
-        Assert.Equal(Abstain.Create(2).ConstrIndex, NegativeViolationProbe.BoxViaInterface(true, Abstain.Create(2), Abstain.Create(2)));
+        Assert.Equal(typeof(DRep), NegativeViolationProbe.BoxViaGetType(Abstain.Create()));
+        Assert.Equal(Abstain.Create().ConstrIndex, NegativeViolationProbe.BoxViaInterface(true, Abstain.Create(), Abstain.Create()));
 
         string selfDll = typeof(OfficialUnionTxTests).Assembly.Location;
         using FileStream selfFs = File.OpenRead(selfDll);

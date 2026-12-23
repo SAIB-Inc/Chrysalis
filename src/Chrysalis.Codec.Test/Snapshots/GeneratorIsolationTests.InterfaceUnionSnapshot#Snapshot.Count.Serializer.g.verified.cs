@@ -144,17 +144,16 @@ writer.WriteEndArray(_arraySize);
 
 
 /// <summary>Creates a new <see cref="Count"/> instance from values.</summary>
-public static Snapshot.Count Create(int kind, int @value)
+public static Snapshot.Count Create(int @value)
 {
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
-if (kind != 0) throw CborError.Validation(-1, "Snapshot.Count.Kind", "index 0", "index " + kind.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 int propCount = 0;
 propCount++;
 propCount++;
 writer.WriteBeginArray(propCount);
-writer.WriteInt32(kind);
+writer.WriteInt32(0);
 
 writer.WriteInt32(@value);
 

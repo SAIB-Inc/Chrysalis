@@ -18,7 +18,7 @@ public sealed partial class CborSerializerCodeGen
             List<string> requiredParams = [];
             List<string> optionalParams = [];
 
-            foreach (SerializablePropertyMetadata prop in metadata.Properties.OrderBy(property => property.CreateParameterOrder))
+            foreach (SerializablePropertyMetadata prop in metadata.Properties.Where(property => property != IndexMember(metadata)).OrderBy(property => property.CreateParameterOrder))
             {
                 string paramName = ToCamelCase(prop.PropertyName);
                 string paramType = prop.PropertyTypeFullName;
@@ -94,7 +94,6 @@ public sealed partial class CborSerializerCodeGen
 
         private static void EmitCreateBodyList(StringBuilder sb, SerializableTypeMetadata metadata)
         {
-            _ = EmitIndexCheck(sb, metadata, CreateArgument);
             _ = EmitTagWriter(sb, metadata.CborTag);
             EmitCreateArray(sb, metadata);
         }
@@ -108,7 +107,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine(metadata.IsIndefinite ? "output.GetSpan(1)[0] = 0xFF; output.Advance(1);" : "writer.WriteEndArray(propCount);");
         }
 
-        private static void EmitCreateFields(StringBuilder sb, SerializableTypeMetadata metadata) => _ = EmitFieldWriters(sb, metadata, CreateArgument);
+        private static void EmitCreateFields(StringBuilder sb, SerializableTypeMetadata metadata) => _ = EmitFieldWriters(sb, metadata, prop => prop == IndexMember(metadata) ? $"{metadata.CborIndex}" : CreateArgument(prop));
 
         private static void EmitCreateBodyMap(StringBuilder sb, SerializableTypeMetadata metadata)
         {

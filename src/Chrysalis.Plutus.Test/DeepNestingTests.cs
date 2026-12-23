@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Chrysalis.Codec.Test;
 using Chrysalis.Plutus.Builtins;
-using Chrysalis.Plutus.Cbor;
 using Chrysalis.Plutus.Cek;
 using Chrysalis.Plutus.Flat;
 using Chrysalis.Plutus.Types;
@@ -69,8 +68,8 @@ public sealed class DeepNestingTests
         LimitRow row = limits.ById[id];
         byte[] flat = row.Flat ?? BuildProbe(row.Shape!, row.N, row.Body!);
         Assert.Equal(row.FlatSha256, Convert.ToHexStringLower(SHA256.HashData(flat)));
-        EvaluationResult result = Evaluator.EvaluateScript(flat, [new UplcDataConstr(0, [])], 3, 11, limits.V3Model);
-        Assert.Equal(row.ExUnits, result.ExUnits);
+        ExUnitsResult result = Evaluator.EvaluateScript(flat, [new UplcDataConstr(0, [])], 3, 11, limits.V3Model);
+        Assert.Equal(row.ExUnits, result);
     }
 
     [Fact]
@@ -78,7 +77,7 @@ public sealed class DeepNestingTests
     {
         byte[] input = BuildDeepCbor(DeepLevels, nodeForm: false);
         Started(nameof(DeepDataReadsWithoutRecursion));
-        UplcData current = CborReader.DecodePlutusData(input);
+        UplcData current = UplcData.FromCbor(input);
         for (int i = 0; i < DeepLevels; i++)
         {
             current = (i % 3) switch
@@ -100,7 +99,7 @@ public sealed class DeepNestingTests
         UplcData data = BuildDeepData(DeepLevels, leaf: 0);
         byte[] expected = BuildDeepCbor(DeepLevels, nodeForm: true);
         Started(nameof(DeepDataWritesWithoutRecursion));
-        byte[] actual = CborWriter.EncodePlutusData(data);
+        byte[] actual = data.ToCbor();
         Assert.True(actual.AsSpan().SequenceEqual(expected), $"Encoded length {actual.Length}, expected {expected.Length}.");
     }
 
@@ -159,8 +158,8 @@ public sealed class DeepNestingTests
     [Fact]
     public void CaseWith1025BranchesEvaluatesUnderPv11Limits()
     {
-        EvaluationResult result = Evaluator.EvaluateScript(BuildCase1025(), [new UplcDataConstr(0, [])], 3, 11, DataLimits.Value.V3Model);
-        Assert.True(result.ExUnits.Steps > 0);
+        ExUnitsResult result = Evaluator.EvaluateScript(BuildCase1025(), [new UplcDataConstr(0, [])], 3, 11, DataLimits.Value.V3Model);
+        Assert.True(result.Steps > 0);
     }
 
     [Theory]
@@ -178,10 +177,10 @@ public sealed class DeepNestingTests
             return;
         }
 
-        EvaluationResult result = kind == "v1-return-delay"
+        ExUnitsResult result = kind == "v1-return-delay"
             ? Evaluator.EvaluateScript(flat, [arg, arg], 1, 11, NodeBudgetTests.Fixture.Models[0])
             : Evaluator.EvaluateScript(flat, [arg], 3, 11, DataLimits.Value.V3Model);
-        Assert.True(result.ExUnits.Steps > 0);
+        Assert.True(result.Steps > 0);
     }
 
     [Fact]
@@ -376,8 +375,8 @@ public sealed class DeepNestingTests
         {
             current = (i % 3) switch
             {
-                0 => new UplcDataList([current], IsDefinite: true),
-                1 => new UplcDataConstr(BigInteger.Zero, [current], IsDefinite: true),
+                0 => new UplcDataList([current]),
+                1 => new UplcDataConstr(BigInteger.Zero, [current]),
                 _ => new UplcDataMap([(zero, current)])
             };
         }

@@ -9,18 +9,26 @@ namespace Chrysalis.Plutus.Types;
 /// A recursive 5-variant type used for datums, redeemers, and script contexts.
 /// Encoded as CBOR on-chain (spec Appendix B).
 /// </summary>
-public abstract record UplcData;
+public abstract record UplcData
+{
+    /// <summary>Reads data from its CBOR bytes, as the node does.</summary>
+    /// <param name="data">The CBOR bytes of one data item.</param>
+    /// <returns>The data.</returns>
+    public static UplcData FromCbor(ReadOnlyMemory<byte> data) => Cbor.CborReader.Decode(data);
+
+    /// <summary>Writes the data as CBOR bytes, as the node's serialiseData does.</summary>
+    /// <returns>The CBOR bytes.</returns>
+    public byte[] ToCbor() => Cbor.CborWriter.Encode(this);
+}
 
 /// <summary>Constructor application: a tag index plus a list of fields.</summary>
-/// <remarks><paramref name="IsDefinite"/> is kept for <see cref="Cbor.CborWriter.EncodePlutusDataDefinite"/>; <see cref="Cbor.CborWriter.EncodePlutusData"/> always writes the node's form.</remarks>
-public sealed record UplcDataConstr(BigInteger Tag, ImmutableArray<UplcData> Fields, bool IsDefinite = false) : UplcData;
+public sealed record UplcDataConstr(BigInteger Tag, ImmutableArray<UplcData> Fields) : UplcData;
 
 /// <summary>An association list of key-value pairs.</summary>
 public sealed record UplcDataMap(ImmutableArray<(UplcData Key, UplcData Value)> Entries) : UplcData;
 
 /// <summary>A list of data values.</summary>
-/// <remarks><paramref name="IsDefinite"/> is kept for <see cref="Cbor.CborWriter.EncodePlutusDataDefinite"/>; <see cref="Cbor.CborWriter.EncodePlutusData"/> always writes the node's form.</remarks>
-public sealed record UplcDataList(ImmutableArray<UplcData> Values, bool IsDefinite = false) : UplcData;
+public sealed record UplcDataList(ImmutableArray<UplcData> Values) : UplcData;
 
 /// <summary>An arbitrary-precision integer.</summary>
 public sealed record UplcDataInteger(BigInteger Value) : UplcData;
