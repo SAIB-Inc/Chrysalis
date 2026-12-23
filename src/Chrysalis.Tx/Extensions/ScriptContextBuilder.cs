@@ -37,8 +37,6 @@ public static class ScriptContextBuilder
 {
     private const string ByronAddressNotSupported = "A Byron address cannot be translated to a Plutus address.";
 
-    // ────────────────────── VM PlutusData Helpers ──────────────────────
-
     private static VmConstr Constr(long tag, params VmPlutusData[] fields) => new(new BigInteger(tag), [.. fields]);
 
     private static VmConstr EmptyConstr(long tag) => new(new BigInteger(tag), []);
@@ -72,8 +70,6 @@ public static class ScriptContextBuilder
 
     private static VmConstr BoolData(bool value) => EmptyConstr(value ? 1 : 0);
 
-    // ────────────────────── Address Parsing ──────────────────────
-
     /// <summary>
     /// Converts a raw Cardano address to VM PlutusData.
     /// Shelley addresses: Constr 0 [payment_credential, staking_credential]
@@ -83,7 +79,7 @@ public static class ScriptContextBuilder
         ReadOnlySpan<byte> addr = addressBytes.Span;
         if (addr.Length == 0)
         {
-            return EmptyConstr(0);
+            throw new InvalidOperationException("Invalid address");
         }
 
         byte header = addr[0];
@@ -177,8 +173,6 @@ public static class ScriptContextBuilder
         return addressType <= 7 && (addressType & 0x01) != 0 ? addr.Slice(1, 28).ToArray() : null;
     }
 
-    // ────────────────────── Value Conversion ──────────────────────
-
     private static VmMap Ada(ulong coin) => Map([(EmptyBytes(), Map([(EmptyBytes(), Int(coin))]))]);
 
     /// <summary>
@@ -235,8 +229,6 @@ public static class ScriptContextBuilder
 
         return Map(entries);
     }
-
-    // ────────────────────── Output Conversion ──────────────────────
 
     /// <summary>
     /// Converts a Codec TransactionOutput to VM PlutusData (V3 format).
@@ -316,8 +308,6 @@ public static class ScriptContextBuilder
         return complete ? ((int)language, payload) : null;
     }
 
-    // ────────────────────── Input Conversion ──────────────────────
-
     /// <summary>
     /// TransactionInput to VM PlutusData.
     /// TxOutRef = Constr 0 [tx_id, index]
@@ -328,8 +318,6 @@ public static class ScriptContextBuilder
     /// TxInInfo = Constr 0 [out_ref, resolved_output]
     /// </summary>
     private static VmConstr TxInInfoToPlutusData(TransactionInput input, TransactionOutput output) => Constr(0, TxOutRefToPlutusData(input), OutputToPlutusData(output));
-
-    // ────────────────────── Sorted Inputs ──────────────────────
 
     private static List<(TransactionInput Input, TransactionOutput Output)> SortAndResolveInputs(
         IEnumerable<TransactionInput> inputs,
@@ -348,15 +336,11 @@ public static class ScriptContextBuilder
                         $"Input not found in UTxO set: {Convert.ToHexString(input.TransactionId.AsSpan())}#{input.Index}");
             })];
 
-    // ────────────────────── Credential Conversion ──────────────────────
-
     private static VmConstr CredentialToPlutusData(Credential credential) =>
         // 0 = AddrKeyhash, 1 = ScriptHash
         credential.Type == 0
             ? Constr(0, CopyBytes(credential.Hash.AsSpan()))
             : Constr(1, CopyBytes(credential.Hash.AsSpan()));
-
-    // ────────────────────── Codec PlutusData → VM PlutusData ──────────────────────
 
     /// <summary>
     /// Converts Codec PlutusData to VM PlutusData.
@@ -475,8 +459,6 @@ public static class ScriptContextBuilder
     };
 
 
-    // ────────────────────── Time Range ──────────────────────
-
     private static VmConstr TimeRangeToPlutusData(ulong? validityStart, ulong? ttl, SlotNetworkConfig? slotConfig)
     {
         long Time(ulong slot) => (slotConfig ?? throw new SlotConversionException("A validity bound needs the network's SlotNetworkConfig.")).ToPosixMilliseconds(slot);
@@ -498,8 +480,6 @@ public static class ScriptContextBuilder
 
         return Constr(0, lowerBound, upperBound);
     }
-
-    // ────────────────────── Certificate Conversion (V3) ──────────────────────
 
     private static VmConstr CertificateToPlutusData(Certificate cert, int protocolVersion) => cert switch
     {
@@ -592,27 +572,8 @@ public static class ScriptContextBuilder
         null => throw CborUnionWire.Uninitialized(nameof(DRep))
     };
 
-    // ────────────────────── Voter/Vote Conversion ──────────────────────
-
     private static VmConstr VoterToPlutusData(Voter voter) =>
-        // Voter tag: 0=ConstitutionalCommittee, 1=DRep, 2=StakePool
-        // But credential type is encoded in the hash lookup:
-        // CC key → Constr 0 [Constr 0 [hash]]  (key credential)
-        // CC script → Constr 0 [Constr 1 [hash]]  (script credential)
-        // DRep key → Constr 1 [Constr 0 [hash]]
-        // DRep script → Constr 1 [Constr 1 [hash]]
-        // StakePool → Constr 2 [hash]
-
-        // The Codec Voter stores Tag (0-4 in Aiken) but Chrysalis uses (0=CC, 1=DRep, 2=StakePool)
-        // with a separate credential type. Need to check the actual encoding.
-        // Looking at the Voter record: Tag and Hash. The full Aiken voters are:
-        // ConstitutionalCommitteeScript(hash), ConstitutionalCommitteeKey(hash),
-        // DRepScript(hash), DRepKey(hash), StakePoolKey(hash)
-        // Chrysalis Codec Voter(Tag, Hash) where Tag encodes the full variant.
-
-        // Tag 0 = ConstitutionalCommitteeKey, 1 = ConstitutionalCommitteeScript (reversed from Aiken?)
-        // Actually looking at the CDDL: voter = [0, addr_keyhash | 1, script_hash | 2, addr_keyhash | 3, script_hash | 4, addr_keyhash]
-        // So: 0=CC hot key, 1=CC hot script, 2=DRep key, 3=DRep script, 4=SPO key
+        // CDDL: voter = [0, addr_keyhash | 1, script_hash | 2, addr_keyhash | 3, script_hash | 4, addr_keyhash]
         voter.Tag switch
         {
             0 => Constr(0, Constr(0, CopyBytes(voter.Hash.AsSpan()))), // CC key
@@ -629,8 +590,6 @@ public static class ScriptContextBuilder
 
     private static VmConstr GovActionIdToPlutusData(GovActionId actionId) => Constr(0, CopyBytes(actionId.TransactionId.AsSpan()), Int(actionId.GovActionIndex));
 
-    // ────────────────────── Withdrawals ──────────────────────
-
     private static VmMap WithdrawalsToPlutusData(List<(RewardAccount Account, ulong Coin)> sorted)
     {
         List<(VmPlutusData Key, VmPlutusData Value)> entries = [];
@@ -644,12 +603,16 @@ public static class ScriptContextBuilder
     private static List<(PolicyId PolicyId, TokenBundleMint Bundle)>? SortMint(MultiAssetMint? mint) =>
         mint is { } m ? [.. m.Value.OrderBy(kv => kv.Key).Select(kv => (kv.Key, kv.Value))] : null;
 
-    private static List<(RewardAccount Account, ulong Coin)> SortWithdrawals(IEnumerable<KeyValuePair<RewardAccount, ulong>>? entries) =>
-        entries?.OrderBy(pair =>
+    private static List<(RewardAccount Account, ulong Coin)> SortWithdrawals(IEnumerable<KeyValuePair<RewardAccount, ulong>>? entries)
+    {
+        KeyValuePair<RewardAccount, ulong>[] pairs = [.. entries ?? []];
+        foreach (KeyValuePair<RewardAccount, ulong> pair in pairs)
         {
             _ = RewardAccountBytes(pair.Key);
-            return pair.Key.Value;
-        }, RewardAccountComparer.Instance).Select(pair => (pair.Key, pair.Value)).ToList() ?? [];
+        }
+
+        return [.. pairs.OrderBy(pair => pair.Key.Value, RewardAccountComparer.Instance).Select(pair => (pair.Key, pair.Value))];
+    }
 
     private static ReadOnlySpan<byte> RewardAccountBytes(RewardAccount account)
     {
@@ -662,8 +625,6 @@ public static class ScriptContextBuilder
         ReadOnlySpan<byte> bytes = RewardAccountBytes(account);
         return Constr((bytes[0] & 0x10) != 0 ? 1 : 0, Bytes(bytes[1..].ToArray()));
     }
-
-    // ────────────────────── Script Purpose / Script Info ──────────────────────
 
     private static readonly string[] PurposeNames = ["spend", "mint", "cert", "reward", "vote", "propose"];
 
@@ -839,8 +800,6 @@ public static class ScriptContextBuilder
         return Map(entries);
     }
 
-    // ────────────────────── Redeemer/Data Info ──────────────────────
-
     private static VmMap RedeemersToPlutusData(
         List<RedeemerInfo> redeemers,
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
@@ -896,8 +855,6 @@ public static class ScriptContextBuilder
             || !((VmBytes)entry.Key).Value.Span.SequenceEqual(((VmBytes)entries[index - 1].Key).Value.Span)));
     }
 
-    // ────────────────────── Votes Info ──────────────────────
-
     private static VmMap VotesToPlutusData(VotingProcedures? votingProcedures)
     {
         if (votingProcedures?.Value is null || votingProcedures.Value.Count == 0)
@@ -950,8 +907,6 @@ public static class ScriptContextBuilder
     private static VmList Signatories(ConwayTransactionBody body) => List(body.RequiredSigners?
         .OrderBy(s => s)
         .Select(s => (VmPlutusData)CopyBytes(s.AsSpan())) ?? []);
-
-    // ────────────────────── Plutus V1 and V2 ──────────────────────
 
     private static VmConstr LegacyTxOutRef(TransactionInput input) => Constr(0, Constr(0, CopyBytes(input.TransactionId.AsSpan())), Int(input.Index));
 
@@ -1064,37 +1019,25 @@ public static class ScriptContextBuilder
         return redeemer.Tag == 0 ? [datum!, data, context] : [data, context];
     }
 
-    // ────────────────────── TxInfo V3 ──────────────────────
-
-    /// <summary>
-    /// Builds TxInfoV3 as VM PlutusData from a Conway transaction body.
-    /// Port of Aiken TxInfoV3::from_transaction.
-    /// </summary>
-    /// <exception cref="SlotConversionException">A validity bound is outside <paramref name="slotConfig"/>, or there is a bound and no <paramref name="slotConfig"/>.</exception>
-    /// <exception cref="NotSupportedException">An input, reference input or output uses a Byron address.</exception>
-    public static VmPlutusData BuildTxInfoV3(
-        ConwayTransactionBody body,
-        PostAlonzoTransactionWitnessSet witnessSet,
-        IReadOnlyList<ResolvedInput> utxos,
-        SlotNetworkConfig? slotConfig) => BuildTxInfoV3(body, witnessSet, utxos, slotConfig, Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion);
-
     /// <summary>Builds a Conway transaction's V3 view at the specified protocol version.</summary>
     /// <param name="body">The Conway transaction body.</param>
     /// <param name="witnessSet">The transaction witnesses.</param>
     /// <param name="utxos">The outputs that resolve the transaction's inputs.</param>
     /// <param name="slotConfig">The network configuration for converting slot bounds.</param>
     /// <param name="protocolVersion">The major protocol version, which controls registration and deregistration deposits.</param>
-    /// <exception cref="InvalidOperationException">A redeemer points at nothing, an account is invalid, or a ratio has a zero denominator.</exception>
+    /// <exception cref="SlotConversionException">A validity bound is outside <paramref name="slotConfig"/>, or there is a bound and no <paramref name="slotConfig"/>.</exception>
+    /// <exception cref="InvalidOperationException">A redeemer points at nothing, an account is invalid, an address is empty, or a ratio has a zero denominator.</exception>
     /// <exception cref="NotSupportedException">A Byron address or an older protocol parameter cannot be translated.</exception>
     public static VmPlutusData BuildTxInfoV3(
         ConwayTransactionBody body,
         PostAlonzoTransactionWitnessSet witnessSet,
         IReadOnlyList<ResolvedInput> utxos,
         SlotNetworkConfig? slotConfig,
-        int protocolVersion)
+        int protocolVersion = Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion)
     {
         ArgumentNullException.ThrowIfNull(utxos);
-        return BuildTxInfoV3(body, witnessSet, utxos, slotConfig, EvaluationRedeemers(witnessSet.Redeemers), protocolVersion);
+        return BuildTxInfoV3(body, witnessSet, utxos, slotConfig, EvaluationRedeemers(witnessSet.Redeemers), SortAndResolveInputs(body.Inputs, utxos), SortMint(body.Mint),
+            body.Certificates?.ToList() ?? [], SortWithdrawals(body.Withdrawals?.Value), SortVoters(body.VotingProcedures), body.ProposalProcedures?.ToList() ?? [], protocolVersion);
     }
 
     private static VmConstr BuildTxInfoV3(
@@ -1103,32 +1046,18 @@ public static class ScriptContextBuilder
         IReadOnlyList<ResolvedInput> utxos,
         SlotNetworkConfig? slotConfig,
         List<RedeemerInfo> redeemers,
+        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
+        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
+        List<Certificate> certificates,
+        List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
+        List<Voter> sortedVoters,
+        List<ProposalProcedure> proposals,
         int protocolVersion)
     {
-        // Sort and resolve inputs
-        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs =
-            SortAndResolveInputs(body.Inputs, utxos);
-
-        // Reference inputs
         List<(TransactionInput Input, TransactionOutput Output)> referenceInputs =
             body.ReferenceInputs is { } presentReferenceInputs
                 ? SortAndResolveInputs(presentReferenceInputs, utxos)
                 : [];
-
-        // Sorted mint
-        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint = SortMint(body.Mint);
-
-        // Certificates
-        List<Certificate> certificates = body.Certificates?.ToList() ?? [];
-
-        // Withdrawals — sorted by parsed address (network, credential type, hash) like Aiken
-        List<(RewardAccount Account, ulong Coin)> sortedWithdrawals = SortWithdrawals(body.Withdrawals?.Value);
-
-        // Proposals
-        List<ProposalProcedure> proposals = body.ProposalProcedures?.ToList() ?? [];
-
-        // Voters — sorted by (sort_index, hash) like Aiken sort_voters
-        List<Voter> sortedVoters = SortVoters(body.VotingProcedures);
 
         // Build TxId (hash of serialized body)
         byte[] txBodyBytes = CborSerializer.Serialize(body);
@@ -1174,24 +1103,6 @@ public static class ScriptContextBuilder
         );
     }
 
-    // ────────────────────── Script Context V3 ──────────────────────
-
-    /// <summary>
-    /// Builds a V3 ScriptContext for a specific redeemer.
-    /// ScriptContext = Constr 0 [tx_info, redeemer_data, script_info]
-    /// </summary>
-    public static VmPlutusData BuildScriptContextV3(
-        VmPlutusData txInfo,
-        RedeemerInfo redeemer,
-        List<(TransactionInput Input, TransactionOutput Output)> sortedInputs,
-        List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
-        List<Certificate> certificates,
-        List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
-        List<Voter> sortedVoters,
-        List<ProposalProcedure> proposals,
-        DataLookupTable lookupTable) => BuildScriptContextV3(txInfo, redeemer, sortedInputs, sortedMint, certificates,
-            sortedWithdrawals, sortedVoters, proposals, lookupTable, Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion);
-
     /// <summary>Builds a V3 script context for the given redeemer and protocol version.</summary>
     /// <param name="txInfo">The translated transaction view.</param>
     /// <param name="redeemer">The redeemer naming the script's purpose.</param>
@@ -1209,7 +1120,7 @@ public static class ScriptContextBuilder
         List<(PolicyId PolicyId, TokenBundleMint Bundle)>? sortedMint,
         List<Certificate> certificates, List<(RewardAccount Account, ulong Coin)> sortedWithdrawals,
         List<Voter> sortedVoters, List<ProposalProcedure> proposals, DataLookupTable lookupTable,
-        int protocolVersion)
+        int protocolVersion = Plutus.VM.EvalTx.Evaluator.LatestProtocolVersion)
     {
         ArgumentNullException.ThrowIfNull(txInfo);
         ArgumentNullException.ThrowIfNull(redeemer);
@@ -1230,8 +1141,6 @@ public static class ScriptContextBuilder
 
         return Constr(0, txInfo, redeemerData, scriptInfo);
     }
-
-    // ────────────────────── Find Script ──────────────────────
 
     /// <summary>
     /// Finds the script bytes and optional datum for a redeemer.
@@ -1268,7 +1177,7 @@ public static class ScriptContextBuilder
                     {
                         PostAlonzoTransactionOutput p => p.Address.Value,
                         AlonzoTransactionOutput a => a.Address.Value,
-                        ByronTxOut => throw new InvalidOperationException("Unknown output type"),
+                        ByronTxOut => throw new InvalidOperationException(ByronAddressNotSupported),
                         null => throw CborUnionWire.Uninitialized(nameof(TransactionOutput))
                     };
 
@@ -1335,9 +1244,7 @@ public static class ScriptContextBuilder
     private static byte[]? GetCertificateScriptHash(Certificate cert) =>
         CertificateCredential.WitnessCredential(cert) is { Type: 1 } credential ? credential.Hash.ToArray() : null;
 
-    // ────────────────────── Redeemer Extraction ──────────────────────
-
-    /// <inheritdoc/>
+    /// <summary>Reads each redeemer as a <see cref="RedeemerInfo"/> in wire order; none gives an empty list.</summary>
     public static List<RedeemerInfo> ExtractRedeemers(Redeemers? redeemers) => redeemers is { } present
             ? present switch
             {
@@ -1363,8 +1270,6 @@ public static class ScriptContextBuilder
     private static List<RedeemerInfo> EvaluationRedeemers(Redeemers? wire) => wire?.Value is RedeemerList list
         ? [.. EffectiveListRedeemers(list).Select(ToRedeemerInfo)]
         : ExtractRedeemers(wire);
-
-    // ────────────────────── Top-Level: Evaluate All Redeemers ──────────────────────
 
     /// <summary>
     /// Evaluates all Plutus V1, V2 and V3 redeemers in a transaction. Returns updated evaluation results.
@@ -1395,13 +1300,7 @@ public static class ScriptContextBuilder
             {
                 return null;
             }
-            long[] result = new long[list.Count];
-            int index = 0;
-            foreach (long cost in list)
-            {
-                result[index++] = cost;
-            }
-            return result;
+            return [.. list];
         }
 
         List<RedeemerInfo> redeemers = EvaluationRedeemers(witnessSet.Redeemers);
@@ -1414,7 +1313,6 @@ public static class ScriptContextBuilder
         DataLookupTable lookupTable = DataLookupTable.FromTransaction(witnessSet,
             [.. utxos.Where(utxo => bodyOutrefs.Contains((utxo.Outref.TransactionId, utxo.Outref.Index)))]);
 
-        // Pre-compute sorted collections (shared across all redeemers)
         List<(TransactionInput Input, TransactionOutput Output)> sortedInputs =
             SortAndResolveInputs(body.Inputs, utxos);
 
@@ -1433,22 +1331,19 @@ public static class ScriptContextBuilder
 
         foreach (RedeemerInfo redeemer in redeemers)
         {
-            // Find script
             (byte[] scriptBytes, int version, VmPlutusData? datum, ScriptHash scriptHash) =
                 FindScript(redeemer, sortedInputs, sortedMint, certificates, sortedWithdrawals, sortedVoters, proposals, lookupTable);
 
             VmPlutusData txInfo = txInfos[version] ??= version == 3
-                ? BuildTxInfoV3(body, witnessSet, utxos, slotConfig, redeemers, protocolVersion)
+                ? BuildTxInfoV3(body, witnessSet, utxos, slotConfig, redeemers, sortedInputs, sortedMint, certificates, sortedWithdrawals, sortedVoters, proposals, protocolVersion)
                 : BuildLegacyTxInfo(version, body, witnessSet, utxos, slotConfig, sortedInputs, sortedMint, certificates, sortedWithdrawals, redeemers);
             List<VmPlutusData> arguments = version == 3
                 ? [BuildScriptContextV3(txInfo, redeemer, sortedInputs, sortedMint, certificates, sortedWithdrawals, sortedVoters, proposals, lookupTable, protocolVersion)]
                 : LegacyArguments(version, txInfo, redeemer, datum, sortedInputs, sortedMint, certificates, sortedWithdrawals);
 
-            // Unwrap CBOR bytestring envelope to get raw flat-encoded bytes
             // Cardano scripts are double-CBOR-wrapped: outer bytestring → inner bytestring → flat bytes
             byte[] flatBytes = UnwrapCborByteString(scriptBytes, version);
 
-            // Evaluate
             try
             {
                 IReadOnlyList<long>? langCosts = version switch
@@ -1524,30 +1419,12 @@ public sealed class DataLookupTable
         DataLookupTable table = new();
 
         // Witness set scripts — hash is blake2b-224(version_byte || script_cbor)
-        if (witnessSet.PlutusV1Scripts is { } plutusV1Scripts)
+        foreach ((int version, CborList<ReadOnlyMemory<byte>>? scripts) in new[] { (1, witnessSet.PlutusV1Scripts), (2, witnessSet.PlutusV2Scripts), (3, witnessSet.PlutusV3Scripts) })
         {
-            foreach (ReadOnlyMemory<byte> script in plutusV1Scripts)
+            foreach (ReadOnlyMemory<byte> script in scripts ?? default)
             {
-                ScriptHash hash = new(ScriptExtensions.HashPrefixed(1, script.Span));
-                table._scripts[hash] = (script.ToArray(), 1);
-            }
-        }
-
-        if (witnessSet.PlutusV2Scripts is { } plutusV2Scripts)
-        {
-            foreach (ReadOnlyMemory<byte> script in plutusV2Scripts)
-            {
-                ScriptHash hash = new(ScriptExtensions.HashPrefixed(2, script.Span));
-                table._scripts[hash] = (script.ToArray(), 2);
-            }
-        }
-
-        if (witnessSet.PlutusV3Scripts is { } plutusV3Scripts)
-        {
-            foreach (ReadOnlyMemory<byte> script in plutusV3Scripts)
-            {
-                ScriptHash hash = new(ScriptExtensions.HashPrefixed(3, script.Span));
-                table._scripts[hash] = (script.ToArray(), 3);
+                ScriptHash hash = new(ScriptExtensions.HashPrefixed(version, script.Span));
+                table._scripts[hash] = (script.ToArray(), version);
             }
         }
 

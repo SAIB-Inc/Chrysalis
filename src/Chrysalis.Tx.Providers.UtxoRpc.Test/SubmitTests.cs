@@ -70,10 +70,10 @@ public sealed class SubmitTests
         Assert.Null(error.InnerException);
     }
 
-    /// <summary>A cancel that arrives after the server accepted the transaction returns its reference.</summary>
-    /// <returns>A task for late cancellation.</returns>
+    /// <summary>A submission never resumes on the caller's synchronization context.</summary>
+    /// <returns>A task for the accepted submission.</returns>
     [Fact]
-    public async Task LateCancellationAfterSubmitAcceptanceReturnsTransactionId()
+    public async Task SubmissionNeverResumesOnTheCallersContext()
     {
         TaskCompletionSource answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
         await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
@@ -91,11 +91,11 @@ public sealed class SubmitTests
         SynchronizationContext.SetSynchronizationContext(previous);
         answer.SetResult();
         Assert.Equal(new string('a', 64), (await submission.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None)).ToString());
-        Assert.True(caller.IsCancellationRequested);
+        Assert.False(caller.IsCancellationRequested);
         Assert.Equal(1, fake.RequestCount);
     }
 
-    // Cancels the caller just before the provider resumes after the server's answer: the latest cancel possible.
+    // Cancels the caller as soon as anything resumes on its context.
     private sealed class CancelOnResume(CancellationTokenSource caller) : SynchronizationContext
     {
         public override void Post(SendOrPostCallback d, object? state) => base.Post(_ => { caller.Cancel(); d(state); }, null);

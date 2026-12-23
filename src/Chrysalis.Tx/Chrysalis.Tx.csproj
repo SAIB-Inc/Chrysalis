@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>Chrysalis.Tx</PackageId>
-    <Description>TransactionBuilder, MintBuilder, OutputBuilder, fee/collateral calculation</Description>
+    <Description>Transaction building, fee and collateral calculation, Plutus script evaluation</Description>
     <Authors>Clark Alesna, Rico Quiblat</Authors>
     <Company>SAIB Inc</Company>
     <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>

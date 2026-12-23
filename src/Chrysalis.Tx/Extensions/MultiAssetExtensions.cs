@@ -38,7 +38,7 @@ public static class MultiAssetExtensions
             MultiAssetMint mint => FindTokenBundle(mint.Value, policy, static bundle =>
             {
                 CborMap<ReadOnlyMemory<byte>, long> entries = bundle.Value;
-                Dictionary<string, ulong> result = [with(Math.Clamp(entries.Count, 0, 256))];
+                Dictionary<string, ulong> result = [with(entries.Count)];
                 foreach ((ReadOnlyMemory<byte> asset, long qty) in entries) { result[Convert.ToHexString(asset.Span)] = checked((ulong)qty); }
                 return result;
             }),

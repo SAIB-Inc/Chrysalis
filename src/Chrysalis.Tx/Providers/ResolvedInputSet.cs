@@ -7,7 +7,7 @@ namespace Chrysalis.Tx.Providers;
 /// <summary>Collects resolved inputs in encounter order, checking repeated output identities.</summary>
 /// <param name="provider">The fixed provider name.</param>
 /// <param name="operation">The fixed operation name.</param>
-public sealed class ResolvedInputSet(string provider, string operation)
+internal sealed class ResolvedInputSet(string provider, string operation)
 {
     private readonly Dictionary<(TxId Id, ulong Index), (string Request, ResolvedInput Input)> _inputs = [];
     private readonly Dictionary<(TxId Id, ulong Index), HashSet<string>> _overlap = [];

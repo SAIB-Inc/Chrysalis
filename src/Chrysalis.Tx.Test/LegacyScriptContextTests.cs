@@ -440,6 +440,17 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     }
 
     [Fact]
+    public void AnInputWithAnEmptyAddressIsRefused()
+    {
+        ResolvedInput input = new(Funds.Outref, PostAlonzoTransactionOutput.Create(new Address(ReadOnlyMemory<byte>.Empty), Lovelace.Create(5_000_000)));
+        TransactionBuilder builder = new TransactionBuilder().AddInput(input.Outref).SetFee(Fee);
+        ConwayTransactionBody body = builder.BuildBody();
+        PostAlonzoTransactionWitnessSet witnesses = builder.BuildWitnessSet();
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => ScriptContextBuilder.BuildTxInfoV3(body, witnesses, [input], null));
+        Assert.Equal("Invalid address", error.Message);
+    }
+
+    [Fact]
     public void EveryRewardAccountHeaderTheLedgerAcceptsIsRead()
     {
         TransactionBuilder builder = new TransactionBuilder().SetFee(Fee)

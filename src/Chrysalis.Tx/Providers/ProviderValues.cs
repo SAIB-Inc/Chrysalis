@@ -14,7 +14,7 @@ using SAIB.Cbor.Serialization;
 namespace Chrysalis.Tx.Providers;
 
 /// <summary>Builds immutable ledger values from decoded provider amounts.</summary>
-public static class ProviderValues
+internal static class ProviderValues
 {
     /// <summary>Groups by policy, rejecting a repeated policy and asset-name pair.</summary>
     public static OutputValue Create(ulong lovelace, IEnumerable<(ReadOnlyMemory<byte> Policy, ReadOnlyMemory<byte> Name, ulong Quantity)> assets,
