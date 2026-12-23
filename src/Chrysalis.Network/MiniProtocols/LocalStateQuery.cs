@@ -21,7 +21,7 @@ public class LocalStateQuery : IAsyncDisposable
 
     /// <summary>Initializes a standalone handler whose handshake/version remains the caller's responsibility.</summary>
     /// <param name="channel">The local-state-query channel.</param>
-    /// <remarks>For compatibility, built-in requests are not version-checked without context. The explicit-minimum overload requires context.</remarks>
+    /// <remarks>Without a negotiated version, built-in requests are not version-checked; the explicit-minimum overload needs one.</remarks>
     public LocalStateQuery(AgentChannel channel) : this(channel, (N2CVersionContext?)null) { }
 
     /// <summary>Initializes a standalone handler bound to the version negotiated by its caller.</summary>
@@ -56,24 +56,12 @@ public class LocalStateQuery : IAsyncDisposable
     public async Task<Result> QueryAsync(QueryReq query, CancellationToken cancellationToken = default)
     {
         EnsureBuiltInQueryVersion();
-        using OwedReply.Turn turn = _owed.Take();
-        if (!IsAcquired)
-        {
-            throw new InvalidOperationException("Must acquire state before querying. Call AcquireAsync first.");
-        }
-
-        using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalStateQuery);
-        await _buffer.SendFullMessageAsync(QueryRequest.New(query), cancellationToken).ConfigureAwait(false);
-        _owed.Sent();
-        return _owed.Read(await _buffer.ReceiveFullMessageAsync<Result>(cancellationToken).ConfigureAwait(false));
+        return await QueryCoreAsync(query, cancellationToken).ConfigureAwait(false);
     }
 
     // Shared with the fresh-state helpers, before they can release or acquire.
-    internal void EnsureBuiltInQueryVersion() => _versions?.EnsureMinimum(32784, nameof(QueryAsync));
+    internal void EnsureBuiltInQueryVersion() => _versions?.EnsureMinimum(N2CVersions.V16.Value, nameof(QueryAsync));
 
-    // The custom-minimum path has the same one-state-machine send/receive body,
-    // without calling the legacy overload's V16 guard. Keep the legacy overload's
-    // guards inside its own async body to preserve its Task exception boundary.
     private async Task<Result> QueryCoreAsync(QueryReq query, CancellationToken cancellationToken)
     {
         using OwedReply.Turn turn = _owed.Take();
@@ -83,7 +71,7 @@ public class LocalStateQuery : IAsyncDisposable
         }
 
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalStateQuery);
-        await _buffer.SendFullMessageAsync(QueryRequest.New(query), cancellationToken).ConfigureAwait(false);
+        await _buffer.SendFullMessageAsync(Queries.New(query), cancellationToken).ConfigureAwait(false);
         _owed.Sent();
         return _owed.Read(await _buffer.ReceiveFullMessageAsync<Result>(cancellationToken).ConfigureAwait(false));
     }
@@ -131,8 +119,8 @@ public class LocalStateQuery : IAsyncDisposable
         using OwedReply.Turn turn = _owed.Take();
         using ReplyLimit.Wait? wait = _replies?.Start(ProtocolType.LocalStateQuery);
         await (IsAcquired
-            ? _buffer.SendFullMessageAsync(ReAcquireIdxs.Default(point), cancellationToken)
-            : _buffer.SendFullMessageAsync(AcquireTypes.Default(point), cancellationToken)).ConfigureAwait(false);
+            ? _buffer.SendFullMessageAsync(ReAcquireTargets.PointOrVolatileTip(point), cancellationToken)
+            : _buffer.SendFullMessageAsync(AcquireTargets.PointOrVolatileTip(point), cancellationToken)).ConfigureAwait(false);
         // The request is out: the node has let go of any state it held, whatever it answers (Type.hs:183-184).
         IsAcquired = false;
         _owed.Sent();

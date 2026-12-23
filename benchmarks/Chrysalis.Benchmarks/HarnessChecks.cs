@@ -287,8 +287,8 @@ internal static class HarnessChecks
 
     private static void CorpusTipRejectsIncompleteTips()
     {
-        foreach (Tip tip in new[] { new Tip(Point.Origin, null),
-            new Tip(Point.Specific(1, new(new byte[32])), null), new Tip(Point.Specific(1, new(new byte[32])), 0) })
+        foreach (Tip tip in new[] { new Tip(Point.Origin, 0),
+            new Tip(Point.Specific(1, new(new byte[32])), 0) })
         {
             try { _ = CorpusCapture.TipPoint(tip); }
             catch (InvalidDataException) { continue; }

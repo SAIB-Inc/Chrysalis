@@ -20,7 +20,7 @@ public class LocalTxMonitor
 
     /// <summary>Initializes a standalone handler whose negotiated version remains the caller's responsibility.</summary>
     /// <param name="channel">The local-tx-monitor channel.</param>
-    /// <remarks>For compatibility, operations behave as before when this legacy constructor has no negotiated context.</remarks>
+    /// <remarks>Without a negotiated version, no operation is version-checked.</remarks>
     public LocalTxMonitor(AgentChannel channel) : this(channel, (N2CVersionContext?)null) { }
 
     /// <summary>Initializes a standalone handler bound to its caller's negotiated N2C version.</summary>
@@ -147,7 +147,7 @@ public class LocalTxMonitor
     /// <exception cref="InvalidOperationException">No mempool snapshot is acquired; nothing is sent.</exception>
     public async Task<LocalTxMonitorMessage> GetMeasuresAsync(CancellationToken cancellationToken = default)
     {
-        _versions?.EnsureMinimum(32788, nameof(GetMeasuresAsync));
+        _versions?.EnsureMinimum(N2CVersions.V20.Value, nameof(GetMeasuresAsync));
         EnsureAcquired(nameof(GetMeasuresAsync));
         GetMeasures getMeasures = LocalTxMonitorMessages.DefaultGetMeasures;
         using OwedReply.Turn turn = _owed.Take();

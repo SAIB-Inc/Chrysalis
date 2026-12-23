@@ -178,14 +178,11 @@ public sealed class DevnetIntegrationTests
             {
                 Assert.True(hasTx.HasTx, "LocalTxMonitor.HasTxAsync returned false for a held transaction.");
                 Assert.True(foundSigned, "LocalTxMonitor.NextTxAsync did not return the submitted transaction bytes.");
-                Assert.Equal(beforeSizes, sizes.Sizes);
+                Assert.Equal([sizes.Sizes.CapacityInBytes, sizes.Sizes.SizeInBytes, sizes.Sizes.TxCount], beforeSizes);
                 Assert.True(beforeSizes[2] >= 1UL, "Expected at least one transaction in the held mempool.");
-                Assert.Equal(beforeSizes[2], measures.Slot);
-                Dictionary<string, long[]> actualMeasures = measures.Measures.ToDictionary(
-                    pair => pair.Key,
-                    pair => pair.Value.Select(value => checked((long)value)).ToArray(),
-                    StringComparer.Ordinal);
-                Assert.Equal([checked((long)beforeSizes[1]), checked((long)beforeSizes[0])], actualMeasures["transaction_bytes"]);
+                Assert.Equal(beforeSizes[2], measures.TxCount);
+                Assert.Equal(beforeSizes[1], measures.Measures["transaction_bytes"].CurrentSize);
+                Assert.Equal(beforeSizes[0], measures.Measures["transaction_bytes"].MaxCapacity);
                 await File.WriteAllTextAsync(
                     Path.Combine(Env.OutputDirectory, "monitor-held-observation.json"),
                     JsonSerializer.Serialize(new { attempts = attempt, window_ms = window.ElapsedMilliseconds }),
@@ -206,8 +203,8 @@ public sealed class DevnetIntegrationTests
         await OracleCli.RecordVersionAsync(deadline.Token);
         JsonElement tip = await OracleCli.QueryJsonAsync("acquire-failure-tip", deadline.Token, "tip");
         Point missingPoint = Point.Specific(tip.GetProperty("slot").GetUInt64(), new BlockHash(new byte[32]));
-        byte[] notOnChainRequest = CborSerializer.Serialize(AcquireTypes.SpecificPoint(missingPoint));
-        byte[] tooOldRequest = CborSerializer.Serialize(AcquireTypes.SpecificPoint(Point.Origin));
+        byte[] notOnChainRequest = CborSerializer.Serialize(AcquireTargets.SpecificPoint(missingPoint));
+        byte[] tooOldRequest = CborSerializer.Serialize(AcquireTargets.SpecificPoint(Point.Origin));
         byte[] releaseRequest = CborSerializer.Serialize(new LsqRelease(5));
         byte[] expectedNotOnChain = Convert.FromHexString("820201");
         byte[] expectedTooOld = Convert.FromHexString("820200");

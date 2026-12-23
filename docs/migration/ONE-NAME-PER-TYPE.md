@@ -25,7 +25,7 @@ A property named `Address`, such as `TransactionOutput.Address`, keeps its name 
 
 - `Chrysalis.Wallet.Models.Addresses.Address`, the wallet's address class.
 - `Chrysalis.Codec.Types.Cardano.Core.Transaction.Credential` and every other `Script` or `VerificationKey` type.
-- `Chrysalis.Network.Cbor.Common.SpecificPoint`, `AcquireTypes.SpecificPoint`, `ReAcquireIdxs.SpecificPoint` and the record `ReAcquireSpecificPoint`.
+- `Chrysalis.Network.Cbor.Common.SpecificPoint`, `AcquireTargets.SpecificPoint`, `ReAcquireTargets.SpecificPoint` and the record `ReAcquireSpecificPoint`.
 - `Chrysalis.Network.Cbor.ChainSync.ChainPoint`.
 - The namespace `Chrysalis.Codec.Types.Plutus.Address`, `ConstantType.PlutusData` and the Codec union `Common.PlutusData`.
 - `N2NBlockHeader.Create(int eraTag, ...)`: the struct has no `[CborIndex]`, its first member is an era tag, not a case index.
@@ -74,7 +74,7 @@ Network, 57 in 17 files, under `src/Chrysalis.Network/Cbor/`:
 | `LocalStateQuery/Messages/Acquire.cs` | 3 |
 | `LocalStateQuery/Messages/ReAcquire.cs` | 3 |
 | `LocalStateQuery/QueryResponses.cs` | 2 |
-| `LocalStateQuery/Messages/Acquired.cs`, `Failure.cs`, `IsMessageDone.cs`, `Query.cs`, `Release.cs`, `Result.cs` | 1 each |
+| `LocalStateQuery/Messages/Acquired.cs`, `Failure.cs`, `Done.cs`, `Query.cs`, `Release.cs`, `Result.cs` | 1 each |
 | `ChainSync/N2NBlockHeader.cs` | 1 (`N2NMessageRollForward` only) |
 
 The constructors still take the index, and a wrong one is refused when the value is written; `Create` cannot be given one.
