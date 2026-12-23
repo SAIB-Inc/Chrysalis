@@ -161,25 +161,35 @@ If a `[CborUnion]` needs a wire discriminator the generator cannot infer, declar
 
 ## Transaction Building
 
+This is the `TxBuilder` part of [samples/SendAda](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/samples/SendAda/Program.cs), whose project references `Chrysalis.Tx` and `Chrysalis.Tx.Providers.Kupmios` with `ImplicitUsings` on. The same sample builds the payment with `TransactionBuilder` and `CalculateFee`, and with a template. The other [samples](https://github.com/SAIB-Inc/Chrysalis/tree/v2.0.0-alpha/samples) mint a token, spend from a Plutus script, submit through a node and more.
+
 ```csharp
-TransactionBuilder builder = TransactionBuilder.Create(pparams);
+using System.Globalization;
+using Chrysalis.Codec;
+using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Wallet;
 
-builder.AddInput("a1b2c3d4...#0");
+if (args.Length != 4 || Environment.GetEnvironmentVariable("CHRYSALIS_MNEMONIC") is not { } words)
+{
+    Console.WriteLine("usage: SendAda <kupo url> <ogmios url> <recipient address> <lovelace>, with the wallet's words in CHRYSALIS_MNEMONIC");
+    return 0;
+}
 
-builder.AddOutput(new OutputBuilder("addr_test1qz...", Lovelace.Create(5_000_000))
-    .WithInlineDatum(myDatum));
+// The wallet's first address on preview, from its words.
+HdWallet wallet = HdWallet.FromMnemonic(words, NetworkType.Preview);
+string sender = wallet.Address.ToBech32();
+ulong lovelace = ulong.Parse(args[3], CultureInfo.InvariantCulture);
+using Kupmios provider = new(args[0], args[1], NetworkType.Preview);
+List<ResolvedInput> utxos = await provider.GetUtxosAsync([sender]);
 
-// Multi-asset outputs
-OutputValue value = Lovelace.Create(2_000_000);
-value = value.WithToken(policyHex, assetNameHex, 100);
-builder.AddOutput(new OutputBuilder("addr_test1qz...", value));
-
-// Minting
-builder.AddMint(PolicyId.Parse(policyHex), assetNameHex, 1_000);
-
-// Sign and submit
-Transaction signed = builder.Build().Sign(paymentKey, stakeKey);
-TxId txId = await provider.SubmitTransactionAsync(signed);
+// TxBuilder chooses the inputs, prices the fee and adds the change.
+Transaction tx = await new TxBuilder(provider)
+    .AddUnspentOutputs(utxos)
+    .PayLovelace(args[2], lovelace)
+    .SetChangeAddress(sender)
+    .CompleteAsync();
+Console.WriteLine($"TxBuilder: submitted {await provider.SubmitTransactionAsync(tx.Sign(wallet))}, fee {tx.Body.Fee}");
+return 0;
 ```
 
 ### Value arithmetic
@@ -237,7 +247,8 @@ NodeClient node = await NodeClient.ConnectAsync("/ipc/node.socket", NetworkType.
 
 var tip = await node.LocalStateQuery.GetTipAsync();
 var utxos = await node.LocalStateQuery.GetUtxosByAddressAsync([addressBytes]);
-await node.LocalTxSubmit.SubmitTxAsync(new SubmitTx(0, new EraTx(6, new CborEncodedValue(signedTxBytes)))); // era 6 is Conway
+var result = await node.LocalTxSubmit.SubmitTxAsync(new SubmitTx(0, new EraTx(6, new CborEncodedValue(signedTxBytes)))); // era 6 is Conway
+if (result is RejectTx rejected) { Console.WriteLine($"Refused: {rejected.Describe()}"); }
 
 // N2N: remote node via TCP with pipelined sync
 PeerClient peer = await PeerClient.ConnectAsync("relay.cardano.org", 3001, NetworkType.Preprod);
@@ -279,7 +290,7 @@ The transaction builder uses the VM automatically — no external evaluator need
 ## Performance
 
 - **Batch burst pipelining** — send N header requests, drain N responses, BlockFetch the batch
-- **Zero-copy deserialization** — `ReadOnlyMemory<byte>` throughout, no intermediate allocations
+- **Zero-copy deserialization** — `ReadOnlyMemory<byte>` throughout, no copies of the input
 - **Source-generated CBOR dispatch** — compile-time probe-based union resolution via PeekState/PeekTag
 - **System.IO.Pipelines** — backpressure-aware async I/O with minimal buffer copies
 
@@ -290,12 +301,13 @@ The benchmarks and how to run them are in [`benchmarks/README.md`](https://githu
 | Era | Serialization | Block Processing | Tx Building | Script Eval |
 |---|:---:|:---:|:---:|:---:|
 | **Byron** | ✅ | ✅ | — | — |
-| **Shelley** | ✅ | ✅ | ✅ | — |
-| **Allegra** | ✅ | ✅ | ✅ | — |
-| **Mary** | ✅ | ✅ | ✅ | — |
-| **Alonzo** | ✅ | ✅ | ✅ | ✅ |
-| **Babbage** | ✅ | ✅ | ✅ | ✅ |
+| **Shelley** | ✅ | ✅ | — | — |
+| **Allegra** | ✅ | ✅ | — | — |
+| **Mary** | ✅ | ✅ | — | — |
+| **Alonzo** | ✅ | ✅ | — | ✅ |
+| **Babbage** | ✅ | ✅ | — | ✅ |
 | **Conway** | ✅ | ✅ | ✅ | ✅ |
+| **Dijkstra** | ✅ | ✅ | — | — |
 
 ## Contributing
 

@@ -12,6 +12,7 @@ namespace Chrysalis.Tx.Builders;
 /// <summary>
 /// Self-contained output configuration. Address and value are required (constructor),
 /// everything else is optional (fluent methods). Pass to TransactionBuilder.AddOutput.
+/// An amount below the output's minimum is raised to it when the transaction builder's protocol parameters give the ADA per UTxO byte.
 /// </summary>
 public sealed class OutputBuilder
 {
