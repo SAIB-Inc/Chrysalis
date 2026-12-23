@@ -90,7 +90,7 @@ public sealed partial class CborSerializerCodeGen
                 definiteSize,
                 serializationType,
                 validatorFullyQualifiedName,
-                KeepsReadBytes(tds, typeSymbol, members)
+                KeepsReadBytes(typeSymbol, members)
             )
             {
                 IsValueType = typeSymbol.IsValueType,
@@ -576,19 +576,19 @@ public sealed partial class CborSerializerCodeGen
             return false;
         }
 
-        // A record class keeps the bytes it was read from only while each serialized property it can set is a positional one the generated part declares,
-        // whose init drops them. Any other setter or init could change a member unseen, so such a type keeps no bytes and writes its members as they are.
-        private static bool KeepsReadBytes(TypeDeclarationSyntax tds, INamedTypeSymbol typeSymbol, EquatableArray<SerializablePropertyMetadata> properties) =>
-            !tds.IsKind(SyntaxKind.RecordDeclaration) || properties.All(property => property.IsPositionalInit || !IsSettable(typeSymbol, property.PropertyName));
+        // A type of any kind keeps the bytes it was read from only while each serialized property it can set is a positional one the generated part declares,
+        // whose init drops them. Any other setter, or an init a `with` reaches, could change a member unseen, so such a type keeps no bytes and writes its members as they are.
+        private static bool KeepsReadBytes(INamedTypeSymbol typeSymbol, EquatableArray<SerializablePropertyMetadata> properties) =>
+            properties.All(property => property.IsPositionalInit || !IsSettable(typeSymbol, property.PropertyName));
 
-        // The nearest property of that name, the type's own or a base's, has a setter or an init.
+        // The nearest property of that name, the type's own or a base's, has a setter, or an init that a `with` reaches: on a record or a struct, not on a class.
         private static bool IsSettable(INamedTypeSymbol typeSymbol, string name)
         {
             for (INamedTypeSymbol? current = typeSymbol; current is not null; current = current.BaseType)
             {
                 if (current.GetMembers(name).OfType<IPropertySymbol>().FirstOrDefault() is { } property)
                 {
-                    return property.SetMethod is not null;
+                    return property.SetMethod is { } setter && (!setter.IsInitOnly || typeSymbol.IsRecord || typeSymbol.IsValueType);
                 }
             }
 
