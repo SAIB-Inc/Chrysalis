@@ -1036,7 +1036,7 @@ public class OfficialUnionFirstFamilyTests
                     .Any(static a => a.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute"))
                 .OrderBy(static t => t.Name, StringComparer.Ordinal)
         ];
-        Assert.Equal(["AccountBalanceInterval", "AuxiliaryData", "Block", "BlockHeaderBody", "CborOption`1", "CborPrimitive", "Certificate", "Credential", "DRep", "DatumOption", "GovAction", "Guard", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "PlutusBigInt", "PlutusBool", "PlutusData", "ProtocolParamUpdate", "Redeemers", "Referenced`1", "Relay", "Script", "Target", "TokenBundle", "Transaction", "TransactionBody", "TransactionMetadatum", "TransactionOutput", "TransactionWitnessSet"], [.. officialUnions.Select(static t => t.Name)]);
+        Assert.Equal(["AccountBalanceInterval", "AuxiliaryData", "Block", "BlockHeaderBody", "ByronSignatureData", "ByronSignatureDelegation", "ByronSscPayload", "ByronSscProof", "CborOption`1", "CborPrimitive", "Certificate", "Credential", "DRep", "DatumOption", "GovAction", "Guard", "MetadatumInt", "MultiAsset", "NativeScript", "Nonce", "OutputValue", "PlutusBigInt", "PlutusBool", "PlutusData", "ProtocolParamUpdate", "Redeemers", "Referenced`1", "Relay", "Script", "Target", "TokenBundle", "Transaction", "TransactionBody", "TransactionMetadatum", "TransactionOutput", "TransactionWitnessSet"], [.. officialUnions.Select(static t => t.Name)]);
 
         string platformAssemblies = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string
             ?? throw new InvalidOperationException("Missing TRUSTED_PLATFORM_ASSEMBLIES.");

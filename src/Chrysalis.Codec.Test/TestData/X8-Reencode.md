@@ -34,8 +34,7 @@ The same selector requires both inputs. Mainnet uses the existing read-only 1,00
 - `x8-local.tsv`: all 21 checked-in Cardano block/header/transaction files, the 14 G1
   Preprod blocks and transactions, six cardano-ledger era transaction goldens, two cardano-ledger Alonzo test-suite block goldens (one as hex text) and
   16 ouroboros-consensus disk and node-to-node block goldens. The source pins and
-  relative paths are in the manifest. Consensus goldens are binary CBOR; source rows
-  owned by the Byron fix retain their upstream hashes but are not vendored. Upstream
+  relative paths are in the manifest. Consensus goldens are binary CBOR. Upstream
   licenses and notices are shared in `X7Attribution/` and indexed in `THIRD-PARTY-NOTICES.md`.
 - `pallas-x8.tsv`: 94 pre-Dijkstra block/header/transaction candidates from Pallas 1.5.0-rc.2,
   including two extreme-depth X40 handoffs. The 15 byte-identical local mirrors are
