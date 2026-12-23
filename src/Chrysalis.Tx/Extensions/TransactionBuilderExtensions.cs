@@ -260,7 +260,9 @@ public static class TransactionBuilderExtensions
 
     /// <summary>
     /// Evaluates Plutus scripts in the transaction and writes the units each redeemer needs.
-    /// When the units change, the script data hash, made from the old units, is cleared: call <see cref="CalculateFee"/> after it, which makes the hash and the fee again.
+    /// The scripts run on the transaction as the builder holds it, so call <see cref="CalculateFee"/> before this, which adds the change output and the fee that a script may read, and again after it.
+    /// After the last CalculateFee the fee and the change differ from those the scripts were measured on, so a script that reads either exactly is evaluated once more, and priced again if its units change; <see cref="TxBuilder"/> does so until the units settle.
+    /// When the units change, the script data hash, made from the old units, is cleared: the second call makes the hash and the fee again.
     /// </summary>
     /// <exception cref="SlotConversionException">A validity bound is outside <paramref name="slotConfig"/>, or there is a bound and no <paramref name="slotConfig"/>.</exception>
     /// <exception cref="InvalidOperationException">A script fails or needs more than the maximum execution units of the protocol parameters (the inner exception is a <see cref="Plutus.Cek.BudgetExceededException"/>), the transaction has a redeemer and the parameters name no maximum, or a V3 script has bytes after its program or runs where an input is also a reference input (each a <see cref="TransactionRuleException"/>).</exception>
