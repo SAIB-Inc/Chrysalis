@@ -78,7 +78,7 @@ public class UnionBench
         ReadOnlyMemory<byte> drepAbstain = Encode(WriteDRepAbstain);
         ReadOnlyMemory<byte> drepNoConf = Encode(WriteDRepNoConf);
 
-        static void WritePpBabbage(CborWriter w) { w.WriteBeginMap(1); w.WriteInt32(14); w.WriteUInt64(8); }
+        static void WritePpBabbage(CborWriter w) { w.WriteBeginMap(1); w.WriteInt32(14); w.WriteBeginArray(2); w.WriteUInt64(8); w.WriteUInt64(0); }
         static void WritePpConway(CborWriter w) { w.WriteBeginMap(1); w.WriteInt32(27); w.WriteUInt64(1); }
         ReadOnlyMemory<byte> ppBabbage = Encode(WritePpBabbage);
         ReadOnlyMemory<byte> ppConway = Encode(WritePpConway);
