@@ -1,6 +1,6 @@
 # Fresh re-encode fixtures
 
-The X8 tests rebuild each supported fixture bottom-up through the codec factories, then
+These tests rebuild each supported fixture bottom-up through the codec factories, then
 fully decode and compare the rebuilt value. Bytes declared opaque (`CborAny` or the
 payload of `CborEncodedValue`) stay opaque; their enclosing records are still rebuilt.
 A deliberately rejected, deferred or out-of-profile row is an inventory row, not a pass.
@@ -8,36 +8,34 @@ A deliberately rejected, deferred or out-of-profile row is an inventory row, not
 ## Run
 
 The normal offline suite includes `FreshReencodeTests` local rows and its controls.
-From the Mac desk checkout after the Release build, run (substitute `<MAC_ROOT>`):
+The two corpus replays run on request, after the Release build:
 
 ```sh
 project=src/Chrysalis.Codec.Test
-export CHRYSALIS_X8_PALLAS="<MAC_ROOT>/home/.cache/chrysalis/corpora/pallas-daecef59a1979d89515524d9583cc28655af182c"
-export CHRYSALIS_X8_MAINNET="<MAC_ROOT>/data/corpora/mainnet-203130896"
-/usr/bin/python3 "$project/TestData/FetchX8Pallas.py" "$CHRYSALIS_X8_PALLAS"
-dotnet test "$project" -c Release --no-build --no-restore -- --filter Corpus=CodecReencode
+export CHRYSALIS_X8_PALLAS=<pallas-cache-dir>
+export CHRYSALIS_X8_MAINNET=<mainnet-capture-dir>
+python3 "$project/TestData/FetchX8Pallas.py" "$CHRYSALIS_X8_PALLAS"
+dotnet test --project "$project" -c Release --no-build --no-restore -- --filter Corpus=CodecReencode
 ```
 
-Only the Pallas staging command contacts the network. It fetches the archive if needed,
+Only the Pallas staging command contacts the network. It writes the verified fixtures to `<pallas-cache-dir>` if needed,
 verifies all hashes (including a concurrent publisher's cache) and publishes atomically.
-A partial or altered cache fails. Keep the shared runner cache in the writable home path
-above, or point both stage and replay at a provisioned Pallas cache under
-`<MAC_ROOT>/data/corpora`; no permission change is needed. Both
+A partial or altered cache fails. Both
 replays are offline and independently verify their pinned inputs. `Category=Integration`
-excludes them from the default offline and x64 suites; it does not indicate a live test.
-The same selector requires both inputs. Mainnet uses the existing read-only 1,000-block capture (`corpus.json` and
+excludes them from the default offline suite; it does not indicate a live test.
+The same selector requires both inputs. Mainnet uses the existing read-only 1,000-block capture in `<mainnet-capture-dir>` (`corpus.json` and
 `server-to-client.bin`), not a new node connection. Its inventory is capture order,
 `mainnet/0000` through `mainnet/0999`, not chain slot numbers.
 
 ## Sources and disposition
 
-- `x8-local.tsv`: all 21 checked-in Cardano block/header/transaction files, the 14 G1
-  Preprod blocks and transactions, six cardano-ledger era transaction goldens, two cardano-ledger Alonzo test-suite block goldens (one as hex text) and
+- `x8-local.tsv`: all 22 checked-in Cardano block/header/transaction files, the 14
+  Preprod blocks and transactions under `g1/`, the DijkstraNet block under `dj/`, seven cardano-ledger era transaction goldens, two cardano-ledger Alonzo test-suite block goldens (one as hex text) and
   16 ouroboros-consensus disk and node-to-node block goldens. The source pins and
   relative paths are in the manifest. Consensus goldens are binary CBOR. Upstream
   licenses and notices are shared in `X7Attribution/` and indexed in `THIRD-PARTY-NOTICES.md`.
 - `pallas-x8.tsv`: 94 pre-Dijkstra block/header/transaction candidates from Pallas 1.5.0-rc.2,
-  including two extreme-depth X40 handoffs. The 15 byte-identical local mirrors are
+  including two extreme-depth blocks whose `disposition` is `X40`, run by `X40DeepBlockTests`. The 15 byte-identical local mirrors are
   inventoried and hash-verified during staging, but not replayed twice. The Shelley/Allegra/Mary standalone Pallas
   transactions with a four-field minted envelope are tested in that envelope, not as
   the three-field native transactions (the ledger fixtures test the latter).
@@ -49,14 +47,14 @@ The same selector requires both inputs. Mainnet uses the existing read-only 1,00
   governance field fragments are not complete envelopes.
 - The existing `X7PallasGoldens.json` and `X7CliGoldens.json` provide field views, source
   digests and deliberately duplicate-key probes; they are not additional production
-  envelopes. The source Alonzo duplicate-key block, ledger Conway transaction and G1
-  script transaction are included here. `X30WireForms.json`, `X32WireForms.json` and
+  envelopes. The source Alonzo duplicate-key block, ledger Conway transaction and the Preprod
+  script transaction (`g1/transactions/script-spend.cbor`) are included here. `X30WireForms.json`, `X32WireForms.json` and
   `unknown-era-manifest.json` belong to their dedicated wire-form and unknown-era
   tests, not the supported ledger-envelope fresh writer oracle. Those include malformed,
-  synthetic or explicitly unknown forms. G1 headers/handshake, mux and other network
+  synthetic or explicitly unknown forms. The Preprod corpus's headers/handshake, mux and other network
   messages are not block/transaction payloads for this guard.
 - The `disposition` column must say `replay` for an active row. Other rows name their
-  fix owner, X40 handoff or out-of-profile reason.
+  fix owner, `X40` (the two extreme-depth blocks) or out-of-profile reason.
   Replay validates the closed local and Pallas source inventories (file, decoder and
   digest) and pins their active counts before filtering; non-active rows must name an
   owner declared in `x8-local.tsv` or a verified local mirror.

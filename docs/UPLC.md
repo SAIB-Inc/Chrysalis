@@ -641,15 +641,15 @@ Force count = 0 (monomorphic -- no force needed):
   Usage:  [[(builtin addInteger) (con integer 3)] (con integer 4)]
 
 Force count = 1 (one type parameter):
-  mkCons, headList, tailList, nullList, chooseList, chooseData, trace,
-  fstPair, sndPair, chooseUnit, ifThenElse, ...
+  ifThenElse, chooseUnit, trace, mkCons, headList, tailList, nullList, chooseData,
+  dropList, lengthOfArray, listToArray, indexArray, multiIndexArray
 
-  Usage:  [[(force (builtin ifThenElse)) (con bool True)]
+  Usage:  [[[(force (builtin ifThenElse)) (con bool True)]
             (con integer 1)]
             (con integer 2)]
 
 Force count = 2 (two type parameters):
-  fstPair, sndPair
+  fstPair, sndPair, chooseList
 
   Usage:  [(force (force (builtin fstPair)))
             (con (pair integer string) (42, "hello"))]

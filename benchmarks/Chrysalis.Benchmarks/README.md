@@ -6,10 +6,8 @@ selects SDK 10.0.301/net10.0 for the immutable 7c45d47 worktree and SDK
 11.0.100/net11.0 for the candidate, and references each tree's actual source
 projects and central package versions. Each stage has its own repository-local
 `global.json`; no SDK selector is written outside the repository. Source trees
-are not modified by staging. Build outputs and the NuGet cache stay under work/.
-
-All builds and executable runs enter `heavy`. The load timestamps are captured
-*after* heavy grants a slot, not before its queue. Runs retain command lines,
+are not modified by staging. Build outputs and the NuGet cache stay under the repository's parent directory.
+Runs retain command lines,
 start/end UTC and 1-minute loads, exit codes, logs, SDK/runtime versions, CPU,
 GC configuration, source commits/dirty flags and a hash of the shared harness. The Python runner uses
 BSD `sysctl` for CPU/load data on macOS and `/proc` on Linux; C# has no platform-specific counters.
@@ -30,6 +28,13 @@ benchmarks/run-benchmarks.sh --mode full --filter '*BlockBench*' --measure micro
 benchmarks/run-benchmarks.sh --mode smoke --measure network --n2n-container
 ```
 
+`benchmarks/run-benchmarks.sh` (through `benchmarks/scripts/run_benchmarks.py`) starts every
+build and run, and `benchmarks/scripts/gate.py` starts its `run` and `band`
+commands, through a program named `heavy`, a load guard that must be on the PATH
+(a script that only runs its arguments (`exec "$@"`) will do);
+`scripts/integration/run.sh` starts `dotnet` through it only when it is on the
+PATH.
+
 Use `--baseline`, `--candidate`, `--output` and `--filter` to select paths/cases.
 `--output` must stay inside this repository so SDK selectors cannot escape it;
 copy the retained result directory elsewhere for evidence after the run. Both
@@ -37,14 +42,14 @@ sides always build; stale-binary reuse is intentionally not a measurement option
 `--pairs N` alternates AB, BA process ordering. Defaults are one microbenchmark
 process pair and five whole-path pairs. Full microbenchmarks use `Job.Default`
 with the standard out-of-process CLI generator/builder/executor. Smoke uses in-process ShortRun with
-three 100-ms measurements and is explicitly **not** gate evidence. The G8 script
-reports measurements, not pass/fail timing or release verdicts; P1/P2 provide
+three 100-ms measurements and is explicitly **not** gate evidence. The harness
+reports measurements, not pass/fail timing or release verdicts; the performance gate provides
 those. A missing result or undefined interval is never turned into zero or pass.
 
 The baseline side is required to be commit 7c45d47. LatestPatch roll-forward is
 allowed only within each requested major/minor; the runtime actually selected
 is recorded. No net10-to-net11 roll-forward replaces the original-runtime
-baseline. The separately labelled attribution run belongs to P1.
+baseline.
 
 ## Cases and workload boundaries
 
@@ -81,12 +86,12 @@ baseline. The separately labelled attribution run belongs to P1.
   block, transaction, body, header or script as the case declares, not per set.
 - Captured LSQ/rejection frames are an explicit placeholder. The report says
   **no baseline: path did not work at 7c45d47** and retains actual exceptions;
-  no meaningless failed-decode timings are substituted. B2/B3's first successful
+  no meaningless failed-decode timings are substituted. The first successful
   path must establish a new baseline rather than compare against a failure.
 
 ## Fixed-work whole paths
 
-N2C runs directly from WSL against the kept node's Unix socket, without a TCP
+N2C runs directly on the host against the kept node's Unix socket, without a TCP
 proxy. Unless `--node-already-running` is explicitly given, the script starts
 `chrysalis-preprod-node`, checks readiness through that socket, and always stops
 it with `docker stop -t 180` in a finally block. It never opens the database.
@@ -111,10 +116,10 @@ after timing. This lifetime rule also applies to any comparator.
 BlockFetch is an N2N protocol and cannot be sent to the N2C Unix socket. With
 `--n2n-container`, a short-lived official Microsoft .NET 10/11 runtime container
 shares only the existing node container's network namespace, reaching
-127.0.0.1:3001 directly. It mounts work/ for the harness, **never node/**, and
+127.0.0.1:3001 directly. It mounts the repository's parent directory for the harness, **never node/**, and
 never changes or restarts the node container. Without that flag N2N is explicitly
 not measured, not a pass. Container runtime/environment is retained in each
-network result; it is not conflated with the WSL host's runtime.
+network result; it is not conflated with the host's runtime.
 
 ## Fixtures, provenance and safety
 
@@ -139,7 +144,7 @@ ranges or replacing the original-runtime baseline.
 
 ## Stable BenchmarkDotNet / .NET 11 adapter
 
-The official NuGet index checked for G8 lists 0.15.8 as the latest stable BDN;
+The official NuGet index lists 0.15.8 as the latest stable BDN;
 0.16.0 entries are prereleases. 0.15.8's runtime enum ends at .NET 10, and its
 normal .NET 11 out-of-process path throws in `GetRuntimeVersion(NotRecognized)`.
 `FrameworkToolchain` uses the supported `CoreRuntime.CreateForNewVersion` API
@@ -196,7 +201,7 @@ Unstated legacy completion is UNVERIFIED, not an assumed success.
 
 `results.json` exposes `status`, `gateInputEligible`, `gateInputReason`,
 `caseCoverage` and `rejectedArtifacts`. `gateInputEligible` is only a fail-closed
-completeness check, never a performance pass or a substitute for P2's policies.
+completeness check, never a performance pass or a substitute for the gate's policies.
 The Python `load_gate_input(path)` reader rejects failed/incomplete/unverified
 results. The standalone summarizer exits nonzero unless completion is verified.
 Coverage rows distinguish MISSING and REJECTED (with reasons) for micro, direct,
@@ -238,12 +243,11 @@ path such as `benchmarks/out/<new-run>`.
 ## Capturing a replay corpus
 
 `corpus` records public N2N traffic, not performance. Use the 7c45d47 client:
-call G8's `run_benchmarks.stage("baseline", source, output)` on a task-local copy
+call `run_benchmarks.stage("baseline", source, output, sdk="10.0.301", tfm="net10.0")` on a local copy
 of the frozen baseline inputs, then build the staged harness with SDK 10.0.301,
-net10.0 and `--no-dependencies`. Assert the eight product DLL hashes from the
-pinned preparation record before and after; only the harness is rebuilt. Run
+net10.0 and `--no-dependencies`. Assert the eight product DLL hashes are the same
+before and after; only the harness is rebuilt. Run
 with `dotnet exec --fx-version 10.0.9 <baseline-harness.dll>`.
-Capture and header recording are network I/O; they need no heavy slot.
 
 The two argument forms (each output directory must be new) are:
 
@@ -289,12 +293,12 @@ Capture and headers each have a fixed 30-minute total deadline and a separate
 30-second handshake bound. Every attempt
 keeps its duplex streams and JSON record, even on failure. Errors log their
 type, not local endpoints. Log UTC, load, duration and relay DNS names, never
-the PC's address or host name. Do not print block bytes or metadata. Keep-alive
+the capturing machine's address or host name. Do not print block bytes or metadata. Keep-alive
 sends stay on the capture task; pending replies are awaited only after the
 headers or BatchDone, not while a full block-fetch queue needs draining.
 
-The independent verifier never writes its inputs. It is light Python and needs
-no heavy slot. It accepts Python 3.9–3.12. For mainnet:
+The independent verifier never writes its inputs. It is light Python.
+It accepts Python 3.9–3.12. For mainnet:
 
 ```
 python3 benchmarks/scripts/corpus_verify.py --input STAGING --relay-b SECOND_RELAY --out NEW_CORPUS --manifest benchmarks/corpora/mainnet-ANCHOR_SLOT.json
@@ -322,10 +326,10 @@ inbound stream and `bodies` as groups of those pairs, including empty groups;
 every block-fetch frame appears exactly once, in order. No CBOR is re-encoded.
 
 Verifier controls require the pinned preprod corpus; missing input fails,
-never skips: `heavy python3 -m unittest discover -s benchmarks/scripts -p 'test_*.py'`.
+never skips: `python3 -m unittest discover -s benchmarks/scripts -p 'test_*.py'`.
 Run the harness `self-test` on the staged baseline and candidate too. It proves
 the full-queue heartbeat case using real demux/block-fetch code and fixtures,
 without a network connection. Header body-size counts are distinct from raw
 block sizes and from messages spanning mux frames; shares are reported, not
-acceptance criteria. Corpus bytes remain private to local/approved Fly
-benchmark runs; redistribution requires the owner's decision.
+acceptance criteria. Corpus bytes remain private;
+redistribution requires the owner's decision.

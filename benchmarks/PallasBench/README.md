@@ -1,10 +1,10 @@
 # Pallas and minicbor comparison
 
-G8b compares three matched workloads on the shared G8 corpus. `RESULTS.md`
+This compares three matched workloads on the corpus of `Chrysalis.Benchmarks`. `RESULTS.md`
 and `comparison.json` contain the measured results; there is no pass mark.
 Nothing in this folder is a Chrysalis package dependency.
 
-- `typed`: G8's actual every-field Chrysalis operation, linked rather than
+- `typed`: the every-field Chrysalis operation of `Chrysalis.Benchmarks`, linked rather than
   copied (`ModelGraph` and its opaque-value visitor), against Pallas's eager
   `MultiEraBlock::decode`. Both decode all 30 Conway blocks. This is not a
   comparison against Chrysalis's cheap lazy root construction. Pallas's
@@ -27,7 +27,7 @@ Nothing in this folder is a Chrysalis package dependency.
   and ownership are inside. Both check **every** range before re-intersecting.
   The peer sends identical tag-24 messages in at most 16 KiB mux fragments.
 
-All pairs verify decoded slot/hash/transaction count and SHA-256 against G8's
+All pairs verify decoded slot/hash/transaction count and SHA-256 against the benchmark's
 existing manifests. The runner aborts on unequal work or a failed process/peer;
 it never substitutes an older result. Raw outputs and peer counts go in `out/`.
 Five independent process pairs alternate AB/BA order. C# repeats its actual driver
@@ -45,30 +45,26 @@ its cap (120 s). The runner obtains these limits from the binary’s untimed che
 mode: process budget = warmup cap + measured-window limit + 30 s startup/output
 margin (270 s). Bootstrap/version tools have a separate 30 s bound.
 Fixture load, validation and visitor compilation are untimed. Ratios are Chrysalis/Rust process totals for equal iterations, with
-G8's existing paired-ratio Student-t 95% interval. This informational run is not
-P2's allocation or Fly timing gate, and shared-machine noise remains a limit.
+the benchmark's existing paired-ratio Student-t 95% interval. This informational run is not
+the performance gate in `benchmarks/gate`, and shared-machine noise remains a limit.
 
 ## Run
 
-Use the update's private NuGet/Cargo caches and `heavy` on the PC. The Rust
-crates were downloaded once from crates.io, pinned by `Cargo.lock`; subsequent
-builds/tests are offline. No toolchain update, global install, node, Docker,
-network capture or paid service is needed. Defaults are 6,000 typed iterations, 20,000 reader iterations and 1,000 replay
+Needs a Rust toolchain, the .NET SDK and Python 3; the crates are pinned by
+`Cargo.lock`. No node, Docker, network capture or paid service is needed. Defaults are 6,000 typed iterations, 20,000 reader iterations and 1,000 replay
 ranges per process. Loadavg is recorded at session start/end. Use a new output
 directory each run:
 
 ```sh
-heavy cargo build --manifest-path benchmarks/PallasBench/Cargo.toml --release --offline --locked -j8
-heavy dotnet build benchmarks/PallasBench/chrysalis/Comparison.csproj -c Release -warnaserror -m:8
-heavy python3 -B benchmarks/PallasBench/compare.py --out benchmarks/PallasBench/out/new-run
+cargo build --manifest-path benchmarks/PallasBench/Cargo.toml --release --locked -j8
+dotnet build benchmarks/PallasBench/chrysalis/Comparison.csproj -c Release -warnaserror -m:8
+python3 -B benchmarks/PallasBench/compare.py --out benchmarks/PallasBench/out/new-run
 python3 -B benchmarks/PallasBench/render-results.py benchmarks/PallasBench/out/new-run
 ```
 
 `python3 -B -m unittest discover -s benchmarks/PallasBench` tests matched-work
 rejection and the real replay handshake/framing/ranges. `cargo test --release
---offline --locked --manifest-path benchmarks/PallasBench/Cargo.toml` tests the
+--locked --manifest-path benchmarks/PallasBench/Cargo.toml` tests the
 Rust walker. The C# binary's `check` mode (`<fixture-project> check 1 unused`)
 runs untimed typed-field and raw-walker golden checks, including tagged children
-of indefinite containers. Non-measurement iterations use the Mac build wrapper;
-the fix-round PC gate runs only X1’s own build, tests, corpus/golden and scope
-checks, reusing the earlier solution-wide evidence instead of repeating it.
+of indefinite containers.
