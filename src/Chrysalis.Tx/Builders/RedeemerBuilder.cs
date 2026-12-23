@@ -56,11 +56,13 @@ public sealed class RedeemerBuilder
     }
 
     /// <summary>
-    /// Adds a reward withdrawal redeemer. Key is the reward address for ordering.
+    /// Adds a reward withdrawal redeemer for the reward account given as 29 bytes in hex, as <see cref="TransactionBuilder.AddWithdrawal(string, ulong)"/>
+    /// takes it: text that is not hex throws <see cref="FormatException"/>, and hex of another length <see cref="ArgumentException"/>.
     /// </summary>
     public RedeemerBuilder AddReward(string rewardAddressHex, PlutusData redeemer)
     {
         ArgumentNullException.ThrowIfNull(rewardAddressHex);
+        _ = TransactionBuilder.Account(Convert.FromHexString(rewardAddressHex));
         _reward[rewardAddressHex.ToUpperInvariant()] = new UntaggedRedeemer(redeemer);
         Stored++;
         return this;

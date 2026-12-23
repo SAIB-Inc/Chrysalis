@@ -327,6 +327,15 @@ public class TransactionBuilderTests
         _ = Assert.Throws<ArgumentException>(() => builder.AddWithdrawal(new string('E', length * 2), 5_000_000, script, PlutusInt.Create(0)));
     }
 
+    [Theory]
+    [InlineData("stake1uyehkck0lajq8gr28t9uxnuvgcqrc6070x3k9r8048z8y5gh6ffgw", typeof(FormatException))] // a bech32 address is not hex
+    [InlineData("E0AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCC", typeof(ArgumentException))] // 28 bytes
+    public void AddRewardRefusesTextThatIsNotARewardAccountAsAddWithdrawalDoes(string text, Type refusal)
+    {
+        _ = Assert.Throws(refusal, () => new TransactionBuilder().AddWithdrawal(text, 1));
+        _ = Assert.Throws(refusal, () => new RedeemerBuilder().AddReward(text, PlutusInt.Create(0)));
+    }
+
     [Fact]
     public void SetWithdrawalsRefusesAnAccountThatIsNot29Bytes()
     {
