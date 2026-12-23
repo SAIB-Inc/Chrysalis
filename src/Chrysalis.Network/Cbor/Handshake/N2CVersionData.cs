@@ -12,5 +12,5 @@ namespace Chrysalis.Network.Cbor.Handshake;
 [CborList]
 public partial record N2CVersionData(
     [CborOrder(0)] ulong NetworkMagic,
-    [CborOrder(1)] bool? Query
+    [CborOrder(1)] bool Query
 ) : CborRecord;

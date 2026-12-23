@@ -108,7 +108,6 @@ public sealed class B1CarbonNodeClientTests
     [InlineData("duplicate")]
     [InlineData("mixed-magics")]
     [InlineData("query-true")]
-    [InlineData("query-null")]
     [InlineData("wrong-family")]
     [InlineData("null-first")]
     [InlineData("null-later")]
@@ -155,7 +154,6 @@ public sealed class B1CarbonNodeClientTests
         "duplicate" => new(new Dictionary<N2CVersion, N2CVersionData>(ReferenceEqualityComparer.Instance) { [new(32788)] = new(42, false), [new(32788)] = new(42, false) }),
         "mixed-magics" => new(new Dictionary<N2CVersion, N2CVersionData> { [N2CVersions.V20] = new(42, false), [N2CVersions.V21] = new(43, false) }),
         "query-true" => new(new Dictionary<N2CVersion, N2CVersionData> { [N2CVersions.V20] = new(42, true) }),
-        "query-null" => new(new Dictionary<N2CVersion, N2CVersionData> { [N2CVersions.V20] = new(42, null) }),
         "wrong-family" => new(new Dictionary<N2CVersion, N2CVersionData> { [new(14)] = new(42, false) }),
         "null-first" => new(new Dictionary<N2CVersion, N2CVersionData> { [N2CVersions.V20] = null! }),
         "null-later" => new(new Dictionary<N2CVersion, N2CVersionData> { [N2CVersions.V20] = new(42, false), [N2CVersions.V21] = null! }),

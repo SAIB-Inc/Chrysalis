@@ -56,8 +56,7 @@ internal static class HandshakeWireValidation
         }
     }
 
-    private static void ValidateVersionData(N2NVersionData data) =>
-        RequireArray(data, 2 + (data.PeerSharing.HasValue ? 1 : 0) + (data.Query.HasValue ? 1 : 0));
+    private static void ValidateVersionData(N2NVersionData data) => RequireArray(data, 4);
 
     private static void RequireArray(CborRecord record, int arity)
     {

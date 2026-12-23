@@ -5,3 +5,5 @@
 - `GetTipAsync`, on `LocalStateQuery` and on `LedgerSnapshot`, returns `LedgerTipResponse` instead of `Tip`, which has no block number; a caller reads `Point` as before, and `Tip.BlockNumber` changes from `int?` to `int`, so a chain-sync tip needs no `.Value`.
 - `IsMessageDone` is renamed `Done`; a caller writes `Done` where it wrote `IsMessageDone`, and qualifies it by namespace where the same file imports the `Done` of `Chrysalis.Network.Cbor.LocalTxMonitor` or `Chrysalis.Network.Cbor.LocalTxSubmit`.
 - A query whose nested wrapper is an indefinite-length array reads as a `GlobalQuery` that keeps the bytes of the whole query in `Raw`, not as a `BaseQuery` around that wrapper; a node takes no indefinite-length array for a wrapper.
+- `N2CVersionData.Query` changes from `bool?` to `bool`; a caller passes a `bool` where it could pass `null`.
+- `N2NVersionData.PeerSharing` and `N2NVersionData.Query` change from `int?` and `bool?` to `int` and `bool`; a caller passes both values where it could pass `null`, and node-to-node version data is read as an array of exactly four items.

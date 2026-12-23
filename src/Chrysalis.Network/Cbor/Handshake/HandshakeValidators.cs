@@ -83,8 +83,3 @@ internal sealed class N2NVersionTableValidator : ICborValidator<N2NVersionTable>
 {
     public bool Validate(N2NVersionTable input) => HandshakeVersionTables.Validate(input.Value, static key => key.Value);
 }
-
-internal sealed class N2CVersionDataValidator : ICborValidator<N2CVersionData>
-{
-    public bool Validate(N2CVersionData input) => input.Query.HasValue;
-}
