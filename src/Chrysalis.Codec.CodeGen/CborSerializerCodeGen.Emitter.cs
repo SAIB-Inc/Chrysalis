@@ -201,7 +201,7 @@ public sealed partial class CborSerializerCodeGen
                 for (int i = 0; i < properties.Count; i++)
                 {
                     SerializablePropertyMetadata prop = properties[i];
-                    string? keyValue = isIntKey ? prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture) : prop.PropertyKeyString;
+                    string? keyValue = isIntKey ? prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture) : $"\"{prop.PropertyKeyString}\"";
                     // Strip nullable annotation for typeof() — typeof(T?) is invalid for reference types
                     string typeForTypeof = prop.TypeofType;
 

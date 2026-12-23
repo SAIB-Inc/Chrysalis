@@ -245,4 +245,98 @@ public partial class GeneratorIsolationTests
         TargetInvocationException refused = Assert.Throws<TargetInvocationException>(() => ReadBox(box, Convert.FromHexString("A101FF")));
         _ = Assert.IsType<CborDecodeException>(refused.InnerException);
     }
+
+    // The attribute's own example: a record class read from a map refuses a missing required key, as a record struct and a list do.
+    [Fact]
+    public void AMapRecordClassRefusesAMissingRequiredKey()
+    {
+        Type body = CompileCollectionProbe("CborMapExampleProbe", """
+            using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+
+            [CborSerializable]
+            [CborMap]
+            public partial record TransactionBody(
+                [CborProperty(0)] CborList<TransactionInput> Inputs,
+                [CborProperty(1)] CborList<TransactionOutput> Outputs,
+                [CborProperty(2)] ulong Fee
+            ) : CborRecord;
+            """).GetType("CborMapExampleProbe.TransactionBody", throwOnError: true)!;
+
+        byte[] wire = Convert.FromHexString("A30080018002182A");
+        (object model, int consumed) = ReadBox(body, wire);
+        Assert.Equal(wire.Length, consumed);
+        Assert.Equal(42UL, body.GetProperty("Fee")!.GetValue(model));
+        object created = body.GetMethod("Create")!.Invoke(null, [body.GetProperty("Inputs")!.GetValue(model), body.GetProperty("Outputs")!.GetValue(model), 42UL])!;
+        Assert.Equal(wire, SerializeICbor(body, created));
+
+        CborDecodeException noFee = Refused("A200800180");
+        Assert.Equal("CborMapExampleProbe.TransactionBody.Fee", noFee.TypePath);
+        Assert.Equal(5, noFee.Offset);
+        Assert.Equal("required field", noFee.Expected);
+        Assert.Equal("missing", noFee.Actual);
+        Assert.Equal("CborMapExampleProbe.TransactionBody.Inputs", Refused("A2018002182A").TypePath);
+
+        CborDecodeException Refused(string hex)
+        {
+            TargetInvocationException failure = Assert.Throws<TargetInvocationException>(() => ReadBox(body, Convert.FromHexString(hex)));
+            return Assert.IsType<CborDecodeException>(failure.InnerException);
+        }
+    }
+
+    // A string key reads, writes and is refused when missing, in a record class as in a record struct.
+    [Fact]
+    public void AStringKeyedMapCompilesAndRoundTrips()
+    {
+        Assembly assembly = CompileCollectionProbe("StringKeyProbe", """
+            [CborSerializable, CborMap]
+            public partial record Meta([CborProperty("name")] string Name) : CborRecord;
+
+            [CborSerializable, CborMap]
+            public readonly partial record struct MetaView : ICborType
+            {
+                [CborProperty("name")] public partial string Name { get; }
+            }
+            """);
+        byte[] wire = Convert.FromHexString("A1646E616D65626869");
+        RoundTrip(assembly.GetType("StringKeyProbe.Meta", throwOnError: true)!);
+        RoundTrip(assembly.GetType("StringKeyProbe.MetaView", throwOnError: true)!);
+
+        void RoundTrip(Type type)
+        {
+            (object model, int consumed) = ReadBox(type, wire);
+            Assert.Equal(wire.Length, consumed);
+            Assert.Equal("hi", type.GetProperty("Name")!.GetValue(model));
+            Assert.Equal(wire, SerializeICbor(type, type.GetMethod("Create")!.Invoke(null, ["hi"])!));
+            TargetInvocationException failure = Assert.Throws<TargetInvocationException>(() => ReadBox(type, Convert.FromHexString("A0")));
+            Assert.Equal($"{type.FullName}.Name", Assert.IsType<CborDecodeException>(failure.InnerException).TypePath);
+        }
+    }
+
+    // A list or dictionary member of a map record class reads as a list record reads it; a null one is left out of the map.
+    [Fact]
+    public void AMapRecordClassReadsListAndDictionaryMembers()
+    {
+        Type holdings = CompileCollectionProbe("MapMemberProbe", """
+            [CborSerializable, CborMap]
+            public partial record Holdings(
+                [CborProperty(0)] List<long> Amounts,
+                [CborProperty(1)] Dictionary<int, string> Labels,
+                [CborProperty(2)] List<long>? Extra = null) : CborRecord;
+            """).GetType("MapMemberProbe.Holdings", throwOnError: true)!;
+
+        byte[] wire = Convert.FromHexString("A20082010201A101626869");
+        (object model, int consumed) = ReadBox(holdings, wire);
+        Assert.Equal(wire.Length, consumed);
+        List<long> amounts = Assert.IsType<List<long>>(holdings.GetProperty("Amounts")!.GetValue(model));
+        Assert.Equal([1L, 2L], amounts);
+        Dictionary<int, string> labels = Assert.IsType<Dictionary<int, string>>(holdings.GetProperty("Labels")!.GetValue(model));
+        Assert.Equal("hi", labels[1]);
+        Assert.Null(holdings.GetProperty("Extra")!.GetValue(model));
+        Assert.Equal(wire, SerializeICbor(holdings, holdings.GetMethod("Create")!.Invoke(null, [amounts, labels, null])!));
+
+        byte[] withExtra = Convert.FromHexString("A30082010201A101626869028103");
+        object? extra = holdings.GetProperty("Extra")!.GetValue(ReadBox(holdings, withExtra).Model);
+        Assert.Equal(3L, Assert.Single(Assert.IsType<List<long>>(extra)));
+        Assert.Equal(withExtra, SerializeICbor(holdings, holdings.GetMethod("Create")!.Invoke(null, [amounts, labels, extra])!));
+    }
 }
