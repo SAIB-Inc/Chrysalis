@@ -147,7 +147,7 @@ public class LocalTxMonitor
     /// <exception cref="InvalidOperationException">No mempool snapshot is acquired; nothing is sent.</exception>
     public async Task<LocalTxMonitorMessage> GetMeasuresAsync(CancellationToken cancellationToken = default)
     {
-        _versions?.EnsureMinimum(32788, nameof(GetMeasuresAsync));
+        _versions?.EnsureMinimum(N2CVersions.V20.Value, nameof(GetMeasuresAsync));
         EnsureAcquired(nameof(GetMeasuresAsync));
         GetMeasures getMeasures = LocalTxMonitorMessages.DefaultGetMeasures;
         using OwedReply.Turn turn = _owed.Take();
