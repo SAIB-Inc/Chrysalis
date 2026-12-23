@@ -85,7 +85,7 @@ public sealed class NodeClient : IDisposable, IAsyncDisposable
     /// <param name="plexer">The multiplexer for managing protocol channels.</param>
     private NodeClient(Plexer plexer)
     {
-        _plexer = plexer ?? throw new ArgumentNullException(nameof(plexer));
+        _plexer = plexer;
         AgentChannel handshake = _plexer.SubscribeClient(ProtocolType.Handshake);
         Replies = new ReplyLimit(handshake);
         Handshake = new(handshake);
