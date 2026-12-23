@@ -32,7 +32,7 @@ case "${1:-}" in
   --help)
     printf '%s\n' 'Usage: run.sh [--devnet|--include-known|--funded|--dijkstra [--funded]] [dotnet test options]' \
       'Default excludes only known-defect traits. Missing environment produces real skips.' \
-      '--devnet runs only as the command that test/devnet/devnet.sh runs after its --; CHRYSALIS_DEVNET_PART=<test-name fragment> narrows the selection.' \
+      '--devnet runs under test/devnet/devnet.sh, on any x64 Linux; CHRYSALIS_DEVNET_PART=<test-name fragment> narrows the selection.' \
       'See src/Chrysalis.IntegrationTests/README.md before configuring credentials.'
     exit 0 ;;
 esac
