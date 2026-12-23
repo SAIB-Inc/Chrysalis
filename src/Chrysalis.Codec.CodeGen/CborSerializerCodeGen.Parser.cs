@@ -401,6 +401,7 @@ public sealed partial class CborSerializerCodeGen
                     false, false, null, null, null, false, false, false, null, null, null, null, null, null,
                     isNullable, size, isIndefinite, isDefinite, order, stringKey, intKey, false)
                 {
+                    TypeSerialization = DeclaredSerialization(typeSymbol),
                     IsHash = HashSize(typeSymbol) != 0
                 };
             }
@@ -583,6 +584,7 @@ public sealed partial class CborSerializerCodeGen
             {
                 TypeofTypeFullName = typeofTypeFullName,
                 IsLedgerText = isLedgerText,
+                TypeSerialization = DeclaredSerialization(typeSymbol),
                 IsHash = HashSize(typeSymbol) != 0
             };
 
@@ -643,6 +645,15 @@ public sealed partial class CborSerializerCodeGen
                 && symbol.DeclaringSyntaxReferences.All(reference => ((TypeDeclarationSyntax)reference.GetSyntax()).Modifiers.Any(SyntaxKind.PartialKeyword))
                 && !symbol.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() is CborSerializable or PlutusData)
                     ? size : 0;
+        }
+
+        // The wire shape a type declares with its own attributes: a [CborSerializable] or [PlutusData] type that is not also a [CborHash]
+        // (one type has one codec); null for any other, and for a nullable value type, which has no attributes of its own.
+        private static SerializationType? DeclaredSerialization(ITypeSymbol? type)
+        {
+            ImmutableArray<AttributeData> attrs = type?.GetAttributes() ?? [];
+            return (FindAttr(attrs, CborSerializable) is not null || FindAttr(attrs, PlutusData) is not null) && FindAttr(attrs, CborHash) is null
+                ? ParseWireAttributes(attrs).SerializationType : null;
         }
 
         private static CborListPropertyMetadata? GetCborListProperty(ITypeSymbol? type)
