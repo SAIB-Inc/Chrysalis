@@ -429,6 +429,41 @@ public partial class GeneratorIsolationTests
         Assert.Contains("'Owner'", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
+    // A constructor field that Plutus data cannot hold is an error; the same field in a list type is not.
+    [Theory]
+    [InlineData("PlutusData(0)", "byte[]? Owner", "CHCB012", "use CborOption<T>")]
+    [InlineData("PlutusData(0)", "ulong? Owner", "CHCB012", "use CborOption<T>")]
+    [InlineData("CborSerializable, CborConstr(0)", "[CborNullable] PlutusBoundedBytes Owner", "CHCB012", "use CborOption<T>")]
+    [InlineData("PlutusData(0)", "bool Owner", "CHCB013", "use PlutusBool")]
+    [InlineData("PlutusData(0)", "string Owner", "CHCB013", "use PlutusBool")]
+    [InlineData("PlutusData(0)", "float Owner", "CHCB013", "use PlutusBool")]
+    [InlineData("PlutusData(0)", "double Owner", "CHCB013", "use PlutusBool")]
+    [InlineData("CborSerializable, CborConstr(0)", "decimal Owner", "CHCB013", "use PlutusBool")]
+    [InlineData("PlutusData(0)", "List<string> Owner", "CHCB013", "use PlutusBool")]
+    public void ConstructorFieldThatPlutusDataCannotHoldIsAnError(string attributes, string field, string id, string advice)
+    {
+        string source = $$"""
+            #nullable enable
+            global using System;
+            global using System.Collections.Generic;
+            using Chrysalis.Codec.Serialization.Attributes;
+            using Chrysalis.Codec.Types;
+            using Chrysalis.Codec.Types.Cardano.Core.Common;
+            namespace ConstrFieldProbe;
+            [{{attributes}}] public partial record Datum([CborOrder(0)] {{field}}, [CborOrder(1)] ulong Amount) : CborRecord;
+            [CborSerializable, CborList] public partial record Listed([CborOrder(0)] {{field}}, [CborOrder(1)] ulong Amount) : CborRecord;
+            """;
+        GeneratorDriverRunResult result = CreateDriver()
+            .RunGeneratorsAndUpdateCompilation(CreateCompilation("ConstrFieldProbe", source), out _, out _, cancellationToken: TestContext.Current.CancellationToken).GetRunResult();
+        Diagnostic diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Id is "CHCB012" or "CHCB013");
+        Assert.Equal(id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.True(diagnostic.Location.IsInSource);
+        string message = diagnostic.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains("'Owner'", message, StringComparison.Ordinal);
+        Assert.Contains(advice, message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void NullableTypeParameterFieldCompiles() =>
         Assert.NotNull(CompileCollectionProbe(

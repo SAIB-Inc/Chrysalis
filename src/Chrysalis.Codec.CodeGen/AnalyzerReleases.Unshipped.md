@@ -15,3 +15,5 @@ CHCB008 | Chrysalis.Codec | Error | Invalid hash type declaration
 CHCB009 | Chrysalis.Codec | Error | Invalid lazy union
 CHCB010 | Chrysalis.Codec | Error | Closed CBOR union discovery failed
 CHCB011 | Chrysalis.Codec | Error | Out-of-order [CborOrder] fields
+CHCB012 | Chrysalis.Codec | Error | Constructor field that can be null
+CHCB013 | Chrysalis.Codec | Error | Constructor field that Plutus data cannot hold

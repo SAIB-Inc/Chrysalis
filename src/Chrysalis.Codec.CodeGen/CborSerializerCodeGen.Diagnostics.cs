@@ -55,4 +55,14 @@ public sealed partial class CborSerializerCodeGen
     private static readonly DiagnosticDescriptor OutOfOrderFields = new(
         "CHCB011", "Out-of-order [CborOrder] fields", "Field '{0}' of '{1}' has [CborOrder({2})] but follows field '{3}', which has {4}; declare the fields of '{1}' in [CborOrder] order, fields without [CborOrder] last",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor NullableConstrField = new(
+        "CHCB012", "Constructor field that can be null",
+        "Field '{0}' of '{1}' can be null, which Plutus data cannot hold: a null would be left out, moving the fields after it, or written as CBOR null; use CborOption<T>",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor NonPlutusConstrField = new(
+        "CHCB013", "Constructor field that Plutus data cannot hold",
+        "Field '{0}' of '{1}' writes a {2}, which Plutus data cannot hold; use PlutusBool, or the value's bytes (byte[] or PlutusBoundedBytes)",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }
