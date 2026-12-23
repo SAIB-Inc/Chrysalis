@@ -32,6 +32,7 @@ public static class TransactionBuilderExtensions
     /// It adds no collateral return to collateral named with <see cref="TransactionBuilder.AddCollateral(TransactionInput)"/>, so a failing script takes all of it unless you set one with <see cref="TransactionBuilder.SetCollateralReturn(TransactionOutput)"/>; <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.
     /// <paramref name="scripts"/> holds the Plutus scripts the transaction runs, those added to the builder and those in reference inputs: the script data hash covers their languages.
     /// With redeemers it must hold one, unless the builder already holds a script data hash.
+    /// With neither redeemers nor witness datums, a script data hash the builder made is dropped.
     /// </summary>
     /// <exception cref="ArgumentException">The builder has redeemers and no script data hash, and <paramref name="scripts"/> holds no Plutus script.</exception>
     public static TransactionBuilder CalculateFee(
@@ -54,6 +55,10 @@ public static class TransactionBuilderExtensions
         if (HasScriptData(builder, scripts))
         {
             _ = builder.ComputeAndSetScriptDataHash(scripts);
+        }
+        else if (builder.Redeemers is not { })
+        {
+            builder.DropMadeScriptDataHash();
         }
 
         List<ResolvedInput>? resolutions = resolvedInputs is null && availableInputs is null && referenceInputs is null ? null

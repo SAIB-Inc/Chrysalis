@@ -978,6 +978,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         }).AddUnspentOutputs([earlierKey]).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.True(sawShiftedUnits);
         Assert.Equal(FeeEngine.MinFee(Sign(tx, 2), pp), tx.Body.Fee);
+        Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 3), tx.Body.ScriptDataHash?.ToArray());
     }
 
     // F03 matches because its input's tokens are read in the ledger's order (CliUtxo.ReadValue), and a change keeps its inputs' token order.
@@ -1823,6 +1824,33 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         PostMaryTransaction tx = Modern(builder.CalculateFee([]).Build());
         AuxiliaryData aux = Assert.NotNull(tx.AuxiliaryData);
         Assert.Equal(new Hash32(HashUtil.Blake2b256(CborSerializer.Serialize(aux))), tx.Body.AuxiliaryDataHash);
+    }
+
+    // A script input left out by SetInputs takes its redeemer with it: priced again, the transaction has no script data, and the hash the first CalculateFee made goes.
+    [Fact]
+    public void CalculateFeeAfterSetInputsWithoutTheScriptInputSetsNoScriptDataHash()
+    {
+        (ProtocolParams pp, ResolvedInput input, _, PlutusV3Script script, _) = ScriptVector();
+        TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(input.Outref, input.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
+            .AddOutput(new OutputBuilder(Recipient, Lovelace.Create(2_000_000))).CalculateFee([script]);
+        Assert.NotNull(builder.BuildBody().ScriptDataHash);
+        _ = builder.SetInputs([Utxo(0xd3, 10_000_000).Outref]).CalculateFee([script]);
+        Assert.Null(builder.Redeemers);
+        Assert.Null(builder.BuildBody().ScriptDataHash);
+    }
+
+    // The script data hash CalculateFee made goes with the datums it was made from: Build refuses until CalculateFee makes it again over the datums as they stand.
+    [Fact]
+    public void BuildRefusesADatumAddedAfterCalculateFeeUntilPricedAgain()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        TransactionBuilder builder = Low(pp, Utxo(0xd4, 10_000_000), 2_000_000).AddPlutusData(PlutusInt.Create(1)).CalculateFee([]);
+        _ = builder.AddPlutusData(PlutusInt.Create(2));
+        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.Contains("no script data hash", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(TransactionBuilderExtensions.CalculateFee), refusal.Message, StringComparison.Ordinal);
+        PostMaryTransaction tx = Modern(builder.CalculateFee([]).Build());
+        Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage), tx.Body.ScriptDataHash?.ToArray());
     }
 
     private static TransactionOutput Paying(ulong coin) => new OutputBuilder(Recipient, Lovelace.Create(coin)).Build();

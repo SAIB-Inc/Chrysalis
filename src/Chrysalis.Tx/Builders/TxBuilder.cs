@@ -966,8 +966,8 @@ public class TxBuilder
             if (builder.Redeemers is { })
             {
                 ReindexRedeemers(builder, previous);
-                SetIntegrityHash();
             }
+            SetIntegrityHash();
             (budget, deficit) = TransactionBuilderExtensions.BuildChangeOutput(builder, spending, changeAddress, _registeredPools);
             return true;
         }
