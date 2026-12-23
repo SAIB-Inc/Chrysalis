@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Chrysalis.Codec.CodeGen;
 
@@ -20,14 +21,10 @@ public sealed partial class CborSerializerCodeGen
 
             foreach (SerializablePropertyMetadata prop in metadata.Properties.Where(property => property != IndexMember(metadata)).OrderBy(property => property.CreateParameterOrder))
             {
-                string paramName = ToCamelCase(prop.PropertyName);
+                string paramName = CreateArgument(prop);
                 string paramType = prop.PropertyTypeFullName;
 
-                if (metadata.SerializationType == SerializationType.Map && prop.IsTypeNullable)
-                {
-                    optionalParams.Add($"{paramType} {paramName} = default");
-                }
-                else if (metadata.SerializationType == SerializationType.List && prop.IsTypeNullable)
+                if (metadata.SerializationType is SerializationType.Map or SerializationType.List && prop.IsTypeNullable)
                 {
                     optionalParams.Add($"{paramType} {paramName} = default");
                 }
@@ -88,7 +85,7 @@ public sealed partial class CborSerializerCodeGen
 
             _ = EmitTagWriter(sb, metadata.CborTag);
             SerializablePropertyMetadata prop = metadata.Properties[0];
-            string paramName = ToCamelCase(prop.PropertyName);
+            string paramName = CreateArgument(prop);
             _ = EmitSerializablePropertyWriter(sb, prop, paramName);
         }
 
@@ -122,7 +119,7 @@ public sealed partial class CborSerializerCodeGen
 
             foreach (SerializablePropertyMetadata prop in metadata.Properties)
             {
-                string paramName = ToCamelCase(prop.PropertyName);
+                string paramName = CreateArgument(prop);
                 string keyLiteral = isIntKey
                     ? prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture)!
                     : $"\"{prop.PropertyKeyString}\"";
@@ -169,22 +166,6 @@ public sealed partial class CborSerializerCodeGen
         private static readonly HashSet<string> CreateReservedNames =
             ["output", "writer", "buffer", "propCount", "_createBuffer"];
 
-        private static readonly HashSet<string> CSharpKeywords =
-        [
-            "abstract", "as", "base", "bool", "break", "byte", "case", "catch",
-            "char", "checked", "class", "const", "continue", "decimal", "default",
-            "delegate", "do", "double", "else", "enum", "event", "explicit",
-            "extern", "false", "finally", "fixed", "float", "for", "foreach",
-            "goto", "if", "implicit", "in", "int", "interface", "internal",
-            "is", "lock", "long", "namespace", "new", "null", "object",
-            "operator", "out", "override", "params", "private", "protected",
-            "public", "readonly", "ref", "return", "sbyte", "sealed", "short",
-            "sizeof", "stackalloc", "static", "string", "struct", "switch",
-            "this", "throw", "true", "try", "typeof", "uint", "ulong",
-            "unchecked", "unsafe", "ushort", "using", "virtual", "void",
-            "volatile", "while", "value"
-        ];
-
         private static string ToCamelCase(string name)
         {
             if (string.IsNullOrEmpty(name))
@@ -193,7 +174,7 @@ public sealed partial class CborSerializerCodeGen
             }
 
             string camel = char.ToLowerInvariant(name[0]) + name.Substring(1);
-            if (CSharpKeywords.Contains(camel))
+            if (SyntaxFacts.GetKeywordKind(camel) != SyntaxKind.None)
             {
                 return "@" + camel;
             }

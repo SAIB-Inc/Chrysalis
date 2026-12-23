@@ -51,7 +51,6 @@ throw CborError.Reader(error, _field0, _r.Buffer.Length, _errorStart, true, "ite
 }
 if (_size > 0) _remaining--;
 }
-if (_size == -1 && _r.Buffer.Length > 0 && _r.Buffer[0] == 0xFF) _r.ReadDataItem();
 return _list;
 }
 catch (Exception error) when (CborError.IsDecodeFailure(error))
@@ -70,7 +69,6 @@ var reader = new CborReader(data.Span);
 int _tagIndexStart = data.Length - reader.Buffer.Length;
 if (!reader.TryReadSemanticTag(out ulong _tagIndexRaw))
     throw CborError.Decode(data, _tagIndexStart, "Snapshot.TaggedValues<T>", "tag 258");
-var tagIndex = (int)_tagIndexRaw;
 if (_tagIndexRaw != 258) throw CborError.DecodeTag("Snapshot.TaggedValues<T>", "tag 258", _tagIndexRaw);
 if (reader.Buffer.IsEmpty || (reader.Buffer[0] >> 5) is not (4 or 6)) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.TaggedValues<T>.Value", "array");
 int _s0 = data.Length - reader.Buffer.Length;
@@ -128,14 +126,14 @@ writer.WriteEndArray(ValueArraySize);
 
 
 /// <summary>Creates a new <see cref="TaggedValues{T}"/> instance from values.</summary>
-public static Snapshot.TaggedValues<T> Create(global::System.Collections.Generic.List<T> @value)
+public static Snapshot.TaggedValues<T> Create(global::System.Collections.Generic.List<T> value)
 {
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
 writer.WriteSemanticTag((ulong)258);
 bool useIndefiniteForValue = false || 
-    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(@value);
+    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(value);
 int ValueArraySize;
 if (useIndefiniteForValue)
 {
@@ -144,10 +142,10 @@ if (useIndefiniteForValue)
 }
 else
 {
-    ValueArraySize = @value.Count();
+    ValueArraySize = value.Count();
     writer.WriteBeginArray(ValueArraySize);
 }
-foreach (var item in @value)
+foreach (var item in value)
 {
 global::Chrysalis.Codec.Serialization.GenericSerializationUtil.Write<T>(output, item);
 }

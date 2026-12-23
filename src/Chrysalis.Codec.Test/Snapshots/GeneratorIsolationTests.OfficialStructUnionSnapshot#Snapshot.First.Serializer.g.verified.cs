@@ -128,7 +128,7 @@ writer.WriteEndArray(_arraySize);
 
 
 /// <summary>Creates a new <see cref="First"/> instance from values.</summary>
-public static Snapshot.First Create(int @value)
+public static Snapshot.First Create(int value)
 {
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
@@ -139,7 +139,7 @@ propCount++;
 writer.WriteBeginArray(propCount);
 writer.WriteInt32(0);
 
-writer.WriteInt32(@value);
+writer.WriteInt32(value);
 
 writer.WriteEndArray(propCount);
 return Read((ReadOnlyMemory<byte>)_createBuffer.WrittenMemory.ToArray());

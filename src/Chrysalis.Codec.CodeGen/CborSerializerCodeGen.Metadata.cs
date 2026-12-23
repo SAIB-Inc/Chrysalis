@@ -79,24 +79,6 @@ public sealed partial class CborSerializerCodeGen
         public EquatableArray<StructUnionCaseRef> StructUnionCases { get; init; }
         public EquatableArray<SerializableTypeMetadata> ChildTypes { get; init; }
         public EquatableArray<SerializablePropertyMetadata> Properties { get; init; }
-
-        public override string ToString() => $$"""
-                // Keyword: {{Keyword}}
-                // Identifier: {{Indentifier}}
-                // Namespace: {{Namespace}}
-                // TypeParams: {{TypeParams}}
-                // FullyQualifiedName: {{FullyQualifiedName}}
-                // SerializationType: {{SerializationType}}
-                // CborTag: {{CborTag}}
-                // CborIndex: {{CborIndex}}
-                // IsIndefinite: {{IsIndefinite}}
-                // IsDefinite: {{IsDefinite}}
-                // ShouldPreserveRaw: {{ShouldPreserveRaw}}
-                // Validator: {{Validator}}
-                // Properties: {{string.Join(",", Properties.Select(p => p.ToString()))}}
-                // ChildTypes: {{string.Join(",", ChildTypes.Select(t => t.ToString()))}}
-                // IsTypeNullable: {{IsTypeNullable}}
-            """;
     }
 
     internal sealed record CborListPropertyMetadata(string Type, bool IsNullable);
@@ -164,34 +146,6 @@ public sealed partial class CborSerializerCodeGen
         public string? UnionHintDiscriminantProperty { get; init; }
         // The case number each hint has in a lazy union property type (0: the type is not one, or the hint is not a case of it), in the order of UnionHints.
         public EquatableArray<int> UnionHintLazyCases { get; init; }
-
-        public override string ToString() => $$"""
-                // PropertyName: {{PropertyName}}
-                // PropertyType: {{PropertyType}}
-                // PropertyTypeFullName: {{PropertyTypeFullName}}
-                // PropertyTypeNamespace: {{PropertyTypeNamespace}}
-                // IsNullable: {{IsNullable}}
-                // Size: {{Size}}
-                // IsIndefinite: {{IsIndefinite}}
-                // Order: {{Order}}
-                // PropertyKeyString: {{PropertyKeyString}}
-                // PropertyKeyInt: {{PropertyKeyInt}}
-                // IsList: {{IsList}}
-                // IsMap: {{IsMap}}
-                // ListItemType: {{ListItemType}}
-                // ListItemTypeFullName: {{ListItemTypeFullName}}
-                // IsListItemTypeOpenGeneric: {{IsListItemTypeOpenGeneric}}
-                // MapKeyType: {{MapKeyType}}
-                // MapValueType: {{MapValueType}}
-                // MapKeyTypeFullName: {{MapKeyTypeFullName}}
-                // MapValueTypeFullName: {{MapValueTypeFullName}}
-                // MapKeyTypeNamespace: {{MapKeyTypeNamespace}}
-                // MapValueTypeNamespace: {{MapValueTypeNamespace}}
-                // IsMapKeyTypeOpenGeneric: {{IsMapKeyTypeOpenGeneric}}
-                // IsMapValueTypeOpenGeneric: {{IsMapValueTypeOpenGeneric}}
-                // IsOpenGeneric: {{IsOpenGeneric}}
-                // IsTypeNullable: {{IsTypeNullable}}
-            """;
     }
 
     internal static string StripOuterNullability(string type)

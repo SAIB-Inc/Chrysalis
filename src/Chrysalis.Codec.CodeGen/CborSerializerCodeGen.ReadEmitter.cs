@@ -94,7 +94,7 @@ public sealed partial class CborSerializerCodeGen
             // Read optional semantic tag
             if (hasTag)
             {
-                _ = EmitTagReader(sb, metadata.CborTag, "tagIndex", metadata.FullyQualifiedName);
+                _ = EmitTagReader(sb, metadata.CborTag, metadata.FullyQualifiedName);
             }
 
             // Read constr tag if applicable
@@ -194,7 +194,7 @@ public sealed partial class CborSerializerCodeGen
             // Read optional semantic tag
             if (hasTag)
             {
-                _ = EmitTagReader(sb, metadata.CborTag, "tagIndex", metadata.FullyQualifiedName);
+                _ = EmitTagReader(sb, metadata.CborTag, metadata.FullyQualifiedName);
             }
 
             // For single-primitive containers, validate CBOR major type so union try-catch can discriminate
@@ -266,7 +266,7 @@ public sealed partial class CborSerializerCodeGen
             // Read optional semantic tag
             if (hasTag)
             {
-                _ = EmitTagReader(sb, metadata.CborTag, "tagIndex", metadata.FullyQualifiedName);
+                _ = EmitTagReader(sb, metadata.CborTag, metadata.FullyQualifiedName);
             }
 
             // Read map header
@@ -355,21 +355,6 @@ public sealed partial class CborSerializerCodeGen
         {
             _ = sb.AppendLine($"{metadata.PropertyTypeFullName} {propertyName} = default{(metadata.PropertyType.Contains("?") ? "" : "!")};");
 
-            if (metadata.PropertyName == "Value" && metadata.PropertyType == "object")
-            {
-                _ = sb.AppendLine($"{propertyName} = reader.GetCurrentDataItemType() switch");
-                _ = sb.AppendLine("{");
-                _ = sb.AppendLine("    CborDataItemType.Unsigned or CborDataItemType.Signed => (object)reader.ReadInt64(),");
-                _ = sb.AppendLine("    CborDataItemType.String => (object)reader.ReadString(),");
-                _ = sb.AppendLine($"    _ => throw CborError.Decode(data, data.Length - reader.Buffer.Length, \"{typePath}.{metadata.PropertyName}\", \"integer or text string\")");
-                _ = sb.AppendLine("};");
-                if (isList && parentRemainingVar is not null)
-                {
-                    _ = sb.AppendLine($"if ({parentRemainingVar} > 0) {parentRemainingVar}--;");
-                }
-                return sb;
-            }
-
             if (isList && parentRemainingVar is not null)
             {
                 _ = sb.AppendLine($"if ({parentRemainingVar} > 0 || ({parentRemainingVar} < 0 && !reader.Buffer.IsEmpty && reader.Buffer[0] != 0xFF))");
@@ -384,9 +369,7 @@ public sealed partial class CborSerializerCodeGen
             if (metadata.IsNullable || metadata.IsTypeNullable)
             {
                 bool isValueTypeMemory = !metadata.IsTypeNullable && IsReadOnlyMemoryByteType(metadata.PropertyTypeFullName);
-                bool isGenericTypeParam = (metadata.PropertyTypeFullName.StartsWith("T", StringComparison.Ordinal) && metadata.PropertyTypeFullName.Length <= 2)
-                    || (metadata.PropertyTypeFullName.Contains("?") && metadata.IsOpenGeneric);
-                string nullAssignment = (isValueTypeMemory || isGenericTypeParam) ? "default" : "null";
+                string nullAssignment = (isValueTypeMemory || metadata.IsOpenGeneric) ? "default" : "null";
                 _ = sb.AppendLine($"if (reader.Buffer.Length > 0 && (reader.Buffer[0] == 0xF6 || reader.Buffer[0] == 0xF7))");
                 _ = sb.AppendLine("{");
                 _ = sb.AppendLine($"reader.SkipDataItem();");
@@ -856,7 +839,7 @@ public sealed partial class CborSerializerCodeGen
         public static StringBuilder EmitConstrTagReader(StringBuilder sb, int? alternative, string typePath)
         {
             bool runtime = alternative is null or < 0;
-            int tag = alternative is >= 0 and <= 127 ? ResolveTag(alternative) : 102;
+            int tag = alternative is >= 0 and <= 127 ? ResolveTag(alternative.Value) : 102;
             _ = sb.AppendLine("int _constrIndexStart = data.Length - reader.Buffer.Length;");
             _ = sb.AppendLine("if (!reader.TryReadSemanticTag(out ulong _constrIndexRaw))");
             _ = sb.AppendLine(runtime
@@ -884,7 +867,7 @@ public sealed partial class CborSerializerCodeGen
 
         private static void EmitTupleHeader(StringBuilder sb, SerializableTypeMetadata metadata)
         {
-            TryGetListArityBounds(metadata, out int min, out int max);
+            GetListArityBounds(metadata, out int min, out int max);
             string arity = min == max ? $"{max}" : $"{min}..{max}";
             _ = sb.AppendLine("int _arrayStart = data.Length - reader.Buffer.Length;");
             _ = sb.AppendLine("reader.ReadBeginArray();");
@@ -893,23 +876,21 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine($"if (!isIndefiniteArray && (arraySize < {min} || arraySize > {max})) throw CborError.ArrayLength(data, _arrayStart, \"{metadata.FullyQualifiedName}\", \"array length {arity}\", arraySize);");
         }
 
-        public static StringBuilder EmitTagReader(StringBuilder sb, int? tag, string propertyName, string typePath)
+        public static StringBuilder EmitTagReader(StringBuilder sb, int? tag, string typePath)
         {
             if (tag.HasValue)
             {
                 if (tag.Value >= 0)
                 {
-                    _ = sb.AppendLine($"int _{propertyName}Start = data.Length - reader.Buffer.Length;");
-                    _ = sb.AppendLine($"if (!reader.TryReadSemanticTag(out ulong _{propertyName}Raw))");
-                    _ = sb.AppendLine($"    throw CborError.Decode(data, _{propertyName}Start, \"{typePath}\", \"tag {tag}\");");
-                    _ = sb.AppendLine($"var {propertyName} = (int)_{propertyName}Raw;");
-                    _ = sb.AppendLine($"if (_{propertyName}Raw != {tag}) throw CborError.DecodeTag(\"{typePath}\", \"tag {tag}\", _{propertyName}Raw);");
+                    _ = sb.AppendLine("int _tagIndexStart = data.Length - reader.Buffer.Length;");
+                    _ = sb.AppendLine("if (!reader.TryReadSemanticTag(out ulong _tagIndexRaw))");
+                    _ = sb.AppendLine($"    throw CborError.Decode(data, _tagIndexStart, \"{typePath}\", \"tag {tag}\");");
+                    _ = sb.AppendLine($"if (_tagIndexRaw != {tag}) throw CborError.DecodeTag(\"{typePath}\", \"tag {tag}\", _tagIndexRaw);");
                 }
                 else
                 {
-                    _ = sb.AppendLine($"if (!reader.TryReadSemanticTag(out ulong _{propertyName}Raw))");
-                    _ = sb.AppendLine($"    throw CborError.Decode(data, 0, \"{typePath}.{propertyName}\", \"semantic tag\");");
-                    _ = sb.AppendLine($"var {propertyName} = (int)_{propertyName}Raw;");
+                    _ = sb.AppendLine("if (!reader.TryReadSemanticTag(out ulong _tagIndexRaw))");
+                    _ = sb.AppendLine($"    throw CborError.Decode(data, 0, \"{typePath}.tagIndex\", \"semantic tag\");");
                 }
             }
 
@@ -933,16 +914,6 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine($"int _pos = data.Length - reader.Buffer.Length;");
             _ = sb.AppendLine($"{propertyName} = {GenericSerializationUtilFullname}.ReadAnyWithConsumed<{type}>(data.Slice(_pos), out int _consumed);");
             _ = sb.AppendLine($"reader = new CborReader(data.Span.Slice(_pos + _consumed));");
-            _ = sb.AppendLine("}");
-            return sb;
-        }
-
-        public static StringBuilder EmitGenericReader(StringBuilder sb, string type, string propertyName)
-        {
-            _ = sb.AppendLine("{");
-            _ = sb.AppendLine($"int _pos = data.Length - reader.Buffer.Length;");
-            _ = sb.AppendLine($"var _span = reader.ReadDataItem();");
-            _ = sb.AppendLine($"{propertyName} = {GenericSerializationUtilFullname}.Read(data.Slice(_pos, _span.Length), {type});");
             _ = sb.AppendLine("}");
             return sb;
         }
@@ -1018,12 +989,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"int {metadata.BaseIdentifier}ArrayRemaining = arraySize;");
                 detectIndefinite = true;
 
-                if (metadata.IsIndefinite && metadata.SerializationType is not (SerializationType.Constr or SerializationType.List))
-                {
-                    _ = sb.AppendLine("if (!isIndefiniteArray)");
-                    _ = sb.AppendLine($"    throw CborError.Decode(data, 0, \"{metadata.FullyQualifiedName}\", \"indefinite array\", \"definite array\");");
-                }
-                else if (metadata.IsDefinite)
+                if (metadata.IsDefinite)
                 {
                     _ = sb.AppendLine("if (isIndefiniteArray)");
                     _ = sb.AppendLine($"    throw CborError.Decode(data, 0, \"{metadata.FullyQualifiedName}\", \"definite array\", \"indefinite array\");");
@@ -1109,7 +1075,7 @@ public sealed partial class CborSerializerCodeGen
 
             _ = sb.AppendLine($"bytesConsumed = data.Length - reader.Buffer.Length;");
 
-            // V2: All types preserve raw
+            // All types preserve raw
             if (metadata.ShouldPreserveRaw)
             {
                 _ = sb.AppendLine($"{resultName}.Raw = data[..bytesConsumed];");

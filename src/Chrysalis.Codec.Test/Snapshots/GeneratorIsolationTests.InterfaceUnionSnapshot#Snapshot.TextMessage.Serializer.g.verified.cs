@@ -137,7 +137,7 @@ writer.WriteEndArray(_arraySize);
 
 
 /// <summary>Creates a new <see cref="TextMessage"/> instance from values.</summary>
-public static Snapshot.TextMessage Create(string @value)
+public static Snapshot.TextMessage Create(string value)
 {
 var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
@@ -148,7 +148,7 @@ propCount++;
 writer.WriteBeginArray(propCount);
 writer.WriteInt32(0);
 
-writer.WriteString(@value);
+writer.WriteString(value);
 
 writer.WriteEndArray(propCount);
 return Read((ReadOnlyMemory<byte>)_createBuffer.WrittenMemory.ToArray());
