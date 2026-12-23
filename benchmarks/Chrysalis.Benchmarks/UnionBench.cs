@@ -332,8 +332,14 @@ public class UnionBench
             .OrderBy(static t => t.FullName, StringComparer.Ordinal)];
 
 #if !CHRYSALIS_PINNED_HARNESS && !CHRYSALIS_NO_DIJKSTRA
-    // TransactionBody as a caller switches it, on the case types, which the compiler lowers to one TryGetValue per case; a case left out is the error CS8509, so this list cannot drift. Any other union is switched below.
+    // TransactionBody, BlockHeaderBody, TransactionWitnessSet and TransactionOutput as a caller switches them, on the case types, which the compiler lowers to one TryGetValue per case; a case left out is the error CS8509, so these lists cannot drift. Any other union is switched below.
     private static int SwitchLength(TransactionBody union) => union switch { ConwayTransactionBody conway => conway.Raw.Length, BabbageTransactionBody babbage => babbage.Raw.Length, AlonzoTransactionBody alonzo => alonzo.Raw.Length, Chrysalis.Codec.Types.Cardano.Core.Byron.ByronTx byron => byron.Raw.Length, DijkstraTransactionBody dijkstra => dijkstra.Raw.Length, null => 0 };
+
+    private static int SwitchLength(BlockHeaderBody union) => union switch { AlonzoHeaderBody alonzo => alonzo.Raw.Length, BabbageHeaderBody babbage => babbage.Raw.Length, null => 0 };
+
+    private static int SwitchLength(TransactionWitnessSet union) => union switch { PostAlonzoTransactionWitnessSet postAlonzo => postAlonzo.Raw.Length, AlonzoTransactionWitnessSet alonzo => alonzo.Raw.Length, DijkstraTransactionWitnessSet dijkstra => dijkstra.Raw.Length, null => 0 };
+
+    private static int SwitchLength(TransactionOutput union) => union switch { PostAlonzoTransactionOutput postAlonzo => postAlonzo.Raw.Length, AlonzoTransactionOutput alonzo => alonzo.Raw.Length, Chrysalis.Codec.Types.Cardano.Core.Byron.ByronTxOut byron => byron.Raw.Length, null => 0 };
 #endif
 
     private static BlockExpression BuildSwitchExpr(Type unionType, Expression unionExpr)

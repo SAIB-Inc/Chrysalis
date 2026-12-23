@@ -77,7 +77,9 @@ public sealed partial class CborSerializerCodeGen
         // The case number of a hint whose property is a lazy union of this assembly, 0 otherwise: the hinted member is then wrapped under that number and its case is not read.
         internal static int HintLazyCase(SerializablePropertyMetadata property, int slot) => slot < property.UnionHintLazyCases.Count ? property.UnionHintLazyCases[slot] : 0;
 
-        internal const string ViewIsIndefinite = "public bool IsIndefinite => _isView ? !_raw.IsEmpty && _raw.Span[global::Chrysalis.Codec.Serialization.CborViewWalk.TagLength(_raw.Span)] is 0x9F or 0xBF : _isIndefinite;";
+        private const string RawIsIndefinite = "!_raw.IsEmpty && _raw.Span[global::Chrysalis.Codec.Serialization.CborViewWalk.TagLength(_raw.Span)] is 0x9F or 0xBF";
+
+        internal const string ViewIsIndefinite = "public bool IsIndefinite => _isView ? " + RawIsIndefinite + " : _isIndefinite;";
 
         // A case with a validator: the wrap runs it on the view and throws what Read throws.
         internal static StringBuilder EmitValidateView(StringBuilder sb, SerializableTypeMetadata metadata) =>
@@ -111,9 +113,9 @@ public sealed partial class CborSerializerCodeGen
             StringBuilder values = new();
             StringBuilder names = new();
             StringBuilder checks = new();
-            // In a union with a map case every case is a view at the match and its TryGetValue is marked for inlining, so that a switch need not keep a case record in its frame; a union of list cases (a block) is indexed at the match.
+            // Every lazy union but Block is a view at the match, its TryGetValue marked for inlining, so that a switch need not keep a case record in its frame; a caller reads a block whole, so Block is indexed at the match.
             bool hasEra = NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Transaction.Transaction"; // the era a transaction was read under rides in one byte beside the case, as the case views carry it as SelectedEra
-            bool viewAtMatch = hasEra || metadata.ChildTypes.Any(static child => child.SerializationType == SerializationType.Map);
+            bool viewAtMatch = path != "Chrysalis.Codec.Types.Cardano.Core.Block";
             for (int i = 0; i < metadata.ChildTypes.Count; i++)
             {
                 SerializableTypeMetadata child = metadata.ChildTypes[i];
@@ -156,7 +158,12 @@ public sealed partial class CborSerializerCodeGen
                     _ = wrap.AppendLine($"case {number}:").Append(body).AppendLine("break;");
                 }
 
-                _ = checks.AppendLine($"case {number}:").AppendLine(LazyCaseCheck(child, path)).AppendLine("break;");
+                _ = checks.AppendLine($"case {number}:");
+                if (child.SerializationType == SerializationType.Map && child.Properties.All(static property => property.IsOmittedWhenNull))
+                {
+                    _ = checks.AppendLine($"if (data._raw.IsEmpty) {{ {type}.Write(output, default({type})); return; }}");
+                }
+                _ = checks.AppendLine(LazyCaseCheck(child, path)).AppendLine("break;");
 
 
                 _ = members.AppendLine($"/// <summary>Gives the <c>{EscapeXml(child.Indentifier)}</c> case without boxing{(viewAtMatch ? ", as a view of the bytes." : ", indexed.")}</summary>");
@@ -232,7 +239,7 @@ public sealed partial class CborSerializerCodeGen
                 /// <inheritdoc/>
                 ulong global::Chrysalis.Codec.Serialization.ICborType.ConstrIndex => 0;
                 /// <inheritdoc/>
-                bool global::Chrysalis.Codec.Serialization.ICborType.IsIndefinite => false;
+                bool global::Chrysalis.Codec.Serialization.ICborType.IsIndefinite => HasValue && {{RawIsIndefinite}};
 
                 {{members}}
                 /// <inheritdoc/>

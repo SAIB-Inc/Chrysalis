@@ -4,8 +4,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
-using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 
 namespace Chrysalis.Codec.Test;
 
@@ -57,19 +57,18 @@ public class LazyUnionTests
         }
     }
 
-    // Every public property of the case a body matches equals the same property of the index read from the same bytes, or both fail the same way, and writes the same bytes.
-    private static void AssertViewEqualsIndex(TransactionBody body)
+    // Every public property of the case a union matches equals the same property of the index read from the same bytes, or both fail the same way, and writes the same bytes; the match is a view of the union's slice and the index is not.
+    private static void AssertViewEqualsIndex<TUnion>(TUnion union) where TUnion : struct, IUnion, ICborType
     {
-        object matched = body switch
-        {
-            ConwayTransactionBody conway => conway,
-            BabbageTransactionBody babbage => babbage,
-            AlonzoTransactionBody alonzo => alonzo,
-            ByronTx byron => byron,
-            DijkstraTransactionBody dijkstra => dijkstra,
-            null => throw new InvalidOperationException("A body with no case.")
-        };
-        object indexed = matched.GetType().GetMethod("Read", [typeof(ReadOnlyMemory<byte>)])!.Invoke(null, [body.Raw])!;
+        object indexed = union.Value ?? throw new InvalidOperationException("A union with no case.");
+        object?[] arguments = [null];
+        Assert.True((bool)typeof(TUnion).GetMethod("TryGetValue", [indexed.GetType().MakeByRefType()])!.Invoke(union, arguments)!, $"{typeof(TUnion).Name} did not match {indexed.GetType().Name}.");
+        object matched = arguments[0]!;
+        PropertyInfo isView = matched.GetType().GetProperty("_isView", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        Assert.True((bool)isView.GetValue(matched)!, $"{matched.GetType().Name} is not a view at the match.");
+        Assert.False((bool)isView.GetValue(indexed)!, $"{indexed.GetType().Name} is a view after the index.");
+        PropertyInfo raw = matched.GetType().GetProperty("Raw")!;
+        Assert.True(union.Raw.Equals((ReadOnlyMemory<byte>)raw.GetValue(matched)!) && union.Raw.Equals((ReadOnlyMemory<byte>)raw.GetValue(indexed)!), $"{matched.GetType().Name} does not hold the union's slice.");
         foreach (PropertyInfo property in matched.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             Assert.True(Equals(Outcome(property, indexed), Outcome(property, matched)), $"{matched.GetType().Name}.{property.Name} differs between the view and the index.");
@@ -89,11 +88,24 @@ public class LazyUnionTests
     [InlineData("alonzo.block")]
     [InlineData("babbage.block")]
     [InlineData("conway.block")]
-    public void AMatchedBodyEqualsItsIndexedCase(string file)
+    public void AMatchedCaseEqualsItsIndexedCase(string file)
     {
-        foreach (TransactionBody body in ReadApiFixtures.CaseBodies(ReadApiFixtures.Load(file)))
+        Block block = ReadApiFixtures.Load(file);
+        foreach (TransactionBody body in ReadApiFixtures.CaseBodies(block))
         {
             AssertViewEqualsIndex(body);
+            foreach (TransactionOutput txOutput in Facade.Outputs(body))
+            {
+                AssertViewEqualsIndex(txOutput);
+            }
+        }
+        foreach (TransactionWitnessSet set in Facade.TransactionWitnessSets(block))
+        {
+            AssertViewEqualsIndex(set);
+        }
+        if (file != "byron2.block")
+        {
+            AssertViewEqualsIndex(Facade.Header(block).HeaderBody);
         }
     }
 
@@ -102,7 +114,11 @@ public class LazyUnionTests
     {
         string[] row = FreshReencodeTests.LocalRows().Select(static candidate => (string[])candidate).Single(static candidate => candidate[2] == "Dijkstra");
         byte[] bytes = FreshReencodeTests.Verified(ReadApiFixtures.TestData(row[1]), row[0]);
-        AssertViewEqualsIndex(Assert.IsType<DijkstraTransaction>(Transaction.Read(bytes, Era.Dijkstra).Value).Body);
+        DijkstraTransaction transaction = Assert.IsType<DijkstraTransaction>(Transaction.Read(bytes, Era.Dijkstra).Value);
+        TransactionBody body = transaction.Body;
+        TransactionWitnessSet witnesses = transaction.Witnesses;
+        AssertViewEqualsIndex(body);
+        AssertViewEqualsIndex(witnesses);
     }
 
     // The bytes a union reports are a slice of the caller's array, at the offset the hex puts them.
@@ -213,16 +229,16 @@ public class LazyUnionTests
         _ = Assert.ThrowsAny<CborDecodeException>(() => envelope.Block);
     }
 
-    // ToString names the case and decodes nothing; the unions answer -1 and false through ICborType (the matched case keeps its own values).
+    // ToString names the case and decodes nothing; through ICborType a union answers 0 and, for an open-ended value, true (the matched case keeps its own values).
     [Fact]
-    public void ToStringNamesTheCaseAndICborTypeAnswersZeroAndFalse()
+    public void ToStringNamesTheCaseAndICborTypeAnswersZeroAndTrueForAnOpenEndedBody()
     {
         Assert.Equal("TransactionBody(ConwayTransactionBody)", BodyOf(Body).ToString());
         Block conwayBlock = ReadApiFixtures.Load("conway.block");
         Assert.Equal("Block(ConwayBlock)", conwayBlock.ToString());
         Assert.Equal("TransactionBody(default)", default(TransactionBody).ToString());
         TransactionBody indefinite = BodyOf("BF008001800200FF");
-        Assert.False(((ICborType)indefinite).IsIndefinite);
+        Assert.True(((ICborType)indefinite).IsIndefinite);
         Assert.Equal(0UL, ((ICborType)indefinite).ConstrIndex);
     }
 

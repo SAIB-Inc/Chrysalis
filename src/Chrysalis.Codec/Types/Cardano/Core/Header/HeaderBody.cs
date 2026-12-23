@@ -1,11 +1,13 @@
+using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 
 namespace Chrysalis.Codec.Types.Cardano.Core.Header;
 
 [CborSerializable]
-[CborUnion]
-public readonly partial union BlockHeaderBody(AlonzoHeaderBody, BabbageHeaderBody) : ICborType;
+[CborUnion(typeof(AlonzoHeaderBody), typeof(BabbageHeaderBody))]
+[Union]
+public readonly partial struct BlockHeaderBody : ICborType;
 
 [CborSerializable]
 [CborList]

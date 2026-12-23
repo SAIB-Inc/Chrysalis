@@ -44,8 +44,10 @@ public partial class GeneratorIsolationTests
         [CborSerializable, CborList]
         public partial record Holder([CborOrder(0)] int Era, [CborOrder(1), CborUnionHint(nameof(Era), 1, typeof(Second))] Choice Inner) : CborRecord;
         [CborSerializable, CborMap] public readonly partial record struct Omitted : ICborType { [CborProperty(0)] public partial int? Number { get; } }
+        [CborSerializable, CborMap] public readonly partial record struct Nulled : ICborType { [CborProperty(0), CborNullable] public partial int? Number { get; } }
         [CborSerializable, CborList] public readonly partial record struct Third : ICborType { [CborOrder(0)] public partial int Value { get; } }
         [CborSerializable, CborUnion(typeof(First), typeof(Omitted)), Union] public readonly partial struct OmittedChoice : ICborType;
+        [CborSerializable, CborUnion(typeof(First), typeof(Nulled)), Union] public readonly partial struct NulledChoice : ICborType;
         [CborSerializable, CborUnion(typeof(First), typeof(Third)), Union] public readonly partial struct Lists : ICborType;
         public static class Probe
         {
@@ -109,6 +111,7 @@ public partial class GeneratorIsolationTests
                 return Convert.ToHexString(output.WrittenSpan);
             }
             public static string WrittenOmitted(string hex) => Written(output => OmittedChoice.Write(output, hex.Length == 0 ? new OmittedChoice(default(Omitted)) : OmittedChoice.Read(Convert.FromHexString(hex))));
+            public static string WrittenNulled(string hex) => Written(output => NulledChoice.Write(output, hex.Length == 0 ? new NulledChoice(default(Nulled)) : NulledChoice.Read(Convert.FromHexString(hex))));
             public static string ListView(string hex)
             {
                 _ = Lists.Read(Convert.FromHexString(hex)).TryGetValue(out First matched);
@@ -192,11 +195,16 @@ public partial class GeneratorIsolationTests
         Assert.Equal("False", LazyRun(LazyRows.Value.Assembly, "Probe", "Indefinite", "A20001016161"));
     }
 
-    // A selected case of a map whose members are all left out when null writes the empty map.
+    // A selected case of a map whose members are all left out when null writes the empty map; a member written as null, which cannot be left out, is refused.
     [Theory]
     [InlineData("WrittenOmitted", "", "A0")]
+    [InlineData("WrittenNulled", "A100F6", "A100F6")]
     public void LazyUnionWritesASelectedEmptyMapCaseOnlyWhenEveryMemberIsLeftOutWhenNull(string method, string hex, string expected) =>
         Assert.Equal(expected, LazyRun(LazyRows.Value.Assembly, "Probe", method, hex));
+
+    [Fact]
+    public void LazyUnionRefusesASelectedEmptyMapCaseWhoseMemberIsWrittenAsNull() =>
+        _ = Assert.Throws<CborValidationException>(() => LazyRun(LazyRows.Value.Assembly, "Probe", "WrittenNulled", ""));
 
     // Default, equality by case number and slice identity (the view bit ignored), ToString.
     [Fact]

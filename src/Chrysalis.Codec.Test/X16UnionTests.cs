@@ -39,6 +39,20 @@ public class X16UnionTests
     {
         AlonzoHeaderBody header = AlonzoHeaderBody.Read(Convert.FromHexString(AlonzoHeaderWire));
         Assert.Equal(Convert.FromHexString(IssuerKey), ((BlockHeaderBody)header).IssuerVKey.ToArray());
+
+        CborDecodeException refusal = Assert.Throws<CborDecodeException>(() => BlockHeaderBody.Read(Convert.FromHexString("D864" + AlonzoHeaderWire)));
+        Assert.Equal(0, refusal.Offset);
+        Assert.Equal("untagged union case", refusal.Expected);
+        (string Hex, bool Indefinite)[] tagged = [("D864" + AlonzoHeaderWire, false), ("D8649F" + AlonzoHeaderWire[2..] + "FF", true)];
+        foreach ((string hex, bool indefinite) in tagged)
+        {
+            byte[] wire = Convert.FromHexString(hex);
+            BlockHeaderBody union = AlonzoHeaderBody.Read(wire);
+            Assert.Equal(wire, union.Raw.ToArray());
+            Assert.True(union.TryGetValue(out AlonzoHeaderBody matched));
+            Assert.Equal(Convert.FromHexString(IssuerKey), matched.IssuerVkey.ToArray());
+            Assert.Equal((0UL, indefinite), Facade.Metadata(union));
+        }
     }
 
     [Fact]
@@ -66,6 +80,9 @@ public class X16UnionTests
             Assert.IsType(@case, facade.Value);
             Assert.Equal(item, direct.Raw.ToArray());
             Assert.Equal(item, facade.Raw.ToArray());
+            Assert.Equal(Convert.FromHexString(Hash29), direct.Address.ToArray());
+            ICborType matched = Assert.IsAssignableFrom<ICborType>(direct.Value);
+            Assert.Equal((matched.ConstrIndex, matched.IsIndefinite), Facade.Metadata(direct));
             Assert.Equal(item.Length, directCount);
             Assert.Equal(item.Length, facadeCount);
         }
@@ -172,6 +189,8 @@ public class X16UnionTests
         Check<BlockHeaderBody>(babbageHeader, typeof(BabbageHeaderBody));
         Check<TransactionWitnessSet>("A10080", typeof(PostAlonzoTransactionWitnessSet));
         Check<TransactionWitnessSet>("A10180", typeof(PostAlonzoTransactionWitnessSet));
+        Check<TransactionWitnessSet>("BF0080FF", typeof(PostAlonzoTransactionWitnessSet));
+        Assert.Equal((0UL, false), Facade.Metadata(TransactionWitnessSet.Read(Convert.FromHexString("A10080"))));
 
         BlockHeader firstHeader = BlockHeader.Read(Convert.FromHexString($"82{alonzoHeader}40"));
         BlockHeader secondHeader = BlockHeader.Read(Convert.FromHexString($"82{babbageHeader}40"));
@@ -268,8 +287,19 @@ public class X16UnionTests
         _ = Assert.Throws<CborValidationException>(() => Transaction.Write(writer, default(PostMaryTransaction)));
         _ = Assert.Throws<CborValidationException>(() => TransactionBody.Write(writer, default(ConwayTransactionBody)));
         _ = Assert.Throws<CborValidationException>(() => TransactionOutput.Write(writer, default(AlonzoTransactionOutput)));
-        TransactionWitnessSet.Write(writer, new TransactionWitnessSet(default(PostAlonzoTransactionWitnessSet)));
-        Assert.Equal(new byte[] { 0xA0 }, writer.WrittenSpan.ToArray());
+        TransactionWitnessSet[] selectedDefaults =
+        [
+            new(default(PostAlonzoTransactionWitnessSet)),
+            new(default(AlonzoTransactionWitnessSet)),
+            new(default(DijkstraTransactionWitnessSet)),
+        ];
+        Assert.All(selectedDefaults, selected =>
+        {
+            ArrayBufferWriter<byte> selectedWriter = new();
+            TransactionWitnessSet.Write(selectedWriter, selected);
+            Assert.Equal(new byte[] { 0xA0 }, selectedWriter.WrittenSpan.ToArray());
+            Assert.Equal((0UL, false), Facade.Metadata(selected));
+        });
     }
 
     [Fact]

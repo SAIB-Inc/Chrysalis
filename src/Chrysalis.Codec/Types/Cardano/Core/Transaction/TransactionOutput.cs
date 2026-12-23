@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
@@ -7,8 +8,9 @@ using SAIB.Cbor.Serialization;
 namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 [CborSerializable]
-[CborUnion]
-public readonly partial union TransactionOutput(AlonzoTransactionOutput, PostAlonzoTransactionOutput, ByronTxOut) : ICborType
+[CborUnion(typeof(AlonzoTransactionOutput), typeof(PostAlonzoTransactionOutput), typeof(ByronTxOut))]
+[Union]
+public readonly partial struct TransactionOutput : ICborType
 {
     /// <summary>Decodes an output and reports the number of bytes consumed.</summary>
     public static TransactionOutput Read(ReadOnlyMemory<byte> data, out int bytesConsumed)

@@ -191,7 +191,7 @@ public static class TransactionExtensions
     {
         PostAlonzoTransactionWitnessSet existingWitnesses = tx.Witnesses switch
         {
-            PostAlonzoTransactionWitnessSet ws => ws,
+            PostAlonzoTransactionWitnessSet ws => PostAlonzoTransactionWitnessSet.Read(ws.Raw),
             AlonzoTransactionWitnessSet ws => PostAlonzoTransactionWitnessSet.Create(
                 nativeScripts: ws.NativeScripts, bootstrapWitnesses: ws.BootstrapWitnesses,
                 plutusV1Scripts: ws.PlutusV1Scripts, plutusDataSet: ws.PlutusDataSet, redeemers: ws.Redeemers),

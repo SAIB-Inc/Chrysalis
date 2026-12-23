@@ -199,6 +199,8 @@ internal static partial class Facade
         }
         return total;
     }
+
+    internal static (ulong, bool) Metadata<T>(T value) where T : struct, ICborType => (value.ConstrIndex, value.IsIndefinite);
 }
 
 public class ReadApiAllocationTests(ITestOutputHelper output)
@@ -461,6 +463,25 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.True(transaction.Witnesses is PostAlonzoTransactionWitnessSet);
         Assert.Equal(BabbageHeaderBody.Read(headerBody.Raw).Slot, envelope.Block.Slot);
         Assert.Equal((0L, 0L, 0L, 0L, 0L), (block, body, header, slot, witnesses));
+    }
+
+    // The ICborType answers of a header body, a witness set and an output held as open-ended bytes allocate nothing: each answer reads the stored bytes, and no case box is made.
+    [Fact]
+    public void MetadataAllocatesNothing()
+    {
+        BlockHeaderBody headerBody = BlockHeaderBody.Read(Convert.FromHexString("9F" + X16UnionTests.BabbageHeaderWire[2..] + "FF"));
+        TransactionWitnessSet witnessSet = TransactionWitnessSet.Read(Convert.FromHexString("BF0080FF"));
+        TransactionOutput txOutput = TransactionOutput.Read(Convert.FromHexString($"9F581D{new string('0', 58)}00FF"), out _);
+        (ulong, bool)[] answers = new (ulong, bool)[3];
+        long bytes = Bytes(() =>
+        {
+            answers[0] = Facade.Metadata(headerBody);
+            answers[1] = Facade.Metadata(witnessSet);
+            answers[2] = Facade.Metadata(txOutput);
+        });
+        output.WriteLine($"metadata {bytes} B");
+        Assert.All(answers, static answer => Assert.Equal((0UL, true), answer));
+        Assert.Equal(0L, bytes);
     }
 
     // The benchmark project's own fixtures, read in place (no copy): the first file of each kind, as AuditBenchmarks orders them.

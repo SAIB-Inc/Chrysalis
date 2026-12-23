@@ -94,8 +94,8 @@ public ref struct TransactionInputListEnumerator
 }
 
 /// <summary>
-/// The outputs of a transaction body, read in place. <c>foreach</c> walks them without a list or an enumerator on the heap; the only allocation is the box
-/// of each output (the conversion of its era's type to <see cref="TransactionOutput"/>). The list is also an <see cref="IEnumerable{T}"/>, for LINQ.
+/// The outputs of a transaction body, read in place. <c>foreach</c> walks them without a list or an enumerator on the heap and allocates nothing.
+/// The list is also an <see cref="IEnumerable{T}"/>, for LINQ.
 /// </summary>
 public readonly record struct TransactionOutputList : IEnumerable<TransactionOutput>
 {
