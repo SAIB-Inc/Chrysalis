@@ -39,7 +39,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
     public NetworkType NetworkType { get; }
 
     /// <summary>Initializes a new Koios provider.</summary>
-    /// <param name="networkType">The Cardano network type.</param>
+    /// <param name="networkType">The Cardano network type; it is not compared with the network the server serves.</param>
     /// <param name="token">Optional Bearer JWT token.</param>
     /// <param name="url">Optional custom Koios API base URL.</param>
     /// <param name="handler">Optional caller-owned HTTP handler.</param>

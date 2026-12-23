@@ -189,6 +189,59 @@ public class OuroborosTests
         Assert.Null(((TransactionOutput)plain).DatumHash);
     }
 
+    [Fact]
+    public async Task AnAddressGivenTwiceIsAskedAboutOnce()
+    {
+        byte[] address = [0x60, .. new byte[28]];
+        byte[] expected = CborSerializer.Serialize(Queries.New(RawQueries.GetUtxoByAddress([address], Era.Conway)));
+        List<(int Protocol, byte[] Payload)> once = await ServeAsync(
+            async (p, ct) => _ = await p.GetUtxosAsync([BlockfrostTests.Address], ct), "8101", "820406", "820481a0");
+        List<(int Protocol, byte[] Payload)> twice = await ServeAsync(
+            async (p, ct) => _ = await p.GetUtxosAsync([BlockfrostTests.Address, BlockfrostTests.Address], ct), "8101", "820406", "820481a0");
+        Assert.Equal(expected, once[2].Payload);
+        Assert.Equal(expected, twice[2].Payload);
+    }
+
+    private static ReadOnlyMemory<byte> Bytes(params byte[] bytes) => bytes;
+
+    private static TransactionInput Input(char id, ulong index) => TransactionInput.Create(TxId.Parse(new string(id, 64)), index);
+
+    private static byte[] Addresses(List<ReadOnlyMemory<byte>> addresses) => CborSerializer.Serialize(RawQueries.GetUtxoByAddress(addresses, Era.Conway));
+
+    private static byte[] Inputs(List<TransactionInput> inputs) => CborSerializer.Serialize(RawQueries.GetUtxoByTxIns(inputs, Era.Conway));
+
+    [Fact]
+    public void AnAddressGivenMoreThanOnceIsNamedOnceByItsBytes()
+    {
+        ReadOnlyMemory<byte> first = Bytes(0x60, 1, 2);
+        ReadOnlyMemory<byte> second = Bytes(0x61, 3, 4);
+        // The same bytes in another array name the same address.
+        ReadOnlyMemory<byte> firstAgain = Bytes(0x60, 1, 2);
+        Assert.Equal(Addresses([first, second]), Addresses([first, second, firstAgain, second, first]));
+        Assert.Equal(Addresses([second, first]), Addresses([second, first, second, firstAgain]));
+        Assert.Equal(Addresses([first]), Addresses([first, firstAgain]));
+        Assert.NotEqual(Addresses([first]), Addresses([first, second]));
+    }
+
+    [Fact]
+    public void AnInputGivenMoreThanOnceIsNamedOnceByItsTransactionIdAndIndex()
+    {
+        TransactionInput first = Input('1', 0);
+        Assert.Equal(
+            Inputs([first, Input('2', 0), Input('1', 1)]),
+            Inputs([first, Input('2', 0), Input('1', 0), Input('1', 1), Input('2', 0), first]));
+        Assert.Equal(Inputs([first]), Inputs([first, Input('1', 0)]));
+        Assert.NotEqual(Inputs([first]), Inputs([first, Input('1', 1)]));
+        Assert.NotEqual(Inputs([first]), Inputs([first, Input('2', 0)]));
+    }
+
+    [Fact]
+    public void ANullListOfAddressesOrInputsIsRefused()
+    {
+        Assert.Equal("addresses", Assert.Throws<ArgumentNullException>(() => RawQueries.GetUtxoByAddress(null!, Era.Conway)).ParamName);
+        Assert.Equal("txIns", Assert.Throws<ArgumentNullException>(() => RawQueries.GetUtxoByTxIns(null!, Era.Conway)).ParamName);
+    }
+
     [Theory]
     [InlineData("820001")]
     [InlineData("a20000011a002dc6c0")]

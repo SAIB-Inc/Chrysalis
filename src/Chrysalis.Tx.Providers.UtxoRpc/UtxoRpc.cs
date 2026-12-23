@@ -34,7 +34,7 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
 
     /// <summary>Creates a provider with one reusable gRPC channel.</summary>
     /// <param name="endpoint">An absolute HTTP or HTTPS server URI.</param>
-    /// <param name="networkType">The Cardano network to use.</param>
+    /// <param name="networkType">The Cardano network to use; it is not compared with the network the server serves.</param>
     /// <param name="headers">Optional metadata sent on every call.</param>
     /// <param name="timeout">The unary-call timeout; defaults to 30 seconds.</param>
     public UtxoRpc(Uri endpoint, NetworkType networkType, IReadOnlyDictionary<string, string>? headers = null, TimeSpan? timeout = null)

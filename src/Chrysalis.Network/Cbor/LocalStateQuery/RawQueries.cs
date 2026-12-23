@@ -1,5 +1,6 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
+using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -49,19 +50,29 @@ public static class RawQueries
 
     /// <summary>
     /// Creates a query request to retrieve UTxOs at the specified addresses.
+    /// An address given more than once, by its bytes, is named once, at its first place.
     /// </summary>
     /// <param name="addresses">The list of serialized address bytes to query UTxOs for.</param>
     /// <param name="era">The ledger era of the acquired state, Shelley or later, as the current-era query answered it.</param>
     /// <returns>A <see cref="QueryReq"/> for retrieving UTxOs by address.</returns>
-    public static QueryReq GetUtxoByAddress(List<ReadOnlyMemory<byte>> addresses, Era era) => CreateBlockQuery(new UtxoByAddressQuery(6, [.. addresses]), era);
+    public static QueryReq GetUtxoByAddress(List<ReadOnlyMemory<byte>> addresses, Era era)
+    {
+        ArgumentNullException.ThrowIfNull(addresses);
+        return CreateBlockQuery(new UtxoByAddressQuery(6, [.. addresses.Distinct(ReadOnlyMemoryComparer.Instance)]), era);
+    }
 
     /// <summary>
     /// Creates a query request to retrieve UTxOs for the specified transaction inputs.
+    /// An input given more than once, by its transaction id bytes and index, is named once, at its first place.
     /// </summary>
     /// <param name="txIns">The list of transaction inputs to query UTxOs for.</param>
     /// <param name="era">The ledger era of the acquired state, Shelley or later, as the current-era query answered it.</param>
     /// <returns>A <see cref="QueryReq"/> for retrieving UTxOs by transaction input.</returns>
-    public static QueryReq GetUtxoByTxIns(List<TransactionInput> txIns, Era era) => CreateBlockQuery(new UtxoByTxInQuery(15, [.. txIns]), era);
+    public static QueryReq GetUtxoByTxIns(List<TransactionInput> txIns, Era era)
+    {
+        ArgumentNullException.ThrowIfNull(txIns);
+        return CreateBlockQuery(new UtxoByTxInQuery(15, [.. txIns.DistinctBy(txIn => (txIn.TransactionId, txIn.Index))]), era);
+    }
 }
 
 
