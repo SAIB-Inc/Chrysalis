@@ -9,9 +9,8 @@ internal sealed class PipePairBearer(PipeOptions? outgoingOptions = null, Func<P
 {
     private readonly Pipe _incoming = new();
     private readonly Pipe _outgoing = new(outgoingOptions ?? PipeOptions.Default);
-    private PipeReader? _reader;
 
-    public PipeReader Reader => _reader ??= wrapIncoming?.Invoke(_incoming.Reader) ?? _incoming.Reader;
+    public PipeReader Reader => field ??= wrapIncoming?.Invoke(_incoming.Reader) ?? _incoming.Reader;
     public PipeWriter Writer => writer ?? _outgoing.Writer;
     internal PipeWriter Incoming => _incoming.Writer;
     internal PipeReader Outgoing => _outgoing.Reader;
