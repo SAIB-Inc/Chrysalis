@@ -168,7 +168,7 @@ internal static partial class Facade
         return n;
     }
 
-    // The facade form of the benchmark row DecodeBlockReadInputs (deserialize the envelope, its block, every body, every input).
+    // The facade form of reading every input of a block (deserialize the envelope, its block, every body, every input).
     internal static long BlockRow(byte[] bytes)
     {
         long total = 0;
@@ -182,7 +182,7 @@ internal static partial class Facade
         return total;
     }
 
-    // The facade form of the benchmark row DecodeTransactionInputs (deserialize the transaction, its body, every input).
+    // The facade form of reading every input of a transaction (deserialize the transaction, its body, every input).
     internal static long TransactionRow(byte[] bytes)
     {
         long total = 0;
@@ -408,7 +408,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.True(sink > 0);
     }
 
-    // The facade form of the benchmark row DecodeBlockReadInputs allocates nothing.
+    // The facade form of reading every input of a block allocates nothing.
     [Fact]
     public void BlockRowAllocatesNothing()
     {
@@ -421,7 +421,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.Equal(0L, facade);
     }
 
-    // The same for the benchmark row DecodeTransactionInputs.
+    // The same for reading every input of a transaction.
     [Fact]
     public void TransactionRowAllocatesNothing()
     {
@@ -474,7 +474,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.Equal(0L, bytes);
     }
 
-    // The benchmark project's own fixtures, read in place (no copy): the first file of each kind, as AuditBenchmarks orders them.
+    // The benchmark project's own fixtures, read in place (no copy): the first file of each kind, in ordinal name order.
     private static string FirstFixture(string pattern) => Directory
         .GetFiles(Path.Combine(FreshReencodeTests.RepositoryRoot(), "benchmarks", "Chrysalis.Benchmarks", "fixtures"), pattern)
         .Order(StringComparer.Ordinal)
@@ -581,7 +581,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         return n;
     }
 
-    // The benchmark rows through the era's own members, for their value check only: deserialize, the block's case, each body converted to the union,
+    // The block and transaction input reads through the era's own members, for their value check only: deserialize, the block's case, each body converted to the union,
     // then the body's own list of inputs.
     private static long BlockFloorRow(byte[] bytes)
     {

@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Chrysalis.Tx.Test")]
-[assembly: InternalsVisibleTo("Chrysalis.Benchmarks")]
 [assembly: InternalsVisibleTo("Chrysalis.Tx.Providers.Blockfrost")]
 [assembly: InternalsVisibleTo("Chrysalis.Tx.Providers.Koios")]
 [assembly: InternalsVisibleTo("Chrysalis.Tx.Providers.Kupmios")]

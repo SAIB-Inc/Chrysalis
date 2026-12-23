@@ -47,7 +47,6 @@ jobs:
               - 'Directory.Build.targets'
               - 'global.json'
               - 'NuGet.Config'
-              - 'scripts/test-manifest.py'
               - 'scripts/test.sh'
               - 'scripts/pack.sh'
               - 'scripts/aot-sample.sh'
@@ -83,14 +82,6 @@ jobs:
       - name: Check formatting
         if: steps.changes.outputs.code != 'false' && runner.os == 'Linux'
         run: dotnet format --no-restore --verify-no-changes
-
-      - name: Check gate scripts
-        if: runner.os == 'Linux' && steps.changes.outputs.code != 'false'
-        run: >-
-          PYTHONPATH="$PWD/benchmarks/scripts" python3 -m unittest
-          test_gate test_gate_bundle test_gate_fly test_gate_mac
-          test_gate_schedule test_gate_session test_gate_stats test_gate_time
-          test_n2n_replay test_results test_review2 test_review3
 
       - name: Build (Release)
         if: steps.changes.outputs.code != 'false'

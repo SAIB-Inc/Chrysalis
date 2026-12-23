@@ -2,24 +2,10 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
-    <BenchmarkSourceRoot Condition="'$(BenchmarkSourceRoot)' == ''">$(MSBuildThisFileDirectory)../..</BenchmarkSourceRoot>
-    <ServerGarbageCollection>false</ServerGarbageCollection>
-    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
-  </PropertyGroup>
-  <!-- One source for the read API: the file that matches the tree being built against (BlockLists.cs exists once the properties do). -->
-  <ItemGroup Condition="Exists('$(BenchmarkSourceRoot)/src/Chrysalis.Codec/Extensions/Cardano/Core/BlockLists.cs')">
-    <Compile Remove="ReadApi.Methods.cs" />
-  </ItemGroup>
-  <ItemGroup Condition="!Exists('$(BenchmarkSourceRoot)/src/Chrysalis.Codec/Extensions/Cardano/Core/BlockLists.cs')">
-    <Compile Remove="ReadApi.Properties.cs" />
-  </ItemGroup>
-  <!-- A tree before C6 has no Dijkstra types: UnionBench leaves out its compiled TransactionBody switch there. -->
-  <PropertyGroup Condition="!Exists('$(BenchmarkSourceRoot)/src/Chrysalis.Codec/Types/Cardano/Core/Transaction/DijkstraTransaction.cs')">
-    <DefineConstants>$(DefineConstants);CHRYSALIS_NO_DIJKSTRA</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(BenchmarkSourceRoot)/src/Chrysalis.Tx/Chrysalis.Tx.csproj" />
-    <ProjectReference Include="$(BenchmarkSourceRoot)/src/Chrysalis.Network/Chrysalis.Network.csproj" />
+    <ProjectReference Include="../../src/Chrysalis.Tx/Chrysalis.Tx.csproj" />
+    <ProjectReference Include="../../src/Chrysalis.Network/Chrysalis.Network.csproj" />
     <PackageReference Include="BenchmarkDotNet" />
   </ItemGroup>
 </Project>

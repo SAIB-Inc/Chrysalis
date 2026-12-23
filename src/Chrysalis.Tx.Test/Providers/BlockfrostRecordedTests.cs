@@ -194,16 +194,14 @@ public class BlockfrostRecordedTests
         string fixtures = Path.Combine(provider, "blockfrost");
         _ = BlockfrostRecording.Load(fixtures);
         Regex key = new("(mainnet|preprod|preview|ipfs)[A-Za-z0-9]{32}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        foreach (string path in Directory.EnumerateFiles(fixtures)) { Check(path, true); }
-        Check(Path.Combine(provider, "record-blockfrost.sh"), false);
-        Check(Path.Combine(provider, "record-blockfrost.py"), false);
-        void Check(string path, bool checkName)
+        foreach (string path in Directory.EnumerateFiles(fixtures)) { Check(path); }
+        void Check(string path)
         {
             int number = 0;
             foreach (string line in File.ReadLines(path))
             {
                 number++;
-                Assert.False(key.IsMatch(line) || (checkName && line.Contains("project_id", StringComparison.OrdinalIgnoreCase)),
+                Assert.False(key.IsMatch(line) || line.Contains("project_id", StringComparison.OrdinalIgnoreCase),
                     $"Forbidden marker: {Path.GetFileName(path)}:{number}");
             }
         }

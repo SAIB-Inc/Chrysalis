@@ -41,7 +41,6 @@ public sealed class ProviderIntegrationTests
     /// <summary>Reads a RAM-file key in this test process only and makes one modest parameter request.</summary>
     [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.BlockfrostFile])]
     [Trait("Category", "Integration")]
-    [Trait("Known", "F2")]
     public async Task BlockfrostPreprodParametersMatchCli()
     {
         Env.RequirePreprod();

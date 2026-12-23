@@ -17,8 +17,8 @@ which this small-fixture test intentionally does not request.
 
 For the full 1,000-block offline regression, point `CHRYSALIS_BLOCKFETCH_RECORDING`
 at the directory of the preprod recording `p1-n2n-recording-a` (`capture.json`,
-`frames.json`, `server-to-client.bin` and `sha256.json`; pinned by
-`benchmarks/corpora/preprod-p1-n2n-recording-a.json`), then run
+`frames.json`, `server-to-client.bin` and `sha256.json`; pinned by the
+`sourceSha256` of `manifest.json`), then run
 `dotnet test --project src/Chrysalis.Network.Tests -c Release`.
 The same tests validate the complete recording's SHA manifest before replaying all
 original protocol payloads. The no-throw test counts process-wide first-chance

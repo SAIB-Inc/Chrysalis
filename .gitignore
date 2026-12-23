@@ -21,7 +21,6 @@
 # Output folders
 /out/
 /benchmarks/out/
-/benchmarks/PallasBench/out/
 /build/
 **/aiken/build/
 
