@@ -446,82 +446,101 @@ public sealed partial class CborSerializerCodeGen
             return sb;
         }
 
-        public static StringBuilder EmitPrimitivePropertyReader(StringBuilder sb, string type, string propertyName, string? typePath = null)
+        public static StringBuilder EmitPrimitivePropertyReader(StringBuilder sb, string type, string propertyName, string? typePath = null) =>
+            EmitPrimitiveRead(sb, type.Replace("?", ""), new("reader", "data", $"{propertyName} = ", ";", typePath ?? propertyName, propertyName, Located: true));
+
+        // Where one primitive read lands in the generated code: the reader and the bytes behind it, the text
+        // around the value that is read, and the variable a value read in several statements goes into.
+        // Place names the item in an error. Declare says the variable is declared first and After says what
+        // takes it then. Mark gives a CborAny read its own variable names where it shares a scope. Located
+        // says the site reports the position and path of a data item that does not read.
+        private sealed record PrimitiveSite(
+            string Reader,
+            string Data,
+            string Open,
+            string Close,
+            string Place = "",
+            string Target = "",
+            bool Declare = false,
+            string? After = null,
+            string? Mark = null,
+            bool Located = false);
+
+        // The one switch that gives the read of a primitive type, for a list item, a map key or value
+        // and a property alike. A type that is not primitive adds nothing.
+        private static StringBuilder EmitPrimitiveRead(StringBuilder sb, string type, PrimitiveSite site)
         {
-            type = type.Replace("?", "");
-            switch (type)
+            (PrimitiveFamily family, string method) = GetPrimitiveReader(type);
+            bool encoded = family == PrimitiveFamily.EncodedValue;
+            switch (family)
             {
-                case "bool":
-                    _ = sb.AppendLine($"{propertyName} = reader.ReadBoolean();");
-                    break;
-                case "int":
-                    _ = sb.AppendLine($"{propertyName} = reader.ReadInt32();");
-                    break;
-                case "uint":
-                    _ = sb.AppendLine($"{propertyName} = reader.ReadUInt32();");
-                    break;
-                case "ushort":
-                    _ = sb.AppendLine($"{propertyName} = CborPrimitiveReaders.ReadUInt16(ref reader, data, \"{typePath ?? propertyName}\");");
-                    break;
-                case "long":
-                    _ = sb.AppendLine($"{propertyName} = reader.ReadInt64();");
-                    break;
-                case "ulong":
-                    _ = sb.AppendLine($"{propertyName} = reader.ReadUInt64();");
-                    break;
-                case "float":
-                    _ = sb.AppendLine($"{propertyName} = reader.ReadSingle();");
-                    break;
-                case "double":
-                    _ = sb.AppendLine($"{propertyName} = reader.ReadDouble();");
-                    break;
-                case "decimal":
-                    _ = sb.AppendLine($"{propertyName} = reader.ReadDecimal();");
-                    break;
-                case "string":
-                    _ = sb.AppendLine($"{propertyName} = reader.ReadString();");
-                    break;
-                case "byte[]?":
-                case "byte[]":
-                    _ = sb.AppendLine($"{propertyName} = reader.ReadByteStringToArray();");
-                    break;
-                case "ReadOnlyMemory<byte>?":
-                case "ReadOnlyMemory<byte>":
-                case "System.ReadOnlyMemory<byte>?":
-                case "System.ReadOnlyMemory<byte>":
-                case "global::System.ReadOnlyMemory<byte>?":
-                case "global::System.ReadOnlyMemory<byte>":
-                    _ = EmitByteMemoryRead(sb, "reader", "data", $"{propertyName} =");
-                    break;
-                case "CborEncodedValue":
-                case "Chrysalis.Codec.Types.CborEncodedValue":
-                case "global::Chrysalis.Codec.Types.CborEncodedValue":
-                    _ = EmitByteMemoryRead(sb, "reader", "data", $"{propertyName} =", encoded: true);
-                    break;
-                case "CborAny":
-                case "Chrysalis.Codec.Types.CborAny":
-                case "global::Chrysalis.Codec.Types.CborAny":
-                    _ = sb.AppendLine("{");
-                    _ = sb.AppendLine($"int _pos = data.Length - reader.Buffer.Length;");
-                    _ = sb.AppendLine($"if (!reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw CborError.Decode(data, _pos, \"{typePath ?? propertyName}\", \"valid CBOR data item\", \"unexpected break\");");
-                    _ = sb.AppendLine($"reader.ReadDataItem();");
-                    _ = sb.AppendLine($"int _end = data.Length - reader.Buffer.Length;");
-                    _ = sb.AppendLine($"{propertyName} = new global::Chrysalis.Codec.Types.CborAny(data[_pos.._end]);");
-                    _ = sb.AppendLine("}");
-                    break;
-                case "CborLabel":
-                case "Chrysalis.Codec.Types.CborLabel":
-                case "global::Chrysalis.Codec.Types.CborLabel":
-                    _ = sb.AppendLine($"{propertyName} = reader.GetCurrentDataItemType() switch");
-                    _ = sb.AppendLine("{");
-                    _ = sb.AppendLine("    CborDataItemType.Unsigned or CborDataItemType.Signed => new Chrysalis.Codec.Types.CborLabel(reader.ReadInt64()),");
-                    _ = sb.AppendLine("    CborDataItemType.String => new Chrysalis.Codec.Types.CborLabel(reader.ReadString()),");
-                    _ = sb.AppendLine($"    _ => throw CborError.Decode(data, data.Length - reader.Buffer.Length, \"{typePath ?? propertyName}\", \"integer or text string\")");
-                    _ = sb.AppendLine("};");
-                    break;
+                case PrimitiveFamily.None:
                 default:
                     break;
+                case PrimitiveFamily.Scalar:
+                    _ = sb.AppendLine($"{site.Open}{site.Reader}.{method}(){site.Close}");
+                    break;
+                case PrimitiveFamily.UInt16:
+                    _ = sb.AppendLine($"{site.Open}CborPrimitiveReaders.ReadUInt16(ref {site.Reader}, {site.Data}, \"{site.Place}\"){site.Close}");
+                    break;
+                case PrimitiveFamily.ByteMemory:
+                case PrimitiveFamily.EncodedValue:
+                    if (site.Declare)
+                    {
+                        _ = sb.AppendLine($"{(encoded ? CborEncodeValueFullName : "global::System.ReadOnlyMemory<byte>")} {site.Target};");
+                    }
+                    _ = EmitByteMemoryRead(sb, site.Reader, site.Data, $"{site.Target} =", encoded);
+                    if (site.After is not null)
+                    {
+                        _ = sb.AppendLine(site.After);
+                    }
+                    break;
+                case PrimitiveFamily.Any:
+                    _ = EmitCborAnyRead(sb, site);
+                    break;
+                case PrimitiveFamily.Label:
+                    _ = EmitCborLabelRead(sb, site);
+                    break;
             }
+
+            return sb;
+        }
+
+        private static StringBuilder EmitCborAnyRead(StringBuilder sb, PrimitiveSite site)
+        {
+            string pos = site.Mark is null ? "_pos" : $"_{site.Mark}Pos";
+            string end = site.Mark is null ? "_end" : $"_{site.Mark}End";
+            if (site.Mark is null)
+            {
+                _ = sb.AppendLine("{");
+            }
+            _ = sb.AppendLine($"int {pos} = {site.Data}.Length - {site.Reader}.Buffer.Length;");
+            if (site.Located)
+            {
+                _ = sb.AppendLine($"if (!{site.Reader}.Buffer.IsEmpty && {site.Reader}.Buffer[0] == 0xFF) throw CborError.Decode({site.Data}, {pos}, \"{site.Place}\", \"valid CBOR data item\", \"unexpected break\");");
+            }
+            _ = sb.AppendLine($"{site.Reader}.ReadDataItem();");
+            _ = sb.AppendLine($"int {end} = {site.Data}.Length - {site.Reader}.Buffer.Length;");
+            _ = sb.AppendLine($"{site.Open}new global::Chrysalis.Codec.Types.CborAny({site.Data}[{pos}..{end}]){site.Close}");
+            if (site.Mark is null)
+            {
+                _ = sb.AppendLine("}");
+            }
+
+            return sb;
+        }
+
+        private static StringBuilder EmitCborLabelRead(StringBuilder sb, PrimitiveSite site)
+        {
+            string failure = site.Located
+                ? $"{site.Data}, {site.Data}.Length - {site.Reader}.Buffer.Length, \"{site.Place}\""
+                : $"{site.Data}, 0, \"CborLabel\"";
+            _ = sb.AppendLine($"{site.Open}{site.Reader}.GetCurrentDataItemType() switch");
+            _ = sb.AppendLine("{");
+            _ = sb.AppendLine($"    CborDataItemType.Unsigned or CborDataItemType.Signed => new Chrysalis.Codec.Types.CborLabel({site.Reader}.ReadInt64()),");
+            _ = sb.AppendLine($"    CborDataItemType.String => new Chrysalis.Codec.Types.CborLabel({site.Reader}.ReadString()),");
+            _ = sb.AppendLine($"    _ => throw CborError.Decode({failure}, \"integer or text string\")");
+            _ = sb.AppendLine($"}}{site.Close}");
 
             return sb;
         }
