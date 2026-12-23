@@ -2,8 +2,9 @@
 
 These members are hidden, made internal or removed, and the generated `GetAddress` takes a credential. Nothing else changes.
 
-- Hidden from IntelliSense with `[EditorBrowsable(EditorBrowsableState.Never)]`, still public because generated code lands in your assembly and calls them: `CborError`, `CborItemCursor`, `IndefiniteStateTracker`, `GenericSerializationUtil`, `CborCodecCache` and `CborPrimitiveReaders`.
+- Hidden from IntelliSense with `[EditorBrowsable(EditorBrowsableState.Never)]`, still public because generated code lands in your assembly and calls them: `CborError`, `IndefiniteStateTracker`, `GenericSerializationUtil`, `CborCodecCache` and `CborPrimitiveReaders`.
 - `BlockWithEraValidator` and `ByronMainBlockValidator` are internal; the generator finds validators through `ICborValidator<T>`, so no call changes.
+- `CborItemCursor` is internal; generated code never names it, so no call changes.
 - The three `GetAddress` overloads of a generated validator are one, `GetAddress(NetworkType network, Credential? stake = null)`, with `Credential` from `Chrysalis.Codec.Types.Cardano.Core.Transaction`. No stake credential gives the enterprise address as before. Before: `GetAddress(network, stakeKeyHash)` and `GetAddress(network, stakeScriptHash, isStakeScript)`; after: `GetAddress(network, Credential.Create(0, new Hash28(stakeKeyHash)))`, or type `1` for a script stake (the old `isStakeScript` flag). `MainnetAddress` and `TestnetAddress` stay.
 - `Bls12381` (`Chrysalis.Crypto.Bls12381`) is internal: only the Plutus builtins call it.
 - `CekMachine.EnableDebugCounters()` and `CekMachine.DebugCounters` are internal.

@@ -21,6 +21,10 @@
     <None Include="..\Chrysalis.Codec.CodeGen\bin\$(Configuration)\netstandard2.0\Chrysalis.Codec.CodeGen.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Chrysalis.Codec.Test" />
+  </ItemGroup>
+
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 </Project>
