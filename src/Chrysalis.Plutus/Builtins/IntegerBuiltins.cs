@@ -21,7 +21,7 @@ internal static class IntegerBuiltins
     {
         BigInteger a = UnwrapInteger(args[0]);
         BigInteger b = UnwrapInteger(args[1]);
-        return b.IsZero ? throw new EvaluationException("division by zero") : IntegerResult(BigInteger.DivRem(a, b, out _));
+        return b.IsZero ? throw new EvaluationException("division by zero") : IntegerResult(a / b);
     }
 
     internal static CekValue RemainderInteger(CekValue[] args)
@@ -33,8 +33,7 @@ internal static class IntegerBuiltins
             throw new EvaluationException("division by zero");
         }
 
-        _ = BigInteger.DivRem(a, b, out BigInteger rem);
-        return IntegerResult(rem);
+        return IntegerResult(a % b);
     }
 
     internal static CekValue DivideInteger(CekValue[] args)
@@ -65,7 +64,7 @@ internal static class IntegerBuiltins
             throw new EvaluationException("division by zero");
         }
 
-        _ = BigInteger.DivRem(a, b, out BigInteger r);
+        BigInteger r = a % b;
         // Floor mod: adjust when remainder is nonzero and signs differ
         if (!r.IsZero && (a < 0) != (b < 0))
         {

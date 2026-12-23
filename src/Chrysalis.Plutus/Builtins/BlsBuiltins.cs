@@ -18,7 +18,7 @@ internal static class BlsBuiltins
         System.Globalization.NumberStyles.HexNumber,
         System.Globalization.CultureInfo.InvariantCulture);
 
-    // Scalar bounds for multiScalarMul: |scalar| <= 2^4095
+    // Haskell node bound: scalar must fit 512 signed bytes: -2^4095 <= s < 2^4095
     private static readonly BigInteger MsmScalarUb = (BigInteger.One << 4095) - 1;
     private static readonly BigInteger MsmScalarLb = -(BigInteger.One << 4095);
 
@@ -87,7 +87,8 @@ internal static class BlsBuiltins
         int n = Math.Min(scalars.Length, points.Length);
         return n == 0
             ? G1Result(G1ZeroCompressed)
-            : WrapBlsCall(() => MultiScalarMulG1(scalars, points, n));
+            : WrapBlsCall(() => G1Result(MultiScalarMul(
+                scalars, points, n, static p => ((Bls12381G1Constant)p).Value.ToArray(), Bls12381.G1ScalarMul, Bls12381.G1Add)));
     }
 
     // --- G2 operations ---
@@ -155,7 +156,8 @@ internal static class BlsBuiltins
         int n = Math.Min(scalars.Length, points.Length);
         return n == 0
             ? G2Result(G2ZeroCompressed)
-            : WrapBlsCall(() => MultiScalarMulG2(scalars, points, n));
+            : WrapBlsCall(() => G2Result(MultiScalarMul(
+                scalars, points, n, static p => ((Bls12381G2Constant)p).Value.ToArray(), Bls12381.G2ScalarMul, Bls12381.G2Add)));
     }
 
     // --- Pairing operations ---
@@ -187,10 +189,6 @@ internal static class BlsBuiltins
         {
             return call();
         }
-        catch (EvaluationException)
-        {
-            throw;
-        }
         catch (Exception ex)
         {
             throw new EvaluationException($"BLS12-381 error: {ex.Message}", ex);
@@ -217,7 +215,7 @@ internal static class BlsBuiltins
         return z;
     }
 
-    internal static void ValidateMsmScalar(BigInteger s)
+    internal static void ValidateScalarBound(BigInteger s)
     {
         if (s > MsmScalarUb || s < MsmScalarLb)
         {
@@ -229,51 +227,25 @@ internal static class BlsBuiltins
     {
         foreach (Constant c in scalars)
         {
-            if (c is not IntegerConstant ic)
-            {
-                throw new EvaluationException($"multiScalarMul: expected integer in scalar list, got {c.GetType().Name}");
-            }
-
-            ValidateMsmScalar(ic.Value);
+            ValidateScalarBound(((IntegerConstant)c).Value);
         }
     }
 
-    private static CekValue MultiScalarMulG1(Constant[] scalars, Constant[] points, int n)
+    private static byte[] MultiScalarMul(
+        Constant[] scalars,
+        Constant[] points,
+        int n,
+        Func<Constant, byte[]> pointBytes,
+        Func<BigInteger, byte[], byte[]> mul,
+        Func<byte[], byte[], byte[]> add)
     {
-        BigInteger s0 = ((IntegerConstant)scalars[0]).Value;
-        byte[] result = Bls12381.G1ScalarMul(
-            ReduceScalar(s0),
-            ((Bls12381G1Constant)points[0]).Value.ToArray());
-
+        byte[] result = mul(ReduceScalar(((IntegerConstant)scalars[0]).Value), pointBytes(points[0]));
         for (int i = 1; i < n; i++)
         {
-            BigInteger s = ((IntegerConstant)scalars[i]).Value;
-            byte[] sp = Bls12381.G1ScalarMul(
-                ReduceScalar(s),
-                ((Bls12381G1Constant)points[i]).Value.ToArray());
-            result = Bls12381.G1Add(result, sp);
+            result = add(result, mul(ReduceScalar(((IntegerConstant)scalars[i]).Value), pointBytes(points[i])));
         }
 
-        return G1Result(result);
-    }
-
-    private static CekValue MultiScalarMulG2(Constant[] scalars, Constant[] points, int n)
-    {
-        BigInteger s0 = ((IntegerConstant)scalars[0]).Value;
-        byte[] result = Bls12381.G2ScalarMul(
-            ReduceScalar(s0),
-            ((Bls12381G2Constant)points[0]).Value.ToArray());
-
-        for (int i = 1; i < n; i++)
-        {
-            BigInteger s = ((IntegerConstant)scalars[i]).Value;
-            byte[] sp = Bls12381.G2ScalarMul(
-                ReduceScalar(s),
-                ((Bls12381G2Constant)points[i]).Value.ToArray());
-            result = Bls12381.G2Add(result, sp);
-        }
-
-        return G2Result(result);
+        return result;
     }
 
     internal static BigInteger ReduceScalar(BigInteger scalar)

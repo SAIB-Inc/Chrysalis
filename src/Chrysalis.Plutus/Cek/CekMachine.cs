@@ -46,6 +46,7 @@ public sealed class CekMachine
         internal readonly List<string> Traces = [];
     }
 
+    /// <summary>Creates a machine that charges <c>CostModel.Default</c>: the Plutus V3 variant C costs of protocol versions 9 and 10, with the full case arm.</summary>
     public CekMachine(ExBudget? initialBudget = null)
         : this(initialBudget, CostModel.Default, Caser.Full)
     {
@@ -650,9 +651,7 @@ public sealed class CekMachine
             return null;
         }
         Builtins.BuiltinBounds.CheckCharged(func, args, _variant);
-        return func == DefaultFunction.ConsByteString && _variant is Variant.A or Variant.B or Variant.D or Variant.F
-            ? Builtins.ByteStringBuiltins.ConsByteStringWrapping(args)
-            : Builtins.BuiltinRuntime.Call(func, args);
+        return Builtins.BuiltinRuntime.Call(func, args, _variant);
     }
 
     // --- Constant case decomposition (UPLC 1.1.0) ---

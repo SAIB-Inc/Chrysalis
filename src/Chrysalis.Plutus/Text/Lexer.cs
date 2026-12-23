@@ -45,6 +45,33 @@ internal sealed class Lexer
                     _ = Advance();
                 }
             }
+            else if (c == '{' && PeekNext() == '-')
+            {
+                int commentStart = _pos;
+                int depth = 0;
+                do
+                {
+                    if (IsAtEnd)
+                    {
+                        throw new ParseException($"unterminated {{- comment at position {commentStart}: close it with -}}", commentStart);
+                    }
+                    if (Peek() == '{' && PeekNext() == '-')
+                    {
+                        depth++;
+                        _pos += 2;
+                    }
+                    else if (Peek() == '-' && PeekNext() == '}')
+                    {
+                        depth--;
+                        _pos += 2;
+                    }
+                    else
+                    {
+                        _pos++;
+                    }
+                }
+                while (depth > 0);
+            }
             else
             {
                 break;
@@ -60,7 +87,7 @@ internal sealed class Lexer
 
         if (IsAtEnd)
         {
-            return new Token(TokenType.Eof, "", position);
+            return new Token(TokenType.Eof, "end of input", position);
         }
 
         char c = Advance();
@@ -68,6 +95,7 @@ internal sealed class Lexer
         switch (c)
         {
             case '(':
+                SkipWhitespaceAndComments();
                 if (Peek() == ')')
                 {
                     _ = Advance();
@@ -95,10 +123,26 @@ internal sealed class Lexer
                     return ReadHexLiteral(position);
                 }
                 return ReadNumber(position, c);
+            case '`':
+                {
+                    int nameStart = _pos;
+                    while (Peek() is >= '!' and <= '~' and not '`')
+                    {
+                        _ = Advance();
+                    }
+                    if (_pos == nameStart || Peek() != '`')
+                    {
+                        throw new ParseException($"unterminated quoted name at position {position}: write at least one name character and close it with a backtick", position);
+                    }
+                    string quoted = _source[nameStart.._pos];
+                    _ = Advance();
+                    return new Token(TokenType.Identifier, quoted, position);
+                }
             default:
                 if (c is '-' or '+')
                 {
-                    return !IsAtEnd && IsDigit(Peek()) ? ReadNumber(position, c) : ReadIdentifier(position, c);
+                    SkipWhitespaceAndComments();
+                    return IsDigit(Peek()) ? ReadNumber(position, c) : throw new ParseException($"expected digits after '{c}' at position {position}: write -5 or - 5", position);
                 }
                 if (IsDigit(c))
                 {
@@ -106,56 +150,29 @@ internal sealed class Lexer
                 }
                 if (IsAlpha(c) || c == '\'')
                 {
-                    return ReadIdentifier(position, c);
+                    return ReadIdentifier(position);
                 }
-                throw new ParseException($"unexpected character '{c}' at position {position}");
+                throw new ParseException($"unexpected character '{c}' at position {position}", position);
         }
     }
 
     private Token ReadNumber(int position, char first)
     {
-        Span<char> buf = stackalloc char[128];
-        int len = 0;
-        buf[len++] = first;
-        while (!IsAtEnd && IsDigit(Peek()))
+        int start = _pos;
+        while (IsDigit(Peek()))
         {
-            if (len < buf.Length)
-            {
-                buf[len++] = Advance();
-            }
-            else
-            {
-                // Fallback for very large numbers
-                string prefix = new(buf[..len]);
-                System.Text.StringBuilder sb = new(prefix);
-                while (!IsAtEnd && IsDigit(Peek()))
-                {
-                    _ = sb.Append(Advance());
-                }
-                return new Token(TokenType.Number, sb.ToString(), position);
-            }
+            _ = Advance();
         }
-        return new Token(TokenType.Number, new string(buf[..len]), position);
+        return new Token(TokenType.Number, first + _source[start.._pos], position);
     }
 
-    private Token ReadIdentifier(int position, char first)
+    private Token ReadIdentifier(int position)
     {
-        Span<char> buf = stackalloc char[128];
-        int len = 0;
-        buf[len++] = first;
-        while (!IsAtEnd && len < buf.Length)
+        while (IsAlphaNumeric(Peek()) || Peek() is '\'' or '-')
         {
-            char p = Peek();
-            if (IsAlphaNumeric(p) || p == '_' || p == '\'' || p == '-')
-            {
-                buf[len++] = Advance();
-            }
-            else
-            {
-                break;
-            }
+            _ = Advance();
         }
-        string literal = new(buf[..len]);
+        string literal = _source[position.._pos];
         TokenType type = Keywords.Lookup(literal);
         return new Token(type, literal, position);
     }
@@ -168,13 +185,13 @@ internal sealed class Lexer
             char ch = Peek();
             if (!IsHexDigit(ch))
             {
-                throw new ParseException($"invalid bytestring character '{ch}' at position {_pos}");
+                throw new ParseException($"invalid bytestring character '{ch}' at position {_pos}", _pos);
             }
             _ = Advance();
         }
         string hex = _source[start.._pos];
         return hex.Length % 2 != 0
-            ? throw new ParseException($"bytestring #{hex} has odd length at position {position}")
+            ? throw new ParseException($"bytestring #{hex} has odd length at position {position}", position)
             : new Token(TokenType.ByteString, hex, position);
     }
 
@@ -186,7 +203,7 @@ internal sealed class Lexer
             char ch = Peek();
             if (!IsHexDigit(ch))
             {
-                throw new ParseException($"invalid hex character '{ch}' at position {_pos}");
+                throw new ParseException($"invalid hex character '{ch}' at position {_pos}", _pos);
             }
             _ = Advance();
         }
@@ -199,142 +216,91 @@ internal sealed class Lexer
         System.Text.StringBuilder result = new();
         while (!IsAtEnd && Peek() != '"')
         {
+            int start = _pos;
+            int end = Math.Min(_source.Length, start + 10);
             if (Peek() == '\\')
             {
                 _ = Advance();
                 if (IsAtEnd)
                 {
-                    throw new ParseException($"unterminated string escape at position {_pos}");
+                    throw new ParseException($"unterminated string escape at position {_pos}", _pos);
                 }
                 char escChar = Advance();
-
+                int code = -1;
                 if (TrySimpleEscape(escChar, out char escaped))
                 {
-                    _ = result.Append(escaped);
-                    continue;
+                    code = escaped;
                 }
-
-                if (escChar == 'u')
+                else if (escChar == '^' && Peek() is >= '@' and <= '_')
                 {
-                    string hexStr = ReadEscapeHexDigits(4);
-                    if (hexStr.Length == 0)
+                    code = Advance() - '@';
+                }
+                else if (escChar is 'o' or 'O' or 'x' or 'X' || IsDigit(escChar))
+                {
+                    int radix = escChar switch { 'o' or 'O' => 8, 'x' or 'X' => 16, _ => 10 };
+                    if (radix == 10)
                     {
-                        throw new ParseException($"invalid unicode escape sequence at position {position}");
+                        _pos--;
                     }
-                    int codepoint = int.Parse(hexStr, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
-                    _ = result.Append(char.ConvertFromUtf32(codepoint));
-                    continue;
-                }
-
-                if (escChar == 'x')
-                {
-                    string hexStr = ReadEscapeHexDigits(2);
-                    if (hexStr.Length == 0)
+                    int digitsStart = _pos;
+                    long value = 0;
+                    while (_pos < end)
                     {
-                        throw new ParseException($"invalid hex escape sequence at position {position}");
+                        char ch = _source[_pos];
+                        int d = IsDigit(ch) ? ch - '0' : IsHexDigit(ch) ? (ch | 0x20) - 'a' + 10 : 16;
+                        if (d >= radix)
+                        {
+                            break;
+                        }
+                        value = (value * radix) + d;
+                        _pos++;
                     }
-                    int b = int.Parse(hexStr, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
-                    _ = result.Append((char)b);
-                    continue;
-                }
-
-                if (escChar == 'o')
-                {
-                    string octalStr = ReadEscapeOctalDigits(3);
-                    if (octalStr.Length == 0)
+                    if (value > 0x10FFFF)
                     {
-                        throw new ParseException($"invalid octal escape sequence at position {position}");
+                        throw new ParseException($"escape value {value} at position {start} is over 0x10FFFF: use a value from 0 to 0x10FFFF", start);
                     }
-                    int value = Convert.ToInt32(octalStr, 8);
-                    _ = result.Append(char.ConvertFromUtf32(value));
-                    continue;
+                    code = _pos > digitsStart ? (int)value : -1;
                 }
-
-                if (IsLetter(escChar))
+                else
                 {
-                    string name = ReadNamedEscape(escChar);
-                    if (NamedEscapes.TryGetValue(name, out int namedCode))
+                    ReadOnlySpan<char> rest = _source.AsSpan(_pos - 1, end - _pos + 1);
+                    string? name = null;
+                    foreach (string key in NamedEscapes.Keys)
                     {
-                        _ = result.Append((char)namedCode);
-                        continue;
+                        if (rest.StartsWith(key, StringComparison.Ordinal) && key.Length > (name?.Length ?? 0))
+                        {
+                            name = key;
+                        }
                     }
-                    _ = result.Append('\\');
-                    _ = result.Append(name);
-                    continue;
+                    if (name is not null)
+                    {
+                        _pos += name.Length - 1;
+                        code = NamedEscapes[name];
+                    }
                 }
-
-                if (IsDigit(escChar))
+                if (code < 0)
                 {
-                    string decStr = ReadDecimalEscape(escChar);
-                    int codepoint = int.Parse(decStr, System.Globalization.CultureInfo.InvariantCulture);
-                    _ = result.Append(char.ConvertFromUtf32(codepoint));
-                    continue;
+                    throw new ParseException($@"invalid escape \{escChar} at position {start}: use a Haskell escape such as \n, \', \^A, \SOH, \65, \x41 or \o101", start);
                 }
-
-                _ = result.Append('\\');
-                _ = result.Append(escChar);
+                _ = result.Append(code is >= 0xD800 and <= 0xDFFF ? "\uFFFD" : char.ConvertFromUtf32(code));
             }
             else
             {
                 _ = result.Append(Advance());
             }
+            while (_pos + 1 < end && _source[_pos] == '\\' && _source[_pos + 1] == '&')
+            {
+                _pos += 2;
+            }
         }
 
         if (IsAtEnd)
         {
-            throw new ParseException($"unterminated string at position {position}");
+            throw new ParseException($"unterminated string at position {position}", position);
         }
 
         _ = Advance(); // closing quote
         return new Token(TokenType.String, result.ToString(), position);
-    }
-
-    private string ReadEscapeHexDigits(int maxCount)
-    {
-        int start = _pos;
-        int count = 0;
-        while (!IsAtEnd && count < maxCount && IsHexDigit(Peek()))
-        {
-            _ = Advance();
-            count++;
-        }
-        return _source[start.._pos];
-    }
-
-    private string ReadEscapeOctalDigits(int maxCount)
-    {
-        int start = _pos;
-        int count = 0;
-        while (!IsAtEnd && count < maxCount && IsOctalDigit(Peek()))
-        {
-            _ = Advance();
-            count++;
-        }
-        return _source[start.._pos];
-    }
-
-    private string ReadNamedEscape(char first)
-    {
-        Span<char> buf = stackalloc char[8];
-        int len = 0;
-        buf[len++] = first;
-        while (!IsAtEnd && IsLetter(Peek()) && len < buf.Length)
-        {
-            buf[len++] = Advance();
-        }
-        return new string(buf[..len]);
-    }
-
-    private string ReadDecimalEscape(char first)
-    {
-        Span<char> buf = stackalloc char[16];
-        int len = 0;
-        buf[len++] = first;
-        while (!IsAtEnd && IsDigit(Peek()) && len < buf.Length)
-        {
-            buf[len++] = Advance();
-        }
-        return new string(buf[..len]);
     }
 
     private static bool TrySimpleEscape(char c, out char result)
@@ -350,9 +316,10 @@ internal sealed class Lexer
             'v' => '\v',
             '"' => '"',
             '\\' => '\\',
+            '\'' => '\'',
             _ => '\0',
         };
-        return c is 'a' or 'b' or 'f' or 'n' or 'r' or 't' or 'v' or '"' or '\\';
+        return c is 'a' or 'b' or 'f' or 'n' or 'r' or 't' or 'v' or '"' or '\\' or '\'';
     }
 
     private static bool IsDigit(char c) => c is >= '0' and <= '9';
@@ -361,13 +328,9 @@ internal sealed class Lexer
 
     private static bool IsAlpha(char c) => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or '_';
 
-    private static bool IsLetter(char c) => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z');
-
     private static bool IsAlphaNumeric(char c) => IsAlpha(c) || IsDigit(c);
 
-    private static bool IsWhitespace(char c) => c is ' ' or '\t' or '\n' or '\r';
-
-    private static bool IsOctalDigit(char c) => c is >= '0' and <= '7';
+    private static bool IsWhitespace(char c) => c is >= '\t' and <= '\r' || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.SpaceSeparator;
 
     private static readonly Dictionary<string, int> NamedEscapes = new()
     {

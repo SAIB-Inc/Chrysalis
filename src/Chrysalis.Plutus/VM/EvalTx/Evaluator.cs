@@ -35,7 +35,7 @@ public static class Evaluator
     /// <exception cref="ArgumentOutOfRangeException">The Plutus language is not 1–4, or the protocol version is negative.</exception>
     /// <exception cref="NotSupportedException">The protocol version is above 12.</exception>
     /// <exception cref="ArgumentNullException">An argument is null, or the language and protocol version require a cost model.</exception>
-    /// <exception cref="InvalidOperationException">The Flat bytes are malformed or do not end after their filler, or the language or a decoded term is unavailable.</exception>
+    /// <exception cref="InvalidOperationException">The Flat bytes are malformed or do not end after their filler, an argument's CBOR is not valid PlutusData, or the language or a decoded term is unavailable.</exception>
     /// <exception cref="UnboundVariableException">
     /// The script has a variable no enclosing lambda binds, outside <c>constr</c> and <c>case</c>; the node refuses it before running it.
     /// </exception>
@@ -235,6 +235,7 @@ public static class Evaluator
     /// Lowest-level API — no Flat decoding or argument application.
     /// Does not check scope; an unbound variable fails with <see cref="EvaluationException"/> when evaluated.
     /// Case on <c>Data.Constr</c> is available, as on plutus's default machine.
+    /// Charges <c>CostModel.Default</c>, the Plutus V3 variant C costs of protocol versions 9 and 10 with the full case arm, so the units differ from <c>EvaluateScript</c> at protocol version 11.
     /// </summary>
     /// <param name="term">The UPLC term to evaluate.</param>
     /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure.</param>

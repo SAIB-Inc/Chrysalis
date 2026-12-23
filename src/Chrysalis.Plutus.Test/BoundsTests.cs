@@ -152,7 +152,7 @@ public sealed class BoundsTests
     public void SliceByteStringReturnsAView()
     {
         byte[] source = [0, 1, 2, 3, 4, 5];
-        CekValue sliced = BuiltinRuntime.Call(SliceByteString, [Val(Int(2)), Val(Int(3)), Val(new ByteStringConstant(source))]);
+        CekValue sliced = BuiltinRuntime.Call(SliceByteString, [Val(Int(2)), Val(Int(3)), Val(new ByteStringConstant(source))], Variant.E);
         ReadOnlyMemory<byte> slice = Assert.IsType<ByteStringConstant>(Assert.IsType<VConstant>(sliced).Value).Value;
         Assert.True(MemoryMarshal.TryGetArray(slice, out ArraySegment<byte> segment));
         Assert.Same(source, segment.Array);
@@ -179,7 +179,7 @@ public sealed class BoundsTests
         CekValue[] args = [Val(new ByteStringConstant(input))];
         Org.BouncyCastle.Crypto.IDigest digest = newDigest();
         byte[] output = new byte[digest.GetDigestSize()];
-        long builtin = AllocationAssert.Measure(() => _ = BuiltinRuntime.Call(function, args), () => _ = BuiltinRuntime.Call(function, args));
+        long builtin = AllocationAssert.Measure(() => _ = BuiltinRuntime.Call(function, args, Variant.E), () => _ = BuiltinRuntime.Call(function, args, Variant.E));
         long reference = AllocationAssert.Measure(Hash, Hash);
         Assert.True(builtin - reference < 4096, $"{function}: {builtin} B against the digest's own {reference} B");
 
@@ -337,7 +337,7 @@ public sealed class BoundsTests
             }),
             ("23 keepPolicies keeps the one hit", () => Assert.Equal(Sought(5).Value.ToArray(), Assert.Single(Filtered(KeepPolicies, 5).Entries).Currency.ToArray())),
             ("24 dropPolicies removes the one hit", () => Assert.Equal(16_383, Filtered(DropPolicies, 5).Entries.Length)),
-            ("25 dropPolicies of an absent id returns its Value", () => Assert.Same(absent[1], BuiltinRuntime.Call(DropPolicies, absent))),
+            ("25 dropPolicies of an absent id returns its Value", () => Assert.Same(absent[1], BuiltinRuntime.Call(DropPolicies, absent, Variant.E))),
             ("26 assetCount reads no key", () =>
             {
                 (_, int reads, CekValue result) = Run(App(AssetCount, new ValueConstant(v)), AssetCount);
@@ -353,7 +353,7 @@ public sealed class BoundsTests
         long Allocated(LedgerValue value, DefaultFunction function, params Constant[] args)
         {
             CekValue[] values = [.. args.Select(Val), Val(new ValueConstant(value))];
-            return AllocationAssert.Measure(() => _ = BuiltinRuntime.Call(function, values), () => _ = BuiltinRuntime.Call(function, values));
+            return AllocationAssert.Measure(() => _ = BuiltinRuntime.Call(function, values, Variant.E), () => _ = BuiltinRuntime.Call(function, values, Variant.E));
         }
     }
 

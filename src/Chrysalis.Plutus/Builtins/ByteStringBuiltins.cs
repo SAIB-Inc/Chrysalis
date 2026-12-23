@@ -37,8 +37,8 @@ internal static class ByteStringBuiltins
         BigInteger takeBig = UnwrapInteger(args[1]);
         ReadOnlyMemory<byte> bs = UnwrapByteString(args[2]);
 
-        int skip = ClampToNonNegative(skipBig, bs.Length);
-        int take = ClampToNonNegative(takeBig, bs.Length - skip);
+        int skip = (int)BigInteger.Clamp(skipBig, 0, bs.Length);
+        int take = (int)BigInteger.Clamp(takeBig, 0, bs.Length - skip);
         return ByteStringResult(bs.Slice(skip, take));
     }
 
@@ -59,6 +59,4 @@ internal static class ByteStringBuiltins
     internal static CekValue LessThanByteString(CekValue[] args) => BoolResult(UnwrapByteString(args[0]).Span.SequenceCompareTo(UnwrapByteString(args[1]).Span) < 0);
 
     internal static CekValue LessThanEqualsByteString(CekValue[] args) => BoolResult(UnwrapByteString(args[0]).Span.SequenceCompareTo(UnwrapByteString(args[1]).Span) <= 0);
-
-    private static int ClampToNonNegative(BigInteger n, int max) => n < 0 ? 0 : n > max ? max : (int)n;
 }

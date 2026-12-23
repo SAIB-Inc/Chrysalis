@@ -121,12 +121,6 @@ internal sealed class BitReader
 
     internal ReadOnlyMemory<byte> TakeBytes(int count)
     {
-        if (_bitsLeft != 0)
-        {
-            // Discard partial byte — caller expects byte-aligned
-            _bitsLeft = 0;
-        }
-
         if (_byteIndex + count > _length)
         {
             ThrowPastEnd();
