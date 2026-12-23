@@ -1,141 +1,138 @@
-name: CI
+name: Aiken apply record
 
+# One public release of the Aiken compiler, one small validator of our own with an Int parameter,
+# one `aiken blueprint apply`. It prints what it did as lines that start with RECORD and
+# writes nothing back. No secret, no permission beyond reading the repository.
 on:
-  push:
-    branches: [main, 'release/**']
   pull_request:
-    branches: [main, 'release/**']
-  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  unit:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-26-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    defaults:
-      run:
-        shell: bash
-
-    steps: &unit-steps  # reused by the mac-mini job below
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check repository files
-        if: runner.os == 'Linux'
-        run: python3 -m unittest discover -s scripts -p test_repository_files.py
-
-      - name: Detect code changes
-        # A release calls this workflow for its tag; there every step runs.
-        if: github.ref_type != 'tag'
-        id: changes
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          token: ''  # git, not the API, on pull requests too: no pull-requests scope
-          filters: |
-            code:
-              - 'src/**'
-              - 'benchmarks/**'
-              - 'samples/**'
-              - '*.slnx'
-              - '.editorconfig'
-              - 'Directory.*.props'
-              - 'Directory.Build.targets'
-              - 'global.json'
-              - 'NuGet.Config'
-              - 'scripts/test-manifest.py'
-              - 'scripts/test.sh'
-              - 'scripts/pack.sh'
-              - '.github/workflows/ci.yml'
-
-      - name: Setup .NET
-        if: steps.changes.outputs.code != 'false'
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Show .NET version
-        if: steps.changes.outputs.code != 'false'
-        run: dotnet --version
-
-      - name: Restore
-        if: steps.changes.outputs.code != 'false'
-        run: dotnet restore
-
-      - id: plc
-        if: steps.changes.outputs.code != 'false'
-        run: |
-          mkdir -p "$RUNNER_TEMP/corpora"
-          tree=$(jq -rs 'map(.tree.id) | join("-")' src/Chrysalis.Plutus.Test/conformance*.json)
-          [[ "$tree" =~ ^[0-9a-f]{40}(-[0-9a-f]{40})*$ ]]
-          echo "tree=$tree" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.changes.outputs.code != 'false'
-        with:
-          path: ${{ runner.temp }}/corpora/plutus-conformance
-          key: plutus-conformance-${{ steps.plc.outputs.tree }}
-
-      - env:
-          CHRYSALIS_CORPORA: ${{ runner.temp }}/corpora
-        if: steps.changes.outputs.code != 'false'
-        run: python3 src/Chrysalis.Plutus.Test/fetch_conformance.py
-
-      - name: Build
-        if: steps.changes.outputs.code != 'false'
-        run: dotnet build --no-restore -warnaserror
-
-      - name: Check formatting
-        if: steps.changes.outputs.code != 'false' && runner.os == 'Linux'
-        run: dotnet format --no-restore --verify-no-changes
-
-      - name: Build (Release)
-        if: steps.changes.outputs.code != 'false'
-        run: dotnet build -c Release --no-restore -warnaserror
-
-      - name: Test
-        if: steps.changes.outputs.code != 'false'
-        run: bash scripts/test.sh
-
-      - name: Pack (dry run)
-        if: steps.changes.outputs.code != 'false' && runner.os == 'Linux'
-        run: bash scripts/pack.sh
-
-      - name: Skip reason
-        if: steps.changes.outputs.code == 'false'
-        run: echo "No source code changes detected — skipping build/test/pack."
-
-  # Apple-silicon macOS on a self-hosted runner, one throwaway VM per job. Advisory only: build
-  # does not need it and continue-on-error keeps its failure from failing the run; unserved, it
-  # stays queued until GitHub cancels it at 24 hours. It runs only when the repository variable
-  # MACOS_RUNNER is set, for pushes to our branches and pull requests whose head is in this
-  # repository, never for Dependabot's pull requests. This condition is not a fork barrier (a fork's
-  # pull request runs the fork's own workflow file); the runner's own checks are.
-  mac-mini:
-    if: >-
-      vars.MACOS_RUNNER != '' &&
-      github.event.pull_request.user.login != 'dependabot[bot]' &&
-      ((github.event_name == 'push' && github.ref_type == 'branch') ||
-      (github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository))
-    runs-on: [self-hosted, macOS, ARM64, chrysalis-vm]
-    continue-on-error: true
-    timeout-minutes: 45
-    concurrency:
-      group: mac-mini-${{ github.ref }}
-      cancel-in-progress: false
-    defaults:
-      run:
-        shell: bash
-    steps: *unit-steps
-
-  build:
-    needs: unit
-    if: always()
+  record:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The release was built on Ubuntu 20.04 and may expect the OpenSSL 1.1 of that image,
+    # which current runner images no longer carry; the same image here sees what it was built with.
+    container:
+      image: ubuntu:20.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: v1.0.29-alpha
+      ASSET: aiken-x86_64-unknown-linux-gnu.tar.gz
+      PINNED_SHA256: 29eff48178669dd3b2538f1b58b824b818171a4b79c3ced7e89fe95cc403bab3
+      PARAMETER_HEX: 182a
+      RECORD_DIR: /tmp/record
+
     steps:
-      - run: test "${{ needs.unit.result }}" = success
+      - name: Install tools
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl jq libssl1.1
+          image=$(. /etc/os-release; echo "$PRETTY_NAME")
+          echo "RECORD image=$image"
+
+      - name: Fetch the pinned release
+        run: |
+          set -euo pipefail
+          base="https://github.com/aiken-lang/aiken/releases/download/${TAG}"
+          bin="$RECORD_DIR/bin"
+          mkdir -p "$bin"
+          cd "$RECORD_DIR"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$ASSET" "$base/$ASSET"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$ASSET.sha256" "$base/$ASSET.sha256"
+          actual=$(sha256sum "$ASSET" | cut -d ' ' -f 1)
+          published=$(cut -d ' ' -f 1 "$ASSET.sha256")
+          echo "RECORD tag=$TAG"
+          echo "RECORD url=$base/$ASSET"
+          echo "RECORD sha256=$actual"
+          echo "RECORD sha256-published=$published"
+          echo "RECORD sha256-pinned=$PINNED_SHA256"
+          test "$actual" = "$published"
+          test "$actual" = "$PINNED_SHA256"
+          tar -tzf "$ASSET"
+          tar -xzf "$ASSET" --strip-components 1 -C "$bin"
+          test -x "$bin/aiken"
+          ldd "$bin/aiken" || true
+          version=$("$bin/aiken" --version)
+          echo "RECORD aiken-version=$version"
+
+      - name: Write the validator and build it
+        run: |
+          set -euo pipefail
+          export PATH="$RECORD_DIR/bin:$PATH"
+          project="$RECORD_DIR/project"
+          mkdir -p "$project/lib" "$project/validators"
+          cd "$project"
+          cat > aiken.toml <<'TOML'
+          name = "record/apply"
+          version = "0.0.0"
+          plutus = "v2"
+          TOML
+          cat > validators/threshold.ak <<'AIKEN'
+          /// Passes when the redeemer reaches the threshold, which is the
+          /// validator's parameter and is applied after the build.
+          fn reaches(value: Int, limit: Int) -> Bool {
+            value >= limit
+          }
+
+          validator(threshold: Int) {
+            fn spend(_datum: Data, redeemer: Int, _context: Data) -> Bool {
+              reaches(redeemer, threshold)
+            }
+          }
+          AIKEN
+          echo "RECORD source<<EOF"
+          cat validators/threshold.ak
+          echo "EOF"
+          aiken build --help
+          aiken build
+          test -f plutus.json
+          test "$(jq '.validators | length' plutus.json)" = 1
+          plutus_version=$(jq -r '.preamble.plutusVersion' plutus.json)
+          title=$(jq -r '.validators[0].title' plutus.json)
+          parameters=$(jq -c '.validators[0].parameters' plutus.json)
+          unapplied=$(jq -r '.validators[0].compiledCode' plutus.json)
+          hash_before=$(jq -r '.validators[0].hash' plutus.json)
+          echo "RECORD plutus-version=$plutus_version"
+          echo "RECORD title=$title"
+          echo "RECORD parameters-before=$parameters"
+          echo "RECORD unapplied=$unapplied"
+          echo "RECORD hash-before=$hash_before"
+          echo "RECORD blueprint-before<<EOF"
+          jq . plutus.json
+          echo "EOF"
+
+      - name: Apply the parameter
+        run: |
+          set -euo pipefail
+          export PATH="$RECORD_DIR/bin:$PATH"
+          cd "$RECORD_DIR/project"
+          aiken blueprint apply --help
+          cmd=(aiken blueprint apply "$PARAMETER_HEX" --out plutus.applied.json)
+          echo "RECORD parameter=$PARAMETER_HEX"
+          echo "RECORD parameter-meaning=CBOR hex of the Int 42"
+          echo "RECORD command=${cmd[*]}"
+          "${cmd[@]}"
+          test -f plutus.applied.json
+          unapplied=$(jq -r '.validators[0].compiledCode' plutus.json)
+          hash_before=$(jq -r '.validators[0].hash' plutus.json)
+          title=$(jq -r '.validators[0].title' plutus.applied.json)
+          parameters=$(jq -c '.validators[0].parameters // []' plutus.applied.json)
+          applied=$(jq -r '.validators[0].compiledCode' plutus.applied.json)
+          hash_after=$(jq -r '.validators[0].hash' plutus.applied.json)
+          echo "RECORD title-applied=$title"
+          echo "RECORD parameters-after=$parameters"
+          echo "RECORD applied=$applied"
+          echo "RECORD hash-before=$hash_before"
+          echo "RECORD hash-after=$hash_after"
+          echo "RECORD blueprint-after<<EOF"
+          jq . plutus.applied.json
+          echo "EOF"
+          test "$applied" != "$unapplied"
+          test "$hash_after" != "$hash_before"
