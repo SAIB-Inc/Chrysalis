@@ -203,12 +203,10 @@ class GateTests(unittest.TestCase):
         candidate_sdk = json.loads((gate.REPO / 'global.json').read_text())['sdk']['version']
         source, projects, scratch = gate.REPO, {}, tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
-        current, pre_cbormap, old = scratch_trees(scratch.name, [X10, CBORMAP], [X10], [])
+        current, old = scratch_trees(scratch.name, [X10, CBORMAP], [])
         cases = (
             (gate.PIN, '10.0.301', old, '$(DefineConstants);CHRYSALIS_PINNED_HARNESS'),
             ('candidate', candidate_sdk, current, None),
-            ('pre_cbormap', candidate_sdk, pre_cbormap, '$(DefineConstants);CHRYSALIS_NO_CBORMAP'),
-            ('old', candidate_sdk, old, '$(DefineConstants);CHRYSALIS_PINNED_HARNESS'),
         )
         for commit, sdk, tree, constants in cases:
             with self.subTest(commit=commit), tempfile.TemporaryDirectory() as directory:
@@ -245,60 +243,6 @@ class GateTests(unittest.TestCase):
         pinned = '\0'.join(projects[gate.PIN])
         self.assertEqual(hashlib.sha256(pinned.encode()).hexdigest(), PINNED_PROJECTS_SHA256, pinned)
         self.assertEqual(projects['candidate'][0], staged_today(source).replace(str(source), '{source}'))
-        for label in ('old', 'pre_cbormap'):
-            self.assertEqual(projects[label][1], projects['candidate'][1])
-            defined = ET.fromstring(projects[label][0])  # the define alone: no references, SDK or TFM change
-            defined.remove(defined.findall('PropertyGroup')[-1])
-            self.assertEqual(ET.canonicalize(ET.tostring(defined, encoding='unicode'), strip_text=True),
-                             ET.canonicalize(projects['candidate'][0], strip_text=True))
-
-    def test_only_x10_cborlist_file_in_the_side_tree_marks_an_old_side(self):
-        with tempfile.TemporaryDirectory() as scratch:
-            trees = scratch_trees(scratch, [X10], [X10, 'src/Chrysalis.Codec/Types/CborMaybeIndefList.cs'], [],
-                                  ['src/Chrysalis.Tx/Fees/FeeEngine.cs', 'src/Chrysalis.Codec/CborList.cs', 'docs/migration/X10.md'])
-            for tree, old in zip([*trees, '0' * 40], (False, False, True, True, True)):  # an unreadable tree fails closed
-                with self.subTest(tree=tree):
-                    self.assertIs(gate.lacks_x10(dict(commit='side', treeId=tree, working=Path(scratch))), old)
-            with patch.object(gate, 'REPO', Path(scratch)):
-                self.assertIs(gate.lacks_x10(dict(commit='side', treeId=trees[0])), False)
-
-    def test_only_cbormap_file_in_the_side_tree_marks_a_pre_cbormap_side(self):
-        with tempfile.TemporaryDirectory() as scratch:
-            trees = scratch_trees(scratch, [X10, CBORMAP], [CBORMAP], [X10], [],
-                                  ['src/Chrysalis.Codec/CborMap.cs', 'docs/migration/TIER-2A-1A.md'])
-            for tree, missing in zip([*trees, '0' * 40], (False, False, True, True, True, True)):
-                with self.subTest(tree=tree):
-                    self.assertIs(gate.lacks_cbor_map(dict(commit='side', treeId=tree, working=Path(scratch))), missing)
-            with patch.object(gate, 'REPO', Path(scratch)):
-                self.assertIs(gate.lacks_cbor_map(dict(commit='side', treeId=trees[0])), False)
-
-    def test_change_run_refuses_sides_straddling_x10_before_any_staging(self):
-        with tempfile.TemporaryDirectory() as scratch:
-            current, pre_cbormap, old = scratch_trees(scratch, [X10, CBORMAP], [X10], [])
-            trees = dict(new=current, new2=current, mid=pre_cbormap, mid2=pre_cbormap, old=old, old2=old, pin=old)
-            cases = [('change', ['old', 'new'], {}, True), ('change', ['old', 'mid'], {}, True),
-                     ('change', ['mid', 'new'], {}, True), ('change', ['new', 'new2', 'old'], {}, True),
-                     ('change', ['new', 'new2', 'mid'], {}, True), ('change', ['old', 'new'], dict(prepare_phase='restore'), True),
-                     ('change', ['mid', 'new'], dict(prepare_phase='restore'), True), ('change', ['old', 'old2'], {}, False),
-                     ('change', ['mid', 'mid2'], {}, False), ('change', ['new', 'new2'], {}, False),
-                     ('change', ['pin', 'new'], {}, False), ('change', ['pin', 'mid'], {}, False),
-                     ('change', ['pin', 'old'], {}, False), ('release', ['old', 'new'], {}, False),
-                     ('release', ['mid', 'new'], {}, False), ('change', ['old', 'new'], dict(allocation_platform='mac'), False),
-                     ('change', ['mid', 'new'], dict(allocation_platform='mac'), False)]
-            for mode, sides, options, refused in cases:
-                args = SimpleNamespace(mode=mode, baseline=sides[0], candidate=sides[1])
-                rows = [dict(candidate=value) for value in sides[2:]]
-                with self.subTest(mode=mode, sides=sides, options=options), patch.object(gate, 'REPO', Path(scratch)), \
-                        patch.object(gate, 'resolve_side', side_effect=lambda value, _mode: dict(commit=gate.PIN if value == 'pin' else value, treeId=trees[value])), \
-                        patch.object(gate, 'stage_side', side_effect=lambda info, *_args, **_kwargs: dict(info, dllSha256s={'BenchmarkDotNet.dll': 'b'})) as stage, \
-                        patch.object(gate, 'previous_alpha', return_value=None):
-                    if refused:
-                        with self.assertRaisesRegex(ValueError, 'X10'):
-                            gate.stage_arms(args, Path(scratch), rows, {}, None, **options)
-                        stage.assert_not_called()
-                    else:
-                        gate.stage_arms(args, Path(scratch), rows, {}, None, **options)
-                        self.assertEqual(stage.call_count, len(sides))
 
     def test_mac_stage_side_disables_concurrent_gc_on_harness_build_only(self):
         with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as scratch:

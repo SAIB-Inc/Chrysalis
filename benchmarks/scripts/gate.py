@@ -27,8 +27,7 @@ import run_benchmarks as runner
 REPO = Path(__file__).resolve().parents[2]
 GATE = REPO / 'benchmarks/gate'
 PIN = '7c45d47c87c63520cea84212dbd01ecc8d372ac3'
-X10_FILE = 'src/Chrysalis.Codec/Types/CborList.cs'  # created by X10 c0ef42b (CborList<T>); main, 24 Nov
-CBORMAP_FILE = 'src/Chrysalis.Codec/Types/CborMap.cs'  # created by Tier 2a-1a (CborMap<TKey, TValue>)
+PIN_HARNESS = '0f51716d258ef436c15a42f02d1bfcb511e3eb6f'
 DIRECT_BATCH_COUNT = 5
 LOCAL_KEYS = ('corporaRoot', 'pinnedBaseline', 'flyOrg', 'flyTokenFile', 'flyLock')
 AZURE_LOCAL_KEYS = ('azureCli', 'azureLock', 'azureBaseline', 'azureLedger')
@@ -178,31 +177,6 @@ def pinned_harness_define(root):
     harness_define(root, 'CHRYSALIS_PINNED_HARNESS')
 
 
-def lacks_file(info, path):
-    """Only `path` in the side's tree decides; an unreadable tree counts as lacking it and fails closed."""
-    return subprocess.run(['git', '-C', str(info.get('working', REPO)), 'cat-file', '-e', f'{info["treeId"]}:{path}'],
-                          env=runner.git_environment(base=session.environment({})), capture_output=True).returncode != 0
-
-
-def lacks_x10(info):
-    """Only X10_FILE in the side's tree decides; an unreadable tree counts as lacking it and fails closed."""
-    return lacks_file(info, X10_FILE)
-
-
-def lacks_cbor_map(info):
-    """Only CBORMAP_FILE in the side's tree decides; an unreadable tree counts as lacking it and fails closed."""
-    return lacks_file(info, CBORMAP_FILE)
-
-
-def harness_defines_key(info):
-    """Define tuple applied to a non-PIN, non-Mac arm so change-mode straddles fail before staging."""
-    if lacks_x10(info):
-        return ('CHRYSALIS_PINNED_HARNESS',)
-    if lacks_cbor_map(info):
-        return ('CHRYSALIS_NO_CBORMAP',)
-    return ()
-
-
 def measurement_inputs(root=REPO):
     harness = root / 'benchmarks/Chrysalis.Benchmarks'
     client = root / 'benchmarks/ReplayClient'
@@ -234,7 +208,7 @@ def staged_sdk_root(commit):
     return Path(os.environ['CHRYSALIS_DOTNET10_ROOT']) if commit == PIN else runner.DOTNET_ROOT
 
 
-def stage_side(info, label, output, local, inputs=None, *, allocation_platform='pc', prepare_phase=None):
+def stage_side(info, label, output, local, *, allocation_platform='pc', prepare_phase=None):
     """Stage one arm; Azure restores and builds in separate guests."""
     job_file = output / 'build' / (label + '-staging.job.json')
     if prepare_phase == 'build':
@@ -242,14 +216,12 @@ def stage_side(info, label, output, local, inputs=None, *, allocation_platform='
         if job['side']['treeId'] != info['treeId'] or job['side']['commit'] != info['commit']:
             raise ValueError('Restored arm identity changed')
         return run_stage_job(info, job_file, job, prepare_phase)
-    inputs = inputs or measurement_inputs()
     source = export_side(info, output)
+    inputs = measurement_inputs(export_side(dict(treeId=PIN_HARNESS), output) if info['commit'] == PIN else source)
     provenance = {}
     if allocation_platform == 'mac':
-        instrumentation = inputs['harness']['Program.cs']
-        inputs = measurement_inputs(source)
         provenance['sourceRunnerSha256'] = hashlib.sha256(inputs['harness']['Program.cs']).hexdigest()
-        inputs['harness']['Program.cs'] = instrumentation
+        inputs['harness']['Program.cs'] = measurement_inputs()['harness']['Program.cs']
     pinned = info['commit'] == PIN
     sdk = '10.0.301' if pinned else json.loads((source / 'global.json').read_text())['sdk']['version']
     tfm = 'net10.0' if pinned else 'net11.0'
@@ -259,13 +231,6 @@ def stage_side(info, label, output, local, inputs=None, *, allocation_platform='
         pinned_references(directory / 'Chrysalis.Benchmarks.csproj',
                           {name: Path(local['pinnedBaseline']) / name for name in closure['assemblySha256s']
                            if name != 'Chrysalis.Benchmarks.dll'}, pinned_harness=True)
-    elif allocation_platform != 'mac':
-        defines = harness_defines_key(info)
-        if defines:  # the runner's harness against a pre-X10 or pre-CborMap library
-            root = ET.fromstring((directory / 'Chrysalis.Benchmarks.csproj').read_text())
-            for symbol in defines:
-                harness_define(root, symbol)
-            (directory / 'Chrysalis.Benchmarks.csproj').write_text(ET.tostring(root, encoding='unicode'))
     client_dir = directory / 'client'
     client_dir.mkdir()
     for name, content in inputs['client'].items():
@@ -1140,18 +1105,15 @@ def discover_mac_probes(baseline, output):
     return json.loads((output / 'input' / 'mac-probes.json').read_text())
 
 
-def stage_arms(args, output, rows, local, inputs, *, allocation_platform='pc', prepare_phase=None):
+def stage_arms(args, output, rows, local, *, allocation_platform='pc', prepare_phase=None):
     infos = {value: resolve_side(value, args.mode) for value in
              dict.fromkeys([args.baseline, args.candidate, *[row['candidate'] for row in rows if 'candidate' in row]])}
     if allocation_platform == 'mac' and any(info['commit'] == PIN for info in infos.values()):
         raise ValueError('The archived .NET 10 DLL closure is not a native Mac merge side')
-    if (args.mode == 'change' and allocation_platform != 'mac'
-            and len({harness_defines_key(info) for info in infos.values() if info['commit'] != PIN}) > 1):
-        raise ValueError('Refusing a change run whose sides straddle X10 (c0ef42b) or Tier 2a-1a (CborMap): their harness defines differ')
     options = dict(allocation_platform='mac') if allocation_platform == 'mac' else {}
     if prepare_phase:
         options['prepare_phase'] = prepare_phase
-    staged = {value: stage_side(info, f'side-{number}', output, local, inputs, **options)
+    staged = {value: stage_side(info, f'side-{number}', output, local, **options)
               for number, (value, info) in enumerate(infos.items())}
     if prepare_phase == 'restore':
         return
@@ -1174,7 +1136,7 @@ def assign_sides(args, rows, staged, baseline):
 
 def stage_rows(args, output, rows, local, *, phase):
     """Restore or build portable clients without running a measurement probe."""
-    staged_arms = stage_arms(args, output, rows, local, measurement_inputs() if phase == 'restore' else None, prepare_phase=phase)
+    staged_arms = stage_arms(args, output, rows, local, prepare_phase=phase)
     if phase == 'restore':
         return
     staged, baseline, candidate = staged_arms
@@ -1199,7 +1161,7 @@ def run_command(args, output=None, local=None, *, allocation_platform='pc'):
     print('Run directory:', output, flush=True)
     scripts = snapshot_scripts(output)
     inputs = measurement_inputs()
-    staged, baseline, candidate = stage_arms(args, output, rows, local, inputs, allocation_platform=allocation_platform)
+    staged, baseline, candidate = stage_arms(args, output, rows, local, allocation_platform=allocation_platform)
     target_inventory = None
     if allocation_platform == 'mac':
         known = {row['id'] for row in catalogue(config, audit)}
@@ -1220,6 +1182,13 @@ def run_command(args, output=None, local=None, *, allocation_platform='pc'):
                 timeScopeDecided=True, gated={key: value for key, value in config.items() if not key.startswith('_')},
                 releaseSet=[row['id'] for row in catalogue(config, audit) if row.get('rowClass') != 'recorded-only'],
                 files={file.relative_to(output).as_posix(): digest(file) for file in scripts.iterdir() if file.is_file()})
+    seal['harnessDifference'] = {}
+    for key, arm in staged.items():
+        if key != args.baseline:
+            numstat = git('diff', '--numstat', *(PIN_HARNESS if side['commit'] == PIN else side['treeId'] for side in (baseline, arm)),
+                          '--', 'benchmarks/Chrysalis.Benchmarks', 'benchmarks/ReplayClient')
+            seal['harnessDifference'][key] = [dict(file=file, added=added, removed=removed)
+                                              for added, removed, file in (line.split('\t') for line in numstat.splitlines())]
     if allocation_platform == 'mac':
         seal['allocationPlatform'] = allocation_platform
         seal['macSourceRunnerSha256s'] = {key: side['sourceRunnerSha256'] for key, side in
