@@ -42,10 +42,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine("{");
                 foreach (SerializablePropertyMetadata prop in metadata.Properties)
                 {
-                    string keyLiteral = isIntKey
-                        ? prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture)!
-                        : $"\"{prop.PropertyKeyString}\"";
-                    _ = sb.AppendLine($"case {keyLiteral}:");
+                    _ = sb.AppendLine($"case {KeyLiteral(prop)}:");
                     _ = sb.AppendLine("{");
                     _ = Emitter.EmitMapValueReader(sb, prop, metadata.FullyQualifiedName);
                     _ = sb.AppendLine("break;");
@@ -61,14 +58,22 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine("}");
 
                 _ = Emitter.EmitBreak(sb, "isIndefiniteMap", metadata.FullyQualifiedName, "map");
+
+                // A required key that never arrived is refused here, as the record struct and the list refuse it.
+                foreach (SerializablePropertyMetadata prop in metadata.Properties)
+                {
+                    if (prop.IsRequired)
+                    {
+                        _ = sb.AppendLine($"if (!resultMap.ContainsKey({KeyLiteral(prop)})) throw CborError.Decode(data, data.Length - reader.Buffer.Length, \"{metadata.FullyQualifiedName}.{prop.PropertyName}\", \"required field\", \"missing\");");
+                    }
+                }
+
                 _ = sb.AppendLine($"{metadata.FullyQualifiedName} result = new {metadata.FullyQualifiedName}(");
 
                 for (int i = 0; i < metadata.Properties.Count; i++)
                 {
                     SerializablePropertyMetadata prop = metadata.Properties[i];
-                    string? key = isIntKey ? prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture) : prop.PropertyKeyString;
-
-                    _ = sb.Append($"resultMap.TryGetValue({key}, out var {prop.PropertyName}Value) ? ({prop.PropertyTypeFullName}){prop.PropertyName}Value : default");
+                    _ = sb.Append($"resultMap.TryGetValue({KeyLiteral(prop)}, out var {prop.PropertyName}Value) ? ({prop.PropertyTypeFullName}){prop.PropertyName}Value : default");
                     _ = sb.AppendLine($"{(i == metadata.Properties.Count - 1 ? "" : ",")}");
                 }
 
@@ -80,6 +85,11 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine("}");
 
                 _ = Emitter.EmitReaderValidationAndResult(sb, metadata, "result");
+
+                // The key as C# text: the number, or the string in quotes.
+                string KeyLiteral(SerializablePropertyMetadata property) => isIntKey
+                    ? property.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture)!
+                    : $"\"{property.PropertyKeyString}\"";
             }
 
             return sb;

@@ -921,6 +921,14 @@ public sealed partial class CborSerializerCodeGen
         public static StringBuilder EmitMapValueReader(StringBuilder sb, SerializablePropertyMetadata prop, string typePath)
         {
             string cleanType = prop.PropertyType.Replace("?", "");
+            // A list or dictionary member that is no codec type of its own is read as a list record reads it, null included.
+            if ((prop.IsList || prop.IsMap) && prop.TypeSerialization is null && !IsPrimitiveType(cleanType))
+            {
+                string local = $"_entry{prop.PropertyName}";
+                _ = EmitSerializablePropertyReader(sb, prop, local, typePath);
+                return sb.AppendLine($"value = {local};");
+            }
+
             if (prop.IsTypeNullable)
             {
                 _ = sb.AppendLine("if (reader.Buffer.Length > 0 && (reader.Buffer[0] == 0xF6 || reader.Buffer[0] == 0xF7))");

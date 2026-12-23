@@ -58,6 +58,7 @@ resultMap.Add(key, value);
 if (mapSize > 0) mapRemaining--;
 }
 if (isIndefiniteMap) { if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.ClassValue", "end of indefinite map"); reader.ReadDataItem(); }
+if (!resultMap.ContainsKey(0)) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.ClassValue.Number", "required field", "missing");
 Snapshot.ClassValue result = new Snapshot.ClassValue(
 resultMap.TryGetValue(0, out var NumberValue) ? (int)NumberValue : default
 );
