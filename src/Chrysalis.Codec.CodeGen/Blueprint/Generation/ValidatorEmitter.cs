@@ -51,6 +51,14 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
             throw new InvalidOperationException($"Validator '{validator.Title}' has no compiledCode or no hash, from which its Script, Hash and addresses come; add both to the blueprint or remove the validator from it; this blueprint's validators are not generated.");
         }
 
+        string? hash = HasScript ? Blake2b.ScriptHash((byte)(plutusVersion[1] - '0'), validator.CompiledCode) : validator.Hash;
+        if (!string.Equals(hash, validator.Hash, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(hash is null
+                ? $"Validator '{validator.Title}' has a compiledCode that is not whole bytes of hex, so its hash {validator.Hash} cannot be checked; correct the code or remove the validator from the blueprint; this blueprint's validators are not generated."
+                : $"Validator '{validator.Title}' gives the hash {validator.Hash}, but its compiledCode hashes to {hash}, so an address built from the given hash could never be spent; correct the hash or remove the validator from the blueprint; this blueprint's validators are not generated.");
+        }
+
         string className = NamingConventions.ValidatorClassName(validator.Title);
         string? createScript = HasScript ? $"PlutusV{plutusVersion[1]}Script.Create(System.Convert.FromHexString(CompiledCode))" : null;
 
@@ -68,7 +76,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine($"    /// <summary>CBOR-encoded flat script, as CIP-57 gives it.</summary>");
         _ = sb.AppendLine($"    public const string CompiledCode = \"{validator.CompiledCode}\";");
         _ = sb.AppendLine();
-        _ = sb.AppendLine($"    /// <summary>Blake2b-224 script hash (56 hex chars), as the blueprint gives it; it is not checked against CompiledCode, and the addresses are built from it.</summary>");
+        _ = sb.AppendLine($"    /// <summary>Blake2b-224 script hash (56 hex chars), as the blueprint gives it; the addresses are built from it.</summary>");
         _ = sb.AppendLine($"    public const string Hash = \"{validator.Hash}\";");
         _ = sb.AppendLine();
         _ = sb.AppendLine($"    /// <summary>Plutus language version.</summary>");
