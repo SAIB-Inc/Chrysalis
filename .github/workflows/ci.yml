@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-26-intel]
+        os: ${{ fromJSON(github.head_ref == 'ci/windows-proof' && '["windows-latest"]' || '["ubuntu-latest","macos-26-intel","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -69,6 +69,7 @@ jobs:
 
       - id: plc
         if: steps.changes.outputs.code != 'false'
+        continue-on-error: ${{ runner.os == 'Windows' }}
         run: |
           mkdir -p "$RUNNER_TEMP/corpora"
           tree=$(jq -rs 'map(.tree.id) | join("-")' src/Chrysalis.Plutus.Test/conformance*.json)
@@ -84,6 +85,7 @@ jobs:
       - env:
           CHRYSALIS_CORPORA: ${{ runner.temp }}/corpora
         if: steps.changes.outputs.code != 'false'
+        continue-on-error: ${{ runner.os == 'Windows' }}
         run: python3 src/Chrysalis.Plutus.Test/fetch_conformance.py
 
       - name: Build
