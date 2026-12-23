@@ -122,7 +122,7 @@ public sealed partial class CborSerializerCodeGen
                 string paramName = CreateArgument(prop);
                 string keyLiteral = isIntKey
                     ? prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture)!
-                    : $"\"{prop.PropertyKeyString}\"";
+                    : $"\"{EscapeStringLiteral(prop.PropertyKeyString ?? "")}\"";
                 string writeKey = isIntKey
                     ? $"writer.WriteInt32({keyLiteral});"
                     : $"writer.WriteString({keyLiteral});";

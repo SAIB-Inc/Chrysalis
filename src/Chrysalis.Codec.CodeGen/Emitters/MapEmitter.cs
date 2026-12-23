@@ -89,7 +89,7 @@ public sealed partial class CborSerializerCodeGen
                 // The key as C# text: the number, or the string in quotes.
                 string KeyLiteral(SerializablePropertyMetadata property) => isIntKey
                     ? property.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture)!
-                    : $"\"{property.PropertyKeyString}\"";
+                    : $"\"{Emitter.EscapeStringLiteral(property.PropertyKeyString ?? "")}\"";
             }
 
             return sb;
@@ -120,7 +120,7 @@ public sealed partial class CborSerializerCodeGen
             {
                 string writeKey = isIntKey
                     ? $"writer.WriteInt32({prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture)});"
-                    : $"writer.WriteString(\"{prop.PropertyKeyString}\");";
+                    : $"writer.WriteString(\"{Emitter.EscapeStringLiteral(prop.PropertyKeyString ?? "")}\");";
 
                 if (prop.IsOmittedWhenNull)
                 {
