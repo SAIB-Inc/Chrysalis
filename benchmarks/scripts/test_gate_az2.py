@@ -116,12 +116,12 @@ def test_container_stage_reuses_restore_without_network_source(tmp_path, monkeyp
     local = dict(pinnedBaseline='pinned')
     inputs = dict(harness={}, harnessProject='', client={}, clientProject='')
     with patch.object(gate, 'export_side', return_value=source) as export, \
-         patch.object(gate.runner, 'stage', return_value=(stage, harness, None)), \
+         patch.object(gate.runner, 'stage', return_value=(stage, harness, None)), patch.object(gate, 'measurement_inputs', return_value=inputs), \
          patch.object(gate, 'check_pinned', return_value={'assemblySha256s': {}}), \
          patch.object(gate, 'pinned_references'), patch.object(gate, 'execute_logged', side_effect=execute), \
          patch.object(prepare, 'restore_pinned_native') as repair, \
          patch.object(gate.subprocess, 'call', side_effect=child):
-        gate.stage_side(info, 'side', tmp_path, local, inputs, prepare_phase='restore')
+        gate.stage_side(info, 'side', tmp_path, local, prepare_phase='restore')
         assert [cmd[2:6] for cmd in calls] == [
             ['restore', str(project), '--configfile', str(config)]
             for project in (stage / 'Chrysalis.Benchmarks.csproj', stage / 'client/ReplayClient.csproj')
@@ -137,7 +137,7 @@ def test_container_stage_reuses_restore_without_network_source(tmp_path, monkeyp
         pattern, = mapping
         assert pattern.tag == 'package' and pattern.attrib == {'pattern': '*'}
         gate.stage_side(info, 'side', tmp_path, local, prepare_phase='build')
-        export.assert_called_once()
+        assert export.call_count == 1 + pinned
         assert repair.call_count == int(pinned)
     assert len(calls) == 4 and all(cmd[2] == 'build' and '--no-restore' in cmd
                                    and not {'--source', '--configfile'}.intersection(cmd) for cmd in calls[2:])
@@ -232,9 +232,10 @@ def test_path_map_covers_both_builds(tmp_path, pinned):
     with patch.object(gate, 'export_side', return_value=source), \
          patch.object(gate.runner, 'stage', return_value=(staged, harness, None)), \
          patch.object(gate, 'check_pinned', return_value={'assemblySha256s': {}}), \
-         patch.object(gate, 'pinned_references'), patch.object(gate, 'execute_logged'):
+         patch.object(gate, 'pinned_references'), patch.object(gate, 'execute_logged'), \
+         patch.object(gate, 'measurement_inputs', return_value=dict(harness={}, harnessProject='', client={}, clientProject='')):
         gate.stage_side(dict(commit=gate.PIN if pinned else 'a', treeId='b'), 'side', tmp_path,
-                        dict(pinnedBaseline='pinned'), dict(harness={}, harnessProject='', client={}, clientProject=''))
+                        dict(pinnedBaseline='pinned'))
     jobs = json.loads((tmp_path / 'build/side-staging.job.json').read_text())['commands']
     assert [item['label'] for item in jobs if f'-p:PathMap={tmp_path}=/_/' in item['command']] == ['harness-build', 'client-build']
 
