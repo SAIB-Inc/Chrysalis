@@ -562,18 +562,12 @@ public class FreshReencodeTests
         JsonElement after = JsonSerializer.SerializeToElement(Value(reread), ProjectionOptions);
         Assert.True(JsonElement.DeepEquals(before, after), $"{fixture}: fresh bytes decode to a different value.");
         bool identical = bytes.Span.SequenceEqual(rebuilt.Raw.Span);
-        if (Differences.Value.TryGetValue(fixture, out string[]? pin))
-        {
-            string classes = X8WireDifferences.Classify(bytes, rebuilt.Raw);
-            Assert.False(identical || classes.Length == 0 || classes.StartsWith("unexplained", StringComparison.Ordinal), $"{fixture}: obsolete or unexplained pin ({classes}).");
-            Assert.Equal(pin[1], Sha(bytes.Span));
-            Assert.Equal(pin[2], Sha(rebuilt.Raw.Span));
-            Assert.Equal(pin[3], classes);
-        }
-        else
-        {
-            Assert.True(identical, $"{fixture}: unpinned fresh encoding ({Sha(bytes.Span)}/{Sha(rebuilt.Raw.Span)}).");
-        }
+        bool pinned = Differences.Value.TryGetValue(fixture, out string[]? pin);
+        if (identical && !pinned) { return rebuilt.Raw; }
+        Assert.False(identical, $"GONE|{fixture}");
+        string[] row = [fixture, Sha(bytes.Span), Sha(rebuilt.Raw.Span), X8WireDifferences.Classify(bytes, rebuilt.Raw)];
+        Assert.True(pin is not null && pin.SequenceEqual(row) && row[3].Length > 0 && !row[3].StartsWith("unexplained", StringComparison.Ordinal),
+            $"ROW|{string.Join('|', row)}");
         return rebuilt.Raw;
     }
 
