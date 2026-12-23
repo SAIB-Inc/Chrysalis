@@ -165,11 +165,11 @@ public class BorrowedCodecTests
         Assert.Equal("82005820" + Convert.ToHexString(hash), Convert.ToHexString(CborSerializer.Serialize(listHashed.DatumOption!.Value)));
     }
 
-    // cardano-cli outputs stored by T1 (Chrysalis.Tx.Test/TestData/cli, manifest M01, M10, M11, M17).
+    // cardano-cli outputs stored by the Tx CLI vectors (Chrysalis.Tx.Test/TestData/cli, manifest M01, M10, M11, M17).
     [Fact]
     public void DatumHashOfCardanoCliOutputs()
     {
-        byte[] wire = X10CborListTests.ReadCliWire(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "cli", "cases", "M-g1.tx")));
+        byte[] wire = CborListTests.ReadCliWire(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "cli", "cases", "M-g1.tx")));
         TransactionOutput[] outputs = [.. CborSerializer.Deserialize<PostMaryTransaction>(wire).Body.Outputs];
 
         Assert.Equal(21, outputs.Length);
@@ -196,7 +196,7 @@ public class BorrowedCodecTests
 
                 byte[] listWire = [0x82, .. a, .. b];
                 (_, ReadOnlyMemory<byte> listIn) = Pad(listWire);
-                X32LazyBytesList lazyList = X32LazyBytesList.Read(listIn, out int lc);
+                LazyBytesList lazyList = LazyBytesList.Read(listIn, out int lc);
                 Assert.Equal(listWire.Length, lc);
                 Assert.Equal(PadTail, listIn[lc..].ToArray());
                 List<ReadOnlyMemory<byte>> items = lazyList.Value;
@@ -205,7 +205,7 @@ public class BorrowedCodecTests
 
                 byte[] mapWire = [0xA1, .. a, .. b];
                 (_, ReadOnlyMemory<byte> mapIn) = Pad(mapWire);
-                X32LazyBytesMap lazyMap = X32LazyBytesMap.Read(mapIn, out int mc);
+                LazyBytesMap lazyMap = LazyBytesMap.Read(mapIn, out int mc);
                 Assert.Equal(mapWire.Length, mc);
                 Assert.Equal(PadTail, mapIn[mc..].ToArray());
                 Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> map = lazyMap.Value;
@@ -256,12 +256,12 @@ public class BorrowedCodecTests
 
         // Mixed definite + indefinite across list, map key, and map value; never mutate live borrowed map keys before lookup.
         (byte[] lBuf, ReadOnlyMemory<byte> lIn) = Pad([0x82, 0x42, 0x12, 0x34, .. wire]);
-        List<ReadOnlyMemory<byte>> list = X32LazyBytesList.Read(lIn).Value;
+        List<ReadOnlyMemory<byte>> list = LazyBytesList.Read(lIn).Value;
         (byte[] mkBuf, ReadOnlyMemory<byte> mkIn) = Pad([0xA1, .. wire, 0x42, 0x56, 0x78]);
-        Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> keyMap = X32LazyBytesMap.Read(mkIn).Value;
+        Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> keyMap = LazyBytesMap.Read(mkIn).Value;
         KeyValuePair<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> keyPair = Assert.Single(keyMap);
         (byte[] mvBuf, ReadOnlyMemory<byte> mvIn) = Pad([0xA1, 0x42, 0x56, 0x78, .. wire]);
-        KeyValuePair<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> valPair = Assert.Single(X32LazyBytesMap.Read(mvIn).Value);
+        KeyValuePair<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> valPair = Assert.Single(LazyBytesMap.Read(mvIn).Value);
         lBuf.AsSpan().Fill(0x99);
         mkBuf.AsSpan().Fill(0x77);
         mvBuf.AsSpan().Fill(0x66);
@@ -318,23 +318,23 @@ public class BorrowedCodecTests
         byte[] outWire = PostAlonzoOutputWire(wire);
         if (validCbor)
         {
-            X32LazyBytesList lazyList = X32LazyBytesList.Read(listWire);
-            AssertError(Assert.Throws<CborDecodeException>(() => _ = lazyList.Value), 1 + offset, "Chrysalis.Codec.Test.X32LazyBytesList.Value.item", "byte string", actual);
-            X32LazyBytesMap keyMap = X32LazyBytesMap.Read(keyMapWire);
-            AssertError(Assert.Throws<CborDecodeException>(() => _ = keyMap.Value), 1 + offset, "Chrysalis.Codec.Test.X32LazyBytesMap.Value.entry", "byte string", actual);
-            X32LazyBytesMap valMap = X32LazyBytesMap.Read(valMapWire);
-            AssertError(Assert.Throws<CborDecodeException>(() => _ = valMap.Value), 3 + offset, "Chrysalis.Codec.Test.X32LazyBytesMap.Value.entry", "byte string", actual);
+            LazyBytesList lazyList = LazyBytesList.Read(listWire);
+            AssertError(Assert.Throws<CborDecodeException>(() => _ = lazyList.Value), 1 + offset, "Chrysalis.Codec.Test.LazyBytesList.Value.item", "byte string", actual);
+            LazyBytesMap keyMap = LazyBytesMap.Read(keyMapWire);
+            AssertError(Assert.Throws<CborDecodeException>(() => _ = keyMap.Value), 1 + offset, "Chrysalis.Codec.Test.LazyBytesMap.Value.entry", "byte string", actual);
+            LazyBytesMap valMap = LazyBytesMap.Read(valMapWire);
+            AssertError(Assert.Throws<CborDecodeException>(() => _ = valMap.Value), 3 + offset, "Chrysalis.Codec.Test.LazyBytesMap.Value.entry", "byte string", actual);
             PostAlonzoTransactionOutput post = PostAlonzoTransactionOutput.Read(outWire);
             AssertError(Assert.Throws<CborDecodeException>(() => _ = ((TransactionOutput)post).InlineDatumRaw), 2 + offset, "Chrysalis.Codec.Types.Cardano.Core.Common.InlineDatumOption.Data.Chrysalis.Codec.Types.CborEncodedValue.Value", "byte string", actual);
         }
         else
         {
-            _ = Assert.Throws<CborException>(() => X32LazyBytesList.Read(listWire));
-            _ = Assert.Throws<CborException>(() => X32LazyBytesMap.Read(keyMapWire));
-            _ = Assert.Throws<CborException>(() => X32LazyBytesMap.Read(valMapWire));
+            _ = Assert.Throws<CborException>(() => LazyBytesList.Read(listWire));
+            _ = Assert.Throws<CborException>(() => LazyBytesMap.Read(keyMapWire));
+            _ = Assert.Throws<CborException>(() => LazyBytesMap.Read(valMapWire));
             _ = Assert.Throws<CborException>(() => PostAlonzoTransactionOutput.Read(outWire));
-            _ = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<X32LazyBytesList>(listWire));
-            _ = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<X32LazyBytesMap>(keyMapWire));
+            _ = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<LazyBytesList>(listWire));
+            _ = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<LazyBytesMap>(keyMapWire));
             _ = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<PostAlonzoTransactionOutput>(outWire));
         }
     }

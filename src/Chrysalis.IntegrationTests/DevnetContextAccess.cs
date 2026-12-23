@@ -18,11 +18,11 @@ using VmMap = Chrysalis.Plutus.Types.UplcDataMap;
 
 namespace Chrysalis.IntegrationTests;
 
-/// <summary>What the node's failure blob names (A20): the script's language (0, 1 or 2) and bytes and the arguments it was run with. Held in memory only (plan 5.1 rule 3).</summary>
+/// <summary>What the node's failure blob names: the script's language (0, 1 or 2) and bytes and the arguments it was run with. Held in memory only.</summary>
 internal sealed record Blob(ulong Language, byte[] Script, List<VmData> Arguments);
 
 /// <summary>
-/// How an RC test reaches Chrysalis's V1 and V2 contexts, which are internal (plan 5.5, D7 (a)): by reflection, with the prelude TranslationGoldenTests uses.
+/// How a devnet chain test reaches Chrysalis's V1 and V2 contexts, which are internal: by reflection, with the prelude TranslationGoldenTests uses.
 /// Chrysalis.Tx.Test's DevnetContextPinTests assigns the same members to typed delegates, so a changed signature breaks its build.
 /// </summary>
 internal static class DevnetContextAccess
@@ -56,7 +56,7 @@ internal static class DevnetContextAccess
         return LegacyArguments(language, info, redeemers.Single(r => r.Tag == 0), ScriptContextBuilder.CodecPlutusDataToVm(datum), inputs, mint, certificates, withdrawals);
     }
 
-    // Reads the node's failure blob (A20): [protocol version, [language, script], arguments, units, cost model].
+    // Reads the node's failure blob: [protocol version, [language, script], arguments, units, cost model].
     internal static Blob ReadBlob(byte[] blob)
     {
         CborReader reader = new(blob);
@@ -78,7 +78,7 @@ internal static class DevnetContextAccess
         return new Blob(language, script, arguments);
     }
 
-    // Where two Plutus data differ: the path of indexes (a map's entries are keys at even and values at odd places) and the two node kinds, never a value (plan 5.1 rule 5). Null when equal.
+    // Where two Plutus data differ: the path of indexes (a map's entries are keys at even and values at odd places) and the two node kinds, never a value. Null when equal.
     internal static (int[] Path, string Kinds)? Difference(VmData expected, VmData actual)
     {
         if (expected is VmConstr ec && actual is VmConstr ac && ec.Tag == ac.Tag && ec.Fields.Length == ac.Fields.Length)

@@ -10,7 +10,7 @@ using Xunit;
 namespace Chrysalis.Tx.Test;
 
 /// <summary>
-/// What the Tx arms do with the Dijkstra cases (C6, D5): an arm that only reads a member the case has is real; one that would build, sign or submit refuses.
+/// What the Tx arms do with the Dijkstra cases: an arm that only reads a member the case has is real; one that would build, sign or submit refuses.
 /// The script is LE's <c>alwaysSucceeds 3</c> as Plutus V4 (the bytes of the ledger's golden transaction); the transaction is LG's no-flag submitted form.
 /// </summary>
 public class DijkstraArmTests

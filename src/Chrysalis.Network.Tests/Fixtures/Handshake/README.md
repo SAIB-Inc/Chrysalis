@@ -1,4 +1,4 @@
-# B1 real handshake goldens
+# Real handshake goldens
 
 Three Haskell node replies captured test-first on 2026-11-16. `manifest.json` records node and source pins, portable commands, timestamps, mux headers, byte counts, hashes, and independently decoded expectations. `upstream-sources.json` pins the CDDL, licences and notices retained under `upstream/`.
 

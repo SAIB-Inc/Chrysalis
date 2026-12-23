@@ -4,10 +4,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Chrysalis.Codec.Test;
 
-// X47: the generated text of a type that contains itself starts its Read and Write with the stack check, `CborFreshStackWire.ShouldHop()`; nothing else changes.
+// The generated text of a type that contains itself starts its Read and Write with the stack check, `CborFreshStackWire.ShouldHop()`; nothing else changes.
 public partial class GeneratorIsolationTests
 {
-    private const string X47Usings = """
+    private const string Usings = """
         #nullable enable
         global using System;
         global using System.Collections.Generic;
@@ -15,134 +15,134 @@ public partial class GeneratorIsolationTests
         using Chrysalis.Codec.Serialization;
         using Chrysalis.Codec.Serialization.Attributes;
         using Chrysalis.Codec.Types;
-        namespace X47Probe;
+        namespace SelfContainingProbe;
         """;
 
-    private const string X47Chain = """
+    private const string ChainSource = """
         [CborSerializable, CborUnion] public partial interface IChain : ICborType;
         [CborSerializable, CborConstr(0)] public partial record Link([CborOrder(0)] IChain Next) : CborRecord, IChain;
         [CborSerializable, CborConstr(1)] public partial record End() : CborRecord, IChain;
         """;
 
     [Fact]
-    public void X47G1_InterfaceUnionHoldsTheGuardAndItsCasesDoNot()
+    public void InterfaceUnionHoldsTheGuardAndItsCasesDoNot()
     {
-        GeneratorDriver driver = X47Generate(X47Chain);
-        X47AssertGuarded(GeneratedText(driver, "X47Probe.IChain"), "X47Probe.IChain");
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.Link"));
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.End"));
+        GeneratorDriver driver = GenerateSelfContaining(ChainSource);
+        AssertGuarded(GeneratedText(driver, "SelfContainingProbe.IChain"), "SelfContainingProbe.IChain");
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.Link"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.End"));
     }
 
     [Fact]
-    public void X47G2_StructUnionHoldsTheGuardInReadAndWrite()
+    public void StructUnionHoldsTheGuardInReadAndWrite()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborUnion] public readonly partial union Tree(Leaf, Node) : ICborType;
             [CborSerializable, CborConstr(0)] public partial record Leaf() : CborRecord;
             [CborSerializable, CborConstr(1)] public partial record Node([CborOrder(0)] Tree Left, [CborOrder(1)] Tree Right) : CborRecord;
             """);
-        X47AssertGuarded(GeneratedText(driver, "X47Probe.Tree"), "X47Probe.Tree");
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.Leaf"));
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.Node"));
+        AssertGuarded(GeneratedText(driver, "SelfContainingProbe.Tree"), "SelfContainingProbe.Tree");
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.Leaf"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.Node"));
     }
 
     [Fact]
-    public void X47G3_RecordWithAFieldOfItsOwnTypeHoldsTheGuard()
+    public void RecordWithAFieldOfItsOwnTypeHoldsTheGuard()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborList] public partial record Self([CborOrder(0)] long Value, [CborOrder(1)] Self? Next) : CborRecord;
             """);
-        X47AssertGuarded(GeneratedText(driver, "X47Probe.Self"), "X47Probe.Self");
+        AssertGuarded(GeneratedText(driver, "SelfContainingProbe.Self"), "SelfContainingProbe.Self");
     }
 
     [Fact]
-    public void X47G4_ListItemOfItsOwnTypeHoldsTheGuard()
+    public void ListItemOfItsOwnTypeHoldsTheGuard()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborList] public partial record Bag([CborOrder(0)] List<Bag> Items) : CborRecord;
             """);
-        X47AssertGuarded(GeneratedText(driver, "X47Probe.Bag"), "X47Probe.Bag");
+        AssertGuarded(GeneratedText(driver, "SelfContainingProbe.Bag"), "SelfContainingProbe.Bag");
     }
 
     [Fact]
-    public void X47G5_DictionaryValueOfItsOwnTypeHoldsTheGuard()
+    public void DictionaryValueOfItsOwnTypeHoldsTheGuard()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborList] public partial record Dict([CborOrder(0)] Dictionary<int, Dict> Items) : CborRecord;
             """);
-        X47AssertGuarded(GeneratedText(driver, "X47Probe.Dict"), "X47Probe.Dict");
+        AssertGuarded(GeneratedText(driver, "SelfContainingProbe.Dict"), "SelfContainingProbe.Dict");
     }
 
     [Fact]
-    public void X47G6_NullableFieldOfTheUnionTypeHoldsTheGuardOnTheUnion()
+    public void NullableFieldOfTheUnionTypeHoldsTheGuardOnTheUnion()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborUnion] public partial interface IMaybe : ICborType;
             [CborSerializable, CborConstr(0)] public partial record Some([CborOrder(0)] IMaybe? Rest) : CborRecord, IMaybe;
             [CborSerializable, CborConstr(1)] public partial record Stop([CborOrder(0)] int Code) : CborRecord, IMaybe;
             """);
-        X47AssertGuarded(GeneratedText(driver, "X47Probe.IMaybe"), "X47Probe.IMaybe");
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.Some"));
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.Stop"));
+        AssertGuarded(GeneratedText(driver, "SelfContainingProbe.IMaybe"), "SelfContainingProbe.IMaybe");
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.Some"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.Stop"));
     }
 
     [Fact]
-    public void X47G7_GenericUnionThatSpellsItsParameterTheSameHoldsTheGuard()
+    public void GenericUnionThatSpellsItsParameterTheSameHoldsTheGuard()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborUnion] public partial interface IGenChain<T> : ICborType;
             [CborSerializable, CborConstr(0)] public partial record GenLink<T>([CborOrder(0)] IGenChain<T> Next) : CborRecord, IGenChain<T>;
             [CborSerializable, CborConstr(1)] public partial record GenEnd<T>() : CborRecord, IGenChain<T>;
             """);
-        X47AssertGuarded(GeneratedText(driver, "X47Probe.IGenChain`T`"), "X47Probe.IGenChain<T>");
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.GenLink`T`"));
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.GenEnd`T`"));
+        AssertGuarded(GeneratedText(driver, "SelfContainingProbe.IGenChain`T`"), "SelfContainingProbe.IGenChain<T>");
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.GenLink`T`"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.GenEnd`T`"));
     }
 
     [Fact]
-    public void X47G8_AbstractRecordUnionWhoseCaseHoldsItHoldsTheGuard()
+    public void AbstractRecordUnionWhoseCaseHoldsItHoldsTheGuard()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborUnion] public abstract partial record Tree : CborRecord;
             [CborSerializable, CborConstr(0)] public partial record Leaf() : Tree;
             [CborSerializable, CborConstr(1)] public partial record Node([CborOrder(0)] Tree Left, [CborOrder(1)] Tree Right) : Tree;
             """);
-        X47AssertGuarded(GeneratedText(driver, "X47Probe.Tree"), "X47Probe.Tree");
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.Leaf"));
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.Node"));
+        AssertGuarded(GeneratedText(driver, "SelfContainingProbe.Tree"), "SelfContainingProbe.Tree");
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.Leaf"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.Node"));
     }
 
     // Each case reads the other directly through its hint, so the cycle never enters the union's Read: the classes hold the guard.
     [Fact]
-    public void X47G9_ClassesThatHoldEachOtherThroughHintedFieldsHoldTheGuard()
+    public void ClassesThatHoldEachOtherThroughHintedFieldsHoldTheGuard()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborUnion] public partial interface IHinted : ICborType;
             [CborSerializable, CborConstr(0)] public partial record HintA(
                 [CborOrder(0)] int Kind, [CborOrder(1), CborUnionHint("Kind", 0, typeof(HintB))] IHinted Item) : CborRecord, IHinted;
             [CborSerializable, CborConstr(1)] public partial record HintB(
                 [CborOrder(0)] int Kind, [CborOrder(1), CborUnionHint("Kind", 0, typeof(HintA))] IHinted Item) : CborRecord, IHinted;
             """);
-        X47AssertGuarded(GeneratedText(driver, "X47Probe.HintA"), "X47Probe.HintA");
-        X47AssertGuarded(GeneratedText(driver, "X47Probe.HintB"), "X47Probe.HintB");
+        AssertGuarded(GeneratedText(driver, "SelfContainingProbe.HintA"), "SelfContainingProbe.HintA");
+        AssertGuarded(GeneratedText(driver, "SelfContainingProbe.HintB"), "SelfContainingProbe.HintB");
     }
 
     // A union told apart by shape adds the level of a nested error in the filter of its handler, not in a new exception.
     [Fact]
-    public void X47G10_ShapeUnionHandlerAddsItsLevelInAFilter()
+    public void ShapeUnionHandlerAddsItsLevelInAFilter()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborUnion] public partial interface IShape : ICborType;
             [CborSerializable, CborList] public partial record ShapeEnd([CborOrder(0)] long Value, [CborOrder(1)] string Name) : CborRecord, IShape;
             [CborSerializable, CborList] public partial record ShapeLink([CborOrder(0)] long Value, [CborOrder(1)] IShape Next) : CborRecord, IShape;
             """);
-        string generated = GeneratedText(driver, "X47Probe.IShape");
-        Assert.Contains("when (CborError.ShouldWrap(error, \"X47Probe.IShape\"))", generated, StringComparison.Ordinal);
+        string generated = GeneratedText(driver, "SelfContainingProbe.IShape");
+        Assert.Contains("when (CborError.ShouldWrap(error, \"SelfContainingProbe.IShape\"))", generated, StringComparison.Ordinal);
         Assert.DoesNotContain("when (error is CborDecodeException or", generated, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void X47B1_BlueprintTreeUnionHoldsTheGuard()
+    public void BlueprintTreeUnionHoldsTheGuard()
     {
         const string blueprint = /*lang=json,strict*/ """
             {
@@ -160,69 +160,69 @@ public partial class GeneratorIsolationTests
             """;
         const string suffix = ".Serializer.g.cs";
         GeneratorDriverRunResult result = CreateBlueprintDriver("x47-tree.json", blueprint)
-            .RunGenerators(CreateCompilation("X47Blueprint", ""), cancellationToken: CancellationToken.None).GetRunResult();
+            .RunGenerators(CreateCompilation("SelfContainingBlueprintProbe", ""), cancellationToken: CancellationToken.None).GetRunResult();
         Assert.Empty(result.Diagnostics);
         GeneratedSourceResult union = Assert.Single(Assert.Single(result.Results).GeneratedSources,
             static generated => generated.HintName.EndsWith(".ITree" + suffix, StringComparison.Ordinal));
-        X47AssertGuarded(union.SourceText.ToString(), "global::" + union.HintName[..^suffix.Length]);
+        AssertGuarded(union.SourceText.ToString(), "global::" + union.HintName[..^suffix.Length]);
     }
 
     [Fact]
-    public void X47N1_UnionThatHoldsItOnlyThroughACborListHasNoGuard()
+    public void UnionThatHoldsItOnlyThroughACborListHasNoGuard()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborUnion] public partial interface IScript : ICborType;
             [CborSerializable, CborConstr(0)] public partial record AllOf([CborOrder(0)] CborList<IScript> Scripts) : CborRecord, IScript;
             [CborSerializable, CborConstr(1)] public partial record Pub([CborOrder(0)] int Key) : CborRecord, IScript;
             """);
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.IScript"));
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.AllOf"));
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.Pub"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.IScript"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.AllOf"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.Pub"));
     }
 
     [Fact]
-    public void X47N2_ClassWithAFieldOfAnUnrelatedUnionHasNoGuard()
+    public void ClassWithAFieldOfAnUnrelatedUnionHasNoGuard()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborUnion] public partial interface IOther : ICborType;
             [CborSerializable, CborConstr(0)] public partial record Plain([CborOrder(0)] int Key) : CborRecord, IOther;
             [CborSerializable, CborConstr(1)] public partial record Flat([CborOrder(0)] long Key) : CborRecord, IOther;
             [CborSerializable, CborConstr(0)] public partial record Holder([CborOrder(0)] IOther Item) : CborRecord;
             """);
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.IOther"));
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.Holder"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.IOther"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.Holder"));
     }
 
     [Fact]
-    public void X47N3_RecordStructCaseWithAMemberOfItsUnionTypeHasNoGuard()
+    public void RecordStructCaseWithAMemberOfItsUnionTypeHasNoGuard()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborUnion] public partial interface ILazy : ICborType;
             [CborSerializable, CborConstr(0)] public readonly partial record struct LazyNode : ILazy { [CborOrder(0)] public partial ILazy Inner { get; } }
             [CborSerializable, CborConstr(1)] public readonly partial record struct LazyEnd : ILazy { }
             """);
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.ILazy"));
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.LazyNode"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.ILazy"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.LazyNode"));
     }
 
     [Fact]
-    public void X47N4_UnionWithAHandWrittenReaderHasNoGuard()
+    public void UnionWithAHandWrittenReaderHasNoGuard()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborUnion] public partial interface IManual : ICborType
             {
                 static IManual Read(ReadOnlyMemory<byte> data, out int bytesConsumed) => throw new NotImplementedException();
             }
             [CborSerializable, CborConstr(0)] public partial record ManualNode([CborOrder(0)] IManual? Inner) : CborRecord, IManual;
             """);
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.IManual"));
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.ManualNode"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.IManual"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.ManualNode"));
     }
 
     [Fact]
-    public void X47N5_StructWithAHintedMemberHasNoGuard()
+    public void StructWithAHintedMemberHasNoGuard()
     {
-        GeneratorDriver driver = X47Generate("""
+        GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborList] public readonly partial record struct Value : ICborType
             {
                 [CborOrder(0)] public partial int Kind { get; }
@@ -231,21 +231,21 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborUnion] public partial interface IValue : ICborType;
             [CborSerializable] public readonly partial record struct Number : IValue { public partial int Item { get; } }
             """);
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.Value"));
-        X47AssertUnguarded(GeneratedText(driver, "X47Probe.IValue"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.Value"));
+        AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.IValue"));
     }
 
-    private static GeneratorDriver X47Generate(string declarations)
+    private static GeneratorDriver GenerateSelfContaining(string declarations)
     {
         GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(
-            CreateCompilation("X47Probe", X47Usings + "\n" + declarations), out Compilation output, out _);
+            CreateCompilation("SelfContainingProbe", Usings + "\n" + declarations), out Compilation output, out _);
         string[] errors = [.. output.GetDiagnostics().Concat(driver.GetRunResult().Diagnostics).Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(static diagnostic => diagnostic.ToString())];
         Assert.True(errors.Length == 0, string.Join('\n', errors));
         return driver;
     }
 
     // The first statement of each two-parameter method of that name when it is that check, as normalised text.
-    private static string[] X47Guards(string generated, string method) =>
+    private static string[] Guards(string generated, string method) =>
     [
         .. CSharpSyntaxTree.ParseText(generated, ParseOptions).GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Where(declaration => declaration.Identifier.Text == method && declaration.ParameterList.Parameters.Count == 2
@@ -254,18 +254,18 @@ public partial class GeneratorIsolationTests
             .Select(declaration => declaration.Body!.Statements[0].NormalizeWhitespace().ToFullString()),
     ];
 
-    private static void X47AssertGuarded(string generated, string fullName)
+    private static void AssertGuarded(string generated, string fullName)
     {
         Assert.Contains($"global::Chrysalis.Codec.Serialization.CborFreshStackWire.Read<{fullName}>(Read, data, out bytesConsumed)",
-            Assert.Single(X47Guards(generated, "Read")), StringComparison.Ordinal);
-        string write = Assert.Single(X47Guards(generated, "Write"));
+            Assert.Single(Guards(generated, "Read")), StringComparison.Ordinal);
+        string write = Assert.Single(Guards(generated, "Write"));
         Assert.Contains($"global::Chrysalis.Codec.Serialization.CborFreshStackWire.Write<{fullName}>(Write, output, data)", write, StringComparison.Ordinal);
         Assert.Contains("return;", write, StringComparison.Ordinal);
     }
 
-    private static void X47AssertUnguarded(string generated)
+    private static void AssertUnguarded(string generated)
     {
-        Assert.Empty(X47Guards(generated, "Read"));
-        Assert.Empty(X47Guards(generated, "Write"));
+        Assert.Empty(Guards(generated, "Read"));
+        Assert.Empty(Guards(generated, "Write"));
     }
 }

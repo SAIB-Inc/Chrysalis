@@ -29,7 +29,7 @@ public class RawCopyTests
     [Theory]
     [InlineData(false, "8201811801")] // Index 0 becomes 1; the untouched child keeps its two-byte 1
     [InlineData(true, "82008102")] // the child is replaced by a copy of itself that holds 2
-    public void AnEditReachesOnlyTheRecordsAssigned(bool child, string expected) => Check<X6DepthOneA>("8200811801", expected, X6DepthOneA.Write,
+    public void AnEditReachesOnlyTheRecordsAssigned(bool child, string expected) => Check<DepthOneA>("8200811801", expected, DepthOneA.Write,
         decoded => child ? decoded with { Value = decoded.Value with { Value = 2 } } : decoded with { Index = 1 },
         changed => (changed.Index, changed.Value.Value));
 
@@ -39,7 +39,7 @@ public class RawCopyTests
     [InlineData("A2021803011801", 4, "A20218030104")] // the unknown pair comes first
     [InlineData("BF011801021803FF", 4, "BF0104021803FF")] // an indefinite map stays indefinite
     [InlineData("A1011801", 4, "A10104")] // no unknown pair: the record is written anew
-    public void AMapKeepsThePairsItHasNoFieldFor(string original, int? value, string expected) => Check<X7KeyedEager>(original, expected, X7KeyedEager.Write,
+    public void AMapKeepsThePairsItHasNoFieldFor(string original, int? value, string expected) => Check<KeyedEager>(original, expected, KeyedEager.Write,
         decoded => value is { } edit ? decoded with { Value = edit } : decoded with { }, changed => changed.Value);
 
     // {0: [1], 24: [], 1: [2]}: key 24 is no field of CostMdls, and the 1 takes two bytes.

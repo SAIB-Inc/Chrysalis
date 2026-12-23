@@ -32,7 +32,7 @@ public class RedeemerIndexTests
     private static string? Resolve(TransactionInput input, ConwayBlock block) =>
         input.Redeemer(block) is RedeemerEntry entry ? Convert.ToHexString(entry.Raw.Span) : null;
 
-    // F1. Ledger rule: Set TxIn is ordered by TxId, then TxIx, and each input has its own position (cardano-ledger Alonzo/UTxO.hs:400-410
+    // Ledger rule: Set TxIn is ordered by TxId, then TxIx, and each input has its own position (cardano-ledger Alonzo/UTxO.hs:400-410
     // getSpendingScriptsNeeded numbers inputsTxBodyL from 0; Ledger/TxIn.hs:70-71 derived Ord TxIn). Ledger order of tx 1: (11,0) (11,1) (22,0).
     [Theory]
     [InlineData(0x11, 0, "8400001864820100")]
@@ -46,7 +46,7 @@ public class RedeemerIndexTests
         Assert.Equal(expected, Resolve(Input(id, index), block));
     }
 
-    // F2. Ledger rule: TxIx is a Word16 compared as a number, so index 10 follows index 9 (Ledger/BaseTypes.hs:925; TxIn.hs:70-71).
+    // Ledger rule: TxIx is a Word16 compared as a number, so index 10 follows index 9 (Ledger/BaseTypes.hs:925; TxIn.hs:70-71).
     [Theory]
     [InlineData(0, "8400001864820100")]
     [InlineData(1, "8400011865820100")]
@@ -61,7 +61,7 @@ public class RedeemerIndexTests
         Assert.Equal(expected, Resolve(Input(0x11, index), block));
     }
 
-    // F3. Ledger rule: a redeemer is keyed by (tag, index) and a Spend input looks up (Spend, position) only (formal spec
+    // Ledger rule: a redeemer is keyed by (tag, index) and a Spend input looks up (Spend, position) only (formal spec
     // Conway/Specification/Script/Validation.lagda.md:27-40 rdptr and indexedRdmrs; conway.cddl:785-799, redeemer_tag 0 = spend).
     // Rows: list and map with Mint 0 before Spend 0, a Mint 0 alone (no Spend redeemer, so none), and a Spend 0 alone.
     [Theory]
@@ -72,13 +72,13 @@ public class RedeemerIndexTests
     public void OnlyASpendRedeemerAnswersASpendInput(string redeemers, string? expected) =>
         Assert.Equal(expected, Resolve(Input(0x11, 0), BlockOf(Tx(redeemers, Input(0x11, 0)))));
 
-    // F4. Ledger rule: an input outside the transaction's input set has no position, so no redeemer (formal spec
+    // Ledger rule: an input outside the transaction's input set has no position, so no redeemer (formal spec
     // Validation.lagda.md:39-40: indexedRdmrs is nothing when rdptr is nothing).
     [Fact]
     public void AnInputOfNoTransactionInTheBlockHasNoRedeemer() =>
         Assert.Null(Resolve(Input(0x22, 5), BlockOf(Tx(List(Entry(0, 0, 100)), Input(0x11, 0)))));
 
-    // F5. Ledger rule: a transaction's inputs are a Set TxIn (as for F1), so an input a body lists twice (one before Conway may) is one input:
+    // Ledger rule: a transaction's inputs are a Set TxIn, so an input a body lists twice (one before Conway may) is one input:
     // wire (11,0) (11,0) (22,0) is the set (11,0) (22,0), and (22,0) is at position 1. Rows: list form, and map form at a position above 0.
     [Theory]
     [InlineData("82" + "8400001864820100" + "8400011865820100")]

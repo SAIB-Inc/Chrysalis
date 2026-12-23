@@ -118,7 +118,7 @@ public class BlockfrostRecordedTests
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using JsonDocument recording = rows["21.json"].Json();
         byte[] cbor = Convert.FromHexString(recording.RootElement.GetProperty("cbor").GetString()!);
-        // X7 requires an explicit transaction envelope; this oracle has four fields.
+        // The reader requires an explicit transaction envelope; this oracle has four fields.
         PostMaryTransaction transaction = CborSerializer.Deserialize<PostMaryTransaction>(cbor);
         Metadata expected = Assert.IsType<Metadata>(transaction.AuxiliaryData?.Metadata);
         Metadata actual = Assert.IsType<Metadata>(await provider.GetTransactionMetadataAsync(TxId.Parse(rows["20.json"].Path.Split('/')[1]), timeout.Token));

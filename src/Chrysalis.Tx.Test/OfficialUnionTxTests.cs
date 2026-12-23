@@ -69,7 +69,7 @@ public sealed class OfficialUnionTxTests
     }
 
     [Fact]
-    public async Task FifthFamilyCallersKeepTheirExceptionContracts()
+    public async Task LazyUnionCallersKeepTheirExceptionContracts()
     {
         PrivateKey key = new(new byte[32], new byte[32]);
         PrivateKey[] keys = [key];

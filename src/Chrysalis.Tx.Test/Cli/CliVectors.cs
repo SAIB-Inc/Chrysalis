@@ -13,9 +13,9 @@ internal sealed class CliVectors(string root, IReadOnlyDictionary<string, JsonEl
     internal const string G1 = "inputs/g1/current-protocol-parameters.json";
     internal const string Wire = "inputs/g1/c1-in-p7-007.cbor";
     internal const string Derived = "inputs/protocol-parameters-derived.json";
-    private const string T1Header = "8cc56e8d58a7c01bd24def151e9770c306b7c75667cc79522dcf39aeb8955be6";
-    private const string T1FileLines = "c2a0f260f5c652100b036d2c2f9d8c6871c6fdc49da0d17e11ac1b975a862eb3";
-    private const string T1CaseLines = "2b102d5eaa09bd7322629eeeac3715879273a8584b9af2a00c3589f43149f3b2";
+    private const string PinnedHeaderDigest = "8cc56e8d58a7c01bd24def151e9770c306b7c75667cc79522dcf39aeb8955be6";
+    private const string PinnedFileLinesDigest = "c2a0f260f5c652100b036d2c2f9d8c6871c6fdc49da0d17e11ac1b975a862eb3";
+    private const string PinnedCaseLinesDigest = "2b102d5eaa09bd7322629eeeac3715879273a8584b9af2a00c3589f43149f3b2";
 
     /// <summary>Root of the CLI fixtures copied to the test output.</summary>
     internal static string Root { get; } = Path.Combine(AppContext.BaseDirectory, "TestData", "cli");
@@ -28,7 +28,7 @@ internal sealed class CliVectors(string root, IReadOnlyDictionary<string, JsonEl
         {
             string manifest = File.ReadAllText(Path.Combine(root, "manifest.json"));
             int filesStart = manifest.IndexOf("\n  \"files\": [\n", StringComparison.Ordinal);
-            Require(filesStart >= 0 && Digest(manifest[..(filesStart + 1)]) == T1Header, "provenance header changed");
+            Require(filesStart >= 0 && Digest(manifest[..(filesStart + 1)]) == PinnedHeaderDigest, "provenance header changed");
             using JsonDocument json = JsonDocument.Parse(manifest, new JsonDocumentOptions { AllowDuplicateProperties = false });
             Dictionary<string, JsonElement> files = CheckFiles(root, json.RootElement.GetProperty("files"), name =>
                 name is "manifest.json" or ".gitattributes" or ".gitignore"
@@ -70,8 +70,8 @@ internal sealed class CliVectors(string root, IReadOnlyDictionary<string, JsonEl
                     ValidateRow(files, id, row);
                 }
             }
-            CheckDigest(manifest, "files", fileRows, T1FileLines);
-            CheckDigest(manifest, "cases", cases, T1CaseLines);
+            CheckDigest(manifest, "files", fileRows, PinnedFileLinesDigest);
+            CheckDigest(manifest, "cases", cases, PinnedCaseLinesDigest);
             return new CliVectors(root, files, cases);
         }
         catch (Exception ex) when (ex is IOException or JsonException or ArgumentException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException)
@@ -166,7 +166,7 @@ internal sealed class CliVectors(string root, IReadOnlyDictionary<string, JsonEl
             }
         }
         string kind = section == "files" ? "file" : "case";
-        Require(Digest(pinned.ToString()) == expected, $"T1 {kind} lines changed");
+        Require(Digest(pinned.ToString()) == expected, $"pinned {kind} lines changed");
     }
 
     private static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));

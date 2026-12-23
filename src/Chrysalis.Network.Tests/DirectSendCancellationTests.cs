@@ -177,7 +177,7 @@ public class DirectSendCancellationTests
             {
                 Assert.Equal(payload.ToArray(), Joined(frames, ProtocolType.BlockFetch));
             }
-            Assert.Equal(N15SegmentTests.SegmentLengths(65_533).Length + (rejected ? 0 : N15SegmentTests.SegmentLengths((int)payload.Length).Length) + 1, frames.Count);
+            Assert.Equal(SegmentSplitTests.SegmentLengths(65_533).Length + (rejected ? 0 : SegmentSplitTests.SegmentLengths((int)payload.Length).Length) + 1, frames.Count);
         }
         finally
         {

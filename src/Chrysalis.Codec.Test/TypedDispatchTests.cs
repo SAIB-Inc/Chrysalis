@@ -554,7 +554,7 @@ public sealed class TypedDispatchTests
         // A union read holds its case, so it allocates exactly the case's box.
         byte[] drepWire = CborSerializer.Serialize<DRep>(Abstain.Create());
         object? boxed = null;
-        OfficialUnionFirstFamilyTests.AssertOneCaseBox(() => sink += CborSerializer.Deserialize<DRep>(drepWire).Raw.Length, () => boxed = Abstain.Read(drepWire));
+        OfficialUnionTests.AssertOneCaseBox(() => sink += CborSerializer.Deserialize<DRep>(drepWire).Raw.Length, () => boxed = Abstain.Read(drepWire));
 
         byte[] txInputWire = CborSerializer.Serialize(TransactionInput.Create(new TxId(new byte[32]), 1));
         Assert.Equal(0, MeasureZero(() => _ = CborSerializer.Deserialize<TransactionInput>(txInputWire), () => sink += CborSerializer.Deserialize<TransactionInput>(txInputWire).Raw.Length));
@@ -565,7 +565,7 @@ public sealed class TypedDispatchTests
         SingleHostName hostCase = SingleHostName.Create("example.com", 3001);
         byte[] relayListWire = CborSerializer.Serialize(CborList.Create<Relay>([hostCase]));
         CborList<Relay> relayList = CborList<Relay>.Read(relayListWire);
-        OfficialUnionFirstFamilyTests.AssertOneCaseBox(
+        OfficialUnionTests.AssertOneCaseBox(
             () => { foreach (Relay r in relayList) { sink += r.Raw.Length; } },
             () => boxed = hostCase);
 

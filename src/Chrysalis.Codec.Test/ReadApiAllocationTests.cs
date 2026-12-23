@@ -202,7 +202,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
 
     private static PostMaryTransaction LoadLedgerConway()
     {
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(ReadApiFixtures.TestData("X7CliGoldens.json")));
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(ReadApiFixtures.TestData("CliGoldens.json")));
         JsonElement row = document.RootElement.GetProperty("rows").EnumerateArray()
             .Single(static candidate => candidate.GetProperty("id").GetString() == "ledger-conway");
         return CborSerializer.Deserialize<PostMaryTransaction>(Convert.FromHexString(row.GetProperty("cborHex").GetString()!));
@@ -239,7 +239,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.True(Facade.WalkInputs(body) > 0, "The first body has inputs.");
         long sink = 0;
         long bytes = Bytes(() => sink += Facade.WalkInputs(body));
-        output.WriteLine($"R1 {file}: {bytes} B");
+        output.WriteLine($"inputs {file}: {bytes} B");
         Assert.Equal(0L, bytes);
         Assert.True(sink > 0);
     }
@@ -259,7 +259,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.Equal(FloorBodies(block), Facade.WalkBodies(block));
         long sink = 0;
         long facade = Bytes(() => sink += Facade.WalkBodies(block));
-        output.WriteLine($"R2 {file}: facade {facade} B");
+        output.WriteLine($"bodies {file}: facade {facade} B");
         Assert.Equal(0L, facade);
         Assert.True(sink > 0);
     }
@@ -285,7 +285,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         long setsSink = 0;
         long outputsFacade = Bytes(() => outputsSink += Facade.WalkOutputs(body));
         long setsFacade = Bytes(() => setsSink += Facade.WalkWitnessSets(block));
-        output.WriteLine($"R3 {file}: outputs facade {outputsFacade} B, witness sets facade {setsFacade} B");
+        output.WriteLine($"outputs and witness sets {file}: outputs facade {outputsFacade} B, witness sets facade {setsFacade} B");
         Assert.Equal(0L, outputsFacade);
         Assert.Equal(0L, setsFacade);
         Assert.True(outputsSink > 0);
@@ -307,7 +307,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
                 sink += Facade.WalkInputs(body);
             }
         });
-        output.WriteLine($"R4 byron2.block: {bytes} B");
+        output.WriteLine($"byron inputs byron2.block: {bytes} B");
         Assert.Equal(0L, bytes);
         Assert.True(sink > 0);
     }
@@ -325,7 +325,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         long byronBytes = Bytes(() => sink += Facade.BlockHashLength(byron));
         long headerBytes = Bytes(() => sink += Facade.HeaderHashLength(header));
         long bodyBytes = Bytes(() => sink += Facade.BodyHashLength(body));
-        output.WriteLine($"R5: block {blockBytes} B, Byron block {byronBytes} B, header {headerBytes} B, body {bodyBytes} B");
+        output.WriteLine($"hashes: block {blockBytes} B, Byron block {byronBytes} B, header {headerBytes} B, body {bodyBytes} B");
         Assert.Equal(0L, blockBytes);
         Assert.Equal(0L, byronBytes);
         Assert.Equal(0L, headerBytes);
@@ -367,7 +367,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         Assert.True(walk() > 0, $"{member} is present and not empty on its fixture.");
         long sink = 0;
         long bytes = Bytes(() => sink += walk());
-        output.WriteLine($"R6 {member}: {bytes} B");
+        output.WriteLine($"plain lists {member}: {bytes} B");
         Assert.Equal(0L, bytes);
         Assert.True(sink > 0);
     }
@@ -402,7 +402,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
         long sink = 0;
         long floorBytes = Bytes(() => sink += floor());
         long facadeBytes = Bytes(() => sink += facade());
-        output.WriteLine($"R7 {member}: floor {floorBytes} B, facade {facadeBytes} B");
+        output.WriteLine($"union lists {member}: floor {floorBytes} B, facade {facadeBytes} B");
         Assert.True(floorBytes > 0, "The model member's own walk makes one case box per element.");
         Assert.Equal(floorBytes, facadeBytes);
         Assert.True(sink > 0);
@@ -459,7 +459,7 @@ public class ReadApiAllocationTests(ITestOutputHelper output)
     [Fact]
     public void MetadataAllocatesNothing()
     {
-        BlockHeaderBody headerBody = BlockHeaderBody.Read(Convert.FromHexString("9F" + X16UnionTests.BabbageHeaderWire[2..] + "FF"));
+        BlockHeaderBody headerBody = BlockHeaderBody.Read(Convert.FromHexString("9F" + EraUnionAccessTests.BabbageHeaderWire[2..] + "FF"));
         TransactionWitnessSet witnessSet = TransactionWitnessSet.Read(Convert.FromHexString("BF0080FF"));
         TransactionOutput txOutput = TransactionOutput.Read(Convert.FromHexString($"9F581D{new string('0', 58)}00FF"), out _);
         (ulong, bool)[] answers = new (ulong, bool)[3];

@@ -13,7 +13,7 @@ using VmData = Chrysalis.Plutus.Types.UplcData;
 namespace Chrysalis.Tx.Test;
 
 /// <summary>
-/// Pins at build the members of ScriptContextBuilder that the devnet tests reach by reflection (DEVNET-RC D7 (a), IT's DevnetContextAccess): a changed signature breaks this project's
+/// Pins at build the members of ScriptContextBuilder that the devnet tests reach by reflection (IntegrationTests' DevnetContextAccess): a changed signature breaks this project's
 /// build, and the names and parameter types the devnet tests look up still resolve. A changed meaning with the same signature shows only in a devnet run.
 /// </summary>
 public sealed class DevnetContextPinTests

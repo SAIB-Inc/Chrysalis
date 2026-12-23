@@ -28,10 +28,10 @@ public sealed class SegmentRoutingTests
         using Plexer plexer = new(bearer);
         Task run = plexer.RunAsync(CancellationToken.None);
         _ = await bearer.Input.WriteAsync(Segment((ProtocolType)11, true, [0x01]), CancellationToken.None);
-        ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => plexer.Completion.WaitAsync(N5Wire.Deadline, CancellationToken.None));
+        ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => plexer.Completion.WaitAsync(PeerWire.Deadline, CancellationToken.None));
         InvalidDataException cause = Assert.IsType<InvalidDataException>(closed.InnerException);
         Assert.Contains("mini-protocol 11 ", cause.Message, StringComparison.Ordinal);
-        _ = await Record.ExceptionAsync(() => run.WaitAsync(N5Wire.Deadline, CancellationToken.None));
+        _ = await Record.ExceptionAsync(() => run.WaitAsync(PeerWire.Deadline, CancellationToken.None));
     }
 
     [Fact]
@@ -46,8 +46,8 @@ public sealed class SegmentRoutingTests
         byte[] request = [0x82, 0x00, 0x2A];
         _ = await bearer.Input.WriteAsync(Segment(ProtocolType.KeepAlive, true, response), CancellationToken.None);
         _ = await bearer.Input.WriteAsync(Segment(ProtocolType.KeepAlive, false, request), CancellationToken.None);
-        Assert.Equal(request, (await server.ReadSegmentAsync(CancellationToken.None).AsTask().WaitAsync(N5Wire.Deadline, CancellationToken.None)).ToArray());
-        Assert.Equal(response, (await client.ReadSegmentAsync(CancellationToken.None).AsTask().WaitAsync(N5Wire.Deadline, CancellationToken.None)).ToArray());
+        Assert.Equal(request, (await server.ReadSegmentAsync(CancellationToken.None).AsTask().WaitAsync(PeerWire.Deadline, CancellationToken.None)).ToArray());
+        Assert.Equal(response, (await client.ReadSegmentAsync(CancellationToken.None).AsTask().WaitAsync(PeerWire.Deadline, CancellationToken.None)).ToArray());
         Assert.False(run.IsCompleted);
     }
 
@@ -59,9 +59,9 @@ public sealed class SegmentRoutingTests
         ChainSync sync = new(plexer.SubscribeClient(ProtocolType.ClientChainSync));
         long started = Stopwatch.GetTimestamp();
         // The stamp counts microseconds from the connection's start: once a millisecond has passed it is at least 1,000.
-        await SharedReaderRiskTests.UntilAsync(() => Stopwatch.GetElapsedTime(started) >= TimeSpan.FromMilliseconds(1));
+        await SharedReaderTests.UntilAsync(() => Stopwatch.GetElapsedTime(started) >= TimeSpan.FromMilliseconds(1));
         await sync.SendNextRequestBatchAsync(2, CancellationToken.None);
-        List<(MuxSegmentHeader Header, byte[] Payload)> frames = N15SegmentTests.Frames(bearer.Output.Bytes);
+        List<(MuxSegmentHeader Header, byte[] Payload)> frames = SegmentSplitTests.Frames(bearer.Output.Bytes);
         Assert.Equal(2, frames.Count);
         Assert.All(frames, frame => Assert.True(frame.Header.TransmissionTime >= 1_000));
         Assert.Equal(frames[0].Header.TransmissionTime, frames[1].Header.TransmissionTime);
@@ -75,9 +75,9 @@ public sealed class SegmentRoutingTests
         AgentChannel channel = plexer.SubscribeClient(ProtocolType.KeepAlive);
         await channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None);
         long sent = Stopwatch.GetTimestamp();
-        await SharedReaderRiskTests.UntilAsync(() => Stopwatch.GetElapsedTime(sent) >= TimeSpan.FromMilliseconds(20));
+        await SharedReaderTests.UntilAsync(() => Stopwatch.GetElapsedTime(sent) >= TimeSpan.FromMilliseconds(20));
         await channel.EnqueueChunkAsync(new ReadOnlySequence<byte>(Payload), CancellationToken.None);
-        List<(MuxSegmentHeader Header, byte[] Payload)> frames = N15SegmentTests.Frames(bearer.Output.Bytes);
+        List<(MuxSegmentHeader Header, byte[] Payload)> frames = SegmentSplitTests.Frames(bearer.Output.Bytes);
         Assert.Equal(2, frames.Count);
         // A lower bound only: a slow runner makes the gap larger, never smaller.
         Assert.True(frames[1].Header.TransmissionTime - frames[0].Header.TransmissionTime >= 20_000);

@@ -13,7 +13,7 @@ using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 namespace Chrysalis.Tx.Test.Fees;
 
 /// <summary>
-/// Item 26's offline half (plan 5.4, D9): the builder's fees and changes that a devnet run recorded as numbers
+/// The offline half of the CLI balance devnet test: the builder's fees and changes that a devnet run recorded as numbers
 /// (<c>TestData/devnet/balance.json</c>), rebuilt on a fixed address of the same length and held to the cli's recorded numbers.
 /// The cli numbers are from <c>transaction build --witness-override</c> with one less than the signed transaction's key-witness count, because the cli's build prices the override plus one witness;
 /// its plain build prices one witness more than the signed transaction carries (its fee is kept as <c>_cli_plain_fee</c>).

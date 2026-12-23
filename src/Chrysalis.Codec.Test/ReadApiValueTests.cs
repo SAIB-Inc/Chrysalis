@@ -8,7 +8,7 @@ using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 namespace Chrysalis.Codec.Test;
 
 // Read API, values. These tests reach the facade only through Facade, one line per accessor; the expected values come from the case members
-// and from TestData/X19Hashes.tsv.
+// and from TestData/OutsideHashes.tsv.
 internal static partial class Facade
 {
     internal static ulong Slot(Block block) => block.Slot;
@@ -176,7 +176,7 @@ internal static class ReadApiFixtures
 public class ReadApiValueTests(ITestOutputHelper output)
 {
     // The fixture inventory: kind, epoch, slot, own hash (facade) and PrevBlock (model members) of the Byron fixtures,
-    // so that the links between them, and the epoch-boundary blocks, are known before X19Hashes.tsv names a boundary block's hash.
+    // so that the links between them, and the epoch-boundary blocks, are known before OutsideHashes.tsv names a boundary block's hash.
     [Fact]
     public void FixtureInventoryPrintsTheByronChain()
     {
@@ -201,7 +201,7 @@ public class ReadApiValueTests(ITestOutputHelper output)
                 default:
                     throw new InvalidOperationException($"{file} is not a Byron block.");
             }
-            output.WriteLine($"X19-INVENTORY\t{file}\tera-number={envelope!.Value.EraNumber}\tkind={kind}\tepoch={epoch}\tslot={ReadApiFixtures.CaseSlot(block)}\thash={Facade.BlockHashText(block)}\tprev={prev}");
+            output.WriteLine($"BLOCK-INVENTORY\t{file}\tera-number={envelope!.Value.EraNumber}\tkind={kind}\tepoch={epoch}\tslot={ReadApiFixtures.CaseSlot(block)}\thash={Facade.BlockHashText(block)}\tprev={prev}");
         }
     }
 
@@ -288,7 +288,7 @@ public class ReadApiValueTests(ITestOutputHelper output)
         }
     }
 
-    // The outside values. A row of TestData/X19Hashes.tsv: fixture (repository path), kind (block, header, body), the outside lower-case text,
+    // The outside values. A row of TestData/OutsideHashes.tsv: fixture (repository path), kind (block, header, body), the outside lower-case text,
     // its source, its licence and the sha256 of the source.
     public static TheoryData<string, string, string> HashRows()
     {
@@ -302,7 +302,7 @@ public class ReadApiValueTests(ITestOutputHelper output)
 
     private static List<string[]> HashFile() =>
     [
-        .. File.ReadAllLines(ReadApiFixtures.TestData("X19Hashes.tsv"))
+        .. File.ReadAllLines(ReadApiFixtures.TestData("OutsideHashes.tsv"))
             .Where(static line => line.Length > 0 && line[0] != '#')
             .Select(static line => line.Split('\t'))
     ];

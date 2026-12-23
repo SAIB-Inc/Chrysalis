@@ -44,7 +44,7 @@ public sealed class ChannelBufferCancellationTests
             ReadResult sent = await outgoing.Reader.ReadAsync(deadline.Token);
             Assert.False(send.IsCompleted);
             await cancel.CancelAsync();
-            Assert.Equal(length + (N15SegmentTests.SegmentLengths(length).Length * ProtocolConstants.SegmentHeaderSize), sent.Buffer.Length);
+            Assert.Equal(length + (SegmentSplitTests.SegmentLengths(length).Length * ProtocolConstants.SegmentHeaderSize), sent.Buffer.Length);
             outgoing.Reader.AdvanceTo(sent.Buffer.End);
             await send.WaitAsync(deadline.Token);
             ProtocolReplay.AssertNothingSent(outgoing, "A send wrote more than its one message.");

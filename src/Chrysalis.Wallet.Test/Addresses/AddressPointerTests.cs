@@ -9,7 +9,7 @@ public class AddressPointerTests
     private static readonly byte[] TestPaymentHash = Convert.FromHexString("0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c");
 
     // Test-only: canonical VLQ pointer boundary vectors plus Cardano Ledger 95b369053fd32422695a81fb7d5289d6dd35eee2
-    // (Apache-2.0; licence and notice in src/Chrysalis.Codec.Test/TestData/X7Attribution/{LICENSE,NOTICE-cardano-ledger})
+    // (Apache-2.0; licence and notice in src/Chrysalis.Codec.Test/TestData/UpstreamNotices/{LICENSE,NOTICE-cardano-ledger})
     // Golden/Address.hs:124-126 (128, 2, 3) -> 81000203.
     [Theory]
     [InlineData(0UL, 0UL, 0UL, "000000")]

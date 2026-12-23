@@ -59,7 +59,7 @@ public sealed class LiveReadTests
     [LiveFact([LiveSettings.Endpoint, LiveSettings.Network])]
     public async Task UnknownObjectsAreAbsent()
     {
-        // Server-dependent: ReadUtxos must return a subset or NOT_FOUND, ReadTx NOT_FOUND (plan 3.5).
+        // Server-dependent: ReadUtxos must return a subset or NOT_FOUND, ReadTx NOT_FOUND.
         using UtxoRpc provider = LiveSettings.CreateProvider();
         TxId unknown = TxId.Parse(new string('0', 64));
         Assert.Null(await provider.GetUtxoByOutRefAsync(unknown, 0));

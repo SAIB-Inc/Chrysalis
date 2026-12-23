@@ -65,7 +65,7 @@ public class ByronTests
         Assert.Contains("ByronMainBlock", exception.TypePath, StringComparison.Ordinal);
     }
 
-    // X18-UNION-SHAPE: the union's shape probe reads an id position of a Byron block as a byte string, as it did before the typed ids,
+    // The union's shape probe reads an id position of a Byron block as a byte string, as it did before the typed ids,
     // so a block whose previous-block item is an integer fails the union match instead of matching the Byron case.
     [Fact]
     public void BlockUnionRefusesAByronBlockWhoseIdIsNotAByteString()

@@ -55,9 +55,10 @@ public class PreprodFixtureTests
         Assert.Equal(bytes, rawReader.ReadDataItem().ToArray());
         Assert.False(rawReader.DataAvailable);
 
-        // Rows marked with a defect other than B3 or B4 validate only the captured term here: the B2 rows' typed decode is
-        // InlineQueryPayloadHasIndependentlyRecordedValues, and the B4-legacy-malformed rows are the old string has-tx frames.
-        if (expected.TryGetProperty("defect", out JsonElement defect) && defect.GetString() is not ("B3" or "B4"))
+        // Rows marked with a defect other than inline-rejection, 64-bit-measures or era-tagged-has-tx validate only the captured
+        // term here: the inline-query-result rows' typed decode is InlineQueryPayloadHasIndependentlyRecordedValues, and the
+        // legacy-malformed-has-tx rows are the old string has-tx frames.
+        if (expected.TryGetProperty("defect", out JsonElement defect) && defect.GetString() is not ("inline-rejection" or "64-bit-measures" or "era-tagged-has-tx"))
         {
             return;
         }

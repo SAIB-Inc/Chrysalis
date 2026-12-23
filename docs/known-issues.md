@@ -11,7 +11,7 @@ A Plutus data type you define that contains itself directly (a blueprint tree su
 - Writing a value built in code used under 288 (chain), 576 (tree) and 192 (self record) bytes a level at a maximum-size transaction's 5,460, 2,730 and 8,191 levels on a 1.5 MB thread; a write asks the same hop question as a read. A chain built in code and written at 5,460 levels took no hop on a 1.5 MB thread; a value that was read is written from its preserved bytes and does not recurse.
 - A tree with many nodes at the depth where a thread's stack runs low (between 800 and 850 levels of a tree on a 1.5 MB thread) still starts a thread for each node at that depth; the nodes below it are read on that thread until its stack runs low too.
 - An input far deeper than a transaction can carry may reach the process's or container's thread limit, because each hop starts a thread (about one for every 1,200 levels of a chain: 4 for a chain of 5,460 levels). `Thread.Start` then throws `OutOfMemoryException`, which the codec does not wrap, so the caller sees it as it is. To refuse such input with a `CborDecodeException`, set `CborSerializer.MaxDepth` and read through `CborSerializer.Deserialize` or `Transaction.Read(bytes, era)`.
-- Reporting a malformed value needs a fixed amount of stack at any depth. That was measured on x64 Linux with .NET 11 only; rows E1 to E4 of the codec tests check it wherever the tests run.
+- Reporting a malformed value needs a fixed amount of stack at any depth. That was measured on x64 Linux with .NET 11 only; the codec tests check it wherever they run.
 
 To read untrusted data of unknown depth with the least cost, decode it as `PlutusData` or place the recursion behind a list or option.
 

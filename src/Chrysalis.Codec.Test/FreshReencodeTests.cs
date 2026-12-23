@@ -31,13 +31,13 @@ public class FreshReencodeTests
 {
     private delegate ICborType Decode(ReadOnlyMemory<byte> bytes, out int consumed);
     private const string EncodedTxId = "58200000000000000000000000000000000000000000000000000000000000000000";
-    private const string LocalManifest = "x8-local.tsv";
+    private const string LocalManifest = "reencode-local.tsv";
     private static readonly string[] PreprodFixtureFolders = ["blocks", "transactions"];
-    private const string LocalInventory = "3f1479b43ba39c8a847e0966dce1e044d806b37150b493b2870b267ed08fc355";
+    private const string LocalInventory = "1d6aeddf8a6f22dd99122b1f770790f5addbedf2f5fd7e90d832b045a1a0f029";
     private static readonly JsonSerializerOptions ProjectionOptions = new() { MaxDepth = 256 };
 
     private static readonly Lazy<Dictionary<string, string[]>> Differences = new(() =>
-        Manifest("x8-differences.tsv", 4, 0).ToDictionary(row => row[0], StringComparer.Ordinal));
+        Manifest("reencode-differences.tsv", 4, 0).ToDictionary(row => row[0], StringComparer.Ordinal));
 
     private static readonly Lazy<HashSet<string>> Owners = new(() => ManifestLines(LocalManifest)
         .Where(line => line.StartsWith("# owner\t", StringComparison.Ordinal))
@@ -76,7 +76,7 @@ public class FreshReencodeTests
         byte[] bytes = Verified(LocalPath(file), digest);
         if (codec == "cli-conway")
         {
-            bytes = X10CborListTests.ReadCliWire(bytes);
+            bytes = CborListTests.ReadCliWire(bytes);
             codec = nameof(Era.Conway);
         }
         else if (!file.EndsWith(".cbor", StringComparison.Ordinal))
@@ -91,8 +91,8 @@ public class FreshReencodeTests
     [Trait("Corpus", "CodecReencode")]
     public void MainnetBlockCorpus()
     {
-        string? root = Environment.GetEnvironmentVariable("CHRYSALIS_X8_MAINNET");
-        Assert.False(string.IsNullOrWhiteSpace(root), "Set CHRYSALIS_X8_MAINNET to the verified public capture.");
+        string? root = Environment.GetEnvironmentVariable("CHRYSALIS_MAINNET_CORPUS");
+        Assert.False(string.IsNullOrWhiteSpace(root), "Set CHRYSALIS_MAINNET_CORPUS to the verified public capture.");
         byte[] index = Verified(Path.Combine(root!, "corpus.json"), "2794807d0226dc2a8cfa69f71ddb55eecc266b893a0e6de57c9177b80e017935");
         byte[] frames = Verified(Path.Combine(root!, "server-to-client.bin"), "01007e6529e417bd252f91031fdf6f81afd8df300e744a8694754c11cf307e44");
         using JsonDocument corpus = JsonDocument.Parse(index);
@@ -150,7 +150,7 @@ public class FreshReencodeTests
         string data = Path.GetDirectoryName(LocalPath(LocalManifest))!;
         IEnumerable<string> inTree = Directory.EnumerateFiles(data)
             .Where(path => Path.GetExtension(path) is ".block" or ".header" or ".tx").Select(path => Path.GetFileName(path));
-        IEnumerable<string> vendored = Directory.EnumerateFiles(Path.Combine(data, "X8Sources"), "*.cbor", SearchOption.AllDirectories)
+        IEnumerable<string> vendored = Directory.EnumerateFiles(Path.Combine(data, "UpstreamGoldens"), "*.cbor", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(data, path).Replace(Path.DirectorySeparatorChar, '/'));
         IEnumerable<string> preprod = PreprodFixtureFolders.SelectMany(folder =>
             Directory.EnumerateFiles(LocalPath($"g1/{folder}"), "*.cbor").Select(path => $"g1/{folder}/{Path.GetFileName(path)}"));
@@ -198,7 +198,7 @@ public class FreshReencodeTests
     [InlineData("5801AA", "41AA", null)] // not a chunk
     public void ClassifierProvesOnlyKnownWireDifferences(string original, string fresh, string? expected)
     {
-        string classes = X8WireDifferences.Classify(Convert.FromHexString(original), Convert.FromHexString(fresh));
+        string classes = WireDifferences.Classify(Convert.FromHexString(original), Convert.FromHexString(fresh));
         if (expected is null)
         {
             Assert.StartsWith("unexplained", classes, StringComparison.Ordinal);
@@ -380,8 +380,8 @@ public class FreshReencodeTests
         RewardAccount account = new((byte[])[0xE0, .. new byte[28]]);
         Credential credential = Credential.Create(0, new Hash28(new byte[28]));
         Anchor anchor = Anchor.Create("https://example.invalid", new Hash32(new byte[32]));
-        ShelleyTransaction shelley = ShelleyTransaction.Read(Verified(LocalPath("X8Sources/ledger/shelley.cbor"), "43d296c8a155d61b97782dd07168e62b00e4e0bdc30fd150edd066d4153f6392"));
-        AllegraTransaction allegra = AllegraTransaction.Read(Verified(LocalPath("X8Sources/ledger/allegra.cbor"), "f99dddb6fff761878a9b275e696f60c30ad830abd38c91a842dfdfd1e3167980"));
+        ShelleyTransaction shelley = ShelleyTransaction.Read(Verified(LocalPath("UpstreamGoldens/ledger/shelley.cbor"), "43d296c8a155d61b97782dd07168e62b00e4e0bdc30fd150edd066d4153f6392"));
+        AllegraTransaction allegra = AllegraTransaction.Read(Verified(LocalPath("UpstreamGoldens/ledger/allegra.cbor"), "f99dddb6fff761878a9b275e696f60c30ad830abd38c91a842dfdfd1e3167980"));
         (string Expected, ICborType Value)[] rows =
         [
             ("8A03581C" + h28 + "5820" + h32 + "0000D81E820001581DE0" + h28 + "8080F6", PoolRegistration.Create(new PoolId(new byte[28]), new Hash32(new byte[32]), 0, 0, new CborRationalNumber(0, 1), account, CborList.Create<KeyHash>([]), CborList.Create<Relay>([]), null)),
@@ -513,7 +513,7 @@ public class FreshReencodeTests
         bool identical = bytes.Span.SequenceEqual(rebuilt.Raw.Span);
         if (Differences.Value.TryGetValue(fixture, out string[]? pin))
         {
-            string classes = X8WireDifferences.Classify(bytes, rebuilt.Raw);
+            string classes = WireDifferences.Classify(bytes, rebuilt.Raw);
             Assert.False(identical || classes.Length == 0 || classes.StartsWith("unexplained", StringComparison.Ordinal), $"{fixture}: obsolete or unexplained pin ({classes}).");
             Assert.Equal(pin[1], Sha(bytes.Span));
             Assert.Equal(pin[2], Sha(rebuilt.Raw.Span));

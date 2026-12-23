@@ -27,13 +27,13 @@ using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.IntegrationTests;
 
-/// <summary>The words a facts file may hold besides integers, flags and tag paths (plan 5.1 rule 2).</summary>
+/// <summary>The words a facts file may hold besides integers, flags and tag paths.</summary>
 internal enum FactWord
 {
     Equal,
     BuilderLower,
     BuilderHigher,
-    // The words of the VERD rows (T8 plan, section 12): the shape ids, the verdicts and the command that built the body (a cli command, or TxBuilder for trail3 when both cli commands refuse it).
+    // The words of the node-verdict rows: the shape ids, the verdicts and the command that built the body (a cli command, or TxBuilder when both cli commands refuse it).
     E3A, E3B, E3C, E3D, E10A, E10B, E10C, E10D,
     Trail3, Trail2,
     Accepted, RefusedAtBuild, RefusedAtSubmission,
@@ -41,10 +41,10 @@ internal enum FactWord
 }
 
 /// <summary>
-/// The facts writer of plan 5.1 rule 2: integers, flags, words of <see cref="FactWord"/> and constructor-tag paths, under keys of
+/// The facts writer: integers, flags, words of <see cref="FactWord"/> and constructor-tag paths, under keys of
 /// lower-case letters, digits and underscores. It has no call that takes bytes or free text.
 /// </summary>
-internal sealed partial class RcFacts(string name)
+internal sealed partial class DevnetFacts(string name)
 {
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
     private readonly SortedDictionary<string, object> _values = [with(StringComparer.Ordinal)];
@@ -77,10 +77,10 @@ internal sealed partial class RcFacts(string name)
 }
 
 /// <summary>
-/// One devnet session of the RC tests (plan 5.1 and 5.2): the wallet's funds, one node connection, the facts file and the
+/// One devnet session of the devnet chain tests: the wallet's funds, one node connection, the facts file and the
 /// unrecorded cli runner. It takes the wallet key only inside <see cref="FundedIntegrationTests.WithWalletKeyAsync"/>.
 /// </summary>
-internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFacts facts, string address, ProtocolParams parameters, JsonElement parametersJson, ResolvedInput funds) : IAsyncDisposable
+internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, DevnetFacts facts, string address, ProtocolParams parameters, JsonElement parametersJson, ResolvedInput funds) : IAsyncDisposable
 {
     internal const ulong Floor = 1_000_000_000_000;
     internal const ulong TidyLow = 5_000_000;
@@ -92,7 +92,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
     private int _waits;
     private int _accepted;
 
-    internal RcFacts Facts => facts;
+    internal DevnetFacts Facts => facts;
 
     internal ProtocolParams Parameters => parameters;
 
@@ -102,7 +102,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
 
     internal byte[] AddressBytes => WalletAddress.FromBech32(address).ToBytes();
 
-    // The wallet's key hash is only ever used in memory (plan 5.1 rule 3).
+    // The wallet's key hash is only ever used in memory.
     internal byte[] KeyHash => key.GetPublicKey().ToBlake2b224();
 
     internal ResolvedInput Funds { get; private set; } = funds;
@@ -121,7 +121,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
         JsonElement utxos = await OracleCli.QueryJsonAsync("rc-wallet-utxos", cancellationToken, "utxo", "--address", walletAddress, "--output-json");
         FundingSelection.RequireCollateralPresent(utxos, collateral);
         ResolvedInput chosen = SelectFunds(FundedIntegrationTests.ReadAdaInputs(utxos), collateral);
-        return new DevnetChain(walletKey, await NodeConnections.OpenAsync(cancellationToken), new RcFacts(factsName), walletAddress, ProtocolOracles.Parameters(parameterAnswer), parameterAnswer, chosen);
+        return new DevnetChain(walletKey, await NodeConnections.OpenAsync(cancellationToken), new DevnetFacts(factsName), walletAddress, ProtocolOracles.Parameters(parameterAnswer), parameterAnswer, chosen);
     }
 
     // The largest ADA-only output of at least 1,000,000 ADA that is not the collateral.
@@ -197,7 +197,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
     internal async Task<int[]> RefuseAsync(int step, PostMaryTransaction transaction, CancellationToken cancellationToken) =>
         RecordRefusal(step, await SubmitAsync(transaction, cancellationToken) ?? throw Fail(step));
 
-    // The bytes the node is sent for a transaction: signed by the wallet's key. They stay in memory (plan 5.1 rule 3).
+    // The bytes the node is sent for a transaction: signed by the wallet's key. They stay in memory.
     internal byte[] SignedBytes(PostMaryTransaction unsigned) => CborSerializer.Serialize(TransactionExtensions.Sign(unsigned, key));
 
     // Names the step now under way in the facts, so that a failure inside the key callback, which reaches the report as a type name only, still shows where it happened.
@@ -207,7 +207,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
         Facts.Write();
     }
 
-    // Submits a transaction the node must refuse by the Plutus failure of a script (A21: the tags 1, 0, 0, 0, then 1 and 1);
+    // Submits a transaction the node must refuse by the Plutus failure of a script (the tags 1, 0, 0, 0, then 1 and 1);
     // returns the failure's blob, which the node sends as base64 text, decoded for this process only.
     internal async Task<byte[]> RefuseByPlutusAsync(int step, PostMaryTransaction transaction, CancellationToken cancellationToken)
     {
@@ -220,7 +220,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
         return Convert.FromBase64String(Encoding.ASCII.GetString(Convert.FromHexString(failure.Groups["blob"].Value)));
     }
 
-    // Whether Ogmios's evaluateTransaction gives the units the transaction carries, redeemer by redeemer (D10 step 1); the inputs must be on chain (A15).
+    // Whether Ogmios's evaluateTransaction gives the units the transaction carries, redeemer by redeemer; the inputs must be on chain.
     internal async Task<bool> OgmiosAgreesAsync(PostMaryTransaction transaction, CancellationToken cancellationToken)
     {
         using HttpClient http = new();
@@ -249,16 +249,16 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
             && item.GetProperty("budget").GetProperty("memory").GetUInt64() == redeemer.ExUnitsMem && item.GetProperty("budget").GetProperty("cpu").GetUInt64() == redeemer.ExUnitsSteps));
     }
 
-    // One unit less in one dimension (D10 step 2): a memory unit or a step.
+    // One unit less in one dimension: a memory unit or a step.
     internal static ExUnits Less(ExUnits units, bool memory) => ExUnits.Create(memory ? units.Mem - 1 : units.Mem, memory ? units.Steps : units.Steps - 1);
 
-    // An evaluator for TxBuilder.UseEvaluator that gives the units Chrysalis measures at the node's cost models and protocol version, one unit less (D10 step 2).
+    // An evaluator for TxBuilder.UseEvaluator that gives the units Chrysalis measures at the node's cost models and protocol version, one unit less.
     internal Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<EvaluationResult>>> LessEvaluator(bool memory) => (transaction, inputs, _) =>
         Task.FromResult<IReadOnlyList<EvaluationResult>>([.. ScriptContextBuilder.EvaluateTx(Assert.IsType<ConwayTransactionBody>(transaction.Body.Value), Assert.IsType<PostAlonzoTransactionWitnessSet>(transaction.Witnesses.Value),
             inputs, null, parameters.CostModelsForScriptLanguage, (int)parameters.ProtocolVersion!.Value.Major)
             .Select(result => new EvaluationResult(result.RedeemerTag, result.Index, new ExUnitsResult(memory ? result.ExUnits.Mem - 1 : result.ExUnits.Mem, memory ? result.ExUnits.Steps : result.ExUnits.Steps - 1)))]);
 
-    // D10 for a script transaction the node must accept (plan 5.5): its units equal Ogmios's; each copy one unit less (memory, then steps) is refused by the Plutus failure
+    // For a script transaction the node must accept: its units equal Ogmios's; each copy one unit less (memory, then steps) is refused by the Plutus failure
     // of this script, the blob naming its language and bytes; then the transaction is accepted. Returns its id.
     internal async Task<string> AcceptScriptAsync(int step, PostMaryTransaction transaction, Func<bool, Task<PostMaryTransaction>> less, int language, ReadOnlyMemory<byte> script, CancellationToken cancellationToken)
     {
@@ -292,7 +292,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
         throw Fail(step);
     }
 
-    // Runs the oracle cli without recording it (plan 5.1 rule 4): its files and output hold transactions. Only the label and the exit code become facts.
+    // Runs the oracle cli without recording it: its files and output hold transactions. Only the label and the exit code become facts.
     internal async Task<(int ExitCode, string Output)> RunCliAsync(string label, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(arguments);
@@ -345,7 +345,7 @@ internal sealed partial class DevnetChain(PrivateKey key, NodeClient node, RcFac
         return Array.FindIndex(outputs, output => output.Amount.Lovelace == lovelace);
     }
 
-    // Stops a step with a fact that names it; the message is the step's number only (plan 5.1 rules 5 and 6).
+    // Stops a step with a fact that names it; the message is the step's number only.
     internal InvalidOperationException Fail(int step)
     {
         Facts.Set("failed_step", step);

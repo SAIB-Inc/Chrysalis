@@ -71,7 +71,7 @@ public class CborFrameScannerTests
     }
 
     [Fact]
-    public void RejectsTheReviewersImpossibleTwoItemFrame() => Assert.Equal(-1, CborFrameScanner.GetFrameLength(Convert.FromHexString("825A7FFFFFF9")));
+    public void RejectsAnImpossibleTwoItemFrame() => Assert.Equal(-1, CborFrameScanner.GetFrameLength(Convert.FromHexString("825A7FFFFFF9")));
 
     [Theory]
     [InlineData("", 0x5a, 5, 1)]

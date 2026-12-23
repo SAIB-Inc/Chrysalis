@@ -26,20 +26,20 @@ public sealed class CollectionCapacityAndTrackerTests
             IndefiniteStateTracker.SetIndefinite(list);
             IndefiniteStateTracker.SetIndefinite(map);
         }
-        byte[] listWire = CborSerializer.Serialize(new X32EagerIntList(list));
-        byte[] mapWire = CborSerializer.Serialize(new X32EagerIntBoolMap(map));
+        byte[] listWire = CborSerializer.Serialize(new EagerIntList(list));
+        byte[] mapWire = CborSerializer.Serialize(new EagerIntBoolMap(map));
         Assert.Equal(size < 0, listWire[0] == 0x9f);
         Assert.Equal(size < 0, mapWire[0] == 0xbf);
         Dictionary<int, bool> reference = [];
         _ = reference.EnsureCapacity(Math.Clamp(size, 0, 256));
         foreach ((int key, bool value) in map) { _ = reference.TryAdd(key, value); }
-        foreach (List<int> read in new[] { X32EagerIntList.Read(listWire).Value, X32LazyIntList.Read(listWire).Value })
+        foreach (List<int> read in new[] { EagerIntList.Read(listWire).Value, LazyIntList.Read(listWire).Value })
         {
             Assert.Equal(list, read);
             // 257+ items have caused one growth from the initial 256-entry backing array.
             Assert.Equal(listCapacity, read.Capacity);
         }
-        foreach (Dictionary<int, bool> read in new[] { X32EagerIntBoolMap.Read(mapWire).Value, X32LazyIntBoolMap.Read(mapWire).Value })
+        foreach (Dictionary<int, bool> read in new[] { EagerIntBoolMap.Read(mapWire).Value, LazyIntBoolMap.Read(mapWire).Value })
         {
             Assert.Equal(map, read);
             Assert.Equal(reference.EnsureCapacity(0), read.EnsureCapacity(0));
@@ -59,8 +59,8 @@ public sealed class CollectionCapacityAndTrackerTests
     {
         byte[] wire = Convert.FromHexString(header);
         Action read = (wire[0] & 0xE0) == 0x80
-            ? () => _ = X32EagerIntList.Read(wire)
-            : () => _ = X32EagerIntBoolMap.Read(wire);
+            ? () => _ = EagerIntList.Read(wire)
+            : () => _ = EagerIntBoolMap.Read(wire);
         void Decode() => _ = Assert.Throws<CborDecodeException>(read);
         long allocated = AllocationAssert.Measure(Decode, Decode);
         Assert.True(allocated < 64 * 1024, $"Malformed {header} allocated {allocated} B.");

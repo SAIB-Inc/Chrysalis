@@ -71,7 +71,7 @@ public class ProviderHttpTests
         AssertNoCanary(error, Canary);
     }
 
-    // L1-T2: the server's own words reach Message, the key never does (masked where the server echoed it).
+    // The server's own words reach Message, the key never does (masked where the server echoed it).
     [Fact]
     public async Task ServerReason_InMessage_KeyMasked()
     {
@@ -88,7 +88,7 @@ public class ProviderHttpTests
         AssertNoCanary(error, key);
     }
 
-    // L1-T2: Message holds at most 200 characters of the reason; Detail keeps its own limit.
+    // Message holds at most 200 characters of the reason; Detail keeps its own limit.
     [Fact]
     public async Task LongServerReason_IsCutInMessage_KeptInDetail()
     {
@@ -104,7 +104,7 @@ public class ProviderHttpTests
         Assert.Equal(new string('x', 500), error.Detail);
     }
 
-    // L1-T2: the cut of a reason never leaves half of a surrogate pair in Message.
+    // The cut of a reason never leaves half of a surrogate pair in Message.
     [Fact]
     public void LongServerReason_CutNeverSplitsASurrogatePair()
     {
@@ -112,7 +112,7 @@ public class ProviderHttpTests
         Assert.Equal("T: " + new string('x', 199) + "...", error.Message);
     }
 
-    // L1-T2: a submission whose outcome is unknown shows the server's reason once.
+    // A submission whose outcome is unknown shows the server's reason once.
     [Fact]
     public void MayHaveBeenAccepted_ShowsTheReasonOnce()
     {

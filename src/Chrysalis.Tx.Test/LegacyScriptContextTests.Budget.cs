@@ -16,7 +16,7 @@ using Xunit;
 
 namespace Chrysalis.Tx.Test;
 
-// TCTX: scripts run with the protocol's maximum execution units as their budget (cardano-ledger 95b369053f, Alonzo/Plutus/Evaluate.hs:336-394),
+// Scripts run with the protocol's maximum execution units as their budget (cardano-ledger 95b369053f, Alonzo/Plutus/Evaluate.hs:336-394),
 // and a V3 script with bytes after its program is refused (plutus 1.71.0.0, SerialisedScript.hs:261-264). The expectations are the ledger's, written here.
 public sealed partial class LegacyScriptContextTests
 {
@@ -45,7 +45,7 @@ public sealed partial class LegacyScriptContextTests
 
     // ── Controls: green on the base, and they stay green ──
 
-    // R2's builder evaluates for real, using part of the maximum.
+    // The builder of the test above evaluates for real, using part of the maximum.
     [Fact]
     public void AScriptUnderTheMaximumEvaluates()
     {

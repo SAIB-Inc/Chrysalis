@@ -207,12 +207,12 @@ public partial class GeneratorIsolationTests
         Assert.Equal(wire, SerializeICbor(extType, created));
     }
 
-    // X45-GEN: CborAny, one whole item, as the key or the value of a pair list.
+    // CborAny, one whole item, as the key or the value of a pair list.
     [Theory]
     [InlineData("CborAny", "int", "A2F6018002")]
     [InlineData("int", "CborAny", "A201F60280")]
     [InlineData("CborAny", "CborAny", "A2F6808001")]
-    // X45-GEN: an indefinite-length map, a repeated key, and tagged, nested and indefinite-length items.
+    // An indefinite-length map, a repeated key, and tagged, nested and indefinite-length items.
     [InlineData("int", "CborAny", "BF01F60280FF")]
     [InlineData("CborAny", "int", "A2F601F602")]
     [InlineData("int", "CborAny", "A201C24101029F820304FF")]

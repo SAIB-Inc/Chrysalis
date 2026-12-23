@@ -23,7 +23,7 @@ public sealed class InputOutputMappingTests
         Assert.Equal(2UL, mapping.GetInput("fee").OutputIndexes["out"]);
     }
 
-    // L1-T8 (D:4691): a reference input never added is refused by Id, as GetInput does, not answered with index 0.
+    // A reference input never added is refused by Id, as GetInput does, not answered with index 0.
     [Fact]
     public void GetReferenceInputRefusesAnIdItNeverReceived()
     {

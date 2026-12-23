@@ -12,7 +12,7 @@ using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 namespace Chrysalis.Tx.Test;
 
 /// <summary>
-/// L1-T4a, T5 and T6: a transaction that pays, withdraws or returns change on a network other than its provider's (or its own body's) is refused with a <see cref="TransactionRuleException"/>.
+/// A transaction that pays, withdraws or returns change on a network other than its provider's (or its own body's) is refused with a <see cref="TransactionRuleException"/> (the three cases below: the provider's network, a provider of an unknown network, a Byron output).
 /// </summary>
 public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture<BuilderFeeFixture>
 {
@@ -23,7 +23,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
     // A Byron address's CBOR frame: a header read takes its first byte, type 8, never a network.
     private static readonly byte[] ByronAddress = [0x82, 0xD8, 0x18, 0x41, 0xA0, 0x1A, 0x00, 0x00, 0x00, 0x00];
 
-    // T4a, the builder: the provider's network is the one the outputs must be on, in either direction.
+    // The builder: the provider's network is the one the outputs must be on, in either direction.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -36,7 +36,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         _ = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
     }
 
-    // T4a, the template, which reaches the same check through its own finalizer.
+    // The template, which reaches the same check through its own finalizer.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -69,7 +69,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         _ = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
     }
 
-    // T4a, Validate: it has no provider, so it holds the outputs to the body's own network id, and reports the one disagreement once.
+    // Validate: it has no provider, so it holds the outputs to the body's own network id, and reports the one disagreement once.
     [Fact]
     public void Validate_ReportsAnOutputOnTheOtherNetworkOnce()
     {
@@ -98,7 +98,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         Assert.Equal(without + 1, TransactionValidator.Validate(returning).Count);
     }
 
-    // T5: a provider of a network the library does not know holds the body's id, else the outputs and the change address to each other.
+    // A provider of a network the library does not know holds the body's id, else the outputs and the change address to each other.
     [Fact]
     public async Task UnknownProvider_BodyIdZeroPayingAMainnetAddress_Throws()
     {
@@ -119,7 +119,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         _ = await builder.CompleteAsync(TestContext.Current.CancellationToken);
     }
 
-    // T6: a Byron output has no network to compare, so it adds no finding beside a Shelley output of the body's own network, or beside one with no body id.
+    // A Byron output has no network to compare, so it adds no finding beside a Shelley output of the body's own network, or beside one with no body id.
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -159,7 +159,7 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
         return builder;
     }
 
-    // L1-T4b: the refusals above name the rule, from Complete() and from a template.
+    // The refusals above name the rule, from Complete() and from a template.
     [Fact]
     public async Task Complete_NamesWrongNetworkAsTheRule()
     {

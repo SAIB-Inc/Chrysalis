@@ -20,7 +20,7 @@ public sealed class ConnectTests
         TaskCompletionSource<byte[]> proposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         // SYNTHETIC from pinned OND CDDL: accept V20/magic 1.
-        Task peer = B1NodeClientApiTests.ReplyAsync(port, Convert.FromHexString("83011980148201f4"), proposed, release.Task, deadline.Token);
+        Task peer = NodeClientApiTests.ReplyAsync(port, Convert.FromHexString("83011980148201f4"), proposed, release.Task, deadline.Token);
         try
         {
             using NodeClient client = await NodeClient.ConnectAsync("127.0.0.1", await port.Task.WaitAsync(deadline.Token), NetworkType.Preprod, deadline.Token);
@@ -45,7 +45,7 @@ public sealed class ConnectTests
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
         TaskCompletionSource<byte[]> proposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task peer = B1NodeClientApiTests.ReplyAsync(port, Convert.FromHexString("830119801482182af4"), proposed, release.Task, deadline.Token);
+        Task peer = NodeClientApiTests.ReplyAsync(port, Convert.FromHexString("830119801482182af4"), proposed, release.Task, deadline.Token);
         try
         {
             N2CVersionTable offer = new(new Dictionary<N2CVersion, N2CVersionData> { [new N2CVersion(32788)] = new(42, false) });
@@ -73,7 +73,7 @@ public sealed class ConnectTests
         TaskCompletionSource<byte[]> proposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         // SYNTHETIC from pinned OND CDDL: accept V14/magic 1.
-        Task peer = B1NodeClientApiTests.ReplyAsync(port, Convert.FromHexString("83010e8401f500f4"), proposed, release.Task, deadline.Token);
+        Task peer = NodeClientApiTests.ReplyAsync(port, Convert.FromHexString("83010e8401f500f4"), proposed, release.Task, deadline.Token);
         try
         {
             await using PeerClient client = await PeerClient.ConnectAsync("127.0.0.1", await port.Task.WaitAsync(deadline.Token), NetworkType.Preprod, cancellationToken: deadline.Token);
@@ -129,7 +129,7 @@ public sealed class ConnectTests
         TaskCompletionSource<int> port = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
         // The peer waits for a proposal; the closed connection ends its read instead.
-        Task peer = B1NodeClientApiTests.ReplyAsync(port, [], new(TaskCreationOptions.RunContinuationsAsynchronously), Task.CompletedTask, deadline.Token);
+        Task peer = NodeClientApiTests.ReplyAsync(port, [], new(TaskCreationOptions.RunContinuationsAsynchronously), Task.CompletedTask, deadline.Token);
         try
         {
             // A query-mode offer fails the start before anything is sent, outside the start's own cleanup.

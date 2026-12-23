@@ -7,7 +7,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 
 namespace Chrysalis.Codec.Test;
 
-// D17 provenance (Apache-2.0): ouroboros-consensus release-ouroboros-consensus-5.4.0.0 (808e4005),
+// Provenance (Apache-2.0): ouroboros-consensus release-ouroboros-consensus-5.4.0.0 (808e4005),
 // ouroboros-consensus-cardano/golden/cardano/QueryVersion3/CardanoNodeToClientVersion19/
 // Result_Dijkstra_EmptyPParams, Result_Conway_EmptyPParams and Result_Babbage_EmptyPParams, read through ProtocolParams.
 public sealed class DijkstraParameterTests

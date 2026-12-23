@@ -12,9 +12,9 @@ using Script = Chrysalis.Codec.Types.Cardano.Core.Scripts.Script;
 
 namespace Chrysalis.Tx.Test.Fees;
 
-// DEVNET-RC-3 (T8 section 12, the VERD item): the node's verdict on each overlap and native reference-script shape, as a devnet run kept it in TestData/verd/verdicts.json (the facts of the default call
-// under "v10", of the pv11 call under "v11"; words and numbers only, no transaction and no output), and the builder's answer for the same shape rebuilt from T8's own shape builders: it builds where the node
-// accepted, and where the node refused it throws the rule's exception (an input that is also a reference input, or for RC-GATE 37a a V3 script with a byte after its program) or "Insufficient collateral funds." (E10-d).
+// The node's verdict on each overlap and native reference-script shape, as a devnet run kept it in TestData/verdicts/verdicts.json (the facts of the default call
+// under "v10", of the pv11 call under "v11"; words and numbers only, no transaction and no output), and the builder's answer for the same shape rebuilt from this class's own shape builders: it builds where the node
+// accepted, and where the node refused it throws the rule's exception (an input that is also a reference input, or a V3 script with a byte after its program) or "Insufficient collateral funds."
 public sealed partial class BuilderFeeTests
 {
     private static readonly string[] VerdictWords = ["Accepted", "RefusedAtBuild", "RefusedAtSubmission"];
@@ -59,7 +59,7 @@ public sealed partial class BuilderFeeTests
         }
     }
 
-    // The recorded file is address-free (DEVNET-RC plan D12) and has exactly the shape the facts writer gives: two calls, "v10" with ten rows and "v11" with four; every key lower-case words and digits;
+    // The recorded file is address-free and has exactly the shape the facts writer gives: two calls, "v10" with ten rows and "v11" with four; every key lower-case words and digits;
     // a verdict is one of three words and a command one of three; a tag path (at most 16 numbers of 0 to 99, as DevnetChain.TagPath writes it) stands only under a key ending "_path" and only for a refusal at
     // submission; every other value is a flag or a whole number that fits 64 bits, so that no hash, key or transaction can be kept as a number. A failure names the key, never the value.
     [Fact]
@@ -90,7 +90,7 @@ public sealed partial class BuilderFeeTests
         }
     }
 
-    // The shape of T8 section 12 as T8's own builders make it, at one protocol version, ready to complete.
+    // The shape as the rules tests' own builders make it, at one protocol version, ready to complete.
     private Func<Task<Transaction>> VerdictShape(string shape, ulong major)
     {
         ProtocolParams pp = Parameters(major);
@@ -113,7 +113,7 @@ public sealed partial class BuilderFeeTests
         };
     }
 
-    // RC-GATE 37a: a spend of the cli's V2 program and one byte after it, as a V2 script or, byte for byte, as a V3 script, under the built-in evaluator (where the trailing-bytes rule runs), with F09's collateral.
+    // A spend of the cli's V2 program and one byte after it, as a V2 script or, byte for byte, as a V3 script, under the built-in evaluator (where the trailing-bytes rule runs), with F09's collateral.
     private TxBuilder TailSpend(ProtocolParams pp, int language)
     {
         (_, _, ResolvedInput collateral, _, _) = ScriptVector();
@@ -124,5 +124,5 @@ public sealed partial class BuilderFeeTests
             .SetChangeAddress(Recipient).ProvideScript(script).ProvideCollateral([collateral]);
     }
 
-    private static JsonDocument LoadVerdicts() => JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "verd", "verdicts.json")));
+    private static JsonDocument LoadVerdicts() => JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "verdicts", "verdicts.json")));
 }

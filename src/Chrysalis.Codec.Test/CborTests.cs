@@ -72,143 +72,143 @@ public readonly partial record struct ChunkedByteList : ICborType
 }
 
 [CborSerializable, CborUnion]
-public partial interface IX6DepthOne : ICborType;
+public partial interface IDepthOne : ICborType;
 [CborSerializable, CborList]
-public partial record X6DepthOneA([CborOrder(0)] int Index, [CborOrder(1)] X6TrialLeaf Value) : CborRecord, IX6DepthOne;
+public partial record DepthOneA([CborOrder(0)] int Index, [CborOrder(1)] TrialLeaf Value) : CborRecord, IDepthOne;
 [CborSerializable, CborList]
-public partial record X6DepthOneB([CborOrder(0)] int Index, [CborOrder(1)] string Value) : CborRecord, IX6DepthOne;
+public partial record DepthOneB([CborOrder(0)] int Index, [CborOrder(1)] string Value) : CborRecord, IDepthOne;
 
 [CborSerializable, CborList]
-public partial record X6DepthOneC([CborOrder(0)] int Index, [CborOrder(1), CborIndefinite] List<int> Value) : CborRecord, IX6DepthOne;
+public partial record DepthOneC([CborOrder(0)] int Index, [CborOrder(1), CborIndefinite] List<int> Value) : CborRecord, IDepthOne;
 
 [CborSerializable, CborUnion]
-public partial interface IX6DepthTwo : ICborType;
+public partial interface IDepthTwo : ICborType;
 [CborSerializable, CborList]
-public partial record X6DepthTwoA([CborOrder(0)] int Index, [CborOrder(1)] X6TrialMiddle Value) : CborRecord, IX6DepthTwo;
+public partial record DepthTwoA([CborOrder(0)] int Index, [CborOrder(1)] TrialMiddle Value) : CborRecord, IDepthTwo;
 [CborSerializable, CborList]
-public partial record X6DepthTwoB([CborOrder(0)] int Index, [CborOrder(1)] X6TrialText Value) : CborRecord, IX6DepthTwo;
+public partial record DepthTwoB([CborOrder(0)] int Index, [CborOrder(1)] TrialText Value) : CborRecord, IDepthTwo;
 
 [CborSerializable, CborList]
-public partial record X6TrialLeaf([CborOrder(0)] int Value) : CborRecord;
+public partial record TrialLeaf([CborOrder(0)] int Value) : CborRecord;
 [CborSerializable, CborList]
-public partial record X6TrialMiddle([CborOrder(0)] X6TrialLeaf Value) : CborRecord;
+public partial record TrialMiddle([CborOrder(0)] TrialLeaf Value) : CborRecord;
 [CborSerializable, CborList]
-public partial record X6TrialText([CborOrder(0)] string Value) : CborRecord;
+public partial record TrialText([CborOrder(0)] string Value) : CborRecord;
 
 // Paired source-generated models use the same field types for the eager and deferred paths.
-public interface IX30WireValue
+public interface IWireValue
 {
     object? Unwrap();
 }
 
-public interface IX30WireValue<out T> : IX30WireValue
+public interface IWireValue<out T> : IWireValue
 {
     T Value { get; }
-    object? IX30WireValue.Unwrap() => Value;
+    object? IWireValue.Unwrap() => Value;
 }
 
 [CborSerializable]
-public partial record X30EagerArray<T>(List<T> Value) : CborRecord, IX30WireValue<List<T>>;
+public partial record EagerArray<T>(List<T> Value) : CborRecord, IWireValue<List<T>>;
 [CborSerializable]
-public readonly partial record struct X30LazyArray<T> : ICborType, IX30WireValue<List<T>>
+public readonly partial record struct LazyArray<T> : ICborType, IWireValue<List<T>>
 {
     public partial List<T> Value { get; }
 }
 
 [CborSerializable]
-public partial record X30EagerMap<TKey, TValue>(Dictionary<TKey, TValue> Value) : CborRecord, IX30WireValue<Dictionary<TKey, TValue>> where TKey : notnull;
+public partial record EagerMap<TKey, TValue>(Dictionary<TKey, TValue> Value) : CborRecord, IWireValue<Dictionary<TKey, TValue>> where TKey : notnull;
 [CborSerializable]
-public readonly partial record struct X30LazyMap<TKey, TValue> : ICborType, IX30WireValue<Dictionary<TKey, TValue>> where TKey : notnull
+public readonly partial record struct LazyMap<TKey, TValue> : ICborType, IWireValue<Dictionary<TKey, TValue>> where TKey : notnull
 {
     public partial Dictionary<TKey, TValue> Value { get; }
 }
 
 [CborSerializable, CborList]
-public partial record X30EagerListTail<T>([CborOrder(0)] uint Marker, [CborOrder(1)] T Value) : CborRecord, IX30WireValue<T>;
+public partial record EagerListTail<T>([CborOrder(0)] uint Marker, [CborOrder(1)] T Value) : CborRecord, IWireValue<T>;
 [CborSerializable, CborList]
-public readonly partial record struct X30LazyListTail<T> : ICborType, IX30WireValue<T>
+public readonly partial record struct LazyListTail<T> : ICborType, IWireValue<T>
 {
     [CborOrder(0)] public partial uint Marker { get; }
     [CborOrder(1)] public partial T Value { get; }
 }
 
 [CborSerializable, CborTag(121)]
-public partial record X30EagerTag121<T>(T Value) : CborRecord, IX30WireValue<T>;
+public partial record EagerTag121<T>(T Value) : CborRecord, IWireValue<T>;
 [CborSerializable, CborTag(121)]
-public readonly partial record struct X30LazyTag121<T> : ICborType, IX30WireValue<T>
+public readonly partial record struct LazyTag121<T> : ICborType, IWireValue<T>
 {
     public partial T Value { get; }
 }
 
 [CborSerializable, CborTag(259)]
-public partial record X30EagerTag259<T>(T Value) : CborRecord, IX30WireValue<T>;
+public partial record EagerTag259<T>(T Value) : CborRecord, IWireValue<T>;
 [CborSerializable, CborTag(259)]
-public readonly partial record struct X30LazyTag259<T> : ICborType, IX30WireValue<T>
+public readonly partial record struct LazyTag259<T> : ICborType, IWireValue<T>
 {
     public partial T Value { get; }
 }
 
 [CborSerializable, CborTag(60000)]
-public partial record X30EagerTag60000<T>(T Value) : CborRecord, IX30WireValue<T>;
+public partial record EagerTag60000<T>(T Value) : CborRecord, IWireValue<T>;
 [CborSerializable, CborTag(60000)]
-public readonly partial record struct X30LazyTag60000<T> : ICborType, IX30WireValue<T>
+public readonly partial record struct LazyTag60000<T> : ICborType, IWireValue<T>
 {
     public partial T Value { get; }
 }
 
 [CborSerializable]
-public partial record X30EagerBytes(ReadOnlyMemory<byte> Value) : CborRecord, IX30WireValue<ReadOnlyMemory<byte>>;
+public partial record EagerBytes(ReadOnlyMemory<byte> Value) : CborRecord, IWireValue<ReadOnlyMemory<byte>>;
 [CborSerializable]
-public readonly partial record struct X30LazyBytes : ICborType, IX30WireValue<ReadOnlyMemory<byte>>
+public readonly partial record struct LazyBytes : ICborType, IWireValue<ReadOnlyMemory<byte>>
 {
     public partial ReadOnlyMemory<byte> Value { get; }
 }
 
 [CborSerializable]
-public partial record X30EagerEncoded(CborEncodedValue Value) : CborRecord, IX30WireValue<CborEncodedValue>;
+public partial record EagerEncoded(CborEncodedValue Value) : CborRecord, IWireValue<CborEncodedValue>;
 [CborSerializable]
-public readonly partial record struct X30LazyEncoded : ICborType, IX30WireValue<CborEncodedValue>
+public readonly partial record struct LazyEncoded : ICborType, IWireValue<CborEncodedValue>
 {
     public partial CborEncodedValue Value { get; }
 }
 
 [CborSerializable]
-public readonly partial record struct X30LazyPrimitive<T> : ICborType, IX30WireValue<T>
+public readonly partial record struct LazyPrimitive<T> : ICborType, IWireValue<T>
 {
     public partial T Value { get; }
 }
 
 [CborSerializable]
-public partial record X32EagerAny(CborAny Value) : CborRecord;
+public partial record EagerAny(CborAny Value) : CborRecord;
 
 [CborSerializable]
-public partial record X32EagerBytesList(List<ReadOnlyMemory<byte>> Value) : CborRecord, IX30WireValue<List<ReadOnlyMemory<byte>>>;
+public partial record EagerBytesList(List<ReadOnlyMemory<byte>> Value) : CborRecord, IWireValue<List<ReadOnlyMemory<byte>>>;
 [CborSerializable]
-public readonly partial record struct X32LazyBytesList : ICborType, IX30WireValue<List<ReadOnlyMemory<byte>>>
+public readonly partial record struct LazyBytesList : ICborType, IWireValue<List<ReadOnlyMemory<byte>>>
 {
     public partial List<ReadOnlyMemory<byte>> Value { get; }
 }
 
 [CborSerializable]
-public partial record X32EagerBytesMap(Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> Value) : CborRecord, IX30WireValue<Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>>;
+public partial record EagerBytesMap(Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> Value) : CborRecord, IWireValue<Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>>;
 [CborSerializable]
-public readonly partial record struct X32LazyBytesMap : ICborType, IX30WireValue<Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>>
+public readonly partial record struct LazyBytesMap : ICborType, IWireValue<Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>>
 {
     public partial Dictionary<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>> Value { get; }
 }
 
 [CborSerializable]
-public partial record X32EagerIntList(List<int> Value) : CborRecord, IX30WireValue<List<int>>;
+public partial record EagerIntList(List<int> Value) : CborRecord, IWireValue<List<int>>;
 [CborSerializable]
-public readonly partial record struct X32LazyIntList : ICborType, IX30WireValue<List<int>>
+public readonly partial record struct LazyIntList : ICborType, IWireValue<List<int>>
 {
     public partial List<int> Value { get; }
 }
 
 [CborSerializable]
-public partial record X32EagerIntBoolMap(Dictionary<int, bool> Value) : CborRecord, IX30WireValue<Dictionary<int, bool>>;
+public partial record EagerIntBoolMap(Dictionary<int, bool> Value) : CborRecord, IWireValue<Dictionary<int, bool>>;
 [CborSerializable]
-public readonly partial record struct X32LazyIntBoolMap : ICborType, IX30WireValue<Dictionary<int, bool>>
+public readonly partial record struct LazyIntBoolMap : ICborType, IWireValue<Dictionary<int, bool>>
 {
     public partial Dictionary<int, bool> Value { get; }
 }
@@ -479,12 +479,12 @@ public class CborTests(ITestOutputHelper output)
     [Theory]
     [InlineData(false, 192)]
     [InlineData(true, 256)]
-    public void X7NestedUnionDispatchDoesNotAllocateOrThrowForRejectedCandidates(bool deep, int baselineBytesPerRead)
+    public void NestedUnionDispatchDoesNotAllocateOrThrowForRejectedCandidates(bool deep, int baselineBytesPerRead)
     {
         byte[] data = Convert.FromHexString(deep ? "8201816178" : "82016178");
         Func<bool> read = deep
-            ? () => IX6DepthTwo.Read(data, out _) is X6DepthTwoB
-            : () => IX6DepthOne.Read(data, out _) is X6DepthOneB;
+            ? () => IDepthTwo.Read(data, out _) is DepthTwoB
+            : () => IDepthOne.Read(data, out _) is DepthOneB;
         const int iterations = 1_000;
         int matches = 0;
         long bytes = AllocationAssert.Measure(
@@ -529,7 +529,7 @@ public class CborTests(ITestOutputHelper output)
         {
             AppDomain.CurrentDomain.FirstChanceException -= CountThrow;
         }
-        output.WriteLine($"X7 nested dispatch depth {(deep ? 2 : 1)}: {bytes} bytes and {throws} throws across {iterations} reads.");
+        output.WriteLine($"Nested dispatch depth {(deep ? 2 : 1)}: {bytes} bytes and {throws} throws across {iterations} reads.");
         Assert.True(bytes <= (long)baselineBytesPerRead * iterations,
             $"Expected at most {baselineBytesPerRead} bytes and no throws; observed {bytes} bytes and {throws} throws across {iterations} reads.");
         Assert.Equal(0, throws);
@@ -566,27 +566,27 @@ public class CborTests(ITestOutputHelper output)
     [Theory]
     [InlineData(false, "820181F6", "simple value or floating point")]
     [InlineData(true, "820181A0", "map")]
-    public void X7TypedErrorNamesTheDeepestFieldWhenNoCandidateMatches(bool deep, string hex, string actual)
+    public void TypedErrorNamesTheDeepestFieldWhenNoCandidateMatches(bool deep, string hex, string actual)
     {
         byte[] data = Convert.FromHexString(hex);
-        string union = deep ? nameof(IX6DepthTwo) : nameof(IX6DepthOne);
-        string path = $"Chrysalis.Codec.Test.{union}.Chrysalis.Codec.Test.{(deep ? "X6TrialText" : "X6TrialLeaf")}.Value";
+        string union = deep ? nameof(IDepthTwo) : nameof(IDepthOne);
+        string path = $"Chrysalis.Codec.Test.{union}.Chrysalis.Codec.Test.{(deep ? "TrialText" : "TrialLeaf")}.Value";
         _ = AssertExactDecodeError(() =>
         {
             if (deep)
             {
-                _ = IX6DepthTwo.Read(data);
+                _ = IDepthTwo.Read(data);
             }
             else
             {
-                _ = IX6DepthOne.Read(data);
+                _ = IDepthOne.Read(data);
             }
         }, 3, path, deep ? "text string" : "integer", actual);
     }
 
-    public static TheoryData<string, string, string, string> X30WireFixtures()
+    public static TheoryData<string, string, string, string> NestedWireFixtures()
     {
-        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "X30WireForms.json")));
+        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "NestedWireForms.json")));
         TheoryData<string, string, string, string> fixtures = [];
         foreach (JsonElement row in manifest.RootElement.GetProperty("fixtures").EnumerateArray())
         {
@@ -605,15 +605,15 @@ public class CborTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [MemberData(nameof(X30WireFixtures))]
-    public void X30EagerAndLazyDecodeEveryWireForm(string id, string hex, string sha256, string golden)
+    [MemberData(nameof(NestedWireFixtures))]
+    public void EagerAndLazyDecodeEveryNestedWireForm(string id, string hex, string sha256, string golden)
     {
         byte[] wire = Convert.FromHexString(hex);
         Assert.Equal(sha256, Convert.ToHexStringLower(SHA256.HashData(wire)));
         // A second CBOR item verifies the exact boundary of the first, including its break(s).
         byte[] withSuffix = [.. wire, 0x00];
         using JsonDocument expected = JsonDocument.Parse(golden);
-        foreach (X30Read read in X30Readers(id))
+        foreach (WireRead read in NestedReaders(id))
         {
             object? value = read(withSuffix, out int consumed);
             Assert.Equal(wire.Length, consumed);
@@ -625,95 +625,95 @@ public class CborTests(ITestOutputHelper output)
                 "IndefMapMap" => ((IDictionary)value!).Values.Cast<object>().Last(),
                 _ => value
             };
-            JsonElement actual = JsonSerializer.SerializeToElement(X30Semantic(target));
+            JsonElement actual = JsonSerializer.SerializeToElement(NestedSemantic(target));
             Assert.True(JsonElement.DeepEquals(expected.RootElement, actual), $"{id}: expected {golden}; actual {actual}.");
         }
     }
 
-    private static object? X30Semantic(object? value) => value switch
+    private static object? NestedSemantic(object? value) => value switch
     {
-        IX30WireValue field => X30Semantic(field.Unwrap()),
-        CborEncodedValue encoded => X30Semantic(encoded.Value),
+        IWireValue field => NestedSemantic(field.Unwrap()),
+        CborEncodedValue encoded => NestedSemantic(encoded.Value),
         ReadOnlyMemory<byte> bytes => new { bytes = Convert.ToHexString(bytes.Span) },
         byte[] bytes => new { bytes = Convert.ToHexString(bytes) },
-        IDictionary map => new { map = map.Keys.Cast<object>().Select(key => new[] { X30Semantic(key), X30Semantic(map[key]) }).ToArray() },
-        IList list => list.Cast<object>().Select(X30Semantic).ToArray(),
+        IDictionary map => new { map = map.Keys.Cast<object>().Select(key => new[] { NestedSemantic(key), NestedSemantic(map[key]) }).ToArray() },
+        IList list => list.Cast<object>().Select(NestedSemantic).ToArray(),
         _ => value
     };
 
-    private delegate object? X30Read(ReadOnlyMemory<byte> data, out int consumed);
+    private delegate object? WireRead(ReadOnlyMemory<byte> data, out int consumed);
 
-    private static X30Read[] X30Pair<TEager, TLazy>() where TEager : IX30WireValue where TLazy : IX30WireValue =>
-        [X30ReadModel<TEager>, X30ReadModel<TLazy>];
+    private static WireRead[] ReadPair<TEager, TLazy>() where TEager : IWireValue where TLazy : IWireValue =>
+        [ReadModel<TEager>, ReadModel<TLazy>];
 
-    private static object? X30ReadModel<T>(ReadOnlyMemory<byte> data, out int consumed) where T : IX30WireValue =>
+    private static object? ReadModel<T>(ReadOnlyMemory<byte> data, out int consumed) where T : IWireValue =>
         CborSerializer.Deserialize<T>(data, out consumed).Unwrap();
 
-    private static X30Read[] X30Readers(string id) => id switch
+    private static WireRead[] NestedReaders(string id) => id switch
     {
-        "DefArrayRoot" or "IndefArrayRoot" => X30Pair<X30EagerArray<int>, X30LazyArray<int>>(),
-        "DefArrayList" or "IndefArrayList" => X30Pair<X30EagerArray<X30EagerArray<int>>, X30LazyArray<X30LazyArray<int>>>(),
-        "DefArrayMap" => X30Pair<X30EagerMap<string, X30EagerArray<string>>, X30LazyMap<string, X30LazyArray<string>>>(),
-        "DefArrayTag" or "IndefArrayTag" => X30Pair<X30EagerTag121<X30EagerArray<int>>, X30LazyTag121<X30LazyArray<int>>>(),
-        "IndefArrayMap" => X30Pair<X30EagerMap<X30EagerArray<byte[]>, X30EagerListTail<X30EagerTag121<X30EagerArray<ulong>>>>,
-            X30LazyMap<X30LazyArray<byte[]>, X30EagerListTail<X30EagerTag121<X30EagerArray<ulong>>>>>(),
-        "DefMapRoot" => X30Pair<X30EagerMap<int, byte[]>, X30LazyMap<int, byte[]>>(),
-        "DefMapList" => X30Pair<X30EagerListTail<X30EagerMap<byte[], ulong>>, X30LazyListTail<X30LazyMap<byte[], ulong>>>(),
-        "DefMapMap" => X30Pair<X30EagerMap<int, X30EagerMap<int, byte[]>>, X30LazyMap<int, X30LazyMap<int, byte[]>>>(),
-        "DefMapTag" => X30Pair<X30EagerTag259<X30EagerMap<int, X30EagerMap<int, byte[]>>>, X30LazyTag259<X30LazyMap<int, X30LazyMap<int, byte[]>>>>(),
-        "IndefMapRoot" => X30Pair<X30EagerMap<byte[], X30EagerMap<byte[], ulong>>, X30LazyMap<byte[], X30LazyMap<byte[], ulong>>>(),
-        "IndefMapList" => X30Pair<X30EagerListTail<X30EagerMap<byte[], X30EagerMap<byte[], ulong>>>, X30LazyListTail<X30LazyMap<byte[], X30LazyMap<byte[], ulong>>>>(),
-        "IndefMapMap" => X30Pair<X30EagerMap<byte[], X30EagerMap<byte[], ulong>>, X30LazyMap<byte[], X30LazyMap<byte[], ulong>>>(),
-        "IndefMapTag" => X30Pair<X30EagerTag60000<X30EagerMap<byte[], X30EagerMap<byte[], ulong>>>, X30LazyTag60000<X30LazyMap<byte[], X30LazyMap<byte[], ulong>>>>(),
-        "BytesRoot" => [X30ReadModel<X30EagerBytes>, X30ReadModel<X30LazyBytes>, CborSerializer.Deserialize<byte[]>, X30ReadModel<X30LazyPrimitive<byte[]>>],
-        "BytesList" => X30Pair<X30EagerArray<X30EagerBytes>, X30LazyArray<X30LazyBytes>>(),
-        "BytesMap" => X30Pair<X30EagerMap<int, X30EagerBytes>, X30LazyMap<int, X30LazyBytes>>(),
-        "BytesTag" => X30Pair<X30EagerTag60000<X30EagerBytes>, X30LazyTag60000<X30LazyBytes>>(),
+        "DefArrayRoot" or "IndefArrayRoot" => ReadPair<EagerArray<int>, LazyArray<int>>(),
+        "DefArrayList" or "IndefArrayList" => ReadPair<EagerArray<EagerArray<int>>, LazyArray<LazyArray<int>>>(),
+        "DefArrayMap" => ReadPair<EagerMap<string, EagerArray<string>>, LazyMap<string, LazyArray<string>>>(),
+        "DefArrayTag" or "IndefArrayTag" => ReadPair<EagerTag121<EagerArray<int>>, LazyTag121<LazyArray<int>>>(),
+        "IndefArrayMap" => ReadPair<EagerMap<EagerArray<byte[]>, EagerListTail<EagerTag121<EagerArray<ulong>>>>,
+            LazyMap<LazyArray<byte[]>, EagerListTail<EagerTag121<EagerArray<ulong>>>>>(),
+        "DefMapRoot" => ReadPair<EagerMap<int, byte[]>, LazyMap<int, byte[]>>(),
+        "DefMapList" => ReadPair<EagerListTail<EagerMap<byte[], ulong>>, LazyListTail<LazyMap<byte[], ulong>>>(),
+        "DefMapMap" => ReadPair<EagerMap<int, EagerMap<int, byte[]>>, LazyMap<int, LazyMap<int, byte[]>>>(),
+        "DefMapTag" => ReadPair<EagerTag259<EagerMap<int, EagerMap<int, byte[]>>>, LazyTag259<LazyMap<int, LazyMap<int, byte[]>>>>(),
+        "IndefMapRoot" => ReadPair<EagerMap<byte[], EagerMap<byte[], ulong>>, LazyMap<byte[], LazyMap<byte[], ulong>>>(),
+        "IndefMapList" => ReadPair<EagerListTail<EagerMap<byte[], EagerMap<byte[], ulong>>>, LazyListTail<LazyMap<byte[], LazyMap<byte[], ulong>>>>(),
+        "IndefMapMap" => ReadPair<EagerMap<byte[], EagerMap<byte[], ulong>>, LazyMap<byte[], LazyMap<byte[], ulong>>>(),
+        "IndefMapTag" => ReadPair<EagerTag60000<EagerMap<byte[], EagerMap<byte[], ulong>>>, LazyTag60000<LazyMap<byte[], LazyMap<byte[], ulong>>>>(),
+        "BytesRoot" => [ReadModel<EagerBytes>, ReadModel<LazyBytes>, CborSerializer.Deserialize<byte[]>, ReadModel<LazyPrimitive<byte[]>>],
+        "BytesList" => ReadPair<EagerArray<EagerBytes>, LazyArray<LazyBytes>>(),
+        "BytesMap" => ReadPair<EagerMap<int, EagerBytes>, LazyMap<int, LazyBytes>>(),
+        "BytesTag" => ReadPair<EagerTag60000<EagerBytes>, LazyTag60000<LazyBytes>>(),
         "BytesRootPlutus" => [static (data, out consumed) => PlutusBoundedBytes.Read(data, out consumed).Value],
-        "BytesEncoded" => X30Pair<X30EagerEncoded, X30LazyEncoded>(),
+        "BytesEncoded" => ReadPair<EagerEncoded, LazyEncoded>(),
         _ => throw new ArgumentOutOfRangeException(nameof(id), id, "Missing reader pair for the fixture.")
     };
 
     [Fact]
-    public void X30WrongTypeAfterValidListSibling()
+    public void WrongTypeAfterValidListSibling()
     {
         byte[] data = Convert.FromHexString("A100820141FF"); // {0: [1, h'FF']}
-        string child = $"{typeof(X30EagerArray<int>).FullName}.Chrysalis.Codec.Test.X30EagerArray<T>.Value.System.Int32";
-        _ = AssertExactDecodeError(() => X30EagerMap<int, X30EagerArray<int>>.Read(data), 5,
-            $"Chrysalis.Codec.Test.X30EagerMap<TKey, TValue>.Value.{child}", "integer", "byte string");
-        X30LazyMap<int, X30EagerArray<int>> lazy = X30LazyMap<int, X30EagerArray<int>>.Read(data);
+        string child = $"{typeof(EagerArray<int>).FullName}.Chrysalis.Codec.Test.EagerArray<T>.Value.System.Int32";
+        _ = AssertExactDecodeError(() => EagerMap<int, EagerArray<int>>.Read(data), 5,
+            $"Chrysalis.Codec.Test.EagerMap<TKey, TValue>.Value.{child}", "integer", "byte string");
+        LazyMap<int, EagerArray<int>> lazy = LazyMap<int, EagerArray<int>>.Read(data);
         _ = AssertExactDecodeError(() => _ = lazy.Value, 5,
-            $"Chrysalis.Codec.Test.X30LazyMap<TKey, TValue>.Value.entry.{child}", "integer", "byte string");
+            $"Chrysalis.Codec.Test.LazyMap<TKey, TValue>.Value.entry.{child}", "integer", "byte string");
     }
 
     [Fact]
-    public void X30WrongTypeAfterMultibyteMapKey()
+    public void WrongTypeAfterMultibyteMapKey()
     {
         byte[] data = Convert.FromHexString("81A20001190100F6"); // [{0: 1, 256: null}]
-        string child = $"{typeof(X30EagerMap<int, int>).FullName}.Chrysalis.Codec.Test.X30EagerMap<TKey, TValue>.Value.System.Int32";
-        _ = AssertExactDecodeError(() => X30EagerArray<X30EagerMap<int, int>>.Read(data), 8,
-            $"Chrysalis.Codec.Test.X30EagerArray<T>.Value.{child}", "integer", "simple value or floating point");
-        X30LazyArray<X30EagerMap<int, int>> lazy = X30LazyArray<X30EagerMap<int, int>>.Read(data);
+        string child = $"{typeof(EagerMap<int, int>).FullName}.Chrysalis.Codec.Test.EagerMap<TKey, TValue>.Value.System.Int32";
+        _ = AssertExactDecodeError(() => EagerArray<EagerMap<int, int>>.Read(data), 8,
+            $"Chrysalis.Codec.Test.EagerArray<T>.Value.{child}", "integer", "simple value or floating point");
+        LazyArray<EagerMap<int, int>> lazy = LazyArray<EagerMap<int, int>>.Read(data);
         _ = AssertExactDecodeError(() => _ = lazy.Value, 8,
-            $"Chrysalis.Codec.Test.X30LazyArray<T>.Value.item.{child}", "integer", "simple value or floating point");
+            $"Chrysalis.Codec.Test.LazyArray<T>.Value.item.{child}", "integer", "simple value or floating point");
     }
 
     [Fact]
-    public void X30TruncatedNestedByteString()
+    public void TruncatedNestedByteString()
     {
         byte[] data = Convert.FromHexString("A1008142AA"); // {0: [bytes(2) with only AA]}
-        string child = $"{typeof(X30EagerArray<byte[]>).FullName}.Chrysalis.Codec.Test.X30EagerArray<T>.Value.System.Byte[]";
-        _ = AssertExactDecodeError(() => X30EagerMap<int, X30EagerArray<byte[]>>.Read(data), 4,
-            $"Chrysalis.Codec.Test.X30EagerMap<TKey, TValue>.Value.{child}", "byte string", "end of input");
-        // Lazy Read must first find the root's boundary. X6's facade wraps that scan failure.
-        Type lazyType = typeof(X30LazyMap<int, X30EagerArray<byte[]>>);
-        _ = AssertExactDecodeError(() => CborSerializer.Deserialize<X30LazyMap<int, X30EagerArray<byte[]>>>(data, out _), 4,
+        string child = $"{typeof(EagerArray<byte[]>).FullName}.Chrysalis.Codec.Test.EagerArray<T>.Value.System.Byte[]";
+        _ = AssertExactDecodeError(() => EagerMap<int, EagerArray<byte[]>>.Read(data), 4,
+            $"Chrysalis.Codec.Test.EagerMap<TKey, TValue>.Value.{child}", "byte string", "end of input");
+        // Lazy Read must first find the root's boundary. The facade wraps that scan failure.
+        Type lazyType = typeof(LazyMap<int, EagerArray<byte[]>>);
+        _ = AssertExactDecodeError(() => CborSerializer.Deserialize<LazyMap<int, EagerArray<byte[]>>>(data, out _), 4,
             lazyType.FullName!, lazyType.ToString(), "end of input");
     }
 
-    public static TheoryData<string, string, string, string, int, string?, bool?> X32WireFixtures()
+    public static TheoryData<string, string, string, string, int, string?, bool?> ByteWireFixtures()
     {
-        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "X32WireForms.json")));
+        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "ByteWireForms.json")));
         TheoryData<string, string, string, string, int, string?, bool?> fixtures = [];
         foreach (JsonElement row in manifest.RootElement.GetProperty("fixtures").EnumerateArray())
         {
@@ -727,8 +727,8 @@ public class CborTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [MemberData(nameof(X32WireFixtures))]
-    public void X32ChunkedPayloadsAndRedeemerSplices(string id, string hex, string hash, string golden, int payloadOffset, string? joined, bool? indefinite)
+    [MemberData(nameof(ByteWireFixtures))]
+    public void ChunkedPayloadsAndRedeemerSplices(string id, string hex, string hash, string golden, int payloadOffset, string? joined, bool? indefinite)
     {
         byte[] wire = Convert.FromHexString(hex);
         Assert.Equal(hash, Convert.ToHexStringLower(SHA256.HashData(wire)));
@@ -774,7 +774,7 @@ public class CborTests(ITestOutputHelper output)
             }
             return;
         }
-        foreach (X30Read read in X32Readers(id))
+        foreach (WireRead read in ByteReaders(id))
         {
             object? result = read(data, out int consumed);
             Assert.Equal(wire.Length, consumed);
@@ -784,31 +784,31 @@ public class CborTests(ITestOutputHelper output)
                 Assert.Same(padded, view.Array);
                 Assert.Equal(payloadOffset + 1, view.Offset);
             }
-            JsonElement actual = JsonSerializer.SerializeToElement(X32Semantic(result));
+            JsonElement actual = JsonSerializer.SerializeToElement(ByteSemantic(result));
             Assert.True(JsonElement.DeepEquals(expected.RootElement, actual), $"{id}: expected {golden}; actual {actual}.");
         }
     }
 
-    private static object? X32Semantic(object? value) => value switch
+    private static object? ByteSemantic(object? value) => value switch
     {
-        CborEncodedValue encoded => X32Semantic(encoded.Value),
+        CborEncodedValue encoded => ByteSemantic(encoded.Value),
         ReadOnlyMemory<byte> bytes => Convert.ToHexString(bytes.Span),
         byte[] bytes => Convert.ToHexString(bytes),
         { } id when id.GetType().IsDefined(typeof(CborHashAttribute), false) => id.ToString()!.ToUpperInvariant(),
-        IDictionary map => map.Keys.Cast<object>().SelectMany(key => new[] { X32Semantic(key), X32Semantic(map[key]) }).ToArray(),
-        IList list => list.Cast<object>().Select(X32Semantic).ToArray(),
+        IDictionary map => map.Keys.Cast<object>().SelectMany(key => new[] { ByteSemantic(key), ByteSemantic(map[key]) }).ToArray(),
+        IList list => list.Cast<object>().Select(ByteSemantic).ToArray(),
         _ => value
     };
 
-    private static X30Read[] X32Readers(string id) => id switch
+    private static WireRead[] ByteReaders(string id) => id switch
     {
-        "BareMemory" or "TaggedEmptyMemory" or "TaggedDefiniteMemory" => X30Pair<X30EagerBytes, X30LazyBytes>(),
-        "TaggedMemory" => [X30ReadModel<X30EagerBytes>, X30ReadModel<X30LazyBytes>, CborSerializer.Deserialize<byte[]>,
+        "BareMemory" or "TaggedEmptyMemory" or "TaggedDefiniteMemory" => ReadPair<EagerBytes, LazyBytes>(),
+        "TaggedMemory" => [ReadModel<EagerBytes>, ReadModel<LazyBytes>, CborSerializer.Deserialize<byte[]>,
             static (data, out consumed) => CborBytes.Read(data, out consumed).Value,
             static (data, out consumed) => PlutusBoundedBytes.Read(data, out consumed).Value],
-        "ListMemory" => X30Pair<X32EagerBytesList, X32LazyBytesList>(),
-        "MapMemory" => X30Pair<X32EagerBytesMap, X32LazyBytesMap>(),
-        "EagerEncodedBare" or "EagerEncodedNestedTags" => [X30ReadModel<X30EagerEncoded>],
+        "ListMemory" => ReadPair<EagerBytesList, LazyBytesList>(),
+        "MapMemory" => ReadPair<EagerBytesMap, LazyBytesMap>(),
+        "EagerEncodedBare" or "EagerEncodedNestedTags" => [ReadModel<EagerEncoded>],
         "BigUintMagnitude" => [static (data, out consumed) => PlutusBigUint.Read(data, out consumed).Value],
         "ScriptBytes" => [static (data, out consumed) => PlutusV1Script.Read(data, out consumed).ScriptBytes],
         "DatumHash" => [static (data, out consumed) => DatumHashOption.Read(data, out consumed).DatumHash],
@@ -816,13 +816,13 @@ public class CborTests(ITestOutputHelper output)
         "ScriptReference" => [static (data, out consumed) => PostAlonzoTransactionOutput.Read(data, out consumed).ScriptRef],
         "ScriptWitnesses" => [static (data, out consumed) => PostAlonzoTransactionWitnessSet.Read(data, out consumed).PlutusV1Scripts!.Value.Single()],
         "TaggedDefiniteText" => [CborSerializer.Deserialize<string>, static (data, out consumed) => CborString.Read(data, out consumed).Value],
-        _ => throw new ArgumentOutOfRangeException(nameof(id), id, "Missing X32 reader.")
+        _ => throw new ArgumentOutOfRangeException(nameof(id), id, "Missing byte wire-form reader.")
     };
 
     [Theory]
     [InlineData("D8")]
     [InlineData("DC")]
-    public void X32MalformedTagsKeepTheirExistingTypedError(string hex)
+    public void MalformedTagsKeepTheirExistingTypedError(string hex)
     {
         byte[] data = Convert.FromHexString(hex);
         _ = AssertDecodeError(() => CborBytes.Read(data), 0, "CborBytes.Value");
@@ -833,7 +833,7 @@ public class CborTests(ITestOutputHelper output)
     [InlineData(false, "D81842FF")]
     [InlineData(false, "D9EA605F4100")]
     [InlineData(true, "D9EA606261")]
-    public void X32DirectScalarCallersCatchTypedErrorsOnTruncatedTaggedContent(bool text, string hex)
+    public void DirectScalarCallersCatchTypedErrorsOnTruncatedTaggedContent(bool text, string hex)
     {
         byte[] data = Convert.FromHexString(hex);
         void Read()
@@ -857,17 +857,17 @@ public class CborTests(ITestOutputHelper output)
     [Theory]
     [InlineData(false, "42FF")]
     [InlineData(true, "6261")]
-    public void X32DirectUntaggedScalarTruncationKeepsTheExistingException(bool text, string hex)
+    public void DirectUntaggedScalarTruncationKeepsTheExistingException(bool text, string hex)
     {
         byte[] data = Convert.FromHexString(hex);
         _ = Assert.Throws<SAIB.Cbor.CborException>(() => text ? (ICborType)CborString.Read(data) : CborBytes.Read(data));
     }
 
     [Fact]
-    public void X32TaggedEncodedGenericReaderAndRawSlice()
+    public void TaggedEncodedGenericReaderAndRawSlice()
     {
         byte[] data = Convert.FromHexString("D8185F4182420102FF00");
-        CborAny any = X32EagerAny.Read(data, out int consumed).Value;
+        CborAny any = EagerAny.Read(data, out int consumed).Value;
         Assert.Equal(data.Length - 1, consumed);
         Assert.True(data.AsSpan(0, consumed).SequenceEqual(any.Raw.Span));
         CborEncodedValue wrapped = GenericSerializationUtil.ReadAnyWithConsumed<CborEncodedValue>(data, out consumed)!;
@@ -879,29 +879,29 @@ public class CborTests(ITestOutputHelper output)
     [InlineData("820141FF", "item", 3, "integer", "byte string")]
     [InlineData("A141FFF5", "entry", 2, "integer", "byte string")]
     [InlineData("A119010041FF", "entry", 5, "boolean", "byte string")]
-    public void X32ClosedCollectionErrorsNameTheItem(string hex, string slot, int offset, string expected, string actual)
+    public void ClosedCollectionErrorsNameTheItem(string hex, string slot, int offset, string expected, string actual)
     {
         byte[] wire = Convert.FromHexString(hex);
         if (slot == "item")
         {
-            _ = AssertExactDecodeError(() => X32EagerIntList.Read(wire), offset, "Chrysalis.Codec.Test.X32EagerIntList.Value", expected, actual);
-            _ = AssertExactDecodeError(() => _ = X32LazyIntList.Read(wire).Value, offset, "Chrysalis.Codec.Test.X32LazyIntList.Value.item", expected, actual);
+            _ = AssertExactDecodeError(() => EagerIntList.Read(wire), offset, "Chrysalis.Codec.Test.EagerIntList.Value", expected, actual);
+            _ = AssertExactDecodeError(() => _ = LazyIntList.Read(wire).Value, offset, "Chrysalis.Codec.Test.LazyIntList.Value.item", expected, actual);
         }
         else
         {
-            _ = AssertExactDecodeError(() => X32EagerIntBoolMap.Read(wire), offset, "Chrysalis.Codec.Test.X32EagerIntBoolMap.Value", expected, actual);
-            _ = AssertExactDecodeError(() => _ = X32LazyIntBoolMap.Read(wire).Value, offset, "Chrysalis.Codec.Test.X32LazyIntBoolMap.Value.entry", expected, actual);
+            _ = AssertExactDecodeError(() => EagerIntBoolMap.Read(wire), offset, "Chrysalis.Codec.Test.EagerIntBoolMap.Value", expected, actual);
+            _ = AssertExactDecodeError(() => _ = LazyIntBoolMap.Read(wire).Value, offset, "Chrysalis.Codec.Test.LazyIntBoolMap.Value.entry", expected, actual);
         }
     }
 
     [Fact]
-    public void X32ClosedCollectionErrorsStillNameTheHeaderType()
+    public void ClosedCollectionErrorsStillNameTheHeaderType()
     {
         byte[] wire = [0x00];
-        _ = AssertExactDecodeError(() => X32EagerIntList.Read(wire), 1, "Chrysalis.Codec.Test.X32EagerIntList.Value", "array", "unsigned integer");
-        _ = AssertExactDecodeError(() => X32LazyIntList.Read(wire), 0, "Chrysalis.Codec.Test.X32LazyIntList.Value", "array", "unsigned integer");
-        _ = AssertExactDecodeError(() => X32EagerIntBoolMap.Read(wire), 1, "Chrysalis.Codec.Test.X32EagerIntBoolMap.Value", "map", "unsigned integer");
-        _ = AssertExactDecodeError(() => X32LazyIntBoolMap.Read(wire), 0, "Chrysalis.Codec.Test.X32LazyIntBoolMap.Value", "map", "unsigned integer");
+        _ = AssertExactDecodeError(() => EagerIntList.Read(wire), 1, "Chrysalis.Codec.Test.EagerIntList.Value", "array", "unsigned integer");
+        _ = AssertExactDecodeError(() => LazyIntList.Read(wire), 0, "Chrysalis.Codec.Test.LazyIntList.Value", "array", "unsigned integer");
+        _ = AssertExactDecodeError(() => EagerIntBoolMap.Read(wire), 1, "Chrysalis.Codec.Test.EagerIntBoolMap.Value", "map", "unsigned integer");
+        _ = AssertExactDecodeError(() => LazyIntBoolMap.Read(wire), 0, "Chrysalis.Codec.Test.LazyIntBoolMap.Value", "map", "unsigned integer");
     }
 
     private static CborDecodeException AssertExactDecodeError(Action decode, int offset, string path, string expected, string actual)
@@ -1057,9 +1057,9 @@ public class CborTests(ITestOutputHelper output)
     [Fact]
     public void DeserializeAlonzoWithDuplicateKey()
     {
-        JsonElement golden = X7Tests.ReadPallasGolden("metadata");
+        JsonElement golden = WireEdgeCaseTests.ReadPallasGolden("metadata");
         byte[] raw = LoadTestBlock(golden.GetProperty("source").GetString()!);
-        X7Tests.AssertPallasInput(golden, raw);
+        WireEdgeCaseTests.AssertPallasInput(golden, raw);
         AlonzoCompatibleBlock block = AlonzoCompatibleBlock.Read(raw);
         Metadata labels = block.AuxiliaryDataSet.Value[golden.GetProperty("transactionIndex").GetInt32()] switch
         {
@@ -1072,7 +1072,7 @@ public class CborTests(ITestOutputHelper output)
         MetadatumMap policy = Assert.IsType<MetadatumMap>(Assert.Single(label.Value, pair => pair.Value is MetadatumMap).Value.Value);
         KeyValuePair<TransactionMetadatum, TransactionMetadatum>[] repetitions = [.. policy.Value.Where(pair =>
             pair.Key is MetadatumText key && key.Value == "LoveForCrypto1of25")];
-        Assert.Equal(X7Tests.PallasPairs(golden), repetitions.Select(pair =>
+        Assert.Equal(WireEdgeCaseTests.PallasPairs(golden), repetitions.Select(pair =>
             (Convert.ToHexStringLower(pair.Key.Raw.Span), Convert.ToHexStringLower(pair.Value.Raw.Span))));
         Assert.Equal(policy.Raw.ToArray(), MetadatumMap.Create(policy.Value).Raw.ToArray());
         Assert.Equal(raw, AlonzoCompatibleBlock.Create(block.Header, block.TransactionBodies, block.TransactionWitnessSets,

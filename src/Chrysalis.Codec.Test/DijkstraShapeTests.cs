@@ -12,7 +12,7 @@ using CScript = Chrysalis.Codec.Types.Cardano.Core.Scripts.Script;
 namespace Chrysalis.Codec.Test;
 
 /// <summary>
-/// The Dijkstra shapes (C6). Shapes come from the CDDL at the ledger commit 95b369053fd3, bytes from DJ (the capture of cardano-node 11.2.1, pinned by
+/// The Dijkstra shapes. Shapes come from the CDDL at the ledger commit 95b369053fd3, bytes from DJ (the capture of cardano-node 11.2.1, pinned by
 /// SHA-256), from the ledger's golden transaction (TXG) and from the token lists of its binary golden tests (LG), values from its example (LE) and DJ's manifest.
 /// No expected value is read back from Chrysalis's own encoder.
 /// </summary>
@@ -25,7 +25,7 @@ public class DijkstraShapeTests
     private const string Block3Sha = "d74e9a18a1eb01d7503b3efb6b8a7cbad42d081fd7df85d68505ebf815cb9826";
     private const string ConwayTransactionSha = "15e35eb8559b872f6f00bafc470679ca9f2a2a9b879d6d580565589bbd902d9f";
     private const string GoldenSha = "1d5a8b413456d213ca5a4c3c93bcda106317f9fe00bd9b679a53d7b269acb38d";
-    private const string GoldenPath = "X8Sources/ledger/dijkstra.cbor";
+    private const string GoldenPath = "UpstreamGoldens/ledger/dijkstra.cbor";
 
     // DJ block-2 (860 bytes): `82 08 82` envelope and block, the header [header body, KES signature] at 3 to 855, and the block body `83 80 F6 F6` at 856.
     // The header body is `8A` at 4 and its ten fields at 5 to 404; the signature is `59 01 C0` and 448 bytes at 405 to 855.
@@ -165,7 +165,7 @@ public class DijkstraShapeTests
     public void EraLessBodyReadKeepsConwayKeys()
     {
         byte[] conway = FreshReencodeTests.Verified(
-            Path.Combine(FreshReencodeTests.RepositoryRoot(), "src", "Chrysalis.Codec.Test", "TestData", "X8Sources", "ledger", "conway.cbor"),
+            Path.Combine(FreshReencodeTests.RepositoryRoot(), "src", "Chrysalis.Codec.Test", "TestData", "UpstreamGoldens", "ledger", "conway.cbor"),
             "af8e6ddbe10cf726dd56ffb41a92830bca723954c287413a4c1077774d5679b3");
         PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(Transaction.Read(conway, Era.Conway).Value);
         byte[] bodyBytes = transaction.Body.Raw.ToArray();
@@ -208,8 +208,8 @@ public class DijkstraShapeTests
         Assert.Equal(invalid, seen);
     }
 
-    // C15: the twelve-field header body of the CDDL (ten fields of DJ's 64739 header, then `F4` and `F6`) is neither of the two header bodies the model has.
-    // If this reads, D3 (a) no longer holds.
+    // The twelve-field header body of the CDDL (ten fields of DJ's 64739 header, then `F4` and `F6`) is neither of the two header bodies the model has.
+    // If this reads, a tag-8 block whose header has twelve fields no longer decodes lazily and its header no longer throws CborDecodeException when read.
     [Fact]
     public void TwelveFieldHeaderBodyIsRefused() => _ = Assert.Throws<CborDecodeException>(() => BlockHeaderBody.Read(TwelveFieldHeaderBody()));
 
@@ -219,7 +219,7 @@ public class DijkstraShapeTests
         return [0x8C, .. block.AsSpan(HeaderBodyFields, SignatureStart - HeaderBodyFields), 0xF4, 0xF6];
     }
 
-    // D3 (a): a tag-8 block whose header has twelve fields decodes lazily and throws CborDecodeException when its header is read, so a follower that catches
+    // A tag-8 block whose header has twelve fields decodes lazily and throws CborDecodeException when its header is read, so a follower that catches
     // UnknownEraException at a fork does not catch it. (862 bytes: `82 08 82`, the header `82 8C` + the ten fields + `F4 F6` + the KES signature, `83 80 F6 F6`.)
     [Fact]
     public void TwelveFieldHeaderBlockDecodesAndItsHeaderThrowsCborDecodeException()
@@ -233,7 +233,7 @@ public class DijkstraShapeTests
         _ = Assert.Throws<CborDecodeException>(() => decoded.Block.Header.HeaderBody);
     }
 
-    // X19 m1: the four list enumerators pick the era by hand, so a new case would give an empty foreach and no compile error. A block of two Dijkstra
+    // The four list enumerators pick the era by hand, so a new case would give an empty foreach and no compile error. A block of two Dijkstra
     // transactions (one valid with an input and an output, one invalid and empty) is walked by foreach and through IEnumerable<T>.
     [Fact]
     public void DijkstraBlockListsEnumerateThroughBothPaths()
@@ -274,11 +274,11 @@ public class DijkstraShapeTests
         Assert.Equal(sets, linqSets);
     }
 
-    // ---- The new types and members, by name (S2a's second part) ----
+    // ---- The new types and members, by name ----
 
     private const string HashTxSha = "8f4b69bf93ef766bcc7aff533866878cf2ae4a52c6a27f123f7837665db232ae";
 
-    // W1: the ledger's header body has twelve fields, so the block's header is the model's ten-field case; DJ's headers carry protocol version (12, 0).
+    // The ledger's header body has twelve fields, so the block's header is the model's ten-field case; DJ's headers carry protocol version (12, 0).
     [Theory]
     [InlineData("block-2.cbor", Block2Sha)]
     [InlineData("block-3.cbor", Block3Sha)]
@@ -293,7 +293,7 @@ public class DijkstraShapeTests
         Assert.Null(block.Body.PerasCertificate);
     }
 
-    // W3: TXG, the ledger's golden transaction, with every key of its body read. Values are LE's (`Examples.hs:264-360`, `:483-490`) and the golden's own bytes;
+    // TXG, the ledger's golden transaction, with every key of its body read. Values are LE's (`Examples.hs:264-360`, `:483-490`) and the golden's own bytes;
     // the hashes and account bytes below are cut from the golden (SHA-256 pinned above), not produced by this code.
     [Fact]
     public void LedgerGoldenTransactionEveryField()
@@ -378,7 +378,7 @@ public class DijkstraShapeTests
         Assert.Equal(Hex("4701000022220011"), Assert.Single(transaction.AuxiliaryData!.Value.PlutusV4Scripts!.Value).ToArray());
     }
 
-    // W4: the ledger hashes a Dijkstra transaction as Blake2b-256 of the hashes of its body, its witness set and its auxiliary data, then the flag byte
+    // The ledger hashes a Dijkstra transaction as Blake2b-256 of the hashes of its body, its witness set and its auxiliary data, then the flag byte
     // (`src/Tx.hs:461-470`). The result is `hashtx.hex`: the three slices are the ledger's, byte for byte.
     [Fact]
     public void LedgerHashOfTheGoldenTransaction()
@@ -416,7 +416,7 @@ public class DijkstraShapeTests
         Assert.Null(sub.AuxiliaryData);
     }
 
-    // W8 (CDDL `:644`): a guard may be a bare key hash, and `RequiredSigners` is null for the new case (D6); a Conway body has no guards.
+    // CDDL `:644`: a guard may be a bare key hash, and `RequiredSigners` is null for the new case; a Conway body has no guards.
     [Fact]
     public void KeyHashGuardsReadThroughGuards()
     {
@@ -433,7 +433,7 @@ public class DijkstraShapeTests
         Assert.Null(body.Guards);
     }
 
-    // W9 (CDDL `:860`, `src/Scripts.hs:684-688`): an interval that is one amount.
+    // CDDL `:860`, `src/Scripts.hs:684-688`: an interval that is one amount.
     [Fact]
     public void BalanceIntervalOfOneAmountReads()
     {
@@ -480,7 +480,7 @@ public class DijkstraShapeTests
     [Fact]
     public void RepeatedKeyFiveOfAuxiliaryDataIsRefused() => _ = Assert.Throws<CborDecodeException>(() => AuxiliaryData.Read(Hex("D90103A205800580")));
 
-    // W12: index 3 keeps its ten-element case (the TXG certificate without its key) and reads the eleven-element form with `nil` as no key (`core.State.StakePool.hs:754-756`).
+    // Index 3 keeps its ten-element case (the TXG certificate without its key) and reads the eleven-element form with `nil` as no key (`core.State.StakePool.hs:754-756`).
     [Fact]
     public void PoolRegistrationWithoutAKeyKeepsTheTenElementCase()
     {
@@ -513,7 +513,7 @@ public class DijkstraShapeTests
         return slice;
     }
 
-    // W16: a freshly made V4 script serialises to the ledger's bytes, bare and as a reference, and reads back as case 4 of `Script`.
+    // A freshly made V4 script serialises to the ledger's bytes, bare and as a reference, and reads back as case 4 of `Script`.
     [Theory]
     [InlineData(false, "8204484701000022220011")]
     [InlineData(true, "D8184B8204484701000022220011")]

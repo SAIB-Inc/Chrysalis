@@ -1,7 +1,7 @@
 {
   "source": "https://github.com/cardano-scaling/cardano-blueprint",
   "commit": "0f0c17e1ca24b062c868d216ae50708fc19c83ab",
-  "pinnedBy": "G6b: the cardano-blueprint ledger conformance vectors at the revision ouroboros-mock v0.21.3 pins; dumped from the cardano-ledger Conway test suite at SundaeSwap-finance/cardano-ledger-conformance-tests 34365e427e6507442fd8079ddece9f4a565bf1b9",
+  "pinnedBy": "The cardano-blueprint ledger conformance vectors at the revision ouroboros-mock v0.21.3 pins; dumped from the cardano-ledger Conway test suite at SundaeSwap-finance/cardano-ledger-conformance-tests 34365e427e6507442fd8079ddece9f4a565bf1b9",
   "licence": "Apache-2.0",
   "tree": { "path": "src/ledger/conformance-test-vectors", "id": "b8eedec480f773b40be0a94862312cd3a016ebf8" },
   "blobs": {

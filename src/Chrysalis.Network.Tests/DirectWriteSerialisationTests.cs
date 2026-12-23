@@ -93,7 +93,7 @@ public class DirectWriteSerialisationTests
 
     private static async Task DrainBackpressureFramesAsync(PipeReader reader, CancellationToken token)
     {
-        int[] message = N15SegmentTests.SegmentLengths(ushort.MaxValue);
+        int[] message = SegmentSplitTests.SegmentLengths(ushort.MaxValue);
         int muxed = 0;
         int raw = 0;
         while (muxed + raw < (2 * message.Length) + 1)
