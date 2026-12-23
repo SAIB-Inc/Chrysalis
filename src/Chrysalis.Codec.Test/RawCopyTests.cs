@@ -1,6 +1,7 @@
 using System.Buffers;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Network.Cbor.LocalStateQuery;
 using Microsoft.CodeAnalysis;
@@ -8,7 +9,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Chrysalis.Codec.Test;
 
-/// <summary>A decoded record class keeps its bytes until a field is assigned; then it writes the change (#262).</summary>
+/// <summary>A decoded record class keeps its bytes until a field is assigned; then it writes the change (#262). One that declares a settable member in its body keeps none.</summary>
 public class RawCopyTests
 {
     [Theory]
@@ -60,6 +61,41 @@ public class RawCopyTests
         byte[] forced = Convert.FromHexString("1803");
         OwnBytesNumber changed = rawLast ? decoded with { Value = 2, Raw = forced } : decoded with { Raw = forced, Value = 2 };
         Assert.Equal(Paths(expected), Paths(changed, OwnBytesNumber.Write));
+    }
+
+    // BodyMembers declares Second and Third in its body, where an edit cannot be seen, so it keeps no bytes and writes its members as they are.
+    [Fact]
+    public void ABodyInitChangedByWithIsWritten() => Check<BodyMembers>("83010203", "83010403", BodyMembers.Write,
+        decoded => decoded with { Second = 4 }, changed => changed.Second);
+
+    [Fact]
+    public void ABodySetterAssignedInPlaceIsWritten()
+    {
+        BodyMembers decoded = CborSerializer.Deserialize<BodyMembers>(Convert.FromHexString("83010203"));
+        decoded.Third = 4;
+        Assert.Equal(Paths("83010204"), Paths(decoded, BodyMembers.Write));
+    }
+
+    [Fact]
+    public void ABodyInitChangedAfterCreateIsWritten() =>
+        Assert.Equal(Paths("83010403"), Paths(BodyMembers.Create(1, 2, 3) with { Second = 4 }, BodyMembers.Write));
+
+    // The same wire, its first member a two-byte 1: the positional record writes it back as it was read, BodyMembers in one byte.
+    [Fact]
+    public void APositionalRecordStillWritesItsOriginalBytes()
+    {
+        byte[] wire = Convert.FromHexString("8318010203");
+        Assert.Equal(Paths("8318010203"), Paths(CborSerializer.Deserialize<PositionalMembers>(wire) with { }, PositionalMembers.Write));
+        Assert.Equal(Paths("83010203"), Paths(CborSerializer.Deserialize<BodyMembers>(wire) with { }, BodyMembers.Write));
+    }
+
+    // {1: 1, 2: 3, 3: 5}: key 2 is no field of BodyKeyed, which keeps no bytes, so that pair is not written again, edited or not.
+    [Fact]
+    public void AMapThatKeepsNoBytesDropsThePairsItHasNoFieldFor()
+    {
+        BodyKeyed decoded = CborSerializer.Deserialize<BodyKeyed>(Convert.FromHexString("A3010102030305"));
+        Assert.Equal(Paths("A201010305"), Paths(decoded with { }, BodyKeyed.Write));
+        Assert.Equal(Paths("A201010306"), Paths(decoded with { Extra = 6 }, BodyKeyed.Write));
     }
 
     [Fact]
@@ -137,4 +173,24 @@ public partial record OwnBytesNumber(long Value) : ICborType
     public ReadOnlyMemory<byte> Raw { get; set; }
     public ulong ConstrIndex => 0;
     public bool IsIndefinite { get; set; }
+}
+
+[CborSerializable, CborList]
+public partial record PositionalMembers([CborOrder(0)] long First, [CborOrder(1)] long Second, [CborOrder(2)] long Third) : CborRecord;
+
+[CborSerializable, CborList]
+public partial record BodyMembers([CborOrder(0)] long First) : CborRecord
+{
+    [CborOrder(1)] public long Second { get; init; }
+    [CborOrder(2)] public long Third { get; set; }
+
+    public BodyMembers(long first, long second, long third) : this(first) => (Second, Third) = (second, third);
+}
+
+[CborSerializable, CborMap]
+public partial record BodyKeyed([CborProperty(1)] int Value) : CborRecord
+{
+    [CborProperty(3)] public int Extra { get; init; }
+
+    public BodyKeyed(int value, int extra) : this(value) => Extra = extra;
 }

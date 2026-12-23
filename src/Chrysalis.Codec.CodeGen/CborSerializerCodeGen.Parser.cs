@@ -75,6 +75,7 @@ public sealed partial class CborSerializerCodeGen
                 properties = properties.Select(WithWrittenNull);
             }
 
+            EquatableArray<SerializablePropertyMetadata> members = new(properties);
             return new SerializableTypeMetadata(
                 baseIdentifier,
                 identifier,
@@ -89,13 +90,13 @@ public sealed partial class CborSerializerCodeGen
                 definiteSize,
                 serializationType,
                 validatorFullyQualifiedName,
-                true
+                KeepsReadBytes(tds, typeSymbol, members)
             )
             {
                 IsValueType = typeSymbol.IsValueType,
                 IsAbstract = typeSymbol.IsAbstract,
                 ConstrIndexProperty = FindConstrIndexKind(typeSymbol),
-                Properties = new(properties)
+                Properties = members
             };
         }
 
@@ -572,6 +573,25 @@ public sealed partial class CborSerializerCodeGen
                 }
                 current = current.BaseType;
             }
+            return false;
+        }
+
+        // A record class keeps the bytes it was read from only while each serialized property it can set is a positional one the generated part declares,
+        // whose init drops them. Any other setter or init could change a member unseen, so such a type keeps no bytes and writes its members as they are.
+        private static bool KeepsReadBytes(TypeDeclarationSyntax tds, INamedTypeSymbol typeSymbol, EquatableArray<SerializablePropertyMetadata> properties) =>
+            !tds.IsKind(SyntaxKind.RecordDeclaration) || properties.All(property => property.IsPositionalInit || !IsSettable(typeSymbol, property.PropertyName));
+
+        // The nearest property of that name, the type's own or a base's, has a setter or an init.
+        private static bool IsSettable(INamedTypeSymbol typeSymbol, string name)
+        {
+            for (INamedTypeSymbol? current = typeSymbol; current is not null; current = current.BaseType)
+            {
+                if (current.GetMembers(name).OfType<IPropertySymbol>().FirstOrDefault() is { } property)
+                {
+                    return property.SetMethod is not null;
+                }
+            }
+
             return false;
         }
 
