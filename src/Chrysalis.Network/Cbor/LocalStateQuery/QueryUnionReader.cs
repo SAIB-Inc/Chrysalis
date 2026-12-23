@@ -6,18 +6,15 @@ namespace Chrysalis.Network.Cbor.LocalStateQuery;
 
 internal static class QueryUnionReader
 {
-    private const int Unscanned = -1;
-    private const int NoFrame = -2;
-
     internal static QueryReq Read(ReadOnlyMemory<byte> data, out int consumed) =>
-        TryRead(data, 0, Unscanned, out QueryReq result, out consumed) ? result
+        TryRead(data, 0, 0, out QueryReq result, out consumed) ? result
         : throw CborError.Decode(data, 0, nameof(QueryReq), "local state query array");
 
-    private static bool TryRead(ReadOnlyMemory<byte> root, int offset, int end, out QueryReq result, out int consumed)
+    private static bool TryRead(ReadOnlyMemory<byte> root, int offset, int depth, out QueryReq result, out int consumed)
     {
         result = default;
         consumed = 0;
-        ReadOnlyMemory<byte> data = root[offset..(end >= 0 ? end : root.Length)];
+        ReadOnlyMemory<byte> data = root[offset..];
         ReadOnlySpan<byte> rest = data.Span;
         if (!TryArray(ref rest, out int count) || count == 0 || !NetworkUnionPrefix.TrySkipTag(ref rest)
             || !NetworkUnionPrefix.TryHead(ref rest, out byte initial, out ulong argument) || initial >> 5 > 1)
@@ -26,86 +23,54 @@ internal static class QueryUnionReader
         }
 
         int prefix = data.Length - rest.Length;
-        if (end == Unscanned && count > 1)
-        {
-            int frameLength = CborFrameScanner.GetFrameLength(data.Span);
-            end = frameLength > 0 ? offset + frameLength : NoFrame;
-            if (end >= 0)
-            {
-                data = root[offset..end];
-                rest = data.Span[prefix..];
-            }
-        }
-
-        bool framed = end >= 0;
         bool unsigned = initial >> 5 == 0;
-        // BaseQuery has one optional field and precedes the list and global arms.
-        // Scan at most once: definite 2-field wrappers pass end; indefinite levels inside a frame drop to NoFrame.
-        if ((!framed || count <= 2) && argument <= int.MaxValue
-            && TryChild(root, offset + prefix, count, framed ? (count == 2 ? end : NoFrame) : end, out QueryReq? child, out int childLength))
+        bool nestedIndefinite = depth > 0 && count < 0;
+        if (!nestedIndefinite && argument <= int.MaxValue && count is 1 or 2 or -1
+            && TryChild(root, offset + prefix, depth, count, out QueryReq? child, out int childLength)
+            && (count >= 0 || (prefix + childLength < data.Length && data.Span[prefix + childLength] == 0xFF)))
         {
-            consumed = prefix + childLength + (count < 0 && prefix + childLength < data.Length && data.Span[prefix + childLength] == 0xFF ? 1 : 0);
-            if (!framed || consumed == data.Length)
-            {
-                int selector = unsigned ? (int)argument : -1 - (int)argument;
-                result = new BaseQuery(selector, child) { Raw = data[..consumed], IsIndefinite = count < 0 };
-                return true;
-            }
-            consumed = 0;
+            consumed = prefix + childLength + (count < 0 ? 1 : 0);
+            int selector = unsigned ? (int)argument : -1 - (int)argument;
+            result = new BaseQuery(selector, child) { Raw = data[..consumed], IsIndefinite = count < 0 };
+            return true;
         }
 
         if (!unsigned)
         {
             return false;
         }
-        if (argument is 6 or 15 && count is 2 or -1
-            && (!framed || count > 0 || (rest.Length > 0 && rest[^1] == 0xFF))
-            && TryCollection(framed && count < 0 ? rest[..^1] : rest, argument == 6, framed, !framed && count < 0))
+
+        if (argument is 6 or 15 && count is 2 or -1 && TryCollection(rest, argument == 6, count < 0))
         {
             result = argument == 6 ? UtxoByAddressQuery.Read(data, out consumed) : UtxoByTxInQuery.Read(data, out consumed);
             return true;
         }
 
-        if (end == Unscanned && count < 0)
+        if (nestedIndefinite)
         {
-            result = GlobalQuery.Read(data, out consumed);
-            return true;
-        }
-
-        if (framed && count > 1)
-        {
-            consumed = data.Length;
-            result = new GlobalQuery(argument, data, data[prefix..], count - 1, false);
-            return true;
-        }
-
-        result = GlobalQuery.FromPrefix(argument, data, prefix, count < 0, out consumed);
-        if (framed && consumed != data.Length)
-        {
-            result = default;
-            consumed = 0;
             return false;
         }
+
+        result = GlobalQuery.Read(data, out consumed);
         return true;
     }
 
-    private static bool TryChild(ReadOnlyMemory<byte> root, int offset, int count, int end, out QueryReq? child, out int consumed)
+    private static bool TryChild(ReadOnlyMemory<byte> root, int offset, int depth, int count, out QueryReq? child, out int consumed)
     {
         child = null;
         consumed = 0;
         if (count == 1) { return true; }
-        int limit = end >= 0 ? end : root.Length;
-        if (offset < limit && root.Span[offset] is 0xF6 or 0xF7) { consumed = 1; return true; }
+        if (offset < root.Length && root.Span[offset] is 0xF6 or 0xF7) { consumed = 1; return true; }
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
         {
             throw CborError.Decode(root, offset, nameof(QueryReq), "query nesting within the available stack");
         }
-        if (!TryRead(root, offset, end, out QueryReq present, out consumed)) { return false; }
+        if (!TryRead(root, offset, depth + 1, out QueryReq present, out consumed)) { return false; }
         child = present;
         return true;
     }
 
-    private static bool TryCollection(ReadOnlySpan<byte> data, bool addresses, bool requireExactEnd, bool expectOuterBreak)
+    private static bool TryCollection(ReadOnlySpan<byte> data, bool addresses, bool expectOuterBreak)
     {
         if (!TryArray(ref data, out int count)) { return false; }
         while (count > 0 || (count < 0 && !data.IsEmpty && data[0] != 0xFF))
@@ -114,7 +79,7 @@ internal static class QueryUnionReader
             if (count > 0) { count--; }
         }
         if (count < 0 && !TryBreak(ref data)) { return false; }
-        return expectOuterBreak ? !data.IsEmpty && data[0] == 0xFF : !requireExactEnd || data.IsEmpty;
+        return !expectOuterBreak || (!data.IsEmpty && data[0] == 0xFF);
     }
 
     private static bool TryAddress(ref ReadOnlySpan<byte> data) =>
