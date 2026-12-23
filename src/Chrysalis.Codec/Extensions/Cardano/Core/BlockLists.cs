@@ -64,7 +64,6 @@ public ref struct TransactionBodyListEnumerator
     }
 
     /// <summary>Gets the body the last <see cref="MoveNext"/> reached.</summary>
-    /// <value>The current body.</value>
     public TransactionBody Current { get; private set; }
 
     /// <summary>Moves to the next body.</summary>
@@ -142,7 +141,6 @@ public ref struct TransactionWitnessSetListEnumerator
     }
 
     /// <summary>Gets the witness set the last <see cref="MoveNext"/> reached.</summary>
-    /// <value>The current witness set.</value>
     public TransactionWitnessSet Current { get; private set; }
 
     /// <summary>Moves to the next witness set.</summary>

@@ -12,16 +12,11 @@ namespace Chrysalis.Codec;
 /// </summary>
 public static class OutputExtensions
 {
-    /// <summary>
-    /// Transaction output accessors across eras.
-    /// </summary>
-    /// <param name="self">The transaction output instance.</param>
     extension(TransactionOutput self)
     {
         /// <summary>
         /// Gets the address bytes from the transaction output.
         /// </summary>
-        /// <value>The address bytes.</value>
         public ReadOnlyMemory<byte> Address => self switch
         {
             ByronTxOut byron => CborSerializer.Serialize(byron.Address),
@@ -33,7 +28,6 @@ public static class OutputExtensions
         /// <summary>
         /// Gets the value from the transaction output.
         /// </summary>
-        /// <value>The output value.</value>
         public OutputValue Amount => self switch
         {
             ByronTxOut byron => Lovelace.Create(byron.Amount),
@@ -43,9 +37,8 @@ public static class OutputExtensions
         };
 
         /// <summary>
-        /// Gets the datum hash from the transaction output, if present.
+        /// Gets the datum hash from the transaction output; null when the output carries no datum hash (no datum, or an inline datum).
         /// </summary>
-        /// <value>The datum hash bytes, or null when the output carries no datum hash (no datum, or an inline datum).</value>
         public DatumHash? DatumHash => self switch
         {
             AlonzoTransactionOutput alonzoTxOutput => alonzoTxOutput.DatumHash,
@@ -55,9 +48,8 @@ public static class OutputExtensions
         };
 
         /// <summary>
-        /// Gets the datum option from the transaction output, if present.
+        /// Gets the datum option from the transaction output, if present; for a list-form output that carries a datum hash, a hash option is built anew on each read.
         /// </summary>
-        /// <value>The datum option (for a list-form output that carries a datum hash, a hash option built anew on each read), or null.</value>
         public DatumOption? DatumOption => self switch
         {
             PostAlonzoTransactionOutput postAlonzoTxOutput => postAlonzoTxOutput.Datum,
@@ -69,7 +61,6 @@ public static class OutputExtensions
         /// <summary>
         /// Gets the script reference bytes from the transaction output, if present.
         /// </summary>
-        /// <value>The script reference bytes, or null.</value>
         public ReadOnlyMemory<byte>? ScriptRef => self switch
         {
             PostAlonzoTransactionOutput postAlonzoTxOutput => postAlonzoTxOutput.ScriptRef?.Value,
@@ -83,7 +74,6 @@ public static class OutputExtensions
         /// </summary>
         /// <remarks>Definite inline datums borrow the output's backing storage; keep it valid and unmodified while using the result.
         /// Retaining even a small slice keeps the backing storage alive; call <c>ToArray()</c> to retain the bytes independently. Indefinite byte strings are joined into owned storage.</remarks>
-        /// <value>The inline datum bytes, or null if the output has none.</value>
         public ReadOnlyMemory<byte>? InlineDatumRaw => self switch
         {
             PostAlonzoTransactionOutput post => post.Datum is InlineDatumOption inline ? (ReadOnlyMemory<byte>?)inline.Data.Value : null,

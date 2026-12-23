@@ -8,16 +8,11 @@ namespace Chrysalis.Codec;
 /// </summary>
 public static class GovActionExtensions
 {
-    /// <summary>
-    /// Governance action accessors across kinds.
-    /// </summary>
-    /// <param name="self">The governance action instance.</param>
     extension(GovAction self)
     {
         /// <summary>
         /// Gets the governance action type tag.
         /// </summary>
-        /// <value>The action type value.</value>
         public int Type => self switch
         {
             ParameterChangeAction parameterChangeAction => parameterChangeAction.Tag,
@@ -33,7 +28,6 @@ public static class GovActionExtensions
         /// <summary>
         /// Gets the governance action ID referenced by this action, if applicable.
         /// </summary>
-        /// <value>The governance action ID, or null.</value>
         public GovActionId? ActionId => self switch
         {
             ParameterChangeAction parameterChangeAction => parameterChangeAction.ActionId,
@@ -47,7 +41,6 @@ public static class GovActionExtensions
         /// <summary>
         /// Gets the policy hash from the governance action, if applicable.
         /// </summary>
-        /// <value>The policy hash bytes, or null.</value>
         public ScriptHash? PolicyHash => self switch
         {
             ParameterChangeAction parameterChangeAction => parameterChangeAction.PolicyHash,

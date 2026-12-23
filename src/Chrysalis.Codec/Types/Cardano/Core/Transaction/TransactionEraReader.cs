@@ -142,8 +142,6 @@ internal static class TransactionEraReader
     // The era the keys point to and the length of the body, from one scan to the end of the map; a key from 0 to 63 that appears twice is refused, as the case's own read refuses it.
     private static (Era Era, int Length) InferBodyEra(ReadOnlyMemory<byte> data)
     {
-        // Concrete envelope reads retain their legacy era-less API. Shared keys have the
-        // same meanings; newer-only keys select the corresponding superset without trials.
         CborReader reader = new(data.Span);
         reader.ReadBeginMap();
         int remaining = reader.ReadSize();
@@ -168,8 +166,7 @@ internal static class TransactionEraReader
         {
             _ = reader.ReadDataItem();
         }
-        // The pre-X7 concrete envelope reader returned Conway for shared-key bodies.
-        // Preserve that model for compatibility; only explicit entry pins older eras.
+        // Shared-key bodies read as Conway, the superset; a newer-only key selects its era; a body with key 6 and no key from 19 to 22 reads as Babbage with a key from 16 to 18, else Alonzo.
         Era era = HasKeyIn(seen, 23, 27) ? Era.Dijkstra
             : (seen & (1UL << 6)) != 0 && !HasKeyIn(seen, 19, 22) ? (HasKeyIn(seen, 16, 18) ? Era.Babbage : Era.Alonzo) : Era.Conway;
         return (era, data.Length - reader.Buffer.Length);

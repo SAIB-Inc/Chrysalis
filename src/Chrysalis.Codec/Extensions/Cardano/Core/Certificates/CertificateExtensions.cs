@@ -11,16 +11,11 @@ namespace Chrysalis.Codec;
 /// </summary>
 public static class CertificateExtensions
 {
-    /// <summary>
-    /// Certificate accessors across eras.
-    /// </summary>
-    /// <param name="self">The certificate instance.</param>
     extension(CCertificate self)
     {
         /// <summary>
         /// Gets the certificate type tag.
         /// </summary>
-        /// <value>The type tag value.</value>
         public int Tag => self switch
         {
             StakeRegistration stakeRegistration => stakeRegistration.Tag,
@@ -49,7 +44,6 @@ public static class CertificateExtensions
         /// <summary>
         /// Gets the stake credential from the certificate, if applicable.
         /// </summary>
-        /// <value>The stake credential, or null.</value>
         public Credential? StakeCredential => self switch
         {
             StakeRegistration stakeRegistration => stakeRegistration.StakeCredential,
@@ -68,7 +62,6 @@ public static class CertificateExtensions
         /// <summary>
         /// Gets the DRep credential from the certificate, if applicable.
         /// </summary>
-        /// <value>The DRep credential, or null.</value>
         public Credential? DRepCredential => self switch
         {
             RegDrepCert regDrepCert => regDrepCert.DRepCredential,
@@ -80,7 +73,6 @@ public static class CertificateExtensions
         /// <summary>
         /// Gets the pool key hash from the certificate, if applicable.
         /// </summary>
-        /// <value>The pool key hash bytes, or null.</value>
         public PoolId? PoolKeyHash => self switch
         {
             StakeDelegation stakeDelegation => (PoolId?)stakeDelegation.PoolKeyHash,
@@ -96,7 +88,6 @@ public static class CertificateExtensions
         /// <summary>
         /// Gets the coin deposit amount from the certificate, if applicable.
         /// </summary>
-        /// <value>The coin amount, or null.</value>
         public ulong? Coin => self switch
         {
             RegCert regCert => regCert.Coin,
@@ -112,7 +103,6 @@ public static class CertificateExtensions
         /// <summary>
         /// Gets the DRep from the certificate, if applicable.
         /// </summary>
-        /// <value>The DRep, or null.</value>
         public DRep? DRep => self switch
         {
             VoteDelegCert voteDelegCert => voteDelegCert.DRep,
@@ -125,7 +115,6 @@ public static class CertificateExtensions
         /// <summary>
         /// Gets the anchor from the certificate, if applicable.
         /// </summary>
-        /// <value>The anchor, or null.</value>
         public Anchor? Anchor => self switch
         {
             ResignCommitteeColdCert resignCommitteeColdCert => resignCommitteeColdCert.Anchor,

@@ -50,7 +50,7 @@ public ref struct TransactionInputListEnumerator
         _byron = body.Views is ByronTx byron ? byron.Inputs.GetEnumerator() : default;
 
         // One arm per case and no discard arm: a new case of the body union does not compile until it is given its arm here.
-        // An absent key 0 reads the member instead, which refuses it as it always did.
+        // An absent key 0 reads the member instead, which refuses it.
         ReadOnlyMemory<byte> inputs = body.Views switch
         {
             AlonzoTransactionBody alonzo => alonzo.InputsBytes is { IsEmpty: false } bytes ? bytes : alonzo.Inputs.Raw,
@@ -64,7 +64,6 @@ public ref struct TransactionInputListEnumerator
     }
 
     /// <summary>Gets the input the last <see cref="MoveNext"/> reached.</summary>
-    /// <value>The current input.</value>
     public TransactionInput Current { get; private set; }
 
     /// <summary>Moves to the next input.</summary>
@@ -147,7 +146,6 @@ public ref struct TransactionOutputListEnumerator
     }
 
     /// <summary>Gets the output the last <see cref="MoveNext"/> reached.</summary>
-    /// <value>The current output.</value>
     public TransactionOutput Current { get; private set; }
 
     /// <summary>Moves to the next output.</summary>

@@ -67,7 +67,7 @@ public static class InputExtensions
             }
         }
 
-        // A missing set is the no-case union (the default value), as FirstOrDefault gave.
+        // A missing set is the no-case union (the default value).
         if (witnessSet is null)
         {
             return null;

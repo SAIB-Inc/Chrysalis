@@ -8,47 +8,34 @@ namespace Chrysalis.Codec;
 /// </summary>
 public static class ByronBlockExtensions
 {
-    /// <summary>
-    /// Byron main block accessors.
-    /// </summary>
-    /// <param name="self">The Byron main block instance.</param>
     extension(ByronMainBlock self)
     {
         /// <summary>
         /// Gets the previous block hash from a Byron main block.
         /// </summary>
-        /// <value>The previous block hash.</value>
         public BlockHash PrevBlock => self.Header.PrevBlock;
 
         /// <summary>
         /// Gets the epoch number from a Byron main block.
         /// </summary>
-        /// <value>The epoch number.</value>
         public ulong Epoch => self.Header.ConsensusData.SlotId.Epoch;
 
         /// <summary>
         /// Gets the slot number within the epoch from a Byron main block.
         /// </summary>
-        /// <value>The slot number within the epoch.</value>
         public ulong SlotInEpoch => self.Header.ConsensusData.SlotId.Slot;
     }
 
-    /// <summary>
-    /// Byron epoch boundary block accessors.
-    /// </summary>
-    /// <param name="self">The Byron epoch boundary block instance.</param>
     extension(ByronEbBlock self)
     {
         /// <summary>
         /// Gets the previous block hash from a Byron epoch boundary block.
         /// </summary>
-        /// <value>The previous block hash.</value>
         public BlockHash PrevBlock => self.Header.PrevBlock;
 
         /// <summary>
         /// Gets the epoch number from a Byron epoch boundary block.
         /// </summary>
-        /// <value>The epoch number.</value>
         public ulong Epoch => self.Header.ConsensusData.Epoch;
     }
 }

@@ -11,16 +11,11 @@ namespace Chrysalis.Codec;
 /// </summary>
 public static class ValueExtensions
 {
-    /// <summary>
-    /// Value accessors across eras.
-    /// </summary>
-    /// <param name="self">The value instance.</param>
     extension(OutputValue self)
     {
         /// <summary>
         /// Gets the lovelace amount from the value.
         /// </summary>
-        /// <value>The lovelace amount.</value>
         public ulong Lovelace => self switch
         {
             Lovelace lovelace => lovelace.Amount,

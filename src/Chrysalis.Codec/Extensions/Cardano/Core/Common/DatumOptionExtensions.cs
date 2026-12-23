@@ -9,16 +9,11 @@ namespace Chrysalis.Codec;
 /// </summary>
 public static class DatumOptionExtensions
 {
-    /// <summary>
-    /// Datum option accessors across kinds.
-    /// </summary>
-    /// <param name="self">The datum option instance.</param>
     extension(DatumOption self)
     {
         /// <summary>
         /// Gets the option tag indicating the datum type (hash or inline).
         /// </summary>
-        /// <value>The option tag value.</value>
         public int Option => self switch
         {
             DatumHashOption datumHashOption => datumHashOption.Tag,
@@ -29,7 +24,6 @@ public static class DatumOptionExtensions
         /// <summary>
         /// Gets the inline datum data bytes, or empty if the datum is a hash reference.
         /// </summary>
-        /// <value>The datum data bytes.</value>
         public ReadOnlyMemory<byte> Data => self switch
         {
             InlineDatumOption inlineDatumOption => inlineDatumOption.Data.Value,

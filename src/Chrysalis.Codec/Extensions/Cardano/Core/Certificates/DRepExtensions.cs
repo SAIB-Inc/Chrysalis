@@ -8,16 +8,11 @@ namespace Chrysalis.Codec;
 /// </summary>
 public static class DRepExtensions
 {
-    /// <summary>
-    /// DRep accessors across kinds.
-    /// </summary>
-    /// <param name="self">The DRep instance.</param>
     extension(DRep self)
     {
         /// <summary>
         /// Gets the DRep type tag.
         /// </summary>
-        /// <value>The type tag value.</value>
         public int Tag => self switch
         {
             DRepAddrKeyHash dRepAddrKeyHash => dRepAddrKeyHash.Tag,
@@ -28,9 +23,8 @@ public static class DRepExtensions
         };
 
         /// <summary>
-        /// Gets the key hash or script hash of the DRep, if applicable.
+        /// Gets the key hash or script hash of the DRep; null for abstain and no-confidence.
         /// </summary>
-        /// <value>The key or script hash bytes, or null for abstain/no-confidence.</value>
         public Hash28? Hash => self switch
         {
             DRepAddrKeyHash dRepAddrKeyHash => new Hash28(dRepAddrKeyHash.KeyHash.AsSpan()),

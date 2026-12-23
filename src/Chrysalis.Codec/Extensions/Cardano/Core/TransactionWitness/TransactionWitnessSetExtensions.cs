@@ -10,16 +10,11 @@ namespace Chrysalis.Codec;
 /// </summary>
 public static class TransactionWitnessSetExtensions
 {
-    /// <summary>
-    /// Transaction witness set accessors across eras.
-    /// </summary>
-    /// <param name="self">The transaction witness set instance.</param>
     extension(TransactionWitnessSet self)
     {
         /// <summary>
         /// Gets the VKey witness set, if present.
         /// </summary>
-        /// <value>The VKey witnesses, or null.</value>
         public CborList<VKeyWitness>? VKeyWitnesses => self switch
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.VKeyWitnesses,
@@ -31,7 +26,6 @@ public static class TransactionWitnessSetExtensions
         /// <summary>
         /// Gets the native script set, if present.
         /// </summary>
-        /// <value>The native scripts, or null.</value>
         public CborList<NativeScript>? NativeScripts => self switch
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.NativeScripts,
@@ -43,7 +37,6 @@ public static class TransactionWitnessSetExtensions
         /// <summary>
         /// Gets the bootstrap witness set, if present.
         /// </summary>
-        /// <value>The bootstrap witnesses, or null.</value>
         public CborList<BootstrapWitness>? BootstrapWitnesses => self switch
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.BootstrapWitnesses,
@@ -55,7 +48,6 @@ public static class TransactionWitnessSetExtensions
         /// <summary>
         /// Gets the Plutus V1 script set, if present.
         /// </summary>
-        /// <value>The Plutus V1 scripts, or null.</value>
         public CborList<ReadOnlyMemory<byte>>? PlutusV1Scripts => self switch
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.PlutusV1Scripts,
@@ -67,7 +59,6 @@ public static class TransactionWitnessSetExtensions
         /// <summary>
         /// Gets the Plutus data set, if present.
         /// </summary>
-        /// <value>The Plutus data items, or null.</value>
         public CborList<PlutusData>? PlutusDataSet => self switch
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.PlutusDataSet,
@@ -79,7 +70,6 @@ public static class TransactionWitnessSetExtensions
         /// <summary>
         /// Gets the redeemers, if present.
         /// </summary>
-        /// <value>The redeemers, or null.</value>
         public Redeemers? Redeemers => self switch
         {
             AlonzoTransactionWitnessSet alonzoTxWitnessSet => alonzoTxWitnessSet.Redeemers,
@@ -91,7 +81,6 @@ public static class TransactionWitnessSetExtensions
         /// <summary>
         /// Gets the Plutus V2 script set, if present.
         /// </summary>
-        /// <value>The Plutus V2 scripts, or null.</value>
         public CborList<ReadOnlyMemory<byte>>? PlutusV2Scripts => self switch
         {
             PostAlonzoTransactionWitnessSet postAlonzoTxWitnessSet => postAlonzoTxWitnessSet.PlutusV2Scripts,
@@ -103,7 +92,6 @@ public static class TransactionWitnessSetExtensions
         /// <summary>
         /// Gets the Plutus V3 script set, if present.
         /// </summary>
-        /// <value>The Plutus V3 scripts, or null.</value>
         public CborList<ReadOnlyMemory<byte>>? PlutusV3Scripts => self switch
         {
             PostAlonzoTransactionWitnessSet postAlonzoTxWitnessSet => postAlonzoTxWitnessSet.PlutusV3Scripts,
@@ -113,9 +101,8 @@ public static class TransactionWitnessSetExtensions
         };
 
         /// <summary>
-        /// Gets the Plutus V4 script set, if present. Experimental until node 12.0.
+        /// Gets the Plutus V4 script set (key 8 of a Dijkstra witness set), if present; always null for the other eras. Experimental until node 12.0.
         /// </summary>
-        /// <value>The Plutus V4 scripts (key 8 of a Dijkstra witness set), or null (always null for the other eras).</value>
         public CborList<ReadOnlyMemory<byte>>? PlutusV4Scripts => self switch
         {
             DijkstraTransactionWitnessSet dijkstraTxWitnessSet => dijkstraTxWitnessSet.PlutusV4Scripts,
