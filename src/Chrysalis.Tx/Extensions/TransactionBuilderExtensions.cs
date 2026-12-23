@@ -203,6 +203,9 @@ public static class TransactionBuilderExtensions
         _ => "Fee structure did not settle."
     });
 
+    // The error for a spending input that a builder holds twice: it would be written into the body twice.
+    internal static InvalidOperationException DuplicateInput(TransactionInput input) => new($"Duplicate spending input {input.TransactionId}#{input.Index}.");
+
     // "{n} lovelace and {k} tokens: {policy}.{asset} {amount}, ..." (the first three tokens) for a shortfall; the lovelace is left out when only tokens are short.
     private static string Describe(OutputValue shortfall)
     {
