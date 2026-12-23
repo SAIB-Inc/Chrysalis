@@ -24,11 +24,6 @@ static Dictionary<int, Type> TypeMapping = new()
   {0, typeof(int)}
 };
 
-static Dictionary<string, int> KeyMapping = new()
-{
-  {"Number", 0}
-};
-
 /// <summary>
 /// Deserializes a <see cref="ClassValue"/> instance from CBOR-encoded bytes and reports bytes consumed.
 /// </summary>
@@ -111,7 +106,7 @@ else
     _mapSize = propCount;
     writer.WriteBeginMap(propCount);
 }
-writer.WriteInt32(KeyMapping["Number"]);
+writer.WriteInt32(0);
 writer.WriteInt32(data.Number);
 
 writer.WriteEndMap(_mapSize);

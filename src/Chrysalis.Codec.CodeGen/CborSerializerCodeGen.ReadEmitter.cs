@@ -447,13 +447,13 @@ public sealed partial class CborSerializerCodeGen
         }
 
         public static StringBuilder EmitPrimitivePropertyReader(StringBuilder sb, string type, string propertyName, string? typePath = null) =>
-            EmitPrimitiveRead(sb, type.Replace("?", ""), new("reader", "data", $"{propertyName} = ", ";", typePath ?? propertyName, propertyName, Located: true));
+            EmitPrimitiveRead(sb, type.Replace("?", ""), PropertySite(propertyName, typePath));
 
         // Where one primitive read lands in the generated code: the reader and the bytes behind it, the text
         // around the value that is read, and the variable a value read in several statements goes into.
         // Place names the item in an error. Declare says the variable is declared first and After says what
-        // takes it then. Mark gives a CborAny read its own variable names where it shares a scope. Located
-        // says the site reports the position and path of a data item that does not read.
+        // takes it then. Mark gives a CborAny read and an element read their own variable names in a shared
+        // scope. Located says the site reports the position and path of a data item that does not read.
         private sealed record PrimitiveSite(
             string Reader,
             string Data,
@@ -465,6 +465,10 @@ public sealed partial class CborSerializerCodeGen
             string? After = null,
             string? Mark = null,
             bool Located = false);
+
+        // The site of a value that is read into a variable that exists, in the generated Read.
+        private static PrimitiveSite PropertySite(string name, string? typePath = null) =>
+            new("reader", "data", $"{name} = ", ";", typePath ?? name, name, Located: true);
 
         // The one switch that gives the read of a primitive type, for a list item, a map key or value
         // and a property alike. A type that is not primitive adds nothing.
@@ -501,6 +505,65 @@ public sealed partial class CborSerializerCodeGen
                 case PrimitiveFamily.Label:
                     _ = EmitCborLabelRead(sb, site);
                     break;
+            }
+
+            return sb;
+        }
+
+        // The one read of a list item, a map key or a map value, for the eager reader and the lazy getters
+        // alike. A primitive type reads as EmitPrimitiveRead says; an open generic type reads through
+        // GenericSerializationUtil and any other type through its own Read; the reader then goes on after
+        // the bytes that were consumed. A site that declares its variable reads without a block, the others
+        // read into a variable that exists, in a block. A site's Mark names the position and count variables.
+        private static StringBuilder EmitElementRead(StringBuilder sb, string type, bool openGeneric, PrimitiveSite site)
+        {
+            string cleanType = StripOuterNullability(type);
+            if (!openGeneric && IsPrimitiveType(cleanType))
+            {
+                return EmitPrimitiveRead(sb, cleanType, site);
+            }
+
+            string pos = site.Mark is null ? "_pos" : $"_{site.Mark}Pos";
+            string consumed = site.Mark is null ? "_consumed" : $"_{site.Mark}Consumed";
+            string assign = site.Declare ? $"var {site.Target} = " : site.Open;
+            string slice = $"{site.Data}.Slice({pos})";
+            string read = openGeneric
+                ? $"{GenericSerializationUtilFullname}.ReadAnyWithConsumed<{type}>({slice}, out int {consumed})"
+                : $"({type}){cleanType}.Read({slice}, out int {consumed})";
+            if (!site.Declare)
+            {
+                _ = sb.AppendLine("{");
+            }
+            _ = sb.AppendLine($"int {pos} = {site.Data}.Length - {site.Reader}.Buffer.Length;");
+            _ = sb.AppendLine($"{assign}{read};");
+            _ = sb.AppendLine($"{site.Reader} = new CborReader({site.Data}.Span.Slice({pos} + {consumed}));");
+            if (site.After is not null)
+            {
+                _ = sb.AppendLine(site.After);
+            }
+            if (!site.Declare)
+            {
+                _ = sb.AppendLine("}");
+            }
+
+            return sb;
+        }
+
+        // The rule of [CborIndefinite] and [CborDefinite] on a list or a map property, for the eager reader and
+        // the lazy getters alike: a property marked indefinite refuses a definite header, one marked definite
+        // refuses an indefinite header, and an unmarked property adds nothing. The conditions are the reader's
+        // own text for each form; the error is placed at the offset in the data.
+        private static StringBuilder EmitFormRule(StringBuilder sb, SerializablePropertyMetadata prop, string isDefinite, string isIndefinite, string data, string offset, string typePath, string kind)
+        {
+            if (prop.IsIndefinite)
+            {
+                _ = sb.AppendLine($"if ({isDefinite})");
+                _ = sb.AppendLine($"    throw CborError.Decode({data}, {offset}, \"{typePath}\", \"indefinite {kind}\", \"definite {kind}\");");
+            }
+            else if (prop.IsDefinite)
+            {
+                _ = sb.AppendLine($"if ({isIndefinite})");
+                _ = sb.AppendLine($"    throw CborError.Decode({data}, {offset}, \"{typePath}\", \"definite {kind}\", \"indefinite {kind}\");");
             }
 
             return sb;
@@ -606,16 +669,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"int {propertyName}ArraySize = reader.ReadSize();");
                 _ = sb.AppendLine($"bool {propertyName}IsIndefinite = {propertyName}ArraySize == -1;");
 
-                if (metadata.IsIndefinite)
-                {
-                    _ = sb.AppendLine($"if (!{propertyName}IsIndefinite)");
-                    _ = sb.AppendLine($"    throw CborError.Decode(data, {errorStart}, \"{typePath}\", \"indefinite array\", \"definite array\");");
-                }
-                else if (metadata.IsDefinite)
-                {
-                    _ = sb.AppendLine($"if ({propertyName}IsIndefinite)");
-                    _ = sb.AppendLine($"    throw CborError.Decode(data, {errorStart}, \"{typePath}\", \"definite array\", \"indefinite array\");");
-                }
+                _ = EmitFormRule(sb, metadata, $"!{propertyName}IsIndefinite", $"{propertyName}IsIndefinite", "data", errorStart, typePath, "array");
                 _ = sb.AppendLine($"List<{metadata.ListItemTypeFullName}> {propertyName}TempList = new({ClampedCapacity($"{propertyName}ArraySize")});");
                 _ = sb.AppendLine($"int {propertyName}ArrayRemaining = {propertyName}ArraySize;");
                 _ = sb.AppendLine($"while ({propertyName}IsIndefinite ? (reader.Buffer.Length > 0 && reader.Buffer[0] != 0xFF) : {propertyName}ArrayRemaining > 0)");
@@ -628,25 +682,7 @@ public sealed partial class CborSerializerCodeGen
                 {
                     _ = sb.AppendLine($"{errorSlot} = 1;");
                 }
-                if (metadata.IsListItemTypeOpenGeneric)
-                {
-                    _ = EmitGenericWithTypeParamsReader(sb, metadata.ListItemType, $"{propertyName}TempItem");
-                }
-                else
-                {
-                    if (IsPrimitiveType(metadata.ListItemTypeFullName))
-                    {
-                        _ = EmitPrimitivePropertyReader(sb, metadata.ListItemTypeFullName, $"{propertyName}TempItem", typePath);
-                    }
-                    else
-                    {
-                        _ = sb.AppendLine("{");
-                        _ = sb.AppendLine($"int _pos = data.Length - reader.Buffer.Length;");
-                        _ = sb.AppendLine($"{propertyName}TempItem = ({metadata.ListItemTypeFullName}){metadata.ListItemTypeFullName}.Read(data.Slice(_pos), out int _consumed);");
-                        _ = sb.AppendLine($"reader = new CborReader(data.Span.Slice(_pos + _consumed));");
-                        _ = sb.AppendLine("}");
-                    }
-                }
+                _ = EmitElementRead(sb, metadata.ListItemTypeFullName, metadata.IsListItemTypeOpenGeneric, PropertySite($"{propertyName}TempItem", typePath));
 
                 _ = sb.AppendLine($"{propertyName}TempList.Add({propertyName}TempItem);");
                 _ = sb.AppendLine($"if ({propertyName}ArraySize > 0) {propertyName}ArrayRemaining--;");
@@ -675,16 +711,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"int {propertyName}MapSize = reader.ReadSize();");
                 _ = sb.AppendLine($"bool {propertyName}MapIsIndefinite = {propertyName}MapSize == -1;");
 
-                if (metadata.IsIndefinite)
-                {
-                    _ = sb.AppendLine($"if (!{propertyName}MapIsIndefinite)");
-                    _ = sb.AppendLine($"    throw CborError.Decode(data, {errorStart}, \"{typePath}\", \"indefinite map\", \"definite map\");");
-                }
-                else if (metadata.IsDefinite)
-                {
-                    _ = sb.AppendLine($"if ({propertyName}MapIsIndefinite)");
-                    _ = sb.AppendLine($"    throw CborError.Decode(data, {errorStart}, \"{typePath}\", \"definite map\", \"indefinite map\");");
-                }
+                _ = EmitFormRule(sb, metadata, $"!{propertyName}MapIsIndefinite", $"{propertyName}MapIsIndefinite", "data", errorStart, typePath, "map");
                 _ = sb.AppendLine($"var {propertyName}TempMap = {MapInitializer(metadata, typePath, ClampedCapacity($"{propertyName}MapSize"))};");
                 _ = sb.AppendLine($"int {propertyName}MapRemaining = {propertyName}MapSize;");
                 _ = sb.AppendLine($"while ({propertyName}MapIsIndefinite ? (reader.Buffer.Length > 0 && reader.Buffer[0] != 0xFF) : {propertyName}MapRemaining > 0)");
@@ -697,25 +724,7 @@ public sealed partial class CborSerializerCodeGen
                 {
                     _ = sb.AppendLine($"{errorSlot} = 1;");
                 }
-                if (metadata.IsMapKeyTypeOpenGeneric)
-                {
-                    _ = EmitGenericWithTypeParamsReader(sb, metadata.MapKeyTypeFullName, $"{propertyName}TempKeyItem");
-                }
-                else
-                {
-                    if (IsPrimitiveType(metadata.MapKeyTypeFullName))
-                    {
-                        _ = EmitPrimitivePropertyReader(sb, metadata.MapKeyTypeFullName, $"{propertyName}TempKeyItem", typePath);
-                    }
-                    else
-                    {
-                        _ = sb.AppendLine("{");
-                        _ = sb.AppendLine($"int _pos = data.Length - reader.Buffer.Length;");
-                        _ = sb.AppendLine($"{propertyName}TempKeyItem = ({metadata.MapKeyTypeFullName}){metadata.MapKeyTypeFullName}.Read(data.Slice(_pos), out int _consumed);");
-                        _ = sb.AppendLine($"reader = new CborReader(data.Span.Slice(_pos + _consumed));");
-                        _ = sb.AppendLine("}");
-                    }
-                }
+                _ = EmitElementRead(sb, metadata.MapKeyTypeFullName, metadata.IsMapKeyTypeOpenGeneric, PropertySite($"{propertyName}TempKeyItem", typePath));
 
                 _ = sb.AppendLine($"{errorStart} = data.Length - reader.Buffer.Length;");
                 bool slicedMapValueTypeFullName = metadata.IsMapValueTypeOpenGeneric || !IsPrimitiveType(metadata.MapValueTypeFullName);
@@ -724,25 +733,7 @@ public sealed partial class CborSerializerCodeGen
                 {
                     _ = sb.AppendLine($"{errorSlot} = 2;");
                 }
-                if (metadata.IsMapValueTypeOpenGeneric)
-                {
-                    _ = EmitGenericWithTypeParamsReader(sb, metadata.MapValueTypeFullName, $"{propertyName}TempValueItem");
-                }
-                else
-                {
-                    if (IsPrimitiveType(metadata.MapValueTypeFullName))
-                    {
-                        _ = EmitPrimitivePropertyReader(sb, metadata.MapValueTypeFullName, $"{propertyName}TempValueItem", typePath);
-                    }
-                    else
-                    {
-                        _ = sb.AppendLine("{");
-                        _ = sb.AppendLine($"int _pos = data.Length - reader.Buffer.Length;");
-                        _ = sb.AppendLine($"{propertyName}TempValueItem = ({metadata.MapValueTypeFullName}){metadata.MapValueTypeFullName}.Read(data.Slice(_pos), out int _consumed);");
-                        _ = sb.AppendLine($"reader = new CborReader(data.Span.Slice(_pos + _consumed));");
-                        _ = sb.AppendLine("}");
-                    }
-                }
+                _ = EmitElementRead(sb, metadata.MapValueTypeFullName, metadata.IsMapValueTypeOpenGeneric, PropertySite($"{propertyName}TempValueItem", typePath));
 
                 if (metadata.IsPairList)
                 {

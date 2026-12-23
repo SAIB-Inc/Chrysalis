@@ -218,28 +218,6 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine();
             }
 
-            if (metadata.SerializationType is SerializationType.Map)
-            {
-                bool isIntKey = metadata.Properties[0].PropertyKeyInt is not null;
-                _ = sb.AppendLine($"static Dictionary<string, {(isIntKey ? "int" : "string")}> KeyMapping = new()");
-                _ = sb.AppendLine("{");
-
-                List<SerializablePropertyMetadata> properties = [.. metadata.Properties];
-                for (int i = 0; i < properties.Count; i++)
-                {
-                    SerializablePropertyMetadata prop = properties[i];
-                    string? keyValue = $"\"{prop.PropertyName}\"";
-                    string? value = isIntKey ? prop.PropertyKeyInt?.ToString(CultureInfo.InvariantCulture) : prop.PropertyKeyString;
-
-                    _ = i == properties.Count - 1
-                        ? sb.AppendLine($"  {{{keyValue}, {value}}}")
-                        : sb.AppendLine($"  {{{keyValue}, {value}}},");
-                }
-
-                _ = sb.AppendLine("};");
-                _ = sb.AppendLine();
-            }
-
             DiagnosticDescriptor? diagnostic = null;
             if (!skipSerialization)
             {
@@ -463,6 +441,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine($"var _r = new CborReader({fieldRef}.Span);");
             _ = sb.AppendLine("_r.ReadBeginArray();");
             _ = sb.AppendLine("int _size = _r.ReadSize();");
+            _ = EmitFormRule(sb, prop, "_size != -1", "_size == -1", fieldRef, "0", "array", "array");
             _ = sb.AppendLine($"var _list = new global::System.Collections.Generic.List<{itemType}>({ClampedCapacity("_size")});");
             _ = sb.AppendLine("int _remaining = _size;");
             _ = sb.AppendLine("while (_size == -1 ? (_r.Buffer.Length > 0 && _r.Buffer[0] != 0xFF) : _remaining > 0)");
@@ -471,24 +450,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("try");
             _ = sb.AppendLine("{");
 
-            if (prop.IsListItemTypeOpenGeneric)
-            {
-                _ = sb.AppendLine($"int _pos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _item = {GenericSerializationUtilFullname}.ReadAnyWithConsumed<{itemType}>({fieldRef}.Slice(_pos), out int _consumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_pos + _consumed));");
-                _ = sb.AppendLine("_list.Add(_item);");
-            }
-            else if (IsPrimitiveType(cleanItemType))
-            {
-                _ = EmitPrimitiveRead(sb, cleanItemType, ListItemSite(fieldRef));
-            }
-            else
-            {
-                _ = sb.AppendLine($"int _pos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _item = ({itemType}){cleanItemType}.Read({fieldRef}.Slice(_pos), out int _consumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_pos + _consumed));");
-                _ = sb.AppendLine("_list.Add(_item);");
-            }
+            _ = EmitElementRead(sb, itemType, prop.IsListItemTypeOpenGeneric, ListItemSite(fieldRef));
 
             _ = sb.AppendLine("}");
             _ = sb.AppendLine("catch (Exception error) when (CborError.IsDecodeFailure(error))");
@@ -526,6 +488,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine($"var _r = new CborReader({fieldRef}.Span);");
             _ = sb.AppendLine("_r.ReadBeginMap();");
             _ = sb.AppendLine("int _size = _r.ReadSize();");
+            _ = EmitFormRule(sb, prop, "_size != -1", "_size == -1", fieldRef, "0", "map", "map");
 
             _ = sb.AppendLine($"var _map = {MapInitializer(prop, typePath, ClampedCapacity("_size"))};");
             _ = sb.AppendLine("int _remaining = _size;");
@@ -544,22 +507,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("{");
 
             // Read key
-            if (prop.IsMapKeyTypeOpenGeneric)
-            {
-                _ = sb.AppendLine($"int _kPos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _key = {GenericSerializationUtilFullname}.ReadAnyWithConsumed<{keyType}>({fieldRef}.Slice(_kPos), out int _kConsumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_kPos + _kConsumed));");
-            }
-            else if (IsPrimitiveType(cleanKeyType))
-            {
-                _ = EmitPrimitiveRead(sb, cleanKeyType, MapEntrySite(fieldRef, "key", "k"));
-            }
-            else
-            {
-                _ = sb.AppendLine($"int _kPos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _key = ({keyType}){cleanKeyType}.Read({fieldRef}.Slice(_kPos), out int _kConsumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_kPos + _kConsumed));");
-            }
+            _ = EmitElementRead(sb, keyType, prop.IsMapKeyTypeOpenGeneric, MapEntrySite(fieldRef, "key", "k"));
 
             // Read value
             _ = sb.AppendLine($"_errorStart = {fieldRef}.Length - _r.Buffer.Length;");
@@ -568,22 +516,7 @@ public sealed partial class CborSerializerCodeGen
             {
                 _ = sb.AppendLine("_readingValue = true;");
             }
-            if (prop.IsMapValueTypeOpenGeneric)
-            {
-                _ = sb.AppendLine($"int _vPos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _val = {GenericSerializationUtilFullname}.ReadAnyWithConsumed<{valueType}>({fieldRef}.Slice(_vPos), out int _vConsumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_vPos + _vConsumed));");
-            }
-            else if (IsPrimitiveType(cleanValueType))
-            {
-                _ = EmitPrimitiveRead(sb, cleanValueType, MapEntrySite(fieldRef, "val", "v"));
-            }
-            else
-            {
-                _ = sb.AppendLine($"int _vPos = {fieldRef}.Length - _r.Buffer.Length;");
-                _ = sb.AppendLine($"var _val = ({valueType}){cleanValueType}.Read({fieldRef}.Slice(_vPos), out int _vConsumed);");
-                _ = sb.AppendLine($"_r = new CborReader({fieldRef}.Span.Slice(_vPos + _vConsumed));");
-            }
+            _ = EmitElementRead(sb, valueType, prop.IsMapValueTypeOpenGeneric, MapEntrySite(fieldRef, "val", "v"));
 
             _ = sb.AppendLine(prop.IsPairList ? "_map.Add(new(_key, _val));"
                 : IsLedgerMap(typePath) ? "_map[_key] = _val;" : "_ = _map.TryAdd(_key, _val);");
