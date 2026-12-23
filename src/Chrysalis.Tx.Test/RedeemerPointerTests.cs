@@ -156,6 +156,58 @@ public sealed class RedeemerPointerTests
         await OwnerReceivesTheChange(OwnerTemplate().SetChangeAddress(BlockfrostTests.Address), parameters);
     }
 
+    /// <summary>A party the builder flags as the change, given again by the parameters with another address and without the flag, receives the change at the parameters' address.</summary>
+    [Fact]
+    public async Task AFlaggedStaticPartyThatTheParametersReplaceReceivesTheChangeAtItsNewAddress()
+    {
+        ChangeParameters parameters = new([]);
+        parameters.Parties["owner"] = (Owner, false);
+
+        await OwnerReceivesTheChange(OwnerTemplate().AddStaticParty("owner", Other, isChange: true), parameters);
+    }
+
+    /// <summary>A change claim in the parameters, by a flagged party or by a party named "change", wins over the flagged static party the parameters replace.</summary>
+    [Theory]
+    [InlineData("payer", true)]
+    [InlineData("change", false)]
+    public async Task AClaimInTheParametersWinsOverAFlaggedStaticPartyTheyReplace(string party, bool isChange)
+    {
+        ChangeParameters parameters = new([]);
+        parameters.Parties["owner"] = (Other, false);
+        parameters.Parties[party] = (Owner, isChange);
+
+        await OwnerReceivesTheChange(OwnerTemplate().AddStaticParty("owner", BlockfrostTests.Address, isChange: true), parameters);
+    }
+
+    /// <summary>Two change addresses in the parameters are still refused when the parameters also replace a flagged static party, and the message names only the parameters' claims.</summary>
+    [Fact]
+    public async Task TwoChangeAddressesInTheParametersAreStillRefusedBesideAFlaggedStaticPartyTheyReplace()
+    {
+        ChangeParameters parameters = new([]);
+        parameters.Parties["owner"] = (Other, false);
+        parameters.Parties["payer"] = (Owner, true);
+        parameters.Parties["change"] = (BlockfrostTests.Address, false);
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => OwnerTemplate().AddStaticParty("owner", Owner, isChange: true).Build(eval: false)(parameters, TestContext.Current.CancellationToken));
+        Assert.Contains("\"change\", \"payer\".", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A change claim the builder makes after flagging a party (SetChangeAddress, a party named "change", another flagged party), or that party added again without the flag, keeps the change where it was when the parameters replace the party.</summary>
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("change", false)]
+    [InlineData("payer", true)]
+    [InlineData("owner", false)]
+    public async Task TheChangeStaysWhenTheParametersReplaceAPartyWhoseFlagTheBuilderOverrode(string? party, bool isChange)
+    {
+        TransactionTemplateBuilder<ChangeParameters> template = OwnerTemplate().AddStaticParty("owner", Owner, isChange: true);
+        _ = party is null ? template.SetChangeAddress(Owner) : template.AddStaticParty(party, Owner, isChange);
+        ChangeParameters parameters = new([]);
+        parameters.Parties["owner"] = (Other, false);
+
+        await OwnerReceivesTheChange(template, parameters);
+    }
+
     /// <summary>A certificate is kept alongside a mint redeemer, at its body index.</summary>
     [Fact]
     public async Task CertificateRedeemerIsKeptBesideAMintRedeemer()

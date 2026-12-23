@@ -39,6 +39,7 @@ public sealed class TransactionTemplateBuilder<T>
 {
     private readonly ICardanoDataProvider _provider;
     private readonly Dictionary<string, string> _staticParties = [];
+    private string? _changeParty;
     private readonly List<InputConfig<T>> _inputConfigs = [];
     private readonly List<ReferenceInputConfig<T>> _referenceInputConfigs = [];
     private readonly List<OutputConfig<T>> _outputConfigs = [];
@@ -251,6 +252,11 @@ public sealed class TransactionTemplateBuilder<T>
         if (isChange)
         {
             _ = SetChangeAddress(party);
+            _changeParty = partyIdent;
+        }
+        else if (partyIdent == "change" || partyIdent == _changeParty)
+        {
+            _changeParty = null;
         }
         _staticParties[partyIdent] = party;
         return this;
@@ -263,6 +269,7 @@ public sealed class TransactionTemplateBuilder<T>
     {
         ArgumentNullException.ThrowIfNull(bech32Address);
         _staticParties["change"] = bech32Address;
+        _changeParty = null;
         return this;
     }
 
@@ -508,7 +515,7 @@ public sealed class TransactionTemplateBuilder<T>
         Dictionary<string, (string address, bool isChange)> additionalParties = param is ITransactionParameters parameters
             ? parameters.Parties ?? []
             : [];
-        return MergeParties(_staticParties, additionalParties);
+        return MergeParties(_staticParties, _changeParty, additionalParties);
     }
 
     private static SortedDictionary<TransactionInput, int> CreateInputLookup(List<TransactionInput> sortedInputs)
@@ -937,7 +944,7 @@ public sealed class TransactionTemplateBuilder<T>
         return indexedAssociations;
     }
 
-    private static Dictionary<string, string> MergeParties(Dictionary<string, string> staticParties, Dictionary<string, (string address, bool isChange)> dynamicParties)
+    private static Dictionary<string, string> MergeParties(Dictionary<string, string> staticParties, string? changeParty, Dictionary<string, (string address, bool isChange)> dynamicParties)
     {
         Dictionary<string, string> result = [with(staticParties)];
         foreach ((string key, (string address, bool isChange) value) in dynamicParties)
@@ -954,6 +961,10 @@ public sealed class TransactionTemplateBuilder<T>
         if (addresses.Length == 1)
         {
             result["change"] = addresses[0];
+        }
+        else if (changeParty is not null && dynamicParties.TryGetValue(changeParty, out (string address, bool isChange) replacement))
+        {
+            result["change"] = replacement.address;
         }
         return result;
     }
