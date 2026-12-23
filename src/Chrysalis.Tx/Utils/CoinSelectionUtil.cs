@@ -25,6 +25,7 @@ public static class CoinSelectionUtil
 {
     /// <summary>
     /// Selects UTxOs using the specified strategy to satisfy the requested amounts.
+    /// When <paramref name="maxInputs"/> UTxOs are selected and the need is still not covered, the selection is made again, largest first by the asset still short.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="strategy"/> is not a defined strategy.</exception>
     public static CoinSelectionResult Select(
@@ -123,6 +124,7 @@ public static class CoinSelectionUtil
             });
         }
 
+        Dictionary<string, ulong> requestedAssets = [with(requiredAssets)];
         ulong selectedLovelace = 0;
         int selectedCount = 0;
         foreach (UtxoInfo info in utxoInfo)
@@ -162,14 +164,26 @@ public static class CoinSelectionUtil
             selectedCount++;
         }
 
+        // The order that suits the request can fill the limit with inputs that do not cover it, as plain UTxOs sorted first do for a large one.
+        // Select again, largest first by the asset still short.
+        bool limited = (selectedLovelace < requestedLovelace || requiredAssets.Count > 0) && selectedCount >= maxInputs && selectedCount < utxoInfo.Count;
+        if (limited)
+        {
+            (selectedUtxos, selectedLovelace, requiredAssets) = LargestByShortage(availableUtxos, requestedLovelace, requestedAssets, maxInputs);
+        }
+
         if (selectedLovelace < requestedLovelace)
         {
-            throw new InvalidOperationException($"UTxO Balance Insufficient - need {requestedLovelace} lovelace but only found {selectedLovelace}");
+            throw new InvalidOperationException(limited
+                ? $"UTxO Balance Insufficient - need {requestedLovelace} lovelace but a selection within the input limit of {maxInputs} reaches only {selectedLovelace}"
+                : $"UTxO Balance Insufficient - need {requestedLovelace} lovelace but only found {selectedLovelace}");
         }
 
         if (requiredAssets.Count > 0)
         {
-            throw new InvalidOperationException($"UTxO Balance Insufficient - missing assets: {string.Join(", ", requiredAssets.Keys)}");
+            throw new InvalidOperationException(limited
+                ? $"UTxO Balance Insufficient - missing assets: {string.Join(", ", requiredAssets.Keys)} within the input limit of {maxInputs}"
+                : $"UTxO Balance Insufficient - missing assets: {string.Join(", ", requiredAssets.Keys)}");
         }
 
         ulong lovelaceChange = selectedLovelace - requestedLovelace;
@@ -182,6 +196,59 @@ public static class CoinSelectionUtil
             AssetsChange = assetsChange
         };
     }
+
+    /// <summary>
+    /// Selects the UTxO that holds the most of the asset still short, or of lovelace once every asset is covered, and again,
+    /// until the need is covered, no UTxO holds what is short, or <paramref name="maxInputs"/> UTxOs are selected.
+    /// </summary>
+    /// <returns>The selected UTxOs, their lovelace and the assets still short.</returns>
+    private static (List<ResolvedInput> Inputs, ulong Lovelace, Dictionary<string, ulong> Missing) LargestByShortage(
+        List<ResolvedInput> availableUtxos,
+        ulong requestedLovelace,
+        Dictionary<string, ulong> requestedAssets,
+        int maxInputs)
+    {
+        List<ResolvedInput> selected = [];
+        List<int> left = [.. Enumerable.Range(0, availableUtxos.Count)];
+        Dictionary<string, ulong> missing = [with(requestedAssets)];
+        ulong lovelace = 0;
+
+        while (selected.Count < maxInputs && left.Count > 0 && (lovelace < requestedLovelace || missing.Count > 0))
+        {
+            string? shortAsset = missing.Keys.FirstOrDefault();
+            int next = left.MaxBy(i => HeldOf(availableUtxos[i], shortAsset));
+            if (HeldOf(availableUtxos[next], shortAsset) == 0)
+            {
+                break;
+            }
+
+            _ = left.Remove(next);
+            ResolvedInput utxo = availableUtxos[next];
+            selected.Add(utxo);
+            lovelace += utxo.Output.Amount.Lovelace;
+
+            foreach (string asset in requestedAssets.Keys)
+            {
+                if (missing.TryGetValue(asset, out ulong needed) && utxo.Output.Amount.QuantityOf(asset) is { } held)
+                {
+                    if (held >= needed)
+                    {
+                        _ = missing.Remove(asset);
+                    }
+                    else
+                    {
+                        missing[asset] = needed - held;
+                    }
+                }
+            }
+        }
+
+        return (selected, lovelace, missing);
+    }
+
+    // What the UTxO holds of the asset, or of lovelace when no asset is named.
+    private static ulong HeldOf(ResolvedInput utxo, string? asset) =>
+        asset is null ? utxo.Output.Amount.Lovelace : utxo.Output.Amount.QuantityOf(asset) ?? 0;
 
     /// <summary>
     /// CIP-2 random-improve coin selection with multi-asset support.
@@ -242,6 +309,12 @@ public static class CoinSelectionUtil
                 remaining = remaining > amount ? remaining - amount : 0;
             }
 
+            // Random picks that filled the limit do not show that the pool cannot cover the asset: fall back to largest first, as CIP-2 does.
+            if (remaining > 0 && selectedIndices.Count >= maxInputs)
+            {
+                return LargestFirstAlgorithm(availableUtxos, requestedAmount, maxInputs);
+            }
+
             if (remaining > 0)
             {
                 throw new InvalidOperationException($"UTxO Balance Insufficient - missing asset: {required.Key}");
@@ -271,6 +344,11 @@ public static class CoinSelectionUtil
                 _ = selectedIndices.Add(idx);
                 selectedLovelace += availableUtxos[idx].Output.Amount.Lovelace;
             }
+        }
+
+        if (selectedLovelace < requestedLovelace && selectedIndices.Count >= maxInputs)
+        {
+            return LargestFirstAlgorithm(availableUtxos, requestedAmount, maxInputs);
         }
 
         if (selectedLovelace < requestedLovelace)

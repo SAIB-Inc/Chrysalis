@@ -14,6 +14,7 @@ using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Cli;
 using Chrysalis.Tx.Test.Providers;
 using Xunit;
+using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.Tx.Test.Fees;
 
@@ -77,6 +78,51 @@ public sealed class BuilderFollowUpTests
         Assert.Equal(50_000_000UL, tx.Body.Outputs.Aggregate(tx.Body.Fee, (sum, output) => sum + output.Amount.Lovelace));
         Assert.Equal(1, provider.UtxoQueries);
         Assert.Equal(0, provider.OutrefQueries);
+    }
+
+    [Fact]
+    public async Task TemplateNeverTakesAnExcludedUtxoAsCollateral()
+    {
+        byte[] hash = [.. Enumerable.Repeat((byte)0x0C, 28)];
+        ResolvedInput excluded = CoinSelectionTests.MakeUtxo(1, 30_000_000);
+        ResolvedInput small = CoinSelectionTests.MakeUtxo(2, 20_000_000);
+        CliSnapshotProvider provider = new(KoiosTests.Vectors.Value.Parameters(CliVectors.G1), [excluded, small]);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider)
+            .SetChangeAddress(CliSnapshotProvider.Bech32(small.Output))
+            .ExcludeUtxo(excluded.Outref)
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddCertificate((options, _) =>
+            {
+                options.Certificate = StakeDelegation.Create(Credential.Create(1, new Hash28(hash)), new PoolId(hash));
+                options.RedeemerData = PlutusInt.Create(3);
+            })
+            .Build(eval: false);
+
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0, TestContext.Current.CancellationToken)).Value);
+
+        TransactionInput collateral = Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value);
+        Assert.Equal(0, TxBuilder.InputComparer.Compare(small.Outref, collateral));
+    }
+
+    [Theory]
+    [InlineData("10", 56)]
+    [InlineData("30", 56)]
+    [InlineData("70", 28)]
+    public async Task AScriptPartyIsRefusedByNameAsARequiredSigner(string header, int hashBytes)
+    {
+        ResolvedInput funds = CoinSelectionTests.MakeUtxo(1, 30_000_000);
+        CliSnapshotProvider provider = new(KoiosTests.Vectors.Value.Parameters(CliVectors.G1), [funds]);
+        string vault = WalletAddress.FromBytes(Convert.FromHexString(header + new string('c', hashBytes * 2))).ToBech32();
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(provider)
+            .SetChangeAddress(CliSnapshotProvider.Bech32(funds.Output))
+            .AddStaticParty("vault", vault)
+            .AddRequiredSigner("vault")
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .Build();
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0, TestContext.Current.CancellationToken));
+
+        Assert.Equal("The required signer \"vault\" is at a script address, which holds no key to sign.", error.Message);
     }
 
     [Fact]
