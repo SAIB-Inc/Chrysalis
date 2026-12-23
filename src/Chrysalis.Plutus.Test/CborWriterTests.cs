@@ -299,5 +299,8 @@ public class CborWriterTests
         byte[] input = FlatEncoder.EncodeProgram(new(decoded.Version, outer.Function));
 
         Assert.Equal(plutus, ScriptApplicator.ApplyParameter(input, parameter.ToCbor()));
+        Assert.Equal(
+            ScriptApplicator.ApplyParameter(input, Convert.FromHexString("9F0102FF")),
+            ScriptApplicator.ApplyParameter(input, Convert.FromHexString("820102")));
     }
 }
