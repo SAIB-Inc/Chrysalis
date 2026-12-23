@@ -146,7 +146,7 @@ public class Tier2aTxMapTests
         Assert.Equal(new KeyValuePair<string, ulong>("61", 9UL), Assert.Single(bundle.ToDict()));
         Assert.Equal(9UL, MultiAssetExtensions.TokenBundleByPolicyId(dupOut, policyHex)!["61"]);
         Assert.Equal(8UL, dupMint.TokenBundleByPolicyId(policyHex)!["61"]);
-        Assert.Equal([policyHex], MultiAssetExtensions.PolicyId(dupOut));
+        Assert.Equal([policyHex], MultiAssetExtensions.PolicyIds(dupOut));
     }
 
     [Fact]

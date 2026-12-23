@@ -15,7 +15,7 @@ public static class MultiAssetExtensions
     /// </summary>
     /// <param name="self">The multi-asset value.</param>
     /// <returns>An enumerable of policy ID hex strings.</returns>
-    public static IEnumerable<string> PolicyId(this MultiAsset self) => self switch
+    public static IEnumerable<string> PolicyIds(this MultiAsset self) => self switch
     {
         MultiAssetOutput multiAssetOutput => multiAssetOutput.Value.Select(kv => Convert.ToHexString(kv.Key.AsSpan())),
         MultiAssetMint multiAssetMint => multiAssetMint.Value.Select(kv => Convert.ToHexString(kv.Key.AsSpan())),

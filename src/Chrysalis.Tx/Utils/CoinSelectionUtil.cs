@@ -359,7 +359,7 @@ public static class CoinSelectionUtil
             return;
         }
 
-        List<string> policies = MultiAssetExtensions.PolicyId(multiAsset)?.ToList() ?? [];
+        List<string> policies = MultiAssetExtensions.PolicyIds(multiAsset)?.ToList() ?? [];
 
         foreach (string policy in policies)
         {

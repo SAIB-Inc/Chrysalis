@@ -41,19 +41,7 @@ public static class DataHashUtil
             plutusDataBytes = CborSerializer.Serialize(datumList);
         }
 
-        byte[] redeemerBytes = CborSerializer.Serialize(redeemers) ?? [];
-
-        if (redeemerBytes.Length <= 0)
-        {
-            // Finally, note that in the case that a transaction includes datums but does not
-            // include any redeemers, the script data format becomes (in hex):
-            // [ A0 | datums | A0 ]
-            // corresponding to a CBOR empty map and an empty map for language view.
-            byte[] emptyMapBytes = Convert.FromHexString("A0");
-
-            redeemerBytes = emptyMapBytes;
-            languageViews = emptyMapBytes;
-        }
+        byte[] redeemerBytes = CborSerializer.Serialize(redeemers);
 
         encodedBytes = new byte[redeemerBytes.Length + plutusDataBytes.Length + languageViews.Length];
         Buffer.BlockCopy(redeemerBytes, 0, encodedBytes, 0, redeemerBytes.Length);
