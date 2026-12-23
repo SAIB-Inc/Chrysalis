@@ -71,7 +71,7 @@ public sealed class CborListAttribute : Attribute;
 /// <code>
 /// [CborSerializable]
 /// [CborUnion]
-/// public interface IValue { }
+/// public partial interface IValue : ICborType;
 ///
 /// [CborSerializable]
 /// public partial record struct Lovelace(ulong Amount) : IValue;
@@ -116,7 +116,7 @@ public sealed class CborUnionAttribute(params Type[] cases) : Attribute
 /// // Union with multiple constructors:
 /// [CborSerializable]
 /// [CborUnion]
-/// public interface IAction { }
+/// public partial interface IAction : ICborType;
 ///
 /// [CborSerializable]
 /// [CborConstr(0)]
