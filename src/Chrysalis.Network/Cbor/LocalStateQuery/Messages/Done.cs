@@ -9,6 +9,6 @@ namespace Chrysalis.Network.Cbor.LocalStateQuery.Messages;
 [CborSerializable]
 [CborList]
 [CborIndex(7)]
-public partial record IsMessageDone(
+public partial record Done(
     [CborOrder(0)] int Idx
 ) : LocalStateQueryMessage;
