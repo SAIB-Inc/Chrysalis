@@ -69,13 +69,33 @@ jobs:
       - name: Cache the conformance corpora
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.changes.outputs.code != 'false'
+        timeout-minutes: 5
+        continue-on-error: true
         with:
           path: src/Chrysalis.Plutus.Test/plutus-conformance
           key: plutus-conformance-${{ hashFiles('src/Chrysalis.Plutus.Test/conformance*.json', 'src/Chrysalis.Plutus.Test/fetch_conformance.py') }}
 
       - name: Fetch the conformance corpora
         if: steps.changes.outputs.code != 'false'
-        run: python3 src/Chrysalis.Plutus.Test/fetch_conformance.py
+        run: |
+          # Up to three tries. A try with no result after five minutes is stopped with everything it started.
+          for attempt in 1 2 3; do
+            python3 - <<'PY' && exit 0
+          import os, signal, subprocess, sys
+          child = subprocess.Popen([sys.executable, "src/Chrysalis.Plutus.Test/fetch_conformance.py"], start_new_session=os.name != "nt")
+          try:
+              sys.exit(child.wait(timeout=300))
+          except subprocess.TimeoutExpired:
+              if os.name == "nt":
+                  subprocess.run(["taskkill", "/F", "/T", "/PID", str(child.pid)])
+              else:
+                  os.killpg(child.pid, signal.SIGKILL)
+              sys.exit("conformance: fail no result after 300 seconds")
+          PY
+            rm -rf src/Chrysalis.Plutus.Test/plutus-conformance/.fetch-*
+            [ "$attempt" = 3 ] || sleep 15
+          done
+          exit 1
 
       - name: Build
         if: steps.changes.outputs.code != 'false'
