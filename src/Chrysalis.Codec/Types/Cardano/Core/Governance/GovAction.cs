@@ -38,7 +38,7 @@ public readonly partial record struct HardForkInitiationAction : ICborType
 public readonly partial record struct TreasuryWithdrawalsAction : ICborType
 {
     [CborOrder(0)] public partial int Tag { get; }
-    [CborOrder(1)] public partial Dictionary<RewardAccount, ulong> Withdrawals { get; }
+    [CborOrder(1)] public partial CborMap<RewardAccount, ulong> Withdrawals { get; }
     [CborOrder(2), CborNullable] public partial ScriptHash? PolicyHash { get; }
 }
 

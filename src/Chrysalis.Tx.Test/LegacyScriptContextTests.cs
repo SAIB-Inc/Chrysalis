@@ -286,14 +286,14 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         const string none = "Constr 1 []", policy = $"Constr 0 [B #{HashA}]", key = $"Constr 0 [B #{Hash0}]", script = $"Constr 1 [B #{Hash1}]";
         ScriptHash hash = ScriptHash.Parse(HashA);
         Credential keyMember = Credential.Create(0, Hash28.Parse(Hash0)), scriptMember = Credential.Create(1, Hash28.Parse(Hash1));
-        Dictionary<RewardAccount, ulong> withdrawals = new()
-        {
-            [new(Convert.FromHexString("e1" + Hash1))] = 50,
-            [new(Convert.FromHexString("f1" + Hash0))] = 30,
-            [new(Convert.FromHexString("e0" + Hash0))] = 20,
-            [new(Convert.FromHexString("f0" + Hash0))] = 10,
-            [new(Convert.FromHexString("e1" + Hash0))] = 40
-        };
+        CborMap<RewardAccount, ulong> withdrawals = CborMap<RewardAccount, ulong>.Create(
+        [
+            new(new RewardAccount(Convert.FromHexString("e1" + Hash1)), 50),
+            new(new RewardAccount(Convert.FromHexString("f1" + Hash0)), 30),
+            new(new RewardAccount(Convert.FromHexString("e0" + Hash0)), 20),
+            new(new RewardAccount(Convert.FromHexString("f0" + Hash0)), 10),
+            new(new RewardAccount(Convert.FromHexString("e1" + Hash0)), 40)
+        ]);
         ParameterChangeAction wire = CborSerializer.Deserialize<ParameterChangeAction>(Convert.FromHexString("8400F6A112A20082012103820323F6"));
         if (action == "cost models from bytes")
         {

@@ -23,7 +23,7 @@ public readonly partial record struct MetadatumList : ICborType
 [CborSerializable]
 public readonly partial record struct MetadatumBytes : ICborType
 {
-    public partial byte[] Value { get; }
+    public partial ReadOnlyMemory<byte> Value { get; }
 }
 
 [CborSerializable]

@@ -31,7 +31,7 @@ internal static class ParsedMetadata
                     _ => false
                 };
             case Spec.Metadatum.MetadatumOneofCase.Bytes:
-                return actual is MetadatumBytes bytes && expected.Bytes.Span.SequenceEqual(bytes.Value);
+                return actual is MetadatumBytes bytes && expected.Bytes.Span.SequenceEqual(bytes.Value.Span);
             case Spec.Metadatum.MetadatumOneofCase.Text:
                 return actual is MetadatumText text && text.Value == expected.Text;
             case Spec.Metadatum.MetadatumOneofCase.Array:
