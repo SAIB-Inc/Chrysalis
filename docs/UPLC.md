@@ -542,14 +542,14 @@ Step 13: Return  [_ (1, env)] < <con int 10>
 
 ## 4. Built-in Functions
 
-UPLC provides **94 built-in functions** (tags 0-93) organized into 6 batches, introduced
+UPLC provides **106 built-in functions** (tags 0-105) organized into batches, introduced
 across different Cardano hard forks.
 
 ### 4.1 Overview by Category
 
 ```
 +------------------------------------------------------------------+
-|                     BUILT-IN FUNCTIONS (94)                        |
+|                     BUILT-IN FUNCTIONS (tags 0-93 of 0-105)        |
 +------------------------------------------------------------------+
 |                                                                    |
 | ARITHMETIC (10)        BYTESTRING (8)        STRING (4)           |
@@ -872,7 +872,7 @@ Full encoding as a 1-prefixed list:
 
 ### 5.6 Builtin Tags (7-bit)
 
-Built-in functions are encoded as 7-bit integers (0-93), using the fixed-width encoder E_7:
+Built-in functions are encoded as 7-bit integers (0-105), using the fixed-width encoder E_7:
 
 ```
 addInteger       = 0000000 (0)
@@ -886,6 +886,8 @@ ripemd_160       = 1010110 (86)
 expModInteger    = 1010111 (87)
 ...
 bls12_381_G2_multiScalarMul = 1011101 (93)
+...
+dropPolicies     = 1101001 (105)
 ```
 
 ### 5.7 Padding
@@ -1271,7 +1273,7 @@ src/Chrysalis.Plutus/
 |   +-- Constant.cs             12-variant Constant type
 |   +-- ConstantType.cs         Recursive type tags for Flat encoding
 |   +-- UplcData.cs             5-variant UplcData
-|   +-- DefaultFunction.cs      enum with 94 builtin tags (0-93)
+|   +-- DefaultFunction.cs      enum with 106 builtin tags (0-105)
 |   +-- ExBudget.cs             record struct ExBudget(long Cpu, long Mem)
 |   +-- Program.cs              Program<TBinder> with Version
 |   +-- Binder.cs               Name and DeBruijn binder types
@@ -1381,7 +1383,7 @@ public sealed record Env(CekValue Head, Env? Tail)
 ```
 +-------------------------------------------+
 |  Chrysalis.Plutus                          |
-|  Target: .NET 10                           |
+|  Target: .NET 11                           |
 +-------------------------------------------+
 |                                            |
 |  BCL (System.*)                            |
