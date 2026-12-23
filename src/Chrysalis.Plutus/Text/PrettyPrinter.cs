@@ -1,94 +1,109 @@
 // Contains code adapted from Blaze (Apache-2.0); changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
+using System.Globalization;
 using System.Text;
 using Chrysalis.Plutus.Types;
 
 namespace Chrysalis.Plutus.Text;
 
 /// <summary>
-/// Pretty-prints UPLC terms and programs to text format.
+/// Prints UPLC terms and programs as UPLC text that <see cref="UplcParser.ParseToDeBruijn(string)"/> reads back as the same term.
 /// Ported from blaze-plutus pretty.ts.
 /// </summary>
+/// <remarks>
+/// A lambda is named <c>i</c> and the number of lambdas around it, and a variable takes the name of the lambda its
+/// index points to: <c>(lam i0 (lam i1 [i0 i1]))</c>. A variable whose index points past the outermost lambda is named
+/// <c>free</c> and how far past (<c>free1</c> one past), and one whose index is below 1 the name of a lambda that does
+/// not enclose it; both stay free, and <see cref="UplcParser.ParseToDeBruijn(string)"/> refuses them as it refuses any
+/// free name. Numbers ignore the thread's culture. Printing runs on a thread of its own with a 256 MiB stack, as parsing does.
+/// </remarks>
 public static class PrettyPrinter
 {
     /// <summary>
-    /// Pretty-prints a DeBruijn-indexed term to UPLC text format.
+    /// Prints a DeBruijn-indexed term as UPLC text.
     /// </summary>
     public static string Print(Term<DeBruijn> term)
     {
         ArgumentNullException.ThrowIfNull(term);
-        StringBuilder sb = new();
-        PrintTerm(sb, term);
-        return sb.ToString();
+        return UplcParser.OnLargeStack(() =>
+        {
+            StringBuilder sb = new();
+            PrintTerm(sb, term, 0);
+            return sb.ToString();
+        });
     }
 
     /// <summary>
-    /// Pretty-prints a DeBruijn-indexed program to UPLC text format.
+    /// Prints a DeBruijn-indexed program as UPLC text.
     /// </summary>
     public static string Print(Program<DeBruijn> program)
     {
         ArgumentNullException.ThrowIfNull(program);
-        StringBuilder sb = new();
-        _ = sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"(program {program.Version} ");
-        PrintTerm(sb, program.Term);
-        _ = sb.Append(')');
-        return sb.ToString();
+        return UplcParser.OnLargeStack(() =>
+        {
+            StringBuilder sb = new();
+            ProgramVersion version = program.Version;
+            _ = sb.Append(CultureInfo.InvariantCulture, $"(program {version.Major}.{version.Minor}.{version.Patch} ");
+            PrintTerm(sb, program.Term, 0);
+            _ = sb.Append(')');
+            return sb.ToString();
+        });
     }
 
-    private static void PrintTerm(StringBuilder sb, Term<DeBruijn> term)
+    // depth is the number of lambdas around the term.
+    private static void PrintTerm(StringBuilder sb, Term<DeBruijn> term, int depth)
     {
         switch (term)
         {
             case VarTerm<DeBruijn> v:
-                _ = sb.Append('i');
-                _ = sb.Append(v.Name.Index);
+                PrintName(sb, (long)depth - v.Name.Index);
                 break;
 
             case LambdaTerm<DeBruijn> lam:
-                _ = sb.Append("(lam i");
-                _ = sb.Append(lam.Parameter.Index);
+                _ = sb.Append("(lam ");
+                PrintName(sb, depth);
                 _ = sb.Append(' ');
-                PrintTerm(sb, lam.Body);
+                PrintTerm(sb, lam.Body, depth + 1);
                 _ = sb.Append(')');
                 break;
 
             case ApplyTerm<DeBruijn> app:
                 _ = sb.Append('[');
-                PrintTerm(sb, app.Function);
+                PrintTerm(sb, app.Function, depth);
                 _ = sb.Append(' ');
-                PrintTerm(sb, app.Argument);
+                PrintTerm(sb, app.Argument, depth);
                 _ = sb.Append(']');
                 break;
 
             case DelayTerm<DeBruijn> delay:
                 _ = sb.Append("(delay ");
-                PrintTerm(sb, delay.Body);
+                PrintTerm(sb, delay.Body, depth);
                 _ = sb.Append(')');
                 break;
 
             case ForceTerm<DeBruijn> force:
                 _ = sb.Append("(force ");
-                PrintTerm(sb, force.Body);
+                PrintTerm(sb, force.Body, depth);
                 _ = sb.Append(')');
                 break;
 
             case ConstrTerm<DeBruijn> constr:
                 _ = sb.Append("(constr ");
-                _ = sb.Append(constr.Tag);
+                _ = sb.Append(constr.Tag.ToString(CultureInfo.InvariantCulture));
                 foreach (Term<DeBruijn> field in constr.Fields)
                 {
                     _ = sb.Append(' ');
-                    PrintTerm(sb, field);
+                    PrintTerm(sb, field, depth);
                 }
                 _ = sb.Append(')');
                 break;
 
             case CaseTerm<DeBruijn> caseTerm:
                 _ = sb.Append("(case ");
-                PrintTerm(sb, caseTerm.Scrutinee);
+                PrintTerm(sb, caseTerm.Scrutinee, depth);
                 foreach (Term<DeBruijn> branch in caseTerm.Branches)
                 {
                     _ = sb.Append(' ');
-                    PrintTerm(sb, branch);
+                    PrintTerm(sb, branch, depth);
                 }
                 _ = sb.Append(')');
                 break;
@@ -113,46 +128,61 @@ public static class PrettyPrinter
         }
     }
 
+    // The name of the lambda at this level, the outermost being 0; a level below 0 lies past the outermost lambda.
+    private static void PrintName(StringBuilder sb, long level) =>
+        _ = sb.Append(level >= 0 ? "i" : "free").Append(Math.Abs(level).ToString(CultureInfo.InvariantCulture));
+
+    // A constant after "con": its type once, then its value; a data value stands in brackets here and bare inside a list or pair.
     private static void PrintConstant(StringBuilder sb, Constant constant)
+    {
+        PrintType(sb, constant.ConstantType);
+        _ = sb.Append(' ');
+        if (constant is DataConstant data)
+        {
+            _ = sb.Append('(');
+            PrintPlutusData(sb, data.Value);
+            _ = sb.Append(')');
+        }
+        else
+        {
+            PrintValue(sb, constant);
+        }
+    }
+
+    // A constant's value without its type, as plutus writes the items of a list, array or pair.
+    private static void PrintValue(StringBuilder sb, Constant constant)
     {
         switch (constant)
         {
             case IntegerConstant c:
-                _ = sb.Append("integer ");
-                _ = sb.Append(c.Value);
+                _ = sb.Append(c.Value.ToString(CultureInfo.InvariantCulture));
                 break;
 
             case ByteStringConstant c:
-                _ = sb.Append("bytestring #");
+                _ = sb.Append('#');
                 AppendHex(sb, c.Value.Span);
                 break;
 
             case StringConstant c:
-                _ = sb.Append("string \"");
+                _ = sb.Append('"');
                 AppendEscaped(sb, c.Value);
                 _ = sb.Append('"');
                 break;
 
             case BoolConstant c:
-                _ = sb.Append("bool ");
                 _ = sb.Append(c.Value ? "True" : "False");
                 break;
 
             case UnitConstant:
-                _ = sb.Append("unit ()");
+                _ = sb.Append("()");
                 break;
 
             case DataConstant c:
-                _ = sb.Append("data (");
                 PrintPlutusData(sb, c.Value);
-                _ = sb.Append(')');
                 break;
 
             case ListConstant c:
-                _ = sb.Append('(');
-                _ = sb.Append("list ");
-                PrintType(sb, c.ItemType);
-                _ = sb.Append(") [");
+                _ = sb.Append('[');
                 for (int i = 0; i < c.Count; i++)
                 {
                     if (i > 0)
@@ -160,57 +190,49 @@ public static class PrettyPrinter
                         _ = sb.Append(", ");
                     }
 
-                    PrintConstantInner(sb, c.ElementAt(i));
+                    PrintValue(sb, c.ElementAt(i));
                 }
                 _ = sb.Append(']');
                 break;
 
             case ArrayConstant c:
-                _ = sb.Append('(');
-                _ = sb.Append("array ");
-                PrintType(sb, c.ItemType);
-                _ = sb.Append(") [");
+                _ = sb.Append('[');
                 for (int i = 0; i < c.Values.Length; i++)
                 {
                     if (i > 0)
                     {
-                        _ = sb.Append(',');
+                        _ = sb.Append(", ");
                     }
 
-                    PrintConstantInner(sb, c.Values[i]);
+                    PrintValue(sb, c.Values[i]);
                 }
                 _ = sb.Append(']');
                 break;
 
             case PairConstant c:
                 _ = sb.Append('(');
-                _ = sb.Append("pair ");
-                PrintType(sb, c.FstType);
-                _ = sb.Append(' ');
-                PrintType(sb, c.SndType);
-                _ = sb.Append(") (");
-                PrintConstantInner(sb, c.First);
+                PrintValue(sb, c.First);
                 _ = sb.Append(", ");
-                PrintConstantInner(sb, c.Second);
+                PrintValue(sb, c.Second);
                 _ = sb.Append(')');
                 break;
 
             case Bls12381G1Constant c:
-                _ = sb.Append("bls12_381_G1_element 0x");
+                _ = sb.Append("0x");
                 AppendHex(sb, c.Value.Span);
                 break;
 
             case Bls12381G2Constant c:
-                _ = sb.Append("bls12_381_G2_element 0x");
+                _ = sb.Append("0x");
                 AppendHex(sb, c.Value.Span);
                 break;
 
             case Bls12381MlResultConstant:
-                _ = sb.Append("bls12_381_mlresult ...");
+                _ = sb.Append("...");
                 break;
 
             case ValueConstant c:
-                _ = sb.Append("value [");
+                _ = sb.Append('[');
                 for (int i = 0; i < c.Value.Entries.Length; i++)
                 {
                     if (i > 0)
@@ -231,7 +253,7 @@ public static class PrettyPrinter
                         _ = sb.Append("(#");
                         AppendHex(sb, tok.Name.Span);
                         _ = sb.Append(", ");
-                        _ = sb.Append(tok.Quantity);
+                        _ = sb.Append(tok.Quantity.ToString(CultureInfo.InvariantCulture));
                         _ = sb.Append(')');
                     }
                     _ = sb.Append("])");
@@ -240,18 +262,6 @@ public static class PrettyPrinter
                 break;
             default:
                 throw new InvalidOperationException($"UPLC text: cannot print {constant.GetType().Name}.");
-        }
-    }
-
-    private static void PrintConstantInner(StringBuilder sb, Constant constant)
-    {
-        if (constant is DataConstant data)
-        {
-            PrintPlutusData(sb, data.Value);
-        }
-        else
-        {
-            PrintConstant(sb, constant);
         }
     }
 
@@ -297,7 +307,7 @@ public static class PrettyPrinter
         {
             case UplcDataInteger d:
                 _ = sb.Append("I ");
-                _ = sb.Append(d.Value);
+                _ = sb.Append(d.Value.ToString(CultureInfo.InvariantCulture));
                 break;
 
             case UplcDataByteString d:
@@ -339,7 +349,7 @@ public static class PrettyPrinter
 
             case UplcDataConstr d:
                 _ = sb.Append("Constr ");
-                _ = sb.Append(d.Tag);
+                _ = sb.Append(d.Tag.ToString(CultureInfo.InvariantCulture));
                 _ = sb.Append(" [");
                 for (int i = 0; i < d.Fields.Length; i++)
                 {
@@ -361,8 +371,9 @@ public static class PrettyPrinter
 
     private static void AppendEscaped(StringBuilder sb, string s)
     {
-        foreach (char c in s)
+        for (int i = 0; i < s.Length; i++)
         {
+            char c = s[i];
             switch (c)
             {
                 case '\\': _ = sb.Append("\\\\"); break;
@@ -379,7 +390,13 @@ public static class PrettyPrinter
                     if (c < 0x20)
                     {
                         _ = sb.Append("\\x");
-                        _ = sb.Append(((int)c).ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+                        _ = sb.Append(((int)c).ToString("x2", CultureInfo.InvariantCulture));
+
+                        // The lexer, as Haskell, reads every hex digit that follows an escape; \& ends it.
+                        if (i + 1 < s.Length && char.IsAsciiHexDigit(s[i + 1]))
+                        {
+                            _ = sb.Append("\\&");
+                        }
                     }
                     else
                     {
