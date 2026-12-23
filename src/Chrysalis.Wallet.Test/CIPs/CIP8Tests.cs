@@ -737,11 +737,19 @@ public class CIP8Tests
     }
 
     [Fact]
-    public void FromCip8Format_InvalidChecksum_ThrowsInvalidOperationException()
+    public void FromCip8Format_InvalidChecksum_ThrowsFormatException()
     {
         string corrupted = "cms_hEChAzkD51gnQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQwECZADyaZmw";
 
-        _ = Assert.Throws<InvalidOperationException>(() => CoseMessageExtensions.FromCip8Format(corrupted));
+        _ = Assert.Throws<FormatException>(() => CoseMessageExtensions.FromCip8Format(corrupted));
+    }
+
+    [Fact]
+    public void FromCip8Format_UnknownPrefix_ThrowsFormatException()
+    {
+        string unknownPrefix = MakeCip8WithChecksumOfDecodedData("hECgQEIBAA").Replace("cms_", "cmx_", StringComparison.Ordinal);
+
+        _ = Assert.Throws<FormatException>(() => CoseMessageExtensions.FromCip8Format(unknownPrefix));
     }
 
     private static CoseSign1 BuildWireCoseSign1(
