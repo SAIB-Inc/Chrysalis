@@ -115,8 +115,7 @@ static async Task<int> HandleSign(string[] args)
         return 1;
     }
 
-    await SignMessage(skeyPath, address, payloadPath, externalAad, detached, hashPayload, outputPath).ConfigureAwait(false);
-    return 0;
+    return await SignMessage(skeyPath, address, payloadPath, externalAad, detached, hashPayload, outputPath).ConfigureAwait(false);
 }
 
 static async Task<int> HandleVerify(string[] args)
@@ -159,7 +158,7 @@ static async Task<int> HandleVerify(string[] args)
     return await VerifySignature(signatureInput, vkeyPath, payloadPath, externalAad).ConfigureAwait(false);
 }
 
-static async Task SignMessage(string skeyPath, string bech32, string payloadPath, string? externalAad, bool detached, bool hashPayload, string? outputPath)
+static async Task<int> SignMessage(string skeyPath, string bech32, string payloadPath, string? externalAad, bool detached, bool hashPayload, string? outputPath)
 {
     string skeyJson = await File.ReadAllTextAsync(skeyPath).ConfigureAwait(false);
     PrivateKey privateKey = KeyFileReader.ReadSigningKey(skeyJson);
@@ -200,6 +199,21 @@ static async Task SignMessage(string skeyPath, string bech32, string payloadPath
 
     CoseSign1 coseSign1 = builder.Build(privateKey);
 
+    // Verify the signature before it is shown or written: a signature that fails is neither shown nor written.
+    EdDsaCoseSigner signer = new();
+    bool verified = signer.VerifyCoseSign1(
+        coseSign1,
+        publicKey,
+        externalAad != null ? Encoding.UTF8.GetBytes(externalAad) : null,
+        detached ? payloadBytes : null
+    );
+
+    if (!verified)
+    {
+        Console.WriteLine("\nSelf-verification: FAILED");
+        return 1;
+    }
+
     // Convert to CIP-8 format
     string cip8Signature = coseSign1.ToCip8Format();
 
@@ -212,16 +226,8 @@ static async Task SignMessage(string skeyPath, string bech32, string payloadPath
         Console.WriteLine($"\nSignature written to: {outputPath}");
     }
 
-    // Verify the signature we just created
-    EdDsaCoseSigner signer = new();
-    bool verified = signer.VerifyCoseSign1(
-        coseSign1,
-        publicKey,
-        externalAad != null ? Encoding.UTF8.GetBytes(externalAad) : null,
-        detached ? payloadBytes : null
-    );
-
-    Console.WriteLine($"\nSelf-verification: {(verified ? "PASSED" : "FAILED")}");
+    Console.WriteLine("\nSelf-verification: PASSED");
+    return 0;
 }
 
 static async Task<int> VerifySignature(string signatureInput, string vkeyPath, string? payloadPath, string? externalAad)

@@ -61,7 +61,13 @@ public readonly partial record struct BabbageProtocolParamUpdate : ICborType
     [CborProperty(9)] public partial CborRationalNumber? PoolPledgeInfluence { get; }
     [CborProperty(10)] public partial CborRationalNumber? ExpansionRate { get; }
     [CborProperty(11)] public partial CborRationalNumber? TreasuryGrowthRate { get; }
+    /// <summary>Key 12, the decentralisation parameter (a unit interval), in an update of the eras before Babbage.</summary>
+    [CborProperty(12)] public partial CborRationalNumber? DecentralisationParam { get; }
+    /// <summary>Key 13, the extra entropy (a nonce), in an update of the eras before Babbage.</summary>
+    [CborProperty(13)] public partial Nonce? ExtraEntropy { get; }
     [CborProperty(14)] public partial ProtocolVersion? ProtocolVersion { get; }
+    /// <summary>Key 15, the minimum UTxO value in lovelace, in an update of the eras before Alonzo.</summary>
+    [CborProperty(15)] public partial ulong? MinUtxoValue { get; }
     [CborProperty(16)] public partial ulong? MinPoolCost { get; }
     [CborProperty(17)] public partial ulong? AdaPerUtxoByte { get; }
     [CborProperty(18)] public partial CostMdls? CostModels { get; }
