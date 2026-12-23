@@ -942,10 +942,17 @@ public sealed class TransactionTemplateBuilder<T>
         foreach ((string key, (string address, bool isChange) value) in dynamicParties)
         {
             result[key] = value.address;
-            if (value.isChange)
-            {
-                result["change"] = value.address;
-            }
+        }
+
+        string[] claims = [.. dynamicParties.Keys.Where(key => key == "change" || dynamicParties[key].isChange).Order(StringComparer.Ordinal)];
+        string[] addresses = [.. claims.Select(key => dynamicParties[key].address).Distinct(StringComparer.OrdinalIgnoreCase)];
+        if (addresses.Length > 1)
+        {
+            throw new InvalidOperationException($"The parameters give the change to more than one address, through the parties {string.Join(", ", claims.Select(key => $"\"{key}\""))}. Flag one party as the change; a party named \"change\" counts as flagged.");
+        }
+        if (addresses.Length == 1)
+        {
+            result["change"] = addresses[0];
         }
         return result;
     }
