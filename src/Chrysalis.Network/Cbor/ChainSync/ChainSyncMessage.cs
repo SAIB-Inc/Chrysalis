@@ -123,7 +123,7 @@ public partial record MessageIntersectFound(
 [CborIndex(6)]
 public partial record MessageIntersectNotFound(
     [CborOrder(0)] int Idx,
-    [CborOrder(2)] Tip Tip
+    [CborOrder(1)] Tip Tip
 ) : MessageIntersectResult;
 
 /// <summary>
