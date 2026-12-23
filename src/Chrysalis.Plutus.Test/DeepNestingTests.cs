@@ -117,6 +117,30 @@ public sealed class DeepNestingTests
     }
 
     [Fact]
+    public void DeepDataEqualsAndHashesWithoutRecursion()
+    {
+        UplcData a = BuildDeepData(DeepLevels, leaf: 0);
+        UplcData b = BuildDeepData(DeepLevels, leaf: 0);
+        UplcData c = BuildDeepData(DeepLevels, leaf: 1);
+        Started(nameof(DeepDataEqualsAndHashesWithoutRecursion));
+        Assert.True(a.Equals(b), "Expected identical deep data to be equal.");
+        Assert.False(a.Equals(c), "Expected a differing deep leaf to make the data unequal.");
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+    }
+
+    [Fact]
+    public void DeepConstantEqualsAndHashesWithoutRecursion()
+    {
+        Constant a = BuildDeepList(DeepLevels, leaf: 0);
+        Constant b = BuildDeepList(DeepLevels, leaf: 0);
+        Constant c = BuildDeepList(DeepLevels, leaf: 1);
+        Started(nameof(DeepConstantEqualsAndHashesWithoutRecursion));
+        Assert.True(a.Equals(b), "Expected identical deep lists to be equal.");
+        Assert.False(a.Equals(c), "Expected a differing deep leaf to make the lists unequal.");
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+    }
+
+    [Fact]
     public void DeepTermDecodesWithoutRecursion()
     {
         byte[] flat = BuildDeepTermChain(DeepLevels);
@@ -379,6 +403,20 @@ public sealed class DeepNestingTests
                 1 => new UplcDataConstr(BigInteger.Zero, [current]),
                 _ => new UplcDataMap([(zero, current)])
             };
+        }
+
+        return current;
+    }
+
+    // A list nested levels deep around one integer, its item type as deep, each level's item type the element of the next one's.
+    private static Constant BuildDeepList(int levels, int leaf)
+    {
+        ConstantType type = ConstantType.PlutusInteger;
+        Constant current = new IntegerConstant(leaf);
+        for (int i = 0; i < levels; i++)
+        {
+            current = new ListConstant(type, [current]);
+            type = new ListType(type);
         }
 
         return current;

@@ -6,10 +6,190 @@ namespace Chrysalis.Plutus.Types;
 
 /// <summary>
 /// A UPLC constant value. Represents all built-in types supported by Plutus Core.
+/// Two constants are equal, and hash alike, when they have the same types and hold the same values at any depth.
 /// </summary>
 public abstract record Constant
 {
     public abstract ConstantType ConstantType { get; }
+
+    private record struct PairCursor(Constant A, Constant B, int Index, int Count);
+
+    private record struct Cursor(Constant Container, int Index, int Count);
+
+    // Iterative and depth first, as the Flat value reader is: no list, array or pair depth can overflow the stack.
+    // A child whose own types are the very parts of the type its container gives it, on both sides, has them proven
+    // by its container's, so a deep value is compared in one pass.
+    private protected static bool ContentEquals(Constant a, Constant? b)
+    {
+        if (b is null || !SameNode(a, b, typesProven: false, out int count))
+        {
+            return false;
+        }
+
+        if (count == 0)
+        {
+            return true;
+        }
+
+        PooledStack<PairCursor> open = new(16);
+        try
+        {
+            open.Push(new(a, b, 0, count));
+            while (open.Count > 0)
+            {
+                ref PairCursor top = ref open.Top;
+                if (top.Index == top.Count)
+                {
+                    _ = open.Pop();
+                    continue;
+                }
+
+                int index = top.Index++;
+                Constant left = ItemAt(top.A, index, out ConstantType leftType);
+                Constant right = ItemAt(top.B, index, out ConstantType rightType);
+                if (!SameNode(left, right, Follows(left, leftType) && Follows(right, rightType), out int childCount))
+                {
+                    return false;
+                }
+
+                if (childCount > 0)
+                {
+                    open.Push(new(left, right, 0, childCount));
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            open.Dispose();
+        }
+    }
+
+    // Iterative, in the walk order of ContentEquals. The type fields are left out: values that differ only there may hash alike.
+    private protected static int ContentHash(Constant constant)
+    {
+        HashCode hash = new();
+        int count = AddNode(ref hash, constant);
+        if (count == 0)
+        {
+            return hash.ToHashCode();
+        }
+
+        PooledStack<Cursor> open = new(16);
+        try
+        {
+            open.Push(new(constant, 0, count));
+            while (open.Count > 0)
+            {
+                ref Cursor top = ref open.Top;
+                if (top.Index == top.Count)
+                {
+                    _ = open.Pop();
+                    continue;
+                }
+
+                Constant child = ItemAt(top.Container, top.Index++, out _);
+                int childCount = AddNode(ref hash, child);
+                if (childCount > 0)
+                {
+                    open.Push(new(child, 0, childCount));
+                }
+            }
+
+            return hash.ToHashCode();
+        }
+        finally
+        {
+            open.Dispose();
+        }
+    }
+
+    private protected static int BytesHash(ReadOnlySpan<byte> bytes)
+    {
+        HashCode hash = new();
+        hash.AddBytes(bytes);
+        return hash.ToHashCode();
+    }
+
+    private static bool SameNode(Constant a, Constant b, bool typesProven, out int count)
+    {
+        count = 0;
+        if (a.GetType() != b.GetType())
+        {
+            return false;
+        }
+
+        switch (a)
+        {
+            case ListConstant al:
+                ListConstant bl = (ListConstant)b;
+                count = al.Count;
+                return count == bl.Count && (typesProven || al.ItemType == bl.ItemType);
+            case ArrayConstant aa:
+                ArrayConstant ba = (ArrayConstant)b;
+                count = aa.Values.Length;
+                return count == ba.Values.Length && (typesProven || aa.ItemType == ba.ItemType);
+            case PairConstant ap:
+                PairConstant bp = (PairConstant)b;
+                count = 2;
+                return typesProven || (ap.FstType == bp.FstType && ap.SndType == bp.SndType);
+            default:
+                return a.Equals(b);
+        }
+    }
+
+    // A list or array item, or a pair's first or second value, with the type its container gives it.
+    private static Constant ItemAt(Constant container, int index, out ConstantType type)
+    {
+        switch (container)
+        {
+            case ListConstant list:
+                type = list.ItemType;
+                return list.ElementAt(index);
+            case ArrayConstant array:
+                type = array.ItemType;
+                return array.Values[index];
+            default:
+                PairConstant pair = (PairConstant)container;
+                type = index == 0 ? pair.FstType : pair.SndType;
+                return index == 0 ? pair.First : pair.Second;
+        }
+    }
+
+    // Whether a child's own types are the very parts of the type its container gives it.
+    private static bool Follows(Constant child, ConstantType given) => child switch
+    {
+        ListConstant list => given is ListType type && ReferenceEquals(list.ItemType, type.Element),
+        ArrayConstant array => given is ArrayType type && ReferenceEquals(array.ItemType, type.Element),
+        PairConstant pair => given is PairType type && ReferenceEquals(pair.FstType, type.First) && ReferenceEquals(pair.SndType, type.Second),
+        _ => true
+    };
+
+    // Adds one node's kind and own content, and returns how many children follow it.
+    private static int AddNode(ref HashCode hash, Constant node)
+    {
+        int count;
+        switch (node)
+        {
+            case ListConstant list:
+                count = list.Count;
+                break;
+            case ArrayConstant array:
+                count = array.Values.Length;
+                break;
+            case PairConstant:
+                count = 2;
+                break;
+            default:
+                hash.Add(node.GetHashCode());
+                return 0;
+        }
+
+        hash.Add(node.GetType());
+        hash.Add(count);
+        return count;
+    }
 }
 
 public sealed record IntegerConstant(BigInteger Value) : Constant
@@ -20,6 +200,10 @@ public sealed record IntegerConstant(BigInteger Value) : Constant
 public sealed record ByteStringConstant(ReadOnlyMemory<byte> Value) : Constant
 {
     public override ConstantType ConstantType => ConstantType.PlutusByteString;
+
+    public bool Equals(ByteStringConstant? other) => other is not null && Value.Span.SequenceEqual(other.Value.Span);
+
+    public override int GetHashCode() => BytesHash(Value.Span);
 }
 
 public sealed record StringConstant(string Value) : Constant
@@ -57,6 +241,10 @@ public sealed record ListConstant(ConstantType ItemType, ImmutableArray<Constant
     internal bool IsListEmpty => Offset >= _items.Length;
     internal Constant ElementAt(int index) => _items[Offset + index];
     public override ConstantType ConstantType => new ListType(ItemType);
+
+    public bool Equals(ListConstant? other) => ContentEquals(this, other);
+
+    public override int GetHashCode() => ContentHash(this);
 }
 
 public sealed record PairConstant(
@@ -67,6 +255,10 @@ public sealed record PairConstant(
 ) : Constant
 {
     public override ConstantType ConstantType => new PairType(FstType, SndType);
+
+    public bool Equals(PairConstant? other) => ContentEquals(this, other);
+
+    public override int GetHashCode() => ContentHash(this);
 }
 
 public sealed record DataConstant(UplcData Value) : Constant
@@ -77,25 +269,70 @@ public sealed record DataConstant(UplcData Value) : Constant
 public sealed record Bls12381G1Constant(ReadOnlyMemory<byte> Value) : Constant
 {
     public override ConstantType ConstantType => ConstantType.Bls12381G1Element;
+
+    public bool Equals(Bls12381G1Constant? other) => other is not null && Value.Span.SequenceEqual(other.Value.Span);
+
+    public override int GetHashCode() => BytesHash(Value.Span);
 }
 
 public sealed record Bls12381G2Constant(ReadOnlyMemory<byte> Value) : Constant
 {
     public override ConstantType ConstantType => ConstantType.Bls12381G2Element;
+
+    public bool Equals(Bls12381G2Constant? other) => other is not null && Value.Span.SequenceEqual(other.Value.Span);
+
+    public override int GetHashCode() => BytesHash(Value.Span);
 }
 
 public sealed record Bls12381MlResultConstant(ReadOnlyMemory<byte> Value) : Constant
 {
     public override ConstantType ConstantType => ConstantType.Bls12381MlResult;
+
+    public bool Equals(Bls12381MlResultConstant? other) => other is not null && Value.Span.SequenceEqual(other.Value.Span);
+
+    public override int GetHashCode() => BytesHash(Value.Span);
 }
 
 public sealed record ArrayConstant(ConstantType ItemType, ImmutableArray<Constant> Values) : Constant
 {
     public override ConstantType ConstantType => new ArrayType(ItemType);
+
+    public bool Equals(ArrayConstant? other) => ContentEquals(this, other);
+
+    public override int GetHashCode() => ContentHash(this);
 }
 
-public sealed record TokenEntry(ReadOnlyMemory<byte> Name, BigInteger Quantity);
-public sealed record CurrencyEntry(ReadOnlyMemory<byte> Currency, ImmutableArray<TokenEntry> Tokens);
+public sealed record TokenEntry(ReadOnlyMemory<byte> Name, BigInteger Quantity)
+{
+    public bool Equals(TokenEntry? other) => other is not null && Name.Span.SequenceEqual(other.Name.Span) && Quantity == other.Quantity;
+
+    public override int GetHashCode()
+    {
+        HashCode hash = new();
+        hash.AddBytes(Name.Span);
+        hash.Add(Quantity);
+        return hash.ToHashCode();
+    }
+}
+
+public sealed record CurrencyEntry(ReadOnlyMemory<byte> Currency, ImmutableArray<TokenEntry> Tokens)
+{
+    public bool Equals(CurrencyEntry? other) =>
+        other is not null && Currency.Span.SequenceEqual(other.Currency.Span) && Tokens.AsSpan().SequenceEqual(other.Tokens.AsSpan());
+
+    public override int GetHashCode()
+    {
+        HashCode hash = new();
+        hash.AddBytes(Currency.Span);
+        foreach (TokenEntry token in Tokens.AsSpan())
+        {
+            hash.Add(token);
+        }
+
+        return hash.ToHashCode();
+    }
+}
+
 public sealed record LedgerValue(ImmutableArray<CurrencyEntry> Entries)
 {
     internal const int MaxKeyLength = 32;
@@ -124,10 +361,19 @@ public sealed record LedgerValue(ImmutableArray<CurrencyEntry> Entries)
 
     internal (int MaxTokens, long Size, long Negatives) Kept => (_maxTokens, _size, _negatives);
 
-    // The counts are not part of equality: these compare the array by reference, as the generated members did.
-    public bool Equals(LedgerValue? other) => other is not null && Entries.Equals(other.Entries);
+    // The counts are not part of equality: values with the same entries are equal and hash alike.
+    public bool Equals(LedgerValue? other) => other is not null && Entries.AsSpan().SequenceEqual(other.Entries.AsSpan());
 
-    public override int GetHashCode() => Entries.GetHashCode();
+    public override int GetHashCode()
+    {
+        HashCode hash = new();
+        foreach (CurrencyEntry entry in Entries.AsSpan())
+        {
+            hash.Add(entry);
+        }
+
+        return hash.ToHashCode();
+    }
 
     // The first rule this value breaks, or null: plutus buildValueWith (Value.hs:692-757), keys compared as ByteString Ord.
     internal string? Violation()

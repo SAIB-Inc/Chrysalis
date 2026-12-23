@@ -618,6 +618,6 @@ public static class FlatDecoder
     private static UplcData DecodeData(BitReader reader)
     {
         ReadOnlyMemory<byte> cborBytes = DecodeByteString(reader);
-        return UplcData.FromCbor(cborBytes);
+        return Cbor.CborReader.DecodeFirst(cborBytes);
     }
 }

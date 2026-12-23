@@ -1,4 +1,5 @@
 using Chrysalis.Plutus.Flat;
+using Chrysalis.Plutus.Text;
 using Chrysalis.Plutus.Types;
 using Chrysalis.Plutus.VM.EvalTx;
 using Xunit;
@@ -66,6 +67,15 @@ public sealed class FlatDecoderTests
         byte[][] none = [];
         _ = Assert.Throws<InvalidOperationException>(() => FlatDecoder.DecodeProgram(bytes));
         _ = Assert.Throws<InvalidOperationException>(() => Evaluator.EvaluateScript(bytes, none, 3, 11));
+    }
+
+    // (program 1.1.0 (con data (I 0))) with the byte FF after the item 00 inside the constant: the node keeps the first item.
+    [Fact]
+    public void FlatDataConstantKeepsItsFirstItemAsTheNodeDoes()
+    {
+        Program<DeBruijn> program = FlatDecoder.DecodeProgram(Convert.FromHexString("0101004c010200ff0001"));
+        DataConstant constant = Assert.IsType<DataConstant>(Assert.IsType<ConstTerm<DeBruijn>>(program.Term).Value);
+        Assert.Equal(new UplcDataInteger(0), constant.Value);
     }
 
     [Fact]
@@ -173,5 +183,44 @@ public sealed class FlatDecoderTests
             return;
         }
         Assert.Equal(canonical, Convert.ToHexString(FlatEncoder.EncodeProgram(FlatDecoder.DecodeProgram(bytes))), ignoreCase: true);
+    }
+
+    [Theory]
+    [InlineData("(con bytestring #cafe)")]
+    [InlineData("(con (list (list integer)) [[1], [2, 3]])")]
+    [InlineData("(con (pair integer (list data)) (1, [B #ff, Constr 1 [I 2]]))")]
+    [InlineData("(con (array bytestring) [#aa, #bb])")]
+    [InlineData("(con data (Map [(B #aa, List [I 1])]))")]
+    [InlineData("(con value [(#aa, [(#bb, 1)])])")]
+    public void ConstantsReadFromTwoBuffersAreEqualAndHashAlike(string constant)
+    {
+        byte[] bytes = FlatEncoder.EncodeProgram(UplcParser.NameToDeBruijn(UplcParser.Parse($"(program 1.1.0 {constant})")));
+        Constant first = Read([.. bytes]);
+        Constant second = Read([.. bytes]);
+
+        Assert.Equal(first, second);
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+
+        static Constant Read(byte[] buffer) => Assert.IsType<ConstTerm<DeBruijn>>(FlatDecoder.DecodeProgram(buffer).Term).Value;
+    }
+
+    [Fact]
+    public void ConstantsBuiltApartCompareByContent()
+    {
+        ListConstant moved = new(ConstantType.PlutusInteger, [new IntegerConstant(1), new IntegerConstant(2)]) { Offset = 1 };
+        ListConstant fresh = new(ConstantType.PlutusInteger, [new IntegerConstant(2)]);
+        Assert.Equal(fresh, moved);
+        Assert.Equal(fresh.GetHashCode(), moved.GetHashCode());
+        Assert.NotEqual(fresh, new ListConstant(ConstantType.PlutusInteger, [new IntegerConstant(3)]));
+
+        Assert.Equal(Value(1), Value(1));
+        Assert.Equal(Value(1).GetHashCode(), Value(1).GetHashCode());
+        Assert.NotEqual(Value(1), Value(2));
+
+        Assert.Equal(new Bls12381G1Constant(new byte[] { 0xCA, 0xFE }), new Bls12381G1Constant(new byte[] { 0xCA, 0xFE }));
+        Assert.NotEqual(new Bls12381G1Constant(new byte[] { 0xCA, 0xFE }), new Bls12381G1Constant(new byte[] { 0xCA, 0xFF }));
+
+        static ValueConstant Value(int quantity) =>
+            new(new LedgerValue([new CurrencyEntry(new byte[] { 0xAA }, [new TokenEntry(new byte[] { 0xBB }, quantity)])]));
     }
 }
