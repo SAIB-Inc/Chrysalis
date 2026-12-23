@@ -19,7 +19,7 @@ namespace Chrysalis.Tx.Models;
 /// <typeparam name="T">The transaction parameter type.</typeparam>
 public record InputOptions<T>
 {
-    /// <summary>Gets or sets the party identifier for the input address. Optional when Utxo or UtxoRef is set.</summary>
+    /// <summary>Gets or sets the party identifier for the input address. Optional when Utxo or UtxoRef is set. With neither set, it names who pays: coin selection and collateral draw on the UTxOs of the parties such inputs name, and on the change party's only when no input names one.</summary>
     public string? From { get; set; }
 
     /// <summary>Gets or sets a pre-resolved UTxO to consume directly (skips provider fetch).</summary>
@@ -28,13 +28,13 @@ public record InputOptions<T>
     /// <summary>Gets or sets a specific UTxO reference to consume.</summary>
     public TransactionInput? UtxoRef { get; set; }
 
-    /// <summary>Gets or sets the identifier for this input configuration.</summary>
+    /// <summary>Gets or sets the identifier for this input configuration, by which outputs and callbacks find the input. A redeemer builder needs none: without an Id (null or empty) its redeemer still points at this input.</summary>
     public string? Id { get; set; }
 
     /// <summary>Gets or sets the redeemer map for script validation.</summary>
     public RedeemerMap? Redeemer { get; set; }
 
-    /// <summary>Gets or sets the redeemer builder function.</summary>
+    /// <summary>Gets or sets the redeemer builder function. Its redeemer points at this input's place among the transaction's inputs, with an Id or without one; the input must set Utxo or UtxoRef.</summary>
     public Func<InputOutputMapping, T, TransactionBuilder, Redeemer<ICborType>>? RedeemerBuilder { get; set; }
 
     /// <summary>

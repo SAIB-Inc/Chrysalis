@@ -530,7 +530,7 @@ public sealed class TransactionTemplateBuilder<T>
         return inputLookup;
     }
 
-    private async Task<(List<ResolvedInput> changeUtxos, List<ResolvedInput> allUtxos)> GetAllUtxos(
+    private async Task<(List<ResolvedInput> payerUtxos, List<ResolvedInput> allUtxos)> GetAllUtxos(
     Dictionary<string, string> parties,
     BuildContext context,
     CancellationToken cancellationToken)
@@ -562,10 +562,10 @@ public sealed class TransactionTemplateBuilder<T>
             allUtxos.Add(resolved);
         }
 
-        // Separate change UTxOs for specific processing
-        byte[] changeAddr = WalletAddress.FromBech32(parties["change"]).BytesNoCopy;
-        List<ResolvedInput> changeUtxos = [.. allUtxos.Where(utxo => utxo.Output.Address.Span.SequenceEqual(changeAddr))];
-        return (changeUtxos, allUtxos);
+        // The parties that inputs name without a UTxO pay; the change party pays only when no input names one.
+        byte[][] payers = [.. (context.Payers.Count > 0 ? context.Payers : ["change"]).Select(payer => WalletAddress.FromBech32(parties[payer]).BytesNoCopy)];
+        List<ResolvedInput> payerUtxos = [.. allUtxos.Where(utxo => payers.Any(payer => utxo.Output.Address.Span.SequenceEqual(payer)))];
+        return (payerUtxos, allUtxos);
     }
 
     // Template certificates join the body before the hooks, so a hook's own certificates follow them. Each redeemer goes to
@@ -638,15 +638,16 @@ public sealed class TransactionTemplateBuilder<T>
 
             if (inputOptions.RedeemerBuilder != null)
             {
-                if (inputOptions.Id is not null)
-                {
-                    ulong inputIndex = (ulong)inputIdToIndex[inputOptions.Id];
-                    Redeemer<ICborType> redeemerObj = inputOptions.RedeemerBuilder(mapping, param, buildContext.TxBuilder);
+                // Without an Id (null or "") the redeemer points at the input the config places, at its own place among the body's inputs.
+                ulong inputIndex = string.IsNullOrEmpty(inputOptions.Id)
+                    ? (ulong)inputsNow[inputOptions.UtxoRef ?? inputOptions.Utxo?.Outref
+                        ?? throw new InvalidOperationException("An input config has a redeemer builder but places no input: set Utxo or UtxoRef.")]
+                    : (ulong)inputIdToIndex[inputOptions.Id];
+                Redeemer<ICborType> redeemerObj = inputOptions.RedeemerBuilder(mapping, param, buildContext.TxBuilder);
 
-                    if (redeemerObj != null)
-                    {
-                        ProcessRedeemer(buildContext, redeemerObj, inputIndex);
-                    }
+                if (redeemerObj != null)
+                {
+                    ProcessRedeemer(buildContext, redeemerObj, inputIndex);
                 }
             }
         }
@@ -776,6 +777,11 @@ public sealed class TransactionTemplateBuilder<T>
             if (inputOptions.From is not null)
             {
                 context.InputAddresses.Add(inputOptions.From);
+                if (inputOptions.UtxoRef is null)
+                {
+                    // With neither Utxo nor UtxoRef, From names who pays.
+                    context.Payers.Add(inputOptions.From);
+                }
             }
             else if (inputOptions.UtxoRef is not null && inputOptions.Utxo is null)
             {
@@ -988,6 +994,7 @@ public sealed class TransactionTemplateBuilder<T>
         public Dictionary<string, TransactionInput> ReferenceInputsById { get; } = [];
         public Dictionary<string, Dictionary<string, int>> AssociationsByInputId { get; } = [];
         public List<string> InputAddresses { get; } = [];
+        public List<string> Payers { get; } = [];
         public List<TransactionInput> SpecifiedInputs { get; set; } = [];
         public List<ResolvedInput> PreResolvedUtxos { get; } = [];
         public List<TransactionInput> UnresolvedOutRefs { get; } = [];

@@ -208,6 +208,46 @@ public sealed class RedeemerPointerTests
         await OwnerReceivesTheChange(template, parameters);
     }
 
+    /// <summary>An input that names a party and no UTxO names who pays: that party's UTxO pays, though the change goes to another address that holds more.</summary>
+    [Fact]
+    public async Task APayerThatIsNotTheChangeAddressPays()
+    {
+        ResolvedInput owned = Held(Owner, 0x20, 20_000_000);
+        PostMaryTransaction tx = await Build(Template(owned).AddStaticParty("owner", Owner).AddInput((options, _) => options.From = "owner"));
+
+        SpendsOnly(tx, owned);
+        byte[] change = WalletAddress.FromBech32(BlockfrostTests.Address).ToBytes();
+        Assert.All(tx.Body.Outputs, output => Assert.Equal(change, output.Address.ToArray()));
+    }
+
+    /// <summary>Two inputs that name two parties and no UTxO make both pay: an output that neither party's UTxO covers alone spends both, and none of the change address's.</summary>
+    [Fact]
+    public async Task TwoPayersPayTogether()
+    {
+        ResolvedInput owned = Held(Owner, 0x20, 20_000_000), other = Held(Other, 0x30, 20_000_000);
+        TransactionTemplateBuilder<int> template = Template(owned, other).AddStaticParty("owner", Owner).AddStaticParty("other", Other)
+            .AddInput((options, _) => options.From = "owner")
+            .AddInput((options, _) => options.From = "other")
+            .AddOutput((options, _) =>
+            {
+                options.To = "change";
+                options.Amount = Lovelace.Create(30_000_000);
+            });
+
+        SpendsOnly(await Build(template), owned, other);
+    }
+
+    /// <summary>A payer with too little is short, though the change address holds 1,000 ADA: the build counts only the payer's one UTxO.</summary>
+    [Fact]
+    public async Task APayerWithTooLittleIsShortThoughTheChangeAddressHoldsPlenty()
+    {
+        TransactionTemplateBuilder<int> template = Template(Held(Owner, 0x20, 1_000_000)).AddStaticParty("owner", Owner)
+            .AddInput((options, _) => options.From = "owner");
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template.Build(eval: false)(0, TestContext.Current.CancellationToken));
+        Assert.Equal("Insufficient spending funds: short 1000000 lovelace from 1 UTxO.", error.Message); // the 2 ADA output less the payer's 1 ADA
+    }
+
     /// <summary>A certificate is kept alongside a mint redeemer, at its body index.</summary>
     [Fact]
     public async Task CertificateRedeemerIsKeptBesideAMintRedeemer()
@@ -472,16 +512,13 @@ public sealed class RedeemerPointerTests
         Assert.Equal(new Hash32(HashUtil.Blake2b256(CborSerializer.Serialize(aux))), tx.Body.AuxiliaryDataHash);
     }
 
-    /// <summary>An input Id with a spend redeemer builder that the template never placed is not found: the build fails with the missing key, for an Id with no UTxO and for an Id of "" (no Id) with its own UTxO, one config and no hook, not with the shared-Id message.</summary>
-    [Theory]
-    [InlineData("ghost", false)]
-    [InlineData("", true)]
-    public async Task SpendRedeemerForAnIdTheTemplateNeverPlacedStillThrowsKeyNotFound(string id, bool ownUtxo)
+    /// <summary>An input Id with a spend redeemer builder and no UTxO is an Id the template never placed: the build fails with the missing key.</summary>
+    [Fact]
+    public async Task SpendRedeemerForAnIdTheTemplateNeverPlacedStillThrowsKeyNotFound()
     {
         TransactionTemplateBuilder<int> template = Template().AddInput((options, ignored) =>
         {
-            if (ownUtxo) { options.Utxo = Utxo(0x20, 20_000_000); }
-            options.Id = id;
+            options.Id = "ghost";
             _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(1));
         });
 
@@ -689,6 +726,43 @@ public sealed class RedeemerPointerTests
             $"A pre-build hook removed the spending input {string.Concat(Enumerable.Repeat("20", 32))}#0, which has a spend redeemer {(builder ? "builder" : "map")}.", (0, 1));
     }
 
+    /// <summary>A spend redeemer builder on an input with no Id, null or "", points at that input's own place in the body: the inputs of two other configs sort lower and make it input 2.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task ASpendRedeemerBuilderWithoutAnIdPointsAtItsOwnInput(string? id)
+    {
+        TransactionTemplateBuilder<int> template = Template()
+            .AddInput((options, _) => options.Utxo = Utxo(0x10, 5_000_000))
+            .AddInput((options, ignored) =>
+            {
+                options.Utxo = Utxo(0x20, 20_000_000);
+                options.Id = id;
+                _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(9));
+            })
+            .AddInput((options, _) => options.Utxo = Utxo(0x01, 5_000_000));
+
+        Dictionary<(int Tag, ulong Index), string> expected = new() { [(0, 2)] = Data(9) };
+        Assert.Equal(expected, Pointers(await Build(template)));
+    }
+
+    /// <summary>A spend redeemer builder on an input with no Id and no UTxO has no input to point at: the build throws rather than leave the redeemer out.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task ASpendRedeemerBuilderWithoutAnIdOrAUtxoIsRefused(string? id)
+    {
+        TransactionTemplateBuilder<int> template = Template().AddInput((options, ignored) =>
+        {
+            options.From = "change";
+            options.Id = id;
+            _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(9));
+        });
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template.Build(eval: false)(0, TestContext.Current.CancellationToken));
+        Assert.Equal("An input config has a redeemer builder but places no input: set Utxo or UtxoRef.", error.Message);
+    }
+
     /// <summary>A static redeemer map on a mint config whose policy a hook removed fails the build by the policy; with the policy still minted, its entry is kept.</summary>
     [Theory]
     [InlineData(true)] // the hook replaces the mint with policy C: A is gone
@@ -779,6 +853,17 @@ public sealed class RedeemerPointerTests
 
     private static ResolvedInput Utxo(byte id, ulong lovelace) => new(TransactionInput.Create(new TxId([.. Enumerable.Repeat(id, 32)]), 0),
         PostAlonzoTransactionOutput.Create(new AddressBytes(Funds.Output.Address), Lovelace.Create(lovelace)));
+
+    /// <summary>A UTxO of the given lovelace at the address, under the transaction id that Utxo gives the id.</summary>
+    private static ResolvedInput Held(string address, byte id, ulong lovelace) => new(Utxo(id, 0).Outref,
+        PostAlonzoTransactionOutput.Create(new AddressBytes(WalletAddress.FromBech32(address).ToBytes()), Lovelace.Create(lovelace)));
+
+    /// <summary>Checks that the transaction spends exactly the given UTxOs.</summary>
+    private static void SpendsOnly(PostMaryTransaction tx, params ResolvedInput[] utxos)
+    {
+        Assert.Equal(utxos.Length, tx.Body.Inputs.Count());
+        Assert.All(utxos, utxo => Assert.Contains(tx.Body.Inputs, input => TxBuilder.InputComparer.Compare(input, utxo.Outref) == 0));
+    }
 
     private static RedeemerMap HookMap(params (ulong Index, int Number)[] entries) => TaggedMap(1, entries);
 
