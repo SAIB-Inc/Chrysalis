@@ -34,7 +34,7 @@ public record InputOptions<T>
     /// <summary>Gets or sets the redeemer map for script validation.</summary>
     public RedeemerMap? Redeemer { get; set; }
 
-    /// <summary>Gets or sets the redeemer builder function. Its redeemer points at this input's place among the transaction's inputs, with an Id or without one; the input must set Utxo or UtxoRef.</summary>
+    /// <summary>Gets or sets the redeemer builder function. Its redeemer points at this input's place among the transaction's inputs, with an Id or without one; the input must set Utxo or UtxoRef. A redeemer of another tag than Spend is refused.</summary>
     public Func<InputOutputMapping, T, TransactionBuilder, Redeemer<ICborType>>? RedeemerBuilder { get; set; }
 
     /// <summary>
