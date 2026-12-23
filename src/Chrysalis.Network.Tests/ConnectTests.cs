@@ -169,10 +169,9 @@ public sealed class ConnectTests
         }
     }
 
-    /// <summary>The check takes the keep-alive intervals a PeriodicTimer takes and refuses the ones it refuses, at the edges of its range.</summary>
-    /// <param name="ticks">The interval in ticks: negative, zero, just under 1 millisecond, 1 millisecond, 4,294,967,294 milliseconds and one millisecond more.</param>
+    /// <summary>The check takes the keep-alive intervals a PeriodicTimer takes and refuses the ones it refuses, at the edges of its range, except Timeout.InfiniteTimeSpan (-10_000 ticks), which a timer takes and the check refuses: an infinite keep-alive is no keep-alive, as the two tests above pin.</summary>
+    /// <param name="ticks">The interval in ticks: zero, just under 1 millisecond, 1 millisecond, 4,294,967,294 milliseconds and one millisecond more.</param>
     [Theory]
-    [InlineData(-10_000L)]
     [InlineData(0L)]
     [InlineData(9_999L)]
     [InlineData(10_000L)]

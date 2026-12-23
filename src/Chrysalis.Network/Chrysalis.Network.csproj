@@ -20,7 +20,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Chrysalis.Network.Tests" />
-    <InternalsVisibleTo Include="Chrysalis.Network.Cli" />
   </ItemGroup>
 
   <ItemGroup>

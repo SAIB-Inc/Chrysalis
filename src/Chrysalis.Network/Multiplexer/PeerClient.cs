@@ -152,7 +152,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
         }
     }
 
-    // The period a PeriodicTimer takes: a whole millisecond or more, and no more than a timer's longest. The network tool asks the same question of its --keepalive.
+    // The period a PeriodicTimer takes: a whole millisecond or more, and no more than a timer's longest.
     internal static bool IsKeepAliveInterval(TimeSpan interval) => interval >= TimeSpan.FromMilliseconds(1) && interval <= ReplyLimit.Longest;
 
     private static TimeSpan ValidKeepAliveInterval(TimeSpan? keepAliveInterval)
