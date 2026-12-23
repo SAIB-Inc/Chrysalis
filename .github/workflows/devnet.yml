@@ -53,3 +53,46 @@ jobs:
         run: |
           grep -Eq '^ *skipped: 0$' "$RUNNER_TEMP/devnet.log"
           grep -Eq '^ *total: (11[0-9]|1[2-9][0-9]|[2-9][0-9]{2}|[0-9]{4,})$' "$RUNNER_TEMP/devnet.log"
+
+      - name: Run three samples against the devnet
+        run: |
+          sed -i 's/NetworkType.Preprod/Chrysalis.Network.Cbor.Handshake.VersionTables.N2cV10AndAbove(42)/' samples/NodeQuery/Program.cs samples/FollowChain/Program.cs
+          sed -i 's/\[kupmios, utxoRpc, blockfrost\]/[kupmios]/' samples/Providers/Program.cs
+          ram=$(mktemp -d /dev/shm/devnet.XXXXXX)
+          bash test/devnet/devnet.sh "$RUNNER_TEMP/tools" "$ram" "$RUNNER_TEMP/samples" -- bash -ec '
+            dotnet run -c Release --project samples/NodeQuery -- "$CHRYSALIS_NODE_SOCKET"
+            dotnet run -c Release --project samples/FollowChain -- "$CHRYSALIS_NODE_SOCKET"
+            dotnet run -c Release -p:TreatWarningsAsErrors=false --project samples/Providers -- "$CHRYSALIS_KUPO_URL" "$CHRYSALIS_OGMIOS_URL" http://127.0.0.1:1 http://127.0.0.1:1 "$CHRYSALIS_WALLET_ADDRESS"
+          ' | tee "$RUNNER_TEMP/samples.log"
+          grep -q '^tip slot ' "$RUNNER_TEMP/samples.log"
+          [ "$(grep -Ec '^(forward  slot|backward) ' "$RUNNER_TEMP/samples.log")" -eq 5 ]
+          grep -q '^Kupmios: fee per byte ' "$RUNNER_TEMP/samples.log"
+
+      # The era history and system start tests name a cardano-cli that is pinned to the node (Golden/SOURCES.json: node 11.2.1 with cardano-cli 11.7.0.0),
+      # so they run on a second devnet whose node is 11.2.1, taken from its release archive; its oracle is that archive's cardano-cli.
+      - name: Fetch cardano-node 11.2.1
+        if: matrix.variant == 'default'
+        run: |
+          cp -R test/devnet "$RUNNER_TEMP/devnet-11.2.1"
+          jq '[.[] | select(.name == "cardano-node") | .version = "11.2.1"
+            | .url = "https://github.com/IntersectMBO/cardano-node/releases/download/11.2.1/cardano-node-11.2.1-linux-amd64.tar.gz"
+            | .sha256 = "88276ed753f460ee876c03c305ad68de9e4a16945f7c741e08130bf296791174"]' test/devnet/tools.json > "$RUNNER_TEMP/devnet-11.2.1/tools.json"
+          bash "$RUNNER_TEMP/devnet-11.2.1/fetch-tools.sh" "$RUNNER_TEMP/tools-11.2.1"
+          ln -s "$RUNNER_TEMP/tools/ogmios" "$RUNNER_TEMP/tools/kupo" "$RUNNER_TEMP/tools-11.2.1/"
+          mkdir "$RUNNER_TEMP/tools-11.2.1/cardano-cli"
+          cp "$RUNNER_TEMP/tools-11.2.1/cardano-node/cardano-cli" "$RUNNER_TEMP/tools-11.2.1/cardano-cli/cardano-cli"
+          [[ $("$RUNNER_TEMP/tools-11.2.1/cardano-node/cardano-node" --version) == "cardano-node 11.2.1 "* ]]
+          "$RUNNER_TEMP/tools-11.2.1/cardano-cli/cardano-cli" --version
+
+      - name: Run the era history and system start tests on node 11.2.1
+        if: matrix.variant == 'default'
+        run: |
+          ram=$(mktemp -d /dev/shm/devnet.XXXXXX)
+          bash test/devnet/devnet.sh "$RUNNER_TEMP/tools-11.2.1" "$ram" "$RUNNER_TEMP/results-11.2.1" -- bash -ec '
+            CHRYSALIS_DEVNET_PART=EraHistoryHelperMatchesCli bash scripts/integration/run.sh --devnet -c Release
+            CHRYSALIS_DEVNET_PART=SystemStartHelperMatchesCliSlotNumber bash scripts/integration/run.sh --devnet -c Release
+          ' | tee "$RUNNER_TEMP/devnet-11.2.1.log"
+          # Two runs of one test each: both must have run it, passed it and skipped nothing.
+          [ "$(grep -Ec '^ *total: 1$' "$RUNNER_TEMP/devnet-11.2.1.log")" -eq 2 ]
+          [ "$(grep -Ec '^ *succeeded: 1$' "$RUNNER_TEMP/devnet-11.2.1.log")" -eq 2 ]
+          [ "$(grep -Ec '^ *skipped: 0$' "$RUNNER_TEMP/devnet-11.2.1.log")" -eq 2 ]
