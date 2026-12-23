@@ -203,8 +203,8 @@ public sealed class DevnetIntegrationTests
         await OracleCli.RecordVersionAsync(deadline.Token);
         JsonElement tip = await OracleCli.QueryJsonAsync("acquire-failure-tip", deadline.Token, "tip");
         Point missingPoint = Point.Specific(tip.GetProperty("slot").GetUInt64(), new BlockHash(new byte[32]));
-        byte[] notOnChainRequest = CborSerializer.Serialize(AcquireTypes.SpecificPoint(missingPoint));
-        byte[] tooOldRequest = CborSerializer.Serialize(AcquireTypes.SpecificPoint(Point.Origin));
+        byte[] notOnChainRequest = CborSerializer.Serialize(AcquireTargets.SpecificPoint(missingPoint));
+        byte[] tooOldRequest = CborSerializer.Serialize(AcquireTargets.SpecificPoint(Point.Origin));
         byte[] releaseRequest = CborSerializer.Serialize(new LsqRelease(5));
         byte[] expectedNotOnChain = Convert.FromHexString("820201");
         byte[] expectedTooOld = Convert.FromHexString("820200");
