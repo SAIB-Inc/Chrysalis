@@ -224,11 +224,12 @@ public partial class GeneratorIsolationTests
         Assert.DoesNotContain(result.Results.Single().GeneratedSources, s => s.SourceText.ToString().Contains("__Matches", StringComparison.Ordinal));
     }
 
-    private static byte[] EmitUnionProbe(CSharpCompilation input)
+    // Generator diagnostics, errors and warnings other than expectedWarning, which a probe may hold on purpose, fail the row.
+    private static byte[] EmitUnionProbe(CSharpCompilation input, string? expectedWarning = null)
     {
         GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _);
         Assert.Empty(driver.GetRunResult().Diagnostics);
-        Assert.Empty(output.GetDiagnostics().Where(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning));
+        Assert.Empty(output.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning && diagnostic.Id != expectedWarning));
         using MemoryStream image = new();
         Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
