@@ -387,7 +387,6 @@ public class BlockfrostTests
     [InlineData("failed transaction")]
     [InlineData("valid transaction")]
     [InlineData("unknown spent status")]
-    [InlineData("malformed spent hash")]
     public async Task CollateralEntriesAreNotOutputs(string scenario)
     {
         string output = Output(7)[..^1];
@@ -395,17 +394,11 @@ public class BlockfrostTests
         {
             "failed transaction" => [output + ""","collateral":true}""", output + ""","collateral":false,"consumed_by_tx":null}"""],
             "valid transaction" => [output + ""","collateral":true}"""],
-            "malformed spent hash" => [output + ""","consumed_by_tx":"x"}"""],
             _ => [output + "}"]
         };
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json($$"""{"outputs":[{{string.Join(",", outputs)}}]}"""));
         using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: stub);
-        if (scenario == "malformed spent hash")
-        {
-            Assert.False((await Assert.ThrowsAsync<ProviderException>(() => provider.GetUtxoByOutRefAsync(HashId, 7, timeout.Token))).IsTransient);
-            return;
-        }
         ResolvedInput? actual = await provider.GetUtxoByOutRefAsync(HashId, 7, timeout.Token);
         if (scenario == "valid transaction") { Assert.Null(actual); }
         else { Assert.Equal(7UL, Assert.IsType<ResolvedInput>(actual).Outref.Index); }

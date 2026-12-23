@@ -15,7 +15,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
-using Chrysalis.Tx.Utils;
 using Chrysalis.Codec;
 using CborReader = SAIB.Cbor.Serialization.CborReader;
 using ChrysalisWallet = Chrysalis.Wallet.Models.Addresses;
@@ -145,7 +144,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         {
             string policy = asset.GetProperty("policy_id").GetString() ?? throw ProviderHttp.Unusable(Provider, operation, "missing asset policy");
             string name = asset.GetProperty("asset_name").GetString() ?? throw ProviderHttp.Unusable(Provider, operation, "missing asset name");
-            assets.Add((HexStringCache.FromHexString(policy), HexStringCache.FromHexString(name), Amount(asset.GetProperty("quantity"))));
+            assets.Add((Convert.FromHexString(policy), Convert.FromHexString(name), Amount(asset.GetProperty("quantity"))));
         }
         OutputValue value = ProviderValues.Create(lovelace, assets, Provider, operation);
         DatumOption? datum = null;
@@ -153,7 +152,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         {
             string? inlineBytes = inlineDatum.GetProperty("bytes").GetString();
             if (string.IsNullOrEmpty(inlineBytes)) { throw ProviderHttp.Unusable(Provider, operation, "missing inline datum bytes"); }
-            datum = InlineDatumOption.Create(new CborEncodedValue(HexStringCache.FromHexString(inlineBytes)));
+            datum = InlineDatumOption.Create(new CborEncodedValue(Convert.FromHexString(inlineBytes)));
         }
         else if (row.TryGetProperty("datum_hash", out JsonElement datumHashElement) && datumHashElement.ValueKind != JsonValueKind.Null)
         {
@@ -190,7 +189,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         }
         string? bytesHex = reference.GetProperty("bytes").GetString();
         if (string.IsNullOrEmpty(bytesHex)) { throw ProviderHttp.Unusable(Provider, operation, "missing script bytes"); }
-        byte[] bytes = HexStringCache.FromHexString(bytesHex);
+        byte[] bytes = Convert.FromHexString(bytesHex);
         Script script = CreatePlutus(type, bytes);
         if (script.Hash() != expected)
         {
