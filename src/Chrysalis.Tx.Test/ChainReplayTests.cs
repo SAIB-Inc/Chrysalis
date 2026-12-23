@@ -21,7 +21,7 @@ namespace Chrysalis.Tx.Test;
 /// <summary>Replays public mainnet script transactions, committed with the outputs they spend, against the chain's verdicts.</summary>
 public sealed class ChainReplayTests
 {
-    private const string ManifestSha256 = "23f74199d298be694b933b36c02c75957b05caa4772a41abba656f58e8d276e7";
+    private const string ManifestSha256 = "0af65d0d97e5fbf13bbdf4d48aa06ae67039a43924554611c7fa488f5dacaccd";
     private static readonly string Root = Path.Combine(AppContext.BaseDirectory, "TestData", "chain");
     private static readonly Lazy<(JsonElement Manifest, ChainCase[] Cases)> Corpus = new(Load);
 

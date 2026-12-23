@@ -27,6 +27,8 @@
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/ChainSyncBench/ChainSyncBench.csproj" />
+    <Project Path="benchmarks/Chrysalis.Benchmarks/Chrysalis.Benchmarks.csproj" />
+    <Project Path="benchmarks/UtxoRpcBench/UtxoRpcBench.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Balance/Balance.csproj" />

@@ -100,8 +100,7 @@
     "Source: public bootstrap relays run by IOG and the Cardano Foundation. Koios was used only to look up block points; no Koios reply is stored."
   ],
   "files": [
-    {"path": "corpus.json", "bytes": 851423, "sha256": "3adca0f412519ff18d3157d54f794446ce1a1f0061c51be0cb7b8b8ece5ee92e"},
-    {"path": "collect.py", "bytes": 18352, "sha256": "c4e099abd7c0c6ea6c5e0e19aa9b64349fcb4827175e40c21cd6f50a56f65bda"}
+    {"path": "corpus.json", "bytes": 851423, "sha256": "3adca0f412519ff18d3157d54f794446ce1a1f0061c51be0cb7b8b8ece5ee92e", "note": "made by the script collect.py at commit dcb5788f64d1"}
   ],
   "transactions": [
     {"id": "ffafd45983976de04a593bc582d2da005f92666f6e5263ff186d33f1e4f20ec3", "block": "2c110d970d72bfb5d4e6170e6f0916596033bdb7dbc7afa4095ee35013900d32", "slot": 203130932, "height": 14201501, "index": 0},

@@ -21,7 +21,7 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
         exclude-patterns:
-          # Hot-path packages: one pull request each, for the performance gate.
+          # Hot-path packages: one pull request each.
           - SAIB.*
           - SimpleBase
           - BouncyCastle.Cryptography
