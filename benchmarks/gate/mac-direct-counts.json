@@ -52,9 +52,7 @@
   "UnionBench.ReadFirstFamily": 65536,
   "UnionBench.SwitchFirstFamily": 65536,
   "VmBench.CreateMachine": 32768,
-  "VmBench.CreateMachineSharedCosts": 131072,
   "VmBench.DecodeAndEvaluate": 128,
   "VmBench.EvaluateOnly": 128,
-  "VmBench.EvaluateSharedCosts": 256,
   "VmBench.FlatDecode": 512
 }
