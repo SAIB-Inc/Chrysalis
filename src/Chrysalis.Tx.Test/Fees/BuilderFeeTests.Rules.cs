@@ -124,6 +124,15 @@ public sealed partial class BuilderFeeTests
             .SetChangeAddress(Recipient).ProvideScript(script);
     }
 
+    // Spends of F09's V3 script UTxO and of a copy of it at another out ref, with a maximum `under` memory units short of the two runs together: each run is within it.
+    private TxBuilder TwoSpends(ulong under)
+    {
+        (_, ResolvedInput input, ResolvedInput collateral, _, ExUnits units) = ScriptVector();
+        ResolvedInput copy = new(Utxo(0x31, 0).Outref, input.Output);
+        ProtocolParams pp = Parameters(11) with { MaxTxExUnits = ExUnits.Create((2 * units.Mem) - under, 2 * units.Steps) };
+        return V3Spend(pp, collateral, copy).AddInput(copy, PlutusInt.Create(42)).ProvideCollateral([collateral]);
+    }
+
     // A UTxO at a native script's address, and a reference input carrying the script. The script needs two keys.
     private static (NativeScript Script, ResolvedInput Spend, ResolvedInput Carrier) NativeScriptInput(byte id)
     {
@@ -512,6 +521,7 @@ public sealed partial class BuilderFeeTests
     [InlineData(TransactionRule.TransactionTooLarge)]
     [InlineData(TransactionRule.StakePoolTargetZero)]
     [InlineData(TransactionRule.ProtocolVersionMinorTooLarge)]
+    [InlineData(TransactionRule.ExecutionUnitsTooLarge)]
     public async Task TheErrorNamesItsRule(TransactionRule rule)
     {
         (_, ulong size) = await Measured();
@@ -526,8 +536,44 @@ public sealed partial class BuilderFeeTests
                 .AddProposal(Proposal(ParameterChangeAction.Create(ConwayProtocolParamUpdate.Create(nOpt: 0), null, null))),
             TransactionRule.ProtocolVersionMinorTooLarge => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
                 .AddProposal(Proposal(HardForkInitiationAction.Create(ProtocolVersion.Create(11, 1UL << 32), null))),
+            TransactionRule.ExecutionUnitsTooLarge => TwoSpends(1),
             TransactionRule.None or TransactionRule.ScriptTrailingBytes or TransactionRule.WrongNetwork or _ => throw new ArgumentOutOfRangeException(nameof(rule))
         };
         Assert.Equal(rule, (await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken))).Rule);
+    }
+
+    // The ledger holds the redeemers' units together to the maximum (ExUnitsTooBigUTxO, Alonzo Utxo.hs), while each script runs with the whole maximum as its budget.
+    // F09's script needs 500 memory and 64,100 steps on each of two spends: a maximum one memory unit short of the two together is refused by its rule, and the two together exactly build.
+    [Theory]
+    [InlineData(0UL)]
+    [InlineData(1UL)]
+    public async Task TheRedeemersAreHeldToTheMaximumTogether(ulong under)
+    {
+        (_, _, _, _, ExUnits units) = ScriptVector();
+        if (under > 0)
+        {
+            Assert.Equal(TransactionRule.ExecutionUnitsTooLarge, (await Assert.ThrowsAsync<TransactionRuleException>(() => TwoSpends(under).CompleteAsync(TestContext.Current.CancellationToken))).Rule);
+            return;
+        }
+        PostMaryTransaction tx = Modern(await TwoSpends(under).CompleteAsync(TestContext.Current.CancellationToken));
+        RedeemerMap redeemers = Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value);
+        Assert.Equal(2, redeemers.Value.Count);
+        Assert.All(redeemers.Value, entry => Assert.Equal((units.Mem, units.Steps), (entry.Value.ExUnits.Mem, entry.Value.ExUnits.Steps)));
+    }
+
+    // TxBuilder's placeholder units, which a build without evaluation writes for the caller to replace, are left out of the total; units a caller gave count.
+    // Two redeemers of the placeholder pass a maximum of 17,500,000 memory and 10,000,000,000 steps; two of one step less are refused.
+    [Theory]
+    [InlineData(0UL, false)]
+    [InlineData(1UL, true)]
+    public void PlaceholderUnitsAreLeftOutOfTheTotal(ulong less, bool refused)
+    {
+        ExUnits units = ExUnits.Create(TxBuilder.PlaceholderExUnits.Mem, TxBuilder.PlaceholderExUnits.Steps - less);
+        TransactionBuilder builder = TransactionBuilder.Create(Parameters(11)).SetRedeemers(RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(new Dictionary<RedeemerKey, RedeemerValue>
+        {
+            [RedeemerKey.Create(0, 0)] = RedeemerValue.Create(PlutusInt.Create(0), units),
+            [RedeemerKey.Create(1, 0)] = RedeemerValue.Create(PlutusInt.Create(0), units)
+        })));
+        Assert.Equal(refused, TransactionValidator.Sizes(builder, 0).Any(finding => finding.Rule == TransactionRule.ExecutionUnitsTooLarge));
     }
 }

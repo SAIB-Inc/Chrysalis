@@ -35,7 +35,10 @@ public enum TransactionRule
     WrongNetwork,
 
     /// <summary>A text or bytes in the metadata is over 64 bytes, a text counted in UTF-8, in a list or a map too, its keys included.</summary>
-    MetadatumTooLong
+    MetadatumTooLong,
+
+    /// <summary>The redeemers' execution units together, in memory or in steps, are more than the protocol's maximum for one transaction.</summary>
+    ExecutionUnitsTooLarge
 }
 
 /// <summary>

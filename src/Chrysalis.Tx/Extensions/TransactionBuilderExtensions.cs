@@ -30,7 +30,10 @@ public static class TransactionBuilderExtensions
     /// A nonzero <paramref name="defaultFee"/> is fixed and must cover its own minimum.
     /// Without a fixed fee, if what is left over is ADA alone and too little for a change output on top of the fee, the change output is removed and all of it is paid as fee.
     /// It adds no collateral return to collateral named with <see cref="TransactionBuilder.AddCollateral(TransactionInput)"/>, so a failing script takes all of it unless you set one with <see cref="TransactionBuilder.SetCollateralReturn(TransactionOutput)"/>; <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.
+    /// <paramref name="scripts"/> holds the Plutus scripts the transaction runs, those added to the builder and those in reference inputs: the script data hash covers their languages.
+    /// With redeemers it must hold one, unless the builder already holds a script data hash.
     /// </summary>
+    /// <exception cref="ArgumentException">The builder has redeemers and no script data hash, and <paramref name="scripts"/> holds no Plutus script.</exception>
     public static TransactionBuilder CalculateFee(
         this TransactionBuilder builder, List<Script> scripts, ulong defaultFee = 0, int mockWitnessFee = 1,
         List<ResolvedInput>? availableInputs = null, string? changeAddress = null,
@@ -42,6 +45,11 @@ public static class TransactionBuilderExtensions
         builder.RejectSignatures();
         builder.IntegrateWithdrawals();
         builder.IntegrateRedeemerSet();
+        if (builder.Redeemers is { } && !builder.HasScriptDataHash && !scripts.Exists(script => script.Version() > 0))
+        {
+            throw new ArgumentException("The transaction has redeemers, so it needs a script data hash over the languages of the Plutus scripts they run: "
+                + "pass those scripts, the ones in reference inputs too, or set the hash with SetScriptDataHash.", nameof(scripts));
+        }
         _ = builder.ComputeAndSetAuxDataHash();
         if (HasScriptData(builder, scripts))
         {
@@ -246,10 +254,12 @@ public static class TransactionBuilderExtensions
     private static ulong SumCoins(IEnumerable<ResolvedInput> inputs) => inputs.Aggregate(0UL, (sum, input) => checked(sum + input.Output.Amount.Lovelace));
 
     /// <summary>
-    /// Evaluates Plutus scripts in the transaction and updates execution unit budgets.
+    /// Evaluates Plutus scripts in the transaction and writes the units each redeemer needs.
+    /// When the units change, the script data hash, made from the old units, is cleared: call <see cref="CalculateFee"/> after it, which makes the hash and the fee again.
     /// </summary>
     /// <exception cref="SlotConversionException">A validity bound is outside <paramref name="slotConfig"/>, or there is a bound and no <paramref name="slotConfig"/>.</exception>
-    /// <exception cref="InvalidOperationException">A script fails or needs more than the maximum execution units of the protocol parameters (the inner exception is a <see cref="Plutus.Cek.BudgetExceededException"/>), the transaction has a redeemer and the parameters name no maximum, or a V3 script has bytes after its program (<see cref="TransactionRuleException"/>).</exception>
+    /// <exception cref="InvalidOperationException">A script fails or needs more than the maximum execution units of the protocol parameters (the inner exception is a <see cref="Plutus.Cek.BudgetExceededException"/>), the transaction has a redeemer and the parameters name no maximum, or a V3 script has bytes after its program or runs where an input is also a reference input (each a <see cref="TransactionRuleException"/>).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The parameters name a protocol version below 9, before Conway.</exception>
     public static TransactionBuilder Evaluate(this TransactionBuilder builder, List<ResolvedInput> utxos, SlotNetworkConfig? slotConfig)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -265,7 +275,11 @@ public static class TransactionBuilderExtensions
                 body, witnessSet, utxos, slotConfig, builder.ProtocolParams?.CostModelsForScriptLanguage, EvaluatorVersion(builder.ProtocolParams),
                 budget: builder.Redeemers is { } ? EvaluatorBudget(builder.ProtocolParams) : null);
 
-        _ = UpdateRedeemersWithEvalResults(builder, evalResult);
+        if (UpdateRedeemersWithEvalResults(builder, evalResult))
+        {
+            // The hash was made from the old units, as the fee was; CalculateFee makes both again.
+            _ = builder.SetScriptDataHashBytes(null);
+        }
 
         return builder;
     }

@@ -795,7 +795,26 @@ public class TransactionBuilder
 
     /// <summary>Builds and returns the complete transaction.</summary>
     /// <exception cref="NotSupportedException">A Plutus V4 script was added: the Conway witness set holds Plutus V1 to V3 scripts only.</exception>
-    public Transaction Build() => BuildPostMary();
+    /// <exception cref="InvalidOperationException">
+    /// A redeemer has 0 memory units and 0 steps, so its script cannot run: call <see cref="TransactionBuilderExtensions.Evaluate"/> and then <see cref="TransactionBuilderExtensions.CalculateFee"/> first.
+    /// Redeemers given with <see cref="SetRedeemers"/> are written as given.
+    /// </exception>
+    public Transaction Build()
+    {
+        PostMaryTransaction transaction = BuildPostMary();
+        if (!RedeemersSetByIndex)
+        {
+            foreach ((int tag, ulong index, ulong mem, ulong steps) in TransactionBuilderExtensions.RedeemerUnits(Redeemers))
+            {
+                if (mem == 0 && steps == 0)
+                {
+                    throw new InvalidOperationException($"Redeemer {ScriptContextBuilder.PurposeNames[tag]}:{index} has 0 memory units and 0 steps, so its script cannot run: "
+                        + "call Evaluate and then CalculateFee before Build, or give the units with SetRedeemers.");
+                }
+            }
+        }
+        return transaction;
+    }
 
     internal PostMaryTransaction BuildPostMary() => PostMaryTransaction.Create(BuildBody(), BuildWitnessSet(), true, BuildAuxiliaryData() is { } aux ? aux : null);
 
@@ -804,6 +823,7 @@ public class TransactionBuilder
     internal IReadOnlyList<Script> PlutusScripts => _plutusScripts;
     internal VotingProcedures? Votes { get; private set; }
     internal bool RedeemersSetByIndex { get; private set; }
+    internal bool HasScriptDataHash => _scriptDataHash is not null;
 
     internal void RejectSignatures(string message = "sign after the fee is set")
     {

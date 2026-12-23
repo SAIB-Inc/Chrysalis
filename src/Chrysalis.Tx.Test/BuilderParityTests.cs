@@ -154,10 +154,11 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
             new OutputBuilder([0x70, .. script.Hash().AsSpan()], Lovelace.Create(10_000_000)).WithInlineDatum(PlutusInt.Create(1)).Build());
         TransactionMetadatum message = MetadatumText.Create("one intent");
 
+        // The low builder's redeemer keeps 0 units, as NoUnits gives the other two: it is built without the refusal of Build.
         Transaction viaLow = TransactionBuilder.Create(pp).AddInput(funds.Outref).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
             .AddOutput(new OutputBuilder(Other, Lovelace.Create(5_000_000))).AddMint(policy, "00", 1).AddNativeScript(policyScript).AddCertificate(StakeCertificate)
             .AddMetadata(674, message).SetValidFrom(100).SetValidTo(200)
-            .CalculateFee([script], changeAddress: Own, resolvedInputs: [funds, locked], availableInputs: [collateral]).Build();
+            .CalculateFee([script], changeAddress: Own, resolvedInputs: [funds, locked], availableInputs: [collateral]).BuildPostMary();
         Transaction viaTxBuilder = await new TxBuilder(new CliSnapshotProvider(pp, [funds, locked, collateral])).SetChangeAddress(Own).AddInput(funds).AddInput(locked, PlutusInt.Create(42)).ProvideScript(script)
             .PayLovelace(Other, 5_000_000).AddMint(policy, new() { ["00"] = 1 }, policyScript).AddCertificate(StakeCertificate).AddMetadata(674, message)
             .SetValidFrom(100).SetValidTo(200).ProvideCollateral([collateral]).UseEvaluator(NoUnits).CompleteAsync(TestContext.Current.CancellationToken);
@@ -355,7 +356,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
     {
         Script script = TestScripts.ValidityRange;
         Transaction transaction = Draft().AddOutput(new OutputBuilder(Own, Lovelace.Create(5_000_000))).SetFee(200_000)
-            .AddCertificate(StakeCertificate, script, TypedRedeemer).AddWithdrawal($"f0{script.HashHex()}", 0, script, TypedRedeemer).Build();
+            .AddCertificate(StakeCertificate, script, TypedRedeemer).AddWithdrawal($"f0{script.HashHex()}", 0, script, TypedRedeemer).BuildPostMary();
         AssertTyped(2, Assert.Single(RedeemersOf(transaction).Value, entry => entry.Key.Tag == 2));
         AssertTyped(3, Assert.Single(RedeemersOf(transaction).Value, entry => entry.Key.Tag == 3));
     }
@@ -367,7 +368,7 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         Script script = TestScripts.ValidityRange;
         Credential redeemer = Credential.Create(0, new Hash28(new byte[28]));
         MultiAssetMint mint = MintBuilder.Create().AddToken(PolicyId.Parse(script.HashHex()), "00", 1).AddToken(PolicyId.Parse(script.HashHex()), "01", 5).Build();
-        Transaction transaction = Draft().AddOutput(new OutputBuilder(Own, Lovelace.Create(5_000_000))).SetFee(200_000).AddMint(mint, script, redeemer).Build();
+        Transaction transaction = Draft().AddOutput(new OutputBuilder(Own, Lovelace.Create(5_000_000))).SetFee(200_000).AddMint(mint, script, redeemer).BuildPostMary();
         KeyValuePair<RedeemerKey, RedeemerValue> minted = Assert.Single(RedeemersOf(transaction).Value);
         Assert.Equal(TxBuilder.ToPlutusData(redeemer).Raw.ToArray(), minted.Value.Data.Raw.ToArray());
     }
