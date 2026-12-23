@@ -1,6 +1,7 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
+using Chrysalis.Wallet.CIPs.CIP8.Extensions;
 
 namespace Chrysalis.Wallet.CIPs.CIP8.Models;
 
@@ -34,4 +35,12 @@ public partial record CoseSign1(
 
         return CborSerializer.Deserialize<CoseSign1>(cbor);
     }
+
+    /// <summary>
+    /// Parses a CIP-8 formatted message: the <c>cms_</c> prefix, canonical Base64Url data and a 6-character checksum.
+    /// </summary>
+    /// <param name="cip8Message">The CIP-8 formatted string to parse.</param>
+    /// <returns>A deserialized CoseSign1 message.</returns>
+    /// <exception cref="FormatException">The string is not canonical CIP-8, its checksum does not match or its prefix is unknown.</exception>
+    public static CoseSign1 FromCip8Format(string cip8Message) => CoseMessageExtensions.FromCip8Format(cip8Message);
 }

@@ -1,0 +1,8 @@
+<Project>
+  <ItemGroup Condition="('$(ImplicitUsings)' == 'enable' or '$(ImplicitUsings)' == 'true') and '$(ChrysalisImplicitUsings)' != 'false'">
+    <Using Include="Chrysalis.Network.Cbor.ChainSync" />
+    <Using Include="Chrysalis.Network.Cbor.Common" />
+    <Using Include="Chrysalis.Network.MiniProtocols" />
+    <Using Include="Chrysalis.Network.Multiplexer" />
+  </ItemGroup>
+</Project>

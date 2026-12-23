@@ -12,17 +12,6 @@ public static class AlgorithmId
 }
 
 /// <summary>
-/// Signature contexts for SigStructure
-/// </summary>
-public static class SigContext
-{
-    /// <summary>
-    /// Context for COSE_Sign1 messages with a single signer.
-    /// </summary>
-    public const string Signature1 = "Signature1";
-}
-
-/// <summary>
 /// Common COSE header labels
 /// </summary>
 public static class HeaderLabels

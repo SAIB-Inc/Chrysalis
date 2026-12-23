@@ -274,7 +274,7 @@ static async Task<int> VerifySignature(string signatureInput, string vkeyPath, s
         : signatureInput;
 
     // Parse the CIP-8 signature
-    CoseSign1 coseSign1 = CoseMessageExtensions.FromCip8Format(cip8Signature.Trim());
+    CoseSign1 coseSign1 = CoseSign1.FromCip8Format(cip8Signature.Trim());
 
     // Read payload if provided (for detached signatures)
     byte[]? payloadBytes = null;

@@ -16,7 +16,7 @@ public class EdDsaCoseSigner : ICoseSigner
         byte[] payload,
         PrivateKey signingKey,
         byte[]? externalAad = null,
-        byte[]? address = null,
+        Address? address = null,
         bool hashPayload = false)
     {
         ArgumentNullException.ThrowIfNull(payload);
@@ -33,9 +33,7 @@ public class EdDsaCoseSigner : ICoseSigner
 
         if (address != null)
         {
-            // Create Address object from bytes to use in builder
-            Address addr = Address.FromBytes(address);
-            _ = builder.WithAddress(addr);
+            _ = builder.WithAddress(address);
         }
 
         if (hashPayload)

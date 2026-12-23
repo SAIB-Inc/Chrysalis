@@ -1,0 +1,27 @@
+<Project>
+  <ItemGroup Condition="('$(ImplicitUsings)' == 'enable' or '$(ImplicitUsings)' == 'true') and '$(ChrysalisImplicitUsings)' != 'false'">
+    <Using Include="Chrysalis.Codec" />
+    <Using Include="Chrysalis.Codec.Serialization" />
+    <Using Include="Chrysalis.Codec.Serialization.Attributes" />
+    <Using Include="Chrysalis.Codec.Types" />
+    <Using Include="Chrysalis.Codec.Types.Cardano.Core" />
+    <Using Include="Chrysalis.Codec.Types.Cardano.Core.Common" />
+    <Using Include="Chrysalis.Codec.Types.Cardano.Core.Protocol" />
+    <Using Include="Chrysalis.Codec.Types.Cardano.Core.Scripts" />
+    <Using Include="Chrysalis.Codec.Types.Cardano.Core.Transaction" />
+    <Using Include="Chrysalis.Wallet" />
+    <Using Include="Chrysalis.Wallet.Models.Addresses" />
+    <Using Include="Chrysalis.Wallet.Models.Enums" />
+    <Using Include="Chrysalis.Wallet.Models.Keys" />
+    <Using Include="Chrysalis.Tx.Builders" />
+    <Using Include="Chrysalis.Tx.Extensions" />
+    <Using Include="Chrysalis.Tx.Models" />
+    <Using Include="Chrysalis.Tx.Models.Cbor" />
+    <Using Include="Chrysalis.Tx.Providers" />
+    <Using Include="Chrysalis.Tx.Utils" />
+    <Using Include="Chrysalis.Network.Cbor.ChainSync" />
+    <Using Include="Chrysalis.Network.Cbor.Common" />
+    <Using Include="Chrysalis.Network.MiniProtocols" />
+    <Using Include="Chrysalis.Network.Multiplexer" />
+  </ItemGroup>
+</Project>

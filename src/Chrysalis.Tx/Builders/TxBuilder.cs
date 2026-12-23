@@ -65,6 +65,7 @@ public class TxBuilder
 
     // ── Configuration ──
     private string? _changeAddress;
+    private string? _fromAddress;
     private ulong? _validFrom;
     private ulong? _validUntil;
     private int? _networkId;
@@ -395,11 +396,26 @@ public class TxBuilder
 
     // ── Configuration ──
 
-    /// <summary>Set the change address (required for CompleteAsync).</summary>
+    /// <summary>Set the change address. <c>CompleteAsync</c> needs it unless <see cref="From(string)"/> named an address to spend from.</summary>
     public TxBuilder SetChangeAddress(string bech32Address)
     {
         _changeAddress = bech32Address;
         return this;
+    }
+
+    /// <summary>Spend from this address: <c>CompleteAsync</c> fetches its UTxOs once for the coin-selection pool and the collateral pool, and pays change there unless <see cref="SetChangeAddress(string)"/> was called.</summary>
+    public TxBuilder From(string bech32Address)
+    {
+        ArgumentNullException.ThrowIfNull(bech32Address);
+        _fromAddress = bech32Address;
+        return this;
+    }
+
+    /// <summary>Spend from this address, as <see cref="From(string)"/> does.</summary>
+    public TxBuilder From(Wallet.Models.Addresses.Address address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        return From(address.ToBech32());
     }
 
     /// <summary>Set validity start slot.</summary>
@@ -526,10 +542,7 @@ public class TxBuilder
     public async Task<Transaction> CompleteAsync(TransactionBuilder draft, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(draft);
-        if (_changeAddress is null)
-        {
-            throw new InvalidOperationException("Change address is required. Call SetChangeAddress() before CompleteAsync().");
-        }
+        string changeAddress = _changeAddress ?? _fromAddress ?? throw new InvalidOperationException("Change address is required. Call SetChangeAddress() or From() before CompleteAsync().");
 
         draft.RejectSignatures("The draft carries a signature; sign the transaction that CompleteAsync returns.");
         RejectShared(draft.Inputs, [.. _explicitInputs.Select(input => input.Utxo.Outref)]);
@@ -745,7 +758,7 @@ public class TxBuilder
             if (output.Burn)
             {
                 // The burn address is an enterprise address with an all-zero key hash, on the change address's network.
-                output.AddressBytes = [(byte)(0x60 | (Wallet.Models.Addresses.Address.FromBech32(_changeAddress).BytesNoCopy[0] & 0x0F)), .. new byte[28]];
+                output.AddressBytes = [(byte)(0x60 | (Wallet.Models.Addresses.Address.FromBech32(changeAddress).BytesNoCopy[0] & 0x0F)), .. new byte[28]];
             }
 
             TransactionOutput built = BuildOutput(output, pparams);
@@ -755,20 +768,23 @@ public class TxBuilder
         builder.IntegrateWithdrawals();
         List<ResolvedInput> spending = [.. _explicitInputs.Select(input => input.Utxo), .. draftInputs];
         List<ResolvedInput> referenceInputs = [.. _referenceInputs, .. draftReferences];
-        List<ResolvedInput> pool = DistinctInputs(_unspentOutputs.Where(candidate => !spending.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)
+        List<ResolvedInput> fetched = _fromAddress is { } fromAddress
+            ? await _provider.GetUtxosAsync([fromAddress], cancellationToken).ConfigureAwait(false)
+            : [];
+        List<ResolvedInput> pool = DistinctInputs(_unspentOutputs.Concat(fetched).Where(candidate => !spending.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)
             && !referenceInputs.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)));
         List<Script> scripts = [.. allScripts.Concat(refScripts).Where(script => script.Version() > 0)];
         List<Script> unknownScripts = [.. draftScripts.Where(draftScript => !scripts.Any(known => known.Hash() == draftScript.Hash()))];
         scripts.AddRange(unknownScripts);
         ReindexRedeemers(builder, null);
-        ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. spending, .. referenceInputs]), Network, _changeAddress));
+        ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. spending, .. referenceInputs]), Network, changeAddress));
         _ = builder.SetFee(300_000);
         if (builder.Redeemers is { })
         {
             _ = await EvaluateScripts(builder, builder.BuildPostMary(), DistinctInputs(spending.Concat(referenceInputs)), cancellationToken).ConfigureAwait(false);
         }
         List<ResolvedInput> collateralPool = draftCollateral.Count > 0 ? draftCollateral : _collateralPool ?? [.. pool];
-        return await Balance(builder, _changeAddress, spending, referenceInputs, collateralPool, scripts, pool, inPlace: true, evaluate: true, cancellationToken: cancellationToken)
+        return await Balance(builder, changeAddress, spending, referenceInputs, collateralPool, scripts, pool, inPlace: true, evaluate: true, cancellationToken: cancellationToken)
             .ConfigureAwait(false) ?? throw new InvalidOperationException("Fee structure did not settle.");
     }
 

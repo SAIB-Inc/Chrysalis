@@ -14,4 +14,6 @@
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
+  <Import Project="../../src/Chrysalis.Codec/build/Chrysalis.Codec.props" />
+
 </Project>

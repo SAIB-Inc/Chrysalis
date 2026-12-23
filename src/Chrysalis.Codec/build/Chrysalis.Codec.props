@@ -1,0 +1,13 @@
+<Project>
+  <ItemGroup Condition="('$(ImplicitUsings)' == 'enable' or '$(ImplicitUsings)' == 'true') and '$(ChrysalisImplicitUsings)' != 'false'">
+    <Using Include="Chrysalis.Codec" />
+    <Using Include="Chrysalis.Codec.Serialization" />
+    <Using Include="Chrysalis.Codec.Serialization.Attributes" />
+    <Using Include="Chrysalis.Codec.Types" />
+    <Using Include="Chrysalis.Codec.Types.Cardano.Core" />
+    <Using Include="Chrysalis.Codec.Types.Cardano.Core.Common" />
+    <Using Include="Chrysalis.Codec.Types.Cardano.Core.Protocol" />
+    <Using Include="Chrysalis.Codec.Types.Cardano.Core.Scripts" />
+    <Using Include="Chrysalis.Codec.Types.Cardano.Core.Transaction" />
+  </ItemGroup>
+</Project>

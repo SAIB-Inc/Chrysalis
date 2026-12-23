@@ -6,6 +6,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Models.Cbor;
+using Chrysalis.Wallet;
 using Chrysalis.Wallet.Models.Keys;
 using Chrysalis.Wallet.Utils;
 
@@ -42,6 +43,21 @@ public static class TransactionExtensions
 
         byte[] bodyHash = BodyHash(self);
         return self.AddWitnesses(keys.Select(key => MakeWitness(bodyHash, key)));
+    }
+
+    /// <summary>
+    /// Signs a transaction with a wallet's keys: always the payment key, and the stake key too when the body requires it through a certificate, a withdrawal from <see cref="HdWallet.StakeAddress"/> or the required signers.
+    /// Votes never ask for the stake key, since it is not a voter credential. The witnesses are added as <see cref="Sign(Transaction, PrivateKey[])"/> adds them.
+    /// </summary>
+    public static Transaction Sign(this Transaction self, HdWallet wallet)
+    {
+        ArgumentNullException.ThrowIfNull(wallet);
+
+        TransactionBody body = PostMary(self).Body;
+        (WitnessRequirements requirements, _) = WitnessRequirements.Collect([], [], [], body.Withdrawals, body.Certificates ?? [], [], body.RequiredSigners ?? [], null, [], [], []);
+        KeyHash stakeKeyHash = new(HashUtil.Blake2b224(wallet.StakeKey.GetPublicKey().Key.Span));
+        PrivateKey[] keys = requirements.VKeyHashes.Contains(stakeKeyHash) ? [wallet.PaymentKey, wallet.StakeKey] : [wallet.PaymentKey];
+        return self.Sign(keys);
     }
 
     /// <summary>

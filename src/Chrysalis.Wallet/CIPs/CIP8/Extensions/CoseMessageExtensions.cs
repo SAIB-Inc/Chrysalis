@@ -47,7 +47,7 @@ public static class CoseMessageExtensions
     /// </summary>
     /// <param name="cip8Message">The CIP-8 formatted string to parse.</param>
     /// <returns>A deserialized CoseSign1 message.</returns>
-    public static CoseSign1 FromCip8Format(string cip8Message)
+    internal static CoseSign1 FromCip8Format(string cip8Message)
     {
         ArgumentNullException.ThrowIfNull(cip8Message);
         ReadOnlySpan<char> span = cip8Message.AsSpan();
@@ -86,12 +86,12 @@ public static class CoseMessageExtensions
             actualChecksumLength != ChecksumByteLength ||
             !expectedChecksum.SequenceEqual(actualChecksum))
         {
-            throw new InvalidOperationException("Invalid checksum in CIP-8 message");
+            throw new FormatException("Invalid checksum in CIP-8 message");
         }
 
         if (!prefix.SequenceEqual(Cip8Prefix))
         {
-            throw new NotSupportedException($"Unknown CIP-8 prefix: {prefix}");
+            throw new FormatException($"Unknown CIP-8 prefix: {prefix}");
         }
 
         return CborSerializer.Deserialize<CoseSign1>(cbor);
@@ -133,7 +133,7 @@ public static class CoseMessageExtensions
             throw new ArgumentException("Payload is required. Either the message must contain it or it must be provided as a parameter.", nameof(payload));
         }
 
-        return new SigStructure(SigContext.Signature1, message.ProtectedHeaders, [], externalAad ?? [], actualPayload);
+        return new SigStructure(message.ProtectedHeaders, externalAad ?? [], actualPayload);
     }
 
     internal static bool IsPayloadHashed(this CoseSign1 message)

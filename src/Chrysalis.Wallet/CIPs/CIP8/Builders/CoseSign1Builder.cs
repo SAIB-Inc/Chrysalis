@@ -98,9 +98,7 @@ public class CoseSign1Builder
         CborMap unprotectedHeaders = CborMap.Create([new(CborString.Create(HeaderLabels.Hashed), CborBool.Create(_hashPayload))]);
 
         SigStructure sigStructure = new(
-            Context: SigContext.Signature1,
             BodyProtected: protectedHeaderBytes,
-            SignProtected: [],
             ExternalAad: _externalAad ?? [],
             Payload: payload
         );
