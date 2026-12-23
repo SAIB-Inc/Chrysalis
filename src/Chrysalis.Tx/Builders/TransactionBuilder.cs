@@ -41,6 +41,8 @@ public class TransactionBuilder
     private readonly List<Script> _plutusScripts = [];
     private List<PlutusData>? _plutusData;
     private Redeemers _redeemers;
+    // RedeemerSet's count of stored redeemers when the redeemers were last built or written, or -1 once the inputs, the mint, the withdrawals or the certificates changed since.
+    private int _redeemersRead = -1;
 
     private Dictionary<RewardAccount, ulong>? _withdrawalEntries;
 
@@ -101,7 +103,7 @@ public class TransactionBuilder
     /// <summary>Gets the current required signers.</summary>
     public IReadOnlyList<KeyHash>? RequiredSigners => _requiredSigners;
 
-    /// <summary>Gets the current redeemers.</summary>
+    /// <summary>Gets the redeemers as last built or set. A build after a change to the inputs, the mint, the withdrawals, the certificates or <see cref="RedeemerSet"/> builds them again, unless they were set with <see cref="SetRedeemers"/>.</summary>
     public Redeemers? Redeemers
     {
         get => _compactState.HasRedeemers ? _redeemers : null;
@@ -200,6 +202,7 @@ public class TransactionBuilder
     // Does not refuse a repeat: a template's hooks may still set its inputs anew, and the template refuses a repeat after them.
     internal TransactionBuilder AppendInput(TransactionInput input)
     {
+        Retarget();
         _inputs.Add(input);
         return this;
     }
@@ -207,6 +210,7 @@ public class TransactionBuilder
     /// <summary>Replaces all transaction inputs.</summary>
     public TransactionBuilder SetInputs(List<TransactionInput> inputs)
     {
+        Retarget();
         _inputs = [.. inputs];
         return this;
     }
@@ -264,6 +268,7 @@ public class TransactionBuilder
     /// <summary>Adds a certificate.</summary>
     public TransactionBuilder AddCertificate(Certificate certificate)
     {
+        Retarget();
         (_certificates ??= []).Add(certificate);
         return this;
     }
@@ -272,6 +277,7 @@ public class TransactionBuilder
     public TransactionBuilder AddCertificate(Certificate certificate, Script script, PlutusData redeemer, params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
+        Retarget();
         (_certificates ??= []).Add(certificate);
         _ = AddPlutusScript(script);
         _ = RedeemerSet.AddCert(_certificates.Count - 1, redeemer);
@@ -293,6 +299,7 @@ public class TransactionBuilder
         {
             _ = Account(account.Value);
         }
+        Retarget();
         CurrentWithdrawals = withdrawals;
         return this;
     }
@@ -300,6 +307,7 @@ public class TransactionBuilder
     /// <summary>Adds a withdrawal from a reward address.</summary>
     public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount)
     {
+        Retarget();
         (_withdrawalEntries ??= [with(CborMap<RewardAccount, ulong>.KeyComparer)])[Account(Convert.FromHexString(rewardAddressHex))] = amount;
         return this;
     }
@@ -308,6 +316,7 @@ public class TransactionBuilder
     public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount, Script script, PlutusData redeemer, params KeyHash[] requiredSigners)
     {
         ArgumentNullException.ThrowIfNull(requiredSigners);
+        Retarget();
         (_withdrawalEntries ??= [with(CborMap<RewardAccount, ulong>.KeyComparer)])[Account(Convert.FromHexString(rewardAddressHex))] = amount;
         _ = AddPlutusScript(script);
         _ = RedeemerSet.AddReward(rewardAddressHex, redeemer);
@@ -328,6 +337,7 @@ public class TransactionBuilder
     /// <summary>Adds a mint operation, merging with any existing mints.</summary>
     public TransactionBuilder AddMint(MultiAssetMint mint)
     {
+        Retarget();
         if (Mint == null)
         {
             Mint = mint;
@@ -382,6 +392,7 @@ public class TransactionBuilder
     /// <summary>Replaces the entire mint operation.</summary>
     public TransactionBuilder SetMint(MultiAssetMint mint)
     {
+        Retarget();
         Mint = mint;
         return this;
     }
@@ -662,6 +673,7 @@ public class TransactionBuilder
     internal TransactionBuilder WriteRedeemers(Redeemers redeemers)
     {
         Redeemers = redeemers;
+        _redeemersRead = RedeemerSet.Stored;
         return this;
     }
 
@@ -834,16 +846,42 @@ public class TransactionBuilder
     // Called at Build time: IntegrateRedeemerSet, IntegrateWithdrawals and IntegrateMetadata.
 
     /// <summary>
-    /// Auto-builds redeemers from RedeemerSet if no redeemers were set manually.
+    /// Builds the redeemers from RedeemerSet when the builder holds none, or when those it built or wrote itself no longer match the set, the inputs,
+    /// the mint, the withdrawals or the certificates; redeemers set with SetRedeemers stay as given.
     /// Called by BuildWitnessSet() and available to extension methods.
     /// </summary>
     internal void IntegrateRedeemerSet()
     {
-        if (Redeemers is not { } && RedeemerSet.HasRedeemers)
+        if (Redeemers is { } written)
         {
-            IntegrateWithdrawals();
-            Redeemers = RedeemerSet.Build(this);
+            if (RedeemersSetByIndex || _redeemersRead == RedeemerSet.Stored)
+            {
+                return;
+            }
+            if (_redeemersRead >= 0)
+            {
+                RedeemerSet.Keep(this, written);
+            }
         }
+        else if (!RedeemerSet.HasRedeemers)
+        {
+            return;
+        }
+
+        IntegrateWithdrawals();
+        Redeemers = RedeemerSet.Build(this);
+        _redeemersRead = RedeemerSet.Stored;
+    }
+
+    // Before a change to the inputs, the mint, the withdrawals or the certificates, while the body is still the one the redeemers were written for:
+    // the redeemers the builder holds keep their units by purpose, and the next build makes them again.
+    private void Retarget()
+    {
+        if (_redeemersRead >= 0 && !RedeemersSetByIndex && Redeemers is { } written)
+        {
+            RedeemerSet.Keep(this, written);
+        }
+        _redeemersRead = -1;
     }
 
     internal void IntegrateWithdrawals()

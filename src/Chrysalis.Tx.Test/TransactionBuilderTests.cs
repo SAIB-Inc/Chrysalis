@@ -8,6 +8,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using Chrysalis.Plutus.VM.Models;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Wallet.Utils;
@@ -162,6 +163,42 @@ public class TransactionBuilderTests
 
         RedeemerKey key = OnlyRedeemer(builder).Key;
         Assert.Equal((2, 0UL), (key.Tag, key.Index));
+    }
+
+    // ── Redeemers built again from what the builder holds ──
+
+    // After a first build, and units measured for it, each change reaches the next build: a redeemer replaced, or an input, a mint, a withdrawal or a certificate added.
+    // The units stay with a redeemer whose purpose and data did not change, even where its place moved; a new or a replaced redeemer has none.
+    [Theory]
+    [InlineData("redeemer", "0:0:01:7 1:0:03:0")]
+    [InlineData("input", "0:1:01:7 1:0:02:7")]
+    [InlineData("mint", "0:0:01:7 1:0:03:0 1:1:02:7")]
+    [InlineData("withdrawal", "0:0:01:7 1:0:02:7 3:0:03:0")]
+    [InlineData("certificate", "0:0:01:7 1:0:02:7 2:0:03:0")]
+    public void EachChangeAfterAFirstBuildReachesTheNextBuild(string change, string expected)
+    {
+        PlutusV3Script script = MakeScript();
+        PolicyId policy = PolicyId.Parse(((Script)script).HashHex());
+        TransactionBuilder builder = new TransactionBuilder()
+            .AddInput(new InputBuilder(MakeInput(2, 0), MakeOutput(10_000_000)).PlutusScriptInlineDatum(script, PlutusInt.Create(1)))
+            .AddOutput(MakeOutput(5_000_000))
+            .SetFee(200_000)
+            .AddMint(policy, "aa", 1, script, PlutusInt.Create(2));
+        _ = builder.Build();
+        Assert.True(TransactionBuilderExtensions.UpdateRedeemersWithEvalResults(builder, [new EvaluationResult(0, 0, new(7, 8)), new EvaluationResult(1, 0, new(7, 8))]));
+
+        _ = change switch
+        {
+            "redeemer" => builder.AddMint(policy, "bb", 1, script, PlutusInt.Create(3)),
+            "input" => builder.AddInput(MakeInput(1, 0)),
+            "mint" => builder.AddMint(PolicyId.Parse(new string('0', 56)), "00", 1, script, PlutusInt.Create(3)),
+            "withdrawal" => builder.AddWithdrawal("F0" + new string('B', 56), 0, script, PlutusInt.Create(3)),
+            _ => builder.AddCertificate(MakeCertificate(), script, PlutusInt.Create(3))
+        };
+
+        RedeemerMap redeemers = Assert.IsType<RedeemerMap>(builder.Build().Witnesses.Redeemers?.Value);
+        Assert.Equal(expected, string.Join(' ', redeemers.Value.OrderBy(entry => entry.Key.Tag).ThenBy(entry => entry.Key.Index)
+            .Select(entry => $"{entry.Key.Tag}:{entry.Key.Index}:{Convert.ToHexString(CborSerializer.Serialize(entry.Value.Data))}:{entry.Value.ExUnits.Mem}")));
     }
 
     // ── AddMint with script ──
