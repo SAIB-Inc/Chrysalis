@@ -119,6 +119,15 @@ public sealed partial class ScriptSpendRcTests(SpendSetUp setUp) : IClassFixture
         await FundedIntegrationTests.WithWalletKeyAsync((key, token) => RunTogetherAsync(key, 2, token), deadline.Token);
     }
 
+    /// <summary>One Complete-built transaction spends a V2 and a V3 script and withdraws nothing through the V3 script's registered account, every script taken from a reference output, so that its witness set holds no script.</summary>
+    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.WalletFile, Env.WalletAddress, Env.FundedOptIn, Env.CollateralTxIn, Env.OgmiosUrl])]
+    [Trait("Category", "Integration")]
+    public async Task AV2SpendAndAV3SpendAndZeroWithdrawalByReferenceAreAccepted()
+    {
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
+        await FundedIntegrationTests.WithWalletKeyAsync(RunByReferenceAsync, deadline.Token);
+    }
+
     /// <summary>A key-only transaction carries a witness datum and no redeemer, the datum's hash being on one of its outputs.</summary>
     [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.WalletFile, Env.WalletAddress, Env.FundedOptIn, Env.CollateralTxIn])]
     [Trait("Category", "Integration")]
@@ -211,6 +220,39 @@ public sealed partial class ScriptSpendRcTests(SpendSetUp setUp) : IClassFixture
         chain.Require(1, witnesses.PlutusDataSet is { Count: 2 } && witnesses.PlutusV3Scripts is { Count: 1 } && (language == 1 ? witnesses.PlutusV1Scripts : witnesses.PlutusV2Scripts) is { Count: 1 });
         _ = await chain.AcceptAsync(1, transaction, fromFunds: false, cancellationToken);
         await chain.WaitForAsync(1, DevnetChain.Output(transaction, 0).Outref, cancellationToken);
+        chain.Finish();
+    }
+
+    private static async Task RunByReferenceAsync(PrivateKey key, CancellationToken cancellationToken)
+    {
+        await using DevnetChain chain = await DevnetChain.OpenAsync(key, "by_reference", cancellationToken);
+        AddressBytes wallet = new(chain.AddressBytes);
+        Script v2 = DevnetScripts.Spend(2), v3 = DevnetScripts.Guard(12);
+        PlutusData v2Datum = PlutusInt.Create(21), v3Datum = PlutusInt.Create(22);
+        string account = Convert.ToHexStringLower(DevnetScripts.AccountOf(v3).Value.Span);
+        static ResolvedInput Made(PostMaryTransaction transaction, ulong lovelace) => DevnetChain.Output(transaction, DevnetChain.IndexOfLovelace(transaction, lovelace));
+
+        // Stage 1 makes the two locked outputs, the two reference outputs (under 5 ADA, as the wallet must stay tidy), one fuel output and the V3 script's stake registration.
+        chain.Stage(1);
+        PostMaryTransaction setup = await chain.BuildAsync(1, builder => builder.AddRegisterStake(DevnetScripts.CredentialOf(v3))
+            .AddOutput(DevnetScripts.WithDatum(DevnetScripts.AddressOf(v2), 10_000_021, v2Datum, inline: true)).AddOutput(DevnetScripts.WithDatum(DevnetScripts.AddressOf(v3), 10_000_022, v3Datum, inline: true))
+            .AddOutput(DevnetScripts.WithDatum(wallet, 4_000_021, v2Datum, inline: true, v2)).AddOutput(DevnetScripts.WithDatum(wallet, 4_000_022, v3Datum, inline: true, v3))
+            .AddOutput(PostAlonzoTransactionOutput.Create(wallet, Lovelace.Create(SpendSetUp.FuelLovelace + 21))), cancellationToken);
+        _ = await chain.AcceptAsync(1, setup, fromFunds: true, cancellationToken);
+        ResolvedInput lockedV2 = Made(setup, 10_000_021), lockedV3 = Made(setup, 10_000_022), referenceV2 = Made(setup, 4_000_021), referenceV3 = Made(setup, 4_000_022), fuel = Made(setup, SpendSetUp.FuelLovelace + 21);
+        await chain.WaitForAsync(1, fuel.Outref, cancellationToken);
+
+        // Stage 2 spends the two locked outputs by their reference scripts and withdraws 0 from the V3 account by the same reference script; the node's acceptance checks the script data hash over both cost models.
+        chain.Stage(2);
+        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>((await new TxBuilder(new CliSnapshotProvider(chain.Parameters, [fuel, lockedV2, lockedV3, referenceV2, referenceV3])).AddInput(fuel)
+            .AddInput(lockedV2, v2Datum).AddInput(lockedV3, PlutusInt.Create(1)).AddReferenceInput(referenceV2).AddReferenceInput(referenceV3).AddWithdrawal(account, 0, v3.Hash(), PlutusInt.Create(2))
+            .ProvideCollateral([fuel]).SetChangeAddress(chain.Address).CompleteAsync(cancellationToken)).Value);
+        ConwayTransactionBody body = Assert.IsType<ConwayTransactionBody>(transaction.Body.Value);
+        PostAlonzoTransactionWitnessSet witnesses = Assert.IsType<PostAlonzoTransactionWitnessSet>(transaction.Witnesses.Value);
+        chain.Require(2, witnesses.PlutusV1Scripts is null && witnesses.PlutusV2Scripts is null && witnesses.PlutusV3Scripts is null && ScriptContextBuilder.ExtractRedeemers(witnesses.Redeemers).Count == 3
+            && body.ReferenceInputs is { Count: 2 } && body.Withdrawals is { Count: 1 } withdrawals && withdrawals.Single().Value == 0);
+        _ = await chain.AcceptAsync(2, transaction, fromFunds: false, cancellationToken);
+        await chain.WaitForAsync(2, DevnetChain.Output(transaction, 0).Outref, cancellationToken);
         chain.Finish();
     }
 
