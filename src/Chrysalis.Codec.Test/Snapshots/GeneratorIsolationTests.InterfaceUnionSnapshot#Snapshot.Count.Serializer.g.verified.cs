@@ -10,6 +10,13 @@ using Chrysalis.Codec.Serialization;
 namespace Snapshot;
 public partial record Count
 {
+#pragma warning disable CS1591
+#nullable enable
+public int Kind { get; init { field = value; Raw = default; } } = Kind;
+public int Value { get; init { field = value; Raw = default; } } = Value;
+#nullable disable
+#pragma warning restore CS1591
+
 /// <summary>
 /// Deserializes a <see cref="Count"/> instance from CBOR-encoded bytes and reports bytes consumed.
 /// </summary>

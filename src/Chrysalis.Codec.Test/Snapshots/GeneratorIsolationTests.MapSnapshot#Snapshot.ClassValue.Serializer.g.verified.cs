@@ -10,6 +10,12 @@ using Chrysalis.Codec.Serialization;
 namespace Snapshot;
 public partial record ClassValue
 {
+#pragma warning disable CS1591
+#nullable enable
+public int Number { get; init { field = value; global::System.ReadOnlyMemory<byte> previous = Raw; Raw = default; Raw = global::Chrysalis.Codec.Serialization.CborUnknownPairs.Keep(previous, TypeMapping, this, Write); } } = Number;
+#nullable disable
+#pragma warning restore CS1591
+
 static Dictionary<int, Type> TypeMapping = new()
 {
   {0, typeof(int)}

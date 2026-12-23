@@ -153,6 +153,11 @@ public sealed partial class CborSerializerCodeGen
         // Default ties preserve wire-list order for X7 signatures. Split records may differ.
         public int CreateParameterOrder { get; init; }
         public bool IsLedgerText { get; init; }
+        // A positional property of a record class that the compiler would make: the generator declares it, so that assigning it drops the kept bytes.
+        public bool IsPositionalInit { get; init; }
+        public string? Summary { get; init; }
+        // The property's type is a [CborHash] type, nullable or not: a byte string on the wire.
+        public bool IsHash { get; init; }
         public EquatableArray<KeyValuePair<int, string>> UnionHints { get; init; }
         public string? UnionHintDiscriminantProperty { get; init; }
         // The case number each hint has in a lazy union property type (0: the type is not one, or the hint is not a case of it), in the order of UnionHints.
