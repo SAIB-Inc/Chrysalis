@@ -32,7 +32,7 @@ public static class TransactionTemplateBuilder
 }
 
 /// <summary>
-/// Template-based transaction builder that simplifies common transaction patterns.
+/// The high-level builder: a template that builds one transaction for each value of T.
 /// </summary>
 /// <typeparam name="T">The transaction parameter type.</typeparam>
 public sealed class TransactionTemplateBuilder<T>
@@ -79,7 +79,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Sets the coin selection strategy of every selection the template makes.
     /// </summary>
     /// <param name="strategy">The strategy to select inputs by.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> UseCoinSelector(CoinSelectionStrategy strategy)
     {
         _coinSelectionStrategy = strategy;
@@ -90,7 +89,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Adds a padding to every fee the template calculates.
     /// </summary>
     /// <param name="padding">The padding in lovelace.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> SetFeePadding(ulong padding)
     {
         _feePadding = padding;
@@ -101,7 +99,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Sets a floor under the fee.
     /// </summary>
     /// <param name="minFee">The least fee in lovelace.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> SetMinimumFee(ulong minFee)
     {
         _minimumFee = minFee;
@@ -113,7 +110,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// The template's generated redeemers are built after every hook, against the inputs, reference inputs, mint and withdrawals the hooks leave.
     /// </summary>
     /// <param name="preBuildHook">The hook to execute before building.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> AddPreBuildHook(PreBuildHook<T> preBuildHook)
     {
         ArgumentNullException.ThrowIfNull(preBuildHook);
@@ -125,7 +121,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Adds an input configuration to the template.
     /// </summary>
     /// <param name="config">The input configuration delegate.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> AddInput(InputConfig<T> config)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -137,7 +132,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Adds a reference input configuration to the template.
     /// </summary>
     /// <param name="config">The reference input configuration delegate.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> AddReferenceInput(ReferenceInputConfig<T> config)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -149,7 +143,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Adds an output configuration to the template.
     /// </summary>
     /// <param name="config">The output configuration delegate.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> AddOutput(OutputConfig<T> config)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -161,7 +154,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Sets the template's metadata configuration, replacing any set before.
     /// </summary>
     /// <param name="config">The metadata configuration delegate.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> SetMetadata(MetadataConfig<T> config)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -173,7 +165,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Adds a mint configuration to the template.
     /// </summary>
     /// <param name="config">The mint configuration delegate.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> AddMint(MintConfig<T> config)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -185,7 +176,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Adds a withdrawal configuration to the template.
     /// </summary>
     /// <param name="config">The withdrawal configuration delegate.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> AddWithdrawal(WithdrawalConfig<T> config)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -198,7 +188,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Script-witnessed certificates use reference inputs for the script (no inline embedding).
     /// </summary>
     /// <param name="config">The certificate configuration delegate.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> AddCertificate(CertificateConfig<T> config)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -210,7 +199,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Sets the template's native script builder, replacing any set before.
     /// </summary>
     /// <param name="nativeScriptBuilder">The native script builder delegate.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> SetNativeScript(NativeScriptBuilder<T> nativeScriptBuilder)
     {
         ArgumentNullException.ThrowIfNull(nativeScriptBuilder);
@@ -222,7 +210,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Adds a required signer party identifier.
     /// </summary>
     /// <param name="signer">The party identifier for the required signer.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> AddRequiredSigner(string signer)
     {
         ArgumentNullException.ThrowIfNull(signer);
@@ -234,7 +221,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Sets the validity start slot.
     /// </summary>
     /// <param name="slot">The start slot number.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> SetValidFrom(ulong slot)
     {
         _validFrom = slot;
@@ -245,7 +231,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// Sets the validity end slot (TTL).
     /// </summary>
     /// <param name="slot">The end slot number.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> SetValidTo(ulong slot)
     {
         _validTo = slot;
@@ -258,7 +243,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// <param name="partyIdent">The party identifier.</param>
     /// <param name="party">The Bech32 address.</param>
     /// <param name="isChange">Whether this party receives change.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> AddStaticParty(string partyIdent, string party, bool isChange = false)
     {
         ArgumentNullException.ThrowIfNull(partyIdent);
@@ -288,7 +272,6 @@ public sealed class TransactionTemplateBuilder<T>
     /// needed by future transactions).
     /// </summary>
     /// <param name="utxoRef">The transaction outref to exclude.</param>
-    /// <returns>This builder for chaining.</returns>
     public TransactionTemplateBuilder<T> ExcludeUtxo(TransactionInput utxoRef)
     {
         _excludedUtxos.Add(utxoRef);
