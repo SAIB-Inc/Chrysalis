@@ -21,7 +21,7 @@ public class DirectWriteSerialisationTests
     public async Task ConcurrentChannelsPreserveEveryFrameAndProtocolOrder(int iteration)
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(20));
-        using LoopbackBearer bearer = new();
+        using PipePairBearer bearer = new();
         using Plexer plexer = new(bearer);
         AgentChannel[] channels = [.. Enumerable.Range(0, WriterCount)
             .Select(index => plexer.SubscribeClient((ProtocolType)(index + 2)))];
@@ -64,7 +64,7 @@ public class DirectWriteSerialisationTests
     public async Task MuxedAndRawFramesRemainWholeAcrossBackpressure()
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
-        using LoopbackBearer bearer = new();
+        using PipePairBearer bearer = new();
         AgentChannel channel = new(ProtocolType.BlockFetch, bearer.Writer,
             Channel.CreateUnbounded<ReadOnlyMemory<byte>>().Reader, new Connection(null), ProtocolMode.Initiator);
         // A maximum-sized payload plus its wire header exceeds the default 64 KiB threshold.
@@ -212,23 +212,5 @@ public class DirectWriteSerialisationTests
             checksum = unchecked((checksum ^ payload[index]) * 16777619);
         }
         BinaryPrimitives.WriteUInt32BigEndian(payload[^sizeof(uint)..], checksum);
-    }
-
-    private sealed class LoopbackBearer : IBearer
-    {
-        private readonly Pipe _incoming = new();
-        private readonly Pipe _outgoing = new();
-
-        public PipeReader Reader => _incoming.Reader;
-        public PipeWriter Writer => _outgoing.Writer;
-        public PipeReader Outgoing => _outgoing.Reader;
-
-        public void Dispose()
-        {
-            _incoming.Writer.Complete();
-            _incoming.Reader.Complete();
-            _outgoing.Writer.Complete();
-            _outgoing.Reader.Complete();
-        }
     }
 }

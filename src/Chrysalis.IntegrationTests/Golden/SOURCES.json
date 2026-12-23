@@ -6,10 +6,10 @@
     "commit": "8ed7a14919096012d7b4c83291036b16953fc53f",
     "source_path": "cardano-cli/src/Cardano/CLI",
     "license": "Apache-2.0",
-    "license_path": "cardano-cli-LICENSE",
+    "license_path": "cardano-cli-11.7.0.0/LICENSE",
     "notice": "The installed release binary reports an all-zero git revision. The official release tag identifies the producer source; each run separately records its binary SHA-256. This is provenance, not a reproducible-binary claim.",
     "retained_license_sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
-    "notice_path": "cardano-cli-10.13.1.0/NOTICE",
+    "notice_path": "cardano-cli-11.7.0.0/NOTICE",
     "retained_notice_sha256": "2a61a15b10e1b920797d2d30d9ef13253b8f44f0bc785fd7320dfe0389286cfd"
   },
   "offline_chain_fixtures": {
@@ -34,10 +34,10 @@
       "commit": "8ed7a14919096012d7b4c83291036b16953fc53f",
       "source_path": "cardano-cli/src/Cardano/CLI",
       "license": "Apache-2.0",
-      "license_path": "cardano-cli-LICENSE",
+      "license_path": "cardano-cli-11.7.0.0/LICENSE",
       "notice": "The installed release binary reports an all-zero git revision. The official release tag identifies the producer source; each run separately records its binary SHA-256. This is provenance, not a reproducible-binary claim.",
       "retained_license_sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
-      "notice_path": "cardano-cli-10.13.1.0/NOTICE",
+      "notice_path": "cardano-cli-11.7.0.0/NOTICE",
       "retained_notice_sha256": "2a61a15b10e1b920797d2d30d9ef13253b8f44f0bc785fd7320dfe0389286cfd"
     },
     "11.2.1": {

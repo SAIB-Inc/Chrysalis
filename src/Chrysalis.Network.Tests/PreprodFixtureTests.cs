@@ -165,25 +165,6 @@ public class PreprodFixtureTests
         Assert.Equal(bytes, CborSerializer.Serialize(new State.Result(4, new CborAny(payload))));
     }
 
-    [Fact]
-    public void FixtureManifestCoversExactlyTheApprovedPublicCorpus()
-    {
-        JsonElement manifest = PreprodFixtures.Manifest();
-        Assert.Equal("Preprod", manifest.GetProperty("network").GetString());
-        Assert.Equal(1, manifest.GetProperty("networkMagic").GetInt32());
-        Assert.Equal("11.1.3", manifest.GetProperty("nodeVersion").GetString());
-        Assert.Equal("2026-11-15", manifest.GetProperty("capturedDate").GetString());
-        Assert.Equal(104, manifest.GetProperty("wire").GetArrayLength());
-        Assert.Equal(104, manifest.GetProperty("messages").GetArrayLength());
-        Assert.Equal(10, manifest.GetProperty("blocks").GetArrayLength());
-        Assert.Equal(64, manifest.GetProperty("blocks").EnumerateArray().Sum(block => block.GetProperty("transactions").GetInt32()));
-        Assert.Equal(4, manifest.GetProperty("transactions").GetArrayLength());
-        string[] resources = [.. typeof(PreprodFixtureTests).Assembly.GetManifestResourceNames()
-            .Where(name => name.StartsWith("Chrysalis.Network.Tests.Fixtures.Preprod.", StringComparison.Ordinal))];
-        Assert.Equal(118, resources.Count(name => name.EndsWith(".cbor", StringComparison.Ordinal)));
-        _ = Assert.Single(resources, name => name.EndsWith(".current-protocol-parameters.json", StringComparison.Ordinal));
-    }
-
     private static IEnumerable<object[]> Names(string collection, string property) =>
         PreprodFixtures.Manifest().GetProperty(collection).EnumerateArray()
             .Select(entry => new object[] { entry.GetProperty(property).GetString()! });

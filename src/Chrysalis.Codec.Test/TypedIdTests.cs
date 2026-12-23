@@ -31,6 +31,7 @@ public class TypedIdTests
         { "ConwayTransactionBody.ScriptDataHash", 33, 32 },
         { "Anchor.ContentHash", 31, 32 },
         { "ScriptPubKey.KeyHash", 29, 28 },
+        { "StakeDelegation.PoolKeyHash", 56, 28 },
         { "ByronBlockHead.PrevBlock", 31, 32 }
     };
 
@@ -371,6 +372,7 @@ public class TypedIdTests
         ["ConwayTransactionBody.ScriptDataHash"] = (id => [0xA4, 0x00, 0x80, 0x01, 0x80, 0x02, 0x00, 0x0B, .. Bstr(id)], wire => ConwayTransactionBody.Read(wire).ScriptDataHash),
         ["Anchor.ContentHash"] = (id => [0x82, 0x61, 0x75, .. Bstr(id)], wire => Anchor.Read(wire).ContentHash),
         ["ScriptPubKey.KeyHash"] = (id => [0x82, 0x00, .. Bstr(id)], wire => ScriptPubKey.Read(wire).KeyHash),
+        ["StakeDelegation.PoolKeyHash"] = (id => [0x83, 0x02, 0x82, 0x00, .. Bstr(Fill(28, 1)), .. Bstr(id)], wire => StakeDelegation.Read(wire).PoolKeyHash),
         ["ByronBlockHead.PrevBlock"] = (id => [0x85, 0x00, .. Bstr(id), 0x00, 0x00, 0x00], wire => ByronBlockHead.Read(wire).PrevBlock)
     };
 

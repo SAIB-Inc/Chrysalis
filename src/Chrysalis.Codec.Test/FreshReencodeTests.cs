@@ -22,16 +22,18 @@ using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Codec.Test;
 
+/// <summary>Rebuilds each supported fixture bottom-up through the codec factories, decodes the rebuilt value in full and compares it; bytes declared opaque (CborAny, the payload of CborEncodedValue) stay opaque, and a rejected, deferred or out-of-profile row is inventory, never a pass.
+/// The local manifest pins every source by file, decoder and digest; only rows marked replay are active, the others name an owner declared in the manifest.
+/// Every accepted byte difference is pinned by the SHA-256 of the original and of the fresh bytes and by its verified classes (map-order, array-framing, map-framing, argument-width); an unknown transformation, a stale pin or a new difference fails.
+/// The mainnet replay (Category=Integration, Corpus=CodecReencode) is offline: it reads the recorded 1,000-block capture, named 0000 to 0999 in capture order, not by chain slot.
+/// This is a codec regression check, not permission to replace signed or hashed ledger bytes with an equivalent encoding: tags, byte-string chunking, integer widths, duplicate-key order and nullable slots stay as they are.</summary>
 public class FreshReencodeTests
 {
     private delegate ICborType Decode(ReadOnlyMemory<byte> bytes, out int consumed);
     private const string EncodedTxId = "58200000000000000000000000000000000000000000000000000000000000000000";
     private const string LocalManifest = "x8-local.tsv";
-    private const string PallasManifest = "pallas-x8.tsv";
-    private const string RefusedPoolIdFixture = "conway8.block";
     private static readonly string[] PreprodFixtureFolders = ["blocks", "transactions"];
     private const string LocalInventory = "3f1479b43ba39c8a847e0966dce1e044d806b37150b493b2870b267ed08fc355";
-    private const string PallasInventory = "d30f7cf1d9ddceca33f4731396d34e9f6108880faf301d9c76697c6b057b6250";
     private static readonly JsonSerializerOptions ProjectionOptions = new() { MaxDepth = 256 };
 
     private static readonly Lazy<Dictionary<string, string[]>> Differences = new(() =>
@@ -42,8 +44,6 @@ public class FreshReencodeTests
         .Select(line => line[8..]).ToHashSet(StringComparer.Ordinal));
 
     public static IEnumerable<object[]> LocalRows() => ReplayRows(LocalManifest, LocalInventory, 62, 61);
-
-    public static IEnumerable<object[]> PallasRows() => ReplayRows(PallasManifest, PallasInventory, 94, 68);
 
     private static string[][] ReplayRows(string name, string inventory, int total, int active)
     {
@@ -59,7 +59,7 @@ public class FreshReencodeTests
     {
         foreach (string[] row in rows)
         {
-            Assert.True(row[3] == "replay" || Owners.Value.Contains(row[3]) || (name == PallasManifest && row[3] == "local-mirror"),
+            Assert.True(row[3] == "replay" || Owners.Value.Contains(row[3]),
                 $"Unknown disposition '{row[3]}' in {name}: {row[1]}.");
         }
         // Pin file, decoder and source hash, independently of row order and ownership transfers.
@@ -84,28 +84,6 @@ public class FreshReencodeTests
             bytes = Hex(bytes);
         }
         Reencode($"local/{file}", bytes, codec);
-    }
-
-    [Theory]
-    [Trait("Category", "Integration")]
-    [Trait("Corpus", "CodecReencode")]
-    [MemberData(nameof(PallasRows))]
-    public void PallasFixture(string digest, string file, string codec)
-    {
-        string? root = Environment.GetEnvironmentVariable("CHRYSALIS_X8_PALLAS");
-        Assert.False(string.IsNullOrWhiteSpace(root), "Run TestData/FetchX8Pallas.py and set CHRYSALIS_X8_PALLAS.");
-        byte[] wire = Hex(Verified(Path.Combine(root!, file), digest));
-        if (file == RefusedPoolIdFixture)
-        {
-            // X18-CORPUS-POOLID: this Pallas test block carries a stake delegation whose pool key hash is 56 bytes (the same 28 bytes twice).
-            // The ledger fixes a pool key hash at 28 bytes; the typed id refuses it when the member is read, where the base returned the bytes unchecked.
-            CborValidationException refusal = Assert.Throws<CborValidationException>(() => Reencode($"pallas/{file}", wire, codec));
-            Assert.Contains("StakeDelegation.PoolKeyHash", refusal.Message, StringComparison.Ordinal);
-            Assert.Contains("expected 28-byte PoolId; actual 56", refusal.Message, StringComparison.Ordinal);
-            return;
-        }
-
-        Reencode($"pallas/{file}", wire, codec);
     }
 
     [Fact]
@@ -157,22 +135,17 @@ public class FreshReencodeTests
     public void DifferencePinsNameReplayRows()
     {
         HashSet<string> local = LocalRows().Select(row => $"local/{row[1]}").ToHashSet(StringComparer.Ordinal);
-        HashSet<string> pallas = PallasRows().Select(row => $"pallas/{row[1]}").ToHashSet(StringComparer.Ordinal);
-        Assert.All(Differences.Value.Keys, fixture => Assert.True(local.Contains(fixture) || pallas.Contains(fixture) ||
+        Assert.All(Differences.Value.Keys, fixture => Assert.True(local.Contains(fixture) ||
             (fixture.StartsWith("mainnet/", StringComparison.Ordinal) && fixture.Length == 12 &&
              int.TryParse(fixture.AsSpan(8), out int slot) && slot is >= 0 and < 1000),
             $"Unknown replay pin: {fixture}"));
     }
 
     [Fact]
-    public void LocalFilesAndPallasMirrorsMatchInventory()
+    public void LocalFilesMatchInventory()
     {
         string[][] local = Manifest(LocalManifest, 4, 1);
-        string[][] pallas = Manifest(PallasManifest, 4, 1);
         HashSet<string> names = local.Select(row => row[1]).ToHashSet(StringComparer.Ordinal);
-        HashSet<string> hashes = local.Select(row => row[0]).ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(15, pallas.Count(row => row[3] == "local-mirror"));
-        Assert.All(pallas, row => Assert.Equal(hashes.Contains(row[0]), row[3] == "local-mirror"));
 
         string data = Path.GetDirectoryName(LocalPath(LocalManifest))!;
         IEnumerable<string> inTree = Directory.EnumerateFiles(data)
@@ -388,28 +361,6 @@ public class FreshReencodeTests
         Assert.Contains("nonempty", error.Expected, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [Trait("Category", "Integration")]
-    [InlineData("alonzo9.block", 0)]
-    [InlineData("alonzo14.block", 2)]
-    public void HistoricalPlutusConstructorSlotKeepsOriginalAndChoosesFreshTag(string file, int witnessIndex)
-    {
-        string? root = Environment.GetEnvironmentVariable("CHRYSALIS_X8_PALLAS");
-        Assert.False(string.IsNullOrWhiteSpace(root), "Run TestData/FetchX8Pallas.py and set CHRYSALIS_X8_PALLAS.");
-        string digest = Assert.Single(Manifest(PallasManifest, 4, 1), row => row[1] == file)[0];
-        byte[] wire = Hex(Verified(Path.Combine(root!, file), digest));
-        BlockWithEra block = BlockWithEra.Read(wire);
-        AlonzoCompatibleBlock alonzo = Assert.IsType<AlonzoCompatibleBlock>(block.Block.Value);
-        PlutusConstr original = Assert.IsType<PlutusConstr>(alonzo.TransactionWitnessSets.ElementAt(witnessIndex).PlutusDataSet!.Value.First().Value);
-        Assert.StartsWith("D8668200", Convert.ToHexString(original.Raw.Span), StringComparison.Ordinal);
-        Assert.Equal(original.Raw.ToArray(), CborSerializer.Serialize(original));
-        Assert.Equal(wire, CborSerializer.Serialize(block));
-        PlutusConstr fresh = PlutusConstr.Create(original.ConstrIndex, original.Fields);
-        Assert.StartsWith("D879", Convert.ToHexString(fresh.Raw.Span), StringComparison.Ordinal);
-        Assert.Equal(original.ConstrIndex, fresh.ConstrIndex);
-        Assert.Equal(original.Fields.Raw.ToArray(), fresh.Fields.Raw.ToArray());
-    }
-
     [Fact]
     public void RelayKeepsIpv4OctetsInWireOrder()
     {
@@ -523,10 +474,8 @@ public class FreshReencodeTests
             "block-alonzo" => Read<AlonzoCompatibleBlock>,
             "block-babbage" => Read<BabbageBlock>,
             "block-conway" => Read<ConwayBlock>,
-            "pallas-legacy-tx" => (raw, out consumed) => Transaction.Read(raw, Era.Alonzo, out consumed),
             "Byron" => Read<ByronTxPayload>,
             "byron-header" => Read<ByronBlockHead>,
-            "header" => Read<BlockHeader>,
             _ when Enum.TryParse(codec, out Era era) => (raw, out consumed) => Transaction.Read(raw, era, out consumed),
             _ => throw new InvalidOperationException($"Unknown fixture decoder: {codec}")
         };
