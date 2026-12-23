@@ -938,12 +938,20 @@ def portable_plan(mode, kind, ordering_proof, rows, baseline, candidate, config,
             row['replay'] = replays[row['id']]
         row['corpusId'] = gate.corpus_identity(row, local, fixtures_sha256=fixtures_sha256)
     bands = gate.seal_bands(rows, band_sources=band_sources)
+    harness_difference = {}
+    for side in (candidate, *(row['sides']['candidate'] for row in rows)):
+        if side['commit'] != baseline['commit'] and side['commit'] not in harness_difference:
+            numstat = gate.git('diff', '--numstat', *(gate.PIN_HARNESS if end['commit'] == gate.PIN else end['treeId'] for end in (baseline, side)),
+                               '--', 'benchmarks/Chrysalis.Benchmarks', 'benchmarks/ReplayClient')
+            harness_difference[side['commit']] = [dict(file=file, added=added, removed=removed)
+                                                  for added, removed, file in (line.split('\t') for line in numstat.splitlines())]
     return dict(schemaVersion=1, provider='azure', mode=mode, kind=kind, ruleVersion=gate.stats.RULE_VERSION,
                 rows=rows, bands=bands, buildMarker=marker, canonical=canonical_rows(baseline, candidate, rows), timeScopeDecided=True,
                 gated={key: value for key, value in config.items() if not key.startswith('_')},
                 releaseSet=[row['id'] for row in gate.catalogue(config, audit) if row.get('rowClass') != 'recorded-only'],
                 sessionPerRow=config['_sessionPerRow'], noiseRecords=config['_noiseRecords'],
-                orderingProof=ordering_proof or config['_noiseRecords'], batchAreas=config['_batchAreas'])
+                orderingProof=ordering_proof or config['_noiseRecords'], batchAreas=config['_batchAreas'],
+                harnessDifference=harness_difference)
 
 
 def import_prepared(source, *, fetched, settings, local, check_cli, check_budget):
