@@ -1,0 +1,4 @@
+# A map built from entries is written in canonical key order
+
+- `CborMap<TKey, TValue>.Create` and a collection expression assigned to a `CborMap<TKey, TValue>` now hold the entries in canonical key order, as CIP-21 asks: the key with the shorter encoding first, keys of one length by their bytes (RFC 7049 section 3.9). Enumeration and the written bytes follow that order, so the same inputs give other bytes than 1.x whenever the order you gave was not canonical, for example the multi-asset or withdrawals map of a transaction body whose tokens came from two inputs. A Ledger or Trezor, which expects this order, can now sign such a body. A map with one entry, or entries already in order, is unchanged.
+- A map decoded from bytes keeps its bytes and its order. A Plutus data map, whose order has a meaning, is `PlutusMap` and keeps the caller's order.
