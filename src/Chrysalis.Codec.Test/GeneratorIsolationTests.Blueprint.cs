@@ -121,6 +121,7 @@ public partial class GeneratorIsolationTests
         Diagnostic warning = Assert.Single(driver.GetRunResult().Diagnostics);
         Assert.Equal("BLUEPRINT003", warning.Id);
         Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal("params.json", warning.Location.GetLineSpan().Path);
         Assert.Contains("vault.vault.spend", warning.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
         INamedTypeSymbol? vault = output.GetTypeByMetadataName("Params.Blueprint.VaultVaultSpend");
         Assert.NotNull(vault);
@@ -570,6 +571,7 @@ public partial class GeneratorIsolationTests
         Diagnostic warning = Assert.Single(driver.GetRunResult().Diagnostics);
         Assert.Equal("BLUEPRINT004", warning.Id);
         Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal("unversioned.json", warning.Location.GetLineSpan().Path);
         Assert.Contains("unversioned", warning.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
         INamedTypeSymbol? validator = output.GetTypeByMetadataName("Unversioned.Blueprint.LockLockSpend");
         Assert.NotNull(validator);
