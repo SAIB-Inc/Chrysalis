@@ -759,7 +759,16 @@ public class TxBuilder
         _ = builder.SetFee(300_000);
         if (builder.Redeemers is { })
         {
-            _ = await EvaluateScripts(builder, builder.BuildPostMary(), DistinctInputs(spending.Concat(referenceInputs)), cancellationToken).ConfigureAwait(false);
+            PostMaryTransaction unfinished = builder.BuildPostMary();
+            try
+            {
+                _ = await EvaluateScripts(builder, unfinished, DistinctInputs(spending.Concat(referenceInputs)), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
+            {
+                // This run measures a body with a placeholder fee and no change output yet, where a script may fail that passes on the balanced
+                // transaction: its failure is no answer. The placeholder units stay, and the run on the balanced transaction in Balance decides.
+            }
         }
         List<ResolvedInput> collateralPool = draftCollateral.Count > 0 ? draftCollateral : _collateralPool ?? [.. pool];
         return await Balance(builder, changeAddress, spending, referenceInputs, collateralPool, scripts, pool, inPlace: true, evaluate: true, cancellationToken: cancellationToken)
