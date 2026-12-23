@@ -1178,8 +1178,22 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(expected.Select(Hex).Order(), tx.Body.Inputs.Select(Hex).Order());
         AssertConservation(tx, retry ? 25_500_000UL : 23_000_000UL);
         Assert.Equal(1, provider.UtxoQueries);
-        Assert.Equal(2, provider.ParameterQueries);
+        Assert.Equal(1, provider.ParameterQueries);
         Assert.Equal(0, provider.OutrefQueries);
+    }
+
+    // Each completion reads the protocol parameters again: the builder completed after its provider's parameters changed prices with the new ones.
+    [Fact]
+    public async Task EachCompletionReadsTheParametersAgain()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01")) with { MinFeeA = 0, MinFeeB = 200_000 };
+        ResolvedInput funds = Utxo(1, 20_000_000);
+        CliSnapshotProvider provider = new(pp, [funds]);
+        TxBuilder builder = new TxBuilder(provider).SetChangeAddress(Recipient).AddUnspentOutputs([funds]).PayLovelace(Recipient, 5_000_000);
+        Assert.Equal(200_000UL, Modern(await builder.CompleteAsync(TestContext.Current.CancellationToken)).Body.Fee);
+        provider.Parameters = pp with { MinFeeB = 300_000 };
+        Assert.Equal(300_000UL, Modern(await builder.CompleteAsync(TestContext.Current.CancellationToken)).Body.Fee);
+        Assert.Equal(2, provider.ParameterQueries);
     }
 
     [Theory]
