@@ -9,7 +9,7 @@
 ## What your code meets
 
 - `CborNull` is the byte `F6` both ways, inside a `CborPrimitive`, `CborArray` or `CborMap` too. `CborNull.IsNull` and `CborNull.Create(bool)` are gone: use `new CborNull()`.
-- `BabbageProtocolParamUpdate.ProtocolVersionMajor` and `ProtocolVersionMinor` are gone: use `ProtocolVersion` (key 14, a `Major` and `SequenceNumber` pair). Key 15 has no member; its bytes stay in `Raw`.
+- `BabbageProtocolParamUpdate.ProtocolVersionMajor` and `ProtocolVersionMinor` are gone: use `ProtocolVersion` (key 14, a `Major` and `Minor` pair). Key 15 has no member; its bytes stay in `Raw`.
 - `OperationalCert` and `ProtocolVersion` of a Shelley-to-Alonzo header body are built from its own fields and no longer throw; `VrfResult` still does.
 - A `CborLabel` made from an `int` holds a `long`, as a decoded one does, so the two are equal; its `Value` is never a boxed `int`.
 - `PoolKeyHash` of a `PoolRegistration` or `PoolRegistrationWithBlsKey` is its `Operator`, no longer null.
