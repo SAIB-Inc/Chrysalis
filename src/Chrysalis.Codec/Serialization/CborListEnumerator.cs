@@ -16,7 +16,7 @@ public ref struct CborListEnumerator<T>
 
     public T Current { get; private set; }
 
-    public CborListEnumerator(ReadOnlyMemory<byte> data)
+    internal CborListEnumerator(ReadOnlyMemory<byte> data)
     {
         _data = data;
         int headerLength = CborListWire.SkipHeader(data.Span);
