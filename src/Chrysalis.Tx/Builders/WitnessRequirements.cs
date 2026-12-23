@@ -187,32 +187,4 @@ public sealed class WitnessRequirements
             AddNativeKeys(child, keys);
         }
     }
-
-    /// <summary>
-    /// Merges another set of witness requirements into this one.
-    /// </summary>
-    public void Add(WitnessRequirements other)
-    {
-        ArgumentNullException.ThrowIfNull(other);
-
-        foreach (KeyHash vk in other.VKeyHashes)
-        {
-            _ = VKeyHashes.Add(vk);
-        }
-
-        foreach (ScriptHash sh in other.ScriptHashes)
-        {
-            _ = ScriptHashes.Add(sh);
-        }
-
-        foreach (ScriptHash sr in other.ScriptRefHashes)
-        {
-            _ = ScriptRefHashes.Add(sr);
-            _ = ScriptHashes.Remove(sr);
-        }
-
-        ScriptWitnesses.AddRange(other.ScriptWitnesses);
-        Datums.AddRange(other.Datums);
-        RequiredSigners.AddRange(other.RequiredSigners);
-    }
 }
