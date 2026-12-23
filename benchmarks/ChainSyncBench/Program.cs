@@ -234,7 +234,7 @@ using (client)
                     }
                     else
                     {
-                        BlockWithEra block = await blockFetch!.FetchSingleAsync<BlockWithEra>(headerBatch[i].Point, cts.Token).ConfigureAwait(false);
+                        BlockWithEra block = await blockFetch!.FetchSingleAsync<BlockWithEra>(headerBatch[i].Point, cts.Token).ConfigureAwait(false) ?? throw new InvalidOperationException("The peer does not have the block.");
                         blockLen = block.Raw.Length;
                     }
 
