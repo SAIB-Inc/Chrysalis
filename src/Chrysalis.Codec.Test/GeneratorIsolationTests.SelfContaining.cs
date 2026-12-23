@@ -78,7 +78,7 @@ public partial class GeneratorIsolationTests
     {
         GeneratorDriver driver = GenerateSelfContaining("""
             [CborSerializable, CborUnion] public partial interface IMaybe : ICborType;
-            [CborSerializable, CborConstr(0)] public partial record Some([CborOrder(0)] IMaybe? Rest) : CborRecord, IMaybe;
+            [CborSerializable, CborList] public partial record Some([CborOrder(0)] IMaybe? Rest) : CborRecord, IMaybe;
             [CborSerializable, CborConstr(1)] public partial record Stop([CborOrder(0)] int Code) : CborRecord, IMaybe;
             """);
         AssertGuarded(GeneratedText(driver, "SelfContainingProbe.IMaybe"), "SelfContainingProbe.IMaybe");
@@ -213,7 +213,7 @@ public partial class GeneratorIsolationTests
             {
                 static IManual Read(ReadOnlyMemory<byte> data, out int bytesConsumed) => throw new NotImplementedException();
             }
-            [CborSerializable, CborConstr(0)] public partial record ManualNode([CborOrder(0)] IManual? Inner) : CborRecord, IManual;
+            [CborSerializable, CborList] public partial record ManualNode([CborOrder(0)] IManual? Inner) : CborRecord, IManual;
             """);
         AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.IManual"));
         AssertUnguarded(GeneratedText(driver, "SelfContainingProbe.ManualNode"));

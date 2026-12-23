@@ -520,4 +520,39 @@ public class DatumTests
         Assert.Equal(originalHex.ToUpperInvariant(), reserializedHex);
         Assert.Equal(originalHex.ToUpperInvariant(), plutusDataHex);
     }
+
+    // CIP-68: datum = #6.121([metadata, version, extra]), extra required, "at least Unit/Void: #6.121([])"; the metadata maps
+    // the CIP's key "name" to its example bytes "SpaceBud". Written fresh the array is definite; the indefinite form reads back as it was.
+    [Fact]
+    public void Cip68AlwaysWritesItsThreeFields()
+    {
+        PlutusData metadata = PlutusData.Read(Convert.FromHexString("A1446E616D65485370616365427564"));
+        Types.Plutus.Cip68<PlutusVoid> datum = new(metadata, 1, new PlutusVoid());
+        Assert.Equal("D87983A1446E616D6548537061636542756401D87980", Convert.ToHexString(CborSerializer.Serialize(datum)));
+
+        byte[] indefinite = Convert.FromHexString("D8799FA1446E616D6548537061636542756401D87980FF");
+        Types.Plutus.Cip68<PlutusVoid> read = CborSerializer.Deserialize<Types.Plutus.Cip68<PlutusVoid>>(indefinite);
+        Assert.Equal(1, read.Version);
+        Assert.Equal(indefinite, InlineDatumOption.From(read).Data.Value.ToArray());
+    }
+
+    // InlineDatumOption.From reads the datum to its leaves: a bool, text, a float or null below the top is refused.
+    [Theory]
+    [InlineData("D87981F5")]
+    [InlineData("D8798163616263")]
+    [InlineData("D87981FB3FF0000000000000")]
+    [InlineData("D87981F6")]
+    [InlineData("D879819FD87A81A101F5FF")]
+    public void InlineDatumRefusesALeafThatIsNotPlutusData(string datum)
+    {
+        PlutusData read = PlutusData.Read(Convert.FromHexString(datum));
+        _ = Assert.Throws<CborDecodeException>(() => _ = InlineDatumOption.From(read));
+    }
+
+    [Fact]
+    public void InlineDatumKeepsDataThatIsPlutusDataToItsLeaves()
+    {
+        byte[] bytes = Convert.FromHexString("D879819FD87A81A10102FF");
+        Assert.Equal(bytes, InlineDatumOption.From(PlutusData.Read(bytes)).Data.Value.ToArray());
+    }
 }

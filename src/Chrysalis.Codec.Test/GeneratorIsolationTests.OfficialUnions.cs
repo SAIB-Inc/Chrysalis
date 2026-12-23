@@ -1690,7 +1690,7 @@ public partial class GeneratorIsolationTests
             public readonly partial record struct OptBeforeReqConstr : ICborType
             {
                 [CborOrder(0)] public partial int A { get; }
-                [CborOrder(1)] public partial int? B { get; }
+                [CborOrder(1)] public partial CborOption<int> B { get; }
                 [CborOrder(2)] public partial int C { get; }
             }
 
@@ -1718,9 +1718,9 @@ public partial class GeneratorIsolationTests
                             throw new InvalidOperationException("ConstrTwo valid wire failed.");
                     }
 
-                    foreach (byte[] ok3 in new byte[][] { [0xD8, 0x7B, 0x83, 0x01, 0xF6, 0x03], [0xD8, 0x7B, 0x9F, 0x01, 0xF6, 0x03, 0xFF] })
+                    foreach (byte[] ok3 in new byte[][] { [0xD8, 0x7B, 0x83, 0x01, 0xD8, 0x7A, 0x80, 0x03], [0xD8, 0x7B, 0x9F, 0x01, 0xD8, 0x7A, 0x80, 0x03, 0xFF] })
                     {
-                        if (StaticConstrUnion.Read(ok3) is not OptBeforeReqConstr { A: 1, B: null, C: 3 } u3 || !CborSerializer.Serialize(new StaticConstrUnion(u3)).AsSpan().SequenceEqual(ok3))
+                        if (StaticConstrUnion.Read(ok3) is not OptBeforeReqConstr { A: 1, B.Value: None<int>, C: 3 } u3 || !CborSerializer.Serialize(new StaticConstrUnion(u3)).AsSpan().SequenceEqual(ok3))
                             throw new InvalidOperationException("OptBeforeReqConstr valid wire failed.");
                     }
 
@@ -1745,7 +1745,7 @@ public partial class GeneratorIsolationTests
         {
             ("PlutusOne", "D8799FFF"), ("PlutusOne", "D87980"), ("PlutusOne", "D879820506"),
             ("ConstrTwo", "D87A9F01FF"), ("ConstrTwo", "D87A8101"),
-            ("OptBeforeReqConstr", "D87B8201F6"), ("OptBeforeReqConstr", "D87B9F01F6FF"),
+            ("OptBeforeReqConstr", "D87B8201D87A80"), ("OptBeforeReqConstr", "D87B9F01D87A80FF"),
             ("ZeroConstrRecord", "D87C83010203"),
         })
         {

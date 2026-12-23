@@ -83,6 +83,17 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             output.ReportDiagnostic(Diagnostic.Create(OutOfOrderFields, inversion.Location, inversion.Field, candidate.Type.Metadata.FullyQualifiedName,
                 inversion.Order, inversion.Previous, inversion.PreviousOrder));
         });
+
+        // A constructor field that Plutus data cannot hold is refused: one that can be null (no leaf), or one that writes a bool, text or floating-point leaf.
+        context.RegisterSourceOutput(candidates.Where(static candidate => candidate.NonPlutusFields.Count > 0), static (output, candidate) =>
+        {
+            foreach ((Location location, string field, string? leaf) in candidate.NonPlutusFields)
+            {
+                output.ReportDiagnostic(leaf is null
+                    ? Diagnostic.Create(NullableConstrField, location, field, candidate.Type.Metadata.FullyQualifiedName)
+                    : Diagnostic.Create(NonPlutusConstrField, location, field, candidate.Type.Metadata.FullyQualifiedName, leaf));
+            }
+        });
     }
 
     /// <summary>
@@ -193,6 +204,11 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         IEnumerable<SerializablePropertyMetadata> unchunked = metadata.UnionError is null && metadata.SerializationType == SerializationType.Constr
             ? metadata.Properties.Where(Parser.HidesUnchunkedBytes)
             : [];
+        // A constructor field that Plutus data cannot hold: one that can be null (Leaf null), or one that writes a leaf Plutus data has no form for.
+        IEnumerable<(SerializablePropertyMetadata Property, string? Leaf)> nonPlutus = metadata.UnionError is null && metadata.SerializationType == SerializationType.Constr
+            ? metadata.Properties.Select(static property => (Property: property, Leaf: property.IsRequired ? NonPlutusLeaf(property) : null))
+                .Where(static field => !field.Property.IsRequired || field.Leaf is not null)
+            : [];
         Location? unionLocation = (isUnion || metadata.UnionError is not null) ? declaration.Identifier.GetLocation() : null;
         // The first member the parser's stable sort would move: its order is below the one of the member before it, and a member without [CborOrder] sorts last.
         OrderInversion? outOfOrder = metadata.Properties.Zip(metadata.Properties.Skip(1), static (previous, property) => (Previous: previous, Property: property))
@@ -202,8 +218,17 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                 pair.Previous.Order is { } order ? $"[CborOrder({order})]" : "no [CborOrder]"))
             .FirstOrDefault();
         return new(parsed, unionLocation, new(unchunked.Select(property =>
-            (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder);
+            (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder,
+            new(nonPlutus.Select(field => (symbol.GetMembers(field.Property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
+                field.Property.PropertyName, field.Leaf))));
     }
+
+    // The first leaf a constructor field writes itself (as the field, a list item, a map key or a map value) that Plutus data has no form for:
+    // a bool, string, float, double or decimal; null when there is none.
+    private static string? NonPlutusLeaf(SerializablePropertyMetadata property) =>
+        new[] { property.PropertyTypeFullName, property.ListItemTypeFullName, property.MapKeyTypeFullName, property.MapValueTypeFullName }
+            .Select(static type => type is null ? null : StripOuterNullability(type))
+            .FirstOrDefault(static type => type is "bool" or "string" or "float" or "double" or "decimal");
 
     private static HashCandidate ParseHash(GeneratorAttributeSyntaxContext context)
     {
@@ -598,7 +623,8 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                 ? UnionEmitter.GetShapeDependencies(model, registry) : default))];
     }
 
-    private sealed record Candidate(ParsedType Type, Location? UnionLocation, EquatableArray<(Location Location, string Field)> UnchunkedBytes, OrderInversion? OutOfOrder);
+    private sealed record Candidate(ParsedType Type, Location? UnionLocation, EquatableArray<(Location Location, string Field)> UnchunkedBytes, OrderInversion? OutOfOrder,
+        EquatableArray<(Location Location, string Field, string? Leaf)> NonPlutusFields);
     private sealed record OrderInversion(Location Location, string Field, int Order, string Previous, string PreviousOrder);
     private sealed record ParsedType(SerializableTypeMetadata Metadata, string SymbolName, string Path, int Start,
         EquatableArray<string> Containers, EquatableArray<string> Ancestors, ClosedCases? Closed);
