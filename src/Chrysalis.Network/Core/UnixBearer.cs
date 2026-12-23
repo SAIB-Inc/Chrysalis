@@ -10,7 +10,6 @@ namespace Chrysalis.Network.Core;
 /// </summary>
 public sealed class UnixBearer : IBearer
 {
-    private readonly Socket _socket;
     private readonly NetworkStream _stream;
     private bool _isDisposed;
 
@@ -26,7 +25,6 @@ public sealed class UnixBearer : IBearer
 
     private UnixBearer(Socket socket, NetworkStream stream)
     {
-        _socket = socket;
         _stream = stream;
         ConfigureSocket(socket);
         Reader = PipeReader.Create(stream, new StreamPipeReaderOptions(bufferSize: 65_536, minimumReadSize: 32_768));
@@ -84,7 +82,6 @@ public sealed class UnixBearer : IBearer
         Reader.Complete();
         Writer.Complete();
         _stream.Dispose();
-        _socket.Dispose();
 
         _isDisposed = true;
     }
