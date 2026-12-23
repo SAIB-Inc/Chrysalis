@@ -174,15 +174,15 @@ public class BlockFetch(AgentChannel channel)
     /// <summary>
     /// Fetches a single block at a specific point.
     /// </summary>
-    /// <typeparam name="T">The CBOR type to deserialize the block body as.</typeparam>
+    /// <typeparam name="T">The CBOR type to deserialize the block body as; a struct, so the result is a <see cref="Nullable{T}"/>.</typeparam>
     /// <param name="point">The point identifying the block to fetch.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    /// <returns>The deserialized block, or null if the block was not found.</returns>
-    public async Task<T?> FetchSingleAsync<T>(Point point, CancellationToken cancellationToken = default) where T : ICborType
+    /// <returns>The deserialized block, or null when the peer has no block at <paramref name="point"/> (it answers NoBlocks); a missing block is never returned as a default <typeparamref name="T"/>.</returns>
+    public async Task<T?> FetchSingleAsync<T>(Point point, CancellationToken cancellationToken = default) where T : struct, ICborType
     {
         await RequestRangeAsync(point, point, cancellationToken).ConfigureAwait(false);
 
-        T? result = default;
+        T? result = null;
         await foreach (T block in ReceiveBlocksAsync<T>(cancellationToken).ConfigureAwait(false))
         {
             result = block;
