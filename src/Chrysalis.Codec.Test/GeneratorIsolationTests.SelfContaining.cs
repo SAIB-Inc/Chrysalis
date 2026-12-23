@@ -146,7 +146,7 @@ public partial class GeneratorIsolationTests
     {
         const string blueprint = /*lang=json,strict*/ """
             {
-              "preamble": { "title": "x47 tree" },
+              "preamble": { "title": "tree" },
               "definitions": {
                 "Tree": { "anyOf": [
                   { "title": "Leaf", "dataType": "constructor", "index": 0, "fields": [] },
@@ -159,7 +159,7 @@ public partial class GeneratorIsolationTests
             }
             """;
         const string suffix = ".Serializer.g.cs";
-        GeneratorDriverRunResult result = CreateBlueprintDriver("x47-tree.json", blueprint)
+        GeneratorDriverRunResult result = CreateBlueprintDriver("tree.json", blueprint)
             .RunGenerators(CreateCompilation("SelfContainingBlueprintProbe", ""), cancellationToken: CancellationToken.None).GetRunResult();
         Assert.Empty(result.Diagnostics);
         GeneratedSourceResult union = Assert.Single(Assert.Single(result.Results).GeneratedSources,

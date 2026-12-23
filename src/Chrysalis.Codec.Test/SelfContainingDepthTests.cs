@@ -171,7 +171,7 @@ public class FreshStackTests(ITestOutputHelper output)
     [Fact]
     public void AnExceptionOfTheWorkArrivesAsTheSameObject()
     {
-        InvalidOperationException error = new("x47");
+        InvalidOperationException error = new("work");
         Assert.Same(error, Assert.Throws<InvalidOperationException>(() => CborFreshStackWire.Read<int>((_, out consumed) =>
         {
             consumed = 0;
@@ -227,7 +227,7 @@ public class FreshStackTests(ITestOutputHelper output)
     // the error names the same expectation as at depth 8, its offset is the position of that item, three bytes a level,
     // its path names every level once, and it holds at most three exceptions, not one for each level.
     [Fact]
-    public void E1_AMalformedInnermostItemFailsTheSameWayAtDepthEightAndAtTheMaximum()
+    public void AMalformedInnermostItemFailsTheSameWayAtDepthEightAndAtTheMaximum()
     {
         CborDecodeException deep = SelfContainingShapes.Failure(MalformedInnermost.Chain, 5_460, SelfContainingShapes.Small);
         SelfContainingShapes.AssertBuiltOnce(deep);
@@ -237,7 +237,7 @@ public class FreshStackTests(ITestOutputHelper output)
 
     // A record that holds its own type reports an error in that field once, whatever the depth; the same values as at depth 8.
     [Fact]
-    public void E2_AMalformedSelfRecordIsReportedOnceWithTheValuesOfDepthEight()
+    public void AMalformedSelfRecordIsReportedOnceWithTheValuesOfDepthEight()
     {
         CborDecodeException deep = SelfContainingShapes.Failure(MalformedInnermost.Self, 8_191, SelfContainingShapes.Small);
         SelfContainingShapes.AssertBuiltOnce(deep);
@@ -246,7 +246,7 @@ public class FreshStackTests(ITestOutputHelper output)
 
     // A union told apart by shape adds a level in two places, the field and the union: 8,190 levels, still one error.
     [Fact]
-    public void E3_AMalformedShapeUnionIsReportedOnceAtTheMaximumDepth()
+    public void AMalformedShapeUnionIsReportedOnceAtTheMaximumDepth()
     {
         CborDecodeException deep = SelfContainingShapes.Failure(MalformedInnermost.ShapeUnion, 8_190, SelfContainingShapes.Small);
         SelfContainingShapes.AssertBuiltOnce(deep);
@@ -255,7 +255,7 @@ public class FreshStackTests(ITestOutputHelper output)
 
     // On a 256 KB thread a stack-low check leaves about 128 KB; reporting a malformed chain 300 levels deep has to fit in it.
     [Fact]
-    public void E4_AMalformedChainIsReportedOnASmallThread()
+    public void AMalformedChainIsReportedOnASmallThread()
     {
         CborDecodeException deep = SelfContainingShapes.Failure(MalformedInnermost.Chain, 300, SelfContainingShapes.Tiny);
         SelfContainingShapes.AssertBuiltOnce(deep);

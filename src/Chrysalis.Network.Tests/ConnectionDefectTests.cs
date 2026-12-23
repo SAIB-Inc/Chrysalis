@@ -146,7 +146,7 @@ public sealed class ConnectionDefectTests
     {
         using Socket socket = new(AddressFamily.Unix, SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
         _ = await Assert.ThrowsAnyAsync<SocketException>(
-            () => UnixBearer.ConnectOrDisposeAsync(socket, new UnixDomainSocketEndPoint("/nonexistent/chrysalis-n5.sock"), CancellationToken.None));
+            () => UnixBearer.ConnectOrDisposeAsync(socket, new UnixDomainSocketEndPoint("/nonexistent/chrysalis.sock"), CancellationToken.None));
         Assert.True(socket.SafeHandle.IsClosed);
     }
 
