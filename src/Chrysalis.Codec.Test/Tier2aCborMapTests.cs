@@ -404,6 +404,20 @@ public class Tier2aCborMapTests
     }
 
     [Fact]
+    public void WithTokenOfAmountZeroReturnsTheValueUnchanged()
+    {
+        OutputValue coin = Lovelace.Create(5);
+        Assert.Equal(CborSerializer.Serialize(coin), CborSerializer.Serialize(coin.WithToken(AaPolicy, "00", 0)));
+    }
+
+    [Fact]
+    public void QuantityOfHexThatIsNotHexIsNull()
+    {
+        OutputValue coin = Lovelace.Create(1);
+        Assert.Null(coin.QuantityOf(AaPolicy, "zz"));
+    }
+
+    [Fact]
     public void CollisionAndWorkCountsDeterministicAndSeededRegressionThresholds()
     {
         // Empty map initializes counters to 0.
