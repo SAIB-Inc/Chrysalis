@@ -798,6 +798,7 @@ public class TransactionBuilder
     /// <exception cref="InvalidOperationException">
     /// A redeemer has 0 memory units and 0 steps, so its script cannot run: call <see cref="TransactionBuilderExtensions.Evaluate"/> and then <see cref="TransactionBuilderExtensions.CalculateFee"/> first.
     /// Redeemers given with <see cref="SetRedeemers"/> are written as given.
+    /// The transaction has redeemers or witness datums and no script data hash, which <see cref="TransactionBuilderExtensions.CalculateFee"/> makes, <see cref="TransactionBuilderExtensions.Evaluate"/> clears when it changes the units, and <see cref="SetScriptDataHash"/> sets; this holds for redeemers given with <see cref="SetRedeemers"/> too.
     /// </exception>
     public Transaction Build()
     {
@@ -812,6 +813,11 @@ public class TransactionBuilder
                         + "call Evaluate and then CalculateFee before Build, or give the units with SetRedeemers.");
                 }
             }
+        }
+        if (!HasScriptDataHash && (PlutusDataSet is { Count: > 0 } || TransactionBuilderExtensions.RedeemerUnits(Redeemers).Any()))
+        {
+            throw new InvalidOperationException("The transaction has redeemers or witness datums and no script data hash, which the ledger needs for them: "
+                + "call CalculateFee before Build (after Evaluate, which clears the hash), or set the hash with SetScriptDataHash.");
         }
         return transaction;
     }

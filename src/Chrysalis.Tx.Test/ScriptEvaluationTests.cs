@@ -127,7 +127,7 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
         _ = builder.Build();
     }
 
-    // Build refuses a redeemer still at 0 units, by its purpose and index; redeemers given with SetRedeemers are written as given.
+    // Build refuses a redeemer still at 0 units, by its purpose and index; redeemers given with SetRedeemers are written as given, once a script data hash is set.
     [Fact]
     public void BuildRefusesARedeemerOfNoUnits()
     {
@@ -135,7 +135,30 @@ public sealed class ScriptEvaluationTests(BuilderFeeFixture fixture) : IClassFix
         InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => builder.Build());
         Assert.StartsWith("Redeemer mint:0 has 0 memory units and 0 steps", refusal.Message, StringComparison.Ordinal);
         Redeemers given = Assert.NotNull(builder.Redeemers);
-        _ = builder.SetRedeemers(given).Build();
+        _ = builder.SetRedeemers(given).SetScriptDataHash(new Hash32(new byte[32])).Build();
+    }
+
+    // CalculateFee hashed the redeemer at 0 units and Evaluate cleared that hash: a Build in that order refuses by the missing step, CalculateFee, which makes the hash again.
+    [Fact]
+    public void BuildAfterCalculateFeeAndEvaluateRefusesByTheMissingCalculateFee()
+    {
+        TransactionBuilder builder = Priced(Mint(3, "(con unit ())"));
+        List<Script> scripts = [Assert.Single(builder.PlutusScripts)];
+        _ = builder.CalculateFee(scripts).Evaluate([Funds], null);
+        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.Contains("no script data hash", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(TransactionBuilderExtensions.CalculateFee), refusal.Message, StringComparison.Ordinal);
+        _ = builder.CalculateFee(scripts).Build();
+    }
+
+    // A witness datum needs the hash as a redeemer does: Build refuses until ComputeAndSetScriptDataHash, which CalculateFee calls, makes it.
+    [Fact]
+    public void BuildRefusesAWitnessDatumWithoutAScriptDataHash()
+    {
+        TransactionBuilder builder = Priced(new TransactionBuilder().AddPlutusData(PlutusInt.Create(1)));
+        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.Contains(nameof(TransactionBuilderExtensions.CalculateFee), refusal.Message, StringComparison.Ordinal);
+        _ = builder.ComputeAndSetScriptDataHash([]).Build();
     }
 
     // EvaluateTx refuses a protocol version before Conway, 9; at 9 the script runs.
