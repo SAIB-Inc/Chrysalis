@@ -196,6 +196,85 @@ public partial class GeneratorIsolationTests
     }
 
     [Fact]
+    public void BlueprintNonOrdinalIndexKeepsItsTagBothWays()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "far-index", "description": "Hand-made test data, not compiler output: a union whose constructors have the indices 3 and 9, not 0 and 1" },
+              "definitions": {
+                "Int": { "dataType": "integer" },
+                "Move": { "title": "Move", "anyOf": [
+                  { "title": "Low", "dataType": "constructor", "index": 3, "fields": [{ "title": "amount", "$ref": "#/definitions/Int" }] },
+                  { "title": "High", "dataType": "constructor", "index": 9, "fields": [{ "title": "amount", "$ref": "#/definitions/Int" }] }
+                ] }
+              }
+            }
+            """;
+        const string consumer = """
+            global using System;
+            using Chrysalis.Codec.Serialization;
+            using Chrysalis.Codec.Types.Cardano.Core.Common;
+
+            namespace FarIndex.Blueprint;
+            public static class Probe
+            {
+                public static string[] RoundTrip()
+                {
+                    Low low = Low.Create(PlutusInt.Create(5));
+                    High high = High.Create(PlutusInt.Create(5));
+                    return [Convert.ToHexString(low.Raw.Span), Convert.ToHexString(Low.Create(((Low)CborSerializer.Deserialize<IMove>(low.Raw)).Amount).Raw.Span),
+                        Convert.ToHexString(high.Raw.Span), Convert.ToHexString(High.Create(((High)CborSerializer.Deserialize<IMove>(high.Raw)).Amount).Raw.Span)];
+                }
+            }
+            """;
+
+        // Hand-made expected bytes, not Aiken output: constructor i is the tag 121 + i for i up to 6 and 1280 + i - 7 above, so index 3 is the tag
+        // 124 (D87C) and index 9 the tag 1282 (D90502); each case is written by Create, then read back as its union and written again.
+        string[] expected = ["D87C9F05FF", "D87C9F05FF", "D905029F05FF", "D905029F05FF"];
+        Assert.Equal(expected, RunBlueprintProbe("far-index.json", blueprint, consumer, "FarIndex.Blueprint.Probe"));
+    }
+
+    [Fact]
+    public void BlueprintUnboundedIntegerKeepsItsBytes()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "big-int", "description": "Hand-made test data, not compiler output: a record that holds one unbounded integer" },
+              "definitions": {
+                "Int": { "dataType": "integer" },
+                "Holder": { "anyOf": [{ "dataType": "constructor", "index": 0, "fields": [{ "title": "amount", "$ref": "#/definitions/Int" }] }] }
+              }
+            }
+            """;
+        const string consumer = """
+            global using System;
+            using Chrysalis.Codec.Types.Cardano.Core.Common;
+
+            namespace BigInt.Blueprint;
+            public static class Probe
+            {
+                public static string[] RoundTrip()
+                {
+                    byte[] magnitude = Convert.FromHexString("010000000000000000");
+                    Holder up = Holder.Create(new PlutusBigInt(PlutusBigUint.Create(magnitude)));
+                    Holder down = Holder.Create(new PlutusBigInt(PlutusBigNint.Create(magnitude)));
+                    return [Convert.ToHexString(up.Raw.Span), Convert.ToHexString(Holder.Create(Holder.Read(up.Raw).Amount).Raw.Span),
+                        Convert.ToHexString(down.Raw.Span), Convert.ToHexString(Holder.Create(Holder.Read(down.Raw).Amount).Raw.Span)];
+                }
+            }
+            """;
+
+        // Hand-made expected bytes, not Aiken output: a nine-byte magnitude is a bignum, tag 2 (C2) up and tag 3 (C3) down, then the byte string
+        // 49 01 00..00, in constructor 0 with indefinite fields (D8799F..FF); each record is written by Create, then read and written again.
+        string[] expected =
+        [
+            "D8799FC249010000000000000000FF", "D8799FC249010000000000000000FF",
+            "D8799FC349010000000000000000FF", "D8799FC349010000000000000000FF",
+        ];
+        Assert.Equal(expected, RunBlueprintProbe("big-int.json", blueprint, consumer, "BigInt.Blueprint.Probe"));
+    }
+
+    [Fact]
     public void BlueprintOptionalTitledTypeThatIsNotSomeNoneKeepsItsConstructors()
     {
         const string blueprint = /*lang=json,strict*/ """

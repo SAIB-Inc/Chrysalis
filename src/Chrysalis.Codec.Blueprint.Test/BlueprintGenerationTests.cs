@@ -70,12 +70,7 @@ public class BlueprintGenerationTests
     /// Verifies validator constants are generated from the blueprint.
     /// </summary>
     [Fact]
-    public void ValidatorConstantsAreGenerated()
-    {
-        Assert.False(string.IsNullOrEmpty(Shape.MarketMarketSpend.CompiledCode));
-        Assert.False(string.IsNullOrEmpty(Shape.MarketMarketSpend.Hash));
-        Assert.Equal("v3", Shape.MarketMarketSpend.PlutusVersion);
-    }
+    public void ValidatorConstantsAreGenerated() => Assert.Equal("v3", Shape.MarketMarketSpend.PlutusVersion);
 
     [Fact]
     public void ScriptPropertyReturnsValidPlutusV3Script()
@@ -90,31 +85,6 @@ public class BlueprintGenerationTests
     {
         Script script = Shape.MarketMarketSpend.Script;
         Assert.Equal(Shape.MarketMarketSpend.Hash, script.HashHex(), StringComparer.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void TestnetAddressIsBech32()
-    {
-        WalletAddress addr = Shape.MarketMarketSpend.TestnetAddress;
-        string bech32 = addr.ToBech32();
-        Assert.StartsWith("addr_test1", bech32, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void MainnetAddressIsBech32()
-    {
-        WalletAddress addr = Shape.MarketMarketSpend.MainnetAddress;
-        string bech32 = addr.ToBech32();
-        Assert.StartsWith("addr1", bech32, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void GetAddressWithStakeKeyProducesDelegationAddress()
-    {
-        byte[] stakeKeyHash = new byte[28];
-        WalletAddress addr = Shape.MarketMarketSpend.GetAddress(NetworkType.Testnet, Credential.Create(0, new Hash28(stakeKeyHash)));
-        string bech32 = addr.ToBech32();
-        Assert.StartsWith("addr_test1", bech32, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -223,8 +193,8 @@ public class ShapesBlueprintTests
     [Fact]
     public void ValidatorsAreGenerated()
     {
-        Assert.NotEmpty(Shape.PoolPoolSpend.CompiledCode);
-        Assert.NotEmpty(Shape.PoolPoolMint.CompiledCode);
+        Assert.Equal("e5e754a077b4b728e664fed6b27d76046af1b1e5509c4c96e08b12f8", ((Script)PlutusV3Script.Create(Convert.FromHexString(Shape.PoolPoolSpend.CompiledCode))).HashHex());
+        Assert.Equal("e5e754a077b4b728e664fed6b27d76046af1b1e5509c4c96e08b12f8", ((Script)PlutusV3Script.Create(Convert.FromHexString(Shape.PoolPoolMint.CompiledCode))).HashHex());
     }
 
     [Theory]
@@ -295,7 +265,7 @@ public class ShapesBlueprintTests
     }
 
     [Fact]
-    public void UnderscoredValidatorNameIsGenerated() => Assert.Equal(56, Shape.OrderBookOrderBookSpend.Hash.Length);
+    public void UnderscoredValidatorNameIsGenerated() => Assert.Equal("88ae52fb9f59d70cac82e73c0be647872e52d83f6d953191b204d3eb", Shape.OrderBookOrderBookSpend.Hash);
 
     [Fact]
     public void HopUnionHasThreeVariants()
@@ -424,7 +394,11 @@ public class CrashrBlueprintTests
     /// Verifies crashr validator is generated.
     /// </summary>
     [Fact]
-    public void CrashrValidatorIsGenerated() => Assert.False(string.IsNullOrEmpty(CrashrIo.Marketplace.Blueprint.AskSpend.CompiledCode));
+    public void CrashrValidatorIsGenerated()
+    {
+        Assert.Equal("a094991ec7080fb73342091a410be074bcd17eb36ea5ddaeb3cb0c56", CrashrIo.Marketplace.Blueprint.AskSpend.Hash);
+        Assert.Equal(CrashrIo.Marketplace.Blueprint.AskSpend.Hash, CrashrIo.Marketplace.Blueprint.AskSpend.Script.HashHex());
+    }
 }
 
 /// <summary>

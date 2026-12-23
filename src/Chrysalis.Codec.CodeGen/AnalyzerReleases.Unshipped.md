@@ -15,3 +15,8 @@ CHCB008 | Chrysalis.Codec | Error | Invalid hash type declaration
 CHCB009 | Chrysalis.Codec | Error | Invalid lazy union
 CHCB010 | Chrysalis.Codec | Error | Closed CBOR union discovery failed
 CHCB011 | Chrysalis.Codec | Error | Out-of-order [CborOrder] fields
+BLUEPRINT001 | Chrysalis.Blueprint | Warning | Blueprint generation failed
+BLUEPRINT002 | Chrysalis.Blueprint | Warning | Blueprint serializer generation failed
+BLUEPRINT003 | Chrysalis.Blueprint | Warning | Blueprint validator with parameters needs Chrysalis.Tx
+BLUEPRINT004 | Chrysalis.Blueprint | Warning | Blueprint without a Plutus version
+BLUEPRINT005 | Chrysalis.Blueprint | Warning | Blueprints share a namespace
