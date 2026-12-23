@@ -525,9 +525,12 @@ public class TxBuilder
     public Task<Transaction> CompleteAsync(CancellationToken cancellationToken = default) =>
         CompleteAsync(new TransactionBuilder(), cancellationToken);
 
+    private static InvalidOperationException DraftTakenError() =>
+        new("The draft was taken by an earlier CompleteAsync, which writes into it even when it fails or is cancelled; make a new draft.");
+
     /// <summary>
     /// Completes a transaction that starts from a draft made on the low-level <see cref="TransactionBuilder"/>: the draft's inputs, reference inputs, outputs, mint, certificates, withdrawals, scripts, datums and metadata are kept, this builder's own intents are added on top, and selection, fee, change, collateral and script evaluation run as in <see cref="CompleteAsync(CancellationToken)"/>.
-    /// The draft is consumed: the completion builds on the draft object itself, so do not reuse it.
+    /// The completion writes into the draft object itself and takes the draft before its first write: a taken draft is refused with <see cref="InvalidOperationException"/>, also when the call that took it failed or was cancelled, so a retry starts from a new draft. A call that refuses the draft, or fails one of its checks, does not take it; any call that has passed the checks takes the draft before its first await, so of two calls at once on one draft only one goes on.
     /// A draft input is resolved from this builder's own UTxOs or else fetched once from the provider; one the provider does not know is refused.
     /// The draft's change mark, fee, collateral total and collateral return are replaced; its collateral inputs become the collateral pool. The draft's protocol parameters, when set, price the whole call.
     /// </summary>
@@ -537,6 +540,11 @@ public class TxBuilder
     public async Task<Transaction> CompleteAsync(TransactionBuilder draft, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(draft);
+        if (draft.DraftTaken)
+        {
+            throw DraftTakenError();
+        }
+
         string changeAddress = _changeAddress ?? _fromAddress ?? throw new InvalidOperationException("Change address is required. Call SetChangeAddress() or From() before CompleteAsync().");
 
         draft.RejectSignatures("The draft carries a signature; sign the transaction that CompleteAsync returns.");
@@ -552,6 +560,12 @@ public class TxBuilder
         if (!runsScript && (draft.CollateralInputs is { Count: > 0 } || draft.TotalCollateral is { } || draft.CollateralReturn is { }))
         {
             throw new InvalidOperationException("The draft sets collateral but runs no script.");
+        }
+
+        // The draft is taken here, in one step with its check and before the first await: of two calls on one draft only one goes on, since a second completion would add every intent again.
+        if (!draft.TakeDraft())
+        {
+            throw DraftTakenError();
         }
 
         ProtocolParams pparams = draft.ProtocolParams ?? (_pparams ??= await _provider.GetParametersAsync(cancellationToken).ConfigureAwait(false));

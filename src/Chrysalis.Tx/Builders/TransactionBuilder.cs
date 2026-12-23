@@ -876,6 +876,11 @@ public class TransactionBuilder
     internal VotingProcedures? Votes { get; private set; }
     internal bool RedeemersSetByIndex { get; private set; }
     internal bool HasScriptDataHash => _scriptDataHash is not null;
+    private int _draftTaken;
+    // Taken by TxBuilder.CompleteAsync before its first write into this builder as a draft; a taken draft is never completed again.
+    internal bool DraftTaken => Volatile.Read(ref _draftTaken) != 0;
+    // True for the one call that takes the draft; any other call, also one at the same time, gets false.
+    internal bool TakeDraft() => Interlocked.Exchange(ref _draftTaken, 1) == 0;
 
     internal void RejectSignatures(string message = "sign after the fee is set")
     {
