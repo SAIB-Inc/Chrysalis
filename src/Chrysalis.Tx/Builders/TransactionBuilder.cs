@@ -665,7 +665,6 @@ public class TransactionBuilder
     /// <summary>Builds the transaction body.</summary>
     public ConwayTransactionBody BuildBody()
     {
-        BuildCount.Increment();
         IntegrateWithdrawals();
 
         return ConwayTransactionBody.Create(

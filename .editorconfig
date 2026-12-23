@@ -24,13 +24,14 @@ dotnet_diagnostic.IDE0046.severity = suggestion
 # every IDE suggestion becomes a build error.
 dotnet_analyzer_diagnostic.category-Style.severity = warning
 
-# ── Deferred rules (tracked in GitHub issue) ──
+# ── Rules left off, with the reason for each ──
 # CA1819: byte[] → ReadOnlyMemory<byte> (requires Span/Memory refactoring)
 # CA1002: List<T> → IReadOnlyList<T> (tied to code generator)
 # CA1724: type/namespace naming conflicts (breaking API change)
 # CA1054/CA1056: string → Uri parameters (breaking API change)
 # CA1303: string literals in Console output (not applicable for CLI tools)
 # CA1515: SUPPRESS — public → internal in applications (conflicts with code generator partial types; revisit later)
+# CA1031: the Plutus builtins, the multiplexer and the source generators catch any exception to report it as their own failure
 dotnet_diagnostic.CA1819.severity = none
 dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA1002.severity = none
@@ -70,67 +71,20 @@ dotnet_diagnostic.IDE0130.severity = none
 dotnet_diagnostic.IDE0130.severity = none
 
 # ── Test projects ──
-[src/Chrysalis.Codec.Test/**.cs]
+[src/*Test*/**.cs]
 dotnet_diagnostic.CS1591.severity = none
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1812.severity = none
 dotnet_diagnostic.CA1852.severity = none
 dotnet_diagnostic.IDE0002.severity = none
 
-[src/Chrysalis.Network.Tests/**.cs]
-dotnet_diagnostic.CS1591.severity = none
-dotnet_diagnostic.CA1707.severity = none
-dotnet_diagnostic.CA1812.severity = none
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.IDE0002.severity = none
-
-[src/Chrysalis.Wallet.Test/**.cs]
-dotnet_diagnostic.CS1591.severity = none
-dotnet_diagnostic.CA1707.severity = none
-dotnet_diagnostic.CA1812.severity = none
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.IDE0002.severity = none
-
-[src/Chrysalis.Crypto.Test/**.cs]
-dotnet_diagnostic.CS1591.severity = none
-dotnet_diagnostic.CA1707.severity = none
-dotnet_diagnostic.CA1812.severity = none
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.IDE0002.severity = none
-
-[src/Chrysalis.Plutus.Test/**.cs]
-dotnet_diagnostic.CS1591.severity = none
-dotnet_diagnostic.CA1707.severity = none
-dotnet_diagnostic.CA1812.severity = none
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.IDE0002.severity = none
+[src/{Chrysalis.Codec.Blueprint.Test,Chrysalis.Tx.Test}/**.cs]
+dotnet_diagnostic.IDE0058.severity = none
 
 # ── CLI tools ──
-[src/Chrysalis.Network.Cli/**.cs]
+[src/{Chrysalis.Network.Cli,Chrysalis.Wallet.Cli}/**.cs]
 dotnet_diagnostic.CS1591.severity = none
 dotnet_diagnostic.CA1849.severity = none
-
-[src/Chrysalis.Wallet.Cli/**.cs]
-dotnet_diagnostic.CS1591.severity = none
-dotnet_diagnostic.CA1849.severity = none
-
-# ── Blueprint test project ──
-[src/Chrysalis.Codec.Blueprint.Test/**.cs]
-dotnet_diagnostic.CS1591.severity = none
-dotnet_diagnostic.CA1707.severity = none
-dotnet_diagnostic.CA1812.severity = none
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.IDE0002.severity = none
-dotnet_diagnostic.IDE0058.severity = none
-
-# ── Tx test project ──
-[src/Chrysalis.Tx.Test/**.cs]
-dotnet_diagnostic.CS1591.severity = none
-dotnet_diagnostic.CA1707.severity = none
-dotnet_diagnostic.CA1812.severity = none
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.IDE0002.severity = none
-dotnet_diagnostic.IDE0058.severity = none
 
 # ── Benchmarks ──
 [benchmarks/**.cs]
