@@ -93,7 +93,7 @@ public sealed partial class CborSerializerCodeGen
 
     private static readonly DiagnosticDescriptor LeftOutMember = new(
         "CHCB019", "Settable member the generator leaves out",
-        "Property '{0}'{2} of '{1}' can be set, but the generator neither writes nor reads it, so its value is lost in a round trip through CBOR; make it a field of '{1}', or a computed property",
+        "Property '{0}'{2} of '{1}' can be set, but the generator neither writes nor reads it, so its value is lost in a round trip through CBOR; make it a field of '{1}', or, in a record, a computed property",
         "Chrysalis.Codec", DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
     private static readonly DiagnosticDescriptor WrongDefiniteSize = new(
