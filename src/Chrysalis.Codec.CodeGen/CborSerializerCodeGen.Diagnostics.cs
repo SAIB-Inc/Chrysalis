@@ -86,6 +86,11 @@ public sealed partial class CborSerializerCodeGen
         "The first member of '{0}' holds its [CborIndex({1})], but {2}, so no index would be written or checked; declare an int, long, uint or ulong member first",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor UnansweredParameter = new(
+        "CHCB018", "Constructor parameter that no member answers",
+        "Read passes each member of '{1}' to the constructor parameter of its name, the case aside, but no member is named '{0}'; name the parameter after the member it takes",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     private static readonly DiagnosticDescriptor LeftOutMember = new(
         "CHCB019", "Settable member the generator leaves out",
         "Property '{0}'{2} of '{1}' can be set, but the generator neither writes nor reads it, so its value is lost in a round trip through CBOR; make it a field of '{1}', or a computed property",

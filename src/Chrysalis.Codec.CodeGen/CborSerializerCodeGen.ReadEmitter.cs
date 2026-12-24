@@ -1085,6 +1085,7 @@ public sealed partial class CborSerializerCodeGen
             else
             {
                 _ = sb.AppendLine($"result = new {metadata.FullyQualifiedName}(");
+                // A record passes its members in its parameters' order, a class each to the constructor parameter of its name (Parser.InConstructorOrder).
                 IOrderedEnumerable<SerializablePropertyMetadata> properties = metadata.Properties.OrderBy(p => p.CreateParameterOrder);
                 IEnumerable<string> propStrings = properties.Select(prop => propMapping[prop.PropertyName]);
                 _ = sb.AppendLine(string.Join(",\n", propStrings));

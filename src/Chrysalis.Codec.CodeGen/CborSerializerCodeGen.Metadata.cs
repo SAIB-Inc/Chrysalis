@@ -132,7 +132,7 @@ public sealed partial class CborSerializerCodeGen
         // A C#-nullable field is left out when null, unless it is marked [CborNullable] (then it is written as null); in a list, one before a later field that is written is written as null in its place.
         public bool IsOmittedWhenNull => IsTypeNullable && !IsNullable;
 
-        // Default ties preserve wire-list order for Create signatures. Split records may differ.
+        // Default ties preserve wire-list order for Create signatures. Split records, and a class read through its constructor (Parser.InConstructorOrder), may differ.
         public int CreateParameterOrder { get; init; }
         public bool IsLedgerText { get; init; }
         // A byte string field of a [CborConstr] or [PlutusData] type (Parser.WithPlutusBoundedBytesSize): Plutus data, so it takes no tag when read.
