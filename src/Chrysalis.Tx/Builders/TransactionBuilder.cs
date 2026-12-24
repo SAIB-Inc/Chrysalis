@@ -31,8 +31,7 @@ public class TransactionBuilder
     private ulong? _treasuryValue;
     internal ulong? Donation { get; private set; }
     // Keep both presence flags in the space formerly used by the nullable network ID.
-    private (int NetworkId, bool HasNetworkId, bool HasRedeemers, bool HasChangeOutput, bool HasCollateralReturn, bool AuxHashMade, bool ScriptHashMade) _compactState;
-    private TransactionOutput _changeOutput;
+    private (int NetworkId, bool HasNetworkId, bool HasRedeemers, bool HasCollateralReturn, bool AuxHashMade, bool ScriptHashMade) _compactState;
     private TransactionOutput _collateralReturn;
 
     private List<VKeyWitness>? _vkeyWitnesses;
@@ -53,19 +52,11 @@ public class TransactionBuilder
     /// <summary>Gets or sets the protocol parameters used for fee calculation.</summary>
     public ProtocolParams? ProtocolParams { get; set; }
 
-    /// <summary>Gets or sets the change output for fee adjustment.</summary>
-    public TransactionOutput? ChangeOutput
-    {
-        get => _compactState.HasChangeOutput ? _changeOutput : null;
-        set
-        {
-            _changeOutput = value.GetValueOrDefault();
-            _compactState.HasChangeOutput = value.HasValue;
-        }
-    }
+    /// <summary>Gets the output marked as the change, or null when none is marked; mark one with <see cref="AddOutput(TransactionOutput, bool)"/> and isChange, or with <see cref="OutputBuilder.AsChange"/>.</summary>
+    public TransactionOutput? ChangeOutput => ChangeOutputIndex is { } index ? _outputs[index] : null;
 
-    /// <summary>Gets or sets the change output index for fee adjustment.</summary>
-    public int? ChangeOutputIndex { get; set { field = value; ChangeFee = null; } }
+    /// <summary>Gets the index of the output marked as the change, or null when none is marked.</summary>
+    public int? ChangeOutputIndex { get; internal set { field = value; ChangeFee = null; } }
 
     // The fee the last CalculateFee took from the marked change, or the whole of a change it dropped: the next CalculateFee adds it back to what the change has to spend.
     internal ulong? ChangeFee { get; set; }
@@ -239,7 +230,6 @@ public class TransactionBuilder
     {
         if (isChange)
         {
-            ChangeOutput = output;
             ChangeOutputIndex = _outputs.Count;
         }
 
@@ -254,7 +244,6 @@ public class TransactionBuilder
         int at = ChangeOutputIndex is { } index ? WrittenAt(outputs, _outputs[index]) : -1;
         ulong? taken = at < 0 ? null : ChangeFee;
         ChangeOutputIndex = at < 0 ? null : at;
-        ChangeOutput = at < 0 ? null : ChangeOutput;
         ChangeFee = taken;
         return ReplaceOutputs(outputs);
     }
