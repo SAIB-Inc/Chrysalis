@@ -433,6 +433,33 @@ public sealed class RedeemerPointerTests
         Assert.True(shared || sawNone is true); // the row with no shared key also asserts that the hook saw no redeemers
     }
 
+    /// <summary>A redeemer a pre-build hook adds to RedeemerSet, by AddMint, AddInput(InputBuilderResult), AddWithdrawal or AddCertificate with a script, joins the template's own redeemers at its item's place, on every run of the template (ledger: each script purpose needs its redeemer, Alonzo/Rules/Utxow.hs:251-275).</summary>
+    [Theory]
+    [InlineData("mint", 1, 0UL, 0UL)] // the hook's policy is policy 0
+    [InlineData("input", 0, 0UL, 1UL)] // the hook spends Funds (00…), before the template's input (20…): that is input 1
+    [InlineData("withdrawal", 3, 0UL, 0UL)] // the hook's script account is account 0
+    [InlineData("certificate", 2, 0UL, 0UL)] // the hook's certificate is certificate 0
+    public async Task AHookRedeemerInRedeemerSetJoinsTheTemplateRedeemers(string hook, int tag, ulong index, ulong spend)
+    {
+        TransactionTemplateBuilder<int> template = Template()
+            .AddInput((options, ignored) =>
+            {
+                options.Utxo = Utxo(0x20, 20_000_000);
+                _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(1));
+            })
+            .AddPreBuildHook((builder, _, _) => _ = hook switch
+            {
+                "mint" => builder.AddMint(PolicyId.Parse(A), "01", 1, TestScripts.ValidityRange, PlutusInt.Create(2)),
+                "input" => builder.AddInput(new InputBuilder(Funds.Outref, Funds.Output).PlutusScriptInlineDatum(TestScripts.ValidityRange, PlutusInt.Create(2))),
+                "withdrawal" => builder.AddWithdrawal(ScriptAccount, 0, TestScripts.ValidityRange, PlutusInt.Create(2)),
+                _ => builder.AddCertificate(Delegation(ScriptHash), TestScripts.ValidityRange, PlutusInt.Create(2))
+            });
+
+        Dictionary<(int Tag, ulong Index), string> expected = new() { [(0, spend)] = Data(1), [(tag, index)] = Data(2) };
+        Assert.Equal(expected, Pointers(await Build(template)));
+        Assert.Equal(expected, Pointers(await Build(template))); // a second run of the same template gives the same
+    }
+
     /// <summary>A redeemer builder reads the indices of the body the hooks leave: an input a hook adds, or a reference input a hook adds (ledger: scripts read the sorted inputs and reference inputs, Conway/TxInfo.hs:468-469, :510-511).</summary>
     [Theory]
     [InlineData(false)] // the hook spends Funds (00…), before the anchor (20…): the anchor is input 1
