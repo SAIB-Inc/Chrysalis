@@ -849,7 +849,8 @@ public class TxBuilder
             ? CollectScripts(builder, resolvedInputs.Concat((builder.ReferenceInputs ?? []).Select(reference => TransactionBuilderExtensions.Resolve(reference, allUtxos))))
             : [];
         ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. resolvedInputs, .. allUtxos, .. collateralPool]), Network, changeAddress));
-        return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, [.. resolvedInputs], scripts, spare, inPlace: false, evaluate, cancellationToken).ConfigureAwait(false);
+        // The spent inputs are offered as collateral only when the builder names none: collateral that a pre-build hook names and that falls short is replaced from the pool alone.
+        return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, builder.CollateralInputs is null ? [.. resolvedInputs] : [], scripts, spare, inPlace: false, evaluate, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<PostMaryTransaction?> Balance(TransactionBuilder builder, string changeAddress,

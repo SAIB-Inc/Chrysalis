@@ -1070,6 +1070,26 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
     }
 
+    // A pre-build hook names collateral too small for the script, the payers hold nothing more, and the template spends a key's UTxO of another party:
+    // that input does not take its place, and the build is refused for its collateral.
+    [Fact]
+    public async Task AHooksShortCollateralIsNotReplacedByAnotherPartysInput()
+    {
+        (ProtocolParams pp, _, _, _, ExUnits units) = ScriptVector();
+        Script policy = CliProgram(3);
+        ResolvedInput theirs = Utxo(1, 20_000_000), small = new(Utxo(2, 0).Outref,
+            PostAlonzoTransactionOutput.Create(new AddressBytes(WalletAddress.FromBech32(OtherRecipient).ToBytes()), Lovelace.Create(100_000)));
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [theirs, small]))
+            .SetChangeAddress(OtherRecipient)
+            .AddInput((options, _) => options.Utxo = theirs)
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddPreBuildHook((builder, _, _) => builder.AddMint(PolicyId.Parse(policy.HashHex()), "00", 1, policy, PlutusInt.Create(0)).AddCollateral(small.Outref))
+            .UseEvaluator((candidate, _, _) => Answers(candidate, units))
+            .Build();
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template(0, TestContext.Current.CancellationToken));
+        Assert.Equal("Insufficient collateral funds.", error.Message);
+    }
+
     [Fact]
     public async Task ScriptEvaluationSettlesAfterStructureRepairReturnsToEarlierUnits()
     {
