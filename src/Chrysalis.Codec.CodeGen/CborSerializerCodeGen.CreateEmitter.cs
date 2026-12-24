@@ -110,7 +110,7 @@ public sealed partial class CborSerializerCodeGen
         {
             _ = EmitTagWriter(sb, metadata.CborTag);
 
-            bool isIntKey = metadata.Properties[0].PropertyKeyInt is not null;
+            bool isIntKey = IsIntKeyed(metadata);
 
             // Count the properties that are written
             _ = EmitPropertyCountWriter(sb, metadata, CreateArgument);
