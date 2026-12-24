@@ -107,7 +107,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             }
         });
 
-        // A member the generator leaves out is told, so that its value is not lost unseen in a round trip.
+        // A member the generator leaves out, and a [CborDefinite] size that is not the member count, are told at the member or the type.
         context.RegisterSourceOutput(candidates.Where(static candidate => candidate.Diagnostics.Count > 0), static (output, candidate) =>
         {
             foreach (Diagnostic diagnostic in candidate.Diagnostics)
@@ -242,6 +242,10 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                     : Diagnostic.Create(LeftOutMember, declaration.Identifier.GetLocation(), property.Name, metadata.FullyQualifiedName,
                         $" (inherited from '{property.ContainingType.ToDisplayString()}')"))
             : [];
+        // A [CborDefinite] size on a type with members is their count, or a list's header would not match the members written after it.
+        IEnumerable<Diagnostic> wrongSize = metadata is { UnionError: null, DefiniteSize: { } size, Properties.Count: > 0 } && !isUnion && size != metadata.Properties.Count
+            ? [Diagnostic.Create(WrongDefiniteSize, declaration.Identifier.GetLocation(), metadata.FullyQualifiedName, size, metadata.Properties.Count)]
+            : [];
         // The first member the parser's stable sort would move: its order is below the one of the member before it, and a member without [CborOrder] sorts last.
         OrderInversion? outOfOrder = metadata.Properties.Zip(metadata.Properties.Skip(1), static (previous, property) => (Previous: previous, Property: property))
             .Where(static pair => (pair.Property.Order ?? int.MaxValue) < (pair.Previous.Order ?? int.MaxValue))
@@ -263,7 +267,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         return new(parsed, unionLocation, new(unchunked.Select(property =>
             (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder,
             new(nonPlutus.Select(field => (symbol.GetMembers(field.Property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
-                field.Property.PropertyName, field.Leaf))), looseFields, new(refusals), new(leftOut));
+                field.Property.PropertyName, field.Leaf))), looseFields, new(refusals), new(leftOut.Concat(wrongSize)));
     }
 
     // The first leaf a constructor field writes (as the field, a list item, a map key or a map value, or inside a type argument of any of them,
