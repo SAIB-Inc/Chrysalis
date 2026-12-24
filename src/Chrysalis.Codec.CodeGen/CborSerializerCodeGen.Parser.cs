@@ -335,9 +335,9 @@ public sealed partial class CborSerializerCodeGen
         private static int CoveredByteStrings(SerializablePropertyMetadata property) =>
             new[] { property.PropertyType, property.ListItemTypeFullName, property.MapKeyTypeFullName, property.MapValueTypeFullName }.Count(IsByteString);
 
-        // A field of a constructor is Plutus data: its byte strings are written in 64-byte chunks, and a byte string field takes no tag when read.
+        // A field of a constructor is Plutus data: its byte strings are written in 64-byte chunks, and a byte string, list or untagged [CborList] field takes no tag when read.
         private static SerializablePropertyMetadata WithPlutusBoundedBytesSize(SerializablePropertyMetadata property) =>
-            (property.Size is null && CoveredByteStrings(property) > 0 ? property with { Size = PlutusBoundedBytesSize } : property) with { IsPlutusBytes = IsByteString(property.PropertyType) };
+            (property.Size is null && CoveredByteStrings(property) > 0 ? property with { Size = PlutusBoundedBytesSize } : property) with { PlutusKind = IsByteString(property.PropertyType) ? "byte string" : property.IsList || property.IsUntaggedTuple ? "array" : null };
 
         // A [CborDefinite] list has a fixed length, and a one-member type has no count that could leave its member out, so each C#-nullable field of either is written as null when it is null.
         private static SerializablePropertyMetadata WithWrittenNull(SerializablePropertyMetadata property) =>
@@ -625,6 +625,7 @@ public sealed partial class CborSerializerCodeGen
                 TypeofTypeFullName = typeofTypeFullName,
                 IsLedgerText = isLedgerText,
                 TypeSerialization = DeclaredSerialization(typeSymbol),
+                IsUntaggedTuple = typeSymbol is not null && DeclaredSerialization(typeSymbol) == SerializationType.List && FindAttr(typeSymbol.GetAttributes(), CborTagFullName) is null,
                 IsHash = HashSize(typeSymbol) != 0
             };
 

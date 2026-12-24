@@ -8,7 +8,7 @@ using VerificationKeyCredential = Chrysalis.Codec.Types.Plutus.Address.Verificat
 
 namespace Chrysalis.Codec.Test;
 
-// An encoded value takes tag 24 once, or no tag; a byte string inside Plutus data takes no tag (C2 41 AA is an integer).
+// An encoded value takes tag 24 once, or no tag; a byte string or a list inside Plutus data takes no tag (C2 41 AA is an integer, D87A 80 a constructor).
 public class ByteStringTagTests
 {
     private static void AssertRefused(CborDecodeException refusal, string typePath, int offset, string expected, string actual) =>
@@ -55,7 +55,36 @@ public class ByteStringTagTests
         AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusBytesDatum.Read(Convert.FromHexString("D87981C241AA"))),
             "Chrysalis.Codec.Test.PlutusBytesDatum.Owner", 3, "byte string", "semantic tag");
     }
+
+    [Fact]
+    public void PlutusListsTakeNoTag()
+    {
+        PlutusListDatum datum = PlutusListDatum.Read(Convert.FromHexString("D87982820102820304"));
+        Assert.Equal([1L, 2L], datum.Prices);
+        Assert.Equal((3L, 4L), (datum.Pair.A, datum.Pair.B));
+        Assert.Equal([1L, 2L], PlutusListValue.Read(Convert.FromHexString("D87981820102")).Prices);
+
+        // Constructor 1 [1, 2] where a list or a [CborList] record stands: another datum, not that list.
+        AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusListDatum.Read(Convert.FromHexString("D87982D87A820102820304"))),
+            "Chrysalis.Codec.Test.PlutusListDatum.Prices", 3, "array", "semantic tag");
+        AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusListDatum.Read(Convert.FromHexString("D87982820102D87A820304"))),
+            "Chrysalis.Codec.Test.PlutusListDatum.Pair", 6, "array", "semantic tag");
+        AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusListValue.Read(Convert.FromHexString("D87981D87A820102"))),
+            "Chrysalis.Codec.Test.PlutusListValue.Prices", 3, "array", "semantic tag");
+    }
 }
 
 [PlutusData(0)]
 public partial record PlutusBytesDatum([CborOrder(0)] byte[] Owner) : CborRecord;
+
+[PlutusData(0)]
+public partial record PlutusListDatum([CborOrder(0)] List<long> Prices, [CborOrder(1)] PlutusPair Pair) : CborRecord;
+
+[CborSerializable, CborList]
+public partial record PlutusPair([CborOrder(0)] long A, [CborOrder(1)] long B) : CborRecord;
+
+[CborSerializable, CborConstr(0)]
+public readonly partial record struct PlutusListValue : ICborType
+{
+    [CborOrder(0)] public partial List<long> Prices { get; }
+}

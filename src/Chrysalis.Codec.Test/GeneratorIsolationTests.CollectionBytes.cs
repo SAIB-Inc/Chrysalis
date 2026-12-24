@@ -244,4 +244,43 @@ public partial class GeneratorIsolationTests
 
         _ = AssertGetterDecodeError(boxType, Convert.FromHexString("819F0102FF"));
     }
+
+    [Fact]
+    public void SyntheticListOfAGenericOverTheOwnersParameterCompiles()
+    {
+        Type boxType = CompileCollectionProbe("GenericItemListProbe", """
+            [CborSerializable, CborList]
+            public partial record Box<T>([CborOrder(0)] List<CborOption<T>> Items) : CborRecord;
+            """).GetType("GenericItemListProbe.Box`1", throwOnError: true)!;
+
+        Assert.True(boxType.IsGenericTypeDefinition);
+    }
+
+    // The generated code names the codec's types from the global namespace, so a namespace with a Chrysalis of its own compiles.
+    [Fact]
+    public void SyntheticCollectionsCompileInANamespaceWithAChrysalisOfItsOwn()
+    {
+        Assembly assembly = CompileCollectionProbe("Acme.Chrysalis.Contracts", """
+            [CborSerializable, CborList]
+            public partial record Holder(
+                [CborOrder(0)] List<long> Items,
+                [CborOrder(1)] Dictionary<long, long> Map,
+                [CborOrder(2)] List<KeyValuePair<long, long>> Pairs,
+                [CborOrder(3)] CborLabel Label) : CborRecord;
+            [CborSerializable]
+            public readonly partial record struct PairBox : ICborType
+            {
+                public partial List<KeyValuePair<long, long>> Value { get; }
+            }
+            """);
+        Type holder = assembly.GetType("Acme.Chrysalis.Contracts.Holder", throwOnError: true)!;
+        Type pairBox = assembly.GetType("Acme.Chrysalis.Contracts.PairBox", throwOnError: true)!;
+        byte[] wire = Convert.FromHexString("849F01FFBF0203FFBF0405FF06");
+
+        (object model, int consumed) = ReadBox(holder, wire);
+        Assert.Equal(wire.Length, consumed);
+        Assert.Equal(wire, SerializeICbor(holder, model));
+        (object pairs, _) = ReadBox(pairBox, Convert.FromHexString("BF0405FF"));
+        _ = Assert.Single((System.Collections.ICollection)pairBox.GetProperty("Value")!.GetValue(pairs)!);
+    }
 }

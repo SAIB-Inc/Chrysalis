@@ -99,7 +99,7 @@ output.Write(data.Raw.Span);
 return;
 }
 bool useIndefiniteForValue = false || 
-    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(data.Value);
+    global::Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(data.Value);
 int ValueArraySize;
 if (useIndefiniteForValue)
 {
@@ -127,7 +127,7 @@ var _createBuffer = new ArrayBufferWriter<byte>();
 IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
 bool useIndefiniteForValue = false || 
-    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(value);
+    global::Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(value);
 int ValueArraySize;
 if (useIndefiniteForValue)
 {

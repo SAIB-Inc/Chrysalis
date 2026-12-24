@@ -154,6 +154,17 @@ public class ShapesBlueprintTests
             order => Assert.IsType<Shape.Note>(order));
     }
 
+    // Hand-made bytes, not Aiken output: Note is constructor 5 (D87E) with indefinite fields (9F..FF); its tuple is an indefinite list (9F..FF) of the byte strings 03 and 04.
+    [Fact]
+    public void TupleMemberOfAConstructorTakesNoTag()
+    {
+        Assert.Equal("03", Convert.ToHexString(Shape.Note.Read(Convert.FromHexString("D87E9F9F41034104FFFF")).Tag.Field0.Value.Span));
+
+        // Constructor 1 [03, 04] where the tuple stands: another datum, not that tuple.
+        CborDecodeException refusal = Assert.Throws<CborDecodeException>(() => Shape.Note.Read(Convert.FromHexString("D87E9FD87A9F41034104FFFF")));
+        Assert.Equal((3, "array", "semantic tag"), (refusal.Offset, refusal.Expected, refusal.Actual));
+    }
+
     [Fact]
     public void PolicyRecursiveUnionIsGenerated()
     {

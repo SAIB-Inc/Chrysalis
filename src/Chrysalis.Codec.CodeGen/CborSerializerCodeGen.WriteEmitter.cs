@@ -206,7 +206,7 @@ public sealed partial class CborSerializerCodeGen
         private static string UseIndefiniteExpression(SerializablePropertyMetadata metadata, string propertyName)
             => metadata.IsDefinite && !metadata.IsIndefinite
                 ? "false"
-                : $"{(metadata.IsIndefinite ? "true" : "false")} || \n    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite({propertyName})";
+                : $"{(metadata.IsIndefinite ? "true" : "false")} || \n    global::Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite({propertyName})";
 
         public static StringBuilder EmitObjectPropertyWriter(StringBuilder sb, SerializablePropertyMetadata metadata, string propertyName)
         {
@@ -234,7 +234,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"foreach (var _item in {propertyName})");
                 _ = sb.AppendLine("{");
                 _ = metadata.IsListItemTypeOpenGeneric
-                    ? EmitGenericWithTypeParamsWriter(sb, metadata.ListItemType, $"_item")
+                    ? EmitGenericWithTypeParamsWriter(sb, metadata.ListItemTypeFullName, $"_item")
                     : IsPrimitiveType(metadata.ListItemTypeFullName)
                         ? EmitPrimitivePropertyWriter(sb, metadata.ListItemTypeFullName, "_item", metadata.Size)
                         : sb.AppendLine($"{metadata.ListItemTypeFullName}.Write(output, ({metadata.ListItemTypeFullName})_item);");

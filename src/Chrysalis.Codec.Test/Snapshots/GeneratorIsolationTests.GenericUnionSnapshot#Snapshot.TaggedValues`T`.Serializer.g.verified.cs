@@ -104,7 +104,7 @@ return;
 }
 writer.WriteSemanticTag((ulong)258);
 bool useIndefiniteForValue = false || 
-    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(data.Value);
+    global::Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(data.Value);
 int ValueArraySize;
 if (useIndefiniteForValue)
 {
@@ -133,7 +133,7 @@ IBufferWriter<byte> output = _createBuffer;
 var writer = new CborWriter(_createBuffer);
 writer.WriteSemanticTag((ulong)258);
 bool useIndefiniteForValue = false || 
-    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(value);
+    global::Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite(value);
 int ValueArraySize;
 if (useIndefiniteForValue)
 {

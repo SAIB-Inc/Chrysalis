@@ -334,6 +334,18 @@ public partial class GeneratorIsolationTests
     }
 
     [Fact]
+    public void BlueprintValidatorCompilesInANamespaceWithASystemOfItsOwn()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "acme/system", "plutusVersion": "v3" },
+              "validators": [{ "title": "pool.pool.spend", "compiledCode": "4701000022220011", "hash": "f630ed7a34084de8bd767d21f345c42e35b5a25165e5aba335c33766" }]
+            }
+            """;
+        Assert.NotNull(EmitBlueprintAssembly("BlueprintSystemPart", blueprint, out _).GetType("Acme.System.Blueprint.PoolPoolSpend"));
+    }
+
+    [Fact]
     public void BlueprintValidatorCompilesWithCodecOnly()
     {
         const string blueprint = /*lang=json,strict*/ """

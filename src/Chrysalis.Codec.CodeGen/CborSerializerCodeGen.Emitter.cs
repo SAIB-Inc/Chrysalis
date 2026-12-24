@@ -533,7 +533,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("}");
             if (prop.IsPairList)
             {
-                _ = sb.AppendLine("if (_size == -1) Chrysalis.Codec.Serialization.IndefiniteStateTracker.SetIndefinite(_map);");
+                _ = sb.AppendLine("if (_size == -1) global::Chrysalis.Codec.Serialization.IndefiniteStateTracker.SetIndefinite(_map);");
             }
             _ = sb.AppendLine("return _map;");
 

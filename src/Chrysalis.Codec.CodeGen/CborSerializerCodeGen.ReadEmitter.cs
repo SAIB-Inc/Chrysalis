@@ -143,10 +143,10 @@ public sealed partial class CborSerializerCodeGen
                     }
                     _ = sb.AppendLine($"int _s{i} = data.Length - reader.Buffer.Length;");
                     if (i == 0 && readsIndex) { _ = sb.AppendLine($"{property.PropertyTypeFullName} _index;"); }
-                    if (property.IsPlutusBytes)
+                    if (property.PlutusKind is { } plutusKind)
                     {
-                        // A byte string inside Plutus data takes no tag; a field that can be null is CHCB012, so only this branch needs it.
-                        _ = sb.AppendLine(PlutusBytesGuard($"{metadata.FullyQualifiedName}.{property.PropertyName}"));
+                        // A byte string or list inside Plutus data takes no tag; a field that can be null is CHCB012, so only this branch needs it.
+                        _ = sb.AppendLine(PlutusTagGuard($"{metadata.FullyQualifiedName}.{property.PropertyName}", plutusKind));
                     }
                     _ = sb.AppendLine(needsArrayHeader && !validateSize && !property.IsLedgerText
                         ? $"if (isIndefiniteArray && !reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw new global::SAIB.Cbor.CborException(\"Missing required array field.\", _s{i}); else {skipField}"
@@ -234,7 +234,7 @@ public sealed partial class CborSerializerCodeGen
             // PlutusBoundedBytes is a byte string inside Plutus data, which takes no tag.
             if (NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes")
             {
-                _ = sb.AppendLine(PlutusBytesGuard($"{metadata.FullyQualifiedName}.{metadata.Properties[0].PropertyName}"));
+                _ = sb.AppendLine(PlutusTagGuard($"{metadata.FullyQualifiedName}.{metadata.Properties[0].PropertyName}", "byte string"));
             }
 
             // For a container, the single field IS the entire CBOR data item (no array wrapper)
@@ -410,9 +410,9 @@ public sealed partial class CborSerializerCodeGen
                 string valueType = metadata.IsMapValueTypeOpenGeneric ? fieldType : $"typeof({StripOuterNullability(metadata.MapValueTypeFullName!).Replace("?", "")})";
                 expectedType = $"({errorSlot} switch {{ 1 => {keyType}, 2 => {valueType}, _ => {fieldType} }})";
             }
-            if (metadata.IsPlutusBytes)
+            if (metadata.PlutusKind is { } plutusKind)
             {
-                _ = sb.AppendLine(PlutusBytesGuard(fieldPath));
+                _ = sb.AppendLine(PlutusTagGuard(fieldPath, plutusKind));
             }
             _ = sb.AppendLine($"int {errorStart} = data.Length - reader.Buffer.Length;");
             _ = sb.AppendLine($"bool {errorSlice} = false;");
@@ -600,8 +600,8 @@ public sealed partial class CborSerializerCodeGen
                 : $"{site.Data}, 0, \"CborLabel\"";
             _ = sb.AppendLine($"{site.Open}{site.Reader}.GetCurrentDataItemType() switch");
             _ = sb.AppendLine("{");
-            _ = sb.AppendLine($"    CborDataItemType.Unsigned or CborDataItemType.Signed => new Chrysalis.Codec.Types.CborLabel({site.Reader}.ReadInt64()),");
-            _ = sb.AppendLine($"    CborDataItemType.String => new Chrysalis.Codec.Types.CborLabel({site.Reader}.ReadString()),");
+            _ = sb.AppendLine($"    CborDataItemType.Unsigned or CborDataItemType.Signed => new global::Chrysalis.Codec.Types.CborLabel({site.Reader}.ReadInt64()),");
+            _ = sb.AppendLine($"    CborDataItemType.String => new global::Chrysalis.Codec.Types.CborLabel({site.Reader}.ReadString()),");
             _ = sb.AppendLine($"    _ => throw CborError.Decode({failure}, \"integer or text string\")");
             _ = sb.AppendLine($"}}{site.Close}");
 
@@ -611,9 +611,9 @@ public sealed partial class CborSerializerCodeGen
         // A failed TryReadSemanticTag can cache the non-tag header and move Buffer past it.
         private static string HasTag(string buffer) => $"!{buffer}.IsEmpty && ({buffer}[0] >> 5) == 6";
 
-        // A byte string inside Plutus data takes no tag: C2 41 AA is an integer, not the bytes AA. The error is placed at the tag.
-        private static string PlutusBytesGuard(string typePath) =>
-            $"if ({HasTag("reader.Buffer")}) throw CborError.Decode(data, data.Length - reader.Buffer.Length, \"{typePath}\", \"byte string\");";
+        // A byte string or list inside Plutus data takes no tag: C2 41 AA is an integer, not the bytes AA, and D87A 80 is a constructor, not a list. The error is placed at the tag.
+        private static string PlutusTagGuard(string typePath, string kind) =>
+            $"if ({HasTag("reader.Buffer")}) throw CborError.Decode(data, data.Length - reader.Buffer.Length, \"{typePath}\", \"{kind}\");";
 
         private static StringBuilder EmitContentBuffer(StringBuilder sb, string reader, string buffer)
         {
@@ -703,7 +703,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"{propertyName} = {propertyName}TempList;");
                 _ = sb.AppendLine($"if ({propertyName}IsIndefinite)");
                 _ = sb.AppendLine("{");
-                _ = sb.AppendLine($"    Chrysalis.Codec.Serialization.IndefiniteStateTracker.SetIndefinite({propertyName});");
+                _ = sb.AppendLine($"    global::Chrysalis.Codec.Serialization.IndefiniteStateTracker.SetIndefinite({propertyName});");
                 _ = sb.AppendLine("}");
 
                 return sb;
@@ -765,7 +765,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"{propertyName} = {propertyName}TempMap;");
                 _ = sb.AppendLine($"if ({propertyName}MapIsIndefinite)");
                 _ = sb.AppendLine("{");
-                _ = sb.AppendLine($"    Chrysalis.Codec.Serialization.IndefiniteStateTracker.SetIndefinite({propertyName});");
+                _ = sb.AppendLine($"    global::Chrysalis.Codec.Serialization.IndefiniteStateTracker.SetIndefinite({propertyName});");
                 _ = sb.AppendLine("}");
 
                 return sb;

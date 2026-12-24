@@ -76,7 +76,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
             className = name + suffix;
         }
 
-        string? createScript = HasScript ? $"PlutusV{plutusVersion[1]}Script.Create(System.Convert.FromHexString(CompiledCode))" : null;
+        string? createScript = HasScript ? $"PlutusV{plutusVersion[1]}Script.Create(global::System.Convert.FromHexString(CompiledCode))" : null;
 
         _ = sb.AppendLine($"/// <summary>");
         _ = sb.AppendLine($"/// Validator: {CommentText(validator.Title)}");
@@ -160,7 +160,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine($"    public {modifier}WalletAddress GetAddress(NetworkType network, global::Chrysalis.Codec.Types.Cardano.Core.Transaction.Credential? stake = null) =>");
         _ = sb.AppendLine($"        stake is {{ }} credential");
         _ = sb.AppendLine($"            ? new WalletAddress(network, credential.Type == 1 ? AddressType.ScriptPaymentWithScriptDelegation : AddressType.ScriptPaymentWithDelegation,");
-        _ = sb.AppendLine($"                System.Convert.FromHexString(Hash), credential.Hash.ToArray())");
+        _ = sb.AppendLine($"                global::System.Convert.FromHexString(Hash), credential.Hash.ToArray())");
         _ = sb.AppendLine($"            : WalletAddress.FromScriptHash(network, Hash);");
     }
 

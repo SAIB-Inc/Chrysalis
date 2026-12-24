@@ -135,8 +135,8 @@ public sealed partial class CborSerializerCodeGen
         // Default ties preserve wire-list order for Create signatures. Split records, and a class read through its constructor (Parser.InConstructorOrder), may differ.
         public int CreateParameterOrder { get; init; }
         public bool IsLedgerText { get; init; }
-        // A byte string field of a [CborConstr] or [PlutusData] type (Parser.WithPlutusBoundedBytesSize): Plutus data, so it takes no tag when read.
-        public bool IsPlutusBytes { get; init; }
+        // What a byte string, list or untagged [CborList] field of a [CborConstr] or [PlutusData] type is read as (Parser.WithPlutusBoundedBytesSize): Plutus data, so it takes no tag; null for any other field.
+        public string? PlutusKind { get; init; }
         // A positional property of a record class that the compiler would make: the generator declares it, so that assigning it drops the kept bytes.
         public bool IsPositionalInit { get; init; }
         public string? Summary { get; init; }
@@ -144,6 +144,8 @@ public sealed partial class CborSerializerCodeGen
         public bool IsHash { get; init; }
         // The wire shape the property's type declares with its own attributes, read when no model matches the type's name (one from a referenced assembly, or a closed generic): null when it declares none.
         public SerializationType? TypeSerialization { get; init; }
+        // The property's type declares [CborList] and no [CborTag]: an array with no tag on the wire.
+        public bool IsUntaggedTuple { get; init; }
         public EquatableArray<KeyValuePair<int, string>> UnionHints { get; init; }
         public string? UnionHintDiscriminantProperty { get; init; }
         // The case number each hint has in a lazy union property type (0: the type is not one, or the hint is not a case of it), in the order of UnionHints.
