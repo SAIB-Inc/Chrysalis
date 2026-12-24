@@ -629,6 +629,13 @@ public class TransactionBuilder
         return this;
     }
 
+    // Takes out of the witness set each script whose hash `held` names: TxBuilder takes out a script that a spent or reference input holds, which the ledger refuses there.
+    internal void DropScripts(Predicate<ScriptHash> held)
+    {
+        _ = _plutusScripts.RemoveAll(script => held(script.Hash()));
+        _ = _nativeScripts?.RemoveAll(script => held(script.Hash()));
+    }
+
     /// <summary>Adds a Plutus V1 script.</summary>
     public TransactionBuilder AddPlutusV1Script(ReadOnlyMemory<byte> script)
     {

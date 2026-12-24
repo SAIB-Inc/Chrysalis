@@ -84,7 +84,7 @@ public class TxBuilder
 
     private NetworkType Network => _network ??= _provider.NetworkType;
 
-    /// <summary>Explicitly spend a UTxO (key-based, no script).</summary>
+    /// <summary>Explicitly spend a UTxO with no redeemer: a key's, or a native script's.</summary>
     /// <remarks>With no collateral given, the UTxO can also serve as collateral when the other UTxOs do not suffice; see <see cref="ProvideCollateral(IEnumerable{ResolvedInput})"/>.</remarks>
     /// <exception cref="InvalidOperationException">The builder already spends this UTxO (the same transaction id and index).</exception>
     public TxBuilder AddInput(ResolvedInput utxo)
@@ -93,7 +93,7 @@ public class TxBuilder
         return Spend(new InputDirective(utxo, null, null));
     }
 
-    /// <summary>Explicitly spend a script UTxO with redeemer. Auto-detects script from UTxO output or reference inputs.</summary>
+    /// <summary>Explicitly spend a script UTxO with redeemer. Auto-detects script from the spent and reference inputs.</summary>
     /// <exception cref="InvalidOperationException">The builder already spends this UTxO (the same transaction id and index).</exception>
     public TxBuilder AddInput(ResolvedInput utxo, ICborType redeemer)
     {
@@ -577,7 +577,6 @@ public class TxBuilder
         List<ResolvedInput> draftInputs = await ResolveDraft(builder.Inputs, cancellationToken).ConfigureAwait(false);
         List<ResolvedInput> draftReferences = await ResolveDraft(builder.ReferenceInputs, cancellationToken).ConfigureAwait(false);
         List<ResolvedInput> draftCollateral = await ResolveDraft(builder.CollateralInputs, cancellationToken).ConfigureAwait(false);
-        List<Script> draftScripts = CollectScripts(builder, draftInputs.Concat(draftReferences));
         _ = builder.ClearCollateral().ClearCollateralReturn();
 
         if (_validUntil is not null)
@@ -641,19 +640,19 @@ public class TxBuilder
             _ = builder.AddReferenceInput(refInput.Outref);
         }
 
-        List<Script> allScripts = [.. _providedScripts];
+        List<ResolvedInput> spending = [.. _explicitInputs.Select(input => input.Utxo), .. draftInputs];
+        List<ResolvedInput> referenceInputs = [.. _referenceInputs, .. draftReferences];
 
         foreach (InputDirective input in _explicitInputs)
         {
             if (input.Redeemer is { } redeemer)
             {
-                (Script script, bool isReference) = ResolveScriptForInput(input.Utxo);
-                allScripts.Add(script);
+                (Script script, bool isReference) = ResolveScriptForInput(input.Utxo, [.. spending, .. referenceInputs]);
 
                 InputBuilderResult result;
                 if (isReference)
                 {
-                    // Script is a reference script, in a reference input or the spent output itself — don't add to witness set
+                    // Script is a reference script, held by a spent or reference input — don't add to witness set
                     result = new InputBuilder(input.Utxo.Outref, input.Utxo.Output)
                         .PlutusScriptRef(script.Hash(), redeemer, input.Datum);
                 }
@@ -682,7 +681,6 @@ public class TxBuilder
 
             if (mint.Script is { } mintScript && mint.Redeemer is { } redeemer)
             {
-                allScripts.Add(mintScript);
                 _ = builder.AddMint(mintValue, mintScript, redeemer);
             }
             else if (mint.NativeScript is { } nativeScript)
@@ -700,7 +698,6 @@ public class TxBuilder
         {
             if (cert.Script is { } certScript && cert.Redeemer is { } redeemer)
             {
-                allScripts.Add(certScript);
                 _ = builder.AddCertificate(cert.Certificate, certScript, redeemer);
             }
             else
@@ -713,36 +710,11 @@ public class TxBuilder
         {
             if (wd.Script is { } withdrawalScript && wd.Redeemer is { } redeemer)
             {
-                allScripts.Add(withdrawalScript);
                 _ = builder.AddWithdrawal(wd.RewardAddressHex, wd.Amount, withdrawalScript, redeemer);
             }
             else
             {
                 _ = builder.AddWithdrawal(wd.RewardAddressHex, wd.Amount);
-            }
-        }
-
-        // Reference scripts are resolved for the fee and data hash, not the witness set.
-        List<Script> refScripts = [];
-        foreach (MintDirective mint in _mintDirectives)
-        {
-            if (mint.ScriptRefHash is { } mintRef)
-            {
-                if (ResolveScriptFromReferenceInputs(mintRef) is { } resolved)
-                {
-                    refScripts.Add(resolved);
-                }
-            }
-        }
-
-        foreach (WithdrawalDirective wd in _withdrawalDirectives)
-        {
-            if (wd.ScriptRefHash is { } withdrawalRef)
-            {
-                if (ResolveScriptFromReferenceInputs(withdrawalRef) is { } resolved)
-                {
-                    refScripts.Add(resolved);
-                }
             }
         }
 
@@ -759,16 +731,12 @@ public class TxBuilder
         }
 
         builder.IntegrateWithdrawals();
-        List<ResolvedInput> spending = [.. _explicitInputs.Select(input => input.Utxo), .. draftInputs];
-        List<ResolvedInput> referenceInputs = [.. _referenceInputs, .. draftReferences];
         List<ResolvedInput> fetched = _fromAddress is { } fromAddress
             ? await _provider.GetUtxosAsync([fromAddress], cancellationToken).ConfigureAwait(false)
             : [];
         List<ResolvedInput> pool = DistinctInputs(_unspentOutputs.Concat(fetched).Where(candidate => !spending.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)
             && !referenceInputs.Any(input => InputComparer.Compare(input.Outref, candidate.Outref) == 0)));
-        List<Script> scripts = [.. allScripts.Concat(refScripts).Where(script => script.Version() > 0)];
-        List<Script> unknownScripts = [.. draftScripts.Where(draftScript => !scripts.Any(known => known.Hash() == draftScript.Hash()))];
-        scripts.AddRange(unknownScripts);
+        List<Script> scripts = PlaceScripts(builder, [.. spending, .. referenceInputs], []);
         ReindexRedeemers(builder, null);
         ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. spending, .. referenceInputs]), Network, changeAddress));
         _ = builder.SetFee(300_000);
@@ -836,6 +804,27 @@ public class TxBuilder
             }
         }
         return scripts;
+    }
+
+    // The ledger takes a script from the witness set or from a spent or reference input, and refuses one in the witness set that such an input holds
+    // (Babbage Utxow, babbageMissingScripts): a script that an input holds leaves the witness set, also when coin selection spends that input later, and
+    // a provided script that the body needs and nothing holds goes in. The script data hash takes from the list returned here the scripts that the body needs.
+    private List<Script> PlaceScripts(TransactionBuilder builder, List<ResolvedInput> holders, List<ResolvedInput> collateral)
+    {
+        builder.DropScripts(Held);
+        HashSet<ScriptHash> needed = WitnessRequirements.FromBuilder(builder, [.. holders, .. collateral]).ScriptHashes;
+        HashSet<ScriptHash> written = [.. builder.PlutusScripts.Select(script => script.Hash()), .. (builder.NativeScripts ?? []).Select(script => script.Hash())];
+        foreach (Script script in _providedScripts)
+        {
+            ScriptHash hash = script.Hash();
+            if (needed.Contains(hash) && !Held(hash) && written.Add(hash))
+            {
+                _ = script is MultiSigScript native ? builder.AddNativeScript(native.NativeScript) : builder.AddPlutusScript(script);
+            }
+        }
+        return CollectScripts(builder, holders);
+
+        bool Held(ScriptHash hash) => ResolveScriptFromOutputs(holders, hash) is { };
     }
 
     internal async Task<PostMaryTransaction?> Finalize(
@@ -985,6 +974,8 @@ public class TxBuilder
             {
                 ReindexRedeemers(builder, previous);
             }
+            // Only CompleteAsync's road comes here, where allUtxos are the reference inputs: the inputs just selected may hold a script or need one.
+            scripts = PlaceScripts(builder, [.. spending, .. allUtxos], collateralPool);
             SetIntegrityHash();
             (budget, deficit) = TransactionBuilderExtensions.BuildChangeOutput(builder, spending, changeAddress, _registeredPools);
             return true;
@@ -1080,12 +1071,12 @@ public class TxBuilder
         }
     }
 
-    private (Script Script, bool IsReference) ResolveScriptForInput(ResolvedInput utxo)
+    private (Script Script, bool IsReference) ResolveScriptForInput(ResolvedInput utxo, List<ResolvedInput> holders)
     {
         ScriptHash scriptHash = new(ExtractScriptHash(utxo.Output));
 
-        // 1. A reference input or the spent output itself holds the script: the ledger counts both as reference scripts, so it stays out of the witness set
-        if ((ResolveScriptFromReferenceInputs(scriptHash) ?? ResolveScriptFromOutputs([utxo], scriptHash)) is { } referenced)
+        // 1. A spent or reference input holds the script: the ledger counts it as a reference script, so it stays out of the witness set
+        if (ResolveScriptFromOutputs(holders, scriptHash) is { } referenced)
         {
             return (referenced, true);
         }
@@ -1216,9 +1207,7 @@ public class TxBuilder
         }
     }
 
-    private Script? ResolveScriptFromReferenceInputs(ScriptHash scriptHash) => ResolveScriptFromOutputs(_referenceInputs, scriptHash);
-
-    private static Script? ResolveScriptFromOutputs(IEnumerable<ResolvedInput> holders, ScriptHash scriptHash)
+    private static Script? ResolveScriptFromOutputs(List<ResolvedInput> holders, ScriptHash scriptHash)
     {
         foreach (ResolvedInput holder in holders)
         {

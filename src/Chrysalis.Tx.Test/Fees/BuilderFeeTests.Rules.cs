@@ -253,6 +253,120 @@ public sealed partial class BuilderFeeTests
         Assert.Null(witnesses.NativeScripts);
     }
 
+    // ── Each script where the ledger looks for it (cardano-ledger 95b369053f: Babbage/Rules/Utxow.hs babbageMissingScripts, Babbage/UTxO.hs getBabbageScriptsProvided, Alonzo/Rules/Utxow.hs checkScriptIntegrityHash) ──
+
+    // A native script given to ProvideScript goes to the witness set, also when coin selection spends its UTxO, and both its keys are priced and named as missing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AProvidedNativeScriptIsWrittenAndItsKeysPriced(bool selected)
+    {
+        ProtocolParams pp = Parameters(11);
+        (NativeScript script, ResolvedInput spend, _) = NativeScriptInput(0x40);
+        TxBuilder builder = new TxBuilder(new CliSnapshotProvider(pp, [spend])).ProvideScript(MultiSigScript.Create(script)).PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient);
+        Transaction built = await (selected ? builder.AddUnspentOutputs([spend]) : builder.AddInput(spend)).CompleteAsync(TestContext.Current.CancellationToken);
+        PostMaryTransaction tx = Modern(built);
+        Assert.Equal(script.Hash(), Assert.Single(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).NativeScripts!.Value).Hash());
+        Assert.Equal(FeeEngine.MinFee(Sign(tx, 2), pp), tx.Body.Fee);
+        IReadOnlyList<KeyHash> missing = built.MissingSigners([spend]);
+        Assert.Equal(2, missing.Count);
+        Assert.Contains(new KeyHash(Key(0x11)), missing);
+        Assert.Contains(new KeyHash(Key(0x22)), missing);
+    }
+
+    // A withdrawal of a native credential takes the script given to ProvideScript; its two keys are priced beside the payment key.
+    [Fact]
+    public async Task AProvidedNativeScriptWitnessesAWithdrawal()
+    {
+        ProtocolParams pp = Parameters(11);
+        (NativeScript script, _, _) = NativeScriptInput(0x40);
+        PostMaryTransaction tx = Modern(await Transfer(pp, Utxo(1, 30_000_000), 2_000_000).AddWithdrawal($"f0{script.HashHex()}", 1_000_000).ProvideScript(MultiSigScript.Create(script))
+            .CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(script.Hash(), Assert.Single(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).NativeScripts!.Value).Hash());
+        Assert.Equal(FeeEngine.MinFee(Sign(tx, 3), pp), tx.Body.Fee);
+        AssertConservation(tx, 31_000_000);
+    }
+
+    // A Plutus script given to ProvideScript for a mint named by its hash, with no input holding it, goes to the witness set.
+    [Fact]
+    public async Task AProvidedPlutusScriptOfAMintByHashIsWritten()
+    {
+        (ProtocolParams pp, _, _, _, ExUnits units) = ScriptVector();
+        Script script = CliProgram(3);
+        PostMaryTransaction tx = Modern(await Transfer(pp, Utxo(1, 30_000_000), 2_000_000).AddMint(PolicyId.Parse(script.HashHex()), new() { ["00"] = 1 }, script.Hash(), PlutusInt.Create(0))
+            .ProvideScript(script).ProvideCollateral([Utxo(3, 10_000_000)]).UseEvaluator((candidate, _, _) => Answers(candidate, units)).CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(script.Bytes().ToArray(), Assert.Single(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).PlutusV3Scripts!.Value).ToArray());
+        Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 3), tx.Body.ScriptDataHash?.ToArray());
+        Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
+    }
+
+    // A policy that lies on a spent key-locked UTxO, minted by its hash: no copy in the witness set, and the hash covers its view.
+    [Fact]
+    public async Task AMintWhosePolicyLiesOnASpentInputIsHashed()
+    {
+        (ProtocolParams pp, _, _, _, ExUnits units) = ScriptVector();
+        Script script = CliProgram(3);
+        ResolvedInput holder = Carrier(script);
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, [holder, Utxo(3, 10_000_000)])).AddInput(holder)
+            .AddMint(PolicyId.Parse(script.HashHex()), new() { ["00"] = 1 }, script.Hash(), PlutusInt.Create(0)).PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient)
+            .ProvideCollateral([Utxo(3, 10_000_000)]).UseEvaluator((candidate, _, _) => Answers(candidate, units)).CompleteAsync(TestContext.Current.CancellationToken));
+        AssertHeldScript(tx, pp, [holder.Outref], [], [holder]);
+    }
+
+    // A draft spends by a reference script and the builder, not the draft, names the reference input that holds it.
+    [Fact]
+    public async Task ADraftsReferenceSpendOnTheBuildersReferenceInputIsHashed()
+    {
+        (ProtocolParams pp, ResolvedInput input, _, _, ExUnits units) = ScriptVector();
+        Script script = CliProgram(3);
+        ResolvedInput carrier = Carrier(script);
+        TransactionBuilder draft = new TransactionBuilder().AddInput(new InputBuilder(input.Outref, input.Output).PlutusScriptRef(script.Hash(), PlutusInt.Create(42)));
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, [input, carrier, Utxo(3, 10_000_000)])).AddReferenceInput(carrier).PayLovelace(Recipient, 2_000_000)
+            .SetChangeAddress(Recipient).ProvideCollateral([Utxo(3, 10_000_000)]).UseEvaluator((candidate, _, _) => Answers(candidate, units))
+            .CompleteAsync(draft, TestContext.Current.CancellationToken));
+        AssertHeldScript(tx, pp, [input.Outref], [carrier.Outref], [input, carrier]);
+    }
+
+    // One validator spends by a reference script and publishes a certificate: neither use writes it to the witness set (ExtraneousScriptWitnessesUTXOW).
+    [Fact]
+    public async Task AValidatorOnAReferenceInputIsNotWrittenForItsCertificate()
+    {
+        (ProtocolParams pp, ResolvedInput input, _, _, ExUnits units) = ScriptVector();
+        Script script = CliProgram(3);
+        ResolvedInput carrier = Carrier(script);
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, [input, carrier, Utxo(3, 10_000_000)])).AddReferenceInput(carrier).AddInput(input, PlutusInt.Create(42))
+            .AddDelegation(Credential.Create(1, new Hash28(script.Hash().AsSpan())), new PoolId(Key(0x99)), script, PlutusInt.Create(0)).PayLovelace(Recipient, 2_000_000)
+            .SetChangeAddress(Recipient).ProvideCollateral([Utxo(3, 10_000_000)]).UseEvaluator((candidate, _, _) => Answers(candidate, units)).CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(2, ScriptContextBuilder.ExtractRedeemers(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers).Count);
+        AssertHeldScript(tx, pp, [input.Outref], [carrier.Outref], [input, carrier]);
+    }
+
+    // A script given to ProvideScript leaves the witness set once coin selection spends a UTxO that carries it.
+    [Fact]
+    public async Task AProvidedScriptLeavesTheWitnessSetWhenCoinSelectionSpendsItsCarrier()
+    {
+        (ProtocolParams pp, ResolvedInput input, _, _, ExUnits units) = ScriptVector();
+        Script script = CliProgram(3);
+        ResolvedInput carrier = Carrier(script);
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, [input, carrier, Utxo(3, 10_000_000)])).AddInput(input, PlutusInt.Create(42)).ProvideScript(script)
+            .AddUnspentOutputs([carrier]).PayLovelace(Recipient, input.Output.Amount.Lovelace + 5_000_000).SetChangeAddress(Recipient).ProvideCollateral([Utxo(3, 10_000_000)])
+            .UseEvaluator((candidate, _, _) => Answers(candidate, units)).CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Contains(tx.Body.Inputs, spent => SameOutref(spent, carrier.Outref));
+        AssertHeldScript(tx, pp, [input.Outref, carrier.Outref], [], [input, carrier]);
+    }
+
+    // A key-locked UTxO of 50 ADA that carries the script.
+    private static ResolvedInput Carrier(Script script) =>
+        new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(50_000_000)).WithScriptRef(script).Build());
+
+    // The V3 script is not in the witness set, the script data hash covers its view, and the fee prices it where it lies.
+    private static void AssertHeldScript(PostMaryTransaction tx, ProtocolParams pp, TransactionInput[] spent, TransactionInput[] references, ResolvedInput[] utxos)
+    {
+        Assert.Null(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).PlutusV3Scripts);
+        Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 3), tx.Body.ScriptDataHash?.ToArray());
+        Assert.Equal(FeeEngine.MinFee(Sign(tx), pp, referenceScriptSize: FeeEngine.ReferenceScriptSize(spent, references, utxos)), tx.Body.Fee);
+    }
+
     // The limits are the ledger's (cardano-ledger 95b369053f: Mary/Value.hs:130-139, Alonzo/Rules/Utxo.hs:420-444, Shelley/Rules/Utxo.hs:567-584, Conway/PParams.hs:936-955, BaseTypes.hs:212): 32 bytes, at most the value and transaction sizes, nOpt from version 11, a minor that fits in 32 bits.
     [Fact]
     public async Task AnAssetNameOf32BytesBuilds()
