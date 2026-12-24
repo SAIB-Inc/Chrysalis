@@ -363,7 +363,7 @@ public sealed partial class CborSerializerCodeGen
                 // Union hint dispatch — read discriminant property, switch to concrete type
                 string nonNullType = StripOuterNullability(fqType);
 
-                if (prop.IsTypeNullable) { _ = sb.AppendLine($"if ({fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7) return default({fqType});"); }
+                if (prop.IsNullable || prop.IsTypeNullable) { _ = sb.AppendLine($"if ({fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7) return default({fqType});"); }
                 _ = sb.AppendLine($"return {prop.UnionHintDiscriminantProperty} switch");
                 _ = sb.AppendLine("{");
                 int slot = 0;
@@ -390,7 +390,7 @@ public sealed partial class CborSerializerCodeGen
             }
             else if (prop.IsOpenGeneric)
             {
-                if (prop.IsTypeNullable)
+                if (prop.IsNullable || prop.IsTypeNullable)
                 {
                     _ = sb.AppendLine($"return {fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7 ? default({fqType}) : {GenericSerializationUtilFullname}.ReadAnyWithConsumed<{StripOuterNullability(fqType)}>({fieldRef}, out _);");
                 }
@@ -403,7 +403,7 @@ public sealed partial class CborSerializerCodeGen
             {
                 // Complex type — call its Read() method on the slice
                 string nonNullType = StripOuterNullability(fqType);
-                if (prop.IsTypeNullable)
+                if (prop.IsNullable || prop.IsTypeNullable)
                 {
                     _ = sb.AppendLine($"return {fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7 ? default({fqType}) : {nonNullType}.Read({fieldRef});");
                 }
@@ -429,7 +429,7 @@ public sealed partial class CborSerializerCodeGen
             string itemType = prop.ListItemTypeFullName!;
             string cleanItemType = StripOuterNullability(itemType);
 
-            if (prop.IsTypeNullable)
+            if (prop.IsNullable || prop.IsTypeNullable)
             {
                 _ = sb.AppendLine($"if ({fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7) return default;");
             }
@@ -475,7 +475,7 @@ public sealed partial class CborSerializerCodeGen
             string cleanKeyType = StripOuterNullability(keyType);
             string cleanValueType = StripOuterNullability(valueType);
 
-            if (prop.IsTypeNullable)
+            if (prop.IsNullable || prop.IsTypeNullable)
             {
                 _ = sb.AppendLine($"if ({fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7) return default;");
             }
@@ -564,7 +564,7 @@ public sealed partial class CborSerializerCodeGen
         private static StringBuilder EmitPrimitivePartialProperty(StringBuilder sb, SerializablePropertyMetadata prop, string cleanType, string fieldRef, string fqType)
         {
             // For nullable primitives, add CBOR null check
-            string nullGuard = prop.IsTypeNullable ? $"{fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7 ? default({fqType}) : " : "";
+            string nullGuard = prop.IsNullable || prop.IsTypeNullable ? $"{fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7 ? default({fqType}) : " : "";
 
             switch (GetPrimitiveReader(cleanType).Family)
             {
@@ -579,7 +579,7 @@ public sealed partial class CborSerializerCodeGen
                     break;
                 case PrimitiveFamily.ByteMemory:
                     // Zero-copy: read the byte string header to find content offset, then slice
-                    if (prop.IsTypeNullable)
+                    if (prop.IsNullable || prop.IsTypeNullable)
                     {
                         _ = sb.AppendLine($"if ({fieldRef}.Length == 0 || {fieldRef}.Span[0] is 0xF6 or 0xF7) return default;");
                     }

@@ -957,12 +957,15 @@ public sealed partial class CborSerializerCodeGen
                 return sb.AppendLine($"value = {local};");
             }
 
-            if (prop.IsTypeNullable)
+            // A [CborNullable] member is read as null where Write writes null, with the C# `?` or without it, as the list reader reads it;
+            // without the `?` the null is the default of the member's type, so a byte memory reads as empty and a type parameter closed over a value type unboxes.
+            bool isNullable = prop.IsNullable || prop.IsTypeNullable;
+            if (isNullable)
             {
                 _ = sb.AppendLine("if (reader.Buffer.Length > 0 && (reader.Buffer[0] == 0xF6 || reader.Buffer[0] == 0xF7))");
                 _ = sb.AppendLine("{");
                 _ = sb.AppendLine("reader.SkipDataItem();");
-                _ = sb.AppendLine("value = null;");
+                _ = sb.AppendLine(prop.IsTypeNullable ? "value = null;" : $"value = default({prop.PropertyTypeFullName});");
                 _ = sb.AppendLine("}");
                 _ = sb.AppendLine("else");
                 _ = sb.AppendLine("{");
@@ -993,7 +996,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine("}");
             }
 
-            if (prop.IsTypeNullable)
+            if (isNullable)
             {
                 _ = sb.AppendLine("}");
             }
