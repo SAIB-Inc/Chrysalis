@@ -95,4 +95,9 @@ public sealed partial class CborSerializerCodeGen
         "CHCB020", "[CborDefinite] size that is not the member count",
         "'{0}' has [CborDefinite({1})] but {2} members; remove the size, as [CborDefinite] counts the members itself",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor UnkeyedMapMember = new(
+        "CHCB021", "String-keyed map member without a string key",
+        "Member '{0}' of the string-keyed map '{1}' has no string key, so it would be written under the empty string; give it a string key with [CborProperty]",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }
