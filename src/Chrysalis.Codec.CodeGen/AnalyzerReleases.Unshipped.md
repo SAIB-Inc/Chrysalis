@@ -24,3 +24,4 @@ CHCB017 | Chrysalis.Codec | Error | First member that cannot hold the [CborIndex
 CHCB019 | Chrysalis.Codec | Warning | Settable member the generator leaves out
 CHCB020 | Chrysalis.Codec | Error | [CborDefinite] size that is not the member count
 CHCB021 | Chrysalis.Codec | Error | String-keyed map member without a string key
+CHCB022 | Chrysalis.Codec | Error | Type of several members without a shape attribute

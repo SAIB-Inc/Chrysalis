@@ -9,7 +9,7 @@ public sealed partial class CborSerializerCodeGen
         "Chrysalis.Codec", DiagnosticSeverity.Info, isEnabledByDefault: true);
 
     private static readonly DiagnosticDescriptor OverlappingUnionShape = new(
-        "CHCB002", "Union case shapes overlap", "Union '{0}' has cases with identical wire shapes; ambiguous bytes will be rejected",
+        "CHCB002", "Union case shapes overlap", "Union '{0}' has cases whose wire shapes overlap: bytes that fit more than one case are rejected or read as one of them, so a value may not read back as the case that wrote it",
         "Chrysalis.Codec", DiagnosticSeverity.Info, isEnabledByDefault: true);
 
     private static readonly DiagnosticDescriptor InvalidDeclaredUnionReader = new(
@@ -99,5 +99,10 @@ public sealed partial class CborSerializerCodeGen
     private static readonly DiagnosticDescriptor UnkeyedMapMember = new(
         "CHCB021", "String-keyed map member without a string key",
         "Member '{0}' of the string-keyed map '{1}' has no string key, so it would be written under the empty string; give it a string key with [CborProperty]",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor ShapelessMembers = new(
+        "CHCB022", "Type of several members without a shape attribute",
+        "'{0}' has more than one member but no shape attribute, so it has no wire form; give it [CborList], [CborMap] or [CborConstr], or keep one member for it to wrap",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

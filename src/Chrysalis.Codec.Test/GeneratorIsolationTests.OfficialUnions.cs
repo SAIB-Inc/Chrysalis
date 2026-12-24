@@ -228,7 +228,7 @@ public partial class GeneratorIsolationTests
     private static byte[] EmitUnionProbe(CSharpCompilation input, string? expectedWarning = null)
     {
         GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _);
-        Assert.Empty(driver.GetRunResult().Diagnostics);
+        Assert.DoesNotContain(driver.GetRunResult().Diagnostics, diagnostic => diagnostic.Id != expectedWarning);
         Assert.Empty(output.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning && diagnostic.Id != expectedWarning));
         using MemoryStream image = new();
         Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image);
@@ -424,7 +424,7 @@ public partial class GeneratorIsolationTests
             }
             """;
         CSharpCompilation input = CreateCompilation("GenericUnionProbe", source);
-        string actual = (string)Assembly.Load(EmitUnionProbe(input)).GetType("GenericUnionProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null)!;
+        string actual = (string)Assembly.Load(EmitUnionProbe(input, "CHCB002")).GetType("GenericUnionProbe.Probe", true)!.GetMethod("Exercise")!.Invoke(null, null)!;
         Assert.Equal("case text", actual);
     }
 

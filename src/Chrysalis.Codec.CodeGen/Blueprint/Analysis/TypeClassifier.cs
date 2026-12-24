@@ -80,7 +80,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
                 SchemaNode item = schema.Items[i];
                 ResolvedType fieldType = resolver.GetTypeForSchema(item);
                 string fieldName = item.Title != null
-                    ? NamingConventions.ToPascalCase(item.Title)
+                    ? NamingConventions.SanitizeIdentifier(NamingConventions.ToPascalCase(item.Title))
                     : $"Field{i}";
 
                 fields.Add(new ResolvedField
@@ -185,7 +185,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
         foreach (SchemaNode ctor in constructors)
         {
             string ctorName = ctor.Title != null
-                ? NamingConventions.ToPascalCase(ctor.Title)
+                ? NamingConventions.SanitizeIdentifier(NamingConventions.ToPascalCase(ctor.Title))
                 : $"{typeName}Variant{ctor.Index ?? 0}";
 
             resolvedCtors.Add(new ResolvedConstructor
@@ -219,7 +219,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             ResolvedType fieldType = resolver.GetTypeForSchema(field);
 
             string fieldName = field.Title != null
-                ? NamingConventions.ToPascalCase(field.Title)
+                ? NamingConventions.SanitizeIdentifier(NamingConventions.ToPascalCase(field.Title))
                 : $"Field{i}";
 
             fields.Add(new ResolvedField
