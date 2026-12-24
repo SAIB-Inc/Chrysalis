@@ -66,7 +66,7 @@ public partial class GeneratorIsolationTests
         foreach (string open in EncodedListPrefixes)
         {
             string close = open == "9F" ? "FF" : "";
-            byte[] wire = Convert.FromHexString(open + "421122" + "D818D818423344" + "C1D8185F41AA41BBFF" + close);
+            byte[] wire = Convert.FromHexString(open + "421122" + "D818423344" + "D8185F41AA41BBFF" + close);
             byte[] buf = [0xAA, 0xBB, .. wire, 0xEE];
             ReadOnlyMemory<byte> input = buf.AsMemory(2, wire.Length + 1);
 
@@ -76,13 +76,19 @@ public partial class GeneratorIsolationTests
             List<CborEncodedValue> items = (List<CborEncodedValue>)prop.GetValue(model)!;
             Assert.Equal(3, items.Count);
             Assert.True(items[0].Value.Equals(input.Slice(2, 2)));
-            Assert.True(items[1].Value.Equals(input.Slice(9, 2)));
+            Assert.True(items[1].Value.Equals(input.Slice(7, 2)));
 
             buf.AsSpan().Fill(0x77);
             Assert.Equal(Convert.FromHexString("7777"), items[0].Value.ToArray());
             Assert.Equal(Convert.FromHexString("7777"), items[1].Value.ToArray());
             Assert.Equal(Convert.FromHexString("AABB"), items[2].Value.ToArray());
         }
+
+        // A second tag, and a tag other than 24, are refused.
+        CborDecodeException secondTag = AssertGetterDecodeError(boxType, Convert.FromHexString("81D818D818423344"));
+        Assert.Equal(("EncodedListBorrowProbe.EncodedListBox.Value.item", 3, "byte string", "semantic tag"), (secondTag.TypePath, secondTag.Offset, secondTag.Expected, secondTag.Actual));
+        CborDecodeException otherTag = AssertGetterDecodeError(boxType, Convert.FromHexString("81C1D8185F41AA41BBFF"));
+        Assert.Equal(("EncodedListBorrowProbe.EncodedListBox.Value.item", 1, "tag 24", "1"), (otherTag.TypePath, otherTag.Offset, otherTag.Expected, otherTag.Actual));
     }
 
     [Fact]
@@ -95,7 +101,7 @@ public partial class GeneratorIsolationTests
         foreach (string open in EncodedListPrefixes)
         {
             string close = open == "9F" ? "FF" : "";
-            byte[] wire = Convert.FromHexString(open + "421122" + "D8185F41AA41BBFF" + "C1D8185F4041CCFF" + close);
+            byte[] wire = Convert.FromHexString(open + "421122" + "D8185F41AA41BBFF" + "D8185F4041CCFF" + close);
             byte[] buf = [0xAA, 0xBB, .. wire, 0xEE];
             ReadOnlyMemory<byte> input = buf.AsMemory(2, wire.Length + 1);
 
@@ -107,11 +113,14 @@ public partial class GeneratorIsolationTests
             Assert.Equal(Convert.FromHexString("CC"), items[2].Value.ToArray());
         }
 
+        CborDecodeException otherTag = AssertGetterDecodeError(boxType, Convert.FromHexString("81C1D8185F4041CCFF"));
+        Assert.Equal(("EncodedListControlProbe.EncodedListBox.Value.item", 1, "tag 24", "1"), (otherTag.TypePath, otherTag.Offset, otherTag.Expected, otherTag.Actual));
+
         CborDecodeException thirdTag = AssertGetterDecodeError(boxType, Convert.FromHexString("81D818D818D81841AA"));
         Assert.Equal("EncodedListControlProbe.EncodedListBox.Value.item", thirdTag.TypePath);
-        Assert.Equal("Chrysalis.Codec.Types.CborEncodedValue", thirdTag.Expected);
+        Assert.Equal("byte string", thirdTag.Expected);
         Assert.Equal("semantic tag", thirdTag.Actual);
-        Assert.Equal(6, thirdTag.Offset);
+        Assert.Equal(3, thirdTag.Offset);
 
         CborDecodeException wrongKind = AssertGetterDecodeError(boxType, Convert.FromHexString("81D8186161"));
         Assert.Equal("EncodedListControlProbe.EncodedListBox.Value.item", wrongKind.TypePath);
@@ -149,20 +158,20 @@ public partial class GeneratorIsolationTests
         {
             string close = open == "BF" ? "FF" : "";
 
-            byte[] kWire = Convert.FromHexString(open + "D818D818421122" + "01" + "D8185F41AA41BBFF" + "02" + close);
+            byte[] kWire = Convert.FromHexString(open + "D818421122" + "01" + "D8185F41AA41BBFF" + "02" + close);
             byte[] kBuf = [0xAA, 0xBB, .. kWire, 0xEE];
             ReadOnlyMemory<byte> kIn = kBuf.AsMemory(2, kWire.Length + 1);
             (object kModel, int kc) = ReadBox(keyBox, kIn);
             Assert.Equal(kWire.Length, kc);
             KeyValuePair<CborEncodedValue, int>[] kEntries = [.. (Dictionary<CborEncodedValue, int>)keyBox.GetProperty("Value")!.GetValue(kModel)!];
-            Assert.True(kEntries[0].Key.Value.Equals(kIn.Slice(6, 2)));
+            Assert.True(kEntries[0].Key.Value.Equals(kIn.Slice(4, 2)));
             Assert.Equal(1, kEntries[0].Value);
             Assert.Equal(2, kEntries[1].Value);
             kBuf.AsSpan().Fill(0x55);
             Assert.Equal(Convert.FromHexString("5555"), kEntries[0].Key.Value.ToArray());
             Assert.Equal(Convert.FromHexString("AABB"), kEntries[1].Key.Value.ToArray());
 
-            byte[] vWire = Convert.FromHexString(open + "01" + "D818423344" + "02" + "C1D8185F41CC41DDFF" + close);
+            byte[] vWire = Convert.FromHexString(open + "01" + "D818423344" + "02" + "D8185F41CC41DDFF" + close);
             byte[] vBuf = [0xAA, 0xBB, .. vWire, 0xEE];
             ReadOnlyMemory<byte> vIn = vBuf.AsMemory(2, vWire.Length + 1);
             (object vModel, int vc) = ReadBox(valBox, vIn);
@@ -186,17 +195,22 @@ public partial class GeneratorIsolationTests
             Assert.Equal(Convert.FromHexString("EE"), bEntries[1].Value.Value.ToArray());
         }
 
+        CborDecodeException keySecond = AssertGetterDecodeError(keyBox, Convert.FromHexString("A1D818D81842112201"));
+        Assert.Equal(("EncodedMapProbe.EncodedKeyMapBox.Value.entry", 3, "byte string", "semantic tag"), (keySecond.TypePath, keySecond.Offset, keySecond.Expected, keySecond.Actual));
+        CborDecodeException valOther = AssertGetterDecodeError(valBox, Convert.FromHexString("A102C1D8185F41CC41DDFF"));
+        Assert.Equal(("EncodedMapProbe.EncodedValMapBox.Value.entry", 2, "tag 24", "1"), (valOther.TypePath, valOther.Offset, valOther.Expected, valOther.Actual));
+
         CborDecodeException keyThird = AssertGetterDecodeError(keyBox, Convert.FromHexString("A1D818D818D81841AA01"));
         Assert.Equal("EncodedMapProbe.EncodedKeyMapBox.Value.entry", keyThird.TypePath);
-        Assert.Equal("Chrysalis.Codec.Types.CborEncodedValue", keyThird.Expected);
+        Assert.Equal("byte string", keyThird.Expected);
         Assert.Equal("semantic tag", keyThird.Actual);
-        Assert.Equal(6, keyThird.Offset);
+        Assert.Equal(3, keyThird.Offset);
 
         CborDecodeException valThird = AssertGetterDecodeError(valBox, Convert.FromHexString("A101D818D818D81841AA"));
         Assert.Equal("EncodedMapProbe.EncodedValMapBox.Value.entry", valThird.TypePath);
-        Assert.Equal("Chrysalis.Codec.Types.CborEncodedValue", valThird.Expected);
+        Assert.Equal("byte string", valThird.Expected);
         Assert.Equal("semantic tag", valThird.Actual);
-        Assert.Equal(7, valThird.Offset);
+        Assert.Equal(4, valThird.Offset);
 
         CborDecodeException keyWrong = AssertGetterDecodeError(keyBox, Convert.FromHexString("A1616101"));
         Assert.Equal("EncodedMapProbe.EncodedKeyMapBox.Value.entry", keyWrong.TypePath);

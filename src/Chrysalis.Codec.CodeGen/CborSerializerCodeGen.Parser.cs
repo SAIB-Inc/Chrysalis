@@ -311,8 +311,9 @@ public sealed partial class CborSerializerCodeGen
         private static int CoveredByteStrings(SerializablePropertyMetadata property) =>
             new[] { property.PropertyType, property.ListItemTypeFullName, property.MapKeyTypeFullName, property.MapValueTypeFullName }.Count(IsByteString);
 
+        // A field of a constructor is Plutus data: its byte strings are written in 64-byte chunks, and a byte string field takes no tag when read.
         private static SerializablePropertyMetadata WithPlutusBoundedBytesSize(SerializablePropertyMetadata property) =>
-            property.Size is null && CoveredByteStrings(property) > 0 ? property with { Size = PlutusBoundedBytesSize } : property;
+            (property.Size is null && CoveredByteStrings(property) > 0 ? property with { Size = PlutusBoundedBytesSize } : property) with { IsPlutusBytes = IsByteString(property.PropertyType) };
 
         // A [CborDefinite] list has a fixed length, so each C#-nullable field is written as null when it is null.
         private static SerializablePropertyMetadata WithWrittenNull(SerializablePropertyMetadata property) =>

@@ -774,6 +774,13 @@ public class CborTests(ITestOutputHelper output)
             }
             return;
         }
+        if (id is "EagerEncodedNestedTags")
+        {
+            // An encoded value takes tag 24 alone: the tag before it is refused.
+            CborDecodeException refused = Assert.Throws<CborDecodeException>(() => EagerEncoded.Read(data));
+            Assert.Equal((0, "tag 24", "60000"), (refused.Offset, refused.Expected, refused.Actual));
+            return;
+        }
         foreach (WireRead read in ByteReaders(id))
         {
             object? result = read(data, out int consumed);
@@ -804,11 +811,10 @@ public class CborTests(ITestOutputHelper output)
     {
         "BareMemory" or "TaggedEmptyMemory" or "TaggedDefiniteMemory" => ReadPair<EagerBytes, LazyBytes>(),
         "TaggedMemory" => [ReadModel<EagerBytes>, ReadModel<LazyBytes>, CborSerializer.Deserialize<byte[]>,
-            static (data, out consumed) => CborBytes.Read(data, out consumed).Value,
-            static (data, out consumed) => PlutusBoundedBytes.Read(data, out consumed).Value],
+            static (data, out consumed) => CborBytes.Read(data, out consumed).Value],
         "ListMemory" => ReadPair<EagerBytesList, LazyBytesList>(),
         "MapMemory" => ReadPair<EagerBytesMap, LazyBytesMap>(),
-        "EagerEncodedBare" or "EagerEncodedNestedTags" => [ReadModel<EagerEncoded>],
+        "EagerEncodedBare" => [ReadModel<EagerEncoded>],
         "BigUintMagnitude" => [static (data, out consumed) => PlutusBigUint.Read(data, out consumed).Value],
         "ScriptBytes" => [static (data, out consumed) => PlutusV1Script.Read(data, out consumed).ScriptBytes],
         "DatumHash" => [static (data, out consumed) => DatumHashOption.Read(data, out consumed).DatumHash],

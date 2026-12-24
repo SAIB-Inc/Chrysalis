@@ -1,0 +1,61 @@
+using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Serialization.Attributes;
+using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Network.Cbor.BlockFetch;
+using TransactionId = Chrysalis.Codec.Types.Plutus.TransactionId;
+using VerificationKeyCredential = Chrysalis.Codec.Types.Plutus.Address.VerificationKeyCredential;
+
+namespace Chrysalis.Codec.Test;
+
+// An encoded value takes tag 24 once, or no tag; a byte string inside Plutus data takes no tag (C2 41 AA is an integer).
+public class ByteStringTagTests
+{
+    private static void AssertRefused(CborDecodeException refusal, string typePath, int offset, string expected, string actual) =>
+        Assert.Equal((typePath, offset, expected, actual), (refusal.TypePath, refusal.Offset, refusal.Expected, refusal.Actual));
+
+    [Fact]
+    public void EncodedValueReadsTag24OrNoTagAndRefusesAnotherTag()
+    {
+        Assert.Equal("AA", Convert.ToHexString(CborEncodedValue.Read(Convert.FromHexString("D81841AA")).Value.Span));
+        Assert.Equal("AA", Convert.ToHexString(CborEncodedValue.Read(Convert.FromHexString("41AA")).Value.Span));
+        AssertRefused(Assert.Throws<CborDecodeException>(() => CborEncodedValue.Read(Convert.FromHexString("C141AA"))),
+            "Chrysalis.Codec.Types.CborEncodedValue.Value", 0, "tag 24", "1");
+        AssertRefused(Assert.Throws<CborDecodeException>(() => CborEncodedValue.Read(Convert.FromHexString("D9EA60D81841AA"))),
+            "Chrysalis.Codec.Types.CborEncodedValue.Value", 0, "tag 24", "60000");
+    }
+
+    [Fact]
+    public void GeneratedEncodedFieldReadsTag24OnceOrNoTag()
+    {
+        Assert.Equal("80", Convert.ToHexString(BlockBody.Read(Convert.FromHexString("8204D8184180")).Body.Value.Span));
+        Assert.Equal("80", Convert.ToHexString(BlockBody.Read(Convert.FromHexString("82044180")).Body.Value.Span));
+        AssertRefused(Assert.Throws<CborDecodeException>(() => BlockBody.Read(Convert.FromHexString("8204C14180"))),
+            "Chrysalis.Network.Cbor.BlockFetch.BlockBody.Body", 2, "tag 24", "1");
+        AssertRefused(Assert.Throws<CborDecodeException>(() => BlockBody.Read(Convert.FromHexString("8204D818D8184180"))),
+            "Chrysalis.Network.Cbor.BlockFetch.BlockBody.Body", 4, "byte string", "semantic tag");
+    }
+
+    [Fact]
+    public void PlutusByteStringsTakeNoTag()
+    {
+        Assert.Equal("AA", Convert.ToHexString(PlutusBoundedBytes.Read(Convert.FromHexString("41AA")).Value.Span));
+        Assert.Equal("AA", Convert.ToHexString(TransactionId.Read(Convert.FromHexString("D8798141AA")).Hash.Span));
+        Assert.Equal("AA", Convert.ToHexString(VerificationKeyCredential.Read(Convert.FromHexString("D8798141AA")).VerificationKeyHash.Span));
+        Assert.Equal("AA", Convert.ToHexString(PlutusBytesDatum.Read(Convert.FromHexString("D8798141AA")).Owner));
+
+        const string bounded = "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes.Value";
+        AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusBoundedBytes.Read(Convert.FromHexString("C241AA"))), bounded, 0, "byte string", "semantic tag");
+        // The tagged bytes of the TaggedMemory wire form, which the other byte readers still take.
+        AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusBoundedBytes.Read(Convert.FromHexString("D9EA605F4182420102FF"))), bounded, 0, "byte string", "semantic tag");
+        AssertRefused(Assert.Throws<CborDecodeException>(() => TransactionId.Read(Convert.FromHexString("D87981C241AA"))),
+            "Chrysalis.Codec.Types.Plutus.TransactionId.Hash", 3, "byte string", "semantic tag");
+        AssertRefused(Assert.Throws<CborDecodeException>(() => VerificationKeyCredential.Read(Convert.FromHexString("D87981C241AA"))),
+            "Chrysalis.Codec.Types.Plutus.Address.VerificationKeyCredential.VerificationKeyHash", 3, "byte string", "semantic tag");
+        AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusBytesDatum.Read(Convert.FromHexString("D87981C241AA"))),
+            "Chrysalis.Codec.Test.PlutusBytesDatum.Owner", 3, "byte string", "semantic tag");
+    }
+}
+
+[PlutusData(0)]
+public partial record PlutusBytesDatum([CborOrder(0)] byte[] Owner) : CborRecord;

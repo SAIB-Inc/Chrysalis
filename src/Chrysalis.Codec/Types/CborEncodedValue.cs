@@ -27,13 +27,13 @@ public readonly partial record struct CborEncodedValue : ICborType
         Raw = raw;
     }
 
-    /// <summary>Reads the first item, borrowing a definite byte string or joining indefinite chunks.</summary>
+    /// <summary>Reads the first item, borrowing a definite byte string or joining indefinite chunks; a tag before it must be tag 24.</summary>
     public static CborEncodedValue Read(ReadOnlyMemory<byte> data) => Read(data, out _);
 
     /// <summary>Reads the first item and reports its encoded length.</summary>
     public static CborEncodedValue Read(ReadOnlyMemory<byte> data, out int bytesConsumed)
     {
-        ByteStringWire.Read(data, "Chrysalis.Codec.Types.CborEncodedValue.Value", out ReadOnlyMemory<byte> value, out bytesConsumed);
+        ByteStringWire.Read(data, "Chrysalis.Codec.Types.CborEncodedValue.Value", out ReadOnlyMemory<byte> value, out bytesConsumed, tag24: true);
         return new(value, data[..bytesConsumed]);
     }
 
