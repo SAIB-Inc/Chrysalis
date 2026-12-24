@@ -305,6 +305,27 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                     .Select(member => Diagnostic.Create(UnorderedPartMember, member.Location ?? declaration.Identifier.GetLocation(), member.Property.PropertyName, metadata.FullyQualifiedName)));
             }
         }
+        // A map reads each key into one member: a member whose key a member before it already has would be a second case of one switch, and is refused there.
+        if (metadata is { UnionError: null, SerializationType: SerializationType.Map })
+        {
+            refusals = refusals.Concat(metadata.Properties
+                .GroupBy(property => intKeyed ? property.PropertyKeyInt?.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : property.PropertyKeyString is { } key ? $"\"{Emitter.EscapeStringLiteral(key)}\"" : null)
+                .Where(static group => group.Key is not null)
+                .SelectMany(group => group.Skip(1).Select(property => Diagnostic.Create(SharedMapKey,
+                    symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
+                    property.PropertyName, metadata.FullyQualifiedName, group.Key, group.First().PropertyName))));
+        }
+        // An eager list or constructor reads its members in order, and a member read through its [CborUnionHint] switches on its discriminant:
+        // a hinted member before its discriminant would use it before it is declared, and is refused there.
+        if (metadata is { UnionError: null, IsRecordStruct: false, SerializationType: SerializationType.List or SerializationType.Constr })
+        {
+            refusals = refusals.Concat(metadata.Properties
+                .Where((property, index) => property is { UnionHintDiscriminantProperty: { } discriminant, IsList: false, IsMap: false, IsOpenGeneric: false }
+                    && !Emitter.IsPrimitiveType(property.PropertyType.Replace("?", "")) && metadata.Properties.Skip(index + 1).Any(later => later.PropertyName == discriminant))
+                .Select(property => Diagnostic.Create(EarlyUnionHint, symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
+                    property.PropertyName, metadata.FullyQualifiedName, property.UnionHintDiscriminantProperty)));
+        }
         return new(parsed, unionLocation, new(unchunked.Select(property =>
             (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder,
             new(nonPlutus.Select(field => (symbol.GetMembers(field.Property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),

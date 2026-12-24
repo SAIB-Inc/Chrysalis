@@ -27,4 +27,6 @@ CHCB020 | Chrysalis.Codec | Error | [CborDefinite] size that is not the member c
 CHCB021 | Chrysalis.Codec | Error | Map member without a key of the map's kind
 CHCB022 | Chrysalis.Codec | Error | Type of several members without a shape attribute
 CHCB023 | Chrysalis.Codec | Error | Record struct with a parameter list
+CHCB024 | Chrysalis.Codec | Error | Two members with one [CborProperty] key
+CHCB026 | Chrysalis.Codec | Error | [CborUnionHint] declared before its discriminant member
 CHCB027 | Chrysalis.Codec | Error | Member without [CborOrder] in a type of several parts
