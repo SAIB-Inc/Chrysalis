@@ -165,7 +165,7 @@ public sealed partial class CborSerializerCodeGen
 
         // Names used as local variables in the generated Create() body
         private static readonly HashSet<string> CreateReservedNames =
-            ["output", "writer", "buffer", "propCount", "_createBuffer"];
+            ["output", "writer", "buffer", "propCount", "_createBuffer", "_item", "_kvp", "_i", "_len"];
 
         private static string ToCamelCase(string name)
         {
