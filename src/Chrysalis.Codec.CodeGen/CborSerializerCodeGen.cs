@@ -263,11 +263,13 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         IEnumerable<Diagnostic> wrongSize = metadata is { UnionError: null, DefiniteSize: { } size, Properties.Count: > 0 } && !isUnion && size != metadata.Properties.Count
             ? [Diagnostic.Create(WrongDefiniteSize, declaration.Identifier.GetLocation(), metadata.FullyQualifiedName, size, metadata.Properties.Count)]
             : [];
-        // A map whose first member has no integer key is keyed by strings: a member without a string key would be written under the empty string, a key the type never declares.
-        IEnumerable<Diagnostic> unkeyed = metadata is { UnionError: null, SerializationType: SerializationType.Map, Properties.Count: > 0 } && metadata.Properties[0].PropertyKeyInt is null
-            ? metadata.Properties.Where(static property => property.PropertyKeyString is null)
+        // A map is keyed by integers or by strings as its first member is: a member without a key of that kind would be written under the
+        // empty string, a key the type never declares, or under no integer at all, which the generated code cannot build.
+        bool intKeyed = Emitter.IsIntKeyed(metadata);
+        IEnumerable<Diagnostic> unkeyed = metadata is { UnionError: null, SerializationType: SerializationType.Map, Properties.Count: > 0 }
+            ? metadata.Properties.Where(property => intKeyed ? property.PropertyKeyInt is null : property.PropertyKeyString is null)
                 .Select(property => Diagnostic.Create(UnkeyedMapMember, symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
-                    property.PropertyName, metadata.FullyQualifiedName))
+                    property.PropertyName, metadata.FullyQualifiedName, intKeyed ? "integer" : "string"))
             : [];
         // The first member the parser's stable sort would move: its order is below the one of the member before it, and a member without [CborOrder] sorts last.
         OrderInversion? outOfOrder = metadata.Properties.Zip(metadata.Properties.Skip(1), static (previous, property) => (Previous: previous, Property: property))
