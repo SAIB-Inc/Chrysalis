@@ -30,6 +30,9 @@ public sealed partial class CborSerializerCodeGen
         Constant
     }
 
+    // A validator the generated code does not run: its rule (CHCB015 or CHCB016), its name, and the construction it checks or the validator that runs.
+    internal sealed record RefusedValidator(DiagnosticDescriptor Rule, string Validator, string Detail);
+
     internal sealed record StructUnionCaseRef(
         string? LocalSymbolKey,
         string BoundTypeFullName,
@@ -70,6 +73,8 @@ public sealed partial class CborSerializerCodeGen
         public bool HasStructRawImplementation { get; init; }
         public bool IsAbstract { get; init; }
         public ConstrIndexKind ConstrIndexProperty { get; init; }
+        // The validators of the type the generated code does not run (Parser.FindValidatorForType), each reported at the type.
+        public EquatableArray<RefusedValidator> RefusedValidators { get; init; }
         public bool HasSerializableReadWrite { get; init; }
         public bool IsAccessibleConcrete { get; init; }
         public string? GlobalFullyQualifiedName { get; init; }

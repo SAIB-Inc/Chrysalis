@@ -70,4 +70,14 @@ public sealed partial class CborSerializerCodeGen
         "CHCB014", "Constructor without an index whose fields are not one list",
         "Constructor '{0}' has no index, so its fields would follow the tag with no array round them, which is not Plutus data; give it an index, or one list field that holds the constructor's fields, as PlutusConstr has",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor GenericTypeValidator = new(
+        "CHCB015", "Validator of another construction of a generic type",
+        "Validator '{0}' checks '{1}', not the generic type '{2}' itself, so the generated reader of '{2}' would never run it; declare the validator inside '{2}', as a validator of '{2}'",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor SecondValidator = new(
+        "CHCB016", "Second validator of one type",
+        "Validator '{0}' is a second validator of '{2}' beside '{1}', and the generated code runs only one; join their checks in one validator",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

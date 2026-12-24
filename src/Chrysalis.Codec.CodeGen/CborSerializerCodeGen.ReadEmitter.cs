@@ -155,10 +155,7 @@ public sealed partial class CborSerializerCodeGen
 
             // Calculate bytesConsumed and build result
             _ = sb.AppendLine("bytesConsumed = data.Length - reader.Buffer.Length;");
-            _ = sb.AppendLine(metadata.Validator is null
-                ? $"return new {metadata.FullyQualifiedName}"
-                : $"{metadata.FullyQualifiedName} result = new()");
-            _ = sb.AppendLine("{");
+            _ = EmitLazyResultStart(sb, metadata);
             _ = sb.AppendLine("_raw = data[..bytesConsumed],");
 
             for (int i = 0; i < fieldCount; i++)
@@ -177,15 +174,19 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine("_constrIndex = constrIndex,");
             }
 
-            _ = sb.AppendLine("};");
-            if (metadata.Validator is not null)
-            {
-                _ = EmitSerializableTypeValidatorReader(sb, metadata, "result");
-                _ = sb.AppendLine("return result;");
-            }
+            _ = EmitLazyResultEnd(sb, metadata);
 
             return sb;
         }
+
+        // The result of a lazy reader: returned at once, or, when the type has a validator, kept in `result` until the validator passes.
+        private static StringBuilder EmitLazyResultStart(StringBuilder sb, SerializableTypeMetadata metadata) => sb
+            .AppendLine(metadata.Validator is null ? $"return new {metadata.FullyQualifiedName}" : $"{metadata.FullyQualifiedName} result = new()")
+            .AppendLine("{");
+
+        private static StringBuilder EmitLazyResultEnd(StringBuilder sb, SerializableTypeMetadata metadata) => metadata.Validator is null
+            ? sb.AppendLine("};")
+            : EmitSerializableTypeValidatorReader(sb.AppendLine("};"), metadata, "result").AppendLine("return result;");
 
         public static StringBuilder EmitLazyContainerReader(StringBuilder sb, SerializableTypeMetadata metadata)
         {
@@ -244,11 +245,10 @@ public sealed partial class CborSerializerCodeGen
 
             // Calculate bytesConsumed and build result
             _ = sb.AppendLine("bytesConsumed = data.Length - reader.Buffer.Length;");
-            _ = sb.AppendLine($"return new {metadata.FullyQualifiedName}");
-            _ = sb.AppendLine("{");
+            _ = EmitLazyResultStart(sb, metadata);
             _ = sb.AppendLine("_raw = data[..bytesConsumed],");
             _ = sb.AppendLine("_field0 = data[_s0..bytesConsumed],");
-            _ = sb.AppendLine("};");
+            _ = EmitLazyResultEnd(sb, metadata);
 
             return sb;
         }
@@ -336,8 +336,7 @@ public sealed partial class CborSerializerCodeGen
 
             // Calculate bytesConsumed and build result
             _ = sb.AppendLine("bytesConsumed = data.Length - reader.Buffer.Length;");
-            _ = sb.AppendLine($"return new {metadata.FullyQualifiedName}");
-            _ = sb.AppendLine("{");
+            _ = EmitLazyResultStart(sb, metadata);
             _ = sb.AppendLine("_raw = data[..bytesConsumed],");
 
             for (int i = 0; i < fieldCount; i++)
@@ -346,7 +345,7 @@ public sealed partial class CborSerializerCodeGen
             }
 
             _ = sb.AppendLine("_isIndefinite = isIndefiniteMap,");
-            _ = sb.AppendLine("};");
+            _ = EmitLazyResultEnd(sb, metadata);
 
             return sb;
         }
@@ -1074,12 +1073,13 @@ public sealed partial class CborSerializerCodeGen
 
         public static StringBuilder EmitReaderValidationAndResult(StringBuilder sb, SerializableTypeMetadata metadata, string resultName)
         {
-            _ = EmitSerializableTypeValidatorReader(sb, metadata, resultName);
-
             if (metadata.SerializationType == SerializationType.Constr && (HasRuntimeConstrIndex(metadata) || metadata.ConstrIndexProperty == ConstrIndexKind.Assign))
             {
                 _ = sb.AppendLine($"{resultName}.{(metadata.ConstrIndexProperty == ConstrIndexKind.Override ? "_constrIndex" : "ConstrIndex")} = constrIndex;");
             }
+
+            // The validator sees the whole value, its constructor index set.
+            _ = EmitSerializableTypeValidatorReader(sb, metadata, resultName);
 
             _ = sb.AppendLine($"bytesConsumed = data.Length - reader.Buffer.Length;");
 
