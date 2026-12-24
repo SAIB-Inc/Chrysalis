@@ -1,3 +1,4 @@
+using System.Net;
 using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
@@ -307,6 +308,43 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
         Assert.Equal($"The draft and the builder both name {funds.Outref.TransactionId}#0; name it once.", refusal.Message);
     }
 
+    // A completion that fails after its first write into the draft takes the draft: the retry with it is refused instead of paying the output twice, and a new draft completes.
+    [Fact]
+    public async Task CompleteAsync_RefusesADraftThatAFailedCallTook()
+    {
+        int requests = 0;
+        using StubHttpHandler stub = new(_ => ++requests == 1 ? StubHttpHandler.Json("failure", HttpStatusCode.ServiceUnavailable) : StubHttpHandler.Json("[]"));
+        using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: stub);
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        TxBuilder builder = new TxBuilder(provider).From(Own).AddUnspentOutputs([Funds(30_000_000)]);
+        TransactionBuilder draft = TransactionBuilder.Create(pp).AddOutput(new OutputBuilder(Other, Lovelace.Create(5_000_000)));
+        _ = await Assert.ThrowsAsync<ProviderStatusException>(() => builder.CompleteAsync(draft, TestContext.Current.CancellationToken));
+        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => builder.CompleteAsync(draft, TestContext.Current.CancellationToken));
+        Assert.Equal("The draft was taken by an earlier CompleteAsync, which writes into it even when it fails or is cancelled; make a new draft.", refusal.Message);
+        TransactionBuilder fresh = TransactionBuilder.Create(pp).AddOutput(new OutputBuilder(Other, Lovelace.Create(5_000_000)));
+        ConwayTransactionBody body = Body(await builder.CompleteAsync(fresh, TestContext.Current.CancellationToken));
+        Assert.Equal(2, body.Outputs.Count);
+        _ = Assert.Single(body.Outputs, output => output.Address.Span.SequenceEqual(OtherAddress) && output.Amount.Lovelace == 5_000_000UL);
+    }
+
+    // Two completions of one draft at once, while the first still waits for the provider: the second is refused at once, and the first completes.
+    [Fact]
+    public async Task CompleteAsync_RefusesASecondCallOnTheDraftWhileTheFirstWaits()
+    {
+        TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        GatedParameters provider = new(new CliSnapshotProvider(fixture.Pp(fixture.Row("F01")), []), gate.Task);
+        TxBuilder builder = new TxBuilder(provider).From(Own).AddUnspentOutputs([Funds(30_000_000)]);
+        TransactionBuilder draft = new TransactionBuilder().AddOutput(new OutputBuilder(Other, Lovelace.Create(5_000_000)));
+
+        Task<Transaction> first = builder.CompleteAsync(draft, TestContext.Current.CancellationToken);
+        Task<Transaction> second = builder.CompleteAsync(draft, TestContext.Current.CancellationToken);
+
+        Assert.True(second.IsFaulted);
+        _ = await Assert.ThrowsAsync<InvalidOperationException>(() => second);
+        gate.SetResult();
+        Assert.Equal(2, Body(await first).Outputs.Count);
+    }
+
     // A draft the low builder priced with CalculateFee, and one it also evaluated, are accepted: their redeemers were written by target, not by index.
     [Theory]
     [InlineData(false)]
@@ -469,4 +507,19 @@ public sealed class BuilderParityTests(BuilderFeeFixture fixture) : IClassFixtur
 
     private static ConwayTransactionBody Body(Transaction transaction) =>
         Assert.IsType<ConwayTransactionBody>(Assert.IsType<PostMaryTransaction>(transaction.Value).Body.Value);
+
+    // The snapshot provider, but it gives the protocol parameters only once the gate task completes.
+    private sealed class GatedParameters(CliSnapshotProvider snapshot, Task gate) : ICardanoDataProvider
+    {
+        public NetworkType NetworkType => snapshot.NetworkType;
+        public async Task<ProtocolParams> GetParametersAsync(CancellationToken cancellationToken = default)
+        {
+            await gate;
+            return await snapshot.GetParametersAsync(cancellationToken);
+        }
+        public Task<List<ResolvedInput>> GetUtxosAsync(List<string> address, CancellationToken cancellationToken = default) => snapshot.GetUtxosAsync(address, cancellationToken);
+        public Task<ResolvedInput?> GetUtxoByOutRefAsync(TxId txId, ulong index, CancellationToken cancellationToken = default) => snapshot.GetUtxoByOutRefAsync(txId, index, cancellationToken);
+        public Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default) => snapshot.SubmitTransactionAsync(tx, cancellationToken);
+        public Task<Metadata?> GetTransactionMetadataAsync(TxId txId, CancellationToken cancellationToken = default) => snapshot.GetTransactionMetadataAsync(txId, cancellationToken);
+    }
 }
