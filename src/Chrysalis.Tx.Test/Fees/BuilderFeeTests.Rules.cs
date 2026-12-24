@@ -355,6 +355,41 @@ public sealed partial class BuilderFeeTests
         AssertHeldScript(tx, pp, [input.Outref, carrier.Outref], [], [input, carrier]);
     }
 
+    // Coin selection spends a UTxO that carries a script last: a payment that another UTxO covers leaves the deployed script where it lies.
+    [Fact]
+    public async Task CoinSelectionSpendsAScriptCarrierLast()
+    {
+        ResolvedInput carrier = Carrier(CliProgram(3)), funds = Utxo(1, 30_000_000);
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(Parameters(11), [carrier, funds])).AddUnspentOutputs([carrier, funds]).PayLovelace(Recipient, 10_000_000)
+            .SetChangeAddress(Recipient).CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.True(SameOutref(funds.Outref, Assert.Single(tx.Body.Inputs)));
+    }
+
+    // TxBuilder has no road to the redeemer of a vote or a proposal, which the ledger asks of a Plutus script (Alonzo/Rules/Utxow.hs MissingRedeemers): such a script is refused by its hash,
+    // given to the builder for a script DRep's or committee member's vote, on a reference input for a proposal's policy, or for a DRep's vote on the UTxO that coin selection spends (30 ADA do not pay 32).
+    [Theory]
+    [InlineData("vote")]
+    [InlineData("committee")]
+    [InlineData("proposal")]
+    [InlineData("selected")]
+    public async Task AVoteOrProposalThatNeedsAPlutusScriptIsRefused(string guarded)
+    {
+        Script script = CliProgram(3);
+        VotingProcedures votes = new(new Dictionary<Voter, GovActionIdVotingProcedure>
+        {
+            [Voter.Create(guarded == "committee" ? 1 : 3, new Hash28(script.Hash().AsSpan()))] = new(new Dictionary<GovActionId, VotingProcedure> { [GovActionId.Create(new TxId(new byte[32]), 0)] = VotingProcedure.Create(1, null) })
+        });
+        TxBuilder builder = Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000);
+        _ = guarded switch
+        {
+            "proposal" => builder.AddReferenceInput(Carrier(script)).AddProposal(Proposal(TreasuryWithdrawalsAction.Create([], script.Hash()))),
+            "selected" => builder.AddUnspentOutputs([Carrier(script)]).PayLovelace(Recipient, 30_000_000).SetVotingProcedures(votes),
+            _ => builder.ProvideScript(script).SetVotingProcedures(votes)
+        };
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Contains(script.HashHex(), error.Message, StringComparison.Ordinal);
+    }
+
     // A key-locked UTxO of 50 ADA that carries the script.
     private static ResolvedInput Carrier(Script script) =>
         new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(50_000_000)).WithScriptRef(script).Build());
@@ -407,6 +442,32 @@ public sealed partial class BuilderFeeTests
         (PostMaryTransaction tx, ulong size) = await Measured();
         PostMaryTransaction limited = Modern(await Transfer(Parameters(11) with { MaxTransactionSize = size }, Utxo(1, 30_000_000), 2_000_000).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal(Hex(tx), Hex(limited));
+    }
+
+    // Largest first takes token holders by their ADA: 60 holders of 3 ADA come before the one of 2 ADA that holds enough, and 61 inputs do not fit 2,000 bytes.
+    // Two inputs do: one selection takes no more inputs than the size holds at 36 bytes each, then selects again by the token still short.
+    [Fact]
+    public async Task ATokenPaymentSelectsWithinTheTransactionSize()
+    {
+        string policy = new('5', 56);
+        ResolvedInput large = Holder(0x80, 2_000_000, 1_000_000);
+        List<ResolvedInput> wallet = [.. Enumerable.Range(1, 60).Select(id => Holder((byte)id, 3_000_000, 1)), large];
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(Parameters(11) with { MaxTransactionSize = 2_000 }, wallet)).AddUnspentOutputs(wallet)
+            .PayAssets(Recipient, ((OutputValue)Lovelace.Create(2_000_000)).WithToken(policy, "00", 100)).SetChangeAddress(Recipient).CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(2, tx.Body.Inputs.Count());
+        Assert.Contains(tx.Body.Inputs, spent => SameOutref(spent, large.Outref));
+
+        ResolvedInput Holder(byte id, ulong coin, ulong tokens) =>
+            new(Utxo(id, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, ((OutputValue)Lovelace.Create(coin)).WithToken(policy, "00", tokens)));
+    }
+
+    // 57 ADA from 60 UTxOs of 1 ADA: only more inputs than 2,000 bytes hold (55 at 36 bytes each) cover it. The pool is not short, so the size check refuses it, with the size.
+    [Fact]
+    public async Task APaymentThatOnlyMoreInputsThanFitCoverIsRefusedAsTooLarge()
+    {
+        List<ResolvedInput> wallet = [.. Enumerable.Range(1, 60).Select(id => Utxo((byte)id, 1_000_000))];
+        await Refused(() => new TxBuilder(new CliSnapshotProvider(Parameters(11) with { MaxTransactionSize = 2_000 }, wallet)).AddUnspentOutputs(wallet).PayLovelace(Recipient, 57_000_000)
+            .SetChangeAddress(Recipient).CompleteAsync(TestContext.Current.CancellationToken), "the protocol allows 2000.");
     }
 
     [Fact]

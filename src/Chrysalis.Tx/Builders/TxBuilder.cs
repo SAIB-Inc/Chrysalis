@@ -524,6 +524,7 @@ public class TxBuilder
     /// </summary>
     /// <param name="cancellationToken">Cancels the provider calls the completion makes; an external evaluator gets it too.</param>
     /// <exception cref="SlotConversionException">A script runs on a transaction with a validity bound and the provider has no <see cref="SlotNetworkConfig"/> for its network, or the bound is outside it.</exception>
+    /// <exception cref="InvalidOperationException">A vote or proposal needs a Plutus script that was given to the builder or that a spent or reference input holds: TxBuilder cannot give its redeemer. A native script there is not refused, nor a script that nobody gives.</exception>
     public Task<Transaction> CompleteAsync(CancellationToken cancellationToken = default) =>
         CompleteAsync(new TransactionBuilder(), cancellationToken);
 
@@ -539,6 +540,7 @@ public class TxBuilder
     /// <param name="draft">The draft to complete. It may not carry a signature, may not have its redeemers set by index, may not name an input or reference input that this builder names too, and sets collateral only when a script runs.</param>
     /// <param name="cancellationToken">Cancels the provider calls the completion makes; an external evaluator gets it too.</param>
     /// <exception cref="SlotConversionException">A script runs on a transaction with a validity bound and the provider has no <see cref="SlotNetworkConfig"/> for its network, or the bound is outside it.</exception>
+    /// <exception cref="InvalidOperationException">A vote or proposal needs a Plutus script that was given to the builder or that a spent or reference input holds: TxBuilder cannot give its redeemer. A native script there is not refused, nor a script that nobody gives.</exception>
     public async Task<Transaction> CompleteAsync(TransactionBuilder draft, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(draft);
@@ -822,7 +824,15 @@ public class TxBuilder
                 _ = script is MultiSigScript native ? builder.AddNativeScript(native.NativeScript) : builder.AddPlutusScript(script);
             }
         }
-        return CollectScripts(builder, holders);
+        List<Script> scripts = CollectScripts(builder, holders);
+        // No road of TxBuilder gives a vote or a proposal its redeemer: a Plutus script that a script voter or a proposal's policy needs is refused here, not by the node.
+        IEnumerable<ScriptHash> unredeemed = (builder.Votes?.Value.Keys.AsEnumerable() ?? []).Where(voter => voter.Tag is 1 or 3).Select(voter => new ScriptHash(voter.Hash.AsSpan()))
+            .Concat((builder.ProposalProcedures?.AsEnumerable() ?? []).Select(proposal => proposal.GovAction.PolicyHash).OfType<ScriptHash>());
+        if (scripts.Select(script => script.Hash()).Intersect(unredeemed).ToArray() is [ScriptHash unanswered, ..])
+        {
+            throw new InvalidOperationException($"A vote or proposal needs Plutus script {unanswered}, whose redeemer TxBuilder cannot give; build the transaction on TransactionBuilder with SetRedeemers.");
+        }
+        return scripts;
 
         bool Held(ScriptHash hash) => ResolveScriptFromOutputs(holders, hash) is { };
     }
@@ -944,10 +954,22 @@ public class TxBuilder
             {
                 return false;
             }
-            // Collateral can overlap spending under the ledger rules, but first use any other candidates.
-            List<ResolvedInput> remaining = [.. pool.Where(candidate => !(builder.CollateralInputs ?? []).Any(input => InputComparer.Compare(input, candidate.Outref) == 0))];
-            List<ResolvedInput> selected = Choose(remaining, request, orLargest, _coinSelectionStrategy);
-            if (selected.Count == 0 && remaining.Count < pool.Count)
+            // Collateral can overlap spending under the ledger rules, but first use any other candidates, and a UTxO that carries a script last: spending it takes the script off the chain.
+            // An input takes at least 36 bytes of the body, so one selection takes no more inputs than the maximum transaction size holds.
+            List<ResolvedInput> scriptless = [.. pool.Where(candidate => candidate.Output is not PostAlonzoTransactionOutput { ScriptRef: { } })];
+            List<ResolvedInput> remaining = [.. scriptless.Where(candidate => !(builder.CollateralInputs ?? []).Any(input => InputComparer.Compare(input, candidate.Outref) == 0))];
+            int limit = builder.ProtocolParams?.MaxTransactionSize is { } size ? int.CreateSaturating(size / 36) : int.MaxValue;
+            List<ResolvedInput> selected = Choose(remaining, request, orLargest, _coinSelectionStrategy, limit);
+            if (selected.Count == 0 && remaining.Count < scriptless.Count)
+            {
+                selected = Choose(scriptless, request, orLargest, _coinSelectionStrategy, limit);
+            }
+            if (selected.Count == 0 && scriptless.Count < pool.Count)
+            {
+                selected = Choose(pool, request, orLargest, _coinSelectionStrategy, limit);
+            }
+            // Only more inputs than the size holds may cover the need: they are selected, and the size check refuses the transaction with its size.
+            if (selected.Count == 0 && limit < pool.Count)
             {
                 selected = Choose(pool, request, orLargest, _coinSelectionStrategy);
             }
@@ -983,12 +1005,12 @@ public class TxBuilder
     }
 
     internal static List<ResolvedInput> Choose(List<ResolvedInput> candidates, OutputValue request, bool orLargest,
-        CoinSelectionStrategy strategy = CoinSelectionStrategy.LargestFirst)
+        CoinSelectionStrategy strategy = CoinSelectionStrategy.LargestFirst, int maxInputs = int.MaxValue)
     {
         List<ResolvedInput> selected;
         try
         {
-            selected = CoinSelectionUtil.Select(candidates, [request], strategy).Inputs;
+            selected = CoinSelectionUtil.Select(candidates, [request], strategy, maxInputs).Inputs;
         }
         catch (InvalidOperationException)
         {
