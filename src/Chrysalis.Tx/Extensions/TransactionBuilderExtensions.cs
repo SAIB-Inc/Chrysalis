@@ -174,6 +174,11 @@ public static class TransactionBuilderExtensions
         {
             _ = builder.SetTotalCollateral(balance);
         }
+        else if (collateral.HasValue && builder.CollateralReturn.HasValue && !builder.TotalCollateral.HasValue)
+        {
+            // The ledger makes the total optional, but a return is priced with one: PriceStructure writes the total it solves.
+            _ = builder.SetTotalCollateral(0);
+        }
         (PostMaryTransaction draft, ulong signingDelta) = builder.BuildDraft(requirements, minimumKeys);
         return FeeSolver.Prepare(draft, pp, inputs with
         {

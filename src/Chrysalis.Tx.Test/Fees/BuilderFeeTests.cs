@@ -698,6 +698,22 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(collateral.Output.Amount.Lovelace - required, tx.Body.CollateralReturn!.Value.Amount.Lovelace);
     }
 
+    // A collateral return without a total, as the documentation of CalculateFee advises: the price writes both.
+    [Fact]
+    public void AReturnWithoutATotalGetsBothCollateralIntegers()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F09"));
+        ResolvedInput spend = Utxo(1, 5_000_000), collateral = Utxo(2, 2_000_000);
+        TransactionBuilder b = Low(pp, spend, 2_000_000).AddCollateral(collateral.Outref)
+            .SetCollateralReturn(PostAlonzoTransactionOutput.Create(PayAddress, Lovelace.Create(2_000_000)));
+        _ = b.CalculateFee([], resolvedInputs: [spend, collateral]);
+        PostMaryTransaction tx = Modern(b.Build());
+        Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), b.Fee);
+        ulong required = FeeEngine.RequiredCollateral(b.Fee, pp.CollateralPercentage!.Value);
+        Assert.Equal(required, tx.Body.TotalCollateral);
+        Assert.Equal(collateral.Output.Amount.Lovelace - required, tx.Body.CollateralReturn!.Value.Amount.Lovelace);
+    }
+
     [Fact]
     public void TokenBearingChangeCannotBeAbsorbed()
     {

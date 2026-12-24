@@ -1134,7 +1134,13 @@ public static class ScriptContextBuilder
         VmConstr scriptInfo = BuildScriptPurpose(redeemer, sortedInputs, sortedMint, certificates, sortedWithdrawals, sortedVoters, proposals, protocolVersion);
         if (redeemer.Tag == 0)
         {
-            VmPlutusData? datum = OutputDatum(sortedInputs[(int)redeemer.Index].Output, lookupTable);
+            (TransactionInput input, TransactionOutput output) = sortedInputs[(int)redeemer.Index];
+            VmPlutusData? datum = OutputDatum(output, lookupTable);
+            // CIP-69 frees a V3 spend only from an absent datum: a datum hash still needs its datum, as for V1 and V2.
+            if (datum is null && output.DatumHash is { } hash)
+            {
+                throw new InvalidOperationException($"Plutus V3 spend {input.TransactionId}#{input.Index}: datum hash {hash} has no datum in the witness set.");
+            }
             scriptInfo = Constr(1, scriptInfo.Fields[0], datum is null ? OptionNone() : OptionSome(datum));
         }
         VmPlutusData redeemerData = CodecPlutusDataToVm(CborSerializer.Deserialize<CodecPlutusData>(redeemer.DataCbor));

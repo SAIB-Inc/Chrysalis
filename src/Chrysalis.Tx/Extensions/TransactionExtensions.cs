@@ -48,6 +48,7 @@ public static class TransactionExtensions
     /// <summary>
     /// Signs a transaction with a wallet's keys: always the payment key, and the stake key too when the body requires it through a certificate, a withdrawal from <see cref="HdWallet.StakeAddress"/> or the required signers.
     /// Votes never ask for the stake key, since it is not a voter credential. The witnesses are added as <see cref="Sign(Transaction, PrivateKey[])"/> adds them.
+    /// A wallet whose stake key alone the body requires, as when it only withdraws or delegates while another wallet pays, signs with <see cref="Sign(Transaction, PrivateKey)"/> and its <see cref="HdWallet.StakeKey"/> instead: a builder prices the fee for the keys the body requires, and the payment witness this method adds would leave it short.
     /// </summary>
     public static Transaction Sign(this Transaction self, HdWallet wallet)
     {

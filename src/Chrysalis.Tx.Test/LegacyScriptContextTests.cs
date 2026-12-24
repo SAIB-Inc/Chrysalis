@@ -92,6 +92,8 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
     [InlineData(2, "none")]
     [InlineData(2, "unmatched")]
     [InlineData(2, "mismatched")]
+    [InlineData(3, "unmatched")]
+    [InlineData(3, "mismatched")]
     public void ASpendWithoutItsDatumIsRefused(int language, string how)
     {
         (TransactionBuilder builder, ResolvedInput input) = Spend(Probe(language, "datum red ctx"),

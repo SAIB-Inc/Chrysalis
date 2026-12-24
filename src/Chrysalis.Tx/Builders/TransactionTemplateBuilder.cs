@@ -135,6 +135,7 @@ public sealed class TransactionTemplateBuilder<T>
     /// <summary>
     /// Adds a pre-build hook for custom transaction modifications.
     /// The template's generated redeemers are built after every hook, against the inputs, reference inputs, mint and withdrawals the hooks leave.
+    /// An output with an Id and an AssociatedInputId is found again by its bytes after each hook; one a hook changes where it stands, leaving as many outputs, keeps its index, and one a hook removes fails the build.
     /// </summary>
     /// <param name="preBuildHook">The hook to execute before building.</param>
     public TransactionTemplateBuilder<T> AddPreBuildHook(PreBuildHook<T> preBuildHook)
@@ -473,7 +474,9 @@ public sealed class TransactionTemplateBuilder<T>
                 }
             }
 
+            List<TransactionOutput> outputs = [.. context.TxBuilder.Outputs];
             hook(context.TxBuilder, mapping, param);
+            FindNamedOutputs(context, outputs);
         }
 
         // Pre-build hooks can add references directly to the builder.
@@ -662,12 +665,15 @@ public sealed class TransactionTemplateBuilder<T>
             mapping.AddReferenceInput(refInputId, (ulong)refInputIndex);
         }
 
+        // Finalize takes out a change a hook marked and adds the template's own last: an output after it stands one place earlier in the transaction.
+        int marked = buildContext.TxBuilder.ChangeOutputIndex ?? int.MaxValue;
+
         // An Id whose input a hook removed passes on no outputs; "fee" names outputs tied to no input.
         foreach ((string inputId, Dictionary<string, int> outputsDict) in buildContext.AssociationsByInputId.Where(association => association.Key == "fee" || inputIdToIndex.ContainsKey(association.Key)))
         {
             foreach ((string outputId, int outputIndex) in outputsDict)
             {
-                mapping.AddOutput(inputId, outputId, (ulong)outputIndex);
+                mapping.AddOutput(inputId, outputId, (ulong)(outputIndex > marked ? outputIndex - 1 : outputIndex));
             }
         }
 
@@ -1010,6 +1016,27 @@ public sealed class TransactionTemplateBuilder<T>
             }
         }
         return indexedAssociations;
+    }
+
+    // A hook may move outputs: each named output is found again by its bytes, the n-th of equal outputs as the n-th. One found nowhere was
+    // changed where it stands when the hook left as many outputs as before and none of them stands there now; else the hook removed it.
+    private static void FindNamedOutputs(BuildContext context, List<TransactionOutput> before)
+    {
+        IReadOnlyList<TransactionOutput> after = context.TxBuilder.Outputs;
+        foreach (Dictionary<string, int> outputIndices in context.AssociationsByInputId.Values)
+        {
+            foreach ((string outputId, int index) in outputIndices.ToList())
+            {
+                int rank = before.Take(index).Count(output => Same(output, before[index]));
+                int found = Enumerable.Range(0, after.Count).Where(at => Same(after[at], before[index])).Skip(rank).FirstOrDefault(-1);
+                bool changed = found < 0 && after.Count == before.Count && !before.Exists(output => Same(output, after[index]));
+                outputIndices[outputId] = found >= 0 ? found : changed ? index
+                    : throw new InvalidOperationException($"A pre-build hook removed the output \"{outputId}\": a hook may move an output that has an Id, or change it where it stands if it leaves as many outputs.");
+            }
+        }
+
+        static bool Same(TransactionOutput left, TransactionOutput right) =>
+            CborSerializer.SerializeToMemory(left).Span.SequenceEqual(CborSerializer.SerializeToMemory(right).Span);
     }
 
     private static Dictionary<string, string> MergeParties(Dictionary<string, string> staticParties, string? changeParty, Dictionary<string, (string address, bool isChange)> dynamicParties)

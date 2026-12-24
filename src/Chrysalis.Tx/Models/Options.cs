@@ -16,7 +16,7 @@ namespace Chrysalis.Tx.Models;
 /// <summary>
 /// Configuration options for transaction inputs.
 /// </summary>
-/// <remarks>An input that a key locks can also serve as collateral, one that belongs to someone else only when the payers' UTxOs do not suffice and no pre-build hook names collateral. A hook that names it with <see cref="TransactionBuilder.AddCollateral(TransactionInput)"/> also sets its total and return: without them a failing script takes all of it.</remarks>
+/// <remarks>An input that a key locks can also serve as collateral, one that belongs to someone else only when the payers' UTxOs do not suffice and no pre-build hook names collateral. A hook that names it with <see cref="TransactionBuilder.AddCollateral(TransactionInput)"/> must also set its return (<see cref="TransactionBuilder.SetCollateralReturn(TransactionOutput)"/>): without it a failing script takes all of it.</remarks>
 /// <typeparam name="T">The transaction parameter type.</typeparam>
 public record InputOptions<T>
 {

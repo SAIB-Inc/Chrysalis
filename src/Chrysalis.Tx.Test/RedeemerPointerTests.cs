@@ -731,6 +731,84 @@ public sealed class RedeemerPointerTests
         Assert.Equal(expected, Pointers(await Build(template)));
     }
 
+    /// <summary>An output Id follows its output through a pre-build hook. "tip" is written as the template's own output is, so it is the second of two equal outputs: a hook that puts another output first
+    /// moves it to 2, one that changes it where it stands keeps it at 1, and one that removes it fails the build by its Id, also when the other output takes its place.</summary>
+    [Theory]
+    [InlineData("moved", 2)]
+    [InlineData("changed", 1)]
+    [InlineData("removed", null)]
+    [InlineData("replaced", null)] // as many outputs as before, and the one now at 1 was at 0
+    public async Task AnOutputIdFollowsItsOutputThroughAHook(string hook, int? index)
+    {
+        TransactionOutput extra = PostAlonzoTransactionOutput.Create(new AddressBytes(Funds.Output.Address), Lovelace.Create(3_000_000));
+        TransactionTemplateBuilder<int> template = Template()
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); options.AssociatedInputId = "fee"; options.Id = "tip"; })
+            .AddMint((options, _) =>
+            {
+                options.Policy = PolicyId.Parse(A);
+                options.Assets["01"] = 1;
+                options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("fee").OutputIndexes["tip"]));
+            })
+            .AddPreBuildHook((builder, _, _) => builder.SetOutputs(hook switch
+            {
+                "moved" => [extra, .. builder.Outputs],
+                "changed" => [builder.Outputs[0], extra],
+                "removed" => [builder.Outputs[0]],
+                "replaced" => [extra, builder.Outputs[0]],
+                _ => throw new ArgumentOutOfRangeException(nameof(hook))
+            }));
+
+        if (index is not { } read)
+        {
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template.Build(eval: false)(0, TestContext.Current.CancellationToken));
+            Assert.Equal("A pre-build hook removed the output \"tip\": a hook may move an output that has an Id, or change it where it stands if it leaves as many outputs.", error.Message);
+            return;
+        }
+
+        Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, 0)] = Data(read) };
+        Assert.Equal(expected, Pointers(await Build(template)));
+    }
+
+    /// <summary>A change that a pre-build hook marks leaves the transaction, and the template's own change goes last: "tip", which the hook writes after the marked output,
+    /// is at 2 among the hook's outputs and at 1 in the transaction, where its redeemer points.</summary>
+    [Fact]
+    public async Task AnOutputIdAfterAChangeAHookMarksPointsAtItsPlaceInTheTransaction()
+    {
+        TransactionOutput extra = PostAlonzoTransactionOutput.Create(new AddressBytes(Funds.Output.Address), Lovelace.Create(3_000_000));
+        TransactionTemplateBuilder<int> template = Template()
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); options.AssociatedInputId = "fee"; options.Id = "tip"; })
+            .AddMint((options, _) =>
+            {
+                options.Policy = PolicyId.Parse(A);
+                options.Assets["01"] = 1;
+                options.SetRedeemerBuilder((mapping, _, _) => PlutusInt.Create((int)mapping.GetInput("fee").OutputIndexes["tip"]));
+            })
+            .AddPreBuildHook((builder, _, _) =>
+            {
+                TransactionOutput[] outputs = [.. builder.Outputs];
+                _ = builder.SetOutputs([]).AddOutput(extra, isChange: true).AddOutput(outputs[0]).AddOutput(outputs[1]);
+            });
+
+        Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, 0)] = Data(1) };
+        Assert.Equal(expected, Pointers(await Build(template)));
+    }
+
+    /// <summary>A later pre-build hook reads the index the hook before it left an output with an Id: the first hook swaps "paid" (1) and the template's own output,
+    /// which differ in amount, so the second reads 0.</summary>
+    [Fact]
+    public async Task ALaterHookReadsTheIndexAnEarlierHookLeftAnOutput()
+    {
+        int read = -1;
+        TransactionTemplateBuilder<int> template = Template()
+            .AddInput((options, _) => { options.Utxo = Utxo(0x20, 20_000_000); options.Id = "anchor"; })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(3_000_000); options.AssociatedInputId = "anchor"; options.Id = "paid"; })
+            .AddPreBuildHook((builder, _, _) => builder.SetOutputs([builder.Outputs[1], builder.Outputs[0]]))
+            .AddPreBuildHook((_, mapping, _) => read = (int)mapping.GetInput("anchor").OutputIndexes["paid"]);
+
+        _ = await Build(template);
+        Assert.Equal(0, read);
+    }
+
     /// <summary>"fee" is the template's own Id for outputs tied to no input, so an input config that takes it is refused.</summary>
     [Fact]
     public async Task AnInputConfigThatTakesTheIdFeeIsRefused()
