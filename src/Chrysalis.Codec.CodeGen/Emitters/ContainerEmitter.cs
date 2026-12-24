@@ -13,11 +13,6 @@ public sealed partial class CborSerializerCodeGen
                 return sb;
             }
 
-            if (metadata.Properties.Count > 1)
-            {
-                throw new InvalidOperationException($"Container types must have at most one property. {metadata.FullyQualifiedName}");
-            }
-
             _ = Emitter.EmitCborReaderInstance(sb, "data");
 
             if (metadata.IsRecordStruct)
@@ -42,11 +37,6 @@ public sealed partial class CborSerializerCodeGen
             if (metadata.Properties.Count == 0)
             {
                 return sb;
-            }
-
-            if (metadata.Properties.Count > 1)
-            {
-                throw new InvalidOperationException($"Container types must have at most one property. {metadata.FullyQualifiedName}");
             }
 
             _ = Emitter.EmitPreservedRawWriter(sb);
