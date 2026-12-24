@@ -87,7 +87,7 @@ internal sealed class ContextStack
         if (_top > 0)
         {
             ref ContextFrame f = ref _frames[--_top];
-            // Clear reference fields to allow GC (CekValue struct has references inside)
+            // Clear reference fields to allow GC (a CekValue is a record class: Value holds a reference to a heap object)
             f.Value = null;
             f.Term = null;
             f.Env = null;

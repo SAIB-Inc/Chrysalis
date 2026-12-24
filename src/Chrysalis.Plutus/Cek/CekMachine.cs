@@ -282,11 +282,7 @@ public sealed class CekMachine
                             throw new EvaluationException(
                                 $"builtin {func}: too many forces (expected {expectedForces})");
                         }
-                        int expectedArity = func.Arity();
-                        _returnValue = 1 == expectedForces && expectedArity == 0
-                            ? CallBuiltin(func, [])
-                            : new VBuiltin(func, 1,
-                                expectedArity > 0 ? new CekValue[expectedArity] : [], 0);
+                        _returnValue = new VBuiltin(func, 1, new CekValue[func.Arity()], 0);
                     }
                     else
                     {
@@ -586,10 +582,7 @@ public sealed class CekMachine
                     }
 
                     int newForces = builtin.Forces + 1;
-                    int expectedArity = builtin.Function.Arity();
-                    _returnValue = newForces == expectedForces && expectedArity == 0
-                        ? CallBuiltin(builtin.Function, [])
-                        : new VBuiltin(builtin.Function, newForces, builtin.Args, builtin.ArgCount);
+                    _returnValue = new VBuiltin(builtin.Function, newForces, builtin.Args, builtin.ArgCount);
                     break;
                 }
 

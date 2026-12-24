@@ -7,10 +7,24 @@ namespace Chrysalis.Plutus.Types;
 /// <summary>
 /// A UPLC constant value. Represents all built-in types supported by Plutus Core.
 /// Two constants are equal, and hash alike, when they have the same types and hold the same values at any depth.
+/// A constant that takes an <see cref="ImmutableArray{T}"/> refuses a default one, an array that was never set and holds no list,
+/// with an <see cref="ArgumentException"/>; an empty array is the list with no items.
 /// </summary>
 public abstract record Constant
 {
     public abstract ConstantType ConstantType { get; }
+
+    // A default ImmutableArray holds no list, not even an empty one, and its first read is a NullReferenceException.
+    // A constant refuses one where it is made or set, so the machine never meets it.
+    internal static ImmutableArray<T> NotDefault<T>(ImmutableArray<T> items, string parameter)
+    {
+        if (items.IsDefault)
+        {
+            throw new ArgumentException("The array is default, not empty; give [] for no items.", parameter);
+        }
+
+        return items;
+    }
 
     private record struct PairCursor(Constant A, Constant B, int Index, int Count);
 
@@ -226,14 +240,14 @@ public sealed record UnitConstant : Constant
 
 public sealed record ListConstant(ConstantType ItemType, ImmutableArray<Constant> Values) : Constant
 {
-    private readonly ImmutableArray<Constant> _items = Values;
+    private readonly ImmutableArray<Constant> _items = NotDefault(Values, nameof(Values));
     internal int Offset { get; init; }
     public ImmutableArray<Constant> Values
     {
         get => Offset == 0 ? _items : ImmutableArray.Create(_items, Offset, _items.Length - Offset);
         init
         {
-            _items = value;
+            _items = NotDefault(value, nameof(Values));
             Offset = 0;
         }
     }
@@ -295,6 +309,12 @@ public sealed record Bls12381MlResultConstant(ReadOnlyMemory<byte> Value) : Cons
 
 public sealed record ArrayConstant(ConstantType ItemType, ImmutableArray<Constant> Values) : Constant
 {
+    public ImmutableArray<Constant> Values
+    {
+        get;
+        init => field = NotDefault(value, nameof(Values));
+    } = NotDefault(Values, nameof(Values));
+
     public override ConstantType ConstantType => new ArrayType(ItemType);
 
     public bool Equals(ArrayConstant? other) => ContentEquals(this, other);
@@ -317,6 +337,12 @@ public sealed record TokenEntry(ReadOnlyMemory<byte> Name, BigInteger Quantity)
 
 public sealed record CurrencyEntry(ReadOnlyMemory<byte> Currency, ImmutableArray<TokenEntry> Tokens)
 {
+    public ImmutableArray<TokenEntry> Tokens
+    {
+        get;
+        init => field = Constant.NotDefault(value, nameof(Tokens));
+    } = Constant.NotDefault(Tokens, nameof(Tokens));
+
     public bool Equals(CurrencyEntry? other) =>
         other is not null && Currency.Span.SequenceEqual(other.Currency.Span) && Tokens.AsSpan().SequenceEqual(other.Tokens.AsSpan());
 
@@ -335,6 +361,12 @@ public sealed record CurrencyEntry(ReadOnlyMemory<byte> Currency, ImmutableArray
 
 public sealed record LedgerValue(ImmutableArray<CurrencyEntry> Entries)
 {
+    public ImmutableArray<CurrencyEntry> Entries
+    {
+        get;
+        init => field = Constant.NotDefault(value, nameof(Entries));
+    } = Constant.NotDefault(Entries, nameof(Entries));
+
     internal const int MaxKeyLength = 32;
     internal static readonly BigInteger QuantityMax = (BigInteger.One << 127) - 1;
     internal static readonly BigInteger QuantityMin = -(BigInteger.One << 127);
