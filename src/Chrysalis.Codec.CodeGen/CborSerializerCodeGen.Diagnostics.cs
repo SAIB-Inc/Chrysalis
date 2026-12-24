@@ -116,6 +116,16 @@ public sealed partial class CborSerializerCodeGen
         "Record struct '{0}' declares members in a parameter list, whose properties the compiler implements and the generator cannot; declare each member as `public partial T X {{ get; }}` instead",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor SharedMapKey = new(
+        "CHCB024", "Two members with one [CborProperty] key",
+        "Member '{0}' of the map '{1}' has the key {2}, which member '{3}' has before it, and a map reads each key into one member; give '{0}' a key of its own with [CborProperty]",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor EarlyUnionHint = new(
+        "CHCB026", "[CborUnionHint] declared before its discriminant member",
+        "Member '{0}' of '{1}' has a [CborUnionHint] on '{2}', which comes after it, so the generated code would switch on '{2}' before reading it; move '{0}' after '{2}'",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     private static readonly DiagnosticDescriptor UnorderedPartMember = new(
         "CHCB027", "Member without [CborOrder] in a type of several parts",
         "Member '{0}' of '{1}' has no [CborOrder], but the members of '{1}' come from more than one part, so the order of the files would decide its place in the encoding; give every member of '{1}' a [CborOrder]",

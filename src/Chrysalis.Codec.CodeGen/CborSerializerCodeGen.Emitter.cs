@@ -781,6 +781,6 @@ public sealed partial class CborSerializerCodeGen
             _ => (PrimitiveFamily.None, "")
         };
 
-        private static bool IsPrimitiveType(string type) => GetPrimitiveReader(StripOuterNullability(type)).Family != PrimitiveFamily.None;
+        internal static bool IsPrimitiveType(string type) => GetPrimitiveReader(StripOuterNullability(type)).Family != PrimitiveFamily.None;
     }
 }
