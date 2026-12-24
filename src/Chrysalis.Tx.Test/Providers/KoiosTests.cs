@@ -291,11 +291,9 @@ public class KoiosTests
     [InlineData("null-inline-datum-bytes")]
     [InlineData("short-datum-hash")]
     [InlineData("plutus-v4")]
-    [InlineData("multisig-type")]
     [InlineData("plutus-hash-mismatch")]
     [InlineData("plutus-truncated-cbor")]
     [InlineData("plutus-trailing-byte")]
-    [InlineData("native-hash-mismatch")]
     [InlineData("native-unknown-type")]
     [InlineData("outref-other-output")]
     [InlineData("outref-wrong-hash")]
@@ -327,11 +325,9 @@ public class KoiosTests
             "null-inline-datum-bytes" => MutateRow(0, row => row["inline_datum"] = new JsonObject { ["bytes"] = null }),
             "short-datum-hash" => MutateRow(0, row => row["datum_hash"] = new string('a', 62)),
             "plutus-v4" => MutateRow(4, row => row["reference_script"]!["type"] = "plutusV4"),
-            "multisig-type" => MutateRow(6, row => row["reference_script"]!["type"] = "multisig"),
             "plutus-hash-mismatch" => MutateRow(4, row => row["reference_script"]!["hash"] = new string('0', 56)),
             "plutus-truncated-cbor" => MutateRow(4, row => row["reference_script"]!["bytes"] = "5f"),
             "plutus-trailing-byte" => MutateRow(5, row => row["reference_script"]!["bytes"] = "4645010100249900"),
-            "native-hash-mismatch" => MutateRow(6, row => row["reference_script"]!["hash"] = new string('0', 56)),
             "native-unknown-type" => MutateRow(6, row => row["reference_script"]!["value"] = new JsonObject { ["type"] = "unknown" }),
             "outref-other-output" => new JsonArray(FixtureRow(0)).ToJsonString(),
             "outref-wrong-hash" => MutateRow(1, row => row["tx_hash"] = new string('2', 64)),
@@ -367,6 +363,100 @@ public class KoiosTests
         Assert.Contains("unusable response", error.Message, StringComparison.Ordinal);
         Assert.Null(error.InnerException);
         Assert.Single(stub.Requests);
+    }
+
+    // The JSON of a native script that the ledger accepts but JSON cannot rebuild: `all` of one key, written as an indefinite list.
+    internal static readonly string UnbuiltScriptJson = $$"""{"type":"all","scripts":[{"type":"sig","keyHash":"{{new string('0', 56)}}"}]}""";
+
+    // A transaction whose output 0, at BlockfrostTests.Address, holds that script, and whose witness set holds an empty list, as one made
+    // before Conway may; with its script bytes, id and script hash. A failed one also holds that output as its collateral return, numbered 1.
+    internal static (byte[] Transaction, byte[] Script, TxId Id, ScriptHash Hash) UnbuiltScriptTransaction(bool failed = false)
+    {
+        byte[] native = [0x82, 0x01, 0x9f, 0x82, 0x00, 0x58, 0x1c, .. new byte[28], 0xff];
+        byte[] output = [0xa3, 0x00, 0x58, 0x1d, 0x60, .. new byte[28], 0x01, 0x1a, 0x00, 0x1e, 0x84, 0x80, 0x03, 0xd8, 0x18, 0x58, 0x26, 0x82, 0x00, .. native];
+        byte[] fields = [0x00, 0x81, 0x82, 0x58, 0x20, .. new byte[32], 0x00, 0x01, 0x81, .. output, 0x02, 0x00];
+        byte[] body = failed ? [0xa4, .. fields, 0x10, .. output] : [0xa3, .. fields];
+        return ([0x84, .. body, 0xa1, 0x00, 0x80, failed ? (byte)0xf4 : (byte)0xf5, 0xf6], [0x82, 0x00, .. native],
+            new TxId(Chrysalis.Wallet.Utils.HashUtil.Blake2b256(body)), new ScriptHash(Chrysalis.Wallet.Utils.HashUtil.Blake2b224([0x00, .. native])));
+    }
+
+    [Theory]
+    [InlineData("timelock")]
+    [InlineData("multisig")]
+    public async Task NativeScriptOfMoreThan23ScriptsTakesTheLedgerForm(string type)
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        string[] keys = [.. Enumerable.Range(1, 24).Select(i => Convert.ToHexStringLower(Enumerable.Repeat((byte)i, 28).ToArray()))];
+        NativeScript[] scripts = [.. keys.Select(key => ScriptPubKey.Create(KeyHash.Parse(key)))];
+        Script expected = MultiSigScript.Create(ScriptAll.Create(CborList.Create(scripts, isIndefinite: true)));
+        JsonObject row = FixtureRow(6);
+        row["reference_script"] = new JsonObject
+        {
+            ["type"] = type,
+            ["hash"] = expected.HashHex(),
+            ["value"] = new JsonObject { ["type"] = "all", ["scripts"] = new JsonArray([.. keys.Select(key => new JsonObject { ["type"] = "sig", ["keyHash"] = key })]) }
+        };
+        string rows = new JsonArray(row).ToJsonString();
+        int calls = 0;
+        using StubHttpHandler stub = new(_ => StubHttpHandler.Json(++calls == 1 ? rows : "[]"));
+        using Koios koios = Create(stub);
+        ResolvedInput input = Assert.Single(await koios.GetUtxosAsync([MainAddress], timeout.Token));
+        Assert.Equal(CborSerializer.Serialize(expected), input.Output.ScriptRef?.ToArray());
+        Assert.Equal(2, stub.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OutputWhoseScriptJsonCannotRebuildComesFromItsTransaction(bool stored)
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        (byte[] tx, byte[] script, TxId id, ScriptHash hash) = UnbuiltScriptTransaction();
+        JsonObject row = JsonNode.Parse(RowJson(0, BlockfrostTests.Address))!.AsObject();
+        row["tx_hash"] = id.ToString();
+        row["reference_script"] = new JsonObject { ["type"] = "timelock", ["hash"] = hash.ToString(), ["value"] = JsonNode.Parse(UnbuiltScriptJson) };
+        string rows = new JsonArray(row).ToJsonString();
+        string transactions = stored ? $$"""[{"tx_hash":"{{id}}","cbor":"{{Convert.ToHexStringLower(tx)}}"}]""" : "[]";
+        using StubHttpHandler stub = new(request => StubHttpHandler.Json(request.RequestUri!.AbsolutePath.EndsWith("/tx_cbor", StringComparison.Ordinal)
+            ? transactions : QueryInt(request.RequestUri!, "offset") == 0 ? rows : "[]"));
+        using Koios koios = Create(stub);
+        if (stored)
+        {
+            ResolvedInput input = Assert.Single(await koios.GetUtxosAsync([MainAddress], timeout.Token));
+            Assert.Equal(script, input.Output.ScriptRef?.ToArray());
+            Assert.Equal(3, stub.Requests.Count);
+            return;
+        }
+        ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => koios.GetUtxosAsync([MainAddress], timeout.Token));
+        Assert.Equal($"Koios GetUtxosAsync: unusable response: script hash differs from the requested hash for output {id}#0", error.Message);
+        Assert.Equal(2, stub.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ScriptOutputChecksTheIdAndTakesTheCollateralReturnOfAFailedTransaction(bool failed)
+    {
+        (byte[] tx, byte[] script, TxId id, ScriptHash hash) = UnbuiltScriptTransaction(failed);
+        if (failed)
+        {
+            Assert.Equal(script, ProviderValues.ScriptOutput(tx, TransactionInput.Create(id, 1), hash, "Koios", "GetUtxosAsync").ScriptRef?.ToArray());
+            return;
+        }
+        ProviderException error = Assert.Throws<ProviderException>(() => ProviderValues.ScriptOutput(tx, TransactionInput.Create(BlockfrostTests.HashId, 0), hash, "Koios", "GetUtxosAsync"));
+        Assert.Equal("Koios GetUtxosAsync: unusable response: wrong transaction hash", error.Message);
+    }
+
+    [Fact]
+    public async Task OutputAtAByronAddressIsRead()
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        const string byron = "Ae2tdPwUPEZLs4HtbuNey7tK4hTKrwNwYtGqp7bDfCy2WdR3P6735W5Yfpe";
+        int calls = 0;
+        using StubHttpHandler stub = new(_ => StubHttpHandler.Json(++calls == 1 ? $"[{RowJson(0, byron)}]" : "[]"));
+        using Koios koios = Create(stub);
+        ResolvedInput input = Assert.Single(await koios.GetUtxosAsync([MainAddress], timeout.Token));
+        Assert.Equal(WalletAddress.FromBase58(byron).ToBytes(), input.Output.Address.ToArray());
     }
 
     [Fact]

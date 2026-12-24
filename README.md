@@ -192,6 +192,8 @@ Console.WriteLine($"TxBuilder: submitted {await provider.SubmitTransactionAsync(
 return 0;
 ```
 
+With Blockfrost, an address read can return an output without its reference script: the service may give that script's hash as null. The node refuses a transaction that spends such an output, for too small a fee (`FeeTooSmallUTxO`). Read an output that may hold a reference script with `GetUtxoByOutRefAsync`, which returns the script.
+
 ### Value arithmetic
 
 ```csharp

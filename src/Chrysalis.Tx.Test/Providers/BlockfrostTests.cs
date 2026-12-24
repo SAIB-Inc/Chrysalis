@@ -434,6 +434,25 @@ public class BlockfrostTests
         Assert.Equal(CborSerializer.Serialize(example.Script), CborSerializer.Serialize(actual.NativeScript));
     }
 
+    [Fact]
+    public async Task OutputWhoseScriptJsonCannotRebuildComesFromItsTransaction()
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        (byte[] tx, byte[] script, TxId id, ScriptHash hash) = KoiosTests.UnbuiltScriptTransaction();
+        string utxos = $$"""[{"tx_hash":"{{id}}","output_index":0,"address":"{{Address}}","amount":[{"unit":"lovelace","quantity":"2000000"}],"reference_script_hash":"{{hash}}"}]""";
+        using StubHttpHandler stub = new(request => StubHttpHandler.Json(request.RequestUri!.AbsolutePath switch
+        {
+            string path when path.EndsWith("/utxos", StringComparison.Ordinal) => utxos,
+            string path when path.EndsWith("/json", StringComparison.Ordinal) => $$"""{"json":{{KoiosTests.UnbuiltScriptJson}}}""",
+            string path when path.EndsWith("/cbor", StringComparison.Ordinal) => $$"""{"cbor":"{{Convert.ToHexStringLower(tx)}}"}""",
+            _ => """{"type":"timelock"}"""
+        }));
+        using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: stub);
+        ResolvedInput input = Assert.Single(await provider.GetUtxosAsync(Address, timeout.Token));
+        Assert.Equal(script, input.Output.ScriptRef?.ToArray());
+        Assert.Equal($"/txs/{id}/cbor", stub.Requests.Last().Uri);
+    }
+
     [Theory]
     [InlineData("timelock", "null")]
     [InlineData("timelock", "7")]

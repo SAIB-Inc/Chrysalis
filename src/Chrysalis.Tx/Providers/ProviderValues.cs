@@ -52,23 +52,27 @@ internal static class ProviderValues
 
     /// <summary>Maps db-sync native script JSON to a ledger script.</summary>
     /// <param name="json">The native script JSON object.</param>
+    /// <param name="ledgerLists">Whether a list of more than 23 scripts is written indefinite, as the ledger writes it.</param>
     /// <returns>The decoded ledger native script.</returns>
     /// <exception cref="FormatException">A key hash or numeric field has an invalid format.</exception>
     /// <exception cref="InvalidOperationException">A JSON value has the wrong kind or an unknown script type.</exception>
     /// <exception cref="KeyNotFoundException">A required JSON property is missing.</exception>
-    public static NativeScript NativeScript(JsonElement json) => json.GetProperty("type").GetString() switch
+    public static NativeScript NativeScript(JsonElement json, bool ledgerLists = false) => json.GetProperty("type").GetString() switch
     {
         "sig" => ScriptPubKey.Create(ScriptKeyHash(json.GetProperty("keyHash").GetString())),
-        "all" => ScriptAll.Create(Children(json)),
-        "any" => ScriptAny.Create(Children(json)),
-        "atLeast" => ScriptNOfK.Create(json.GetProperty("required").GetInt64(), Children(json)),
+        "all" => ScriptAll.Create(Children(json, ledgerLists)),
+        "any" => ScriptAny.Create(Children(json, ledgerLists)),
+        "atLeast" => ScriptNOfK.Create(json.GetProperty("required").GetInt64(), Children(json, ledgerLists)),
         "after" => InvalidBefore.Create(json.GetProperty("slot").GetUInt64()),
         "before" => InvalidHereafter.Create(json.GetProperty("slot").GetUInt64()),
         _ => throw new InvalidOperationException("Unknown native script type.")
     };
 
-    private static CborList<NativeScript> Children(JsonElement json) =>
-        CborList.Create(json.GetProperty("scripts").EnumerateArray().Select(NativeScript));
+    private static CborList<NativeScript> Children(JsonElement json, bool ledgerLists)
+    {
+        NativeScript[] children = [.. json.GetProperty("scripts").EnumerateArray().Select(child => NativeScript(child, ledgerLists))];
+        return CborList.Create(children, isIndefinite: ledgerLists && children.Length > 23);
+    }
 
     private static KeyHash ScriptKeyHash(string? hash) => hash is { Length: 56 }
         ? KeyHash.Parse(hash) : throw new FormatException("Invalid native script key hash length.");
@@ -82,6 +86,58 @@ internal static class ProviderValues
         }
         return script;
     }
+
+    /// <summary>Maps db-sync native script JSON to the script with the expected hash. JSON keeps no list form, so lists are written
+    /// definite and, when that gives another hash, as the ledger writes them.</summary>
+    /// <param name="json">The native script JSON object.</param>
+    /// <param name="expectedHash">The script hash the service gave.</param>
+    /// <returns>The script, or null when neither form has the expected hash.</returns>
+    public static Script? HashedScript(JsonElement json, ScriptHash expectedHash)
+    {
+        Script script = MultiSigScript.Create(NativeScript(json));
+        if (script.Hash() == expectedHash) { return script; }
+        script = MultiSigScript.Create(NativeScript(json, ledgerLists: true));
+        return script.Hash() == expectedHash ? script : null;
+    }
+
+    /// <summary>Takes an output whose native reference script its JSON cannot rebuild from the CBOR of the transaction that made it:
+    /// the body's hash proves the transaction, and the script's hash the output.</summary>
+    /// <param name="transaction">The transaction's CBOR, or null when the service has none.</param>
+    /// <param name="outref">The output's reference.</param>
+    /// <param name="scriptHash">The hash of the output's reference script.</param>
+    /// <param name="provider">The fixed provider name.</param>
+    /// <param name="operation">The fixed operation name.</param>
+    /// <returns>The output as the transaction wrote it.</returns>
+    public static TransactionOutput ScriptOutput(byte[]? transaction, TransactionInput outref, ScriptHash scriptHash, string provider, string operation) =>
+        transaction is null
+            ? throw ProviderHttp.Unusable(provider, operation,
+                FormattableString.Invariant($"script hash differs from the requested hash for output {outref.TransactionId}#{outref.Index}"))
+            : ProviderHttp.Map(transaction, bytes =>
+            {
+                // Only the body is read, by its own keys: a whole read takes Conway's rules, which refuse an older transaction's empty witness lists.
+                CborReader reader = new(bytes);
+                reader.ReadBeginArray();
+                _ = reader.ReadSize();
+                TransactionBody body = CborSerializer.Deserialize<TransactionBody>(bytes.AsMemory(bytes.Length - reader.Buffer.Length));
+                _ = reader.ReadDataItem();
+                _ = reader.ReadDataItem();
+                bool failed = !reader.Buffer.IsEmpty && reader.Buffer[0] == 0xf4;
+                if (body.Hash != outref.TransactionId) { throw ProviderHttp.Unusable(provider, operation, "wrong transaction hash"); }
+                TransactionOutput[] outputs = [.. body.Outputs];
+                // A failed transaction made only its collateral return, numbered after its outputs.
+                TransactionOutput? output = (failed, outref.Index.CompareTo((ulong)outputs.Length)) switch
+                {
+                    (false, < 0) => outputs[outref.Index],
+                    (true, 0) => body.CollateralReturn,
+                    _ => null
+                };
+                if (output is not { } found || found.ScriptRef is not { } script)
+                {
+                    throw ProviderHttp.Unusable(provider, operation, "missing output or reference script");
+                }
+                _ = RequireScriptHash(CborSerializer.Deserialize<Script>(script), scriptHash, provider, operation);
+                return CheckedOutput(found);
+            }, provider, operation);
 
     /// <summary>Extracts transaction metadata from CBOR transaction bytes without decoding the body.</summary>
     public static Metadata? TransactionMetadata(ReadOnlyMemory<byte> transaction) =>
@@ -137,4 +193,8 @@ internal static class ProviderValues
         _ = (output.Address, output.Amount, output.DatumHash, output.ScriptRef);
         return output;
     }
+
+    /// <summary>Reads an output's address as a service sends it: Bech32, or Base58 for a Byron address.</summary>
+    public static AddressBytes OutputAddress(string address) => new((address.StartsWith("addr", StringComparison.Ordinal)
+        ? Wallet.Models.Addresses.Address.FromBech32(address) : Wallet.Models.Addresses.Address.FromBase58(address)).ToBytes());
 }

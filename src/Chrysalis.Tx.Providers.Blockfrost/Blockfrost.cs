@@ -17,7 +17,6 @@ using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec;
 using CborReader = SAIB.Cbor.Serialization.CborReader;
-using ChrysalisWallet = Chrysalis.Wallet.Models.Addresses;
 
 namespace Chrysalis.Tx.Providers;
 
@@ -158,6 +157,9 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// <param name="address">The Bech32 address.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A list of resolved inputs.</returns>
+    /// <remarks>An output can come without its reference script when the service gives the script's hash as null, and the node
+    /// refuses a transaction that spends it (<c>FeeTooSmallUTxO</c>). Read an output that may hold a reference script with
+    /// <see cref="GetUtxoByOutRefAsync"/>, which returns the script.</remarks>
     public async Task<List<ResolvedInput>> GetUtxosAsync(string address, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(address);
@@ -186,9 +188,20 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     private async Task<ResolvedInput> ProcessUtxoAsync(BlockfrostUtxo utxo, ulong index, string operation, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Script? script = utxo.ReferenceScriptHash is { } hash
-            ? await GetScriptCachedAsync(ProviderHttp.Map(hash, ScriptHash.Parse, Provider, operation), cancellationToken).ConfigureAwait(false) : null;
-        return ProviderHttp.Map(utxo, item => MapOutput(item, index, script, operation), Provider, operation);
+        ScriptHash? hash = utxo.ReferenceScriptHash is { } text ? ProviderHttp.Map(text, ScriptHash.Parse, Provider, operation) : null;
+        Script? script = hash is { } expected ? await GetScriptCachedAsync(expected, cancellationToken).ConfigureAwait(false) : null;
+        ResolvedInput input = ProviderHttp.Map(utxo, item => MapOutput(item, index, script, operation), Provider, operation);
+        return hash is { } unbuilt && script is null ? await RawOutputAsync(input.Outref, unbuilt, operation, cancellationToken).ConfigureAwait(false) : input;
+    }
+
+    // The output from its transaction's CBOR, for a native reference script that the service's JSON cannot rebuild.
+    private async Task<ResolvedInput> RawOutputAsync(TransactionInput outref, ScriptHash scriptHash, string operation, CancellationToken cancellationToken)
+    {
+        using JsonDocument? body = await _http.GetJsonAsync<JsonDocument>($"txs/{outref.TransactionId}/cbor",
+            operation, IsNotFoundBody, cancellationToken).ConfigureAwait(false);
+        byte[]? transaction = body is null ? null : ProviderHttp.Map(body.RootElement, root => Convert.FromHexString(root.GetProperty("cbor").GetString()
+            ?? throw ProviderHttp.Unusable(Provider, operation, "missing transaction cbor")), Provider, operation);
+        return new(outref, ProviderValues.ScriptOutput(transaction, outref, scriptHash, Provider, operation));
     }
 
     private static ResolvedInput MapOutput(BlockfrostUtxo utxo, ulong index, Script? script, string operation)
@@ -225,17 +238,17 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
             { DataHash: not null } => throw ProviderHttp.Unusable(Provider, operation, "invalid datum hash"),
             _ => null
         };
-        TransactionOutput output = PostAlonzoTransactionOutput.Create(new AddressBytes(ChrysalisWallet.Address.FromBech32(utxo.Address).ToBytes()),
+        TransactionOutput output = PostAlonzoTransactionOutput.Create(ProviderValues.OutputAddress(utxo.Address),
             value, datum, script is { } present ? new CborEncodedValue(CborSerializer.Serialize(present)) : null);
         return new(outref, output);
     }
 
-    private async Task<Script> GetScriptCachedAsync(ScriptHash scriptHash, CancellationToken cancellationToken)
+    private async Task<Script?> GetScriptCachedAsync(ScriptHash scriptHash, CancellationToken cancellationToken)
     {
         if (_scriptCache.TryGetValue(scriptHash, out Script script)) { return script; }
-        script = await GetScriptAsync(scriptHash, cancellationToken).ConfigureAwait(false);
-        _ = _scriptCache.TryAdd(scriptHash, script);
-        return script;
+        Script? read = await ReadScriptAsync(scriptHash, cancellationToken).ConfigureAwait(false);
+        if (read is { } found) { _ = _scriptCache.TryAdd(scriptHash, found); }
+        return read;
     }
 
     /// <summary>
@@ -244,37 +257,41 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// <param name="scriptHash">The script hash.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The script object.</returns>
-    public async Task<Script> GetScriptAsync(ScriptHash scriptHash, CancellationToken cancellationToken = default)
+    public async Task<Script> GetScriptAsync(ScriptHash scriptHash, CancellationToken cancellationToken = default) =>
+        await ReadScriptAsync(scriptHash, cancellationToken).ConfigureAwait(false)
+            ?? throw ProviderHttp.Unusable(Provider, nameof(GetScriptAsync), "script hash differs from the requested hash");
+
+    // The script with the requested hash, or null for a native script that its JSON cannot rebuild.
+    private async Task<Script?> ReadScriptAsync(ScriptHash scriptHash, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(GetScriptAsync);
         string path = $"scripts/{scriptHash}";
         using JsonDocument descriptor = (await _http.GetJsonAsync<JsonDocument>(path, operation, null, cancellationToken).ConfigureAwait(false))!;
         string? language = ProviderHttp.Map(descriptor.RootElement, element => element.GetProperty("type").GetString(), Provider, operation);
-        if (language is not ("timelock" or "plutusV1" or "plutusV2" or "plutusV3"))
+        if (language is not ("timelock" or "multisig" or "plutusV1" or "plutusV2" or "plutusV3"))
         {
             throw ProviderHttp.Unusable(Provider, operation, "unknown script language");
         }
-        string endpoint = language == "timelock" ? "json" : "cbor";
+        string endpoint = language is "timelock" or "multisig" ? "json" : "cbor";
         using JsonDocument body = (await _http.GetJsonAsync<JsonDocument>($"{path}/{endpoint}", operation, null, cancellationToken).ConfigureAwait(false))!;
-        Script script = ProviderHttp.Map<JsonElement, Script>(body.RootElement, element =>
+        return ProviderHttp.Map(body.RootElement, element =>
         {
-            if (language == "timelock")
+            if (language is "timelock" or "multisig")
             {
                 JsonElement native = element.GetProperty("json");
                 if (native.ValueKind != JsonValueKind.Object) { throw ProviderHttp.Unusable(Provider, operation, "missing native script object"); }
-                return MultiSigScript.Create(ProviderValues.NativeScript(native));
+                return ProviderValues.HashedScript(native, scriptHash);
             }
             byte[] bytes = Convert.FromHexString(element.GetProperty("cbor").GetString()
                 ?? throw ProviderHttp.Unusable(Provider, operation, "missing script bytes"));
-            return language switch
+            return ProviderValues.RequireScriptHash(language switch
             {
                 "plutusV1" => PlutusV1Script.Create(bytes),
                 "plutusV2" => PlutusV2Script.Create(bytes),
                 _ => PlutusV3Script.Create(bytes)
-            };
+            }, scriptHash, Provider, operation);
         }, Provider, operation);
-        return ProviderValues.RequireScriptHash(script, scriptHash, Provider, operation);
     }
 
     /// <summary>
@@ -283,6 +300,9 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
     /// <param name="address">The list of Bech32 addresses.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A list of resolved inputs.</returns>
+    /// <remarks>An output can come without its reference script when the service gives the script's hash as null, and the node
+    /// refuses a transaction that spends it (<c>FeeTooSmallUTxO</c>). Read an output that may hold a reference script with
+    /// <see cref="GetUtxoByOutRefAsync"/>, which returns the script.</remarks>
     public async Task<List<ResolvedInput>> GetUtxosAsync(List<string> address, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(address);
