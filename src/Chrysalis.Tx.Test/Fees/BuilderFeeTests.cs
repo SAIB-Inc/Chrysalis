@@ -1037,6 +1037,39 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ulong UnitsFor(ulong need) => ((need - minReturn) * 100 / pp.CollateralPercentage!.Value) - pp.MinFeeB!.Value;
     }
 
+    // A payer at a script's address offers no collateral, as the ledger takes none there: a spend of the script's UTxO with only its other UTxO beside it is refused.
+    [Fact]
+    public async Task APayerAtAScriptsAddressOffersNoCollateral()
+    {
+        (ProtocolParams pp, ResolvedInput input, _, PlutusV3Script script, ExUnits units) = ScriptVector();
+        ResolvedInput other = new(Utxo(0x35, 0).Outref, input.Output);
+        TxBuilder builder = new TxBuilder(new CliSnapshotProvider(pp, [input, other])).From(CliSnapshotProvider.Bech32(input.Output)).AddInput(input, PlutusInt.Create(42))
+            .PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).ProvideScript(script).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps));
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("Insufficient collateral funds.", error.Message);
+    }
+
+    // A template's input that a key locks, at an address that neither pays nor takes the change, and a change address that holds nothing: a script that a hook
+    // mints takes that input as its collateral.
+    [Fact]
+    public async Task ATemplateTakesItsInputAsCollateralWhenItsPayersHaveNone()
+    {
+        (ProtocolParams pp, _, _, _, ExUnits units) = ScriptVector();
+        Script policy = CliProgram(3);
+        ResolvedInput named = Utxo(1, 20_000_000);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [named]))
+            .SetChangeAddress(OtherRecipient)
+            .AddInput((options, _) => options.Utxo = named)
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddPreBuildHook((builder, _, _) => builder.AddMint(PolicyId.Parse(policy.HashHex()), "00", 1, policy, PlutusInt.Create(0)))
+            .UseEvaluator((candidate, _, _) => Answers(candidate, units))
+            .Build();
+        PostMaryTransaction tx = Modern(await template(0, TestContext.Current.CancellationToken));
+        Assert.True(SameOutref(named.Outref, Assert.Single(tx.Body.Inputs)));
+        Assert.True(SameOutref(named.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
+        Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
+    }
+
     [Fact]
     public async Task ScriptEvaluationSettlesAfterStructureRepairReturnsToEarlierUnits()
     {

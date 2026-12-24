@@ -85,6 +85,7 @@ public class TxBuilder
     private NetworkType Network => _network ??= _provider.NetworkType;
 
     /// <summary>Explicitly spend a UTxO (key-based, no script).</summary>
+    /// <remarks>With no collateral given, the UTxO can also serve as collateral when the other UTxOs do not suffice; see <see cref="ProvideCollateral(IEnumerable{ResolvedInput})"/>.</remarks>
     /// <exception cref="InvalidOperationException">The builder already spends this UTxO (the same transaction id and index).</exception>
     public TxBuilder AddInput(ResolvedInput utxo)
     {
@@ -463,6 +464,7 @@ public class TxBuilder
     }
 
     /// <summary>Provide specific UTxOs for collateral (optional, auto-selected if not provided).</summary>
+    /// <remarks>Give the collateral yourself when an input you name belongs to someone else: without it, an input that a key locks can serve as collateral when the other UTxOs do not suffice.</remarks>
     public TxBuilder ProvideCollateral(IEnumerable<ResolvedInput> utxos)
     {
         ArgumentNullException.ThrowIfNull(utxos);
@@ -847,7 +849,7 @@ public class TxBuilder
             ? CollectScripts(builder, resolvedInputs.Concat((builder.ReferenceInputs ?? []).Select(reference => TransactionBuilderExtensions.Resolve(reference, allUtxos))))
             : [];
         ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. resolvedInputs, .. allUtxos, .. collateralPool]), Network, changeAddress));
-        return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, [], scripts, spare, inPlace: false, evaluate, cancellationToken).ConfigureAwait(false);
+        return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, [.. resolvedInputs], scripts, spare, inPlace: false, evaluate, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<PostMaryTransaction?> Balance(TransactionBuilder builder, string changeAddress,
@@ -899,7 +901,8 @@ public class TxBuilder
                     (AddSpending(Lovelace.Create(fee.SpendingRequest), orLargest: true) || TransactionBuilderExtensions.TryDropChange(builder));
                 if (!rebuild && fee.Status.HasFlag(FeeStatus.CollateralShort))
                 {
-                    changed |= TransactionBuilderExtensions.TrySelectCollateral(builder, fee.FeeHint, collateralPool, namedInputs);
+                    // A round that repaired the spending asked at the fee of the body before it: the named inputs wait for a round short of collateral alone.
+                    changed |= TransactionBuilderExtensions.TrySelectCollateral(builder, fee.FeeHint, collateralPool, changed ? null : namedInputs);
                 }
                 if (!changed)
                 {

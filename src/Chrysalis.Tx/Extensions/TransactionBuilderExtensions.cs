@@ -399,8 +399,9 @@ public static class TransactionBuilderExtensions
     /// </summary>
     internal static bool TrySelectCollateral(TransactionBuilder builder, ulong fee, List<ResolvedInput> availableInputs, List<ResolvedInput>? spentInputs = null)
     {
-        // A UTxO the pool names twice is one candidate: the collateral is a set, and its coin counts once.
-        List<ResolvedInput> candidates = TxBuilder.DistinctInputs(availableInputs);
+        // A UTxO the pool names twice is one candidate: the collateral is a set, and its coin counts once. Only a UTxO that a key locks is a
+        // candidate: the ledger takes no collateral at a script's address.
+        List<ResolvedInput> candidates = [.. TxBuilder.DistinctInputs(availableInputs).Where(u => (u.Output.Address.Span[0] & 0x10) == 0)];
         // Prefer ADA-only UTxOs, falling back to the full pool (including token-bearing UTxOs) when needed.
         List<ResolvedInput> adaOnlyInputs = [.. candidates.Where(u => u.Output.Amount is Lovelace)];
         if (adaOnlyInputs.Count > 0 && TryPickCollateral(builder, fee, adaOnlyInputs, out bool changed))
@@ -411,10 +412,8 @@ public static class TransactionBuilderExtensions
         {
             return fallbackChanged;
         }
-        // Only when the pool alone does not suffice do the spent inputs that a key locks join it, chosen the same way: the ledger lets
-        // collateral and spent inputs overlap, and takes no collateral at a script's address.
-        List<ResolvedInput> keyLocked = [.. (spentInputs ?? []).Where(input => (input.Output.Address.Span[0] & 0x10) == 0)];
-        return keyLocked.Count > 0 && TrySelectCollateral(builder, fee, [.. candidates, .. keyLocked]);
+        // Only when the pool alone does not suffice do the spent inputs join it, chosen the same way: the ledger lets collateral and spent inputs overlap.
+        return spentInputs is { Count: > 0 } && TrySelectCollateral(builder, fee, [.. candidates, .. spentInputs]);
     }
 
     private static bool TryPickCollateral(
