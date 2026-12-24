@@ -65,6 +65,7 @@ public sealed partial class CborSerializerCodeGen
             string? validatorFullyQualifiedName = FindValidatorForType(typeSymbol, model.Compilation, out EquatableArray<RefusedValidator> refusedValidators);
 
             IEnumerable<SerializablePropertyMetadata> properties = GetPropertyMetadata(tds, model, parts);
+            properties = InConstructorOrder(typeSymbol, serializationType, [.. properties]);
             if (serializationType == SerializationType.Constr)
             {
                 properties = properties.Select(WithPlutusBoundedBytesSize);
@@ -428,6 +429,33 @@ public sealed partial class CborSerializerCodeGen
                 yield return BuildPropertyMetadata(property.Identifier.Text, property.Type.ToString(), typeSymbol, attrs, false, propertySymbol);
             }
         }
+
+        // A member answers the constructor parameter of its name, the case aside: `Fee` answers `fee`.
+        private static bool Answers(SerializablePropertyMetadata property, IParameterSymbol parameter) =>
+            string.Equals(property.PropertyName, parameter.Name, StringComparison.OrdinalIgnoreCase);
+
+        // The parameters of a constructor that no member answers.
+        private static IEnumerable<IParameterSymbol> Unanswered(IMethodSymbol constructor, IReadOnlyList<SerializablePropertyMetadata> properties) =>
+            constructor.Parameters.Where(parameter => !properties.Any(property => Answers(property, parameter)));
+
+        // The constructor that Read of a [CborList], [CborConstr] or [CborMap] class calls with one argument for each member: of the instance constructors that take
+        // as many, the one with the fewest parameters that no member answers. A record is read through its own parameters.
+        private static IMethodSymbol? ReadConstructor(INamedTypeSymbol type, SerializationType serializationType, IReadOnlyList<SerializablePropertyMetadata> properties) =>
+            properties.Count > 0 && serializationType is SerializationType.List or SerializationType.Constr or SerializationType.Map && type is { TypeKind: TypeKind.Class, IsRecord: false, IsAbstract: false }
+                ? type.InstanceConstructors.Where(constructor => constructor.Parameters.Length == properties.Count)
+                    .OrderBy(constructor => Unanswered(constructor, properties).Count()).FirstOrDefault()
+                : null;
+
+        // The parameters of the constructor Read calls that no member answers (CHCB018): Read cannot tell which value each one takes.
+        public static IEnumerable<IParameterSymbol> UnansweredParameters(INamedTypeSymbol type, SerializationType serializationType, IReadOnlyList<SerializablePropertyMetadata> properties) =>
+            ReadConstructor(type, serializationType, properties) is { } constructor ? Unanswered(constructor, properties) : [];
+
+        // Read passes each member of a class to the constructor parameter of its name, whatever order the two are declared in, and Create takes the members
+        // in that order too. A constructor with a parameter that no member answers (CHCB018) leaves the members in their order.
+        private static IEnumerable<SerializablePropertyMetadata> InConstructorOrder(INamedTypeSymbol type, SerializationType serializationType, List<SerializablePropertyMetadata> properties) =>
+            ReadConstructor(type, serializationType, properties) is { } constructor && !Unanswered(constructor, properties).Any()
+                ? properties.Select(property => property with { CreateParameterOrder = constructor.Parameters.TakeWhile(parameter => !Answers(property, parameter)).Count() })
+                : properties;
 
         private static IEnumerable<SerializablePropertyMetadata> GetRecordParameterMetadata(RecordDeclarationSyntax recordDecl, SemanticModel model)
         {

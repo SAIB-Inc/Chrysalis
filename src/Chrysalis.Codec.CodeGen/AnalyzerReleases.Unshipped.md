@@ -21,6 +21,7 @@ CHCB014 | Chrysalis.Codec | Error | Constructor without an index whose fields ar
 CHCB015 | Chrysalis.Codec | Error | Validator of another construction of a generic type
 CHCB016 | Chrysalis.Codec | Error | Second validator of one type
 CHCB017 | Chrysalis.Codec | Error | First member that cannot hold the [CborIndex]
+CHCB018 | Chrysalis.Codec | Error | Constructor parameter that no member answers
 CHCB019 | Chrysalis.Codec | Warning | Settable member the generator leaves out
 CHCB020 | Chrysalis.Codec | Error | [CborDefinite] size that is not the member count
 CHCB021 | Chrysalis.Codec | Error | String-keyed map member without a string key

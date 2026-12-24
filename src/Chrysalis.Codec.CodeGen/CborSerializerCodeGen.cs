@@ -276,6 +276,9 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                 (first is null ? null : symbol.GetMembers(first.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault()) ?? declaration.Identifier.GetLocation(),
                 metadata.FullyQualifiedName, metadata.CborIndex, first is null ? "it has no member" : $"'{first.PropertyName}' is {first.PropertyTypeFullName}"));
         }
+        // A [CborList], [CborConstr] or [CborMap] class is read through its constructor, each member passed to the parameter of its name: a parameter that no member answers is refused there.
+        refusals = refusals.Concat(Parser.UnansweredParameters(symbol, metadata.SerializationType, metadata.Properties).Select(parameter =>
+            Diagnostic.Create(UnansweredParameter, parameter.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), parameter.Name, metadata.FullyQualifiedName)));
         return new(parsed, unionLocation, new(unchunked.Select(property =>
             (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder,
             new(nonPlutus.Select(field => (symbol.GetMembers(field.Property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),

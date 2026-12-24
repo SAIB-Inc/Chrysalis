@@ -70,11 +70,13 @@ public sealed partial class CborSerializerCodeGen
 
                 _ = sb.AppendLine($"{metadata.FullyQualifiedName} result = new {metadata.FullyQualifiedName}(");
 
-                for (int i = 0; i < metadata.Properties.Count; i++)
+                // A record passes its members in its parameters' order, a class each to the constructor parameter of its name (Parser.InConstructorOrder).
+                List<SerializablePropertyMetadata> arguments = [.. metadata.Properties.OrderBy(p => p.CreateParameterOrder)];
+                for (int i = 0; i < arguments.Count; i++)
                 {
-                    SerializablePropertyMetadata prop = metadata.Properties[i];
+                    SerializablePropertyMetadata prop = arguments[i];
                     _ = sb.Append($"resultMap.TryGetValue({KeyLiteral(prop)}, out var {prop.PropertyName}Value) ? ({prop.PropertyTypeFullName}){prop.PropertyName}Value : default");
-                    _ = sb.AppendLine($"{(i == metadata.Properties.Count - 1 ? "" : ",")}");
+                    _ = sb.AppendLine($"{(i == arguments.Count - 1 ? "" : ",")}");
                 }
 
                 _ = sb.AppendLine(");");
