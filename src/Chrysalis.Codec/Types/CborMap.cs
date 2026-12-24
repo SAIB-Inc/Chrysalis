@@ -10,11 +10,13 @@ using SAIB.Cbor.Serialization;
 namespace Chrysalis.Codec.Types;
 
 /// <summary>
-/// Lazy wire-backed CBOR map preserving raw bytes verbatim with deduplicated ledger semantics
-/// (first-seen key and position paired with last-seen value).
+/// Lazy wire-backed CBOR map preserving raw bytes verbatim, with one entry for each key.
+/// Of entries whose keys are equal (byte-string keys by their content, any other key by its own equality) it holds the first key with the last value.
+/// A decoded map counts them once and lists that entry where its key first stood on the wire; its <c>Raw</c>, and so a write, keeps every pair as read.
 /// A map built from entries holds them in canonical key order (shorter encoded key first, then bytewise),
 /// whatever order the caller gave; a decoded map keeps its wire order.
 /// A Plutus data map, whose order has a meaning, is <c>PlutusMap</c> and keeps the caller's order.
+/// The ledger's own map decoder (<c>decodeMap</c>) fails on a repeated key from protocol version 9, the first of Conway, and accepts it in versions 2 to 8; this type reads it in every era.
 /// </summary>
 /// <remarks>
 /// <see cref="TryGetValue"/>, <see cref="ContainsKey"/>, and the indexer perform a linear O(N) scan;

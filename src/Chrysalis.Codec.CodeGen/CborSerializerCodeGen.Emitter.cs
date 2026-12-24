@@ -535,8 +535,10 @@ public sealed partial class CborSerializerCodeGen
             return sb;
         }
 
-        // Only ledger dictionaries change policy. Network protocol maps and consumer
-        // dictionaries retain their first-wins behavior.
+        // Which of two equal keys a dictionary member keeps. A type under Chrysalis.Codec.Types.Cardano.Core keeps the
+        // first key with the last value: the indexer replaces the value and leaves the stored key. Any other type, such as
+        // a network protocol type or a consumer's own, keeps the first key with the first value: TryAdd leaves an entry as it is.
+        // A pair-list member keeps every pair.
         private static bool IsLedgerMap(string typePath) =>
             NormalizeTypeName(typePath).StartsWith("Chrysalis.Codec.Types.Cardano.Core.", StringComparison.Ordinal);
 

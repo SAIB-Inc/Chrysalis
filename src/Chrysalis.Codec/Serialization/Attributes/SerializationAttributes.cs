@@ -237,7 +237,10 @@ public sealed class CborSizeAttribute(int size) : Attribute
 }
 
 /// <summary>
-/// Forces indefinite-length encoding for arrays or byte strings (CBOR break-terminated).
+/// Forces indefinite-length (break-terminated) encoding of a CBOR array or map: the one a <see cref="CborListAttribute"/>, <see cref="CborConstrAttribute"/>
+/// or <see cref="CborMapAttribute"/> type writes, or the one a list or map member writes; such a member is then read only in the indefinite form,
+/// and a definite header is refused.
+/// On a class, though not on a record, it also binds every list and map member of the class, as if each carried it.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface | AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false, AllowMultiple = false)]
 public sealed class CborIndefiniteAttribute : Attribute;
