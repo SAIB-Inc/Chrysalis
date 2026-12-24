@@ -397,7 +397,7 @@ public static class TransactionBuilderExtensions
     /// <summary>
     /// Selects collateral inputs and builds a collateral return output.
     /// </summary>
-    internal static bool TrySelectCollateral(TransactionBuilder builder, ulong fee, List<ResolvedInput> availableInputs)
+    internal static bool TrySelectCollateral(TransactionBuilder builder, ulong fee, List<ResolvedInput> availableInputs, List<ResolvedInput>? spentInputs = null)
     {
         // A UTxO the pool names twice is one candidate: the collateral is a set, and its coin counts once.
         List<ResolvedInput> candidates = TxBuilder.DistinctInputs(availableInputs);
@@ -407,9 +407,14 @@ public static class TransactionBuilderExtensions
         {
             return changed;
         }
-        return adaOnlyInputs.Count < candidates.Count
-            && TryPickCollateral(builder, fee, candidates, out bool fallbackChanged)
-            && fallbackChanged;
+        if (adaOnlyInputs.Count < candidates.Count && TryPickCollateral(builder, fee, candidates, out bool fallbackChanged))
+        {
+            return fallbackChanged;
+        }
+        // Only when the pool alone does not suffice do the spent inputs that a key locks join it, chosen the same way: the ledger lets
+        // collateral and spent inputs overlap, and takes no collateral at a script's address.
+        List<ResolvedInput> keyLocked = [.. (spentInputs ?? []).Where(input => (input.Output.Address.Span[0] & 0x10) == 0)];
+        return keyLocked.Count > 0 && TrySelectCollateral(builder, fee, [.. candidates, .. keyLocked]);
     }
 
     private static bool TryPickCollateral(

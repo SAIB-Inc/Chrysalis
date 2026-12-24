@@ -485,6 +485,12 @@ public sealed class TransactionTemplateBuilder<T>
             run.Selected = null;
             return null;
         }
+        // A script that only a pre-build hook brings finds collateral as a config's does, in the payers' other UTxOs, less those that ExcludeUtxo or a reference input keeps out.
+        if (!context.IsSmartContractTx && (context.TxBuilder.Redeemers is { } || context.TxBuilder.RedeemerSet.HasRedeemers))
+        {
+            SortedSet<TransactionInput> keptOut = [with(TxBuilder.InputComparer), .. selectedInputIds, .. _excludedUtxos, .. context.TxBuilder.ReferenceInputs ?? []];
+            prioritizedInputsForCollateral.AddRange(utxos.Where(utxo => !keptOut.Contains(utxo.Outref)));
+        }
         // Hooks can also change the spending set. Price exactly the inputs the body will carry.
         List<ResolvedInput> spending = [with(context.TxBuilder.Inputs.Count)];
         SortedSet<TransactionInput> spendingOutrefs = [with(TxBuilder.InputComparer)];
