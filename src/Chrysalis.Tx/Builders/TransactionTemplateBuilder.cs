@@ -742,10 +742,10 @@ public sealed class TransactionTemplateBuilder<T>
             MintOptions<T> mintOptions = new() { Assets = [] };
             config(mintOptions, param);
 
-            // A policy the template minted and a hook removed has no mint purpose: a redeemer map for it is stale. Name the policy.
+            // The mint holds nothing under a policy with a mint redeemer map when a pre-build hook removed it or its quantities add up to 0: name the policy.
             if (mintOptions.Redeemer is not null && mintOptions.Assets.Count > 0 && mintOptions.Policy is { } removed && !mintIndices.ContainsKey(removed.ToString()))
             {
-                throw new InvalidOperationException($"A pre-build hook removed the minted policy \"{Convert.ToHexString(removed.AsSpan())}\", which has a mint redeemer map.");
+                throw new InvalidOperationException($"The mint holds nothing under the policy \"{Convert.ToHexString(removed.AsSpan())}\", which has a mint redeemer map: a pre-build hook removed it, or its quantities add up to 0.");
             }
 
             CopyRedeemers(mintOptions.Redeemer, buildContext.Redeemers);

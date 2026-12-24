@@ -315,6 +315,31 @@ public class TransactionBuilderTests
         Assert.Null(builder.BuildBody().Mint);
     }
 
+    // A 0 in a mint given whole, to the first AddMint or to SetMint, adds nothing, as through MintBuilder: the asset is left out, a policy
+    // left with none goes, and a mint that comes to nothing is left out of the body. The ledger refuses a 0 in the mint.
+    [Theory]
+    [InlineData(false)] // the first AddMint
+    [InlineData(true)] // SetMint
+    public void AZeroInAMintGivenWholeAddsNothing(bool set)
+    {
+        string keptHex = new('A', 56);
+        PolicyId kept = PolicyId.Parse(keptHex), emptied = PolicyId.Parse(new string('B', 56));
+        TokenBundleMint zero = TokenBundleMint.Create(CborMap<ReadOnlyMemory<byte>, long>.Create([new(Convert.FromHexString("0C"), 0)]));
+        MultiAssetMint mint = MultiAssetMint.Create(CborMap<PolicyId, TokenBundleMint>.Create([
+            new(kept, TokenBundleMint.Create(CborMap<ReadOnlyMemory<byte>, long>.Create([new(Convert.FromHexString("0A"), 0), new(Convert.FromHexString("0B"), 4)]))),
+            new(emptied, zero)]));
+        MultiAssetMint nothing = MultiAssetMint.Create(CborMap<PolicyId, TokenBundleMint>.Create([new(emptied, zero)]));
+        TransactionBuilder builder = new TransactionBuilder().AddInput(MakeInput(1, 0));
+        TransactionBuilder empty = new TransactionBuilder().AddInput(MakeInput(1, 0));
+
+        _ = set ? builder.SetMint(mint) : builder.AddMint(mint);
+        _ = set ? empty.SetMint(nothing) : empty.AddMint(nothing);
+
+        _ = Assert.Single(builder.Mint!.Value.Value);
+        Assert.Equal(new KeyValuePair<string, long>("0B", 4), Assert.Single(builder.Mint!.Value.SignedTokenBundleByPolicyId(keptHex)!));
+        Assert.Null(empty.BuildBody().Mint);
+    }
+
     [Fact]
     public void SetRedeemersWithAnEmptyMapLeavesThemOutOfTheWitnessSet()
     {
