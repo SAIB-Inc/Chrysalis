@@ -110,4 +110,9 @@ public sealed partial class CborSerializerCodeGen
         "CHCB022", "Type of several members without a shape attribute",
         "'{0}' has more than one member but no shape attribute, so it has no wire form; give it [CborList], [CborMap] or [CborConstr], or keep one member for it to wrap",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor RecordStructParameters = new(
+        "CHCB023", "Record struct with a parameter list",
+        "Record struct '{0}' declares members in a parameter list, whose properties the compiler implements and the generator cannot; declare each member as `public partial T X {{ get; }}` instead",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }
