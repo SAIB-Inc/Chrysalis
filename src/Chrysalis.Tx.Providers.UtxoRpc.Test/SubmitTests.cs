@@ -57,6 +57,39 @@ public sealed class SubmitTests
         Assert.Equal("SubmitTx failed: Unavailable: busy; the transaction may have been accepted", error.Message);
     }
 
+    /// <summary>A failed submission says the transaction may have been accepted unless the server clearly refused it: a reset stream, a reply without a status or a proxy's error can come after the node took it.</summary>
+    /// <param name="status">The status the server answers with.</param>
+    /// <param name="marked">Whether the message says that the transaction may have been accepted.</param>
+    /// <returns>A task for the message.</returns>
+    [Theory]
+    [InlineData(StatusCode.Cancelled, true)]
+    [InlineData(StatusCode.Unknown, true)]
+    [InlineData(StatusCode.InvalidArgument, false)]
+    [InlineData(StatusCode.DeadlineExceeded, true)]
+    [InlineData(StatusCode.NotFound, true)]
+    [InlineData(StatusCode.AlreadyExists, true)]
+    [InlineData(StatusCode.PermissionDenied, false)]
+    [InlineData(StatusCode.ResourceExhausted, false)]
+    [InlineData(StatusCode.FailedPrecondition, false)]
+    [InlineData(StatusCode.Aborted, true)]
+    [InlineData(StatusCode.OutOfRange, true)]
+    [InlineData(StatusCode.Unimplemented, false)]
+    [InlineData(StatusCode.Internal, true)]
+    [InlineData(StatusCode.Unavailable, true)]
+    [InlineData(StatusCode.DataLoss, true)]
+    [InlineData(StatusCode.Unauthenticated, false)]
+    public async Task FailedSubmissionHasAnUnknownOutcomeUnlessClearlyRefused(StatusCode status, bool marked)
+    {
+        await using FakeUtxoRpc fake = await FakeUtxoRpc.StartAsync();
+        fake.Submit.Handler = (_, _) => throw new RpcException(new Status(status, "lost"));
+        using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
+        UtxoRpcException error = await Assert.ThrowsAsync<UtxoRpcException>(() => provider.SubmitTransactionAsync(TestData.Transaction(), TestContext.Current.CancellationToken));
+        string reason = $"SubmitTx failed: {status}: lost";
+        Assert.Equal(marked ? reason + "; the transaction may have been accepted" : reason, error.Message);
+        Assert.Equal(status, error.StatusCode);
+        Assert.Equal(1, fake.RequestCount);
+    }
+
     /// <summary>A short returned reference is unusable, not a transaction hash.</summary>
     /// <returns>A task for the response check.</returns>
     [Fact]

@@ -365,7 +365,9 @@ public sealed class UtxoRpc : ICardanoDataProvider, IDisposable
     {
         if (cancellationToken.IsCancellationRequested) { return new OperationCanceledException($"{method.Name} was cancelled.", cancellationToken); }
         string message = $"{method.Name} failed: {exception.StatusCode}";
-        if (ReferenceEquals(method, _methods.SubmitTx) && exception.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded)
+        // A reset stream, a reply without a status or a proxy's error can come after the node took the transaction; only a clear refusal cannot.
+        if (ReferenceEquals(method, _methods.SubmitTx) && exception.StatusCode is not (StatusCode.InvalidArgument or StatusCode.FailedPrecondition
+            or StatusCode.Unauthenticated or StatusCode.PermissionDenied or StatusCode.Unimplemented or StatusCode.ResourceExhausted))
         {
             message += "; the transaction may have been accepted";
         }
