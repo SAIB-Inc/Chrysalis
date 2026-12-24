@@ -585,9 +585,9 @@ public sealed class TransactionTemplateBuilder<T>
             }
         }
 
-        // Single batched call instead of multiple sequential calls
+        // Single batched call instead of multiple sequential calls; a copy of the list, since the UTxOs below are added to it, not to the provider's own
         List<ResolvedInput> allUtxos = addressesToFetch.Count > 0
-            ? await _provider.GetUtxosAsync([.. addressesToFetch], cancellationToken).ConfigureAwait(false)
+            ? [.. await _provider.GetUtxosAsync([.. addressesToFetch], cancellationToken).ConfigureAwait(false)]
             : [];
 
         // Add pre-resolved UTxOs (from InputOptions.Utxo / ReferenceInputOptions.Utxo)
