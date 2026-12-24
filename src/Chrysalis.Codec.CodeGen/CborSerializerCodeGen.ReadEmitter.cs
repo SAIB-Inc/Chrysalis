@@ -109,14 +109,15 @@ public sealed partial class CborSerializerCodeGen
             string arityFailure = $"throw CborError.ArrayLength(data, _arrayStart, \"{metadata.FullyQualifiedName}\", \"array length {metadata.Properties.Count}\", arraySize);";
             if (needsArrayHeader) { EmitTupleHeader(sb, metadata); }
 
-            // Scan field boundaries with SkipDataItem()
+            // Scan field boundaries with SkipDataItem(); a [CborIndex] list reads its index member in place and refuses another index, as Write does.
             int fieldCount = metadata.Properties.Count;
+            bool readsIndex = IndexMember(metadata) is not null;
             for (int i = 0; i < fieldCount; i++)
             {
                 SerializablePropertyMetadata property = metadata.Properties[i];
                 string skipField = property.IsLedgerText
                     ? $"global::Chrysalis.Codec.Serialization.LedgerText.Skip(ref reader, data, \"{metadata.FullyQualifiedName}.{property.PropertyName}\");"
-                    : "reader.SkipDataItem();";
+                    : i == 0 && readsIndex ? $"_index = reader.{GetPrimitiveReader(property.PropertyTypeFullName).Method}();" : "reader.SkipDataItem();";
                 if (property.IsTypeNullable)
                 {
                     // Guard nullable fields — they may not be present in the array
@@ -141,6 +142,7 @@ public sealed partial class CborSerializerCodeGen
                         _ = sb.AppendLine($"if (isIndefiniteArray && (reader.Buffer.Length == 0 || reader.Buffer[0] == 0xFF)) {arityFailure}");
                     }
                     _ = sb.AppendLine($"int _s{i} = data.Length - reader.Buffer.Length;");
+                    if (i == 0 && readsIndex) { _ = sb.AppendLine($"{property.PropertyTypeFullName} _index;"); }
                     if (property.IsPlutusBytes)
                     {
                         // A byte string inside Plutus data takes no tag; a field that can be null is CHCB012, so only this branch needs it.
@@ -149,6 +151,7 @@ public sealed partial class CborSerializerCodeGen
                     _ = sb.AppendLine(needsArrayHeader && !validateSize && !property.IsLedgerText
                         ? $"if (isIndefiniteArray && !reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw new global::SAIB.Cbor.CborException(\"Missing required array field.\", _s{i}); else {skipField}"
                         : skipField);
+                    if (i == 0 && readsIndex) { _ = EmitIndexCheck(sb, metadata, static _ => "_index", "_s0"); }
                 }
             }
 
@@ -1041,6 +1044,8 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine(useFieldMask ? "ulong fieldsRead = 0;" : $"bool[] fieldsRead = new bool[{metadata.Properties.Count}];");
             }
 
+            // Where the first member starts: a [CborIndex] list refuses another index there.
+            if (IndexMember(metadata) is not null) { _ = sb.AppendLine("int _indexStart = data.Length - reader.Buffer.Length;"); }
             int fieldIndex = 0;
             foreach (SerializablePropertyMetadata prop in metadata.Properties)
             {
@@ -1063,6 +1068,8 @@ public sealed partial class CborSerializerCodeGen
                 }
             }
 
+            // A [CborIndex] list refuses another index, as Write does.
+            _ = EmitIndexCheck(sb, metadata, prop => propMapping[prop.PropertyName], "_indexStart");
             if (detectIndefinite) { _ = EmitBreak(sb, "isIndefiniteArray", metadata.FullyQualifiedName, "array"); }
             if (metadata.SerializationType == SerializationType.Constr)
             {

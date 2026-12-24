@@ -80,4 +80,9 @@ public sealed partial class CborSerializerCodeGen
         "CHCB016", "Second validator of one type",
         "Validator '{0}' is a second validator of '{2}' beside '{1}', and the generated code runs only one; join their checks in one validator",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor UnheldListIndex = new(
+        "CHCB017", "First member that cannot hold the [CborIndex]",
+        "The first member of '{0}' holds its [CborIndex({1})], but {2}, so no index would be written or checked; declare an int, long, uint or ulong member first",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

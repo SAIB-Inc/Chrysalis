@@ -357,7 +357,7 @@ public class OfficialUnionTests
         Assert.Equal(versionWire, BabbageProtocolParamUpdate.Create(protocolVersion: ProtocolVersion.Create(9, 0)).Raw.ToArray());
     }
 
-    // Dispatch adds no check of its own: the union reads as the case's own reader reads (both throw, the union a CborDecodeException, or the union holds the same case type with the same Raw).
+    // Dispatch adds no check of its own: the union reads as the case's own reader reads (both throw, the union a CborDecodeException, or the CborValidationException the case throws, or the union holds the same case type with the same Raw).
     internal static void AssertReadsAsCase(Func<byte[], object> readUnion, Func<byte[], object> readCase, string hex)
     {
         byte[] bytes = Convert.FromHexString(hex);
@@ -365,7 +365,7 @@ public class OfficialUnionTests
         try { expected = readCase(bytes); }
         catch (Exception error) when (CborError.IsDecodeFailure(error))
         {
-            _ = Assert.Throws<CborDecodeException>(() => readUnion(bytes));
+            _ = Assert.Throws(error is CborValidationException ? typeof(CborValidationException) : typeof(CborDecodeException), () => readUnion(bytes));
             return;
         }
         object actual = ((IUnion)readUnion(bytes)).Value!;

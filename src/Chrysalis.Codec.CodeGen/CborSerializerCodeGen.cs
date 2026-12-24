@@ -235,6 +235,14 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         // A validator the generated code does not run is refused at the type's name.
         IEnumerable<Diagnostic> refusals = metadata.RefusedValidators.Select(refused =>
             Diagnostic.Create(refused.Rule, declaration.Identifier.GetLocation(), refused.Validator, refused.Detail, metadata.FullyQualifiedName));
+        // A [CborList] [CborIndex(n)] type writes and reads its first member as the index: one that cannot hold it is refused at that member.
+        if (metadata.UnionError is null && metadata.SerializationType == SerializationType.List && metadata.CborIndex is >= 0 && Emitter.IndexMember(metadata) is null)
+        {
+            SerializablePropertyMetadata? first = metadata.Properties.Count > 0 ? metadata.Properties[0] : null;
+            refusals = refusals.Append(Diagnostic.Create(UnheldListIndex,
+                (first is null ? null : symbol.GetMembers(first.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault()) ?? declaration.Identifier.GetLocation(),
+                metadata.FullyQualifiedName, metadata.CborIndex, first is null ? "it has no member" : $"'{first.PropertyName}' is {first.PropertyTypeFullName}"));
+        }
         return new(parsed, unionLocation, new(unchunked.Select(property =>
             (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder,
             new(nonPlutus.Select(field => (symbol.GetMembers(field.Property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),

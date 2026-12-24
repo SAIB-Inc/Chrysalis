@@ -214,16 +214,11 @@ public sealed class OfficialUnionTxTests
             .AddVoteDelegation(delegator, Abstain.Create());
         Assert.NotNull(direct);
 
-        // A wrongly built case keeps its stored bytes through CborSerializer.Serialize and is refused where its parent writes it.
-        DRep wrong = new(Abstain.Read(Convert.FromHexString("8103")));
-        Assert.Equal(Convert.FromHexString("8103"), CborSerializer.Serialize(wrong));
-        _ = Assert.Throws<CborValidationException>(() => new TxBuilder(new CliSnapshotProvider(pp, [Funds])).AddVoteDelegation(delegator, wrong));
+        // A case of another index is refused at Read, as at Write.
+        _ = Assert.Throws<CborValidationException>(() => Abstain.Read(Convert.FromHexString("8103")));
 
         AddressBytes address = new(AddressBytes);
-        DatumHashOption wrongDatumCase = DatumHashOption.Read(Convert.FromHexString("82015820" + new string('0', 64)));
-        DatumOption wrongDatum = wrongDatumCase;
-        Assert.Equal(wrongDatumCase.Raw.ToArray(), CborSerializer.Serialize(wrongDatum));
-        _ = Assert.Throws<CborValidationException>(() => PostAlonzoTransactionOutput.Create(address, Lovelace.Create(1), wrongDatum));
+        _ = Assert.Throws<CborValidationException>(() => DatumHashOption.Read(Convert.FromHexString("82015820" + new string('0', 64))));
         _ = Assert.Throws<CborValidationException>(() => PostAlonzoTransactionOutput.Create(address, new OutputValue(default(Lovelace))));
         _ = Assert.Throws<CborValidationException>(() => AlonzoTransactionOutput.Create(address, default));
         Assert.Null(PostAlonzoTransactionOutput.Create(address, Lovelace.Create(1), new DatumOption?(default)).Datum);
