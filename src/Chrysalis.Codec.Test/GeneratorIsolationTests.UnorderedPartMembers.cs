@@ -34,8 +34,24 @@ public partial class GeneratorIsolationTests
         Assert.Contains("the members of 'Snapshot.Pay' come from more than one part", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
+    // A positional record's parameter is asked for [CborOrder] too: without one it would sort behind an ordered member of another part,
+    // and the two values would change places on the wire, so it is refused at the parameter.
+    [Fact]
+    public void UnorderedParameterOfARecordOfSeveralPartsIsAnError()
+    {
+        SyntaxTree first = ParseIncremental("Deal.cs", "namespace Snapshot;\n[CborSerializable, CborList] public partial record Deal(long Amount) : CborRecord;");
+        SyntaxTree second = ParseIncremental("Deal.Extra.cs", "namespace Snapshot;\npublic partial record Deal { [CborOrder(1)] public long Fee { get; init; } }", includeGlobals: false);
+        GeneratorDriverRunResult result = CreateDriver().RunGenerators(IncrementalCompilation("UnorderedParameterProbe", first, second),
+            cancellationToken: TestContext.Current.CancellationToken).GetRunResult();
+        Diagnostic diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal("CHCB027", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal("Amount", diagnostic.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(diagnostic.Location.SourceSpan));
+        Assert.Contains("Member 'Amount' of 'Snapshot.Deal' has no [CborOrder]", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
     // When every member of a class of several parts has [CborOrder], that order holds across the files and CHCB011 does not speak;
-    // a positional record's own parameters need no [CborOrder] beside an ordered member of another part.
+    // a positional record's parameter with its [CborOrder] stands beside an ordered member of another part.
     [Fact]
     public void OrderedMembersOfATypeOfSeveralPartsAreAccepted()
     {
@@ -47,7 +63,7 @@ public partial class GeneratorIsolationTests
                 [CborOrder(2)] public long Tip { get; }
                 public Pay(long amount, long fee, long tip) => (Amount, Fee, Tip) = (amount, fee, tip);
             }
-            [CborSerializable, CborList] public partial record Deal(long Amount) : CborRecord;
+            [CborSerializable, CborList] public partial record Deal([CborOrder(0)] long Amount) : CborRecord;
             """);
         SyntaxTree second = ParseIncremental("Pay.Extra.cs", """
             namespace Snapshot;

@@ -178,7 +178,7 @@ public sealed class CborIndexAttribute(int index) : Attribute
 /// Specifies the serialization order for a property or parameter within an array-encoded type.
 /// Declare members in [CborOrder] order, members without [CborOrder] last, in one declaration (CHCB011 refuses otherwise);
 /// a type of any shape whose members come from more than one partial declaration is written in that order, and each of its members needs one,
-/// the parameters of a positional record aside (CHCB027).
+/// a positional record's parameters too (CHCB027).
 /// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false, AllowMultiple = false)]
 public sealed class CborOrderAttribute(int order) : Attribute
