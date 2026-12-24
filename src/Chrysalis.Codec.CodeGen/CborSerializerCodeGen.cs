@@ -216,9 +216,9 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         IEnumerable<SerializablePropertyMetadata> unchunked = metadata.UnionError is null && metadata.SerializationType == SerializationType.Constr
             ? metadata.Properties.Where(Parser.HidesUnchunkedBytes)
             : [];
-        // A constructor field that Plutus data cannot hold: one that can be null (Leaf null), or one that writes a leaf Plutus data has no form for.
+        // A constructor field that Plutus data cannot hold: one that writes a leaf Plutus data has no form for, nullable or not, so that CHCB012 offers CborOption<T> only where it holds the field, or one that can be null (Leaf null).
         IEnumerable<(SerializablePropertyMetadata Property, string? Leaf)> nonPlutus = metadata.UnionError is null && metadata.SerializationType == SerializationType.Constr
-            ? metadata.Properties.Select(static property => (Property: property, Leaf: property.IsRequired ? NonPlutusLeaf(property) : null))
+            ? metadata.Properties.Select(static property => (Property: property, Leaf: NonPlutusLeaf(property)))
                 .Where(static field => !field.Property.IsRequired || field.Leaf is not null)
             : [];
         // A constructor without an index writes its fields right after the tag: only one list field, which is then the array of fields, makes Plutus data.
@@ -249,12 +249,15 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                 field.Property.PropertyName, field.Leaf))), looseFields, new(refusals));
     }
 
-    // The first leaf a constructor field writes itself (as the field, a list item, a map key or a map value) that Plutus data has no form for:
-    // a bool, string, float, double or decimal; null when there is none.
+    // The first leaf a constructor field writes (as the field, a list item, a map key or a map value, or inside a type argument of any of them,
+    // as in CborOption<string> or CborList<bool>) that Plutus data has no form for: a bool, string, float, double or decimal; null when there is none.
     private static string? NonPlutusLeaf(SerializablePropertyMetadata property) =>
         new[] { property.PropertyTypeFullName, property.ListItemTypeFullName, property.MapKeyTypeFullName, property.MapValueTypeFullName }
-            .Select(static type => type is null ? null : StripOuterNullability(type))
+            .SelectMany(static type => type?.Split(TypeNameSeparators, StringSplitOptions.RemoveEmptyEntries) ?? [])
             .FirstOrDefault(static type => type is "bool" or "string" or "float" or "double" or "decimal");
+
+    // What a type's display name splits at into the names it is made of: the brackets of type arguments and arrays, the commas between arguments, and nullable marks.
+    private static readonly char[] TypeNameSeparators = ['<', '>', ',', ' ', '?', '[', ']'];
 
     private static HashCandidate ParseHash(GeneratorAttributeSyntaxContext context)
     {
