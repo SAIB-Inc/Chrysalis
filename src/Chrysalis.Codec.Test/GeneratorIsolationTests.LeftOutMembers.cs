@@ -35,5 +35,6 @@ public partial class GeneratorIsolationTests
         Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
         Assert.True(diagnostic.Location.IsInSource);
         Assert.Contains($"Property 'Note'{inherited} of 'LeftOutProbe.Probe' can be set", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.Contains("or, in a record, a computed property", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 }
