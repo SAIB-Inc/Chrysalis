@@ -58,17 +58,19 @@ public sealed class BalancedScriptRunTests(BuilderFeeFixture fixture) : IClassFi
     [Fact]
     public Task ASlotConversionFailureOnTheFirstRunStopsTheBuild() => FirstRunStopsFor(new SlotConversionException("The slot table is lost.", new TimeoutException()));
 
-    // An outside evaluator's failure on the first run is its own: it stops the build, and the evaluator is asked once.
+    // An outside evaluator's failure is its own: passed over on the first run, it comes again on the balanced transaction and stops the build there, so the evaluator is asked twice.
     [Fact]
-    public async Task AnOutsideEvaluatorThatFailsOnTheFirstRunStopsTheBuild()
+    public async Task AnOutsideEvaluatorThatFailsStopsTheBuild()
     {
         InvalidOperationException failure = new("The evaluator is away.", new TimeoutException());
         int asked = 0;
-        TxBuilder builder = Locked(PaysTheRedeemer).UseEvaluator((_, _, _) => ++asked == 1
-            ? Task.FromException<IReadOnlyList<EvaluationResult>>(failure)
-            : Task.FromResult<IReadOnlyList<EvaluationResult>>([new(0, 0, new(0, 0))]));
+        TxBuilder builder = Locked(PaysTheRedeemer).UseEvaluator((_, _, _) =>
+        {
+            asked++;
+            return Task.FromException<IReadOnlyList<EvaluationResult>>(failure);
+        });
         Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken)));
-        Assert.Equal(1, asked);
+        Assert.Equal(2, asked);
     }
 
     // The script fails on the first run, which has no output to pay the owner, and passes on the balanced transaction; the provider's slot answer fails the first time it is asked

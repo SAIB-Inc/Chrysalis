@@ -386,6 +386,38 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 3), tx.Body.ScriptDataHash?.ToArray());
     }
 
+    // An outside evaluator is asked first on a body without change, where its failure is passed over, and then on the balanced transaction, where it passes.
+    [Fact]
+    public async Task AnOutsideEvaluatorThatFailsWithoutAChangeOutputBuilds()
+    {
+        (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
+        PostMaryTransaction tx = Modern(await ScriptSpend(pp, input, collateral, script, (candidate, _, _) => candidate.Body.Outputs.Count() == 1
+            ? Task.FromException<IReadOnlyList<EvaluationResult>>(new InvalidOperationException("The script reads the change output."))
+            : Result(units.Mem, units.Steps)).CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(2, tx.Body.Outputs.Count());
+        RedeemerMap redeemers = Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value);
+        Assert.Equal(units.Mem, Assert.Single(redeemers.Value).Value.ExUnits.Mem);
+        Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
+    }
+
+    // A cancellation is no answer about a script: it comes out of the first run, and the evaluator is asked once.
+    [Fact]
+    public async Task ACancellationComesOutOfTheFirstRun()
+    {
+        (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, ExUnits units) = ScriptVector();
+        using CancellationTokenSource cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        int asked = 0;
+        TxBuilder builder = ScriptSpend(pp, input, collateral, script, async (_, _, token) =>
+        {
+            asked++;
+            await cancel.CancelAsync();
+            token.ThrowIfCancellationRequested();
+            return [new(0, 0, new(units.Mem, units.Steps))];
+        });
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => builder.CompleteAsync(cancel.Token));
+        Assert.Equal(1, asked);
+    }
+
     // The node sends cost models as indefinite-length lists (the G1 wire reply); cardano-cli's F09 hash is the V3 reference, the ledger rule the V2 one.
     [Fact]
     public async Task ScriptDataHashUsesTheLedgersFixedLengthCostList()

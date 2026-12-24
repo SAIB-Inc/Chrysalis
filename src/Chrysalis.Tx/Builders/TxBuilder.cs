@@ -505,7 +505,7 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Use an external script evaluator instead of the built-in Plutus VM. It gets the draft transaction, its resolved inputs and the token of <see cref="CompleteAsync(CancellationToken)"/>.</summary>
+    /// <summary>Use an external script evaluator instead of the built-in Plutus VM. It gets the draft transaction, its resolved inputs and the token of <see cref="CompleteAsync(CancellationToken)"/>. It is asked first on a body without change, where its failure is passed over, and then on the balanced transaction, where it stands.</summary>
     public TxBuilder UseEvaluator(
         Func<Transaction, IReadOnlyList<ResolvedInput>, CancellationToken, Task<IReadOnlyList<Plutus.VM.Models.EvaluationResult>>> evaluator)
     {
@@ -777,12 +777,16 @@ public class TxBuilder
             {
                 _ = await EvaluateScripts(builder, unfinished, DistinctInputs(spending.Concat(referenceInputs)), cancellationToken).ConfigureAwait(false);
             }
-            catch (InvalidOperationException error) when (_evaluator is null && error.InnerException is not null && error.GetType() == typeof(InvalidOperationException))
+            catch (Exception error) when (_evaluator is null
+                ? error.InnerException is not null && error.GetType() == typeof(InvalidOperationException)
+                : error is not OperationCanceledException)
             {
                 // This run measures a body with a placeholder fee and no change output yet, where a script may fail that passes on the balanced
                 // transaction: that failure is no answer. The built-in evaluator reports it as a plain InvalidOperationException around the script's
-                // own error (ScriptContextBuilder.EvaluateTx). The placeholder units stay, and the run on the balanced transaction in Balance decides.
-                // A provider's failure, an outside evaluator's failure and a SlotConversionException are not the script's, and come out here.
+                // own error (ScriptContextBuilder.EvaluateTx); a provider's failure and a SlotConversionException are not the script's, and come out here.
+                // An outside evaluator cannot say whether a script failed or its service did, so whatever it throws but a cancellation is passed over:
+                // either comes again when Balance asks it on the balanced transaction, where it stops the build with its own error.
+                // The placeholder units stay, and the run on the balanced transaction in Balance decides.
             }
         }
         List<ResolvedInput> collateralPool = draftCollateral.Count > 0 ? draftCollateral : _collateralPool ?? [.. pool];
