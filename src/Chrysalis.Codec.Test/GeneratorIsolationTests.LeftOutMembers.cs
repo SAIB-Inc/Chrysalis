@@ -37,4 +37,32 @@ public partial class GeneratorIsolationTests
         Assert.Contains($"Property 'Note'{inherited} of 'LeftOutProbe.Probe' can be set", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
         Assert.Contains("or, in a record, a computed property", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
+
+    // A settable property in the body of a record without a parameter list is named too, at the property; a [CborList], [CborMap] or [CborConstr]
+    // record or struct that writes none of its settable properties would be written with no field, and fails with one error at its name that names them all.
+    [Theory]
+    [InlineData("record Datum : CborRecord", "[CborOrder(0)] public long Amount { get; init; }", "CHCB019", DiagnosticSeverity.Warning, "Note", "Property 'Note' of 'LeftOutProbe.Datum' can be set")]
+    [InlineData("record Datum : CborRecord", "public long Amount { get; init; }", "CHCB028", DiagnosticSeverity.Error, "Datum", "Type 'LeftOutProbe.Datum' writes none of its settable properties ('Amount', 'Note')")]
+    [InlineData("struct Datum", "public long Amount { get; set; }", "CHCB028", DiagnosticSeverity.Error, "Datum", "Type 'LeftOutProbe.Datum' writes none of its settable properties ('Amount', 'Note')")]
+    public void RecordBodyPropertyLeftOutIsNamed(string type, string amount, string id, DiagnosticSeverity severity, string location, string message)
+    {
+        string source = $$"""
+            using Chrysalis.Codec.Serialization.Attributes;
+            using Chrysalis.Codec.Types;
+            namespace LeftOutProbe;
+            [PlutusData(0)]
+            public partial {{type}}
+            {
+                {{amount}}
+                public long Note { get; init; }
+            }
+            """;
+        GeneratorDriverRunResult result = CreateDriver()
+            .RunGeneratorsAndUpdateCompilation(CreateCompilation("LeftOutProbe", source), out _, out _, cancellationToken: TestContext.Current.CancellationToken).GetRunResult();
+        Diagnostic diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Id is "CHCB019" or "CHCB028");
+        Assert.Equal(id, diagnostic.Id);
+        Assert.Equal(severity, diagnostic.Severity);
+        Assert.Equal(location, diagnostic.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(diagnostic.Location.SourceSpan));
+        Assert.Contains(message, diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
 }

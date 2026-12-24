@@ -951,7 +951,7 @@ public sealed partial class CborSerializerCodeGen
             return sb;
         }
 
-        public static StringBuilder EmitMapValueReader(StringBuilder sb, SerializablePropertyMetadata prop, string typePath)
+        public static StringBuilder EmitMapValueReader(StringBuilder sb, SerializablePropertyMetadata prop, string typePath, string? keptAt)
         {
             string cleanType = prop.PropertyType.Replace("?", "");
             // A list or dictionary member that is no codec type of its own is read as a list record reads it, null included.
@@ -990,6 +990,12 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"{cleanType} {tempVar};");
                 _ = EmitPrimitivePropertyReader(sb, prop.PropertyType, tempVar, $"{typePath}.{prop.PropertyName}");
                 _ = sb.AppendLine($"value = {tempVar};");
+            }
+            else if (keptAt is not null)
+            {
+                // A member read through its [CborUnionHint] waits for its discriminant: the map keeps where it starts in keptAt and reads it after the loop.
+                _ = sb.AppendLine($"{keptAt} = data.Length - reader.Buffer.Length;");
+                _ = sb.AppendLine("reader.SkipDataItem();");
             }
             else
             {

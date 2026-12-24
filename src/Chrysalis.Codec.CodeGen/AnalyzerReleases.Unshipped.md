@@ -30,3 +30,6 @@ CHCB023 | Chrysalis.Codec | Error | Record struct with a parameter list
 CHCB024 | Chrysalis.Codec | Error | Two members with one [CborProperty] key
 CHCB026 | Chrysalis.Codec | Error | [CborUnionHint] declared before its discriminant member
 CHCB027 | Chrysalis.Codec | Error | Member without [CborOrder] in a type of several parts
+CHCB028 | Chrysalis.Codec | Error | Type that writes none of its settable properties
+CHCB029 | Chrysalis.Codec | Error | [CborTag] on a union
+CHCB030 | Chrysalis.Codec | Error | Second shape attribute on one type

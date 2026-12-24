@@ -26,4 +26,17 @@ public partial class GeneratorIsolationTests
         Type sliced = assembly.GetType("IndefiniteMapCreateProbe.OpenSliced", throwOnError: true)!;
         Assert.Equal(Wire, WriteBox(sliced, sliced.GetMethod("Create")!.Invoke(null, [5L])!));
     }
+
+    // A [CborMap, CborDefinite] value read from an indefinite map and then changed is written as the definite map the attribute asks for.
+    [Fact]
+    public void DefiniteMapIsWrittenDefiniteAfterAnIndefiniteRead()
+    {
+        Type fee = CompileCollectionProbe("DefiniteMapProbe", """
+            [CborSerializable, CborMap, CborDefinite]
+            public partial record Fee([CborProperty(0)] long Amount) : CborRecord;
+            """).GetType("DefiniteMapProbe.Fee", throwOnError: true)!;
+        object model = ReadBox(fee, Convert.FromHexString("BF0005FF")).Model;
+        fee.GetProperty("Amount")!.SetValue(model, 6L);
+        Assert.Equal("A10006", WriteBox(fee, model));
+    }
 }

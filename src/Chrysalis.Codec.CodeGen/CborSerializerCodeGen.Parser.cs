@@ -289,13 +289,14 @@ public sealed partial class CborSerializerCodeGen
         // The members every CBOR type has from ICborType, and a record's EqualityContract: never a field of the wire shape.
         private static bool IsCodecMember(string name) => name is "EqualityContract" or "Raw" or "ConstrIndex" or "IsIndefinite";
 
-        // The settable properties the generator neither writes nor reads, nearest first: a positional record's own (a body property without the
-        // attribute that makes it a field), then each base's whose setter the type reaches; a nearer property of the same name hides a base's. A computed property has no setter.
-        public static IEnumerable<IPropertySymbol> LeftOutMembers(INamedTypeSymbol typeSymbol, bool positional,
+        // The settable properties the generator neither writes nor reads, nearest first: with includeOwn, the type's own (a record's body property that is not
+        // a field, every one of a plain struct's; a class takes every property it declares), then each base's whose setter the type reaches; a nearer property
+        // of the same name hides a base's. A computed property has no setter.
+        public static IEnumerable<IPropertySymbol> LeftOutMembers(INamedTypeSymbol typeSymbol, bool includeOwn,
             EquatableArray<SerializablePropertyMetadata> properties, Compilation compilation)
         {
             HashSet<string> names = new(properties.Select(static property => property.PropertyName.TrimStart('@')), StringComparer.Ordinal);
-            for (INamedTypeSymbol? type = positional ? typeSymbol : typeSymbol.BaseType; type is not null; type = type.BaseType)
+            for (INamedTypeSymbol? type = includeOwn ? typeSymbol : typeSymbol.BaseType; type is not null; type = type.BaseType)
             {
                 foreach (IPropertySymbol property in type.GetMembers().OfType<IPropertySymbol>())
                 {

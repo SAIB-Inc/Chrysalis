@@ -251,14 +251,21 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         Location? looseFields = metadata.UnionError is null && Emitter.HasRuntimeConstrIndex(metadata)
             && !(metadata.Properties.Count == 1 && Parser.HoldsConstrFields(metadata.Properties[0])) ? declaration.Identifier.GetLocation() : null;
         Location? unionLocation = (isUnion || metadata.UnionError is not null) ? recordStructParameters?.GetLocation() ?? declaration.Identifier.GetLocation() : null;
-        // A settable property the generator neither writes nor reads is told at the property, or at the type for one it inherits.
-        IEnumerable<Diagnostic> leftOut = metadata.UnionError is null && !isUnion && !skipSerialization
-            ? Parser.LeftOutMembers(symbol, payload is RecordDeclarationSyntax { ParameterList: not null }, metadata.Properties, compilation)
-                .Select(property => SymbolEqualityComparer.Default.Equals(property.ContainingType, symbol)
-                    ? Diagnostic.Create(LeftOutMember, property.Locations.FirstOrDefault(), property.Name, metadata.FullyQualifiedName, "")
-                    : Diagnostic.Create(LeftOutMember, declaration.Identifier.GetLocation(), property.Name, metadata.FullyQualifiedName,
-                        $" (inherited from '{property.ContainingType.ToDisplayString()}')"))
+        // A settable property the generator neither writes nor reads is told at the property, or at the type for one it inherits; a [CborList], [CborMap]
+        // or [CborConstr] record or struct that writes none of them would be written with no field at all, and one error at its name names them instead.
+        // A class takes every property it declares as a member, a record only its fields and a plain struct none: the last two may leave out their own.
+        bool includeOwn = symbol.IsRecord || symbol.IsValueType;
+        IPropertySymbol[] leftOutMembers = metadata.UnionError is null && !isUnion && !skipSerialization
+            ? [.. Parser.LeftOutMembers(symbol, includeOwn, metadata.Properties, compilation)]
             : [];
+        IEnumerable<Diagnostic> leftOut = includeOwn && leftOutMembers.Length > 0
+            && metadata is { Properties.Count: 0, SerializationType: SerializationType.List or SerializationType.Map or SerializationType.Constr }
+            ? [Diagnostic.Create(UnwrittenRecord, declaration.Identifier.GetLocation(), metadata.FullyQualifiedName, string.Join(", ", leftOutMembers.Select(property =>
+                SymbolEqualityComparer.Default.Equals(property.ContainingType, symbol) ? $"'{property.Name}'" : $"'{property.Name}' (inherited from '{property.ContainingType.ToDisplayString()}')")))]
+            : leftOutMembers.Select(property => SymbolEqualityComparer.Default.Equals(property.ContainingType, symbol)
+                ? Diagnostic.Create(LeftOutMember, property.Locations.FirstOrDefault(), property.Name, metadata.FullyQualifiedName, "")
+                : Diagnostic.Create(LeftOutMember, declaration.Identifier.GetLocation(), property.Name, metadata.FullyQualifiedName,
+                    $" (inherited from '{property.ContainingType.ToDisplayString()}')"));
         // A [CborDefinite] size on a type with members is their count, or a list's header would not match the members written after it.
         IEnumerable<Diagnostic> wrongSize = metadata is { UnionError: null, DefiniteSize: { } size, Properties.Count: > 0 } && !isUnion && size != metadata.Properties.Count
             ? [Diagnostic.Create(WrongDefiniteSize, declaration.Identifier.GetLocation(), metadata.FullyQualifiedName, size, metadata.Properties.Count)]
@@ -288,6 +295,18 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             refusals = refusals.Append(Diagnostic.Create(UnheldListIndex,
                 (first is null ? null : symbol.GetMembers(first.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault()) ?? declaration.Identifier.GetLocation(),
                 metadata.FullyQualifiedName, metadata.CborIndex, first is null ? "it has no member" : $"'{first.PropertyName}' is {first.PropertyTypeFullName}"));
+        }
+        // A union is written and read by its cases, so a [CborTag] of its own would be neither written nor asked for: it is refused at the union's name.
+        if (isUnion && metadata is { UnionError: null, CborTag: { } tag })
+        {
+            refusals = refusals.Append(Diagnostic.Create(TaggedUnion, declaration.Identifier.GetLocation(), metadata.FullyQualifiedName, tag));
+        }
+        // Of two shape attributes one would give the wire form and the other be dropped without a word: the type is refused at its name.
+        // An index-less [CborConstr] beside [CborUnion], as the blueprint generator writes it, is no second shape.
+        if (metadata.UnionError is null && symbolAttrs.Count(attribute => attribute.AttributeClass?.ToDisplayString() is Parser.CborMapFullName or Parser.CborListFullName
+            or Parser.CborUnionFullName or Parser.PlutusData || (attribute.AttributeClass?.ToDisplayString() == Parser.CborConstrFullName && (cborUnionAttr is null || !attribute.ConstructorArguments.IsEmpty))) > 1)
+        {
+            refusals = refusals.Append(Diagnostic.Create(SecondShape, declaration.Identifier.GetLocation(), metadata.FullyQualifiedName));
         }
         // A [CborList], [CborConstr] or [CborMap] class is read through its constructor, each member passed to the parameter of its name: a parameter that no member answers is refused there.
         refusals = refusals.Concat(Parser.UnansweredParameters(symbol, metadata.SerializationType, metadata.Properties).Select(parameter =>

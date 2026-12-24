@@ -373,4 +373,43 @@ public partial class GeneratorIsolationTests
         Assert.Equal(3L, Assert.Single(Assert.IsType<List<long>>(extra)));
         Assert.Equal(withExtra, SerializeICbor(holdings, holdings.GetMethod("Create")!.Invoke(null, [amounts, labels, extra])!));
     }
+
+    // A [CborUnionHint] member of a map record class is read through the case its discriminant names, as a list reads it, whichever of the two keys comes first.
+    [Fact]
+    public void AMapRecordClassReadsAHintedMemberThroughItsHint()
+    {
+        Type map = CompileCollectionProbe("MapHintProbe", """
+            [CborSerializable, CborUnion] public partial interface IShape : ICborType;
+            [CborSerializable, CborList] public partial record A(long X) : CborRecord, IShape;
+            [CborSerializable, CborList] public partial record B(long X) : CborRecord, IShape;
+            [CborSerializable, CborMap]
+            public partial record M([CborProperty(0)] int Kind, [CborProperty(1), CborUnionHint("Kind", 0, typeof(A)), CborUnionHint("Kind", 1, typeof(B))] IShape Item) : CborRecord;
+            """, "CHCB002").GetType("MapHintProbe.M", throwOnError: true)!;
+
+        foreach (string wire in new[] { "A20001018105", "A20181050001" })
+        {
+            (object model, int consumed) = ReadBox(map, Convert.FromHexString(wire));
+            Assert.Equal(wire.Length / 2, consumed);
+            Assert.Equal("MapHintProbe.B", map.GetProperty("Item")!.GetValue(model)!.GetType().FullName);
+        }
+    }
+
+    // A hinted member or its discriminant named with @ (a keyword) builds, and the member is read through the union's own Read.
+    [Theory]
+    [InlineData("int Kind", "Kind", "IShape @object", "object")]
+    [InlineData("int @class", "@class", "IShape Item", "Item")]
+    public void AMapRecordClassWithAKeywordNamedHintBuilds(string discriminant, string hintName, string member, string memberName)
+    {
+        Type map = CompileCollectionProbe("MapKeywordHintProbe", $$"""
+            [CborSerializable, CborUnion] public partial interface IShape : ICborType;
+            [CborSerializable, CborList] public partial record A(long X) : CborRecord, IShape;
+            [CborSerializable, CborList] public partial record B(long X) : CborRecord, IShape;
+            [CborSerializable, CborMap]
+            public partial record M([CborProperty(0)] {{discriminant}}, [CborProperty(1), CborUnionHint("{{hintName}}", 0, typeof(A)), CborUnionHint("{{hintName}}", 1, typeof(B))] {{member}}) : CborRecord;
+            """, "CHCB002").GetType("MapKeywordHintProbe.M", throwOnError: true)!;
+
+        (object model, int consumed) = ReadBox(map, Convert.FromHexString("A20001018105"));
+        Assert.Equal(6, consumed);
+        Assert.NotNull(map.GetProperty(memberName)!.GetValue(model));
+    }
 }

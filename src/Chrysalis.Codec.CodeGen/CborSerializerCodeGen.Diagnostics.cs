@@ -130,4 +130,19 @@ public sealed partial class CborSerializerCodeGen
         "CHCB027", "Member without [CborOrder] in a type of several parts",
         "Member '{0}' of '{1}' has no [CborOrder], but the members of '{1}' come from more than one part, so the order of the files would decide its place in the encoding; give every member of '{1}' a [CborOrder]",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor UnwrittenRecord = new(
+        "CHCB028", "Type that writes none of its settable properties",
+        "Type '{0}' writes none of its settable properties ({1}), so it would be written with no field and their values lost; make them parameters of a record (partial properties in a record struct), or computed properties",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor TaggedUnion = new(
+        "CHCB029", "[CborTag] on a union",
+        "Union '{0}' has [CborTag({1})], but a union is written and read by its cases, so the tag would be neither written nor asked for; give the tag to the cases, or remove it",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor SecondShape = new(
+        "CHCB030", "Second shape attribute on one type",
+        "'{0}' has more than one of [CborMap], [CborList], [CborUnion], [CborConstr] and [PlutusData], and only one of them would give its wire form; keep the one its data has",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }
