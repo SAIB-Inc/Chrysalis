@@ -1671,6 +1671,66 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         _ = Assert.IsType<DatumHashOption>(Assert.IsType<PostAlonzoTransactionOutput>(built.Value).Datum?.Value);
     }
 
+    [Fact]
+    public void SetOutputsAfterPricingWithChangeAddressPaysEachNewOutputWhole()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput input = Utxo(0xc1, 10_000_000);
+        TransactionBuilder builder = Low(pp, input, 2_000_000);
+        _ = builder.CalculateFee([], changeAddress: OtherRecipient, resolvedInputs: [input]);
+        _ = builder.SetOutputs([Paying(3_000_000), Paying(4_000_000)]).CalculateFee([], changeAddress: OtherRecipient, resolvedInputs: [input]);
+        Transaction tx = builder.Build();
+        Assert.Equal(("3000000,4000000", 1), Payments(tx));
+        AssertConservation(tx, 10_000_000);
+    }
+
+    [Fact]
+    public void SetOutputsWithoutTheMarkedChangeUnmarksIt()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        TransactionBuilder builder = Low(pp, Utxo(0xc2, 10_000_000), 2_000_000).AddOutput(new OutputBuilder(OtherRecipient, Lovelace.Create(7_800_000)).AsChange());
+        _ = builder.CalculateFee([]);
+        _ = builder.SetOutputs([Paying(3_000_000), Paying(4_000_000)]).CalculateFee([]);
+        Assert.Null(builder.ChangeOutputIndex);
+        Assert.Equal(("3000000,4000000", 0), Payments(builder.Build()));
+    }
+
+    [Fact]
+    public void SetOutputsShorterThanTheChangeIndexPricesAgain()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput input = Utxo(0xc3, 10_000_000);
+        TransactionBuilder builder = Low(pp, input, 2_000_000);
+        _ = builder.CalculateFee([], changeAddress: OtherRecipient, resolvedInputs: [input]);
+        _ = builder.SetOutputs([Paying(3_000_000)]).CalculateFee([], changeAddress: OtherRecipient, resolvedInputs: [input]);
+        Transaction tx = builder.Build();
+        Assert.Equal(("3000000", 1), Payments(tx));
+        AssertConservation(tx, 10_000_000);
+    }
+
+    [Fact]
+    public void SetOutputsOfAnEditedCopyKeepsOneChangeOutput()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput input = Utxo(0xc4, 10_000_000);
+        TransactionBuilder builder = Low(pp, input, 2_000_000);
+        _ = builder.CalculateFee([], changeAddress: OtherRecipient, resolvedInputs: [input]);
+        List<TransactionOutput> copy = [.. builder.Outputs];
+        copy[0] = Paying(2_500_000);
+        copy.Insert(1, Paying(1_000_000));
+        _ = builder.SetOutputs(copy).CalculateFee([], changeAddress: OtherRecipient, resolvedInputs: [input]);
+        Transaction tx = builder.Build();
+        Assert.Equal(2, builder.ChangeOutputIndex);
+        Assert.Equal(("2500000,1000000", 1), Payments(tx));
+        AssertConservation(tx, 10_000_000);
+    }
+
+    private static TransactionOutput Paying(ulong coin) => new OutputBuilder(Recipient, Lovelace.Create(coin)).Build();
+
+    // The coins paid to Recipient in order, and the count of outputs at OtherRecipient, where these tests put the change.
+    private static (string Paid, int Changes) Payments(Transaction tx) => (string.Join(',', tx.Body.Outputs.Where(output => output.Address.Span[1] == 0).Select(output => output.Amount.Lovelace)),
+        tx.Body.Outputs.Count(output => output.Address.Span[1] == 2));
+
     private static readonly AddressBytes PayAddress = AddressBytes.Create(new byte[29] { 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
     private static readonly string Recipient = WalletAddress.FromBytes(PayAddress.Value.ToArray()).ToBech32();
     private static readonly string OtherRecipient = WalletAddress.FromBytes([0x60, .. Enumerable.Repeat((byte)2, 28)]).ToBech32();
