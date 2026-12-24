@@ -152,6 +152,22 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             };
         }
 
+        // CIP-57 lets an arm be any schema: with one that is not a constructor and has no index, the type is Plutus data, as every untyped schema is; each arm is still read, so a $ref without a definition or a dataType that CIP-57 lacks is refused.
+        if (constructors.Any(static arm => arm.DataType != "constructor" && arm.Index is null))
+        {
+            foreach (SchemaNode arm in constructors)
+            {
+                _ = resolver.GetTypeForSchema(arm);
+            }
+
+            return new ResolvedType
+            {
+                DefinitionKey = defKey,
+                TypeName = typeName,
+                Category = TypeCategory.PrimitiveData
+            };
+        }
+
         if (constructors.Count == 1)
         {
             return ClassifySingleConstructor(defKey, typeName, constructors[0]);

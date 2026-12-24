@@ -175,9 +175,9 @@ internal sealed class SchemaResolver
     }
 
     /// <summary>
-    /// Decodes a $ref JSON Pointer into a definition key.
+    /// Decodes a $ref JSON Pointer, a URI fragment, into a definition key (RFC 6901, section 6: percent-decoded first); a key that itself holds a percent escape is taken as written.
     /// </summary>
-    public static string? ResolveRef(string? refPath)
+    public string? ResolveRef(string? refPath)
     {
         const string prefix = "#/definitions/";
         if (refPath == null || !refPath.StartsWith(prefix, StringComparison.Ordinal))
@@ -187,7 +187,7 @@ internal sealed class SchemaResolver
 
         string defKey = refPath.Substring(prefix.Length);
         defKey = defKey.Replace("~1", "/").Replace("~0", "~");
-        return defKey;
+        return _definitions.ContainsKey(defKey) ? defKey : Uri.UnescapeDataString(refPath.Substring(prefix.Length)).Replace("~1", "/").Replace("~0", "~");
     }
 
     /// <summary>

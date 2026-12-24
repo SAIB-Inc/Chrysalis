@@ -81,7 +81,7 @@ internal static class MetadataConverter
     private static void EmitTuple(SourceProductionContext context, string ns, ResolvedType type, HashSet<string> emittedLocalTypes, Dictionary<string, RegistrationEntry> registrations)
     {
         if (type.TupleFields == null || type.TupleFields.Count == 0) { return; }
-        SerializableTypeMetadata metadata = new(type.TypeName, type.TypeName, ns, null, $"global::{ns}.{type.TypeName}", "record", null, null, type.TupleFields.Count > 0, false, null, SerializationType.List, null, true) { Properties = new(type.TupleFields.Select(ConvertField)) };
+        SerializableTypeMetadata metadata = new(type.TypeName, type.TypeName, ns, null, $"global::{ns}.{type.TypeName}", "record", null, null, type.TupleFields.Count > 0, false, null, SerializationType.List, null, true) { Properties = new(type.TupleFields.Select(field => ConvertField(ns, field))) };
         Emitter.EmitSerializer(context, metadata);
         _ = emittedLocalTypes.Add(type.TypeName);
         registrations[metadata.FullyQualifiedName] = new RegistrationEntry(metadata.FullyQualifiedName, IsValueType: false);
@@ -107,13 +107,13 @@ internal static class MetadataConverter
             ShouldPreserveRaw: true
         )
         {
-            Properties = new(fields.Select(ConvertField))
+            Properties = new(fields.Select(field => ConvertField(ns, field)))
         };
 
-    private static SerializablePropertyMetadata ConvertField(ResolvedField field)
+    private static SerializablePropertyMetadata ConvertField(string ns, ResolvedField field)
     {
         string csharpType = field.CSharpType;
-        string fqn = ResolveFullyQualifiedName(csharpType);
+        string fqn = ResolveFullyQualifiedName(csharpType, ns);
 
         // Use FQN for the property type so generated serializer code resolves all types
         return new SerializablePropertyMetadata(
@@ -167,7 +167,8 @@ internal static class MetadataConverter
         return false;
     }
 
-    private static string ResolveFullyQualifiedName(string csharpType)
+    // A type of the blueprint is named in full, as a field of its name would hide it in the record that has the field.
+    private static string ResolveFullyQualifiedName(string csharpType, string ns)
     {
         string baseType = csharpType.TrimEnd('?');
 
@@ -177,11 +178,11 @@ internal static class MetadataConverter
         {
             string outer = baseType.Substring(0, genericStart);
             string inner = baseType.Substring(genericStart + 1, baseType.Length - genericStart - 2);
-            string resolvedInner = string.Join(", ", SplitTypeArguments(inner).Select(ResolveFullyQualifiedName));
+            string resolvedInner = string.Join(", ", SplitTypeArguments(inner).Select(arg => ResolveFullyQualifiedName(arg, ns)));
             return $"{outer}<{resolvedInner}>";
         }
 
-        return baseType;
+        return baseType.StartsWith("global::", StringComparison.Ordinal) ? baseType : $"global::{ns}.{baseType}";
     }
 
     private static string[] SplitTypeArguments(string inner)

@@ -9,8 +9,11 @@ namespace Chrysalis.Codec.CodeGen.Blueprint.Generation;
 /// <summary>
 /// Generates validator wrapper classes from blueprint validators.
 /// </summary>
-internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaResolver resolver, bool hasTx, bool hasWallet)
+internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaResolver resolver, bool hasTx, bool hasWallet, IEnumerable<string> typeNames)
 {
+    // A type or case of the blueprint, or an earlier validator, has the name a validator class would take: it takes a number, as types do.
+    private readonly HashSet<string> _classNames = [with(StringComparer.Ordinal), .. typeNames];
+
     public bool HasScript => plutusVersion is "v1" or "v2" or "v3";
 
     /// <summary>
@@ -52,15 +55,27 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
             throw new InvalidOperationException($"Validator '{validator.Title}' has no compiledCode or no hash, from which its Script, Hash and addresses come; add both to the blueprint or remove the validator from it; this blueprint's validators are not generated.");
         }
 
+        string? wrapping = HasScript && Blake2b.IsHex(validator.CompiledCode) ? WrappingError(Blake2b.Bytes(validator.CompiledCode), plutusVersion == "v3") : null;
+        if (wrapping is not null)
+        {
+            throw new InvalidOperationException($"Validator '{validator.Title}' has a compiledCode {wrapping}, but CIP-57 asks for the flat script wrapped once, in one CBOR byte string, the only form the ledger takes; correct the code or remove the validator from the blueprint; this blueprint's validators are not generated.");
+        }
+
         string? hash = HasScript ? Blake2b.ScriptHash((byte)(plutusVersion[1] - '0'), validator.CompiledCode) : validator.Hash;
         if (!string.Equals(hash, validator.Hash, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(hash is null
                 ? $"Validator '{validator.Title}' has a compiledCode that is not whole bytes of hex, so its hash {validator.Hash} cannot be checked; correct the code or remove the validator from the blueprint; this blueprint's validators are not generated."
-                : $"Validator '{validator.Title}' gives the hash {validator.Hash}, but its compiledCode hashes to {hash}, so an address built from the given hash could never be spent; correct the hash or remove the validator from the blueprint; this blueprint's validators are not generated.");
+                : $"Validator '{validator.Title}' gives the hash {validator.Hash}, but its compiledCode hashes to {hash}, so an address built from the given hash could never be spent; correct the hash or the code, or remove the validator from the blueprint; this blueprint's validators are not generated.");
         }
 
-        string className = NamingConventions.ValidatorClassName(validator.Title);
+        string name = NamingConventions.ValidatorClassName(validator.Title);
+        string className = name;
+        for (int suffix = 2; !_classNames.Add(className); suffix++)
+        {
+            className = name + suffix;
+        }
+
         string? createScript = HasScript ? $"PlutusV{plutusVersion[1]}Script.Create(System.Convert.FromHexString(CompiledCode))" : null;
 
         _ = sb.AppendLine($"/// <summary>");
@@ -110,6 +125,27 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
 
         _ = sb.AppendLine("}");
         _ = sb.AppendLine();
+    }
+
+    // What keeps the code from being one CBOR byte string around the flat script, which begins with its version (01), never with a byte string's head (40 to 5F);
+    // null when nothing does. The ledger lets bytes after the byte string be for v1 and v2, and refuses them from v3 on.
+    private static string? WrappingError(byte[] code, bool v3)
+    {
+        int info = code.Length > 0 && (code[0] >> 5) == 2 ? code[0] & 0x1F : 31;
+        int head = info < 24 ? 1 : 1 + (1 << (info - 24));
+        if (info > 27 || code.Length < head)
+        {
+            return "that is not wrapped";
+        }
+
+        ulong length = (ulong)(info < 24 ? info : 0);
+        for (int i = 1; i < head; i++)
+        {
+            length = (length << 8) | code[i];
+        }
+
+        ulong rest = (ulong)(code.Length - head);
+        return length > rest ? "that is cut short" : v3 && length < rest ? "with bytes after its byte string" : length > 0 && (code[head] >> 5) == 2 ? "that is wrapped twice" : null;
     }
 
     private static void EmitAddressMembers(StringBuilder sb, string modifier)
