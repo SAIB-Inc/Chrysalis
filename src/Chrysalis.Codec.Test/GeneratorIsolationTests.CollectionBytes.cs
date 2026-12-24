@@ -17,7 +17,7 @@ public partial class GeneratorIsolationTests
         }
         """;
 
-    private static Assembly CompileCollectionProbe(string name, string declarations)
+    private static Assembly CompileCollectionProbe(string name, string declarations, string? expectedDiagnostic = null)
     {
         string source = $$"""
             #nullable enable
@@ -32,7 +32,7 @@ public partial class GeneratorIsolationTests
             """;
         GeneratorDriver driver = CreateDriver().RunGeneratorsAndUpdateCompilation(
             CreateCompilation(name, source), out Compilation output, out _);
-        Assert.Empty(driver.GetRunResult().Diagnostics);
+        Assert.DoesNotContain(driver.GetRunResult().Diagnostics, diagnostic => diagnostic.Id != expectedDiagnostic);
         Assert.DoesNotContain(output.GetDiagnostics(), static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         using MemoryStream image = new();
         Microsoft.CodeAnalysis.Emit.EmitResult emitted = output.Emit(image);

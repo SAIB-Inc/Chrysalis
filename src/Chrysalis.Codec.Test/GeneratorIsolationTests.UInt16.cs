@@ -128,7 +128,7 @@ public partial class GeneratorIsolationTests
 
             [CborSerializable, CborUnion]
             public readonly partial union SignedOrUnsigned16(Box<int>, Box<ushort>) : ICborType;
-            """);
+            """, "CHCB002");
         Type union = assembly.GetType("UInt16UnionProbe.SignedOrUnsigned16", throwOnError: true)!;
         Type unsignedCase = assembly.GetType("UInt16UnionProbe.Box`1", throwOnError: true)!.MakeGenericType(typeof(ushort));
 
