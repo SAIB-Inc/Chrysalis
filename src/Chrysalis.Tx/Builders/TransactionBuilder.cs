@@ -31,7 +31,7 @@ public class TransactionBuilder
     private ulong? _treasuryValue;
     internal ulong? Donation { get; private set; }
     // Keep both presence flags in the space formerly used by the nullable network ID.
-    private (int NetworkId, bool HasNetworkId, bool HasRedeemers, bool HasChangeOutput, bool HasCollateralReturn, bool AuxHashMade) _compactState;
+    private (int NetworkId, bool HasNetworkId, bool HasRedeemers, bool HasChangeOutput, bool HasCollateralReturn, bool AuxHashMade, bool ScriptHashMade) _compactState;
     private TransactionOutput _changeOutput;
     private TransactionOutput _collateralReturn;
 
@@ -562,18 +562,23 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Sets the script data hash; null clears it.</summary>
+    /// <summary>Sets the script data hash, which Build writes as given; null clears it. A hash that CalculateFee made is dropped when the datums, the redeemers, the inputs, the mint, the withdrawals or the certificates change after it; a hash set here is not.</summary>
     public TransactionBuilder SetScriptDataHash(Hash32? hash)
     {
         _scriptDataHash = hash?.ToArray();
+        _compactState.ScriptHashMade = false;
         return this;
     }
 
     internal TransactionBuilder SetScriptDataHashBytes(byte[]? hash)
     {
         _scriptDataHash = hash is null ? null : CheckedHash(hash);
+        _compactState.ScriptHashMade = hash is not null;
         return this;
     }
+
+    // What a hash the builder made was made from changed: that hash goes, and one set with SetScriptDataHash stays.
+    internal void DropMadeScriptDataHash() => _scriptDataHash = _compactState.ScriptHashMade ? null : _scriptDataHash;
 
     // The two hash fields stay bytes: a 32-byte value in a field would make every builder 50 bytes larger. The length is checked here, at the call, and the value is typed again in BuildBody.
     private static byte[] CheckedHash(byte[] hash)
@@ -677,10 +682,11 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Adds Plutus data to the witness set.</summary>
+    /// <summary>Adds Plutus data to the witness set; a script data hash that CalculateFee made is dropped.</summary>
     public TransactionBuilder AddPlutusData(PlutusData data)
     {
         (_plutusData ??= []).Add(data);
+        DropMadeScriptDataHash();
         return this;
     }
 
@@ -688,6 +694,7 @@ public class TransactionBuilder
     /// Sets the redeemers directly (manual override).
     /// Prefer using AddInput(InputBuilderResult), AddMint with script, or AddCertificate with script
     /// which auto-populate RedeemerSet. Only use this for pre-built redeemers.
+    /// A script data hash that CalculateFee made is dropped.
     /// </summary>
     public TransactionBuilder SetRedeemers(Redeemers redeemers)
     {
@@ -699,6 +706,7 @@ public class TransactionBuilder
     {
         Redeemers = redeemers;
         _redeemersRead = RedeemerSet.Stored;
+        DropMadeScriptDataHash();
         return this;
     }
 
@@ -841,7 +849,7 @@ public class TransactionBuilder
     /// <exception cref="InvalidOperationException">
     /// A redeemer has 0 memory units and 0 steps, so its script cannot run: call <see cref="TransactionBuilderExtensions.Evaluate"/> and then <see cref="TransactionBuilderExtensions.CalculateFee"/> first.
     /// Redeemers given with <see cref="SetRedeemers"/> are written as given.
-    /// The transaction has redeemers or witness datums and no script data hash, which <see cref="TransactionBuilderExtensions.CalculateFee"/> makes, <see cref="TransactionBuilderExtensions.Evaluate"/> clears when it changes the units, and <see cref="SetScriptDataHash"/> sets; this holds for redeemers given with <see cref="SetRedeemers"/> too.
+    /// The transaction has redeemers or witness datums and no script data hash, which <see cref="TransactionBuilderExtensions.CalculateFee"/> makes, <see cref="TransactionBuilderExtensions.Evaluate"/> clears when it changes the units, a change to the datums, the redeemers, the inputs, the mint, the withdrawals or the certificates drops when the builder made it, and <see cref="SetScriptDataHash"/> sets; this holds for redeemers given with <see cref="SetRedeemers"/> too.
     /// The transaction has auxiliary data and no auxiliary data hash, which <see cref="TransactionBuilderExtensions.CalculateFee"/> makes and <see cref="AddMetadata"/>, <see cref="SetMetadata"/> and <see cref="SetAuxiliaryData"/> clear; a hash set with <see cref="SetAuxiliaryDataHash"/> is written as given.
     /// </exception>
     public Transaction Build()
@@ -861,7 +869,7 @@ public class TransactionBuilder
         if (!HasScriptDataHash && (PlutusDataSet is { Count: > 0 } || TransactionBuilderExtensions.RedeemerUnits(Redeemers).Any()))
         {
             throw new InvalidOperationException("The transaction has redeemers or witness datums and no script data hash, which the ledger needs for them: "
-                + "call CalculateFee before Build (after Evaluate, which clears the hash), or set the hash with SetScriptDataHash.");
+                + "call CalculateFee before Build (after Evaluate and the last change to the datums, the redeemers, the inputs, the mint, the withdrawals or the certificates, which clear the hash), or set the hash with SetScriptDataHash.");
         }
         if (_auxDataHash is null && BuildAuxiliaryData() is { })
         {
@@ -954,7 +962,7 @@ public class TransactionBuilder
     }
 
     // Before a change to the inputs, the mint, the withdrawals or the certificates, while the body is still the one the redeemers were written for:
-    // the redeemers the builder holds keep their units by purpose, and the next build makes them again.
+    // the redeemers the builder holds keep their units by purpose, and the next build makes them again; a script data hash the builder made goes.
     private void Retarget()
     {
         if (_redeemersRead >= 0 && !RedeemersSetByIndex && Redeemers is { } written)
@@ -962,6 +970,7 @@ public class TransactionBuilder
             RedeemerSet.Keep(this, written);
         }
         _redeemersRead = -1;
+        DropMadeScriptDataHash();
     }
 
     internal void IntegrateWithdrawals()
