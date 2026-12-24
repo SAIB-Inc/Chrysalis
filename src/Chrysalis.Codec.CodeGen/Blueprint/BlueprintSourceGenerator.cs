@@ -343,6 +343,23 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                     plutusVersion));
             }
 
+            foreach (BlueprintValidator validator in blueprint.Validators)
+            {
+                if (!Blake2b.IsHex(validator.CompiledCode) || !Blake2b.IsHex(validator.Hash))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        new DiagnosticDescriptor(
+                            "BLUEPRINT006",
+                            "Blueprint validator with a compiledCode or hash that is not hex",
+                            "Validator '{0}' has a compiledCode or a hash that is not whole bytes of hex, so its generated class leaves out the one that is not (a hash that is not hex takes the addresses with it); correct it in the blueprint",
+                            "Chrysalis.Blueprint",
+                            DiagnosticSeverity.Warning,
+                            isEnabledByDefault: true),
+                        Location.Create(path, default, default),
+                        validator.Title));
+                }
+            }
+
             context.AddSource($"{ns}.Validators.g.cs", SourceText.From(validatorsSource, System.Text.Encoding.UTF8));
         }
     }

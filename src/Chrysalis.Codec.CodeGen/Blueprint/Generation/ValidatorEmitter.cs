@@ -2,6 +2,7 @@ using System.Security;
 using System.Text;
 using Chrysalis.Codec.CodeGen.Blueprint.Analysis;
 using Chrysalis.Codec.CodeGen.Blueprint.Models;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Chrysalis.Codec.CodeGen.Blueprint.Generation;
 
@@ -63,7 +64,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         string? createScript = HasScript ? $"PlutusV{plutusVersion[1]}Script.Create(System.Convert.FromHexString(CompiledCode))" : null;
 
         _ = sb.AppendLine($"/// <summary>");
-        _ = sb.AppendLine($"/// Validator: {validator.Title}");
+        _ = sb.AppendLine($"/// Validator: {CommentText(validator.Title)}");
         _ = sb.AppendLine($"/// </summary>");
         if (validator.Parameters is { Count: > 0 } parameters)
         {
@@ -71,16 +72,25 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
             return;
         }
 
+        bool hashIsHex = Blake2b.IsHex(validator.Hash);
         _ = sb.AppendLine($"public static class {className}");
         _ = sb.AppendLine("{");
-        _ = sb.AppendLine($"    /// <summary>CBOR-encoded flat script, as CIP-57 gives it.</summary>");
-        _ = sb.AppendLine($"    public const string CompiledCode = \"{validator.CompiledCode}\";");
-        _ = sb.AppendLine();
-        _ = sb.AppendLine($"    /// <summary>Blake2b-224 script hash (56 hex chars), as the blueprint gives it; the addresses are built from it.</summary>");
-        _ = sb.AppendLine($"    public const string Hash = \"{validator.Hash}\";");
-        _ = sb.AppendLine();
+        if (Blake2b.IsHex(validator.CompiledCode))
+        {
+            _ = sb.AppendLine($"    /// <summary>CBOR-encoded flat script, as CIP-57 gives it.</summary>");
+            _ = sb.AppendLine($"    public const string CompiledCode = {SymbolDisplay.FormatLiteral(validator.CompiledCode, true)};");
+            _ = sb.AppendLine();
+        }
+
+        if (hashIsHex)
+        {
+            _ = sb.AppendLine($"    /// <summary>Blake2b-224 script hash (56 hex chars), as the blueprint gives it; the addresses are built from it.</summary>");
+            _ = sb.AppendLine($"    public const string Hash = {SymbolDisplay.FormatLiteral(validator.Hash, true)};");
+            _ = sb.AppendLine();
+        }
+
         _ = sb.AppendLine($"    /// <summary>Plutus language version.</summary>");
-        _ = sb.AppendLine($"    public const string PlutusVersion = \"{plutusVersion}\";");
+        _ = sb.AppendLine($"    public const string PlutusVersion = {SymbolDisplay.FormatLiteral(plutusVersion, true)};");
         _ = sb.AppendLine();
 
         // Script property
@@ -92,7 +102,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
             _ = sb.AppendLine();
         }
 
-        if (hasWallet)
+        if (hasWallet && hashIsHex)
         {
             // Address helpers
             EmitAddressMembers(sb, "static ");
@@ -123,18 +133,22 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
     {
         bool applies = hasTx && createScript != null;
         List<string> names = NamingConventions.ParameterNames(parameters.Select(static parameter => parameter.Title));
-        List<string> titles = [.. parameters.Select((parameter, i) => SecurityElement.Escape(parameter.Title ?? names[i]))];
+        List<string> titles = [.. parameters.Select((parameter, i) => CommentText(parameter.Title ?? names[i]))];
 
         _ = sb.AppendLine(applies
             ? $"/// <remarks>Takes parameters ({string.Join(", ", titles)}): create an instance with them to get its script, hash and addresses.</remarks>"
             : $"/// <remarks>Takes parameters ({string.Join(", ", titles)}), which must be applied before it has a script or an address{(hasTx ? "" : "; reference Chrysalis.Tx (or the Chrysalis package) to generate a constructor that takes them")}.</remarks>");
         _ = sb.AppendLine($"public {(applies ? "sealed" : "static")} class {className}");
         _ = sb.AppendLine("{");
-        _ = sb.AppendLine("    /// <summary>CBOR-encoded flat script, as CIP-57 gives it, before the parameters are applied.</summary>");
-        _ = sb.AppendLine($"    public const string CompiledCode = \"{validator.CompiledCode}\";");
-        _ = sb.AppendLine();
+        if (Blake2b.IsHex(validator.CompiledCode))
+        {
+            _ = sb.AppendLine("    /// <summary>CBOR-encoded flat script, as CIP-57 gives it, before the parameters are applied.</summary>");
+            _ = sb.AppendLine($"    public const string CompiledCode = {SymbolDisplay.FormatLiteral(validator.CompiledCode, true)};");
+            _ = sb.AppendLine();
+        }
+
         _ = sb.AppendLine("    /// <summary>Plutus language version.</summary>");
-        _ = sb.AppendLine($"    public const string PlutusVersion = \"{plutusVersion}\";");
+        _ = sb.AppendLine($"    public const string PlutusVersion = {SymbolDisplay.FormatLiteral(plutusVersion, true)};");
         if (applies)
         {
             _ = sb.AppendLine();
@@ -168,4 +182,7 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine("}");
         _ = sb.AppendLine();
     }
+
+    // A blueprint's free text goes into a /// line as XML text on that one line, whatever line breaks it holds.
+    private static string CommentText(string text) => SecurityElement.Escape(string.Concat(text.Select(static c => char.IsControl(c) || c is '\u2028' or '\u2029' ? ' ' : c)));
 }
