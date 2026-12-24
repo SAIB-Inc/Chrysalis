@@ -115,4 +115,9 @@ public sealed partial class CborSerializerCodeGen
         "CHCB023", "Record struct with a parameter list",
         "Record struct '{0}' declares members in a parameter list, whose properties the compiler implements and the generator cannot; declare each member as `public partial T X {{ get; }}` instead",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor UnorderedPartMember = new(
+        "CHCB027", "Member without [CborOrder] in a type of several parts",
+        "Member '{0}' of '{1}' has no [CborOrder], but the members of '{1}' come from more than one part, so the order of the files would decide its place in the encoding; give every member of '{1}' a [CborOrder]",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

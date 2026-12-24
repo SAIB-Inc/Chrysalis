@@ -387,7 +387,10 @@ public sealed partial class CborSerializerCodeGen
 
             if (tds is ClassDeclarationSyntax)
             {
-                return parts.OfType<ClassDeclarationSyntax>().SelectMany(part => GetClassPropertyMetadata(part, ModelFor(part)));
+                // The members of a class of several parts go in [CborOrder] order, as a record's do, not in the order of its files.
+                IEnumerable<SerializablePropertyMetadata> members = parts.OfType<ClassDeclarationSyntax>().SelectMany(part => GetClassPropertyMetadata(part, ModelFor(part)));
+                return parts.OfType<ClassDeclarationSyntax>().Count(static part => part.Members.OfType<PropertyDeclarationSyntax>().Any()) < 2
+                    ? members : members.OrderBy(static property => property.Order ?? int.MaxValue);
             }
             if (tds is not RecordDeclarationSyntax record)
             {

@@ -1,0 +1,61 @@
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+
+namespace Chrysalis.Codec.Test;
+
+public partial class GeneratorIsolationTests
+{
+    private const string PartStorage = """
+        public class Storage
+        {
+            public ReadOnlyMemory<byte> Raw { get; set; }
+            public bool IsIndefinite { get; set; }
+            public ulong ConstrIndex { get; set; }
+        }
+        """;
+
+    // A member without [CborOrder] of a type whose members come from more than one part is refused at the member, for a class and a record struct,
+    // since the order of the files would decide its place in the encoding.
+    [Theory]
+    [InlineData("[CborSerializable, CborList] public partial class Pay : Storage { [CborOrder(0)] public long Amount { get; } public Pay(long amount, long fee) => (Amount, Fee) = (amount, fee); }",
+        "public partial class Pay { public long Fee { get; } }")]
+    [InlineData("[CborSerializable, CborList] public readonly partial record struct Pay : ICborType { [CborOrder(0)] public partial long Amount { get; } }",
+        "public partial record struct Pay { public partial long Fee { get; } }")]
+    public void UnorderedMemberOfATypeOfSeveralPartsIsAnError(string main, string extra)
+    {
+        SyntaxTree first = ParseIncremental("Pay.cs", "namespace Snapshot;\n" + PartStorage + "\n" + main);
+        SyntaxTree second = ParseIncremental("Pay.Extra.cs", "namespace Snapshot;\n" + extra, includeGlobals: false);
+        GeneratorDriverRunResult result = CreateDriver().RunGenerators(IncrementalCompilation("UnorderedPartProbe", first, second),
+            cancellationToken: TestContext.Current.CancellationToken).GetRunResult();
+        Diagnostic diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal("CHCB027", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal("Fee", diagnostic.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(diagnostic.Location.SourceSpan));
+        Assert.Contains("the members of 'Snapshot.Pay' come from more than one part", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    // When every member of a class of several parts has [CborOrder], that order holds across the files and CHCB011 does not speak;
+    // a positional record's own parameters need no [CborOrder] beside an ordered member of another part.
+    [Fact]
+    public void OrderedMembersOfATypeOfSeveralPartsAreAccepted()
+    {
+        SyntaxTree first = ParseIncremental("Pay.cs", "namespace Snapshot;\n" + PartStorage + """
+
+            [CborSerializable, CborList] public partial class Pay : Storage
+            {
+                [CborOrder(0)] public long Amount { get; }
+                [CborOrder(2)] public long Tip { get; }
+                public Pay(long amount, long fee, long tip) => (Amount, Fee, Tip) = (amount, fee, tip);
+            }
+            [CborSerializable, CborList] public partial record Deal(long Amount) : CborRecord;
+            """);
+        SyntaxTree second = ParseIncremental("Pay.Extra.cs", """
+            namespace Snapshot;
+            public partial class Pay { [CborOrder(1)] public long Fee { get; } }
+            public partial record Deal { [CborOrder(1)] public long Fee { get; init; } }
+            """, includeGlobals: false);
+        GeneratorDriverRunResult result = CreateDriver().RunGenerators(IncrementalCompilation("OrderedPartProbe", first, second),
+            cancellationToken: TestContext.Current.CancellationToken).GetRunResult();
+        Assert.Empty(result.Diagnostics);
+    }
+}
