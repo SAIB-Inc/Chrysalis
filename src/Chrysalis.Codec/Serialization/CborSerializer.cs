@@ -96,6 +96,10 @@ public static class CborSerializer
         }
     }
 
+    /// <summary>
+    /// Reads the first CBOR item of <paramref name="data"/> as <typeparamref name="T"/>. Bytes after that item are left out, with no error;
+    /// <see cref="Deserialize{T}(ReadOnlyMemory{byte}, out int)"/> also gives the length of the item it read, so a caller can find them.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T Deserialize<T>(ReadOnlyMemory<byte> data) => Deserialize<T>(data, out _);
 

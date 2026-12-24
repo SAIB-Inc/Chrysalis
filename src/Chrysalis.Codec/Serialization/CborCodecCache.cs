@@ -54,7 +54,10 @@ public static class CborCodecCache
     /// <summary>Gets the registered writer delegate for <typeparamref name="T"/>, or <see langword="null"/> if unregistered.</summary>
     public static WriteHandler<T>? GetWriter<T>() => CborCodecCache<T>.Writer;
 
-    /// <summary>Registers reader and writer delegates for <typeparamref name="T"/>.</summary>
+    /// <summary>
+    /// Registers reader and writer delegates for <typeparamref name="T"/>. The first reader and the first writer registered for <typeparamref name="T"/> stay:
+    /// one already set is not replaced, and the call neither fails nor says so.
+    /// </summary>
     public static void Register<T>(ReadWithConsumedHandler<T> reader, WriteHandler<T> writer)
     {
         ArgumentNullException.ThrowIfNull(reader); ArgumentNullException.ThrowIfNull(writer);
