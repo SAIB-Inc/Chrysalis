@@ -5,8 +5,8 @@ namespace Chrysalis.Codec.CodeGen;
 public sealed partial class CborSerializerCodeGen
 {
     private static readonly DiagnosticDescriptor UnknownUnionShape = new(
-        "CHCB001", "Union case cannot be inferred", "Union '{0}' has no context-free discriminator for these cases",
-        "Chrysalis.Codec", DiagnosticSeverity.Info, isEnabledByDefault: true);
+        "CHCB001", "Union case cannot be inferred", "Union '{0}' has no context-free discriminator for these cases, so its Read throws on every input; give the cases [CborTag] or [CborIndex], or declare Read(ReadOnlyMemory<byte>, out int) on the union",
+        "Chrysalis.Codec", DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
     private static readonly DiagnosticDescriptor OverlappingUnionShape = new(
         "CHCB002", "Union case shapes overlap", "Union '{0}' has cases whose wire shapes overlap: bytes that fit more than one case are rejected or read as one of them, so a value may not read back as the case that wrote it",

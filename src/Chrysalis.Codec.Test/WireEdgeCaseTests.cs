@@ -434,7 +434,10 @@ public partial record KeyedEager([CborProperty(1)] int Value) : CborRecord;
 [CborSerializable, CborUnion] public partial interface IOverlap : ICborType;
 [CborSerializable, CborList] public readonly partial record struct OverlapRequired : IOverlap { [CborOrder(0)] public partial int Value { get; } }
 [CborSerializable, CborList] public readonly partial record struct OverlapOptional : IOverlap { [CborOrder(0)] public partial int? Value { get; } }
+// Two map cases no reading can tell apart: a row reads it to see Read refuse the input and name both cases.
+#pragma warning disable CHCB001
 [CborSerializable, CborUnion] public partial interface IMapUnion : ICborType;
+#pragma warning restore CHCB001
 [CborSerializable, CborMap] public readonly partial record struct MapUnionA : IMapUnion { [CborProperty(1)] public partial int Value { get; } }
 [CborSerializable, CborMap] public readonly partial record struct MapUnionB : IMapUnion { [CborProperty(2)] public partial int Value { get; } }
 
