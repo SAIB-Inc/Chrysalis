@@ -28,6 +28,21 @@ public partial class GeneratorIsolationTests
         Assert.Equal("fee,amount", string.Join(",", type.GetMethod("Create")!.GetParameters().Select(static parameter => parameter.Name)));
     }
 
+    // A member named with @ (a keyword) answers the constructor parameter of its name too: the class builds, is read through that
+    // constructor, and Create takes the members in its order and writes the bytes they were read from.
+    [Fact]
+    public void AClassMemberNamedByAKeywordAnswersItsParameter()
+    {
+        Type type = CompileCollectionProbe("KeywordConstructorProbe", ConstructorNamesStorage + "\n[CborSerializable, CborList]\npublic partial class Pay : Storage { [CborOrder(0)] public long Amount { get; } [CborOrder(1)] public long @event { get; } public Pay(long @event, long amount) => (this.@event, Amount) = (@event, amount); }")
+            .GetType("KeywordConstructorProbe.Pay", throwOnError: true)!;
+        (object model, int consumed) = ReadBox(type, Convert.FromHexString("820102"));
+        Assert.Equal(3, consumed);
+        Assert.Equal(1L, type.GetProperty("Amount")!.GetValue(model));
+        Assert.Equal(2L, type.GetProperty("event")!.GetValue(model));
+        Assert.Equal("event,amount", string.Join(",", type.GetMethod("Create")!.GetParameters().Select(static parameter => parameter.Name)));
+        Assert.Equal("820102", WriteBox(type, type.GetMethod("Create")!.Invoke(null, [2L, 1L])!));
+    }
+
     // A constructor parameter that no member answers by name is an error at that parameter.
     [Fact]
     public void AConstructorParameterThatNoMemberAnswersIsAnError()

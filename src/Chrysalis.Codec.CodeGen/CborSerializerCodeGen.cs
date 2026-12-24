@@ -275,13 +275,13 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         bool intKeyed = Emitter.IsIntKeyed(metadata);
         IEnumerable<Diagnostic> unkeyed = metadata is { UnionError: null, SerializationType: SerializationType.Map, Properties.Count: > 0 }
             ? metadata.Properties.Where(property => intKeyed ? property.PropertyKeyInt is null : property.PropertyKeyString is null)
-                .Select(property => Diagnostic.Create(UnkeyedMapMember, symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
+                .Select(property => Diagnostic.Create(UnkeyedMapMember, symbol.GetMembers(Emitter.ToLocalPart(property.PropertyName)).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
                     property.PropertyName, metadata.FullyQualifiedName, intKeyed ? "integer" : "string"))
             : [];
         // The first member the parser's stable sort would move: its order is below the one of the member before it, and a member without [CborOrder] sorts last.
         OrderInversion? outOfOrder = metadata.Properties.Zip(metadata.Properties.Skip(1), static (previous, property) => (Previous: previous, Property: property))
             .Where(static pair => (pair.Property.Order ?? int.MaxValue) < (pair.Previous.Order ?? int.MaxValue))
-            .Select(pair => new OrderInversion(symbol.GetMembers(pair.Property.PropertyName.Trim()).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
+            .Select(pair => new OrderInversion(symbol.GetMembers(Emitter.ToLocalPart(pair.Property.PropertyName.Trim())).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
                 pair.Property.PropertyName.Trim(), pair.Property.Order!.Value, pair.Previous.PropertyName.Trim(),
                 pair.Previous.Order is { } order ? $"[CborOrder({order})]" : "no [CborOrder]"))
             .FirstOrDefault();
@@ -293,7 +293,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         {
             SerializablePropertyMetadata? first = metadata.Properties.Count > 0 ? metadata.Properties[0] : null;
             refusals = refusals.Append(Diagnostic.Create(UnheldListIndex,
-                (first is null ? null : symbol.GetMembers(first.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault()) ?? declaration.Identifier.GetLocation(),
+                (first is null ? null : symbol.GetMembers(Emitter.ToLocalPart(first.PropertyName)).FirstOrDefault()?.Locations.FirstOrDefault()) ?? declaration.Identifier.GetLocation(),
                 metadata.FullyQualifiedName, metadata.CborIndex, first is null ? "it has no member" : $"'{first.PropertyName}' is {first.PropertyTypeFullName}"));
         }
         // A union is written and read by its cases, so a [CborTag] of its own would be neither written nor asked for: it is refused at the union's name.
@@ -316,7 +316,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         if (metadata.UnionError is null && !isUnion && parts.Length > 1)
         {
             (SerializablePropertyMetadata Property, Location? Location)[] members = [.. metadata.Properties.Select(property =>
-                (property, symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault()))];
+                (property, symbol.GetMembers(Emitter.ToLocalPart(property.PropertyName)).FirstOrDefault()?.Locations.FirstOrDefault()))];
             if (parts.Count(part => members.Any(member => member.Location is { } location && location.SourceTree == part.SyntaxTree && part.Span.Contains(location.SourceSpan))) > 1)
             {
                 refusals = refusals.Concat(members.Where(static member => member.Property.Order is null)
@@ -331,7 +331,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                     : property.PropertyKeyString is { } key ? $"\"{Emitter.EscapeStringLiteral(key)}\"" : null)
                 .Where(static group => group.Key is not null)
                 .SelectMany(group => group.Skip(1).Select(property => Diagnostic.Create(SharedMapKey,
-                    symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
+                    symbol.GetMembers(Emitter.ToLocalPart(property.PropertyName)).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
                     property.PropertyName, metadata.FullyQualifiedName, group.Key, group.First().PropertyName))));
         }
         // An eager list or constructor reads its members in order, and a member read through its [CborUnionHint] switches on its discriminant:
@@ -341,12 +341,12 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             refusals = refusals.Concat(metadata.Properties
                 .Where((property, index) => property is { UnionHintDiscriminantProperty: { } discriminant, IsList: false, IsMap: false, IsOpenGeneric: false }
                     && !Emitter.IsPrimitiveType(property.PropertyType.Replace("?", "")) && metadata.Properties.Skip(index + 1).Any(later => later.PropertyName == discriminant))
-                .Select(property => Diagnostic.Create(EarlyUnionHint, symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
+                .Select(property => Diagnostic.Create(EarlyUnionHint, symbol.GetMembers(Emitter.ToLocalPart(property.PropertyName)).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
                     property.PropertyName, metadata.FullyQualifiedName, property.UnionHintDiscriminantProperty)));
         }
         return new(parsed, unionLocation, new(unchunked.Select(property =>
-            (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder,
-            new(nonPlutus.Select(field => (symbol.GetMembers(field.Property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
+            (symbol.GetMembers(Emitter.ToLocalPart(property.PropertyName)).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder,
+            new(nonPlutus.Select(field => (symbol.GetMembers(Emitter.ToLocalPart(field.Property.PropertyName)).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
                 field.Property.PropertyName, field.Leaf))), looseFields, new(refusals), new(leftOut.Concat(wrongSize).Concat(unkeyed)));
     }
 

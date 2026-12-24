@@ -15,12 +15,14 @@ public partial class GeneratorIsolationTests
         """;
 
     // A member without [CborOrder] of a type whose members come from more than one part is refused at the member, for a class and a record struct,
-    // since the order of the files would decide its place in the encoding.
+    // since the order of the files would decide its place in the encoding. A part counts by its members, one named with @ (a keyword) too.
     [Theory]
     [InlineData("[CborSerializable, CborList] public partial class Pay : Storage { [CborOrder(0)] public long Amount { get; } public Pay(long amount, long fee) => (Amount, Fee) = (amount, fee); }",
         "public partial class Pay { public long Fee { get; } }")]
     [InlineData("[CborSerializable, CborList] public readonly partial record struct Pay : ICborType { [CborOrder(0)] public partial long Amount { get; } }",
         "public partial record struct Pay { public partial long Fee { get; } }")]
+    [InlineData("[CborSerializable, CborList] public partial class Pay : Storage { [CborOrder(0)] public long @event { get; } public Pay(long @event, long fee) => (this.@event, Fee) = (@event, fee); }",
+        "public partial class Pay { public long Fee { get; } }")]
     public void UnorderedMemberOfATypeOfSeveralPartsIsAnError(string main, string extra)
     {
         SyntaxTree first = ParseIncremental("Pay.cs", "namespace Snapshot;\n" + PartStorage + "\n" + main);

@@ -218,9 +218,9 @@ public sealed partial class CborSerializerCodeGen
                 }
 
                 // Check attribute, runtime flag, or tracked indefinite state
-                _ = sb.AppendLine($"bool useIndefiniteFor{metadata.PropertyName} = {UseIndefiniteExpression(metadata, propertyName)};");
+                _ = sb.AppendLine($"bool useIndefiniteFor{ToLocalPart(metadata.PropertyName)} = {UseIndefiniteExpression(metadata, propertyName)};");
                 _ = sb.AppendLine($"int {metadata.PropertyName}ArraySize;");
-                _ = sb.AppendLine($"if (useIndefiniteFor{metadata.PropertyName})");
+                _ = sb.AppendLine($"if (useIndefiniteFor{ToLocalPart(metadata.PropertyName)})");
                 _ = sb.AppendLine("{");
                 _ = sb.AppendLine($"    {metadata.PropertyName}ArraySize = -1;");
                 _ = sb.AppendLine($"    writer.WriteBeginArray(-1);");
@@ -254,9 +254,9 @@ public sealed partial class CborSerializerCodeGen
                 }
 
                 // Check attribute, runtime flag, or tracked indefinite state
-                _ = sb.AppendLine($"bool useIndefiniteMapFor{metadata.PropertyName} = {UseIndefiniteExpression(metadata, propertyName)};");
+                _ = sb.AppendLine($"bool useIndefiniteMapFor{ToLocalPart(metadata.PropertyName)} = {UseIndefiniteExpression(metadata, propertyName)};");
                 _ = sb.AppendLine($"int {metadata.PropertyName}MapSize;");
-                _ = sb.AppendLine($"if (useIndefiniteMapFor{metadata.PropertyName})");
+                _ = sb.AppendLine($"if (useIndefiniteMapFor{ToLocalPart(metadata.PropertyName)})");
                 _ = sb.AppendLine("{");
                 _ = sb.AppendLine($"    {metadata.PropertyName}MapSize = -1;");
                 _ = sb.AppendLine($"    writer.WriteBeginMap(-1);");

@@ -20,11 +20,9 @@ public sealed partial class CborSerializerCodeGen
                 _ = Emitter.EmitTagReader(sb, metadata.CborTag, metadata.FullyQualifiedName);
                 bool isIntKey = Emitter.IsIntKeyed(metadata);
                 // A member read through its [CborUnionHint] switches on its discriminant, which may come under a later key: the loop only keeps where it starts.
-                // A member or a discriminant named with @ (a keyword) leaves the member on the loop's read, the union's own, since such a name cannot follow _hintAt or _hinted in a local.
                 (SerializablePropertyMetadata Member, SerializablePropertyMetadata Discriminant)[] hinted = [.. metadata.Properties
-                    .Where(static prop => prop is { UnionHints.Count: > 0, IsList: false, IsMap: false, IsOpenGeneric: false } && !Emitter.IsPrimitiveType(prop.PropertyType.Replace("?", ""))
-                        && prop.PropertyName[0] != '@')
-                    .SelectMany(prop => metadata.Properties.Where(discriminant => discriminant.PropertyName == prop.UnionHintDiscriminantProperty && discriminant.PropertyName[0] != '@').Select(discriminant => (prop, discriminant)))];
+                    .Where(static prop => prop is { UnionHints.Count: > 0, IsList: false, IsMap: false, IsOpenGeneric: false } && !Emitter.IsPrimitiveType(prop.PropertyType.Replace("?", "")))
+                    .SelectMany(prop => metadata.Properties.Where(discriminant => discriminant.PropertyName == prop.UnionHintDiscriminantProperty).Select(discriminant => (prop, discriminant)))];
 
                 _ = sb.AppendLine("reader.ReadBeginMap();");
                 _ = sb.AppendLine("int mapSize = reader.ReadSize();");
@@ -34,7 +32,7 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine("int mapRemaining = mapSize;");
                 foreach (SerializablePropertyMetadata member in hinted.Select(static pair => pair.Member))
                 {
-                    _ = sb.AppendLine($"int _hintAt{member.PropertyName} = -1;");
+                    _ = sb.AppendLine($"int _hintAt{Emitter.ToLocalPart(member.PropertyName)} = -1;");
                 }
 
                 _ = sb.AppendLine("while (isIndefiniteMap ? (reader.Buffer.Length > 0 && reader.Buffer[0] != 0xFF) : mapRemaining > 0)");
@@ -54,7 +52,7 @@ public sealed partial class CborSerializerCodeGen
                 {
                     _ = sb.AppendLine($"case {KeyLiteral(prop)}:");
                     _ = sb.AppendLine("{");
-                    _ = Emitter.EmitMapValueReader(sb, prop, metadata.FullyQualifiedName, hinted.Any(pair => pair.Member.PropertyName == prop.PropertyName) ? $"_hintAt{prop.PropertyName}" : null);
+                    _ = Emitter.EmitMapValueReader(sb, prop, metadata.FullyQualifiedName, hinted.Any(pair => pair.Member.PropertyName == prop.PropertyName) ? $"_hintAt{Emitter.ToLocalPart(prop.PropertyName)}" : null);
                     _ = sb.AppendLine("break;");
                     _ = sb.AppendLine("}");
                 }
@@ -85,13 +83,14 @@ public sealed partial class CborSerializerCodeGen
                     foreach ((SerializablePropertyMetadata member, SerializablePropertyMetadata discriminant) in hinted)
                     {
                         string discriminantType = discriminant.NonNullableTypeFullName;
-                        _ = sb.AppendLine($"if (_hintAt{member.PropertyName} >= 0)");
+                        string name = Emitter.ToLocalPart(member.PropertyName);
+                        _ = sb.AppendLine($"if (_hintAt{name} >= 0)");
                         _ = sb.AppendLine("{");
-                        _ = sb.AppendLine($"reader = new CborReader(data.Span.Slice(_hintAt{member.PropertyName}));");
-                        _ = sb.AppendLine($"{discriminantType}? _hinted{discriminant.PropertyName} = resultMap.TryGetValue({KeyLiteral(discriminant)}, out object _found) ? ({discriminantType}?)_found : null;");
-                        _ = sb.AppendLine($"{member.PropertyTypeFullName} _hinted{member.PropertyName};");
-                        _ = Emitter.EmitUnionHintReader(sb, member, $"_hinted{member.PropertyName}");
-                        _ = sb.AppendLine($"resultMap[{KeyLiteral(member)}] = _hinted{member.PropertyName};");
+                        _ = sb.AppendLine($"reader = new CborReader(data.Span.Slice(_hintAt{name}));");
+                        _ = sb.AppendLine($"{discriminantType}? _hinted{Emitter.ToLocalPart(discriminant.PropertyName)} = resultMap.TryGetValue({KeyLiteral(discriminant)}, out object _found) ? ({discriminantType}?)_found : null;");
+                        _ = sb.AppendLine($"{member.PropertyTypeFullName} _hinted{name};");
+                        _ = Emitter.EmitUnionHintReader(sb, member, $"_hinted{name}");
+                        _ = sb.AppendLine($"resultMap[{KeyLiteral(member)}] = _hinted{name};");
                         _ = sb.AppendLine("}");
                     }
 

@@ -20,6 +20,8 @@ public sealed partial class CborSerializerCodeGen
 
         internal static string ClampedCapacity(string sizeVar) => $"global::System.Math.Clamp({sizeVar}, 0, 256)";
         internal static string ToCreateParameterName(string name) => ToCamelCase(name).TrimStart('@');
+        // A member's name inside a local's name: the @ of a keyword name may only begin an identifier.
+        internal static string ToLocalPart(string name) => name.TrimStart('@');
 
         public static void EmitSerializer(SourceProductionContext context, SerializableTypeMetadata metadata)
         {

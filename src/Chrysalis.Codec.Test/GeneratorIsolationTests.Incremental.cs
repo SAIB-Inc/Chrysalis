@@ -211,7 +211,7 @@ public partial class GeneratorIsolationTests
             : "public Split(int item, int next) => (Item, Next) = (item, next);";
         SyntaxTree payload = ParseIncremental(markerFirst ? "Z.Payload.cs" : "A.Payload.cs", $$"""
             namespace Snapshot;
-            [CborSerializable, CborConstr(1)] public {{kind}} Split{{parameters}} : {{baseType}} { {{item}} }
+            [CborSerializable] public {{kind}} Split{{parameters}} : {{baseType}} { {{item}} }
             """);
         // The marker-only part need not repeat the readonly modifier from the payload part.
         string markerKind = isStruct ? "partial record struct" : kind;

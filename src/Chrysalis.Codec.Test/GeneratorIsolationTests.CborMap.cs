@@ -394,10 +394,12 @@ public partial class GeneratorIsolationTests
         }
     }
 
-    // A hinted member or its discriminant named with @ (a keyword) builds, and the member is read through the union's own Read.
+    // A hinted member or its discriminant named with @ (a keyword) builds, and the member is read through the case its discriminant names,
+    // whether the hint gives that name with its @ or without it, as nameof does.
     [Theory]
     [InlineData("int Kind", "Kind", "IShape @object", "object")]
     [InlineData("int @class", "@class", "IShape Item", "Item")]
+    [InlineData("int @class", "class", "IShape Item", "Item")]
     public void AMapRecordClassWithAKeywordNamedHintBuilds(string discriminant, string hintName, string member, string memberName)
     {
         Type map = CompileCollectionProbe("MapKeywordHintProbe", $$"""
@@ -411,5 +413,63 @@ public partial class GeneratorIsolationTests
         (object model, int consumed) = ReadBox(map, Convert.FromHexString("A20001018105"));
         Assert.Equal(6, consumed);
         Assert.NotNull(map.GetProperty(memberName)!.GetValue(model));
+    }
+
+    // A member named with @ (a keyword) builds where the generated code names a local after it: a list or dictionary member of a map class,
+    // a member of a list class and the one member of a class. Write and Create give the bytes, and Read takes back the members they hold.
+    [Fact]
+    public void AMemberNamedByAKeywordBuilds()
+    {
+        Assembly assembly = CompileCollectionProbe("KeywordMemberProbe", """
+            [CborSerializable, CborMap]
+            public partial record M([CborProperty(0)] List<long> @event, [CborProperty(1)] Dictionary<long, long> @params) : CborRecord;
+            [CborSerializable, CborList] public partial record L(long @class, List<long> @object) : CborRecord;
+            [CborSerializable] public partial record W(List<long> @class) : CborRecord;
+            """);
+        foreach ((string name, string[] members, object[] values, string wire) in new (string, string[], object[], string)[]
+        {
+            ("M", ["event", "params"], [new List<long> { 1 }, new Dictionary<long, long> { [2] = 3 }], "A200810101A10203"),
+            ("L", ["class", "object"], [4L, new List<long> { 5 }], "82048105"),
+            ("W", ["class"], [new List<long> { 6 }], "8106"),
+        })
+        {
+            Type type = assembly.GetType($"KeywordMemberProbe.{name}", throwOnError: true)!;
+            Assert.Equal(wire, WriteBox(type, Activator.CreateInstance(type, values)!));
+            Assert.Equal(wire, WriteBox(type, type.GetMethod("Create")!.Invoke(null, values)!));
+            (object read, int consumed) = ReadBox(type, Convert.FromHexString(wire));
+            Assert.Equal(wire.Length / 2, consumed);
+            Assert.Equal(wire, WriteBox(type, Activator.CreateInstance(type, [.. members.Select(member => type.GetProperty(member)!.GetValue(read))])!));
+        }
+    }
+
+    // An edit of a member named with @ (a keyword) is written: a type whose member the generator does not declare keeps no bytes.
+    [Fact]
+    public void AnEditOfAMemberNamedByAKeywordIsWritten()
+    {
+        Type type = CompileCollectionProbe("KeywordEditProbe", """
+            [CborSerializable, CborList] public partial record T([property: CborOrder(0)] long @class) : CborRecord;
+            """).GetType("KeywordEditProbe.T", throwOnError: true)!;
+        object model = ReadBox(type, Convert.FromHexString("8101")).Model;
+        type.GetProperty("class")!.SetValue(model, 5L);
+        Assert.Equal("8105", WriteBox(type, model));
+    }
+
+    // nameof(@class) gives the name without its @, and the getter of a record struct still switches on the member.
+    [Fact]
+    public void ARecordStructHintNamesAKeywordDiscriminant()
+    {
+        Type type = CompileCollectionProbe("KeywordHintViewProbe", """
+            [CborSerializable, CborUnion] public partial interface IShape : ICborType;
+            [CborSerializable, CborList] public partial record A(long X) : CborRecord, IShape;
+            [CborSerializable, CborList] public partial record B(long X) : CborRecord, IShape;
+            [CborSerializable, CborList]
+            public readonly partial record struct S : ICborType
+            {
+                [CborOrder(0)] public partial int @class { get; }
+                [CborOrder(1), CborUnionHint(nameof(@class), 0, typeof(A)), CborUnionHint(nameof(@class), 1, typeof(B))] public partial IShape Item { get; }
+            }
+            """, "CHCB002").GetType("KeywordHintViewProbe.S", throwOnError: true)!;
+        object model = ReadBox(type, Convert.FromHexString("82018105")).Model;
+        Assert.Equal("KeywordHintViewProbe.B", type.GetProperty("Item")!.GetValue(model)!.GetType().FullName);
     }
 }

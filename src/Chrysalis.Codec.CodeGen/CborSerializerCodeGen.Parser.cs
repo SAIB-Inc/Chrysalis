@@ -145,7 +145,7 @@ public sealed partial class CborSerializerCodeGen
                     ? origProps
                     : origProps.Select(origProp =>
                     {
-                        IPropertySymbol? boundProp = boundSymbol.GetMembers(origProp.PropertyName).OfType<IPropertySymbol>().FirstOrDefault();
+                        IPropertySymbol? boundProp = boundSymbol.GetMembers(Emitter.ToLocalPart(origProp.PropertyName)).OfType<IPropertySymbol>().FirstOrDefault();
                         ITypeSymbol? boundType = boundProp?.Type;
                         string? propType = boundType?.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) ?? origProp.PropertyType;
                         SerializablePropertyMetadata rebuilt = BuildPropertyMetadata(
@@ -434,9 +434,9 @@ public sealed partial class CborSerializerCodeGen
             }
         }
 
-        // A member answers the constructor parameter of its name, the case aside: `Fee` answers `fee`.
+        // A member answers the constructor parameter of its name, the case and the @ of a keyword name aside: `Fee` answers `fee`, `@event` answers `event`.
         private static bool Answers(SerializablePropertyMetadata property, IParameterSymbol parameter) =>
-            string.Equals(property.PropertyName, parameter.Name, StringComparison.OrdinalIgnoreCase);
+            string.Equals(Emitter.ToLocalPart(property.PropertyName), parameter.Name, StringComparison.OrdinalIgnoreCase);
 
         // The parameters of a constructor that no member answers.
         private static IEnumerable<IParameterSymbol> Unanswered(IMethodSymbol constructor, IReadOnlyList<SerializablePropertyMetadata> properties) =>
@@ -653,7 +653,7 @@ public sealed partial class CborSerializerCodeGen
         // A type of any kind keeps the bytes it was read from only while each serialized property it can set is a positional one the generated part declares,
         // whose init drops them. Any other setter, or an init a `with` reaches, could change a member unseen, so such a type keeps no bytes and writes its members as they are.
         private static bool KeepsReadBytes(INamedTypeSymbol typeSymbol, EquatableArray<SerializablePropertyMetadata> properties) =>
-            properties.All(property => property.IsPositionalInit || !IsSettable(typeSymbol, property.PropertyName));
+            properties.All(property => property.IsPositionalInit || !IsSettable(typeSymbol, Emitter.ToLocalPart(property.PropertyName)));
 
         // The nearest property of that name, the type's own or a base's, has a setter, or an init that a `with` reaches: on a record or a struct, not on a class.
         private static bool IsSettable(INamedTypeSymbol typeSymbol, string name)
@@ -774,7 +774,8 @@ public sealed partial class CborSerializerCodeGen
                 {
                     hints[value] = concreteType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                     lazyCases[value] = unionCases.IndexOf(concreteType, 0, SymbolEqualityComparer.Default) + 1;
-                    discriminant ??= name;
+                    // nameof(@class) gives "class": a keyword name gets back the @ that the member's name keeps from its declaration.
+                    discriminant ??= SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
                 }
             }
             return hints.Count == 0 ? property : property with { UnionHints = new(hints), UnionHintDiscriminantProperty = discriminant, UnionHintLazyCases = new(hints.Keys.Select(key => lazyCases[key])) };

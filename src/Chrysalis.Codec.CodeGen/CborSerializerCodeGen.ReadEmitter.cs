@@ -795,11 +795,11 @@ public sealed partial class CborSerializerCodeGen
         public static StringBuilder EmitUnionHintReader(StringBuilder sb, SerializablePropertyMetadata metadata, string propertyName)
         {
             string discriminantProp = metadata.UnionHintDiscriminantProperty!;
-            string suffix = metadata.PropertyName;
+            string suffix = ToLocalPart(metadata.PropertyName);
             string prefix = propertyName.EndsWith(suffix, StringComparison.Ordinal)
                 ? propertyName.Substring(0, propertyName.Length - suffix.Length)
                 : propertyName;
-            string discriminantVar = $"{prefix}{discriminantProp}";
+            string discriminantVar = $"{prefix}{ToLocalPart(discriminantProp)}";
 
             _ = sb.AppendLine("{");
             _ = sb.AppendLine($"int _pos = data.Length - reader.Buffer.Length;");
@@ -957,7 +957,7 @@ public sealed partial class CborSerializerCodeGen
             // A list or dictionary member that is no codec type of its own is read as a list record reads it, null included.
             if ((prop.IsList || prop.IsMap) && prop.TypeSerialization is null && !IsPrimitiveType(cleanType))
             {
-                string local = $"_entry{prop.PropertyName}";
+                string local = $"_entry{ToLocalPart(prop.PropertyName)}";
                 _ = EmitSerializablePropertyReader(sb, prop, local, typePath);
                 return sb.AppendLine($"value = {local};");
             }
@@ -986,7 +986,7 @@ public sealed partial class CborSerializerCodeGen
             }
             else if (IsPrimitiveType(cleanType))
             {
-                string tempVar = $"_val_{prop.PropertyName}";
+                string tempVar = $"_val_{ToLocalPart(prop.PropertyName)}";
                 _ = sb.AppendLine($"{cleanType} {tempVar};");
                 _ = EmitPrimitivePropertyReader(sb, prop.PropertyType, tempVar, $"{typePath}.{prop.PropertyName}");
                 _ = sb.AppendLine($"value = {tempVar};");
@@ -1063,7 +1063,7 @@ public sealed partial class CborSerializerCodeGen
             int fieldIndex = 0;
             foreach (SerializablePropertyMetadata prop in metadata.Properties)
             {
-                string propName = $"{metadata.BaseIdentifier}{prop.PropertyName}";
+                string propName = $"{metadata.BaseIdentifier}{ToLocalPart(prop.PropertyName)}";
                 propMapping.Add(prop.PropertyName, propName);
                 _ = EmitSerializablePropertyReader(sb, prop, propName, metadata.FullyQualifiedName, true, shouldTrackFields, fieldIndex, $"{metadata.BaseIdentifier}ArrayRemaining", useFieldMask);
                 fieldIndex++;
