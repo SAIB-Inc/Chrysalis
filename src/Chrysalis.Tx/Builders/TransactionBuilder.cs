@@ -237,7 +237,7 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Replaces all transaction outputs; the change mark moves to the first output written as the same bytes as the change output, and goes when the list holds none.</summary>
+    /// <summary>Replaces all transaction outputs. The change mark moves to the first output written as the same bytes as the change output; when the list holds none, the builder has no change and forgets the fee it took from it, or the change it dropped. To edit the change, leave it out of the list and add it with <see cref="AddOutput(TransactionOutput, bool)"/> and isChange: true.</summary>
     public TransactionBuilder SetOutputs(List<TransactionOutput> outputs)
     {
         ArgumentNullException.ThrowIfNull(outputs);

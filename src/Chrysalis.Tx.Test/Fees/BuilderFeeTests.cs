@@ -1831,6 +1831,39 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         AssertConservation(tx, 10_000_000);
     }
 
+    // A wallet pays its own address, prices with that address as the change address, gives its payment list back by SetOutputs, adds an input and prices again: the payment, which differs from the change in its coin alone, stands whole, with one change beside it.
+    [Fact]
+    public void SetOutputsOfAPaymentToTheChangeAddressPaysItWhole()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput first = Utxo(0xcd, 10_000_000);
+        ResolvedInput second = Utxo(0xce, 5_000_000);
+        TransactionBuilder builder = Low(pp, first, 2_000_000);
+        List<TransactionOutput> payments = [.. builder.Outputs];
+        _ = builder.CalculateFee([], changeAddress: Recipient, resolvedInputs: [first]);
+        _ = builder.SetOutputs(payments).AddInput(second.Outref).CalculateFee([], changeAddress: Recipient, resolvedInputs: [first, second]);
+        Transaction tx = builder.Build();
+        Assert.Equal(2, tx.Body.Outputs.Count());
+        Assert.Equal(Hex(payments[0]), Hex(tx.Body.Outputs.First()));
+        Assert.Equal(1, builder.ChangeOutputIndex);
+        AssertConservation(tx, 15_000_000);
+    }
+
+    // To give the change another coin, the list leaves the change out and AddOutput marks the edited change: CalculateFee takes the fee out of it once, and the transaction balances.
+    [Fact]
+    public void AnEditedChangeMarkedAfterSetOutputsPaysTheFeeOnce()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        TransactionBuilder builder = Low(pp, Utxo(0xcf, 10_000_000), 2_000_000).AddOutput(new OutputBuilder(OtherRecipient, Lovelace.Create(8_000_000)).Build(), isChange: true);
+        _ = builder.CalculateFee([]);
+        TransactionOutput edited = new OutputBuilder(OtherRecipient, Lovelace.Create(5_000_000)).Build();
+        _ = builder.SetOutputs([Paying(2_000_000), Paying(3_000_000)]).AddOutput(edited, isChange: true).CalculateFee([]);
+        Transaction tx = builder.Build();
+        Assert.Equal(2, builder.ChangeOutputIndex);
+        Assert.Equal(5_000_000 - tx.Body.Fee, builder.Outputs[2].Amount.Lovelace);
+        AssertConservation(tx, 10_000_000);
+    }
+
     // A change priced once, then an input and an output of one value more: pricing again gives the change its first fee back, so it pays only the last fee.
     [Fact]
     public void CalculateFeeAfterAnInputAndAnOutputOfOneValueTakesOnlyTheLastFee()
