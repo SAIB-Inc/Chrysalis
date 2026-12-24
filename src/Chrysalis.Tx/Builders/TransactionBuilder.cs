@@ -5,7 +5,6 @@ using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
-using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -238,32 +237,14 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Replaces all transaction outputs. The change mark moves to the first output written as the same bytes as the change output, and the next <see cref="TransactionBuilderExtensions.CalculateFee"/> adds back the fee the last one took from the change; when the list holds none, the mark moves to the one output that differs from the change output in its coin alone, and no fee is added back, since the caller chose the coin; when two or more differ in the coin alone, or none does, the mark goes and no fee is added back. Without a mark before, the whole of a change the last CalculateFee dropped is still added back.</summary>
+    /// <summary>Replaces all transaction outputs. The change mark moves to the first output written as the same bytes as the change output; when the list holds none, the builder has no change and forgets the fee it took from it, or the change it dropped. To edit the change, leave it out of the list and add it with <see cref="AddOutput(TransactionOutput, bool)"/> and isChange: true.</summary>
     public TransactionBuilder SetOutputs(List<TransactionOutput> outputs)
     {
         ArgumentNullException.ThrowIfNull(outputs);
-        if (ChangeOutput is { } change)
-        {
-            ulong? taken = ChangeFee;
-            int at = WrittenAt(outputs, change);
-            if (at >= 0)
-            {
-                ChangeOutputIndex = at;
-                ChangeFee = taken;
-            }
-            else
-            {
-                List<TransactionOutput> recoined = [.. outputs.Select(Recoined)];
-                TransactionOutput model = Recoined(change);
-                int first = WrittenAt(recoined, model);
-                ChangeOutputIndex = first >= 0 && WrittenAt(recoined[(first + 1)..], model) < 0 ? first : null;
-            }
-
-            // The output with the change's coin, as ChangeCoin writes it; an output of another kind holds no coin alone to differ by and stays as it is.
-            TransactionOutput Recoined(TransactionOutput output) => output is AlonzoTransactionOutput or PostAlonzoTransactionOutput
-                ? TransactionBuilderExtensions.ChangeCoin(output, change.Amount.Lovelace)
-                : output;
-        }
+        int at = ChangeOutputIndex is { } index ? WrittenAt(outputs, _outputs[index]) : -1;
+        ulong? taken = at < 0 ? null : ChangeFee;
+        ChangeOutputIndex = at < 0 ? null : at;
+        ChangeFee = taken;
         return ReplaceOutputs(outputs);
     }
 

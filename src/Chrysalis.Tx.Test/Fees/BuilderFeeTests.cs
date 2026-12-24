@@ -1831,50 +1831,37 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         AssertConservation(tx, 10_000_000);
     }
 
-    // A list that gives the change another coin keeps it as the change, at its place or another: the fee comes out of the coin the caller gave, and the transaction balances as the caller's coins say.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SetOutputsWithTheChangeAtAnotherCoinKeepsItAsTheChange(bool moved)
+    // A wallet pays its own address, prices with that address as the change address, gives its payment list back by SetOutputs, adds an input and prices again: the payment, which differs from the change in its coin alone, stands whole, with one change beside it.
+    [Fact]
+    public void SetOutputsOfAPaymentToTheChangeAddressPaysItWhole()
     {
         ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
-        TransactionBuilder builder = Low(pp, Utxo(0xca, 10_000_000), 2_000_000).AddOutput(new OutputBuilder(OtherRecipient, Lovelace.Create(8_000_000)).Build(), isChange: true);
-        _ = builder.CalculateFee([]);
-        TransactionOutput change = new OutputBuilder(OtherRecipient, Lovelace.Create(5_000_000)).Build();
-        List<TransactionOutput> outputs = moved ? [change, Paying(2_000_000), Paying(3_000_000)] : [Paying(2_000_000), change, Paying(3_000_000)];
-        _ = builder.SetOutputs(outputs).CalculateFee([]);
+        ResolvedInput first = Utxo(0xcd, 10_000_000);
+        ResolvedInput second = Utxo(0xce, 5_000_000);
+        TransactionBuilder builder = Low(pp, first, 2_000_000);
+        List<TransactionOutput> payments = [.. builder.Outputs];
+        _ = builder.CalculateFee([], changeAddress: Recipient, resolvedInputs: [first]);
+        _ = builder.SetOutputs(payments).AddInput(second.Outref).CalculateFee([], changeAddress: Recipient, resolvedInputs: [first, second]);
         Transaction tx = builder.Build();
-        int at = moved ? 0 : 1;
-        Assert.Equal(at, builder.ChangeOutputIndex);
-        Assert.Equal(5_000_000 - tx.Body.Fee, builder.Outputs[at].Amount.Lovelace);
+        Assert.Equal(2, tx.Body.Outputs.Count());
+        Assert.Equal(Hex(payments[0]), Hex(tx.Body.Outputs.First()));
+        Assert.Equal(1, builder.ChangeOutputIndex);
+        AssertConservation(tx, 15_000_000);
+    }
+
+    // To give the change another coin, the list leaves the change out and AddOutput marks the edited change: CalculateFee takes the fee out of it once, and the transaction balances.
+    [Fact]
+    public void AnEditedChangeMarkedAfterSetOutputsPaysTheFeeOnce()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        TransactionBuilder builder = Low(pp, Utxo(0xcf, 10_000_000), 2_000_000).AddOutput(new OutputBuilder(OtherRecipient, Lovelace.Create(8_000_000)).Build(), isChange: true);
+        _ = builder.CalculateFee([]);
+        TransactionOutput edited = new OutputBuilder(OtherRecipient, Lovelace.Create(5_000_000)).Build();
+        _ = builder.SetOutputs([Paying(2_000_000), Paying(3_000_000)]).AddOutput(edited, isChange: true).CalculateFee([]);
+        Transaction tx = builder.Build();
+        Assert.Equal(2, builder.ChangeOutputIndex);
+        Assert.Equal(5_000_000 - tx.Body.Fee, builder.Outputs[2].Amount.Lovelace);
         AssertConservation(tx, 10_000_000);
-    }
-
-    // A payment to the change's address beside the change: two outputs differ from it in their coin alone, so neither takes the mark.
-    [Fact]
-    public void SetOutputsWithTwoOutputsLikeTheChangeLeavesNoMark()
-    {
-        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
-        TransactionBuilder builder = Low(pp, Utxo(0xcb, 10_000_000), 2_000_000).AddOutput(new OutputBuilder(OtherRecipient, Lovelace.Create(8_000_000)).Build(), isChange: true);
-        _ = builder.CalculateFee([]);
-        _ = builder.SetOutputs([Paying(2_000_000), new OutputBuilder(OtherRecipient, Lovelace.Create(5_000_000)).Build(), new OutputBuilder(OtherRecipient, Lovelace.Create(3_000_000)).Build()]);
-        Assert.Null(builder.ChangeOutputIndex);
-    }
-
-    // A change too small for an output on top of the fee is dropped and paid as fee; a list set after it, with no mark to move, keeps that fee, and the next CalculateFee pays the whole dropped change again.
-    [Fact]
-    public void SetOutputsAfterADroppedChangeKeepsItsFee()
-    {
-        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
-        TransactionBuilder builder = Low(pp, Utxo(0xcc, 2_300_000), 2_000_000).AddOutput(new OutputBuilder(OtherRecipient, Lovelace.Create(300_000)).Build(), isChange: true);
-        _ = builder.CalculateFee([]);
-        Assert.Null(builder.ChangeOutputIndex);
-        Assert.Equal(300_000UL, builder.Fee);
-        List<TransactionOutput> copy = [.. builder.Outputs];
-        copy[0] = new OutputBuilder(OtherRecipient, Lovelace.Create(2_000_000)).Build();
-        _ = builder.SetOutputs(copy).CalculateFee([]);
-        Assert.Equal(300_000UL, builder.Fee);
-        AssertConservation(builder.Build(), 2_300_000);
     }
 
     // A change priced once, then an input and an output of one value more: pricing again gives the change its first fee back, so it pays only the last fee.
