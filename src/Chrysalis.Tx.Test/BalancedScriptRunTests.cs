@@ -1,11 +1,16 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Plutus.VM.Models;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
+using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
+using Chrysalis.Tx.Providers;
 using Chrysalis.Tx.Test.Fees;
 using Xunit;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
@@ -44,14 +49,48 @@ public sealed class BalancedScriptRunTests(BuilderFeeFixture fixture) : IClassFi
         Assert.Equal($"Script evaluation failed: spend:0 (script={Convert.ToHexString(failing.Hash().AsSpan())})", error.Message);
     }
 
+    // That first run only measures, and only the script's own failure is passed over there. A provider that fails to answer about the network's slots stops the build
+    // with its own error, though the same script passes on the balanced transaction and a second ask would have been answered.
+    [Fact]
+    public Task AProviderThatFailsOnTheFirstRunStopsTheBuild() => FirstRunStopsFor(new ProviderException("The network's slots are lost."));
+
+    // A slot conversion failure is no script's failure either, even when it carries a cause.
+    [Fact]
+    public Task ASlotConversionFailureOnTheFirstRunStopsTheBuild() => FirstRunStopsFor(new SlotConversionException("The slot table is lost.", new TimeoutException()));
+
+    // An outside evaluator's failure on the first run is its own: it stops the build, and the evaluator is asked once.
+    [Fact]
+    public async Task AnOutsideEvaluatorThatFailsOnTheFirstRunStopsTheBuild()
+    {
+        InvalidOperationException failure = new("The evaluator is away.", new TimeoutException());
+        int asked = 0;
+        TxBuilder builder = Locked(PaysTheRedeemer).UseEvaluator((_, _, _) => ++asked == 1
+            ? Task.FromException<IReadOnlyList<EvaluationResult>>(failure)
+            : Task.FromResult<IReadOnlyList<EvaluationResult>>([new(0, 0, new(0, 0))]));
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken)));
+        Assert.Equal(1, asked);
+    }
+
+    // The script fails on the first run, which has no output to pay the owner, and passes on the balanced transaction; the provider's slot answer fails the first time it is asked
+    // and comes the second, so the build would succeed if that failure were passed over. It is asked once, and its error comes out as it is.
+    private async Task FirstRunStopsFor<TException>(TException failure) where TException : Exception
+    {
+        FlakySlots? slots = null;
+        TxBuilder builder = Locked(PaysTheRedeemer, snapshot => slots = new FlakySlots(snapshot, failure)).SetValidTo(200);
+        Assert.Same(failure, await Assert.ThrowsAsync<TException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken)));
+        Assert.NotNull(slots);
+        Assert.Equal(1, slots.SlotQueries);
+    }
+
     // The script's own output of 10 ADA, redeemed with the owner's address, its change to the owner, and a collateral of 5 ADA at a key address.
-    private TxBuilder Locked(Script script)
+    private TxBuilder Locked(Script script, Func<CliSnapshotProvider, ICardanoDataProvider>? serve = null)
     {
         ResolvedInput locked = new(TransactionInput.Create(new TxId([1, .. new byte[31]]), 0),
             PostAlonzoTransactionOutput.Create(new AddressBytes((byte[])[0x70, .. script.Hash().AsSpan()]), Lovelace.Create(10_000_000), InlineDatumOption.From(PlutusInt.Create(0))));
         ResolvedInput collateral = new(TransactionInput.Create(new TxId([2, .. new byte[31]]), 0),
             PostAlonzoTransactionOutput.Create(AddressBytes.Create(CollateralAddress), Lovelace.Create(5_000_000)));
-        return new TxBuilder(new CliSnapshotProvider(fixture.Pp(fixture.Row("F09")), [locked, collateral])).AddInput(locked, Owner).ProvideScript(script)
+        CliSnapshotProvider snapshot = new(fixture.Pp(fixture.Row("F09")), [locked, collateral]);
+        return new TxBuilder(serve is null ? snapshot : serve(snapshot)).AddInput(locked, Owner).ProvideScript(script)
             .ProvideCollateral([collateral]).SetChangeAddress(WalletAddress.FromBytes(OwnerAddress).ToBech32());
     }
 
@@ -66,5 +105,19 @@ public sealed class BalancedScriptRunTests(BuilderFeeFixture fixture) : IClassFi
         string address = $"[ {head} [ {second} [ (builtin unConstrData) [ {head} [ (builtin unListData) {outputs} ] ] ] ] ]";
         string redeemer = $"[ {head} [ {tail} fields ] ]";
         return $"(program 1.0.0 (lam ctx [ (lam fields (force [ [ [ (force (builtin ifThenElse)) [ [ (builtin equalsData) {address} ] {redeemer} ] ] (delay (con unit ())) ] (delay (error)) ])) [ {second} [ (builtin unConstrData) ctx ] ] ]))";
+    }
+
+    // The snapshot provider, but its first answer about the network's slots fails with the given error; from the second ask on it gives the Preprod table.
+    private sealed class FlakySlots(CliSnapshotProvider snapshot, Exception failure) : ICardanoDataProvider
+    {
+        internal int SlotQueries { get; private set; }
+        public NetworkType NetworkType => snapshot.NetworkType;
+        public Task<SlotNetworkConfig> GetSlotNetworkConfigAsync(CancellationToken cancellationToken = default) =>
+            ++SlotQueries == 1 ? Task.FromException<SlotNetworkConfig>(failure) : Task.FromResult(SlotNetworkConfig.Preprod);
+        public Task<ProtocolParams> GetParametersAsync(CancellationToken cancellationToken = default) => snapshot.GetParametersAsync(cancellationToken);
+        public Task<List<ResolvedInput>> GetUtxosAsync(List<string> address, CancellationToken cancellationToken = default) => snapshot.GetUtxosAsync(address, cancellationToken);
+        public Task<ResolvedInput?> GetUtxoByOutRefAsync(TxId txId, ulong index, CancellationToken cancellationToken = default) => snapshot.GetUtxoByOutRefAsync(txId, index, cancellationToken);
+        public Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default) => snapshot.SubmitTransactionAsync(tx, cancellationToken);
+        public Task<Metadata?> GetTransactionMetadataAsync(TxId txId, CancellationToken cancellationToken = default) => snapshot.GetTransactionMetadataAsync(txId, cancellationToken);
     }
 }
