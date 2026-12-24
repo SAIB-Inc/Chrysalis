@@ -159,9 +159,6 @@ public sealed partial class CborSerializerCodeGen
                 case "global::Chrysalis.Codec.Types.CborLabel":
                     _ = sb.AppendLine($"switch ({propertyName}.Value)");
                     _ = sb.AppendLine("{");
-                    _ = sb.AppendLine("    case int i:");
-                    _ = sb.AppendLine("        writer.WriteInt32(i);");
-                    _ = sb.AppendLine("        break;");
                     _ = sb.AppendLine("    case long l:");
                     _ = sb.AppendLine("        writer.WriteInt64(l);");
                     _ = sb.AppendLine("        break;");
