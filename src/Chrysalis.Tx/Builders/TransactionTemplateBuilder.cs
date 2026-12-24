@@ -266,7 +266,7 @@ public sealed class TransactionTemplateBuilder<T>
     }
 
     /// <summary>
-    /// Adds a static party mapping with optional change designation.
+    /// Adds a static party mapping with optional change designation. Adding a party again with another address and no flag replaces the party, not the change: the change stays with the address that claimed it, except when the party is "change" itself, which is the change address and so moves.
     /// </summary>
     /// <param name="partyIdent">The party identifier.</param>
     /// <param name="party">The Bech32 address.</param>
