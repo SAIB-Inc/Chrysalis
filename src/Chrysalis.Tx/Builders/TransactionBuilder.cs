@@ -203,7 +203,7 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Replaces all transaction inputs.</summary>
+    /// <summary>Replaces all transaction inputs. The script and the datum an earlier AddInput added stay in the witness set, and the ledger refuses a script or a datum there that nothing uses: to drop them, start a new builder.</summary>
     /// <exception cref="InvalidOperationException">The list holds the same input twice (the same transaction id and index).</exception>
     public TransactionBuilder SetInputs(List<TransactionInput> inputs)
     {
@@ -314,7 +314,7 @@ public class TransactionBuilder
         return AddCertificate(certificate, script, TxBuilder.ToPlutusData(redeemer), requiredSigners);
     }
 
-    /// <summary>Sets the withdrawals, replacing any existing, also those added by AddWithdrawal. The script and required signers of an earlier script AddWithdrawal stay, and its redeemer is used only if the new set holds that account.</summary>
+    /// <summary>Sets the withdrawals, replacing any existing, also those added by AddWithdrawal. The script and required signers of an earlier script AddWithdrawal stay, and its redeemer is used only if the new set holds that account. The ledger refuses that script when nothing uses it: to drop it, start a new builder.</summary>
     public TransactionBuilder SetWithdrawals(Withdrawals withdrawals)
     {
         foreach ((RewardAccount account, _) in withdrawals.Value)
@@ -412,7 +412,7 @@ public class TransactionBuilder
         return AddMint(mint, script, TxBuilder.ToPlutusData(redeemer), requiredSigners);
     }
 
-    /// <summary>Replaces the entire mint operation.</summary>
+    /// <summary>Replaces the entire mint operation. The script an earlier AddMint added stays in the witness set, and the ledger refuses a script there that nothing uses: to drop it, start a new builder.</summary>
     public TransactionBuilder SetMint(MultiAssetMint mint)
     {
         Retarget();
