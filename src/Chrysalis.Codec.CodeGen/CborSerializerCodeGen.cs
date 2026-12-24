@@ -209,12 +209,12 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
 
         // A record struct parameter without a partial property of its name gets a property from the compiler, which the generator cannot implement:
         // it is refused at the parameter list, not left to fail in the generated code.
-        ParameterListSyntax? recordStructParameters = !isUnion && symbol is { IsRecord: true, TypeKind: TypeKind.Struct }
+        ParameterListSyntax? recordStructParameters = null;
+        if (!isUnion && symbol is { IsRecord: true, TypeKind: TypeKind.Struct }
             && payload is RecordDeclarationSyntax { ParameterList: { } parameters }
-            && parameters.Parameters.Any(parameter => !symbol.GetMembers(parameter.Identifier.ValueText).OfType<IPropertySymbol>().Any(static property => property.IsPartialDefinition))
-            ? parameters : null;
-        if (recordStructParameters is not null)
+            && parameters.Parameters.Any(parameter => !symbol.GetMembers(parameter.Identifier.ValueText).OfType<IPropertySymbol>().Any(static property => property.IsPartialDefinition)))
         {
+            recordStructParameters = parameters;
             metadata = metadata with { UnionError = RecordStructParameters };
         }
 
