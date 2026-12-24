@@ -276,6 +276,27 @@ public sealed class RedeemerPointerTests
         Assert.Equal(expected, Pointers(await Build(template)));
     }
 
+    /// <summary>A template mint whose Assets give a quantity of 0 adds nothing: a mint that comes to nothing is left out of the body (the ledger refuses a 0 in the mint), and a mint redeemer map for its policy fails the build by the policy.</summary>
+    [Fact]
+    public async Task ATemplateMintOfAZeroQuantityIsLeftOutOfTheBody()
+    {
+        TransactionTemplateBuilder<int> template = Template().AddMint((options, _) =>
+        {
+            options.Policy = PolicyId.Parse(A);
+            options.Assets["01"] = 0;
+        });
+
+        Assert.Null((await Build(template)).Body.Mint);
+
+        TransactionTemplateBuilder<int> mapped = Template().AddMint((options, _) =>
+        {
+            options.Policy = PolicyId.Parse(A);
+            options.Assets["01"] = 0;
+            options.Redeemer = TaggedMap(1, (0, 9));
+        });
+        await StaticMapRow(mapped, true, $"The mint holds nothing under the policy \"{A}\", which has a mint redeemer map: a pre-build hook removed it, or its quantities add up to 0.", (1, 0));
+    }
+
     /// <summary>A pre-build hook can still add a redeemer to a certificate-only template.</summary>
     [Fact]
     public async Task HookCertificateRedeemerIsKeptInACertificateOnlyTemplate()
@@ -819,7 +840,7 @@ public sealed class RedeemerPointerTests
                 if (removed) { _ = builder.SetMint(MintBuilder.Create().AddToken(PolicyId.Parse(C), "01", 1).Build()); }
             });
 
-        await StaticMapRow(template, removed, $"A pre-build hook removed the minted policy \"{A}\", which has a mint redeemer map.", (1, 0));
+        await StaticMapRow(template, removed, $"The mint holds nothing under the policy \"{A}\", which has a mint redeemer map: a pre-build hook removed it, or its quantities add up to 0.", (1, 0));
     }
 
     /// <summary>A static redeemer map on a withdrawal config whose account a hook removed fails the build by the config's party; with the account still withdrawn from, its entry is kept.</summary>

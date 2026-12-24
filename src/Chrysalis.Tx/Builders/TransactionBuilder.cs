@@ -352,7 +352,7 @@ public class TransactionBuilder
         Retarget();
         if (Mint == null)
         {
-            Mint = mint;
+            Mint = MintBuilder.Create().AddMint(mint).Build();
             return this;
         }
 
@@ -405,7 +405,7 @@ public class TransactionBuilder
     public TransactionBuilder SetMint(MultiAssetMint mint)
     {
         Retarget();
-        Mint = mint;
+        Mint = MintBuilder.Create().AddMint(mint).Build();
         return this;
     }
 
