@@ -289,12 +289,12 @@ public partial class GeneratorIsolationTests
             }
             [CborSerializable, CborList] public partial class Split : Storage
             {
-                public Detail Item{ get; }
+                [CborOrder(0)] public Detail Item{ get; }
                 public {{ctor}}
             }
             public static class Consumer { public static Split {{make}} }
             """);
-        string tail = splitField ? "public Other Tail{ get; }" : "";
+        string tail = splitField ? "[CborOrder(1)] public Other Tail{ get; }" : "";
         SyntaxTree helper = ParseIncremental("Z.Helper.cs", $$"""
             namespace Snapshot;
             public partial class Split

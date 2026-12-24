@@ -290,6 +290,18 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         // A [CborList], [CborConstr] or [CborMap] class is read through its constructor, each member passed to the parameter of its name: a parameter that no member answers is refused there.
         refusals = refusals.Concat(Parser.UnansweredParameters(symbol, metadata.SerializationType, metadata.Properties).Select(parameter =>
             Diagnostic.Create(UnansweredParameter, parameter.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), parameter.Name, metadata.FullyQualifiedName)));
+        // A type whose members come from more than one part would take them in the order of its files: a member without [CborOrder] is refused there,
+        // a positional record's parameters too, since a parameter without one sorts behind a member that has one and two values would change places without a word.
+        if (metadata.UnionError is null && !isUnion && parts.Length > 1)
+        {
+            (SerializablePropertyMetadata Property, Location? Location)[] members = [.. metadata.Properties.Select(property =>
+                (property, symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault()))];
+            if (parts.Count(part => members.Any(member => member.Location is { } location && location.SourceTree == part.SyntaxTree && part.Span.Contains(location.SourceSpan))) > 1)
+            {
+                refusals = refusals.Concat(members.Where(static member => member.Property.Order is null)
+                    .Select(member => Diagnostic.Create(UnorderedPartMember, member.Location ?? declaration.Identifier.GetLocation(), member.Property.PropertyName, metadata.FullyQualifiedName)));
+            }
+        }
         return new(parsed, unionLocation, new(unchunked.Select(property =>
             (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder,
             new(nonPlutus.Select(field => (symbol.GetMembers(field.Property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
