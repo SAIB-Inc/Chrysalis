@@ -301,7 +301,7 @@ public sealed class TransactionTemplateBuilder<T>
     }
 
     /// <summary>
-    /// Excludes a specific UTxO from coin selection, and from the collateral of a script transaction. Use this to reserve UTxOs
+    /// Excludes a specific UTxO from coin selection, and from the collateral of a script transaction unless the template itself spends it. Use this to reserve UTxOs
     /// that should not be consumed by automatic coin selection (e.g., boot UTxOs
     /// needed by future transactions).
     /// </summary>
