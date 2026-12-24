@@ -17,16 +17,15 @@ using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Codec;
 using CborReader = SAIB.Cbor.Serialization.CborReader;
-using ChrysalisWallet = Chrysalis.Wallet.Models.Addresses;
 
 namespace Chrysalis.Tx.Providers;
 
 /// <summary>
 /// Koios API v1 data provider. Protocol parameters are the node's answer as Koios stored it once per epoch.
-/// Output lookups by reference return only unspent outputs. Addresses must be Bech32. Native reference scripts
-/// are mapped from db-sync JSON, so a script not canonically encoded on chain fails its hash check. Results carry
-/// no chain point. Each address read costs one request per page plus one empty terminating page, and a multi-page
-/// read can miss an output spent between pages.
+/// Output lookups by reference return only unspent outputs. Addresses are Bech32, or Base58 for a Byron address.
+/// Native reference scripts are mapped from db-sync JSON; an output whose script that JSON cannot rebuild is
+/// read from its transaction's CBOR. Results carry no chain point. Each address read costs one request per page
+/// plus one empty terminating page, and a multi-page read can miss an output spent between pages.
 /// </summary>
 public sealed class Koios : ICardanoDataProvider, IDisposable
 {
@@ -102,19 +101,18 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
             long offset = 0;
             await ProviderHttp.ReadAllPagesAsync(ReadPage, 0, pageSize, shortPageEnds: false, AddPage, Provider, operation, cancellationToken).ConfigureAwait(false);
 
-            async Task<List<ResolvedInput>> ReadPage(int _, CancellationToken ct)
+            async Task<List<MappedRow>> ReadPage(int _, CancellationToken ct)
             {
                 string path = string.Create(CultureInfo.InvariantCulture, $"address_utxos?offset={offset}&limit={pageSize}&order=tx_hash.asc,tx_index.asc");
                 JsonObject body = new() { ["_addresses"] = new JsonArray(item), ["_extended"] = true };
                 using JsonDocument document = await PostJsonAsync(path, body, operation, ct).ConfigureAwait(false);
-                return ProviderHttp.Map<JsonElement, List<ResolvedInput>>(document.RootElement, root => [.. root.EnumerateArray().Select(row => MapOutput(row, operation))], Provider, operation);
+                return ProviderHttp.Map<JsonElement, List<MappedRow>>(document.RootElement, root => [.. root.EnumerateArray().Select(row => MapOutput(row, operation))], Provider, operation);
             }
 
-            Task AddPage(List<ResolvedInput> page, CancellationToken _)
+            async Task AddPage(List<MappedRow> page, CancellationToken ct)
             {
-                foreach (ResolvedInput input in page) { found.Add(item, input); }
+                foreach (MappedRow row in page) { found.Add(item, await ProvenAsync(row, operation, ct).ConfigureAwait(false)); }
                 offset += page.Count;
-                return Task.CompletedTask;
             }
         }
         return found.ToList();
@@ -130,7 +128,18 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         return await _http.ReadJsonAsync<JsonDocument>(response, operation, cancellationToken).ConfigureAwait(false);
     }
 
-    private static ResolvedInput MapOutput(JsonElement row, string operation)
+    // An output read from a row, with the hash of its native reference script when the row's JSON cannot rebuild that script.
+    private readonly record struct MappedRow(ResolvedInput Input, ScriptHash? Unbuilt);
+
+    // The row's output, or the output taken from its transaction's CBOR when the JSON cannot rebuild its script.
+    private async Task<ResolvedInput> ProvenAsync(MappedRow row, string operation, CancellationToken cancellationToken)
+    {
+        if (row.Unbuilt is not { } hash) { return row.Input; }
+        byte[]? transaction = await TransactionCborAsync(row.Input.Outref.TransactionId, operation, cancellationToken).ConfigureAwait(false);
+        return new(row.Input.Outref, ProviderValues.ScriptOutput(transaction, row.Input.Outref, hash, Provider, operation));
+    }
+
+    private static MappedRow MapOutput(JsonElement row, string operation)
     {
         if (row.GetProperty("tx_hash").GetString() is not { Length: 64 } txHash
             || row.GetProperty("address").GetString() is not { Length: > 0 } address)
@@ -160,28 +169,33 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
             if (datumHash is not { Length: 64 }) { throw ProviderHttp.Unusable(Provider, operation, "invalid datum hash"); }
             datum = DatumHashOption.Create(DatumHash.Parse(datumHash));
         }
-        CborEncodedValue? scriptRef = row.TryGetProperty("reference_script", out JsonElement referenceScript)
-            && referenceScript.ValueKind != JsonValueKind.Null
-            ? new CborEncodedValue(CborSerializer.Serialize(Script(referenceScript, operation))) : null;
+        Script? script = null;
+        ScriptHash? unbuilt = null;
+        if (row.TryGetProperty("reference_script", out JsonElement referenceScript) && referenceScript.ValueKind != JsonValueKind.Null)
+        {
+            script = Script(referenceScript, operation, out ScriptHash expected);
+            unbuilt = script is null ? expected : null;
+        }
         TransactionInput outref = TransactionInput.Create(TxId.Parse(txHash), index);
-        TransactionOutput output = PostAlonzoTransactionOutput.Create(
-            new AddressBytes(ChrysalisWallet.Address.FromBech32(address).ToBytes()), value, datum, scriptRef);
-        return new(outref, output);
+        TransactionOutput output = PostAlonzoTransactionOutput.Create(ProviderValues.OutputAddress(address), value, datum,
+            script is { } present ? new CborEncodedValue(CborSerializer.Serialize(present)) : null);
+        return new(new(outref, output), unbuilt);
     }
 
-    private static Script Script(JsonElement reference, string operation)
+    // The script with the hash the row gives (set in expected), or null for a native script that its JSON cannot rebuild.
+    private static Script? Script(JsonElement reference, string operation, out ScriptHash expected)
     {
         if (reference.GetProperty("hash").GetString() is not { Length: 56 } hash || !hash.All(Uri.IsHexDigit))
         {
             throw ProviderHttp.Unusable(Provider, operation, "invalid script hash");
         }
-        ScriptHash expected = ScriptHash.Parse(hash);
+        expected = ScriptHash.Parse(hash);
         string? type = reference.GetProperty("type").GetString();
-        if (type == "timelock")
+        if (type is "timelock" or "multisig")
         {
             JsonElement value = reference.GetProperty("value");
             if (value.ValueKind != JsonValueKind.Object) { throw ProviderHttp.Unusable(Provider, operation, "missing native script object"); }
-            return ProviderValues.RequireScriptHash(MultiSigScript.Create(ProviderValues.NativeScript(value)), expected, Provider, operation);
+            return ProviderValues.HashedScript(value, expected);
         }
         if (type is not ("plutusV1" or "plutusV2" or "plutusV3"))
         {
@@ -298,7 +312,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         string utxoRef = string.Create(CultureInfo.InvariantCulture, $"{txId}#{index}");
         JsonObject body = new() { ["_utxo_refs"] = new JsonArray(utxoRef), ["_extended"] = true };
         using JsonDocument document = await PostJsonAsync("utxo_info", body, operation, cancellationToken).ConfigureAwait(false);
-        return ProviderHttp.Map(document.RootElement, root =>
+        MappedRow? row = ProviderHttp.Map<JsonElement, MappedRow?>(document.RootElement, root =>
         {
             int rows = root.GetArrayLength();
             if (rows == 0) { return null; }
@@ -310,6 +324,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
             }
             return item.GetProperty("is_spent").GetBoolean() ? null : MapOutput(item, operation);
         }, Provider, operation);
+        return row is { } mapped ? await ProvenAsync(mapped, operation, cancellationToken).ConfigureAwait(false) : null;
     }
 
     /// <summary>Retrieves transaction metadata by transaction hash from the transaction CBOR.</summary>
@@ -320,6 +335,13 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         const string operation = nameof(GetTransactionMetadataAsync);
+        byte[]? transaction = await TransactionCborAsync(txId, operation, cancellationToken).ConfigureAwait(false);
+        return transaction is null ? null : ProviderHttp.Map(transaction, bytes => ProviderValues.TransactionMetadata(bytes), Provider, operation);
+    }
+
+    // The transaction's CBOR, or null when Koios has no such transaction.
+    private async Task<byte[]?> TransactionCborAsync(TxId txId, string operation, CancellationToken cancellationToken)
+    {
         JsonObject body = new() { ["_tx_hashes"] = new JsonArray(txId.ToString()) };
         using JsonDocument document = await PostJsonAsync("tx_cbor", body, operation, cancellationToken).ConfigureAwait(false);
         return ProviderHttp.Map(document.RootElement, root =>
@@ -332,7 +354,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
                 throw ProviderHttp.Unusable(Provider, operation, "wrong transaction hash");
             }
             string cbor = item.GetProperty("cbor").GetString() ?? throw ProviderHttp.Unusable(Provider, operation, "missing transaction cbor");
-            return ProviderValues.TransactionMetadata(Convert.FromHexString(cbor));
+            return Convert.FromHexString(cbor);
         }, Provider, operation);
     }
 
