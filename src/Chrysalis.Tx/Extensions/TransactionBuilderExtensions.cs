@@ -35,6 +35,7 @@ public static class TransactionBuilderExtensions
     /// With neither redeemers nor witness datums, a script data hash the builder made is dropped.
     /// </summary>
     /// <exception cref="ArgumentException">The builder has redeemers and no script data hash, and <paramref name="scripts"/> holds no Plutus script.</exception>
+    /// <exception cref="ArgumentException"><paramref name="changeAddress"/> is given without <paramref name="resolvedInputs"/>: the change is made from the resolved inputs, so the two go together.</exception>
     public static TransactionBuilder CalculateFee(
         this TransactionBuilder builder, List<Script> scripts, ulong defaultFee = 0, int mockWitnessFee = 1,
         List<ResolvedInput>? availableInputs = null, string? changeAddress = null,
@@ -43,6 +44,10 @@ public static class TransactionBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(scripts);
         ArgumentOutOfRangeException.ThrowIfNegative(mockWitnessFee);
+        if (changeAddress is not null && resolvedInputs is null)
+        {
+            throw new ArgumentException("The change is made from the resolved inputs, so a change address needs them: pass resolvedInputs with changeAddress, or leave both out.", nameof(changeAddress));
+        }
         builder.RejectSignatures();
         builder.IntegrateWithdrawals();
         builder.IntegrateRedeemerSet();
@@ -65,7 +70,7 @@ public static class TransactionBuilderExtensions
             : [.. resolvedInputs ?? [], .. availableInputs ?? [], .. referenceInputs ?? []];
         // The change as it was before the last CalculateFee took its fee, or the change that call dropped: pricing again takes the fee once.
         ulong? budget = builder.ChangeOutputIndex is { } i ? builder.Outputs[i].Amount.Lovelace + (builder.ChangeFee ?? 0) : builder.ChangeFee;
-        if (changeAddress is not null && resolvedInputs is not null)
+        if (changeAddress is not null)
         {
             List<ResolvedInput> spending = [.. builder.Inputs.Select(input => Resolve(input, resolutions!))];
             (ulong surplus, OutputValue? deficit) = BuildChangeOutput(builder, spending, changeAddress);

@@ -320,6 +320,20 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         AssertConservation(tx, input.Output.Amount.Lovelace + withdrawal);
     }
 
+    // The change is made from the resolved inputs: a change address given without them is refused by its name, and the builder keeps the fee it had.
+    [Fact]
+    public void CalculateFeeWithAChangeAddressAndNoResolvedInputsRefuses()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        ResolvedInput input = Utxo(1, 5_000_000);
+        TransactionBuilder b = Low(pp, input, 2_000_000);
+        ArgumentException error = Assert.Throws<ArgumentException>(() => b.CalculateFee([], changeAddress: Recipient, availableInputs: [input]));
+        Assert.Equal("changeAddress", error.ParamName);
+        Assert.Contains("resolvedInputs", error.Message, StringComparison.Ordinal);
+        Assert.Equal(200_000UL, b.Fee);
+        Assert.Null(b.ChangeOutputIndex);
+    }
+
     [Fact]
     public async Task SharedPaymentKeyAndDistinctChangeAddressRequireJustOneWitness()
     {
