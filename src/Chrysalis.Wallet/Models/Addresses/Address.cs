@@ -453,7 +453,7 @@ public class Address
     /// <summary>
     /// Extracts the payment key hash from the address bytes.
     /// </summary>
-    /// <returns>The 28-byte payment key hash, or null if not applicable.</returns>
+    /// <returns>The 28-byte payment key hash, or null if not applicable. For an address whose payment credential is a script, such as <see cref="AddressType.EnterpriseScriptPayment"/>, it is the script's hash, not a key hash.</returns>
     public byte[]? GetPaymentKeyHash() => Type is AddressType.Delegation or AddressType.ScriptDelegation or AddressType.Byron
         ? null
         : _addressBytes.Length >= 1 + CredentialHashLength ? _addressBytes[1..(1 + CredentialHashLength)] : null;
@@ -461,7 +461,7 @@ public class Address
     /// <summary>
     /// Extracts the stake key hash from the address bytes.
     /// </summary>
-    /// <returns>The 28-byte stake key hash, or null if not applicable.</returns>
+    /// <returns>The 28-byte stake key hash, or null if not applicable. For an address whose stake credential is a script, such as <see cref="AddressType.ScriptDelegation"/>, it is the script's hash, not a key hash.</returns>
     public byte[]? GetStakeKeyHash() => Type switch
     {
         // Payment (28 bytes) + Stake (28 bytes)

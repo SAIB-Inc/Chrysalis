@@ -80,8 +80,9 @@ All packages share one version. Alphas are `vX.Y.Z-alpha`, the next minor for a 
 Before a tag, bring the README's [Node Compatibility](README.md#node-compatibility) table, [docs/known-issues.md](docs/known-issues.md) and [docs/MIGRATION.md](docs/MIGRATION.md) up to date.
 
 1. Merge the change through a pull request and wait for CI on `main`.
-2. From an up-to-date `main`, create the release with an empty body, because the workflow writes the notes and `--generate-notes` would add them twice. Leave out `--prerelease` only for a stable tag.
+2. Read the devnet workflow's result for the commit you will tag, and tag only if it passed: it is the only run against a node, Ogmios and Kupo, and no required check, so the release does not wait for it. No workflow runs `BlockfrostPreprodParametersMatchCli`: run `scripts/integration/run.sh` against a Preprod node with `CHRYSALIS_BLOCKFROST_KEY_FILE` set, as the [integration tests](src/Chrysalis.IntegrationTests/README.md) describe; the test reads blockfrost.io's Preprod, which closes on 30 December 2026: after that date, point it at a compatible server. The Koios tests use answers written from Koios's schema, not read from a server.
+3. From an up-to-date `main`, create the release with an empty body, because the workflow writes the notes and `--generate-notes` would add them twice. Leave out `--prerelease` only for a stable tag.
    ```bash
    gh release create vX.Y.Z-alpha --title "vX.Y.Z-alpha" --prerelease --notes ""
    ```
-3. Watch the workflow. If a check fails nothing is published: delete the release and its tag (`gh release delete vX.Y.Z-alpha --cleanup-tag --yes`), fix the cause through a pull request and release again. If the NuGet push fails partway, re-run the failed jobs. Never re-tag a version that already has packages on NuGet.
+4. Watch the workflow. If a check fails nothing is published: delete the release and its tag (`gh release delete vX.Y.Z-alpha --cleanup-tag --yes`), fix the cause through a pull request and release again. If the NuGet push fails partway, re-run the failed jobs. Never re-tag a version that already has packages on NuGet.

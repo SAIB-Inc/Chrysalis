@@ -44,6 +44,7 @@ public static class Ed25519
     /// <param name="message">The message that was signed.</param>
     /// <param name="publicKey">The 32-byte public key.</param>
     /// <returns><see langword="true"/> if the signature is valid; otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="signature"/> is not 64 bytes or <paramref name="publicKey"/> is not 32 bytes.</exception>
     /// <remarks>
     /// Matches the Cardano node's cofactorless Ed25519 verifier: RFC 8032 §5.1.7 requires
     /// 0 &lt;= S &lt; L and canonical A and R encodings; small-order A and R are also rejected.
@@ -64,6 +65,7 @@ public static class Ed25519
     /// <param name="message">The message that was signed.</param>
     /// <param name="publicKey">The 32-byte public key.</param>
     /// <returns><see langword="true"/> if the signature is valid; otherwise <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="signature"/> is not 64 bytes or <paramref name="publicKey"/> is not 32 bytes.</exception>
     /// <remarks>
     /// Matches the Cardano node's cofactorless Ed25519 verifier: RFC 8032 §5.1.7 requires
     /// 0 &lt;= S &lt; L and canonical A and R encodings; small-order A and R are also rejected.
@@ -168,7 +170,7 @@ public static class Ed25519
     /// Signs a message with a 64-byte Cardano extended key (scalar followed by prefix).
     /// </summary>
     /// <param name="message">The message to sign.</param>
-    /// <param name="extendedKey">The 64-byte extended key. Its scalar (the first 32 bytes) may be any value; it is reduced modulo the group order.</param>
+    /// <param name="extendedKey">The 64-byte extended key. Its scalar (the first 32 bytes) may be any value; it is reduced modulo the group order. Its prefix (the last 32 bytes) must be secret and serve nothing else: with a public prefix, such as a seed's public key after the seed, one signature gives the scalar away. Never make one from a 32-byte seed by hand.</param>
     /// <returns>The 64-byte signature.</returns>
     public static byte[] SignWithExtendedKey(byte[] message, byte[] extendedKey)
     {
@@ -181,7 +183,7 @@ public static class Ed25519
     /// Signs a message with a 64-byte Cardano extended key (scalar followed by prefix).
     /// </summary>
     /// <param name="message">The message to sign.</param>
-    /// <param name="extendedKey">The 64-byte extended key. Its scalar (the first 32 bytes) may be any value; it is reduced modulo the group order.</param>
+    /// <param name="extendedKey">The 64-byte extended key. Its scalar (the first 32 bytes) may be any value; it is reduced modulo the group order. Its prefix (the last 32 bytes) must be secret and serve nothing else: with a public prefix, such as a seed's public key after the seed, one signature gives the scalar away. Never make one from a 32-byte seed by hand.</param>
     /// <returns>The 64-byte signature.</returns>
     [OverloadResolutionPriority(-1)]
     public static byte[] SignWithExtendedKey(ReadOnlySpan<byte> message, ReadOnlySpan<byte> extendedKey)

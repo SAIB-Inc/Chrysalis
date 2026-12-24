@@ -16,7 +16,7 @@ public class PrivateKey
     /// <summary>
     /// Initializes a private key that holds copies of the given bytes.
     /// </summary>
-    /// <param name="key">A 32-byte Ed25519 seed, or a 64-byte Cardano extended key (scalar followed by prefix).</param>
+    /// <param name="key">A 32-byte Ed25519 seed, or a 64-byte Cardano extended key (scalar followed by prefix). The prefix must be secret and serve nothing else: pass a 32-byte key as its 32 bytes, never filled up to 64 by hand, since with a public prefix, such as the seed's public key, one signature gives the seed away.</param>
     /// <param name="chaincode">The 32-byte chain code for key derivation.</param>
     public PrivateKey(byte[] key, byte[] chaincode)
         : this(Checked(key).AsSpan().ToArray().AsMemory(), [.. chaincode ?? []])

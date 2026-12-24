@@ -39,7 +39,7 @@ public sealed class HdWallet
     /// <summary>Restores the wallet of a space-separated English mnemonic phrase.</summary>
     /// <param name="words">The space-separated mnemonic phrase.</param>
     /// <param name="network">The network of the addresses.</param>
-    /// <param name="passphrase">The optional BIP-39 passphrase.</param>
+    /// <param name="passphrase">The optional CIP-3 (Icarus) password, used as its UTF-8 bytes without Unicode normalisation; it is not a BIP-39 passphrase, and a wallet that takes the same text as one derives other keys.</param>
     /// <param name="account">The CIP-1852 account index.</param>
     /// <param name="addressIndex">The payment key's address index.</param>
     /// <returns>The restored wallet.</returns>
@@ -52,7 +52,7 @@ public sealed class HdWallet
     /// <summary>Restores the wallet of a mnemonic.</summary>
     /// <param name="mnemonic">The mnemonic.</param>
     /// <param name="network">The network of the addresses.</param>
-    /// <param name="passphrase">The optional BIP-39 passphrase.</param>
+    /// <param name="passphrase">The optional CIP-3 (Icarus) password, used as its UTF-8 bytes without Unicode normalisation; it is not a BIP-39 passphrase, and a wallet that takes the same text as one derives other keys.</param>
     /// <param name="account">The CIP-1852 account index.</param>
     /// <param name="addressIndex">The payment key's address index.</param>
     /// <returns>The restored wallet.</returns>

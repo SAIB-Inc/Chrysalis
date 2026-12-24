@@ -49,6 +49,8 @@ jobs:
               - 'NuGet.Config'
               - 'scripts/test.sh'
               - 'scripts/pack.sh'
+              - 'scripts/install-check.py'
+              - 'test/install-check/**'
               - 'scripts/aot-sample.sh'
               - '.github/workflows/ci.yml'
 

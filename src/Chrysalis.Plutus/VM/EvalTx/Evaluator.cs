@@ -8,6 +8,7 @@ namespace Chrysalis.Plutus.VM.EvalTx;
 /// <summary>
 /// Evaluator for Plutus scripts. Operates on raw bytes only — no Codec/Wallet dependencies.
 /// Chrysalis.Tx is responsible for CBOR deserialization and stitching transaction context.
+/// A budget bounds the units a script is charged, not the memory the evaluator takes: some list and data builtins copy a whole list at a constant price, so a script you do not know can take far more memory than its units suggest.
 /// </summary>
 public static class Evaluator
 {
@@ -238,7 +239,7 @@ public static class Evaluator
     /// Charges the Plutus V3 variant C costs of protocol versions 9 and 10 with the full case arm, so the units differ from <c>EvaluateScript</c> at protocol version 11.
     /// </summary>
     /// <param name="term">The UPLC term to evaluate.</param>
-    /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure with no limit: a script that does not end then never returns.
+    /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure with no limit: a script that does not end then never returns. The result term is built after the run and is not charged, so a result that repeats a shared value can take far more time and memory than the budget allows; <c>EvaluateScript</c> builds none.
     /// For a script you do not know, give the network's maximum units: the protocol parameters' <c>MaxTxExUnits</c> (an <c>ExUnits</c>) as <c>new ExBudget(Cpu: (long)maximum.Steps, Mem: (long)maximum.Mem)</c>, where <c>maximum</c> is that value and both its parts fit a signed 64-bit integer.</param>
     /// <exception cref="BudgetExceededException">A charge took CPU or memory below zero.</exception>
     /// <returns>The resulting term and consumed execution units.</returns>

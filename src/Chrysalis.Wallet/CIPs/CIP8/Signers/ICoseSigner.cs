@@ -34,6 +34,7 @@ public interface ICoseSigner
     /// <param name="payload">Optional raw plaintext payload (never pre-hashed). It is hashed with Blake2b-224 when the unprotected <c>"hashed"</c> header is <see langword="true"/> and is always checked against any attached payload, whether hashed or not. A missing <c>"hashed"</c> header is treated as <see langword="false"/>; <c>"version"</c> is neither required nor emitted.</param>
     /// <remarks>Passing <see langword="null"/> for <paramref name="payload"/> authenticates only that <paramref name="verificationKey"/> signed the attached bytes and protected headers verbatim; it cannot distinguish a raw 28-byte attachment from a digest.</remarks>
     /// <returns><see langword="true"/> if <paramref name="verificationKey"/> signed these bytes, else <see langword="false"/>; <see langword="true"/> does not show that the key owns the address in the protected <c>"address"</c> header. To check that, pass the header's bytes to <see cref="Address.FromBytes(byte[])"/> and compare the address's <see cref="Address.GetPaymentKeyHash"/> (<see cref="Address.GetStakeKeyHash"/> for a stake address) with <see cref="PublicKey.ToKeyHash"/>.</returns>
+    /// <exception cref="ArgumentException">Both <paramref name="payload"/> and <see cref="CoseSign1.Payload"/> are <see langword="null"/>: a detached message needs its payload.</exception>
     bool VerifyCoseSign1(
         CoseSign1 coseSign1,
         PublicKey verificationKey,

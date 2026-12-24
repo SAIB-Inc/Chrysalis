@@ -76,7 +76,7 @@ public class TransactionBuilder
     /// <summary>Gets the first slot the transaction is valid in, or null for no lower bound.</summary>
     public ulong? ValidFrom { get; private set; }
 
-    /// <summary>Gets the last slot the transaction is valid in (its time-to-live), or null for no upper bound.</summary>
+    /// <summary>Gets the first slot the transaction is no longer valid in (its time-to-live), or null for no upper bound.</summary>
     public ulong? ValidTo { get; private set; }
 
     /// <summary>Gets the current total collateral.</summary>
@@ -262,7 +262,7 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Sets the last slot the transaction is valid in (its time-to-live).</summary>
+    /// <summary>Sets the first slot the transaction is no longer valid in (its time-to-live).</summary>
     public TransactionBuilder SetValidTo(ulong slot)
     {
         ValidTo = slot;

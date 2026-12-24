@@ -21,7 +21,9 @@ using CborReader = SAIB.Cbor.Serialization.CborReader;
 namespace Chrysalis.Tx.Providers;
 
 /// <summary>
-/// Blockfrost data provider. Ratios preserve the published decimals, not non-terminating ledger fractions.
+/// Provider for the Blockfrost API, which blockfrost.io and other servers offer: Demeter by TxPipe, Dolos, or your own.
+/// Pass the server's base address, with <c>/api/v0</c> only if the server has it; blockfrost.io's own service ends: Preview on 15 December 2026, Preprod on 30 December 2026, Mainnet on 31 January 2027.
+/// Ratios preserve the published decimals, not non-terminating ledger fractions.
 /// Metadata retains ledger value types but not the transaction's original encoding. Paged reads are not snapshots.
 /// An output is known to be spent only when its transaction response includes <c>consumed_by_tx</c>.
 /// A null script hash on address lookup can hide a reference script. Spending that output without the script

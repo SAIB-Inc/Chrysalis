@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>Chrysalis.Tx.Providers.Blockfrost</PackageId>
-    <Description>Blockfrost data provider for Chrysalis.Tx</Description>
+    <Description>Blockfrost API data provider for Chrysalis.Tx: blockfrost.io or a compatible server</Description>
     <RootNamespace>Chrysalis.Tx.Providers</RootNamespace>
     <Authors>Clark Alesna, Rico Quiblat</Authors>
     <Company>SAIB Inc</Company>

@@ -28,7 +28,7 @@ namespace Chrysalis.Tx.Models;
 /// <para>Providers do not retry. Retry information is for reads: if a submission loses its reply, gets an answer
 /// that cannot be used, or is answered by an HTTP service with status 408 or a 5xx status, its message ends with
 /// "; the transaction may have been accepted", so reconcile by transaction id before deciding whether to resubmit.
-/// A later rejection does not establish the first outcome.</para>
+/// A later rejection does not establish the first outcome. A submission cancelled by the caller's token may also have reached the node: reconcile it by transaction id too.</para>
 /// <para>Live parameters, a known era and an unspent-only lookup by output reference are backend capabilities,
 /// not interface guarantees. A chain point is set only if the answer is bound to that block; a tip checked
 /// before or after is not such a point. Two reads form one snapshot only when both points are non-null and equal.</para>

@@ -20,7 +20,7 @@ dotnet add package Chrysalis.Network --prerelease   # Ouroboros mini-protocols (
 dotnet add package Chrysalis.Tx      --prerelease   # Transaction building + fee calculation
 dotnet add package Chrysalis.Wallet  --prerelease   # Key management + address handling
 dotnet add package Chrysalis.Plutus  --prerelease   # Pure managed UPLC/CEK machine
-dotnet add package Chrysalis.Tx.Providers.Blockfrost --prerelease # Blockfrost provider
+dotnet add package Chrysalis.Tx.Providers.Blockfrost --prerelease # Blockfrost API provider
 dotnet add package Chrysalis.Tx.Providers.Koios --prerelease # Koios provider
 dotnet add package Chrysalis.Tx.Providers.Kupmios --prerelease # Kupo/Ogmios provider
 dotnet add package Chrysalis.Tx.Providers.Ouroboros --prerelease # Local-node provider
@@ -35,7 +35,7 @@ dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO R
 | **Chrysalis.Codec** | Attribute-driven CBOR serialization with source-generated encoders/decoders |
 | **Chrysalis.Network** | Ouroboros N2C/N2N mini-protocols with pipelined ChainSync + BlockFetch |
 | **Chrysalis.Tx** | Transaction building, fee and collateral calculation, Plutus script evaluation |
-| **Chrysalis.Tx.Providers.Blockfrost** | Blockfrost data provider for `Chrysalis.Tx` |
+| **Chrysalis.Tx.Providers.Blockfrost** | Blockfrost API data provider for `Chrysalis.Tx`: blockfrost.io or a compatible server |
 | **Chrysalis.Tx.Providers.Koios** | Koios data provider for `Chrysalis.Tx` |
 | **Chrysalis.Tx.Providers.Kupmios** | Kupo/Ogmios data provider for `Chrysalis.Tx` |
 | **Chrysalis.Tx.Providers.Ouroboros** | Local-node data provider for `Chrysalis.Tx` |
@@ -45,6 +45,8 @@ dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO R
 | **Chrysalis.Crypto** | Ed25519 signatures and BLS12-381 for Plutus |
 
 These are SAIB's NuGet ids. `Chrysalis.Cbor` on NuGet belongs to another owner and is not part of Chrysalis.
+
+`Chrysalis.Tx.Providers.Blockfrost` speaks the Blockfrost API, which other servers offer too: Demeter by TxPipe, Dolos, or your own. Pass that server's base address, with `/api/v0` only if the server has it. blockfrost.io's own service ends: Preview on 15 December 2026, Preprod on 30 December 2026, Mainnet on 31 January 2027.
 
 Moving from 1.x? The [migration guide](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/MIGRATION.md) lists the package, namespace and API changes.
 
@@ -113,8 +115,9 @@ The source generator reads [CIP-0057](https://cips.cardano.org/cip/CIP-0057) blu
 
 ```csharp
 using MyProject.Blueprint;
+using Address = MyProject.Blueprint.Address;
 
-// Construct from values — serializes byte-identical to Aiken's cbor.serialise
+// Construct from values: the bytes of Aiken's cbor.serialise (for a list, see below)
 var credential = VerificationKeyCredential.Create(PlutusBoundedBytes.Create(keyHash));
 var address = Address.Create(credential, None<ICredential>.Create());
 var datum = SimpleDatum.Create(address, PlutusInt.Create(1_000_000),
@@ -125,6 +128,8 @@ byte[] cbor = CborSerializer.Serialize(datum);
 // Deserialize back into the generated type
 SimpleDatum decoded = CborSerializer.Deserialize<SimpleDatum>(cbor);
 ```
+
+`CborList.Create` writes a list definite (`81…`), but Aiken and the node write a non-empty list indefinite (`9F…FF`) and an empty one as `80`: pass `isIndefinite: true` for a non-empty list only. A type you write yourself, as below, writes its constructor fields definite unless it has `[CborIndefinite]` (not for a constructor without fields); generated types have it. A hash checked on chain against `cbor.serialise` needs both, or hash `UplcData.FromCbor(cbor).ToCbor()` from `Chrysalis.Plutus`, which writes the node's form.
 
 Each validator becomes a class named after its title (`pool.pool.spend` → `PoolPoolSpend`) with `CompiledCode`, `PlutusVersion`, `Script`, `Hash` and its addresses (`MainnetAddress`, `TestnetAddress`, `GetAddress`); the addresses are generated when the project references `Chrysalis.Wallet`. `Script`, and the constructor of a validator with parameters, exist only when `preamble.plutusVersion` is `v1`, `v2` or `v3`; otherwise the generator reports warning `BLUEPRINT004`. Under such a version a `compiledCode` or `hash` that is not hex is left out of its class (a `hash` that is not hex takes the addresses with it), and the generator reports warning `BLUEPRINT006`. A validator without parameters has them as static members. A validator with parameters is created with them, in blueprint order, and its script, hash and addresses are those of the code with the parameters applied; this needs `Chrysalis.Tx` as well (the `Chrysalis` package brings both). A project without `Chrysalis.Tx` still builds: such a validator then keeps only `CompiledCode` and `PlutusVersion`, and the generator reports warning `BLUEPRINT003`.
 
@@ -141,6 +146,7 @@ var poolAddress = pool.TestnetAddress;
 
 ```csharp
 [PlutusData(0)]
+[CborIndefinite]
 public partial record MyDatum(
     [CborOrder(0)] byte[] Owner,
     [CborOrder(1)] ulong Amount
@@ -151,6 +157,7 @@ public partial record MyDatum(
 public abstract partial record MyRedeemer : CborRecord;
 
 [PlutusData(0)]
+[CborIndefinite]
 public partial record Spend([CborOrder(0)] long OutputIndex) : MyRedeemer;
 
 [PlutusData(1)]
@@ -279,8 +286,12 @@ The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/
 Pure managed UPLC interpreter — no Haskell, no Rust, no FFI. **1,915/1,915 conformance tests**, including BLS12-381 cryptographic primitives.
 
 ```csharp
+using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Plutus.Types;
 using Chrysalis.Plutus.VM.Models;
+
+// EvaluateTx takes the Conway cases of the body and witness set, not the unions tx.Body and tx.Witnesses.
+if (tx.Body is not ConwayTransactionBody body || tx.Witnesses is not PostAlonzoTransactionWitnessSet witnessSet) { return; }
 
 // The network's cost models, protocol version and maximum units, from its protocol parameters.
 ExUnits maximum = pparams.MaxTxExUnits!.Value;
