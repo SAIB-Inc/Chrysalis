@@ -204,6 +204,12 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("}");
         }
 
+        // [CborDefinite] on the member wins over the tracked state; otherwise the attribute, the runtime flag or the tracked indefinite state decides.
+        private static string UseIndefiniteExpression(SerializablePropertyMetadata metadata, string propertyName)
+            => metadata.IsDefinite
+                ? "false"
+                : $"{(metadata.IsIndefinite ? "true" : "false")} || \n    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite({propertyName})";
+
         public static StringBuilder EmitObjectPropertyWriter(StringBuilder sb, SerializablePropertyMetadata metadata, string propertyName)
         {
             if (metadata.IsList)
@@ -214,8 +220,7 @@ public sealed partial class CborSerializerCodeGen
                 }
 
                 // Check attribute, runtime flag, or tracked indefinite state
-                _ = sb.AppendLine($"bool useIndefiniteFor{metadata.PropertyName} = {(metadata.IsIndefinite ? "true" : "false")} || ");
-                _ = sb.AppendLine($"    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite({propertyName});");
+                _ = sb.AppendLine($"bool useIndefiniteFor{metadata.PropertyName} = {UseIndefiniteExpression(metadata, propertyName)};");
                 _ = sb.AppendLine($"int {metadata.PropertyName}ArraySize;");
                 _ = sb.AppendLine($"if (useIndefiniteFor{metadata.PropertyName})");
                 _ = sb.AppendLine("{");
@@ -251,8 +256,7 @@ public sealed partial class CborSerializerCodeGen
                 }
 
                 // Check attribute, runtime flag, or tracked indefinite state
-                _ = sb.AppendLine($"bool useIndefiniteMapFor{metadata.PropertyName} = {(metadata.IsIndefinite ? "true" : "false")} || ");
-                _ = sb.AppendLine($"    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite({propertyName});");
+                _ = sb.AppendLine($"bool useIndefiniteMapFor{metadata.PropertyName} = {UseIndefiniteExpression(metadata, propertyName)};");
                 _ = sb.AppendLine($"int {metadata.PropertyName}MapSize;");
                 _ = sb.AppendLine($"if (useIndefiniteMapFor{metadata.PropertyName})");
                 _ = sb.AppendLine("{");
