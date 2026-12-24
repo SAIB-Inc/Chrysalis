@@ -220,7 +220,7 @@ public partial class GeneratorIsolationTests
         GeneratorDriverRunResult result = CreateDriver().RunGenerators(
             CreateCompilation("TaggedListCollision", source), cancellationToken: CancellationToken.None).GetRunResult();
         Diagnostic diagnostic = Assert.Single(result.Diagnostics, d => d.Id == "CHCB001");
-        Assert.Equal(DiagnosticSeverity.Info, diagnostic.Severity);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
         Assert.DoesNotContain(result.Results.Single().GeneratedSources, s => s.SourceText.ToString().Contains("__Matches", StringComparison.Ordinal));
     }
 
