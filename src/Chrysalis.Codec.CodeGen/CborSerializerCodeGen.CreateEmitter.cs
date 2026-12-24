@@ -115,7 +115,8 @@ public sealed partial class CborSerializerCodeGen
             // Count the properties that are written
             _ = EmitPropertyCountWriter(sb, metadata, CreateArgument);
 
-            _ = sb.AppendLine("writer.WriteBeginMap(propCount);");
+            // A [CborIndefinite] map is written indefinite, as Write writes it, so a created value has the bytes and hash of the same value written.
+            _ = sb.AppendLine(metadata.IsIndefinite ? "writer.WriteBeginMap(-1);" : "writer.WriteBeginMap(propCount);");
 
             foreach (SerializablePropertyMetadata prop in metadata.Properties)
             {
@@ -142,7 +143,7 @@ public sealed partial class CborSerializerCodeGen
                 }
             }
 
-            _ = sb.AppendLine("writer.WriteEndMap(propCount);");
+            _ = sb.AppendLine(metadata.IsIndefinite ? "writer.WriteEndMap(-1);" : "writer.WriteEndMap(propCount);");
         }
 
         private static void EmitCreateBodyConstr(StringBuilder sb, SerializableTypeMetadata metadata)
