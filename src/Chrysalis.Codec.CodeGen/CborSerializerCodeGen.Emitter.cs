@@ -63,6 +63,11 @@ public sealed partial class CborSerializerCodeGen
         private static string ConstrIndexExpression(SerializableTypeMetadata metadata) =>
             HasRuntimeConstrIndex(metadata) ? "_constrIndex" : $"{(metadata.SerializationType == SerializationType.Constr ? metadata.CborIndex ?? 0 : 0)}";
 
+        // A map is keyed by integers when its first member has an integer key, and by strings when it has none. A map with no members
+        // is keyed by integers: it reads and writes the empty map.
+        internal static bool IsIntKeyed(SerializableTypeMetadata metadata) =>
+            metadata.Properties.Count == 0 || metadata.Properties[0].PropertyKeyInt is not null;
+
         internal static void EmitRegistrationSource(
             SourceProductionContext context,
             string hintName,
@@ -193,7 +198,7 @@ public sealed partial class CborSerializerCodeGen
 
             if (metadata.SerializationType is SerializationType.Map)
             {
-                bool isIntKey = metadata.Properties[0].PropertyKeyInt is not null;
+                bool isIntKey = IsIntKeyed(metadata);
                 _ = sb.AppendLine($"static Dictionary<{(isIntKey ? "int" : "string")}, Type> TypeMapping = new()");
                 _ = sb.AppendLine("{");
 

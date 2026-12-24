@@ -18,7 +18,7 @@ public sealed partial class CborSerializerCodeGen
             else
             {
                 _ = Emitter.EmitTagReader(sb, metadata.CborTag, metadata.FullyQualifiedName);
-                bool isIntKey = metadata.Properties[0].PropertyKeyInt is not null;
+                bool isIntKey = Emitter.IsIntKeyed(metadata);
 
                 _ = sb.AppendLine("reader.ReadBeginMap();");
                 _ = sb.AppendLine("int mapSize = reader.ReadSize();");
@@ -103,7 +103,7 @@ public sealed partial class CborSerializerCodeGen
             _ = Emitter.EmitWriterValidation(sb, metadata);
             _ = Emitter.EmitTagWriter(sb, metadata.CborTag);
             _ = Emitter.EmitPropertyCountWriter(sb, metadata, Emitter.DataMember).AppendLine();
-            bool isIntKey = metadata.Properties[0].PropertyKeyInt is not null;
+            bool isIntKey = Emitter.IsIntKeyed(metadata);
 
             _ = sb.AppendLine($"bool useIndefinite = {(metadata.IsIndefinite ? "true" : "false")} || data.IsIndefinite;");
             _ = sb.AppendLine("int _mapSize;");

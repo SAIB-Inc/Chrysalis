@@ -274,7 +274,7 @@ public sealed partial class CborSerializerCodeGen
         public static StringBuilder EmitLazyMapReader(StringBuilder sb, SerializableTypeMetadata metadata)
         {
             bool hasTag = metadata.CborTag.HasValue;
-            bool isIntKey = metadata.Properties[0].PropertyKeyInt is not null;
+            bool isIntKey = IsIntKeyed(metadata);
             int fieldCount = metadata.Properties.Count;
 
             // Read optional semantic tag
