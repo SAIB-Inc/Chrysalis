@@ -407,7 +407,7 @@ public class TransactionBuilderTests
             .SetFee(200_000)
             .AddMetadata(674, MetadatumText.Create("test message"));
 
-        Transaction tx = builder.Build();
+        Transaction tx = builder.ComputeAndSetAuxDataHash().Build();
         Assert.NotNull(tx.AuxiliaryData);
     }
 
@@ -423,7 +423,7 @@ public class TransactionBuilderTests
             .AddMetadata(674, MetadatumText.Create("msg"))
             .AddMetadata(721, MetadatumText.Create("nft"));
 
-        Transaction tx = builder.Build();
+        Transaction tx = builder.ComputeAndSetAuxDataHash().Build();
         Assert.NotNull(tx.AuxiliaryData);
     }
 
