@@ -6,6 +6,8 @@ namespace Chrysalis.Codec.Serialization.Attributes;
 /// Marks a type for CBOR serialization code generation. Required on all types that participate
 /// in CBOR serialization. Combine with <see cref="CborConstrAttribute"/>, <see cref="CborMapAttribute"/>,
 /// <see cref="CborListAttribute"/>, or <see cref="CborUnionAttribute"/> to specify the encoding format.
+/// A settable property the generator neither writes nor reads, such as one in the body of a positional record without
+/// <see cref="CborOrderAttribute"/> or <see cref="CborPropertyAttribute"/>, or one inherited from a base type, is named by warning CHCB019.
 /// <example>
 /// <code>
 /// [CborSerializable]

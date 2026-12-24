@@ -189,7 +189,7 @@ public sealed partial class CborSerializerCodeGen
         {
             hasAmbiguousWireOrder = false;
             List<IPropertySymbol> instanceProps = [.. boundSymbol.GetMembers().OfType<IPropertySymbol>()
-                .Where(p => !p.IsStatic && !p.IsIndexer && p.Name is not ("EqualityContract" or "Raw" or "ConstrIndex" or "IsIndefinite"))];
+                .Where(p => !p.IsStatic && !p.IsIndexer && !IsCodecMember(p.Name))];
             Dictionary<string, IPropertySymbol> propByName = [];
             foreach (IPropertySymbol prop in instanceProps)
             {
@@ -283,6 +283,28 @@ public sealed partial class CborSerializerCodeGen
             }
 
             return props;
+        }
+
+        // The members every CBOR type has from ICborType, and a record's EqualityContract: never a field of the wire shape.
+        private static bool IsCodecMember(string name) => name is "EqualityContract" or "Raw" or "ConstrIndex" or "IsIndefinite";
+
+        // The settable properties the generator neither writes nor reads, nearest first: a positional record's own (a body property without the
+        // attribute that makes it a field), then each base's whose setter the type reaches; a nearer property of the same name hides a base's. A computed property has no setter.
+        public static IEnumerable<IPropertySymbol> LeftOutMembers(INamedTypeSymbol typeSymbol, bool positional,
+            EquatableArray<SerializablePropertyMetadata> properties, Compilation compilation)
+        {
+            HashSet<string> names = new(properties.Select(static property => property.PropertyName.TrimStart('@')), StringComparer.Ordinal);
+            for (INamedTypeSymbol? type = positional ? typeSymbol : typeSymbol.BaseType; type is not null; type = type.BaseType)
+            {
+                foreach (IPropertySymbol property in type.GetMembers().OfType<IPropertySymbol>())
+                {
+                    if (property is { IsStatic: false, IsIndexer: false } && names.Add(property.Name) && property.SetMethod is { } setter
+                        && !IsCodecMember(property.Name) && compilation.IsSymbolAccessibleWithin(setter, typeSymbol))
+                    {
+                        yield return property;
+                    }
+                }
+            }
         }
 
         private static AttributeData? FindAttr(ImmutableArray<AttributeData> attrs, string fullName) =>
