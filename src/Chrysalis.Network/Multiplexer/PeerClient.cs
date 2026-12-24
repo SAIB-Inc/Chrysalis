@@ -49,6 +49,8 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// <summary>
     /// Gets the KeepAlive protocol handler (N2N).
     /// </summary>
+    /// <remarks>The client's keep-alive loop owns this handler from <see cref="StartAsync"/> on: do not call its methods on a started
+    /// client, where a call that meets a round trip of the loop can end the connection.</remarks>
     public KeepAliveClient KeepAlive { get; private set; }
 
     /// <summary>
@@ -91,7 +93,8 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// </summary>
     /// <param name="socketPath">The path to the node's Unix domain socket.</param>
     /// <param name="network">Mainnet, Preprod or Preview.</param>
-    /// <param name="keepAliveInterval">Interval between keepalive roundtrips, from 1 millisecond to 4,294,967,294 milliseconds; 20 seconds when null.</param>
+    /// <param name="keepAliveInterval">Interval between keepalive roundtrips, from 1 millisecond to 4,294,967,294 milliseconds; 20 seconds when null.
+    /// A cardano-node ends the connection when 97 seconds pass without a keep-alive; stay well below.</param>
     /// <param name="cancellationToken">Cancels the connect and the handshake.</param>
     /// <returns>The started client. It is disposed if the start fails.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="network"/> is not Mainnet, Preprod or Preview.</exception>
@@ -109,7 +112,8 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// <param name="host">The host to connect to.</param>
     /// <param name="port">The port to connect to.</param>
     /// <param name="network">Mainnet, Preprod or Preview.</param>
-    /// <param name="keepAliveInterval">Interval between keepalive roundtrips, from 1 millisecond to 4,294,967,294 milliseconds; 20 seconds when null.</param>
+    /// <param name="keepAliveInterval">Interval between keepalive roundtrips, from 1 millisecond to 4,294,967,294 milliseconds; 20 seconds when null.
+    /// A cardano-node ends the connection when 97 seconds pass without a keep-alive; stay well below.</param>
     /// <param name="cancellationToken">Cancels the connect and the handshake.</param>
     /// <returns>The started client. It is disposed if the start fails.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="network"/> is not Mainnet, Preprod or Preview.</exception>
@@ -184,7 +188,8 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// Starts the client: the handshake, then the keep-alive loop.
     /// </summary>
     /// <param name="networkMagic">Network magic for handshake.</param>
-    /// <param name="keepAliveInterval">Interval between keepalive roundtrips, from 1 millisecond to 4,294,967,294 milliseconds; 20 seconds when null.</param>
+    /// <param name="keepAliveInterval">Interval between keepalive roundtrips, from 1 millisecond to 4,294,967,294 milliseconds; 20 seconds when null.
+    /// A cardano-node ends the connection when 97 seconds pass without a keep-alive; stay well below.</param>
     /// <param name="cancellationToken">Cancels startup; it does not change the lifetime of an accepted connection.</param>
     /// <remarks>
     /// The peer has 10 seconds to answer the handshake and 60 seconds to answer each keep-alive; a limit that passes ends the
@@ -292,12 +297,14 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
         using PeriodicTimer timer = new(interval, Replies.Clock);
         try
         {
-            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            // The first round trip goes at once: a node closes a connection that has started no protocol 5 seconds after the handshake.
+            // A Done sent on the handler ends the protocol, so the loop ends quietly at its next tick.
+            do
             {
                 // A peer that stops answering keep-alives is silent: when the limit passes, the connection ends for every caller.
                 using ReplyLimit.Wait wait = Replies.Start(ProtocolType.KeepAlive, ReplyLimit.KeepAlive);
                 await KeepAlive.KeepAliveRoundtripAsync(cancellationToken).ConfigureAwait(false);
-            }
+            } while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false) && !KeepAlive.IsDone);
         }
         catch (OperationCanceledException)
         {

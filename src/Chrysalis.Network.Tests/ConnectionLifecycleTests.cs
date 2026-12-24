@@ -1,5 +1,7 @@
 using System.IO.Pipelines;
 using System.Net.Sockets;
+using Chrysalis.Codec.Serialization;
+using Chrysalis.Network.Cbor.KeepAlive;
 using Chrysalis.Network.MiniProtocols;
 using Chrysalis.Network.Multiplexer;
 using Xunit;
@@ -9,7 +11,10 @@ namespace Chrysalis.Network.Tests;
 
 public sealed class ConnectionLifecycleTests
 {
-    /// <summary>A PeerClient over the bearer, started against the accept of WireVersionEqualityTests.cs:30 (version 14, magic 42).</summary>
+    /// <summary>
+    /// A PeerClient over the bearer, started against the accept of WireVersionEqualityTests.cs:30 (version 14, magic 42), with its
+    /// first keep-alive answered and the wire cleared: the loop waits for its next tick, clock.Timers[1].
+    /// </summary>
     internal static async Task<PeerClient> StartedPeerAsync(SendBearer bearer, ManualClock clock, CancellationToken startup)
     {
         PeerClient client = PeerClient.CreateFromBearer(bearer);
@@ -19,6 +24,10 @@ public sealed class ConnectionLifecycleTests
             Task start = client.StartAsync(42, TimeSpan.FromHours(1), startup);
             await PeerWire.ReplyAsync(bearer, ProtocolType.Handshake, Convert.FromHexString("83010e84182af500f4"));
             await start.WaitAsync(PeerWire.Deadline, CancellationToken.None);
+            MessageKeepAlive first = Assert.IsType<MessageKeepAlive>(CborSerializer.Deserialize<KeepAliveMessage>(SegmentSplitTests.Frames(bearer.Output.Bytes)[^1].Payload));
+            await PeerWire.ReplyAsync(bearer, ProtocolType.KeepAlive, CborSerializer.Serialize(KeepAliveMessages.KeepAliveResponse(first.Cookie)));
+            Assert.True(SpinWait.SpinUntil(() => client.KeepAlive.HasAgency, PeerWire.Deadline));
+            bearer.Output.Clear();
             return client;
         }
         catch
@@ -251,7 +260,7 @@ public sealed class ConnectionLifecycleTests
         using SendBearer bearer = new();
         ManualClock clock = new();
         await using PeerClient client = await StartedPeerAsync(bearer, clock, CancellationToken.None);
-        ManualTimer tick = clock.Timers[^1];                // the keep-alive loop's periodic timer
+        ManualTimer tick = clock.Timers[1];                 // the keep-alive loop's periodic timer
         Assert.Equal(TimeSpan.FromHours(1), tick.Due);
         Task tip = client.ChainSync.NextRequestAsync(CancellationToken.None);   // a caller waiting at the tip
         TaskCompletionSource sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -277,6 +286,39 @@ public sealed class ConnectionLifecycleTests
         Assert.Same(timeout, client.ConnectionException);
         Assert.True(client.Completion.IsFaulted);
         Assert.Same(timeout, Assert.IsType<ConnectionClosedException>(client.Completion.Exception!.InnerExceptions[0]).InnerException);
+    }
+
+    [Fact]
+    public async Task AnIdlePeerGetsAKeepAliveRightAfterTheHandshake()
+    {
+        using SendBearer bearer = new();
+        ManualClock clock = new();
+        await using PeerClient client = PeerClient.CreateFromBearer(bearer);
+        client.Replies.Clock = clock;
+
+        Task start = client.StartAsync(42, TimeSpan.FromHours(1), CancellationToken.None);
+        await PeerWire.ReplyAsync(bearer, ProtocolType.Handshake, Convert.FromHexString("83010e84182af500f4"));
+        await start.WaitAsync(PeerWire.Deadline, CancellationToken.None);
+
+        // No tick has fired: a node closes a connection that has started no protocol 5 seconds after the handshake.
+        (MuxSegmentHeader header, byte[] payload) = SegmentSplitTests.Frames(bearer.Output.Bytes)[^1];
+        Assert.Equal(ProtocolType.KeepAlive, header.ProtocolId);
+        _ = Assert.IsType<MessageKeepAlive>(CborSerializer.Deserialize<KeepAliveMessage>(payload));
+        Assert.Equal(TimeSpan.FromSeconds(60), clock.Timers[^1].Due);  // its reply limit runs
+    }
+
+    [Fact]
+    public async Task ADoneOnTheKeepAliveHandlerEndsTheLoopQuietly()
+    {
+        using SendBearer bearer = new();
+        ManualClock clock = new();
+        await using PeerClient client = await StartedPeerAsync(bearer, clock, CancellationToken.None);
+        await client.KeepAlive.SendDoneAsync(CancellationToken.None);
+
+        clock.Timers[1].Fire();                             // the loop's next tick finds the protocol done
+        Assert.True(SpinWait.SpinUntil(() => !client.IsKeepAliveRunning, PeerWire.Deadline));
+        Assert.Null(client.KeepAliveException);
+        Assert.True(client.IsConnected);                    // the other protocols go on
     }
 
     [Fact]

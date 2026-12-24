@@ -293,7 +293,7 @@ public sealed class ConnectionCompletionTests
         ManualClock clock = new();
         await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, clock, CancellationToken.None);
         Task keepAliveTask = (Task)ConnectionEndDefectTests.KeepAliveTaskField.GetValue(client)!;
-        ManualTimer tick = clock.Timers[^1];
+        ManualTimer tick = clock.Timers[1];
 
         if (kind == "idle-clean-eof")
         {

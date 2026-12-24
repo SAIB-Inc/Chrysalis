@@ -182,7 +182,7 @@ public sealed class ConnectionEndDefectTests
         ManualClock clock = new();
         await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, clock, CancellationToken.None);
         Task keepAliveTask = (Task)KeepAliveTaskField.GetValue(client)!;
-        byte[] badReply = await TriggerKeepAliveAndBuildWrongCookieReplyAsync(bearer, clock.Timers[^1]);
+        byte[] badReply = await TriggerKeepAliveAndBuildWrongCookieReplyAsync(bearer, clock.Timers[1]);
         await PeerWire.ReplyAsync(bearer, ProtocolType.KeepAlive, badReply);
         _ = await Record.ExceptionAsync(() => keepAliveTask.WaitAsync(PeerWire.Deadline, CancellationToken.None));
 
@@ -264,7 +264,7 @@ public sealed class ConnectionEndDefectTests
         await bearer.Input.CompleteAsync();
         ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => client.ChainSync.NextRequestAsync(CancellationToken.None).WaitAsync(PeerWire.Deadline, CancellationToken.None));
         Assert.Null(closed.InnerException);
-        clock.Timers[^1].Fire();
+        clock.Timers[1].Fire();
         Exception? keepAliveStopped = await Record.ExceptionAsync(() => keepAliveTask.WaitAsync(PeerWire.Deadline, CancellationToken.None));
         await client.DisposeAsync();
         Assert.False(client.IsKeepAliveRunning);
@@ -280,7 +280,7 @@ public sealed class ConnectionEndDefectTests
         await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, clock, CancellationToken.None);
         Task keepAliveTask = (Task)KeepAliveTaskField.GetValue(client)!;
         // The peer has the request and stays silent, so the loop is inside its round trip when the connection ends.
-        _ = await TriggerKeepAliveAndBuildWrongCookieReplyAsync(bearer, clock.Timers[^1]);
+        _ = await TriggerKeepAliveAndBuildWrongCookieReplyAsync(bearer, clock.Timers[1]);
         // One byte over Handshake's budget, the smallest the client subscribes besides KeepAlive's, with nothing queued.
         await PeerWire.ReplyAsync(bearer, ProtocolType.Handshake, new byte[5_761]);
         ConnectionClosedException closed = await Assert.ThrowsAsync<ConnectionClosedException>(() => client.Completion.WaitAsync(PeerWire.Deadline, CancellationToken.None));

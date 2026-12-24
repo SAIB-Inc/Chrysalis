@@ -780,7 +780,7 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine("Common options:");
         Console.WriteLine("  --magic <magic>              NetworkMagic / NETWORK_MAGIC (default 2)");
-        Console.WriteLine("  --keepalive <seconds>        KeepAliveIntervalSeconds (default 20, N2N only)");
+        Console.WriteLine("  --keepalive <seconds>        KeepAliveIntervalSeconds (default 20, N2N only; well below 97, after which a cardano-node ends the connection)");
         Console.WriteLine("  --slot <slot>                Start slot, needs --hash (default: origin, blockfetch only)");
         Console.WriteLine("  --hash <hex>                 Start block hash (hex-encoded, blockfetch only)");
         Console.WriteLine("  --blocks <count>             Number of blocks to fetch (default 100, blockfetch only)");
