@@ -9,9 +9,9 @@ namespace Chrysalis.Codec;
 public static class MultiAssetOutputExtensions
 {
     /// <summary>
-    /// Converts the multi-asset output to a dictionary of hex-encoded policy ID to token bundle.
+    /// Converts the multi-asset output to a dictionary of upper-case hex policy ID to token bundle.
     /// </summary>
     /// <param name="self">The multi-asset output instance.</param>
-    /// <returns>The dictionary mapping hex-encoded policy IDs to token bundles.</returns>
+    /// <returns>The dictionary mapping upper-case hex policy IDs to token bundles; a lookup ignores case.</returns>
     public static Dictionary<string, TokenBundleOutput> ToDictionary(this MultiAssetOutput self) => self.Value.ToHexKeyDictionary();
 }

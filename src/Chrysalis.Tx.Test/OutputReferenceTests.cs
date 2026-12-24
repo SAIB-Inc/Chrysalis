@@ -33,6 +33,7 @@ public sealed class OutputReferenceTests
         string expected = "D8799F5820" + IdHex + indexHex + "FF";
         Assert.Equal(expected, Convert.ToHexString(SpentReference(context).ToCbor()));
         Assert.Equal(expected, Convert.ToHexString(UplcData.FromCbor(written).ToCbor()));
+        Assert.Equal(expected, Convert.ToHexString(written));
         OutputReferenceV3 read = OutputReferenceV3.Read(written);
         Assert.Equal(Id, read.TransactionId.ToArray());
         Assert.Equal(index, read.Index);
@@ -53,6 +54,7 @@ public sealed class OutputReferenceTests
         string expected = "D8799FD8799F5820" + IdHex + "FF" + indexHex + "FF";
         Assert.Equal(expected, Convert.ToHexString(SpentReference(context).ToCbor()));
         Assert.Equal(expected, Convert.ToHexString(UplcData.FromCbor(written).ToCbor()));
+        Assert.Equal(expected, Convert.ToHexString(written));
     }
 
     // The first input of a transaction view: a constructor of the reference and the output it resolves to.

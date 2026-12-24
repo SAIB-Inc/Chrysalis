@@ -28,7 +28,7 @@ public static class ValueExtensions
     /// Gets the multi-asset dictionary from the value.
     /// </summary>
     /// <param name="self">The value instance.</param>
-    /// <returns>The multi-asset dictionary mapping hex-encoded policy IDs to token bundles.</returns>
+    /// <returns>The multi-asset dictionary mapping upper-case hex policy IDs to token bundles; a lookup ignores case.</returns>
     public static Dictionary<string, TokenBundleOutput> ToDictionary(this OutputValue self) => self switch
     {
         LovelaceWithMultiAsset lovelaceWithMultiAsset => lovelaceWithMultiAsset.MultiAsset.ToDictionary(),

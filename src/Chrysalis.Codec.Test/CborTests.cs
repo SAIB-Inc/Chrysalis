@@ -735,7 +735,7 @@ public class CborTests(ITestOutputHelper output)
         using JsonDocument expected = JsonDocument.Parse(golden);
         if (joined is not null)
         {
-            // A minimal Conway block shell for the public resolver: only the input and witness are accessed.
+            // A minimal Conway block shell for the public resolver: only the input, the witness and the list of invalid transactions are read.
             TransactionInput input = TransactionInput.Create(new TxId(new byte[32]), 0);
             ConwayBlock block = ConwayBlock.Read(Convert.FromHexString($"858081A30081{Convert.ToHexString(input.Raw.Span)}0180020081A105{hex}A080"));
             RedeemerEntry entry = Assert.IsType<RedeemerEntry>(input.Redeemer(block));

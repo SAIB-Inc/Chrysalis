@@ -26,8 +26,11 @@ public class RedeemerIndexTests
     private static (string Body, string Witness) Tx(string redeemers, params TransactionInput[] inputs) =>
         ($"A300{0x80 + inputs.Length:X2}{string.Concat(inputs.Select(input => Convert.ToHexString(input.Raw.Span)))}01800200", $"A105{redeemers}");
 
-    private static ConwayBlock BlockOf(params (string Body, string Witness)[] txs) => ConwayBlock.Read(Convert.FromHexString(
-        $"8580{0x80 + txs.Length:X2}{string.Concat(txs.Select(tx => tx.Body))}{0x80 + txs.Length:X2}{string.Concat(txs.Select(tx => tx.Witness))}A080"));
+    private static ConwayBlock BlockOf(params (string Body, string Witness)[] txs) => BlockOf(List(), txs);
+
+    // invalid: the block's invalid_transactions, the indices of the transactions whose scripts failed.
+    private static ConwayBlock BlockOf(string invalid, params (string Body, string Witness)[] txs) => ConwayBlock.Read(Convert.FromHexString(
+        $"8580{0x80 + txs.Length:X2}{string.Concat(txs.Select(tx => tx.Body))}{0x80 + txs.Length:X2}{string.Concat(txs.Select(tx => tx.Witness))}A0{invalid}"));
 
     private static string? Resolve(TransactionInput input, ConwayBlock block) =>
         input.Redeemer(block) is RedeemerEntry entry ? Convert.ToHexString(entry.Raw.Span) : null;
@@ -85,6 +88,25 @@ public class RedeemerIndexTests
     [InlineData("A2820000821864820100820001821865820100")]
     public void AnInputListedTwiceCountsOnce(string redeemers) =>
         Assert.Equal("8400011865820100", Resolve(Input(0x22, 0), BlockOf(Tx(redeemers, Input(0x11, 0), Input(0x11, 0), Input(0x22, 0)))));
+
+    // Ledger rule: a transaction whose scripts fail spends its collateral, not its inputs (Babbage/Rules/Utxo.hs, invalid case: the
+    // UTxO loses only the collateral inputs), so a later transaction of the block may spend the input. The failed transaction 0 and the
+    // valid transaction 1 both list it: the redeemer of transaction 1 (data 200); the failed transaction alone lists it: none.
+    [Fact]
+    public void AFailedTransactionDoesNotSpendItsInputs()
+    {
+        (string Body, string Witness) failed = Tx(List(Entry(0, 0, 100)), Input(0x11, 0));
+        Assert.Equal("84000018C8820100", Resolve(Input(0x11, 0), BlockOf(List("00"), failed, Tx(List(Entry(0, 0, 200)), Input(0x11, 0)))));
+        Assert.Null(Resolve(Input(0x11, 0), BlockOf(List("00"), failed)));
+    }
+
+    // Ledger rule: the list form is read into a map (Alonzo/TxWits.hs: RedeemersRaw . Map.fromList), so of two entries with one purpose
+    // and index the last counts, as the map form keeps the last value of a repeated key. Rows: list form, map form.
+    [Theory]
+    [InlineData("82" + "8400001864820100" + "8400001865820100")]
+    [InlineData("A2820000821864820100820000821865820100")]
+    public void OfTwoRedeemersForOneInputTheLastCounts(string redeemers) =>
+        Assert.Equal("8400001865820100", Resolve(Input(0x11, 0), BlockOf(Tx(redeemers, Input(0x11, 0)))));
 
     // Entries reads the list form as it is and joins each key and value of the map form into one entry, in wire order.
     [Theory]

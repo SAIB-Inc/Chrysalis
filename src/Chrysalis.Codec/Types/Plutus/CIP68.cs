@@ -14,6 +14,7 @@ namespace Chrysalis.Codec.Types.Plutus;
 /// <param name="Extra">The extra data of type T; with none, a <c>PlutusVoid</c>.</param>
 [CborSerializable]
 [CborConstr(0)]
+[CborIndefinite]
 public partial record Cip68<T>(
     [CborOrder(0)] PlutusData Metadata,
     [CborOrder(1)] int Version,

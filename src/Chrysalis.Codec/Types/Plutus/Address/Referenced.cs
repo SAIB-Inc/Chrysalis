@@ -17,6 +17,7 @@ public readonly partial union Referenced<T>(Inline<T>, PointerRef<T>) : ICborTyp
 /// <typeparam name="T">The type of the inline value.</typeparam>
 [CborSerializable]
 [CborConstr(0)]
+[CborIndefinite]
 public readonly partial record struct Inline<T> : ICborType
 {
     [CborOrder(0)] public partial T Value { get; }
@@ -28,6 +29,7 @@ public readonly partial record struct Inline<T> : ICborType
 /// <typeparam name="T">The type of the pointed-to value.</typeparam>
 [CborSerializable]
 [CborConstr(1)]
+[CborIndefinite]
 public readonly partial record struct PointerRef<T> : ICborType
 {
     [CborOrder(0)] public partial ulong SlotNumber { get; }

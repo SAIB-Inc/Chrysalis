@@ -1,6 +1,7 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
+using SAIB.Cbor.Serialization;
 
 namespace Chrysalis.Codec;
 
@@ -36,14 +37,15 @@ public static class DatumOptionExtensions
     {
         /// <summary>
         /// Creates an <see cref="InlineDatumOption"/> from a typed CBOR value.
-        /// Serializes the value once, checks that those bytes read as PlutusData down to every leaf, and wraps the same bytes in tag 24.
+        /// Serializes the value once, checks that those bytes are one item that reads as PlutusData down to every leaf, and wraps the same bytes in tag 24.
         /// </summary>
-        /// <exception cref="CborDecodeException">The value's encoding is not PlutusData, at the top or anywhere inside, such as a bool, text, a float or null in a field.</exception>
+        /// <exception cref="CborDecodeException">The value's encoding is not PlutusData, at the top or anywhere inside, such as a bool, text, a float or null in a field, a byte string or chunk over 64 bytes, or bytes after the item.</exception>
         public static InlineDatumOption From<T>(T value) where T : ICborType
         {
             ArgumentNullException.ThrowIfNull(value);
             byte[] plutusBytes = CborSerializer.Serialize(value);
-            ReadToLeaves(CborSerializer.Deserialize<PlutusData>(plutusBytes));
+            ReadToLeaves(CborSerializer.Deserialize<PlutusData>(plutusBytes, out int consumed));
+            if (consumed != plutusBytes.Length) { throw CborError.Decode(plutusBytes, consumed, nameof(PlutusData), "single CBOR data item", "trailing bytes"); }
             return InlineDatumOption.Create(new CborEncodedValue(plutusBytes));
         }
     }
@@ -77,6 +79,28 @@ public static class DatumOptionExtensions
                     pending.Push(pair.Key);
                     pending.Push(pair.Value);
                 }
+            }
+            else if (item is PlutusBoundedBytes or PlutusBigUint or PlutusBigNint)
+            {
+                CheckBoundedBytes(item.Raw);
+            }
+        }
+    }
+
+    // The node's bounded bytes (PlutusCore/Data.hs decodeBoundedBytes): no definite byte string over 64 bytes, nor any chunk of an
+    // indefinite one, in a bignum too. A negative integer that fills 64 bits is read as a bignum but holds no byte string.
+    private static void CheckBoundedBytes(ReadOnlyMemory<byte> raw)
+    {
+        CborReader reader = new(raw.Span);
+        if ((raw.Span[0] >> 5) == 6) { _ = reader.TryReadSemanticTag(out _); }
+        if (reader.Buffer[0] == 0x5F) { reader = new(reader.Buffer[1..]); }
+        while (!reader.Buffer.IsEmpty && (reader.Buffer[0] >> 5) == 2)
+        {
+            int start = raw.Length - reader.Buffer.Length;
+            int length = reader.ReadByteString().Length;
+            if (length > PlutusWire.BoundedBytesSize)
+            {
+                throw CborError.Decode(raw, start, nameof(PlutusData), "byte string of at most 64 bytes", $"{length} bytes");
             }
         }
     }

@@ -1,4 +1,5 @@
 using CBlock = Chrysalis.Codec.Types.Cardano.Core.Block;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Redeemer = Chrysalis.Codec.Types.Cardano.Core.TransactionWitness.RedeemerEntry;
@@ -22,6 +23,8 @@ public static class InputExtensions
         CBlock block
     )
     {
+        // A body the block lists as invalid failed its scripts: it spent its collateral, not its inputs, so it is passed over.
+        CborList<int> invalid = block.InvalidTransactions() ?? [];
         // foreach, not LINQ: a LINQ call over a list struct boxes it (24 B a call).
         // The body that spends the input, and the input's position in it: the number of its distinct inputs the ledger orders before this one.
         int txBodyIndex = -1;
@@ -33,6 +36,11 @@ public static class InputExtensions
             foreach (TransactionInput input in body.Inputs)
             {
                 spends |= TransactionInputComparer.Instance.Compare(input, self) == 0;
+            }
+
+            foreach (int failed in invalid)
+            {
+                spends &= failed != bodyIndex;
             }
 
             if (spends)
@@ -73,12 +81,13 @@ public static class InputExtensions
             return null;
         }
 
+        // The ledger reads the list form into a map, so of two list entries for one input the last counts.
         return witnessSet.Redeemers switch
         {
             RedeemerList list => list.Value
                 .Where(re => re.Tag == SpendTag && re.Index == inputIndex)
                 .Select(re => (Redeemer?)re)
-                .FirstOrDefault(),
+                .LastOrDefault(),
             RedeemerMap map => map.Value
                 .Where(dict => dict.Key.Tag == SpendTag && dict.Key.Index == inputIndex)
                 .Select(e => (Redeemer?)CombineRedeemerEntry(e.Key, e.Value))

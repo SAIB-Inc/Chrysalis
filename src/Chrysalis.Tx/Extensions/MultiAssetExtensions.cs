@@ -23,7 +23,7 @@ public static class MultiAssetExtensions
     };
 
     /// <summary>
-    /// Gets the token bundle for a specific policy ID as a dictionary of asset name hex to quantity.
+    /// Gets the token bundle for a specific policy ID as a dictionary of upper-case hex asset name to quantity; a lookup ignores case.
     /// </summary>
     /// <param name="self">The multi-asset value.</param>
     /// <param name="policyId">The policy ID hex string.</param>
@@ -38,7 +38,7 @@ public static class MultiAssetExtensions
             MultiAssetMint mint => FindTokenBundle(mint.Value, policy, static bundle =>
             {
                 CborMap<ReadOnlyMemory<byte>, long> entries = bundle.Value;
-                Dictionary<string, ulong> result = [with(entries.Count)];
+                Dictionary<string, ulong> result = [with(entries.Count, StringComparer.OrdinalIgnoreCase)];
                 foreach ((ReadOnlyMemory<byte> asset, long qty) in entries) { result[Convert.ToHexString(asset.Span)] = checked((ulong)qty); }
                 return result;
             }),
@@ -46,7 +46,7 @@ public static class MultiAssetExtensions
         };
     }
 
-    /// <summary>Gets signed mint quantities (negative for burns) by hex asset name, or null for an invalid or absent policy ID.</summary>
+    /// <summary>Gets signed mint quantities (negative for burns) by upper-case hex asset name, in which a lookup ignores case, or null for an invalid or absent policy ID.</summary>
     public static Dictionary<string, long>? SignedTokenBundleByPolicyId(this MultiAssetMint self, string policyId) =>
         DecodePolicyId(policyId) is { } policy ? FindTokenBundle(self.Value, policy, TokenBundleMintExtensions.ToDictionary) : null;
 

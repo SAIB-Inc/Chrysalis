@@ -417,6 +417,15 @@ public class CborMapTests
         Assert.Null(coin.QuantityOf(AaPolicy, "zz"));
     }
 
+    // PolicyId.ToString() is lower-case hex; ToDictionary keys by upper-case hex and finds a policy or an asset name in either case.
+    [Fact]
+    public void ToDictionaryKeysByUpperCaseHexAndFindsEitherCase()
+    {
+        OutputValue value = ((OutputValue)Lovelace.Create(1)).WithToken(AaPolicy, "ab", 5);
+        Assert.Equal(AaPolicy, Assert.Single(value.ToDictionary()).Key);
+        Assert.Equal(5UL, value.ToDictionary()[PolicyId.Parse(AaPolicy).ToString()].ToDictionary()["ab"]);
+    }
+
     [Fact]
     public void CollisionAndWorkCountsDeterministicAndSeededRegressionThresholds()
     {

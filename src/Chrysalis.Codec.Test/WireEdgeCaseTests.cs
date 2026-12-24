@@ -419,6 +419,17 @@ public class WireEdgeCaseTests
         return manifest.RootElement.GetProperty("rows").EnumerateArray().Single(x => x.GetProperty("id").GetString() == id).Clone();
     }
 
+    // The ledger reads a tag-30 rational in either array form (Cardano.Ledger.Binary.Plain decodeRationalWithTag:
+    // decodeCollectionWithLen decodeListLenOrIndef), as a pool margin or a voting threshold; what was read keeps its bytes.
+    [Fact]
+    public void ARationalInTheIndefiniteFormIsRead()
+    {
+        byte[] wire = Convert.FromHexString("D81E9F0102FF");
+        CborRationalNumber half = CborSerializer.Deserialize<CborRationalNumber>(wire);
+        Assert.Equal((1UL, 2UL), (half.Numerator, half.Denominator));
+        Assert.Equal(wire, CborSerializer.Serialize(half));
+    }
+
     private static byte[] ReadGolden(string id)
     {
         JsonElement row = CliGolden(id);

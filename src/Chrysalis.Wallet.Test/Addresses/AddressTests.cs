@@ -382,8 +382,9 @@ public class AddressTests
         Assert.Equal(2498243UL, ptrRef.SlotNumber);
         Assert.Equal(27UL, ptrRef.TransactionIndex);
         Assert.Equal(3UL, ptrRef.CertificateIndex);
-        Assert.Equal("d87a831a00261ec3181b03", Convert.ToHexStringLower(CborSerializer.Serialize(ptrRef)));
-        Assert.Equal("d8799fd87a831a00261ec3181b03ff", Convert.ToHexStringLower(CborSerializer.Serialize(stakeRef)));
+        // Aiken's serialise_data of Pointer { 2498243, 27, 3 } and of Some of it: a constructor with fields is 9f..ff (Blueprint.Test CborSerializationTests).
+        Assert.Equal("d87a9f1a00261ec3181b03ff", Convert.ToHexStringLower(CborSerializer.Serialize(ptrRef)));
+        Assert.Equal("d8799fd87a9f1a00261ec3181b03ffff", Convert.ToHexStringLower(CborSerializer.Serialize(stakeRef)));
 
         NotSupportedException error = Assert.Throws<NotSupportedException>(parsed.ToPlutusAddress);
         Assert.Contains("ToPlutusStakeReference", error.Message, StringComparison.Ordinal);
@@ -976,7 +977,9 @@ public class AddressTests
             Assert.Equal(expectedPay, pay.VerificationKeyHash.ToArray());
         }
 
-        string payCbor = (paymentIsScript ? "d87a81581c" : "d87981581c") + Convert.ToHexStringLower(expectedPay);
+        // Aiken's serialise_data of Address, Credential and StakeCredential (cardano/address): a constructor with fields is 9f..ff, None d87a80
+        // (Blueprint.Test CborSerializationTests CreateAddressNoStake and CreateAddressWithStake).
+        string payCbor = (paymentIsScript ? "d87a9f581c" : "d8799f581c") + Convert.ToHexStringLower(expectedPay) + "ff";
         string stakeCbor;
         if (expectedStake is null)
         {
@@ -990,17 +993,17 @@ public class AddressTests
             {
                 ScriptCredential stake = Assert.IsType<ScriptCredential>(Assert.IsType<PlutusInline>(some.Value.Value).Value.Value);
                 Assert.Equal(expectedStake, stake.ScriptHash.ToArray());
-                stakeCbor = "d8799fd87981d87a81581c" + Convert.ToHexStringLower(expectedStake) + "ff";
+                stakeCbor = "d8799fd8799fd87a9f581c" + Convert.ToHexStringLower(expectedStake) + "ffffff";
             }
             else
             {
                 VerificationKeyCredential stake = Assert.IsType<VerificationKeyCredential>(Assert.IsType<PlutusInline>(some.Value.Value).Value.Value);
                 Assert.Equal(expectedStake, stake.VerificationKeyHash.ToArray());
-                stakeCbor = "d8799fd87981d87981581c" + Convert.ToHexStringLower(expectedStake) + "ff";
+                stakeCbor = "d8799fd8799fd8799f581c" + Convert.ToHexStringLower(expectedStake) + "ffffff";
             }
         }
 
-        Assert.Equal("d87982" + payCbor + stakeCbor, Convert.ToHexStringLower(CborSerializer.Serialize(plutus)));
+        Assert.Equal("d8799f" + payCbor + stakeCbor + "ff", Convert.ToHexStringLower(CborSerializer.Serialize(plutus)));
     }
 
     [Theory]
@@ -1027,17 +1030,18 @@ public class AddressTests
         byte[] expectedStake = Cip19Part(stakePart);
         Some<PlutusReferenced> some = Assert.IsType<Some<PlutusReferenced>>(stakeRef.Value);
         PlutusInline inline = Assert.IsType<PlutusInline>(some.Value.Value);
+        // Aiken's serialise_data of Some(Inline(credential)): a constructor with fields is 9f..ff (Blueprint.Test CborSerializationTests).
         if (stakeIsScript)
         {
             ScriptCredential script = Assert.IsType<ScriptCredential>(inline.Value.Value);
             Assert.Equal(expectedStake, script.ScriptHash.ToArray());
-            Assert.Equal("d8799fd87981d87a81581c" + Convert.ToHexStringLower(expectedStake) + "ff", Convert.ToHexStringLower(CborSerializer.Serialize(stakeRef)));
+            Assert.Equal("d8799fd8799fd87a9f581c" + Convert.ToHexStringLower(expectedStake) + "ffffff", Convert.ToHexStringLower(CborSerializer.Serialize(stakeRef)));
         }
         else
         {
             VerificationKeyCredential vkey = Assert.IsType<VerificationKeyCredential>(inline.Value.Value);
             Assert.Equal(expectedStake, vkey.VerificationKeyHash.ToArray());
-            Assert.Equal("d8799fd87981d87981581c" + Convert.ToHexStringLower(expectedStake) + "ff", Convert.ToHexStringLower(CborSerializer.Serialize(stakeRef)));
+            Assert.Equal("d8799fd8799fd8799f581c" + Convert.ToHexStringLower(expectedStake) + "ffffff", Convert.ToHexStringLower(CborSerializer.Serialize(stakeRef)));
         }
     }
 

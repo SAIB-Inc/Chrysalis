@@ -424,8 +424,9 @@ public class PlutusConstrBytesTests
         string node = PlutusBigIntTests.NodeRows.Value[row].Bytes;
         string signature = $"d8799f{node}ff";
         Assert.Equal(signature, Convert.ToHexStringLower(CborSerializer.Serialize(new Signature(bytes))));
+        // A credential is a constructor with a field, which Aiken's serialise_data writes 9f..ff (Blueprint.Test CreateVerificationKeyCredential).
         Types.Plutus.Address.VerificationKeyCredential key = Types.Plutus.Address.VerificationKeyCredential.Create(bytes);
-        Assert.Equal($"d87981{node}", Convert.ToHexStringLower(key.Raw.Span));
+        Assert.Equal($"d8799f{node}ff", Convert.ToHexStringLower(key.Raw.Span));
         Assert.Equal(bytes, key.VerificationKeyHash.ToArray());
         Assert.Equal($"d8798281{node}a1{node}{node}",
             Convert.ToHexStringLower(CborSerializer.Serialize(new ByteCollections([bytes], new() { [bytes] = bytes }))));
@@ -451,7 +452,8 @@ public class DatumTests
     [Fact]
     public void PlutusAddressWithAPointerStakeCredentialGivesItsReference()
     {
-        byte[] bytes = Convert.FromHexString("D87982D8799F581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDFFD8799FD87A83010203FF");
+        // Aiken's serialise_data of Address { VerificationKey(#"aabb.."), Some(Pointer { 1, 2, 3 }) }: each constructor with fields is 9f..ff.
+        byte[] bytes = Convert.FromHexString("D8799FD8799F581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDFFD8799FD87A9F010203FFFFFF");
         Types.Plutus.Address.PlutusAddress address = Types.Plutus.Address.PlutusAddress.Read(bytes);
         Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.PlutusCredential>> some =
             Assert.IsType<Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.PlutusCredential>>>(address.StakeCredential.Value);
@@ -461,6 +463,19 @@ public class DatumTests
             pointer.SlotNumber, pointer.TransactionIndex, pointer.CertificateIndex);
         Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.PlutusCredential>> rebuiltStake = Some<Types.Plutus.Address.Referenced<Types.Plutus.Address.PlutusCredential>>.Create(rebuiltPointer);
         Assert.Equal(bytes, Types.Plutus.Address.PlutusAddress.Create(address.PaymentCredential, rebuiltStake).Raw.ToArray());
+    }
+
+    // Aiken's serialise_data of Address { VerificationKey(#"aabb.."), None }, as Blueprint.Test CreateAddressNoStake pins it: each
+    // constructor with fields is 9f..ff, and None, which has none, stays d87a80. An address read in the definite form keeps its bytes.
+    [Fact]
+    public void AFreshPlutusAddressWritesAikensBytes()
+    {
+        byte[] hash = Convert.FromHexString("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD");
+        Types.Plutus.Address.PlutusAddress fresh = new(Types.Plutus.Address.VerificationKeyCredential.Create(hash),
+            None<Types.Plutus.Address.Referenced<Types.Plutus.Address.PlutusCredential>>.Create());
+        Assert.Equal("D8799FD8799F581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDFFD87A80FF", Convert.ToHexString(CborSerializer.Serialize(fresh)));
+        byte[] definite = Convert.FromHexString("D87982D87981581CAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDD87A80");
+        Assert.Equal(definite, CborSerializer.Serialize(Types.Plutus.Address.PlutusAddress.Read(definite)));
     }
 
     [Theory]
@@ -522,18 +537,19 @@ public class DatumTests
     }
 
     // CIP-68: datum = #6.121([metadata, version, extra]), extra required, "at least Unit/Void: #6.121([])"; the metadata maps
-    // the CIP's key "name" to its example bytes "SpaceBud". Written fresh the array is definite; the indefinite form reads back as it was.
+    // the CIP's key "name" to its example bytes "SpaceBud". Written fresh, the fields take the form of Aiken's serialise_data (9f..ff;
+    // the empty extra stays d87980, as Aiken writes it); the definite form an older writer gave reads back as it was.
     [Fact]
     public void Cip68AlwaysWritesItsThreeFields()
     {
         PlutusData metadata = PlutusData.Read(Convert.FromHexString("A1446E616D65485370616365427564"));
         Types.Plutus.Cip68<PlutusVoid> datum = new(metadata, 1, new PlutusVoid());
-        Assert.Equal("D87983A1446E616D6548537061636542756401D87980", Convert.ToHexString(CborSerializer.Serialize(datum)));
+        Assert.Equal("D8799FA1446E616D6548537061636542756401D87980FF", Convert.ToHexString(CborSerializer.Serialize(datum)));
 
-        byte[] indefinite = Convert.FromHexString("D8799FA1446E616D6548537061636542756401D87980FF");
-        Types.Plutus.Cip68<PlutusVoid> read = CborSerializer.Deserialize<Types.Plutus.Cip68<PlutusVoid>>(indefinite);
+        byte[] definite = Convert.FromHexString("D87983A1446E616D6548537061636542756401D87980");
+        Types.Plutus.Cip68<PlutusVoid> read = CborSerializer.Deserialize<Types.Plutus.Cip68<PlutusVoid>>(definite);
         Assert.Equal(1, read.Version);
-        Assert.Equal(indefinite, InlineDatumOption.From(read).Data.Value.ToArray());
+        Assert.Equal(definite, InlineDatumOption.From(read).Data.Value.ToArray());
     }
 
     // InlineDatumOption.From reads the datum to its leaves: a bool, text, a float or null below the top is refused.
@@ -554,5 +570,29 @@ public class DatumTests
     {
         byte[] bytes = Convert.FromHexString("D879819FD87A81A10102FF");
         Assert.Equal(bytes, InlineDatumOption.From(PlutusData.Read(bytes)).Data.Value.ToArray());
+    }
+
+    // The node's Plutus data holds no byte string, nor chunk of an indefinite one, over 64 bytes, in a bignum too (PlutusCore/Data.hs
+    // decodeBoundedBytes), and an inline datum is its tag-24 bytes in full (cardano-ledger Plutus/Data.hs makeBinaryDataM). Rows: 65
+    // bytes in one string; a 65-byte chunk in a constructor field; a bignum of 65 bytes; a second item after the datum.
+    [Theory]
+    [InlineData("5841", 65, "")]
+    [InlineData("D879815F5841", 65, "FF")]
+    [InlineData("C25841", 65, "")]
+    [InlineData("0000", 0, "")]
+    public void InlineDatumRefusesWhatNoNodeDecodes(string head, int count, string tail)
+    {
+        byte[] datum = Convert.FromHexString(head + string.Concat(Enumerable.Repeat("AB", count)) + tail);
+        _ = Assert.Throws<CborDecodeException>(() => _ = InlineDatumOption.From(new CborAny(datum)));
+    }
+
+    // 64 bytes in one string, and 65 in chunks of at most 64 as the library writes them, are Plutus data.
+    [Theory]
+    [InlineData("5840", 64, "")]
+    [InlineData("5F5840", 64, "41ABFF")]
+    public void InlineDatumKeepsBytesOfAtMost64InEachChunk(string head, int count, string tail)
+    {
+        byte[] datum = Convert.FromHexString(head + string.Concat(Enumerable.Repeat("AB", count)) + tail);
+        Assert.Equal(datum, InlineDatumOption.From(new CborAny(datum)).Data.Value.ToArray());
     }
 }

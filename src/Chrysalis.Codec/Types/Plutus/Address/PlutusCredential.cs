@@ -15,6 +15,7 @@ public readonly partial union PlutusCredential(VerificationKeyCredential, Script
 /// </summary>
 [CborSerializable]
 [CborConstr(0)]
+[CborIndefinite]
 public readonly partial record struct VerificationKeyCredential : ICborType
 {
     [CborOrder(0)] public partial ReadOnlyMemory<byte> VerificationKeyHash { get; }
@@ -25,6 +26,7 @@ public readonly partial record struct VerificationKeyCredential : ICborType
 /// </summary>
 [CborSerializable]
 [CborConstr(1)]
+[CborIndefinite]
 public readonly partial record struct ScriptCredential : ICborType
 {
     [CborOrder(0)] public partial ReadOnlyMemory<byte> ScriptHash { get; }

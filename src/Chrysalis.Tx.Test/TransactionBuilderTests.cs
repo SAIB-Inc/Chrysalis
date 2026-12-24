@@ -265,6 +265,16 @@ public class TransactionBuilderTests
         Assert.Empty(MintBuilder.Create().AddToken(kept, "0A", 2).AddToken(kept, "0A", -2).AddToken(emptied, "0C", 0).Build().Value);
     }
 
+    // A bundle's asset names are upper-case hex keys, found in either case.
+    [Fact]
+    public void ABundleByPolicyIdFindsAnAssetNameInEitherCase()
+    {
+        PolicyId policy = PolicyId.Parse(new string('A', 56));
+        MultiAssetMint mint = MintBuilder.Create().AddToken(policy, "AB", 3).Build();
+        Assert.Equal(3UL, MultiAssetExtensions.TokenBundleByPolicyId(mint, policy.ToString())!["ab"]);
+        Assert.Equal(3L, mint.SignedTokenBundleByPolicyId(policy.ToString())!["ab"]);
+    }
+
     [Fact]
     public void AddMintThenABurnOfTheSameAssetLeavesItOut()
     {

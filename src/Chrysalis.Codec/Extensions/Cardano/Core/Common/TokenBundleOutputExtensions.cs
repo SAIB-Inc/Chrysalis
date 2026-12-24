@@ -9,9 +9,9 @@ namespace Chrysalis.Codec;
 public static class TokenBundleOutputExtensions
 {
     /// <summary>
-    /// Converts the token bundle output to a dictionary of hex-encoded asset name to quantity.
+    /// Converts the token bundle output to a dictionary of upper-case hex asset name to quantity.
     /// </summary>
     /// <param name="self">The token bundle output instance.</param>
-    /// <returns>The dictionary mapping hex-encoded asset names to quantities.</returns>
+    /// <returns>The dictionary mapping upper-case hex asset names to quantities; a lookup ignores case.</returns>
     public static Dictionary<string, ulong> ToDictionary(this TokenBundleOutput self) => self.Value.ToHexKeyDictionary();
 }

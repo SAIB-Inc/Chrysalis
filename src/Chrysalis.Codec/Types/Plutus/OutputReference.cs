@@ -10,6 +10,7 @@ namespace Chrysalis.Codec.Types.Plutus;
 /// <param name="Index">The index of the output within the transaction.</param>
 [CborSerializable]
 [CborConstr(0)]
+[CborIndefinite]
 public partial record OutputReference(
     [CborOrder(0)] TransactionId TransactionId,
     [CborOrder(1)] ulong Index
@@ -22,6 +23,7 @@ public partial record OutputReference(
 /// <param name="Hash">The transaction hash bytes.</param>
 [CborSerializable]
 [CborConstr(0)]
+[CborIndefinite]
 public partial record TransactionId(ReadOnlyMemory<byte> Hash) : CborRecord;
 
 /// <summary>
@@ -32,6 +34,7 @@ public partial record TransactionId(ReadOnlyMemory<byte> Hash) : CborRecord;
 /// <param name="Index">The index of the output within the transaction.</param>
 [CborSerializable]
 [CborConstr(0)]
+[CborIndefinite]
 public partial record OutputReferenceV3(
     [CborOrder(0)] ReadOnlyMemory<byte> TransactionId,
     [CborOrder(1)] ulong Index

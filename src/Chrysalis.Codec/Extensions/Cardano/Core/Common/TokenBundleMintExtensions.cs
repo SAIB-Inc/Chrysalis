@@ -9,7 +9,7 @@ namespace Chrysalis.Codec;
 public static class TokenBundleMintExtensions
 {
     /// <summary>
-    /// Gets the mint dictionary mapping hex-encoded asset names to signed quantities.
+    /// Gets the mint dictionary mapping upper-case hex asset names to signed quantities; a lookup ignores case.
     /// </summary>
     /// <param name="self">The token bundle mint instance.</param>
     /// <returns>The mint dictionary.</returns>
