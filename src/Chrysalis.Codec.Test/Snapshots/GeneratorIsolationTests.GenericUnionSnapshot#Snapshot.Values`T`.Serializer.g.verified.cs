@@ -111,9 +111,9 @@ else
     ValueArraySize = data.Value.Count();
     writer.WriteBeginArray(ValueArraySize);
 }
-foreach (var item in data.Value)
+foreach (var _item in data.Value)
 {
-global::Chrysalis.Codec.Serialization.GenericSerializationUtil.Write<T>(output, item);
+global::Chrysalis.Codec.Serialization.GenericSerializationUtil.Write<T>(output, _item);
 }
 writer.WriteEndArray(ValueArraySize);
 
@@ -139,9 +139,9 @@ else
     ValueArraySize = value.Count();
     writer.WriteBeginArray(ValueArraySize);
 }
-foreach (var item in value)
+foreach (var _item in value)
 {
-global::Chrysalis.Codec.Serialization.GenericSerializationUtil.Write<T>(output, item);
+global::Chrysalis.Codec.Serialization.GenericSerializationUtil.Write<T>(output, _item);
 }
 writer.WriteEndArray(ValueArraySize);
 

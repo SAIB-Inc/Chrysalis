@@ -230,13 +230,13 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"    writer.WriteBeginArray({metadata.PropertyName}ArraySize);");
                 _ = sb.AppendLine("}");
 
-                _ = sb.AppendLine($"foreach (var item in {propertyName})");
+                _ = sb.AppendLine($"foreach (var _item in {propertyName})");
                 _ = sb.AppendLine("{");
                 _ = metadata.IsListItemTypeOpenGeneric
-                    ? EmitGenericWithTypeParamsWriter(sb, metadata.ListItemType, $"item")
+                    ? EmitGenericWithTypeParamsWriter(sb, metadata.ListItemType, $"_item")
                     : IsPrimitiveType(metadata.ListItemTypeFullName)
-                        ? EmitPrimitivePropertyWriter(sb, metadata.ListItemTypeFullName, "item", metadata.Size)
-                        : sb.AppendLine($"{metadata.ListItemTypeFullName}.Write(output, ({metadata.ListItemTypeFullName})item);");
+                        ? EmitPrimitivePropertyWriter(sb, metadata.ListItemTypeFullName, "_item", metadata.Size)
+                        : sb.AppendLine($"{metadata.ListItemTypeFullName}.Write(output, ({metadata.ListItemTypeFullName})_item);");
 
 
                 _ = sb.AppendLine("}");
@@ -266,20 +266,20 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"    writer.WriteBeginMap({metadata.PropertyName}MapSize);");
                 _ = sb.AppendLine("}");
 
-                _ = sb.AppendLine($"foreach (var kvp in {propertyName})");
+                _ = sb.AppendLine($"foreach (var _kvp in {propertyName})");
                 _ = sb.AppendLine("{");
 
                 _ = metadata.IsMapKeyTypeOpenGeneric
-                    ? EmitGenericWithTypeParamsWriter(sb, metadata.MapKeyTypeFullName, $"kvp.Key")
+                    ? EmitGenericWithTypeParamsWriter(sb, metadata.MapKeyTypeFullName, $"_kvp.Key")
                     : IsPrimitiveType(metadata.MapKeyTypeFullName)
-                        ? EmitPrimitivePropertyWriter(sb, metadata.MapKeyTypeFullName, $"kvp.Key", metadata.Size)
-                        : sb.AppendLine($"{metadata.MapKeyTypeFullName}.Write(output, ({metadata.MapKeyTypeFullName})kvp.Key);");
+                        ? EmitPrimitivePropertyWriter(sb, metadata.MapKeyTypeFullName, $"_kvp.Key", metadata.Size)
+                        : sb.AppendLine($"{metadata.MapKeyTypeFullName}.Write(output, ({metadata.MapKeyTypeFullName})_kvp.Key);");
 
                 _ = metadata.IsMapValueTypeOpenGeneric
-                    ? EmitGenericWithTypeParamsWriter(sb, metadata.MapValueTypeFullName, $"kvp.Value")
+                    ? EmitGenericWithTypeParamsWriter(sb, metadata.MapValueTypeFullName, $"_kvp.Value")
                     : IsPrimitiveType(metadata.MapValueTypeFullName)
-                        ? EmitPrimitivePropertyWriter(sb, metadata.MapValueTypeFullName, $"kvp.Value", metadata.Size)
-                        : sb.AppendLine($"{metadata.MapValueTypeFullName}.Write(output, ({metadata.MapValueTypeFullName})kvp.Value);");
+                        ? EmitPrimitivePropertyWriter(sb, metadata.MapValueTypeFullName, $"_kvp.Value", metadata.Size)
+                        : sb.AppendLine($"{metadata.MapValueTypeFullName}.Write(output, ({metadata.MapValueTypeFullName})_kvp.Value);");
 
                 _ = sb.AppendLine("}");
                 _ = sb.AppendLine($"writer.WriteEndMap({metadata.PropertyName}MapSize);");
