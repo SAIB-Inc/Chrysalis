@@ -373,12 +373,12 @@ public sealed partial class CborSerializerCodeGen
             return sb;
         }
 
-        // A [CborList] [CborIndex(n)] record writes its first member as the index: any other value is refused, never written.
-        public static StringBuilder EmitIndexCheck(StringBuilder sb, SerializableTypeMetadata metadata, Func<SerializablePropertyMetadata, string> value)
+        // A [CborList] [CborIndex(n)] record writes its first member as the index: any other value is refused, never written, and a reader refuses it at the offset it passes.
+        public static StringBuilder EmitIndexCheck(StringBuilder sb, SerializableTypeMetadata metadata, Func<SerializablePropertyMetadata, string> value, string offset = "-1")
         {
             if (IndexMember(metadata) is { } first)
             {
-                _ = sb.AppendLine($"if ({value(first)} != {metadata.CborIndex}) throw CborError.Validation(-1, \"{metadata.FullyQualifiedName}.{first.PropertyName}\", \"index {metadata.CborIndex}\", \"index \" + {value(first)}.ToString(global::System.Globalization.CultureInfo.InvariantCulture));");
+                _ = sb.AppendLine($"if ({value(first)} != {metadata.CborIndex}) throw CborError.Validation({offset}, \"{metadata.FullyQualifiedName}.{first.PropertyName}\", \"index {metadata.CborIndex}\", \"index \" + {value(first)}.ToString(global::System.Globalization.CultureInfo.InvariantCulture));");
             }
 
             return sb;

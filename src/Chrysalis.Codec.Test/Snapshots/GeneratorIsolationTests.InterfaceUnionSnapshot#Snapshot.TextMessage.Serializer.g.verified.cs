@@ -33,6 +33,7 @@ bool isIndefiniteArray = arraySize == -1;
 if (!isIndefiniteArray && (arraySize < 2 || arraySize > 2)) throw CborError.ArrayLength(data, _arrayStart, "Snapshot.TextMessage", "array length 2", arraySize);
 int TextMessageArrayRemaining = arraySize;
 ulong fieldsRead = 0;
+int _indexStart = data.Length - reader.Buffer.Length;
 int TextMessageKind = default!;
 if (TextMessageArrayRemaining > 0 || (TextMessageArrayRemaining < 0 && !reader.Buffer.IsEmpty && reader.Buffer[0] != 0xFF))
 {
@@ -75,6 +76,7 @@ if ((fieldsRead & (1UL << 1)) == 0)
 {
     throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.TextMessage.Value", "required field", "missing");
 }
+if (TextMessageKind != 0) throw CborError.Validation(_indexStart, "Snapshot.TextMessage.Kind", "index 0", "index " + TextMessageKind.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
 if (isIndefiniteArray) { if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.TextMessage", "end of indefinite array"); reader.ReadDataItem(); }
 Snapshot.TextMessage result;
 result = new Snapshot.TextMessage(

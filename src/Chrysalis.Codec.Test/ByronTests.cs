@@ -396,17 +396,10 @@ public class ByronTests
     }
 
     [Fact]
-    public void ByronSscProofBuiltWithAnotherVariantThanItsIndexIsRefused()
+    public void ByronSscProofOfAnotherVariantThanItsIndexIsRefusedAtRead()
     {
-        ByronBlockProof proof = ByronBlockHead.Read(LoadTestBlock("byron1.header")).BodyProof;
-        // Read from its bytes: Create refuses a case of another index itself, so a built case would never reach the check the union makes when it writes.
-        ByronSscCertificatesProof variantZero = ByronSscCertificatesProof.Read(Convert.FromHexString("8200" + ZeroHash));
-
-        CborValidationException refusal = Assert.Throws<CborValidationException>(() => ByronBlockProof.Create(
-            proof.TxProof,
-            new ByronSscProof(variantZero),
-            proof.DlgProof,
-            proof.UpdProof));
+        // The case refuses another index at Read, as at Write, so a case of another index never reaches the check the union makes when it writes.
+        CborValidationException refusal = Assert.Throws<CborValidationException>(() => ByronSscCertificatesProof.Read(Convert.FromHexString("8200" + ZeroHash)));
 
         Assert.Equal("index 3", refusal.Expected);
         Assert.Equal("index 0", refusal.Actual);

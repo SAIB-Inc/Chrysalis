@@ -1,4 +1,3 @@
-using System.Buffers;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -30,11 +29,8 @@ public class SerializerRefusalTests
     }
 
     [Fact]
-    public void WrongIndexIsRefusedAtWriteOfAHeldListStruct()
-    {
-        StakeRegistration held = StakeRegistration.Read(Convert.FromHexString("82018200581C" + new string('0', 56)));
-        _ = Assert.Throws<CborValidationException>(() => StakeRegistration.Write(new ArrayBufferWriter<byte>(), held));
-    }
+    public void WrongIndexIsRefusedAtReadOfAListStruct() =>
+        _ = Assert.Throws<CborValidationException>(() => StakeRegistration.Read(Convert.FromHexString("82018200581C" + new string('0', 56))));
 
     [Fact]
     public void AClassUnionRefusesAnArrayThatEndsBeforeTheItemThatSeparatesItsCases() => _ = Assert.Throws<CborDecodeException>(() => ProbeResponse.Read(Convert.FromHexString("8102")));
