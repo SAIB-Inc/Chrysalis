@@ -28,34 +28,34 @@ public class TxStructWrapperTests
         ResolvedInput reference = Input(1, hash, Encoded(hex));
         ResolvedInput spend = Input(0, hash, null);
         TxBuilder builder = new TxBuilder(new CliSnapshotProvider(ProtocolParams.Read(new byte[] { 0x80 }), [])).AddReferenceInput(reference);
-        Func<ScriptHash, Script?> findRef = typeof(TxBuilder).GetMethod("ResolveScriptFromReferenceInputs", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<ScriptHash, Script?>>(builder);
-        Func<ResolvedInput, (Script Script, bool IsReference)> findSpend = typeof(TxBuilder).GetMethod("ResolveScriptForInput", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<ResolvedInput, (Script Script, bool IsReference)>>(builder);
+        Func<List<ResolvedInput>, ScriptHash, Script?> findRef = typeof(TxBuilder).GetMethod("ResolveScriptFromOutputs", BindingFlags.Static | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<List<ResolvedInput>, ScriptHash, Script?>>();
+        Func<ResolvedInput, List<ResolvedInput>, (Script Script, bool IsReference)> findSpend = typeof(TxBuilder).GetMethod("ResolveScriptForInput", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<ResolvedInput, List<ResolvedInput>, (Script Script, bool IsReference)>>(builder);
         if (hex is null)
         {
-            Assert.Null(findRef(new ScriptHash(hash)));
-            _ = Assert.Throws<InvalidOperationException>(() => findSpend(spend));
+            Assert.Null(findRef([reference], new ScriptHash(hash)));
+            _ = Assert.Throws<InvalidOperationException>(() => findSpend(spend, [reference]));
         }
         else if (hex.Length == 0)
         {
-            _ = Assert.Throws<CborDecodeException>(() => findRef(new ScriptHash(hash)));
-            _ = Assert.Throws<CborDecodeException>(() => findSpend(spend));
+            _ = Assert.Throws<CborDecodeException>(() => findRef([reference], new ScriptHash(hash)));
+            _ = Assert.Throws<CborDecodeException>(() => findSpend(spend, [reference]));
         }
         else
         {
-            Assert.Equal(hash, findRef(new ScriptHash(hash))?.Hash().ToArray());
-            (Script resolved, bool isReference) = findSpend(spend);
+            Assert.Equal(hash, findRef([reference], new ScriptHash(hash))?.Hash().ToArray());
+            (Script resolved, bool isReference) = findSpend(spend, [reference]);
             Assert.True(isReference);
             Assert.Equal(hash, resolved.Hash().ToArray());
         }
 
         TxBuilder inlineBuilder = new(new CliSnapshotProvider(ProtocolParams.Read(new byte[] { 0x80 }), []));
         findSpend = typeof(TxBuilder).GetMethod("ResolveScriptForInput", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<ResolvedInput, (Script Script, bool IsReference)>>(inlineBuilder);
+            .CreateDelegate<Func<ResolvedInput, List<ResolvedInput>, (Script Script, bool IsReference)>>(inlineBuilder);
         if (script is not null)
         {
-            (Script resolved, bool isReference) = findSpend(reference);
+            (Script resolved, bool isReference) = findSpend(reference, [reference]);
             Assert.True(isReference);
             Assert.Equal(hash, resolved.Hash().ToArray());
         }
