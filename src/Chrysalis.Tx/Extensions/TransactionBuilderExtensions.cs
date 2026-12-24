@@ -45,7 +45,7 @@ public static class TransactionBuilderExtensions
         builder.RejectSignatures();
         builder.IntegrateWithdrawals();
         builder.IntegrateRedeemerSet();
-        if (builder.Redeemers is { } && !builder.HasScriptDataHash && !scripts.Exists(script => script.Version() > 0))
+        if (RedeemerUnits(builder.Redeemers).Any() && !builder.HasScriptDataHash && !scripts.Exists(script => script.Version() > 0))
         {
             throw new ArgumentException("The transaction has redeemers, so it needs a script data hash over the languages of the Plutus scripts they run: "
                 + "pass those scripts, the ones in reference inputs too, or set the hash with SetScriptDataHash.", nameof(scripts));
@@ -75,7 +75,7 @@ public static class TransactionBuilderExtensions
         {
             _ = TryDropChange(builder);
         }
-        if (builder.Redeemers is { } && builder.CollateralInputs is null && availableInputs is { Count: > 0 }
+        if (RedeemerUnits(builder.Redeemers).Any() && builder.CollateralInputs is null && availableInputs is { Count: > 0 }
             && !TrySelectCollateral(builder, 0, availableInputs))
         {
             throw new InvalidOperationException("Insufficient collateral funds.");
@@ -327,7 +327,7 @@ public static class TransactionBuilderExtensions
 
     // The callers' fast path: a hash follows redeemers beside scripts, or witness datums without redeemers; a plain transfer has neither.
     internal static bool HasScriptData(TransactionBuilder builder, List<Script> scripts) =>
-        builder.Redeemers is { } ? scripts.Count > 0 : builder.PlutusDataSet is { Count: > 0 };
+        RedeemerUnits(builder.Redeemers).Any() ? scripts.Count > 0 : builder.PlutusDataSet is { Count: > 0 };
 
     /// <summary>
     /// The map of language views the script data hash covers (cardano-ledger 95b369053f, Alonzo/PParams.hs:547-585); bit n-1 of <paramref name="languages"/> stands for Plutus Vn.

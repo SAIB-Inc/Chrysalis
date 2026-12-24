@@ -197,6 +197,28 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
     }
 
+    // An empty redeemer map is no redeemers: with a Plutus script given or without, the fee, the script data hash and the collateral come out as for a builder that holds none.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnEmptyRedeemerMapPricesAsNoRedeemers(bool withScript)
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F09"));
+        ResolvedInput spend = Utxo(1, 5_000_000), collateral = Utxo(2, 2_000_000);
+        PlutusV3Script script = PlutusV3Script.Create(new byte[1000]);
+        List<Script> scripts = withScript ? [script] : [];
+        TransactionBuilder none = Low(pp, spend, 2_000_000);
+        TransactionBuilder empty = Low(pp, spend, 2_000_000).SetRedeemers(RedeemerMap.Create([]));
+
+        _ = none.CalculateFee(scripts, resolvedInputs: [spend], availableInputs: [collateral]);
+        _ = empty.CalculateFee(scripts, resolvedInputs: [spend], availableInputs: [collateral]);
+
+        ConwayTransactionBody body = empty.BuildBody();
+        Assert.Equal(none.Fee, empty.Fee);
+        Assert.Null(body.ScriptDataHash);
+        Assert.Null(body.Collateral);
+    }
+
     [Fact]
     public void KnownInputsPriceReferenceScriptsAndRejectUnresolvedReferences()
     {
