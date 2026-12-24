@@ -13,13 +13,14 @@ namespace Chrysalis.Tx.Test;
 internal sealed class CliSnapshotProvider(ProtocolParams parameters, List<ResolvedInput> inputs, NetworkType network = NetworkType.Preprod) : ICardanoDataProvider
 {
     public NetworkType NetworkType => network;
+    internal ProtocolParams Parameters { get; set; } = parameters;
     internal int UtxoQueries { get; private set; }
     internal int ParameterQueries { get; private set; }
     internal int OutrefQueries { get; private set; }
     public Task<ProtocolParams> GetParametersAsync(CancellationToken cancellationToken = default)
     {
         ParameterQueries++;
-        return Task.FromResult(parameters);
+        return Task.FromResult(Parameters);
     }
     internal static string Bech32(TransactionOutput output) => WalletAddress.FromBytes(output.Address.ToArray()).ToBech32();
     public Task<List<ResolvedInput>> GetUtxosAsync(List<string> address, CancellationToken cancellationToken = default)

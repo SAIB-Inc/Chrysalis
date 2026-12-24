@@ -27,7 +27,6 @@ public class TxBuilder
 {
     private readonly ICardanoDataProvider _provider;
     private NetworkType? _network; // read once: a provider may look its network up on every read
-    private ProtocolParams? _pparams;
     private SlotNetworkConfig? _slotConfig;
 
     // The fee the last two unbalanced rounds of Balance needed, for the text of a fee structure that did not settle.
@@ -518,6 +517,7 @@ public class TxBuilder
     /// Completes the transaction: resolves UTxOs, performs coin selection,
     /// calculates fees, builds change output, selects collateral, evaluates scripts.
     /// Returns a balanced, ready-to-sign transaction.
+    /// Each call reads the protocol parameters from the provider once and keeps none of them for the next call.
     /// If what is left over is ADA alone, too little for a change output on top of the fee, and no further UTxO can be added, the change output is left out and all of it is paid as fee.
     /// </summary>
     /// <param name="cancellationToken">Cancels the provider calls the completion makes; an external evaluator gets it too.</param>
@@ -568,7 +568,7 @@ public class TxBuilder
             throw DraftTakenError();
         }
 
-        ProtocolParams pparams = draft.ProtocolParams ?? (_pparams ??= await _provider.GetParametersAsync(cancellationToken).ConfigureAwait(false));
+        ProtocolParams pparams = draft.ProtocolParams ?? await _provider.GetParametersAsync(cancellationToken).ConfigureAwait(false);
         TransactionBuilder builder = draft;
         builder.ProtocolParams = pparams;
         builder.ChangeOutput = null;
@@ -836,7 +836,6 @@ public class TxBuilder
         List<ResolvedInput> collateralPool, List<ResolvedInput> spare, bool evaluate = true, CancellationToken cancellationToken = default)
     {
         builder.RejectSignatures();
-        _pparams ??= await _provider.GetParametersAsync(cancellationToken).ConfigureAwait(false);
         builder.IntegrateWithdrawals();
         builder.IntegrateRedeemerSet();
         List<Script> scripts = builder.Redeemers is { }
