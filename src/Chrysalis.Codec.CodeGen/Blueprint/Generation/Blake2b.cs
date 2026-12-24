@@ -24,10 +24,13 @@ internal static class Blake2b
     // The four state words of each mix of a round: the four columns, then the four diagonals.
     private static readonly byte[] Lanes = [0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15, 0, 5, 10, 15, 1, 6, 11, 12, 2, 7, 8, 13, 3, 4, 9, 14];
 
+    /// <summary>Whether the text is whole bytes of hex digits; the empty text is.</summary>
+    public static bool IsHex(string text) => text.Length % 2 == 0 && text.All(Uri.IsHexDigit);
+
     /// <summary>The 56 lowercase hex digits of the 28-byte hash of the language byte and the script's bytes, or null when the code is not whole bytes of hex.</summary>
     public static string? ScriptHash(byte language, string compiledCode)
     {
-        if (compiledCode.Length % 2 != 0 || !compiledCode.All(Uri.IsHexDigit))
+        if (!IsHex(compiledCode))
         {
             return null;
         }
