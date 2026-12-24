@@ -52,7 +52,7 @@ public partial class GeneratorIsolationTests
             [CborSerializable, CborMap]
             public readonly partial record struct Shapes : ICborType
             {
-                [CborProperty(0), CborNullable] public partial Inner Item { get; }
+                [CborProperty(0), CborNullable] public partial Inner Node { get; }
                 [CborProperty(1), CborNullable] public partial List<int> Numbers { get; }
                 [CborProperty(2), CborNullable] public partial Dictionary<int, int> Pairs { get; }
                 [CborProperty(3), CborNullable] public partial CborAny Free { get; }
@@ -77,7 +77,7 @@ public partial class GeneratorIsolationTests
         Type hinted = assembly.GetType("NullableShapeProbe.Hinted", throwOnError: true)!;
         string[] refusals =
         [
-            Refusal(shapes, [null, null, null, null], "A400F601F602F603F6", "Item", "Numbers", "Pairs", "Free"),
+            Refusal(shapes, [null, null, null, null], "A400F601F602F603F6", "Node", "Numbers", "Pairs", "Free"),
             Refusal(open, [null], "A100F6", "Item"),
             Refusal(hinted, [0, null], "8200F6", "Item"),
         ];
