@@ -65,7 +65,10 @@ public class TransactionBuilder
     }
 
     /// <summary>Gets or sets the change output index for fee adjustment.</summary>
-    public int? ChangeOutputIndex { get; set; }
+    public int? ChangeOutputIndex { get; set { field = value; ChangeFee = null; } }
+
+    // The fee the last CalculateFee took from the marked change, or the whole of a change it dropped: the next CalculateFee adds it back to what the change has to spend.
+    internal ulong? ChangeFee { get; set; }
 
     /// <summary>Gets the redeemer builder for deferred index computation.</summary>
     public RedeemerBuilder RedeemerSet { get; } = new();
@@ -249,8 +252,10 @@ public class TransactionBuilder
     {
         ArgumentNullException.ThrowIfNull(outputs);
         int at = ChangeOutputIndex is { } index ? WrittenAt(outputs, _outputs[index]) : -1;
+        ulong? taken = at < 0 ? null : ChangeFee;
         ChangeOutputIndex = at < 0 ? null : at;
         ChangeOutput = at < 0 ? null : ChangeOutput;
+        ChangeFee = taken;
         return ReplaceOutputs(outputs);
     }
 

@@ -1725,6 +1725,19 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         AssertConservation(tx, 10_000_000);
     }
 
+    // A change priced once, then an input and an output of one value more: pricing again gives the change its first fee back, so it pays only the last fee.
+    [Fact]
+    public void CalculateFeeAfterAnInputAndAnOutputOfOneValueTakesOnlyTheLastFee()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        TransactionBuilder builder = Low(pp, Utxo(0xc5, 10_000_000), 2_000_000).AddOutput(new OutputBuilder(OtherRecipient, Lovelace.Create(8_000_000)).AsChange());
+        _ = builder.CalculateFee([]);
+        _ = builder.AddInput(Utxo(0xc6, 1_500_000).Outref).AddOutput(Paying(1_500_000)).CalculateFee([]);
+        Transaction tx = builder.Build();
+        Assert.Equal(8_000_000 - tx.Body.Fee, builder.Outputs[1].Amount.Lovelace);
+        AssertConservation(tx, 11_500_000);
+    }
+
     private static TransactionOutput Paying(ulong coin) => new OutputBuilder(Recipient, Lovelace.Create(coin)).Build();
 
     // The coins paid to Recipient in order, and the count of outputs at OtherRecipient, where these tests put the change.
@@ -1748,7 +1761,7 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         .AddInput(input.Outref).AddOutput(new OutputBuilder(Recipient, Lovelace.Create(payment))).SetFee(200_000);
     private static TxBuilder Transfer(ProtocolParams pp, ResolvedInput input, ulong payment) => new TxBuilder(new CliSnapshotProvider(pp, [input]))
         .AddInput(input).SetChangeAddress(Recipient).PayLovelace(Recipient, payment);
-    private static void AssertConservation(Transaction tx, ulong input) => Assert.Equal(input,
+    internal static void AssertConservation(Transaction tx, ulong input) => Assert.Equal(input,
         tx.Body.Outputs.Aggregate(tx.Body.Fee, (sum, output) => sum + output.Amount.Lovelace));
     private static string Hex<T>(T value) where T : ICborType => Convert.ToHexStringLower(CborSerializer.Serialize(value));
     private static (string, string?, ulong, ulong?) Parts(PostMaryTransaction x) => (string.Join('|', x.Body.Outputs.Select(output => Convert.ToHexStringLower(output.Raw.Span))),
