@@ -608,7 +608,7 @@ public sealed class TransactionTemplateBuilder<T>
     }
 
     // Template certificates join the body before the hooks, so a hook's own certificates follow them. Each redeemer goes to
-    // RedeemerSet, as a hook's does, and is kept to be copied into the map, if there is one, once the hooks have run.
+    // RedeemerSet, as a hook's does, which joins the map, if there is one, once the hooks have run.
     // The operator of a pool update (UpdatesRegisteredPool) is kept, so that the balance takes no deposit for it.
     private void AddCertificates(T param, BuildContext context)
     {
@@ -626,7 +626,6 @@ public sealed class TransactionTemplateBuilder<T>
                 {
                     context.IsSmartContractTx = true;
                     _ = context.TxBuilder.RedeemerSet.AddCert(certIndex, redeemer);
-                    context.CertificateRedeemers.Add((certIndex, redeemer));
                 }
 
                 if (certOptions.UpdatesRegisteredPool && certificate is PoolRegistration pool)
@@ -762,15 +761,15 @@ public sealed class TransactionTemplateBuilder<T>
             }
         }
 
-        // A certificate redeemer joins the map when there is one, generated or set by a hook (even an empty one); else it stays in
-        // RedeemerSet, which a pre-build hook may have added to. A map a hook set is copied last: its entry wins on a shared key.
+        // The redeemers RedeemerSet holds, those of the template's certificates and those a pre-build hook added, join the map when
+        // there is one, generated or set by a hook (even an empty one), never over an entry of a config; else they stay in RedeemerSet,
+        // which builds them itself. A map a hook set is copied last: its entry wins on a shared key.
         RedeemerMap? hooked = buildContext.TxBuilder.Redeemers is RedeemerMap map ? map : null;
-        if (buildContext.Redeemers.Count > 0 || hooked is not null)
+        if ((buildContext.Redeemers.Count > 0 || hooked is not null) && buildContext.TxBuilder.RedeemerSet.Build(buildContext.TxBuilder) is RedeemerMap held)
         {
-            foreach ((int certIndex, PlutusData redeemer) in buildContext.CertificateRedeemers)
+            foreach ((RedeemerKey key, RedeemerValue value) in held.Value)
             {
-                buildContext.Redeemers[RedeemerKey.Create((int)RedeemerTag.Cert, (ulong)certIndex)] =
-                    RedeemerValue.Create(redeemer, RedeemerBuilder.DefaultExUnits());
+                _ = buildContext.Redeemers.TryAdd(key, value);
             }
         }
 
@@ -1056,7 +1055,6 @@ public sealed class TransactionTemplateBuilder<T>
         public List<ResolvedInput> PreResolvedUtxos { get; } = [];
         public List<TransactionInput> UnresolvedOutRefs { get; } = [];
         public Dictionary<RedeemerKey, RedeemerValue> Redeemers { get; } = [with(Builders.TxBuilder.RedeemerKeyComparer)];
-        public List<(int Index, PlutusData Data)> CertificateRedeemers { get; } = [];
         public HashSet<PoolId> UpdatedPools { get; } = [];
     }
 }
