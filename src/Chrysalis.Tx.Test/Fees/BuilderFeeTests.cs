@@ -988,6 +988,30 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
     }
 
     [Fact]
+    public async Task RegisterDRepWritesTheAnchorGiven()
+    {
+        JsonElement row = fixture.Row("F14");
+        RegDrepCert cli = Assert.IsType<RegDrepCert>(Assert.IsType<ConwayTransactionBody>(fixture.Tx(row).Body.Value).Certificates!.Value.ElementAt(1).Value);
+        Anchor anchor = Anchor.Create("https://example.invalid/drep.jsonld", new Hash32(new byte[32]));
+        PostMaryTransaction built = Modern(await new TxBuilder(new CliSnapshotProvider(fixture.Pp(row), [Utxo(0x31, 600_000_000)])).AddInput(Utxo(0x31, 600_000_000))
+            .AddRegisterDRep(cli.DRepCredential, cli.Coin, anchor).SetChangeAddress(Recipient).CompleteAsync(TestContext.Current.CancellationToken));
+        RegDrepCert written = Assert.IsType<RegDrepCert>(Assert.Single(Assert.IsType<ConwayTransactionBody>(built.Body.Value).Certificates!.Value).Value);
+        Assert.Equal(Hex(anchor), Hex(written.Anchor!.Value));
+    }
+
+    [Fact]
+    public async Task UpdateDRepWritesTheAnchorGiven()
+    {
+        JsonElement row = fixture.Row("F14");
+        RegDrepCert cli = Assert.IsType<RegDrepCert>(Assert.IsType<ConwayTransactionBody>(fixture.Tx(row).Body.Value).Certificates!.Value.ElementAt(1).Value);
+        Anchor anchor = Anchor.Create("https://example.invalid/drep.jsonld", new Hash32(new byte[32]));
+        PostMaryTransaction built = Modern(await new TxBuilder(new CliSnapshotProvider(fixture.Pp(row), [Utxo(0x31, 600_000_000)])).AddInput(Utxo(0x31, 600_000_000))
+            .AddUpdateDRep(cli.DRepCredential, anchor).SetChangeAddress(Recipient).CompleteAsync(TestContext.Current.CancellationToken));
+        UpdateDrepCert written = Assert.IsType<UpdateDrepCert>(Assert.Single(Assert.IsType<ConwayTransactionBody>(built.Body.Value).Certificates!.Value).Value);
+        Assert.Equal(Hex(anchor), Hex(written.Anchor!.Value));
+    }
+
+    [Fact]
     public async Task TemplateTransferWritesTheCliBytes()
     {
         JsonElement row = fixture.Row("F01");
