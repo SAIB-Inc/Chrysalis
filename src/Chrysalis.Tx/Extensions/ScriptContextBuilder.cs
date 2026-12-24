@@ -1280,7 +1280,8 @@ public static class ScriptContextBuilder
     /// which a vote can leave behind the network's, and any other script fails with a wrapped <see cref="ArgumentNullException"/>.
     /// Reference scripts are read only from the UTxOs of the body's inputs and reference inputs, as on the ledger; a script on any other UTxO in <paramref name="utxos"/> is not found.
     /// Evaluating a script at a newer unsupported protocol version fails with a wrapped <see cref="NotSupportedException"/>.
-    /// Each script is run on its own with <paramref name="budget"/> and fails with a wrapped <see cref="Plutus.Cek.BudgetExceededException"/> when it needs more; without a budget the scripts are measured with no limit.
+    /// Each script is run on its own with <paramref name="budget"/> and fails with a wrapped <see cref="Plutus.Cek.BudgetExceededException"/> when it needs more; without a budget the scripts are measured with no limit, and a script that does not end never returns.
+    /// For a script you do not know, give the network's maximum units: the protocol parameters' <c>MaxTxExUnits</c> (an <c>ExUnits</c>) as <c>new ExBudget(Cpu: (long)maximum.Steps, Mem: (long)maximum.Mem)</c>, where <c>maximum</c> is that value and both its parts fit a signed 64-bit integer; <c>TransactionBuilderExtensions.Evaluate</c> gives each script that budget.
     /// </summary>
     /// <exception cref="SlotConversionException">A validity bound is outside <paramref name="slotConfig"/>, or there is a bound and no <paramref name="slotConfig"/>.</exception>
     /// <exception cref="NotSupportedException">The transaction contains an address or field that cannot be translated for the script's language.</exception>

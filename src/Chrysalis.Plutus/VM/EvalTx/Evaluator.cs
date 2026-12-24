@@ -25,7 +25,8 @@ public static class Evaluator
     /// <param name="plutusVersion">Plutus language version of the script: 1 to 4. Plutus V4 is experimental and only at protocol version 12; it follows the node's pinned Plutus.</param>
     /// <param name="protocolVersion">Major protocol version to evaluate at.</param>
     /// <param name="costModel">Flat cost-model array for the script's language, from the network's protocol parameters, where a governance vote can change it. Null is allowed only for Plutus V3 at protocol version 11 (<see cref="LatestProtocolVersion"/>) and prices the script with the model compiled into the library, which can fall behind the network's.</param>
-    /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure.</param>
+    /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure with no limit: a script that does not end then never returns.
+    /// For a script you do not know, give the network's maximum units: the protocol parameters' <c>MaxTxExUnits</c> (an <c>ExUnits</c>) as <c>new ExBudget(Cpu: (long)maximum.Steps, Mem: (long)maximum.Mem)</c>, where <c>maximum</c> is that value and both its parts fit a signed 64-bit integer.</param>
     /// <exception cref="BudgetExceededException">A charge took CPU or memory below zero.</exception>
     /// <returns>The execution units the script consumed.</returns>
     /// <exception cref="InvalidReturnValueException">
@@ -71,7 +72,8 @@ public static class Evaluator
     /// <param name="plutusVersion">Plutus language version of the script: 1 to 4. Plutus V4 is experimental and only at protocol version 12; it follows the node's pinned Plutus.</param>
     /// <param name="protocolVersion">Major protocol version to evaluate at.</param>
     /// <param name="costModel">Flat cost-model array for the script's language, from the network's protocol parameters, where a governance vote can change it. Null is allowed only for Plutus V3 at protocol version 11 (<see cref="LatestProtocolVersion"/>) and prices the script with the model compiled into the library, which can fall behind the network's.</param>
-    /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure.</param>
+    /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure with no limit: a script that does not end then never returns.
+    /// For a script you do not know, give the network's maximum units: the protocol parameters' <c>MaxTxExUnits</c> (an <c>ExUnits</c>) as <c>new ExBudget(Cpu: (long)maximum.Steps, Mem: (long)maximum.Mem)</c>, where <c>maximum</c> is that value and both its parts fit a signed 64-bit integer.</param>
     /// <exception cref="BudgetExceededException">A charge took CPU or memory below zero.</exception>
     /// <returns>The execution units the script consumed.</returns>
     /// <exception cref="InvalidReturnValueException">
@@ -236,7 +238,8 @@ public static class Evaluator
     /// Charges the Plutus V3 variant C costs of protocol versions 9 and 10 with the full case arm, so the units differ from <c>EvaluateScript</c> at protocol version 11.
     /// </summary>
     /// <param name="term">The UPLC term to evaluate.</param>
-    /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure.</param>
+    /// <param name="budget">Enforced: the script fails with BudgetExceededException when either part falls below zero. Leave it out to measure with no limit: a script that does not end then never returns.
+    /// For a script you do not know, give the network's maximum units: the protocol parameters' <c>MaxTxExUnits</c> (an <c>ExUnits</c>) as <c>new ExBudget(Cpu: (long)maximum.Steps, Mem: (long)maximum.Mem)</c>, where <c>maximum</c> is that value and both its parts fit a signed 64-bit integer.</param>
     /// <exception cref="BudgetExceededException">A charge took CPU or memory below zero.</exception>
     /// <returns>The resulting term and consumed execution units.</returns>
     public static (Term<DeBruijn> Result, ExUnitsResult ExUnits) EvaluateTerm(
