@@ -788,7 +788,7 @@ public class TransactionBuilder
             bootstrapWitnesses: WrapIfAny(_bootstrapWitnesses),
             plutusV1Scripts: WrapIfAny(v1),
             plutusDataSet: WrapIfAny(Once(_plutusData)),
-            redeemers: TransactionBuilderExtensions.RedeemerUnits(Redeemers).Any() ? Redeemers : null,
+            redeemers: Redeemers?.Value is null || !TransactionBuilderExtensions.RedeemerUnits(Redeemers).Any() ? null : Redeemers,
             plutusV2Scripts: WrapIfAny(v2),
             plutusV3Scripts: WrapIfAny(v3));
     }
