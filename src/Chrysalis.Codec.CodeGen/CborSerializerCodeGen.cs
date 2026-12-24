@@ -207,6 +207,17 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             metadata = metadata with { UnionError = ShapelessMembers };
         }
 
+        // A record struct parameter without a partial property of its name gets a property from the compiler, which the generator cannot implement:
+        // it is refused at the parameter list, not left to fail in the generated code.
+        ParameterListSyntax? recordStructParameters = !isUnion && symbol is { IsRecord: true, TypeKind: TypeKind.Struct }
+            && payload is RecordDeclarationSyntax { ParameterList: { } parameters }
+            && parameters.Parameters.Any(parameter => !symbol.GetMembers(parameter.Identifier.ValueText).OfType<IPropertySymbol>().Any(static property => property.IsPartialDefinition))
+            ? parameters : null;
+        if (recordStructParameters is not null)
+        {
+            metadata = metadata with { UnionError = RecordStructParameters };
+        }
+
         bool skipSerialization = metadata.SerializationType == SerializationType.Container && metadata.Properties.Count == 0;
         metadata = metadata with
         {
@@ -239,7 +250,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         // A constructor without an index writes its fields right after the tag: only one list field, which is then the array of fields, makes Plutus data.
         Location? looseFields = metadata.UnionError is null && Emitter.HasRuntimeConstrIndex(metadata)
             && !(metadata.Properties.Count == 1 && Parser.HoldsConstrFields(metadata.Properties[0])) ? declaration.Identifier.GetLocation() : null;
-        Location? unionLocation = (isUnion || metadata.UnionError is not null) ? declaration.Identifier.GetLocation() : null;
+        Location? unionLocation = (isUnion || metadata.UnionError is not null) ? recordStructParameters?.GetLocation() ?? declaration.Identifier.GetLocation() : null;
         // A settable property the generator neither writes nor reads is told at the property, or at the type for one it inherits.
         IEnumerable<Diagnostic> leftOut = metadata.UnionError is null && !isUnion && !skipSerialization
             ? Parser.LeftOutMembers(symbol, payload is RecordDeclarationSyntax { ParameterList: not null }, metadata.Properties, compilation)

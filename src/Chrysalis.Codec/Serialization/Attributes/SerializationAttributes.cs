@@ -76,11 +76,18 @@ public sealed class CborListAttribute : Attribute;
 /// public partial interface IValue : ICborType;
 ///
 /// [CborSerializable]
-/// public partial record struct Lovelace(ulong Amount) : IValue;
+/// public partial record struct Lovelace : IValue
+/// {
+///     public partial ulong Amount { get; }
+/// }
 ///
 /// [CborSerializable]
 /// [CborList]
-/// public partial record struct LovelaceWithMultiAsset(ulong Amount, MultiAssetOutput MultiAsset) : IValue;
+/// public partial record struct LovelaceWithMultiAsset : IValue
+/// {
+///     public partial ulong Amount { get; }
+///     public partial MultiAssetOutput MultiAsset { get; }
+/// }
 /// </code>
 /// </example>
 /// </summary>
