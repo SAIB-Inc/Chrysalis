@@ -62,7 +62,7 @@ public sealed partial class CborSerializerCodeGen
             }
 
             (SerializationType serializationType, int? cborTag, int? cborIndex, bool isIndefinite, bool isDefinite, int? definiteSize) = ParseWireAttributes(attrs);
-            string? validatorFullyQualifiedName = FindValidatorForType(typeSymbol, model.Compilation);
+            string? validatorFullyQualifiedName = FindValidatorForType(typeSymbol, model.Compilation, out EquatableArray<RefusedValidator> refusedValidators);
 
             IEnumerable<SerializablePropertyMetadata> properties = GetPropertyMetadata(tds, model, parts);
             if (serializationType == SerializationType.Constr)
@@ -96,6 +96,7 @@ public sealed partial class CborSerializerCodeGen
                 IsValueType = typeSymbol.IsValueType,
                 IsAbstract = typeSymbol.IsAbstract,
                 ConstrIndexProperty = FindConstrIndexKind(typeSymbol),
+                RefusedValidators = refusedValidators,
                 Properties = members
             };
         }
@@ -329,17 +330,30 @@ public sealed partial class CborSerializerCodeGen
         private static int ByteStringCount(string type) => ((type.Length - type.Replace("byte[]", "").Length) / "byte[]".Length)
             + ((type.Length - type.Replace("ReadOnlyMemory<byte>", "").Length) / "ReadOnlyMemory<byte>".Length);
 
-        private static string? FindValidatorForType(INamedTypeSymbol typeSymbol, Compilation compilation)
+        // The validator the generated code runs: the first by name of those that check the type itself. Every other one that checks the type
+        // (CHCB016), or another construction of its generic definition (CHCB015), is refused rather than never run.
+        private static string? FindValidatorForType(INamedTypeSymbol typeSymbol, Compilation compilation, out EquatableArray<RefusedValidator> refused)
         {
+            refused = default;
             INamedTypeSymbol? openValidatorInterface = compilation.GetTypeByMetadataName(ICborValidatorFullName);
             if (openValidatorInterface == null) { return null; }
 
-            INamedTypeSymbol closedValidatorInterface = openValidatorInterface.Construct(typeSymbol);
-            INamedTypeSymbol? validator = compilation
+            (INamedTypeSymbol Type, ITypeSymbol Checked)[] validators = [.. compilation
                 .GetSymbolsWithName(_ => true, SymbolFilter.Type)
                 .OfType<INamedTypeSymbol>()
-                .FirstOrDefault(t => t.AllInterfaces.Any(i => SymbolEqualityComparer.Default.Equals(i, closedValidatorInterface)));
-            return validator?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                .Where(static type => !type.IsAbstract)
+                .SelectMany(type => type.AllInterfaces
+                    .Where(i => SymbolEqualityComparer.Default.Equals(i.OriginalDefinition, openValidatorInterface)
+                        && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0].OriginalDefinition, typeSymbol.OriginalDefinition))
+                    .Select(i => (Type: type, Checked: i.TypeArguments[0])))
+                .OrderBy(static validator => validator.Type.ToDisplayString(), StringComparer.Ordinal)];
+            INamedTypeSymbol? runs = validators.FirstOrDefault(validator => SymbolEqualityComparer.Default.Equals(validator.Checked, typeSymbol)).Type;
+            refused = new(validators
+                .Where(validator => !SymbolEqualityComparer.Default.Equals(validator.Checked, typeSymbol) || !SymbolEqualityComparer.Default.Equals(validator.Type, runs))
+                .Select(validator => SymbolEqualityComparer.Default.Equals(validator.Checked, typeSymbol)
+                    ? new RefusedValidator(SecondValidator, validator.Type.ToDisplayString(), runs!.ToDisplayString())
+                    : new RefusedValidator(GenericTypeValidator, validator.Type.ToDisplayString(), validator.Checked.ToDisplayString())));
+            return runs?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         }
 
         private static IEnumerable<SerializablePropertyMetadata> GetPropertyMetadata(TypeDeclarationSyntax tds, SemanticModel model,

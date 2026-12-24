@@ -49,11 +49,14 @@ if (reader.Buffer.IsEmpty || (reader.Buffer[0] >> 5) is not (0 or 1)) throw Cbor
 int _s0 = data.Length - reader.Buffer.Length;
 reader.SkipDataItem();
 bytesConsumed = data.Length - reader.Buffer.Length;
-return new Snapshot.Value
+Snapshot.Value result = new()
 {
 _raw = data[..bytesConsumed],
 _field0 = data[_s0..bytesConsumed],
 };
+global::Snapshot.ValueValidator validator = new();
+if (!validator.Validate(result)) throw __CborValidationError(data.Length - reader.Buffer.Length);
+return result;
 }
 
 /// <summary>

@@ -98,6 +98,14 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         // A constructor without an index whose fields are not one list is refused, not written as a tag followed by bare fields.
         context.RegisterSourceOutput(candidates.Where(static candidate => candidate.LooseFields is not null), static (output, candidate) =>
             output.ReportDiagnostic(Diagnostic.Create(LooseConstrFields, candidate.LooseFields, candidate.Type.Metadata.FullyQualifiedName)));
+        // A declaration the generated code would read wrong, found while it is parsed (Candidate.Refusals), is refused where it was found.
+        context.RegisterSourceOutput(candidates.Where(static candidate => candidate.Refusals.Count > 0), static (output, candidate) =>
+        {
+            foreach (Diagnostic refusal in candidate.Refusals)
+            {
+                output.ReportDiagnostic(refusal);
+            }
+        });
     }
 
     /// <summary>
@@ -224,10 +232,13 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                 pair.Property.PropertyName.Trim(), pair.Property.Order!.Value, pair.Previous.PropertyName.Trim(),
                 pair.Previous.Order is { } order ? $"[CborOrder({order})]" : "no [CborOrder]"))
             .FirstOrDefault();
+        // A validator the generated code does not run is refused at the type's name.
+        IEnumerable<Diagnostic> refusals = metadata.RefusedValidators.Select(refused =>
+            Diagnostic.Create(refused.Rule, declaration.Identifier.GetLocation(), refused.Validator, refused.Detail, metadata.FullyQualifiedName));
         return new(parsed, unionLocation, new(unchunked.Select(property =>
             (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder,
             new(nonPlutus.Select(field => (symbol.GetMembers(field.Property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
-                field.Property.PropertyName, field.Leaf))), looseFields);
+                field.Property.PropertyName, field.Leaf))), looseFields, new(refusals));
     }
 
     // The first leaf a constructor field writes itself (as the field, a list item, a map key or a map value) that Plutus data has no form for:
@@ -631,7 +642,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
     }
 
     private sealed record Candidate(ParsedType Type, Location? UnionLocation, EquatableArray<(Location Location, string Field)> UnchunkedBytes, OrderInversion? OutOfOrder,
-        EquatableArray<(Location Location, string Field, string? Leaf)> NonPlutusFields, Location? LooseFields);
+        EquatableArray<(Location Location, string Field, string? Leaf)> NonPlutusFields, Location? LooseFields, EquatableArray<Diagnostic> Refusals);
     private sealed record OrderInversion(Location Location, string Field, int Order, string Previous, string PreviousOrder);
     private sealed record ParsedType(SerializableTypeMetadata Metadata, string SymbolName, string Path, int Start,
         EquatableArray<string> Containers, EquatableArray<string> Ancestors, ClosedCases? Closed);

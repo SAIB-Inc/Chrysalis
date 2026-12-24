@@ -18,3 +18,5 @@ CHCB011 | Chrysalis.Codec | Error | Out-of-order [CborOrder] fields
 CHCB012 | Chrysalis.Codec | Error | Constructor field that can be null
 CHCB013 | Chrysalis.Codec | Error | Constructor field that Plutus data cannot hold
 CHCB014 | Chrysalis.Codec | Error | Constructor without an index whose fields are not one list
+CHCB015 | Chrysalis.Codec | Error | Validator of another construction of a generic type
+CHCB016 | Chrysalis.Codec | Error | Second validator of one type
