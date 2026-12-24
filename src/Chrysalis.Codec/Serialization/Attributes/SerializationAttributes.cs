@@ -243,7 +243,8 @@ public sealed class CborSizeAttribute(int size) : Attribute
 public sealed class CborIndefiniteAttribute : Attribute;
 
 /// <summary>
-/// Forces definite-length encoding. Optionally specifies an explicit size for the container.
+/// Forces definite-length encoding. Give it no size: the length is always the count of what is written, and on a type
+/// with members a size other than their count is error CHCB020.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface | AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false, AllowMultiple = false)]
 public sealed class CborDefiniteAttribute : Attribute
