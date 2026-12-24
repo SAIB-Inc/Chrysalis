@@ -40,12 +40,13 @@ internal static class ExMem
         return count;
     }
 
-    internal static int DataExMem(UplcData d)
+    // Both data walks stop once the total passes cap, so a total above cap is a lower bound.
+    internal static long DataExMem(UplcData d, long cap)
     {
-        int total = 0;
+        long total = 0;
         Stack<UplcData> stack = new();
         stack.Push(d);
-        while (stack.Count > 0)
+        while (stack.Count > 0 && total <= cap)
         {
             UplcData current = stack.Pop();
             total += 4;
@@ -85,12 +86,12 @@ internal static class ExMem
         return total;
     }
 
-    internal static int DataNodeCount(UplcData d)
+    internal static long DataNodeCount(UplcData d, long cap)
     {
-        int total = 0;
+        long total = 0;
         Stack<UplcData> stack = new();
         stack.Push(d);
-        while (stack.Count > 0)
+        while (stack.Count > 0 && total <= cap)
         {
             UplcData current = stack.Pop();
             total += 1;
@@ -152,7 +153,15 @@ internal static class ExMem
 
     private static long StrSize(CekValue val, bool byBytes) => val is VConstant { Value: StringConstant s } ? StringExMem(s.Value, byBytes) : 0;
 
-    private static long DataSize(CekValue val) => val is VConstant { Value: DataConstant d } ? DataExMem(d.Value) : 4;
+    private static long DataSize(CekValue val, long cap) => val is VConstant { Value: DataConstant d } ? DataExMem(d.Value, cap) : 4;
+
+    // equalsData costs the smaller size (minCostStream), which is final once the smaller side is walked whole, so the other is walked no further; both sizes given are that one.
+    private static (long X, long Y, long Z) EqualsDataSizes(CekValue a, CekValue b, long cap)
+    {
+        long x = DataSize(a, cap);
+        long smaller = Math.Min(x, DataSize(b, Math.Min(x, cap)));
+        return (smaller, smaller, 0);
+    }
 
     private static long ListSizeFromArg(CekValue val) => val is VConstant { Value: ListConstant l } ? l.Count : 0;
 
@@ -183,10 +192,13 @@ internal static class ExMem
 
     private static long ValueOuterDepthFromArg(CekValue val) => val is VConstant { Value: ValueConstant v } ? Math.Max(1, LogSize(v.Value.Entries.Length)) : 0;
 
-    private static long DataNodeCountFromArg(CekValue val) => val is VConstant { Value: DataConstant d } ? DataNodeCount(d.Value) : 0;
+    private static long DataNodeCountFromArg(CekValue val, long cap) => val is VConstant { Value: DataConstant d } ? DataNodeCount(d.Value, cap) : 0;
+
+    // The builtins whose first size comes from a data walk, cut once it passes the cap.
+    internal static bool WalksData(DefaultFunction func) => func is DefaultFunction.EqualsData or DefaultFunction.SerialiseData or DefaultFunction.UnValueData;
 
     internal static (long X, long Y, long Z) ComputeArgSizes(
-        DefaultFunction func, CekValue[] args, bool byBytes) => func switch
+        DefaultFunction func, CekValue[] args, bool byBytes, long cap) => func switch
         {
             // 2-arg integer operations: (int, int)
             DefaultFunction.AddInteger or
@@ -307,11 +319,11 @@ internal static class ExMem
 
             // (data, data) - equalsData
             DefaultFunction.EqualsData =>
-                (DataSize(args[0]), DataSize(args[1]), 0),
+                EqualsDataSizes(args[0], args[1], cap),
 
             // 1-arg data
             DefaultFunction.SerialiseData =>
-                (DataSize(args[0]), 0, 0),
+                (DataSize(args[0], cap), 0, 0),
 
             // BLS scalar mul: (int, g1/g2)
             DefaultFunction.Bls12_381_G1_ScalarMul =>
@@ -367,7 +379,7 @@ internal static class ExMem
             DefaultFunction.ValueData =>
                 (ValueSizeFromArg(args[0]), 0, 0),
             DefaultFunction.UnValueData =>
-                (DataNodeCountFromArg(args[0]), 0, 0),
+                (DataNodeCountFromArg(args[0], cap), 0, 0),
             DefaultFunction.ScaleValue =>
                 (IntSize(args[0]), ValueSizeFromArg(args[1]), 0),
 

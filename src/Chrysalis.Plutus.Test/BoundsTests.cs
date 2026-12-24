@@ -199,6 +199,33 @@ public sealed class BoundsTests
         Assert.Equal(2_147_549_184L, ExMem.ValueSizeExMem(new LedgerValue([.. Enumerable.Repeat(currency, 32_769)])));
     }
 
+    // Plutus spends a data size as it walks it (CostStream.hs), and minCostStream ends with the smaller side: here iData 0,
+    // a node of 4 and one integer word, so 898,148 + (27,279 * 5) CPU and 1 memory, with no budget to stop the other side.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EqualsDataEndsWithItsSmallerSide(bool sharedFirst)
+    {
+        DataConstant small = new(new UplcDataInteger(0));
+        Term<DeBruijn> term = sharedFirst ? App(EqualsData, Shared(60), small) : App(EqualsData, small, Shared(60));
+        (_, long cpu, long mem, CekValue result) = NodeBudgetTests.WithCounters(term, CostModel.LatestV3, EqualsData);
+        Assert.Equal((1_034_543L, 1L, false), (cpu, mem, Assert.IsType<BoolConstant>(Assert.IsType<VConstant>(result).Value).Value));
+    }
+
+    // Under a budget of 10,000,000,000 CPU and 14,000,000 memory, a walk past what the budget pays for stops on it:
+    // serialiseData and unValueData of 2^61 - 1 nodes, and equalsData of two sizes of 9 * 2^28 - 4 each, past what an int holds.
+    [Theory]
+    [InlineData(SerialiseData, 60)]
+    [InlineData(UnValueData, 60)]
+    [InlineData(EqualsData, 28)]
+    public void WalkingSharedDataStopsOnTheBudget(DefaultFunction function, int levels)
+    {
+        DataConstant shared = Shared(levels);
+        CekMachine machine = new(new ExBudget(10_000_000_000, 14_000_000), CostModel.LatestV3);
+        Assert.False(machine.TryRun(App(function, [.. Enumerable.Repeat(shared, function.Arity())]), out _));
+        Assert.Equal(BudgetStop.Builtin, machine.StoppedAt);
+    }
+
     private sealed class CountingMemory(byte[] bytes) : MemoryManager<byte>
     {
         internal int Reads { get; set; }
@@ -378,4 +405,8 @@ public sealed class BoundsTests
     private static IntegerConstant Int(BigInteger n) => new(n);
     private static ByteStringConstant Bytes(int length) => new(new byte[length]);
     private static ListConstant List(ConstantType itemType, params Constant[] items) => new(itemType, [.. items]);
+
+    // Each level lists the one below twice, by reference, as listData does: n levels are n + 1 objects and 2^(n+1) - 1 nodes.
+    private static DataConstant Shared(int levels) =>
+        new(Enumerable.Range(0, levels).Aggregate<int, UplcData>(new UplcDataInteger(0), (data, _) => new UplcDataList([data, data])));
 }

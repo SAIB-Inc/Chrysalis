@@ -603,8 +603,16 @@ public sealed class CekMachine
         }
         else
         {
-            (long x, long y, long z) = ExMem.ComputeArgSizes(func, args, _variant >= Variant.D);
-            cost = model.Eval(x, y, z);
+            // A data walk stops once its size passes the cap, so that size is a lower bound: walk again with twice the cap while its charge still fits, else stop on budget below.
+            for (long cap = 65_536; ; cap *= 2)
+            {
+                (long x, long y, long z) = ExMem.ComputeArgSizes(func, args, _variant >= Variant.D, cap);
+                cost = model.Eval(x, y, z);
+                if (x <= cap || !ExMem.WalksData(func) || (RemainingBudget - cost).IsExhausted)
+                {
+                    break;
+                }
+            }
         }
 
         RemainingBudget -= cost;
