@@ -230,7 +230,18 @@ public sealed partial class CborSerializerCodeGen
                 }
                 if (!prop.IsTypeNullable && FindNestedTuple(prop, depth) is { } nested)
                 {
+                    // A [CborNullable] member without `?` takes its null here, and any other value takes the nested walk.
+                    if (prop.IsNullable)
+                    {
+                        _ = sb.AppendLine("if (!reader.Buffer.IsEmpty && reader.Buffer[0] is 0xF6 or 0xF7) reader.SkipDataItem();");
+                        _ = sb.AppendLine("else");
+                        _ = sb.AppendLine("{");
+                    }
                     EmitTupleShape(sb, union, nested, ref index, depth + 1);
+                    if (prop.IsNullable)
+                    {
+                        _ = sb.AppendLine("}");
+                    }
                     continue;
                 }
                 string shape = TupleFieldShape(prop);
@@ -249,13 +260,14 @@ public sealed partial class CborSerializerCodeGen
                 if (shape != "unknown")
                 {
                     string pattern = GetCborReaderStatePattern(shape);
-                    string nullable = prop.IsTypeNullable ? "reader.Buffer[0] is not (0xF6 or 0xF7) && " : "";
+                    bool takesNull = prop.IsNullable || prop.IsTypeNullable;
+                    string nullable = takesNull ? "reader.Buffer[0] is not (0xF6 or 0xF7) && " : "";
                     if (requiredIndefinite is bool indefinite)
                     {
                         string probe = $"_probe{index++}";
                         _ = sb.AppendLine($"var {probe} = reader;");
                         string check = $"{probe}.GetCurrentDataItemType() is not ({pattern}) || {probe}.ReadSize() {(indefinite ? "!=" : "==")} -1";
-                        _ = sb.AppendLine($"if ({(prop.IsTypeNullable ? $"{nullable}({check})" : check)}) return false;");
+                        _ = sb.AppendLine($"if ({(takesNull ? $"{nullable}({check})" : check)}) return false;");
                     }
                     else
                     {
