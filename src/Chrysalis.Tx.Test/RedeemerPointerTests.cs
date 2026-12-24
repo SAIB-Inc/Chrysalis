@@ -4,6 +4,7 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Plutus.VM.Models;
@@ -867,6 +868,26 @@ public sealed class RedeemerPointerTests
         await StaticMapRow(template, removed, "A pre-build hook removed the withdrawal account of party \"script\", which has a withdrawal redeemer map.", (3, 0));
     }
 
+    /// <summary>A template adds the UTxOs it resolves itself to a copy of the provider's list: a provider that keeps its list and gives that list out finds it unchanged after two runs.</summary>
+    [Fact]
+    public async Task ATemplateLeavesTheProvidersOwnListAsItWas()
+    {
+        List<ResolvedInput> kept = [Funds];
+        TransactionTemplateBuilder<int> template = TransactionTemplateBuilder.Create<int>(new KeptList(Provider(), kept))
+            .SetChangeAddress(BlockfrostTests.Address)
+            .AddInput((options, _) => options.Utxo = Utxo(0x20, 20_000_000))
+            .AddOutput((options, _) =>
+            {
+                options.To = "change";
+                options.Amount = Lovelace.Create(2_000_000);
+            });
+
+        _ = await Build(template);
+        _ = await Build(template);
+
+        Assert.Equal(Funds, Assert.Single(kept));
+    }
+
     private static CliSnapshotProvider Provider(params ResolvedInput[] more) => new(CliVectors.Load(CliVectors.Root).Parameters(CliVectors.G1), [Funds, .. more]);
 
     private static TransactionTemplateBuilder<int> Template(params ResolvedInput[] more) => TransactionTemplateBuilder.Create<int>(Provider(more))
@@ -999,4 +1020,15 @@ public sealed class RedeemerPointerTests
     }
 
     private static string Data(int number) => Convert.ToHexString(CborSerializer.Serialize(PlutusInt.Create(number)));
+
+    // The snapshot provider, but it keeps one UTxO list and gives that list itself out.
+    private sealed class KeptList(CliSnapshotProvider snapshot, List<ResolvedInput> kept) : ICardanoDataProvider
+    {
+        public NetworkType NetworkType => snapshot.NetworkType;
+        public Task<ProtocolParams> GetParametersAsync(CancellationToken cancellationToken = default) => snapshot.GetParametersAsync(cancellationToken);
+        public Task<List<ResolvedInput>> GetUtxosAsync(List<string> address, CancellationToken cancellationToken = default) => Task.FromResult(kept);
+        public Task<ResolvedInput?> GetUtxoByOutRefAsync(TxId txId, ulong index, CancellationToken cancellationToken = default) => snapshot.GetUtxoByOutRefAsync(txId, index, cancellationToken);
+        public Task<TxId> SubmitTransactionAsync(Transaction tx, CancellationToken cancellationToken = default) => snapshot.SubmitTransactionAsync(tx, cancellationToken);
+        public Task<Metadata?> GetTransactionMetadataAsync(TxId txId, CancellationToken cancellationToken = default) => snapshot.GetTransactionMetadataAsync(txId, cancellationToken);
+    }
 }
