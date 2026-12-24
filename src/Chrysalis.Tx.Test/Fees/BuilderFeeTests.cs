@@ -958,6 +958,85 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
     }
 
+    // A mint on a key's one UTxO of 20 ADA, named as the input: with no other UTxO in the wallet that UTxO is the collateral too, as the ledger allows;
+    // with another UTxO of 5 ADA in the wallet, that one is the collateral, as before.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AMintOnANamedInputTakesTheWalletsCollateralElseTheInput(bool anotherUtxo)
+    {
+        (ProtocolParams pp, _, _, _, ExUnits units) = ScriptVector();
+        Script policy = CliProgram(3);
+        ResolvedInput mine = Utxo(1, 20_000_000), pooled = Utxo(2, 5_000_000);
+        List<ResolvedInput> wallet = anotherUtxo ? [mine, pooled] : [mine];
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, wallet)).From(Recipient).AddInput(mine).SetChangeAddress(Recipient)
+            .AddMint(PolicyId.Parse(policy.HashHex()), new() { ["00"] = 1 }, policy, PlutusInt.Create(0))
+            .UseEvaluator((candidate, _, _) => Answers(candidate, units)).CompleteAsync(TestContext.Current.CancellationToken));
+        ResolvedInput collateral = anotherUtxo ? pooled : mine;
+        Assert.True(SameOutref(mine.Outref, Assert.Single(tx.Body.Inputs)));
+        Assert.True(SameOutref(collateral.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
+        Assert.Equal(FeeEngine.RequiredCollateral(tx.Body.Fee, pp.CollateralPercentage!.Value), tx.Body.TotalCollateral);
+        Assert.Equal(collateral.Output.Amount.Lovelace - tx.Body.TotalCollateral!.Value, tx.Body.CollateralReturn!.Value.Amount.Lovelace);
+        Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
+        AssertConservation(tx, mine.Output.Amount.Lovelace);
+    }
+
+    // A named input at a script's address is never collateral: a script spend of 20 ADA with nothing else in the wallet is still refused.
+    [Fact]
+    public async Task ANamedScriptInputIsNeverCollateral()
+    {
+        (ProtocolParams pp, ResolvedInput input, _, PlutusV3Script script, ExUnits units) = ScriptVector();
+        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new AddressBytes(input.Output.Address), Lovelace.Create(20_000_000),
+            Assert.IsType<PostAlonzoTransactionOutput>(input.Output.Value).Datum));
+        TxBuilder builder = new TxBuilder(new CliSnapshotProvider(pp, [locked])).AddInput(locked, PlutusInt.Create(42)).PayLovelace(Recipient, 2_000_000)
+            .SetChangeAddress(Recipient).ProvideScript(script).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps));
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("Insufficient collateral funds.", error.Message);
+    }
+
+    // A script that only a pre-build hook brings, on a template whose input pays for the outputs: the payers' other UTxO is offered as collateral, as for a config's script.
+    [Fact]
+    public async Task AScriptThatOnlyAHookMintsTakesTheWalletsOtherUtxoAsCollateral()
+    {
+        (ProtocolParams pp, _, _, _, ExUnits units) = ScriptVector();
+        Script policy = CliProgram(3);
+        ResolvedInput paying = Utxo(1, 10_000_000), other = Utxo(2, 20_000_000);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [paying, other]))
+            .SetChangeAddress(Recipient)
+            .AddInput((options, _) => options.Utxo = paying)
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddPreBuildHook((builder, _, _) => builder.AddMint(PolicyId.Parse(policy.HashHex()), "00", 1, policy, PlutusInt.Create(0)))
+            .UseEvaluator((candidate, _, _) => Answers(candidate, units))
+            .Build();
+        PostMaryTransaction tx = Modern(await template(0, TestContext.Current.CancellationToken));
+        Assert.True(SameOutref(paying.Outref, Assert.Single(tx.Body.Inputs)));
+        Assert.True(SameOutref(other.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
+        Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
+    }
+
+    // Four inputs of 2 ADA named and nothing else, with units that grow on each run: the collateral grows from one of them to two, three and four, a repair
+    // each, and the build settles on all four.
+    [Fact]
+    public async Task CollateralGrowsOverTheNamedInputsAsTheUnitsGrow()
+    {
+        (ProtocolParams parameters, _, _, _, _) = ScriptVector();
+        ProtocolParams pp = parameters with { MinFeeA = 0, MinFeeB = 200_000, MaxCollateralInputs = 4, ExecutionCosts = ExUnitPrices.Create(new(1, 1), new(0, 1)) };
+        Script policy = CliProgram(3);
+        ulong minReturn = FeeEngine.MinLovelace(new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(1_000_000)).Build(), pp.AdaPerUTxOByte!.Value);
+        ulong[] units = [UnitsFor(3_000_000), UnitsFor(5_000_000), UnitsFor(7_000_000)];
+        List<ResolvedInput> named = [.. Enumerable.Range(1, 4).Select(id => Utxo((byte)id, 2_000_000))];
+        int calls = 0;
+        PostMaryTransaction tx = Modern(await named.Aggregate(new TxBuilder(new CliSnapshotProvider(pp, named)), (builder, input) => builder.AddInput(input))
+            .SetChangeAddress(Recipient).AddMint(PolicyId.Parse(policy.HashHex()), new() { ["00"] = 1 }, policy, PlutusInt.Create(0))
+            .UseEvaluator((candidate, _, _) => Answers(candidate, ExUnits.Create(units[Math.Min(calls++, 2)], 0))).CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(4, Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value.Count);
+        Assert.Equal(pp.MinFeeB!.Value + units[2], tx.Body.Fee);
+        Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
+
+        // The memory units at which the collateral and its return come to the given coin, at a fee of the minimum and one lovelace per unit.
+        ulong UnitsFor(ulong need) => ((need - minReturn) * 100 / pp.CollateralPercentage!.Value) - pp.MinFeeB!.Value;
+    }
+
     [Fact]
     public async Task ScriptEvaluationSettlesAfterStructureRepairReturnsToEarlierUnits()
     {

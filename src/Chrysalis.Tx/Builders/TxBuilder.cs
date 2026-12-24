@@ -790,7 +790,9 @@ public class TxBuilder
             }
         }
         List<ResolvedInput> collateralPool = draftCollateral.Count > 0 ? draftCollateral : _collateralPool ?? [.. pool];
-        return await Balance(builder, changeAddress, spending, referenceInputs, collateralPool, scripts, pool, inPlace: true, evaluate: true, cancellationToken: cancellationToken)
+        // Collateral that the caller gave stands as given; else the inputs he named may serve as collateral too, once the pool alone does not suffice.
+        List<ResolvedInput> namedInputs = draftCollateral.Count > 0 || _collateralPool is not null ? [] : [.. spending];
+        return await Balance(builder, changeAddress, spending, referenceInputs, collateralPool, namedInputs, scripts, pool, inPlace: true, evaluate: true, cancellationToken: cancellationToken)
             .ConfigureAwait(false) ?? throw new InvalidOperationException("Fee structure did not settle.");
     }
 
@@ -845,11 +847,11 @@ public class TxBuilder
             ? CollectScripts(builder, resolvedInputs.Concat((builder.ReferenceInputs ?? []).Select(reference => TransactionBuilderExtensions.Resolve(reference, allUtxos))))
             : [];
         ThrowFirst(TransactionValidator.Structure(builder, () => RunsPlutusV3(builder, scripts, [.. resolvedInputs, .. allUtxos, .. collateralPool]), Network, changeAddress));
-        return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, scripts, spare, inPlace: false, evaluate, cancellationToken).ConfigureAwait(false);
+        return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, [], scripts, spare, inPlace: false, evaluate, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<PostMaryTransaction?> Balance(TransactionBuilder builder, string changeAddress,
-        List<ResolvedInput> spending, List<ResolvedInput> allUtxos, List<ResolvedInput> collateralPool,
+        List<ResolvedInput> spending, List<ResolvedInput> allUtxos, List<ResolvedInput> collateralPool, List<ResolvedInput> namedInputs,
         List<Script> scripts, List<ResolvedInput> pool, bool inPlace, bool evaluate, CancellationToken cancellationToken)
     {
         EarlierFee = LaterFee = null;
@@ -862,13 +864,13 @@ public class TxBuilder
                 .Select(unit => new Plutus.VM.Models.EvaluationResult(unit.Tag, unit.Index,
                     (unit.Mem, unit.Steps) == (PlaceholderExUnits.Mem, PlaceholderExUnits.Steps) ? new(0, 0) : new(unit.Mem, unit.Steps)))]);
         }
-        int structureLimit = pool.Count + collateralPool.Count + 2;
+        int structureLimit = pool.Count + collateralPool.Count + namedInputs.Count + 2;
         int repairs = 0;
         bool rebuild = false;
         List<(int Tag, ulong Index, ulong Mem, ulong Steps)[]> seen = [];
         (ulong budget, OutputValue? deficit) = TransactionBuilderExtensions.BuildChangeOutput(builder, spending, changeAddress, _registeredPools);
         if (builder.Redeemers is { } && builder.CollateralInputs is null
-            && (collateralPool.Count == 0 || !TransactionBuilderExtensions.TrySelectCollateral(builder, 0, collateralPool)))
+            && !TransactionBuilderExtensions.TrySelectCollateral(builder, 0, collateralPool, namedInputs))
         {
             throw new InvalidOperationException("Insufficient collateral funds.");
         }
@@ -895,9 +897,9 @@ public class TxBuilder
                 TransactionBuilderExtensions.RejectFixedFee(fee);
                 bool changed = fee.Status.HasFlag(FeeStatus.SpendingShort) &&
                     (AddSpending(Lovelace.Create(fee.SpendingRequest), orLargest: true) || TransactionBuilderExtensions.TryDropChange(builder));
-                if (!rebuild && fee.Status.HasFlag(FeeStatus.CollateralShort) && collateralPool.Count > 0)
+                if (!rebuild && fee.Status.HasFlag(FeeStatus.CollateralShort))
                 {
-                    changed |= TransactionBuilderExtensions.TrySelectCollateral(builder, fee.FeeHint, collateralPool);
+                    changed |= TransactionBuilderExtensions.TrySelectCollateral(builder, fee.FeeHint, collateralPool, namedInputs);
                 }
                 if (!changed)
                 {
