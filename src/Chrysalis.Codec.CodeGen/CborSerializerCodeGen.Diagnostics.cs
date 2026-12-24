@@ -102,8 +102,8 @@ public sealed partial class CborSerializerCodeGen
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     private static readonly DiagnosticDescriptor UnkeyedMapMember = new(
-        "CHCB021", "String-keyed map member without a string key",
-        "Member '{0}' of the string-keyed map '{1}' has no string key, so it would be written under the empty string; give it a string key with [CborProperty]",
+        "CHCB021", "Map member without a key of the map's kind",
+        "Member '{0}' of the {2}-keyed map '{1}' has no {2} key, and a map's first member sets the kind of key for all; give it one with [CborProperty]",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     private static readonly DiagnosticDescriptor ShapelessMembers = new(
