@@ -19,6 +19,8 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
     private const byte TestnetHeader = 0x60;
     private const byte MainnetHeader = 0x61;
     private const ulong Payment = 5_000_000;
+    private const byte StakeHeader = 0xE0; // a stake address of a key hash, on a test network
+    private const byte ScriptStakeHeader = 0xF0; // of a script hash
 
     // A Byron address's CBOR frame: a header read takes its first byte, type 8, never a network.
     private static readonly byte[] ByronAddress = [0x82, 0xD8, 0x18, 0x41, 0xA0, 0x1A, 0x00, 0x00, 0x00, 0x00];
@@ -165,5 +167,44 @@ public sealed class WrongNetworkTests(BuilderFeeFixture fixture) : IClassFixture
             .AddOutput((options, _) => { options.To = "payee"; options.Amount = Lovelace.Create(Payment); }).Build();
         TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => template(0, TestContext.Current.CancellationToken));
         Assert.Equal(TransactionRule.WrongNetwork, refusal.Rule);
+    }
+
+    // A stake address (header type 14 for a key, 15 for a script) has no payment part: as the address of an output or of the change it is refused by name,
+    // on the provider's own network too.
+    [Theory]
+    [InlineData(StakeHeader)]
+    [InlineData(ScriptStakeHeader)]
+    public async Task Complete_RefusesAnOutputToAStakeAddress(byte header)
+    {
+        ResolvedInput funds = Funds(TestnetHeader);
+        TxBuilder builder = new TxBuilder(Provider(NetworkType.Preprod, funds)).SetChangeAddress(Bech32(TestnetHeader))
+            .AddUnspentOutputs([funds]).PayLovelace(Bech32(header), Payment);
+        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(TransactionRule.AddressWithoutPaymentPart, refusal.Rule);
+        Assert.StartsWith("Output 0 is a stake address", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Complete_RefusesAStakeChangeAddress()
+    {
+        ResolvedInput funds = Funds(TestnetHeader);
+        TxBuilder builder = new TxBuilder(Provider(NetworkType.Preprod, funds)).SetChangeAddress(Bech32(StakeHeader))
+            .AddUnspentOutputs([funds]).PayLovelace(Bech32(TestnetHeader), Payment);
+        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(TransactionRule.AddressWithoutPaymentPart, refusal.Rule);
+        Assert.StartsWith("The change address is a stake address", refusal.Message, StringComparison.Ordinal);
+    }
+
+    // A Byron address has a payment part of its own: the draft that pays one is completed, and the same draft paying a stake address in its place is refused.
+    [Fact]
+    public async Task Complete_TakesAByronOutputWhereAStakeOneIsRefused()
+    {
+        ResolvedInput funds = Funds(TestnetHeader);
+        TransactionBuilder Draft(byte[] address) => new TransactionBuilder().AddInput(funds.Outref).AddOutput(new OutputBuilder(address, Lovelace.Create(Payment)));
+        _ = await new TxBuilder(Provider(NetworkType.Preprod, funds)).SetChangeAddress(Bech32(TestnetHeader)).AddUnspentOutputs([funds])
+            .CompleteAsync(Draft(ByronAddress), TestContext.Current.CancellationToken);
+        TransactionRuleException refusal = await Assert.ThrowsAsync<TransactionRuleException>(() => new TxBuilder(Provider(NetworkType.Preprod, funds))
+            .SetChangeAddress(Bech32(TestnetHeader)).AddUnspentOutputs([funds]).CompleteAsync(Draft(Shelley(StakeHeader)), TestContext.Current.CancellationToken));
+        Assert.Equal(TransactionRule.AddressWithoutPaymentPart, refusal.Rule);
     }
 }

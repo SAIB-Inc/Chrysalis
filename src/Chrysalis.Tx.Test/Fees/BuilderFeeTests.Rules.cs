@@ -537,7 +537,7 @@ public sealed partial class BuilderFeeTests
             TransactionRule.ProtocolVersionMinorTooLarge => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
                 .AddProposal(Proposal(HardForkInitiationAction.Create(ProtocolVersion.Create(11, 1UL << 32), null))),
             TransactionRule.ExecutionUnitsTooLarge => TwoSpends(1),
-            TransactionRule.None or TransactionRule.ScriptTrailingBytes or TransactionRule.WrongNetwork or _ => throw new ArgumentOutOfRangeException(nameof(rule))
+            TransactionRule.None or TransactionRule.ScriptTrailingBytes or TransactionRule.WrongNetwork or TransactionRule.AddressWithoutPaymentPart or _ => throw new ArgumentOutOfRangeException(nameof(rule))
         };
         Assert.Equal(rule, (await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken))).Rule);
     }
