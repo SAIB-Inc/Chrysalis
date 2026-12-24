@@ -151,7 +151,8 @@ public sealed partial class CborSerializerCodeGen
                 case "CborAny":
                 case "Chrysalis.Codec.Types.CborAny":
                 case "global::Chrysalis.Codec.Types.CborAny":
-                    _ = sb.AppendLine($"writer.BufferWriter.Write({propertyName}.Raw.Span);");
+                    // Through the codec, which refuses a value that holds no data item or more than one.
+                    _ = EmitGenericWithTypeParamsWriter(sb, "global::Chrysalis.Codec.Types.CborAny", propertyName);
                     break;
                 case "CborLabel":
                 case "Chrysalis.Codec.Types.CborLabel":

@@ -201,6 +201,12 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             metadata = metadata with { UnionReader = GetUnionReaderKind(symbol, compilation) };
         }
 
+        // A type of two members or more with no shape attribute has no wire form: it is refused, not handed to the emitter of a one-member wrapper.
+        if (metadata is { SerializationType: SerializationType.Container, Properties.Count: > 1 })
+        {
+            metadata = metadata with { UnionError = ShapelessMembers };
+        }
+
         bool skipSerialization = metadata.SerializationType == SerializationType.Container && metadata.Properties.Count == 0;
         metadata = metadata with
         {

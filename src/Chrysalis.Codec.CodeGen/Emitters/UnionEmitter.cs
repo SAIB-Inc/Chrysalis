@@ -377,6 +377,11 @@ public sealed partial class CborSerializerCodeGen
                 _ = probeGroups.Remove("signed");
                 probeGroups["integer"] = signedGroup;
             }
+            else if (probeGroups.ContainsKey("signed"))
+            {
+                // Beside an unsigned case the signed one is probed by the negative form only: a value of it that is not negative reads back as the unsigned case.
+                ReadDiagnostic = OverlappingUnionShape;
+            }
             if (probeGroups.ContainsKey("unknown")) { return false; }
 
             bool hasTagChildren = probeGroups.Keys.Any(k => k.StartsWith("tag:", StringComparison.Ordinal) || k.StartsWith("alt:", StringComparison.Ordinal));
