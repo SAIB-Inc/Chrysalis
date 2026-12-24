@@ -32,20 +32,25 @@ public sealed class BalancedScriptRunTests(BuilderFeeFixture fixture) : IClassFi
     private static readonly Script PaysTheRedeemer = PlutusV3Script.Create(TestScripts.Wrap(PaysTheRedeemerProgram()));
 
     // The validator asks that the owner be paid, and the change pays him: the first run, on a body with no output, fails, and the transaction builds.
-    [Fact]
-    public async Task AScriptThatWantsTheOwnerPaidByTheChangePasses()
+    // Two outputs locked by it build on the same 5 ADA of collateral: a redeemer that no run has measured is priced as using nothing, not as a whole transaction.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task AScriptThatWantsTheOwnerPaidByTheChangePasses(int outputs)
     {
-        Transaction transaction = await Locked(PaysTheRedeemer).CompleteAsync(TestContext.Current.CancellationToken);
+        Transaction transaction = await Locked(PaysTheRedeemer, outputs: outputs).CompleteAsync(TestContext.Current.CancellationToken);
         byte[] paid = Assert.Single(transaction.Body.Outputs).Address.ToArray();
         Assert.Equal(OwnerAddress, paid);
     }
 
-    // A script that always fails still stops the build, named by its purpose and its hash.
-    [Fact]
-    public async Task AScriptThatAlwaysFailsStillFailsWithItsName()
+    // A script that always fails still stops the build, named by its purpose and its hash; with two outputs locked by it, by its first spend and not by a shortage of collateral.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task AScriptThatAlwaysFailsStillFailsWithItsName(int outputs)
     {
         Script failing = PlutusV3Script.Create(TestScripts.Wrap("(program 1.0.0 (lam ctx (error)))"));
-        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => Locked(failing).CompleteAsync(TestContext.Current.CancellationToken));
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => Locked(failing, outputs: outputs).CompleteAsync(TestContext.Current.CancellationToken));
         Assert.Equal($"Script evaluation failed: spend:0 (script={Convert.ToHexString(failing.Hash().AsSpan())})", error.Message);
     }
 
@@ -84,16 +89,21 @@ public sealed class BalancedScriptRunTests(BuilderFeeFixture fixture) : IClassFi
         Assert.Equal(1, slots.SlotQueries);
     }
 
-    // The script's own output of 10 ADA, redeemed with the owner's address, its change to the owner, and a collateral of 5 ADA at a key address.
-    private TxBuilder Locked(Script script, Func<CliSnapshotProvider, ICardanoDataProvider>? serve = null)
+    // The script's outputs of 10 ADA each, one unless more are asked for, redeemed with the owner's address, their change to the owner, and a collateral of 5 ADA at a key address.
+    private TxBuilder Locked(Script script, Func<CliSnapshotProvider, ICardanoDataProvider>? serve = null, int outputs = 1)
     {
-        ResolvedInput locked = new(TransactionInput.Create(new TxId([1, .. new byte[31]]), 0),
-            PostAlonzoTransactionOutput.Create(new AddressBytes((byte[])[0x70, .. script.Hash().AsSpan()]), Lovelace.Create(10_000_000), InlineDatumOption.From(PlutusInt.Create(0))));
+        ResolvedInput[] locked = [.. Enumerable.Range(0, outputs).Select(index => new ResolvedInput(TransactionInput.Create(new TxId([1, .. new byte[31]]), (ulong)index),
+            PostAlonzoTransactionOutput.Create(new AddressBytes((byte[])[0x70, .. script.Hash().AsSpan()]), Lovelace.Create(10_000_000), InlineDatumOption.From(PlutusInt.Create(0)))))];
         ResolvedInput collateral = new(TransactionInput.Create(new TxId([2, .. new byte[31]]), 0),
             PostAlonzoTransactionOutput.Create(AddressBytes.Create(CollateralAddress), Lovelace.Create(5_000_000)));
-        CliSnapshotProvider snapshot = new(fixture.Pp(fixture.Row("F09")), [locked, collateral]);
-        return new TxBuilder(serve is null ? snapshot : serve(snapshot)).AddInput(locked, Owner).ProvideScript(script)
+        CliSnapshotProvider snapshot = new(fixture.Pp(fixture.Row("F09")), [.. locked, collateral]);
+        TxBuilder builder = new TxBuilder(serve is null ? snapshot : serve(snapshot)).ProvideScript(script)
             .ProvideCollateral([collateral]).SetChangeAddress(WalletAddress.FromBytes(OwnerAddress).ToBech32());
+        foreach (ResolvedInput input in locked)
+        {
+            _ = builder.AddInput(input, Owner);
+        }
+        return builder;
     }
 
     private static PlutusConstr Constr(ulong tag, params PlutusData[] fields) => PlutusConstr.Create(tag, CborList.Create(fields));

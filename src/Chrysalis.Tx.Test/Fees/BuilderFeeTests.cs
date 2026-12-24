@@ -927,6 +927,37 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
     }
 
+    // Two script inputs and one other UTxO, of 5 ADA: each redeemer is priced as using nothing until the run on the balanced transaction measures it, so the 5 ADA
+    // is enough collateral and no input but the two is spent. Priced as a whole transaction each before that run, the two would ask more than 5.5 ADA of collateral.
+    [Fact]
+    public async Task ScriptTemplateOfTwoInputsBuildsOnFiveAdaOfCollateral()
+    {
+        (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, PlutusV3Script script, _) = ScriptVector();
+        ResolvedInput copy = new(Utxo(0x34, 0).Outref, input.Output);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [collateral]))
+            .SetChangeAddress(CliSnapshotProvider.Bech32(collateral.Output))
+            .AddInput((options, ignored) =>
+            {
+                options.Id = "first";
+                options.Utxo = input;
+                _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(42));
+            })
+            .AddInput((options, ignored) =>
+            {
+                options.Id = "second";
+                options.Utxo = copy;
+                _ = options.SetRedeemerBuilder(_ => PlutusInt.Create(42));
+            })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddPreBuildHook((builder, _, _) => builder.AddPlutusScript(script))
+            .Build();
+        PostMaryTransaction tx = Modern(await template(0, TestContext.Current.CancellationToken));
+        Assert.Equal(2, tx.Body.Inputs.Count());
+        Assert.DoesNotContain(tx.Body.Inputs, spent => SameOutref(spent, collateral.Outref));
+        Assert.True(SameOutref(collateral.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
+        Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
+    }
+
     [Fact]
     public async Task ScriptEvaluationSettlesAfterStructureRepairReturnsToEarlierUnits()
     {

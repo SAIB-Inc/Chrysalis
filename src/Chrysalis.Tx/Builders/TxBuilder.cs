@@ -853,6 +853,15 @@ public class TxBuilder
         List<Script> scripts, List<ResolvedInput> pool, bool inPlace, bool evaluate, CancellationToken cancellationToken)
     {
         EarlierFee = LaterFee = null;
+        // Units that no run has measured are the limit of a whole transaction, which would ask that fee and collateral of each redeemer: they count as nothing
+        // until the run on the balanced transaction measures them. Of a target that a list names twice, the last entry is the one the ledger reads.
+        if (evaluate && builder.Redeemers is { })
+        {
+            _ = TransactionBuilderExtensions.UpdateRedeemersWithEvalResults(builder, [.. TransactionBuilderExtensions.RedeemerUnits(builder.Redeemers)
+                .GroupBy(unit => (unit.Tag, unit.Index), (_, same) => same.Last())
+                .Select(unit => new Plutus.VM.Models.EvaluationResult(unit.Tag, unit.Index,
+                    (unit.Mem, unit.Steps) == (PlaceholderExUnits.Mem, PlaceholderExUnits.Steps) ? new(0, 0) : new(unit.Mem, unit.Steps)))]);
+        }
         int structureLimit = pool.Count + collateralPool.Count + 2;
         int repairs = 0;
         bool rebuild = false;
