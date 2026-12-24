@@ -19,3 +19,8 @@ To read untrusted data of unknown depth with the least cost, decode it as `Plutu
 
 - A lazy union's hinted wrap does not count items in an indefinite list case. An extra item in an indefinite era block read through the facade can go unnoticed; reading the case directly with its `Read` method refuses the extra item.
 - A `CborMap<TKey, TValue>`, a dictionary member and a `List<KeyValuePair<TKey, TValue>>` member read a map that repeats a key without an error, but the ledger's own map decoder (`decodeMap` in `Cardano.Ledger.Binary.Decoding.Decoder` of cardano-ledger-binary) fails on a repeated key from protocol version 9, the first of Conway, and accepts it in versions 2 to 8. Of two equal keys a decoded `CborMap<TKey, TValue>` holds the first key with the last value, and writes the bytes it read, repeated pairs included. A `Dictionary`, `IDictionary` or `IReadOnlyDictionary` member of a type of your own keeps the first key with the first value; one of a type under the namespace `Chrysalis.Codec.Types.Cardano.Core` keeps the first key with the last value; a `List<KeyValuePair<TKey, TValue>>` member keeps every pair.
+
+## Member and case shapes the generator does not take
+
+- A member of your own type declared `T[]` (other than `byte[]`) or `HashSet<T>` ends as a compiler error in the generated file, because the reader builds a `List<T>` for it. Declare the member as `List<T>`.
+- A union of your own refuses, with a decode error, the null (`F6`) that a case writes when two cases share one `[CborIndex]` and are told apart by that member, or when the case is a one-member type without a tag. Make such a one-member case a list case.
