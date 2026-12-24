@@ -35,7 +35,7 @@ internal static class Blake2b
             return null;
         }
 
-        byte[] data = [language, .. Enumerable.Range(0, compiledCode.Length / 2).Select(i => byte.Parse(compiledCode.Substring(2 * i, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture))];
+        byte[] data = [language, .. Bytes(compiledCode)];
         ulong[] h = [.. Iv];
         h[0] ^= 0x0101001C; // a 28-byte digest, no key, fanout and depth 1
         for (int offset = 0; offset < data.Length; offset += 128)
@@ -45,6 +45,9 @@ internal static class Blake2b
 
         return string.Concat(Enumerable.Range(0, 28).Select(i => ((byte)(h[i / 8] >> (8 * (i % 8)))).ToString("x2", CultureInfo.InvariantCulture)));
     }
+
+    /// <summary>The bytes the hex text gives, which must be whole bytes of hex.</summary>
+    public static byte[] Bytes(string hex) => [.. Enumerable.Range(0, hex.Length / 2).Select(i => byte.Parse(hex.Substring(2 * i, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture))];
 
     private static void Compress(ulong[] h, byte[] data, int offset, int length, bool last)
     {

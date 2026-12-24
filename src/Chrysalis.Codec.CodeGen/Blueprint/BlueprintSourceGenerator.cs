@@ -84,16 +84,19 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         });
     }
 
-    private static void ResolveNameCollisions(Dictionary<string, ResolvedType> resolvedTypes)
+    // Returns every type and case name written, which a validator class may not take.
+    private static HashSet<string> ResolveNameCollisions(Dictionary<string, ResolvedType> resolvedTypes)
     {
         // Phase 1: Resolve type-level name collisions
         ResolveTypeCollisions(resolvedTypes);
 
         // Phase 2: Resolve constructor name collisions within one union or across unions
-        ResolveConstructorCollisions(resolvedTypes);
+        HashSet<string> names = ResolveConstructorCollisions(resolvedTypes);
 
-        // Phase 3: Fix fields where name matches enclosing record name (CS0542)
+        // Phase 3: Fix fields where name matches enclosing record name (CS0542) or a member the generated code gives it
         FixFieldNameCollisions(resolvedTypes);
+
+        return names;
     }
 
     private static void ResolveTypeCollisions(Dictionary<string, ResolvedType> resolvedTypes)
@@ -129,10 +132,15 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
             }
         }
 
-        // Handle remaining collisions with numeric suffix
+        // Handle remaining collisions with numeric suffix, after a record named like a method of its own takes the suffix a field takes
         Dictionary<string, int> seen = [with(StringComparer.OrdinalIgnoreCase)];
         foreach (KeyValuePair<string, ResolvedType> kv in emitted)
         {
+            if (kv.Value.Category is not TypeCategory.Union && IsGeneratedMethodName(kv.Value.TypeName))
+            {
+                kv.Value.TypeName += "Value";
+            }
+
             string name = kv.Value.TypeName;
             if (seen.TryGetValue(name, out int count))
             {
@@ -146,7 +154,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private static void ResolveConstructorCollisions(Dictionary<string, ResolvedType> resolvedTypes)
+    private static HashSet<string> ResolveConstructorCollisions(Dictionary<string, ResolvedType> resolvedTypes)
     {
         // Collect all emitted names: type names, interface names, constructor names
         Dictionary<string, List<(string DefKey, ResolvedType Parent, ResolvedConstructor Ctor)>> ctorNameToSources = [with(StringComparer.OrdinalIgnoreCase)];
@@ -202,7 +210,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         foreach (KeyValuePair<string, List<(string DefKey, ResolvedType Parent, ResolvedConstructor Ctor)>> kv in ctorNameToSources)
         {
             bool hasCtorCollision = kv.Value.Count > 1;
-            bool hasTypeCollision = emittedTypeNames.Contains(kv.Key);
+            bool hasTypeCollision = emittedTypeNames.Contains(kv.Key) || IsGeneratedMethodName(kv.Key);
 
             if (!hasCtorCollision && !hasTypeCollision)
             {
@@ -218,6 +226,18 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                 ctor.Name = earlier == 0 ? parent.TypeName + ctor.Name : parent.TypeName + ctor.Name + (earlier + 1);
             }
         }
+
+        // A prefixed name may meet a type or another case again: the later case takes a number, as types do.
+        foreach (ResolvedConstructor ctor in resolvedTypes.Values.Where(static type => type.Category is TypeCategory.Union).SelectMany(static type => type.Constructors!))
+        {
+            string name = ctor.Name;
+            for (int suffix = 2; !emittedTypeNames.Add(ctor.Name); suffix++)
+            {
+                ctor.Name = name + suffix;
+            }
+        }
+
+        return emittedTypeNames;
     }
 
     private static void FixFieldNameCollisions(Dictionary<string, ResolvedType> resolvedTypes)
@@ -242,16 +262,20 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         }
     }
 
+    // Read sets Raw and IsIndefinite on the record it makes, which a field of that name would hide (CS8852), C# bars a record member named Clone (CS8859), and a suffixed name may not meet another field (CS0100).
     private static void FixFieldNames(List<ResolvedField> fields, string enclosingName)
     {
         foreach (ResolvedField field in fields)
         {
-            if (field.Name == enclosingName)
+            while (field.Name == enclosingName || IsGeneratedMethodName(field.Name) || field.Name is "Raw" or "IsIndefinite" or "Clone" || fields.Any(other => other != field && other.Name == field.Name))
             {
                 field.Name += "Value";
             }
         }
     }
+
+    // The generated code gives every record the static methods Create, Read and Write, so a record or field of one of these names does not compile (CS0542, CS0102); C# compares names with case.
+    private static bool IsGeneratedMethodName(string name) => name is "Create" or "Read" or "Write";
 
     /// <summary>
     /// Converts a definition key like "Tuple$ByteArray_ByteArray" into a valid
@@ -280,7 +304,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
         Dictionary<string, ResolvedType> resolvedTypes = resolver.ResolveAll();
 
         // Resolve name collisions (e.g., two different Tuple definitions)
-        ResolveNameCollisions(resolvedTypes);
+        HashSet<string> typeNames = ResolveNameCollisions(resolvedTypes);
 
         CSharpEmitter typeEmitter = new(ns);
         string typesSource = typeEmitter.EmitAllTypes(resolvedTypes);
@@ -325,7 +349,7 @@ public sealed class BlueprintSourceGenerator : IIncrementalGenerator
                 }
             }
 
-            ValidatorEmitter validatorEmitter = new(ns, plutusVersion, resolver, hasTx, hasWallet);
+            ValidatorEmitter validatorEmitter = new(ns, plutusVersion, resolver, hasTx, hasWallet, typeNames);
             string validatorsSource = validatorEmitter.EmitAllValidators(blueprint.Validators);
 
             if (!validatorEmitter.HasScript)

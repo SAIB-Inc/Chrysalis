@@ -608,6 +608,7 @@ public partial class GeneratorIsolationTests
     [InlineData(/*lang=json,strict*/ """{ "dataType": "#integer" }""", /*lang=json,strict*/ """{ "title": "kind", "$ref": "#/definitions/Odd" }""", "#integer")]
     [InlineData(/*lang=json,strict*/ """{ "dataType": "float" }""", /*lang=json,strict*/ """{ "title": "kind", "$ref": "#/definitions/Odd" }""", "float")]
     [InlineData(/*lang=json,strict*/ """{ "dataType": "bytes" }""", /*lang=json,strict*/ """{ "title": "kind", "dataType": "#integer" }""", "#integer")]
+    [InlineData(/*lang=json,strict*/ """{ "anyOf": [{ "dataType": "bytes" }, { "$ref": "#/definitions/Typo" }] }""", /*lang=json,strict*/ """{ "title": "kind", "$ref": "#/definitions/Odd" }""", "Typo")]
     public void BlueprintUntypableSchemaReportsBlueprint001(string odd, string field, string named)
     {
         const string untypable = /*lang=json,strict*/ """
@@ -842,10 +843,121 @@ public partial class GeneratorIsolationTests
         Assert.Equal("BLUEPRINT001", refused.Id);
         Assert.Equal("wrong-hash.json", refused.Location.GetLineSpan().Path);
         Assert.Equal(
-            "Failed to generate types from blueprint: Validator 'lock.lock.spend' gives the hash 11111111111111111111111111111111111111111111111111111111, but its compiledCode hashes to f630ed7a34084de8bd767d21f345c42e35b5a25165e5aba335c33766, so an address built from the given hash could never be spent; correct the hash or remove the validator from the blueprint; this blueprint's validators are not generated.",
+            "Failed to generate types from blueprint: Validator 'lock.lock.spend' gives the hash 11111111111111111111111111111111111111111111111111111111, but its compiledCode hashes to f630ed7a34084de8bd767d21f345c42e35b5a25165e5aba335c33766, so an address built from the given hash could never be spent; correct the hash or the code, or remove the validator from the blueprint; this blueprint's validators are not generated.",
             refused.GetMessage(CultureInfo.InvariantCulture));
         Assert.DoesNotContain(Assert.Single(result.Results).GeneratedSources,
             static generated => generated.HintName.EndsWith(".Validators.g.cs", StringComparison.Ordinal));
+    }
+
+    // The always-succeeds v1 script, with the hash of its code wrapped once: wrapped twice, as cardano-cli's text envelope holds it, bare, and cut short.
+    // The v3 one with a byte after its byte string is refused under v3 only: under v1 it passes and meets the hash check.
+    [Theory]
+    [InlineData("v1", "4e4d01000033222220051200120011", "has a compiledCode that is wrapped twice,")]
+    [InlineData("v1", "01000033222220051200120011", "has a compiledCode that is not wrapped,")]
+    [InlineData("v1", "47010000", "has a compiledCode that is cut short,")]
+    [InlineData("v3", "470100002222001100", "has a compiledCode with bytes after its byte string,")]
+    [InlineData("v1", "470100002222001100", "but its compiledCode hashes to")]
+    public void BlueprintValidatorWhoseCodeIsNotWrappedOnceReportsBlueprint001(string version, string compiledCode, string refusal)
+    {
+        string blueprint = $$"""
+            {
+              "preamble": { "title": "wrapping", "plutusVersion": "{{version}}" },
+              "validators": [{ "title": "lock.lock.spend", "compiledCode": "{{compiledCode}}", "hash": "67f33146617a5e61936081db3b2117cbf59bd2123748f58ac9678656" }]
+            }
+            """;
+        GeneratorDriverRunResult result = CreateBlueprintDriver("wrapping.json", blueprint)
+            .RunGenerators(CreateCompilation("BlueprintWrapping", ""), cancellationToken: CancellationToken.None)
+            .GetRunResult();
+        Diagnostic refused = Assert.Single(result.Diagnostics);
+        Assert.Equal("BLUEPRINT001", refused.Id);
+        Assert.Contains(refusal, refused.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    // Titles that meet the members of a generated record, or once suffixed another field, a field named like the type of another field, a prefixed case named like a type, and a validator named like a type.
+    [Fact]
+    public void BlueprintNamesThatMeetGeneratedMembersOrOtherTypesAreRenamed()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "members", "plutusVersion": "v3" },
+              "validators": [{ "title": "Address", "compiledCode": "4701000022220011", "hash": "f630ed7a34084de8bd767d21f345c42e35b5a25165e5aba335c33766" }],
+              "definitions": {
+                "Int": { "dataType": "integer" },
+                "Address": { "title": "Address", "anyOf": [{ "dataType": "constructor", "index": 0, "fields": [{ "title": "raw", "$ref": "#/definitions/Int" }, { "title": "raw_value", "$ref": "#/definitions/Int" }] }] },
+                "Write": { "title": "Write", "anyOf": [{ "dataType": "constructor", "index": 0, "fields": [
+                  { "title": "address", "$ref": "#/definitions/Int" },
+                  { "title": "treasury", "$ref": "#/definitions/Address" },
+                  { "title": "is_indefinite", "$ref": "#/definitions/Int" },
+                  { "title": "clone", "$ref": "#/definitions/Int" },
+                  { "title": "create", "$ref": "#/definitions/Int" }
+                ] }] },
+                "Action": { "title": "Action", "anyOf": [
+                  { "title": "Create", "dataType": "constructor", "index": 0, "fields": [] },
+                  { "title": "Mint", "dataType": "constructor", "index": 1, "fields": [{ "title": "read", "$ref": "#/definitions/Int" }, { "title": "READ", "$ref": "#/definitions/Int" }] }
+                ] },
+                "Pool": { "title": "Pool", "anyOf": [
+                  { "title": "Mint", "dataType": "constructor", "index": 0, "fields": [] },
+                  { "title": "Close", "dataType": "constructor", "index": 1, "fields": [] }
+                ] },
+                "ActionMint": { "title": "ActionMint", "anyOf": [{ "dataType": "constructor", "index": 0, "fields": [] }] }
+              }
+            }
+            """;
+        const string consumer = """
+            global using System;
+            using Chrysalis.Codec.Types.Cardano.Core.Common;
+
+            namespace Members.Blueprint;
+            public static class Probe
+            {
+                public static string[] RoundTrip()
+                {
+                    PlutusInt one = PlutusInt.Create(1);
+                    WriteValue write = WriteValue.Read(WriteValue.Create(one, Address.Create(one, one), one, one, one).Raw);
+                    ActionMint2 mint = ActionMint2.Create(one, one);
+                    _ = new object[] { write.Address, write.Treasury.RawValueValue, write.Treasury.RawValue, write.IsIndefiniteValue, write.CloneValue, write.CreateValue, mint.ReadValue, mint.READ };
+                    return [Convert.ToHexString(write.Raw.Span), Convert.ToHexString(mint.Raw.Span), Convert.ToHexString(ActionCreate.Create().Raw.Span), Address2.Hash];
+                }
+            }
+            """;
+
+        string[] expected = ["D8799F01D8799F0101FF010101FF", "D87A9F0101FF", "D87980", "f630ed7a34084de8bd767d21f345c42e35b5a25165e5aba335c33766"];
+        Assert.Equal(expected, RunBlueprintProbe("members.json", blueprint, consumer, "Members.Blueprint.Probe"));
+    }
+
+    // CIP-57 lets an anyOf arm be any schema, but an arm with an index and no dataType is still a constructor; a $ref is a URI fragment, which may be percent-encoded (RFC 6901, section 6), and a key that itself holds an escape is taken as written.
+    [Fact]
+    public void BlueprintArmThatIsNotAConstructorAndPercentEncodedRefAreRead()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "forms" },
+              "definitions": {
+                "Int<Big>": { "dataType": "integer" },
+                "Int%3CSmall%3E": { "dataType": "integer" },
+                "Id": { "title": "Id", "anyOf": [{ "dataType": "bytes" }, { "$ref": "#/definitions/Int%3CBig%3E" }] },
+                "Action": { "title": "Action", "anyOf": [{ "title": "Mint", "index": 0, "fields": [] }, { "title": "Burn", "index": 1, "fields": [] }] },
+                "Holder": { "title": "Holder", "anyOf": [{ "dataType": "constructor", "index": 0, "fields": [
+                  { "title": "id", "$ref": "#/definitions/Id" },
+                  { "title": "amount", "$ref": "#/definitions/Int%3CBig%3E" },
+                  { "title": "small", "$ref": "#/definitions/Int%3CSmall%3E" },
+                  { "title": "action", "$ref": "#/definitions/Action" }
+                ] }] }
+              }
+            }
+            """;
+        const string consumer = """
+            global using System;
+            using Chrysalis.Codec.Types.Cardano.Core.Common;
+
+            namespace Forms.Blueprint;
+            public static class Probe
+            {
+                public static string[] RoundTrip() => [Convert.ToHexString(Holder.Create(PlutusUint64.Create(7), PlutusInt.Create(5), PlutusInt.Create(6), Burn.Create()).Raw.Span)];
+            }
+            """;
+
+        Assert.Equal(["D8799F070506D87A80FF"], RunBlueprintProbe("forms.json", blueprint, consumer, "Forms.Blueprint.Probe"));
     }
 
     private static string[] RunBlueprintProbe(string file, string blueprint, string consumer, string probeType)

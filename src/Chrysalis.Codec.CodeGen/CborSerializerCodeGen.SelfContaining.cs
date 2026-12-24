@@ -61,7 +61,7 @@ public sealed partial class CborSerializerCodeGen
 
         private static IEnumerable<string> Names(params string?[] names) => names.OfType<string>();
 
-        // Source types spell a name with global:: or a namespace; the blueprint path leaves a local type bare, in the namespace of its owner.
+        // Source and blueprint types spell a name with global:: or a namespace; a bare one is read in the namespace of its owner.
         private static string EdgeName(string name, string? ownerNamespace)
         {
             string normalized = NormalizeTypeName(name).Replace(" ", "");
