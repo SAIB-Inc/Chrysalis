@@ -849,6 +849,11 @@ public sealed partial class CborSerializerCodeGen
                 _ => (null, null)
             };
             string expected = kind is null ? $"typeof({prop.TypeofType})" : $"\"{kind}\"";
+            if (condition is not null && (prop.IsNullable || prop.IsTypeNullable))
+            {
+                // A member that takes null lets its own null through, not one behind a tag, and its getter gives the null back.
+                condition = $"(reader.Buffer[0] is not (0xF6 or 0xF7) && {condition})";
+            }
             return condition is null
                 ? null
                 : $"if ({buffer}.IsEmpty || {condition}) throw CborError.Decode(data, data.Length - reader.Buffer.Length, \"{owningType}.{prop.PropertyName}\", {expected});";
