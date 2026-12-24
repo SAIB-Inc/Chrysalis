@@ -200,7 +200,7 @@ public class BlockfrostTests
         });
         using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: stub);
         ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => provider.GetUtxosAsync(Address, timeout.Token));
-        Assert.False(error.IsTransient);
+        Assert.Equal(scenario != 0, error.IsTransient);
         Assert.Equal(count, stub.Requests.Count);
         Assert.All(stub.Requests, call => Assert.Contains("/utxos?", call.Uri, StringComparison.Ordinal));
     }
@@ -283,7 +283,6 @@ public class BlockfrostTests
     [InlineData("repeated asset")]
     [InlineData("missing outputs")]
     [InlineData("missing output index")]
-    [InlineData("unknown cost model")]
     public async Task RejectsUnusableMappings(string scenario)
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
@@ -295,12 +294,7 @@ public class BlockfrostTests
             "repeated unit" => "[" + Output(0).Replace("}]", "},{\"unit\":\"lovelace\",\"quantity\":\"15\"}]", StringComparison.Ordinal) + "]",
             "repeated asset" => $"[{Output(0).Replace("}]", $$"""},{"unit":"{{new string('0', 56)}}a0","quantity":"2"},{"unit":"{{new string('0', 56)}}A0","quantity":"9"}]""", StringComparison.Ordinal)}]",
             "missing outputs" => "{}",
-            "missing output index" => """{"outputs":[{}]}""",
-            _ => """
-                {"cost_models_raw":{"PlutusV4":[0]},"max_tx_ex_mem":"0","max_tx_ex_steps":"0",
-                 "max_block_ex_mem":"0","max_block_ex_steps":"0","max_val_size":"0","coins_per_utxo_size":"0",
-                 "min_fee_ref_script_cost_per_byte":15}
-                """
+            _ => """{"outputs":[{}]}"""
         };
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json(json));
         using Blockfrost provider = new("CANARY-test-project", NetworkType.Preview, url: "https://blockfrost.test/", handler: stub);
@@ -309,7 +303,6 @@ public class BlockfrostTests
             switch (scenario)
             {
                 case "missing outputs" or "missing output index": await provider.GetUtxoByOutRefAsync(HashId, 0, timeout.Token); break;
-                case "unknown cost model": await provider.GetParametersAsync(timeout.Token); break;
                 default: await provider.GetUtxosAsync(Address, timeout.Token); break;
             }
         }
@@ -332,7 +325,7 @@ public class BlockfrostTests
     }
 
     // Include the legacy required fields except when testing absent parameters themselves.
-    private const string LegacyParameters = """
+    internal const string LegacyParameters = """
         "max_tx_ex_mem":"0","max_tx_ex_steps":"0","max_block_ex_mem":"0","max_block_ex_steps":"0",
         "max_val_size":"0","coins_per_utxo_size":"0"
         """;

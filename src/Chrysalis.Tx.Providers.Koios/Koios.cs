@@ -25,7 +25,8 @@ namespace Chrysalis.Tx.Providers;
 /// Output lookups by reference return only unspent outputs. Addresses are Bech32, or Base58 for a Byron address.
 /// Native reference scripts are mapped from db-sync JSON; an output whose script that JSON cannot rebuild is
 /// read from its transaction's CBOR. Results carry no chain point. Each address read costs one request per page
-/// plus one empty terminating page, and a multi-page read can miss an output spent between pages.
+/// plus one empty terminating page, and in a multi-page read an output spent between pages can hide another
+/// that is still unspent.
 /// </summary>
 public sealed class Koios : ICardanoDataProvider, IDisposable
 {
@@ -245,9 +246,10 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
                 "PlutusV1" => 0,
                 "PlutusV2" => 1,
                 "PlutusV3" => 2,
-                _ => throw new InvalidOperationException("Unknown cost model key.")
+                // A cost model under a name this provider does not map is skipped.
+                _ => -1
             };
-            models[version] = CborList.Create(entry.Value.EnumerateArray().Select(item => item.GetInt64()));
+            if (version >= 0) { models[version] = CborList.Create(entry.Value.EnumerateArray().Select(item => item.GetInt64())); }
         }
         JsonElement versionElement = root.GetProperty("protocolVersion");
         JsonElement prices = root.GetProperty("executionUnitPrices");

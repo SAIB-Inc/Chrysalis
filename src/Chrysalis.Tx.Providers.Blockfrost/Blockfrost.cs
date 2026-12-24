@@ -113,9 +113,10 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
                     "PlutusV1" => 0,
                     "PlutusV2" => 1,
                     "PlutusV3" => 2,
-                    _ => throw new InvalidOperationException("Unknown cost model key.")
+                    // A cost model under a name this provider does not map is skipped.
+                    _ => -1
                 };
-                models[version] = CborList.Create(value);
+                if (version >= 0) { models[version] = CborList.Create(value); }
             }
             costModels = new CostMdls(models[0], models[1], models[2]);
         }

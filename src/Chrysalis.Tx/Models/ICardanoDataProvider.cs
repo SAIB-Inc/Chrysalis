@@ -22,7 +22,9 @@ namespace Chrysalis.Tx.Models;
 /// <para>Reads return every requested page or throw. Results are ordered by request then backend order.
 /// An output is identified by transaction hash and index. A repeat in one request or conflicting bytes across
 /// requests are errors; equal outputs from separate requests are kept once. Only the backend's endpoint-specific
-/// absence answer returns empty or null. Unusable data is a non-transient failure, not a partial answer.</para>
+/// absence answer returns empty or null. Unusable data is a non-transient failure, not a partial answer.
+/// A read of more than one page is not a snapshot: an output spent between pages can hide another that is still
+/// unspent, and an equal repeat, which a list that changes between pages can give, is a transient failure.</para>
 /// <para>Providers do not retry. Retry information is for reads: if a submission loses its reply, gets an answer
 /// that cannot be used, or is answered by an HTTP service with status 408 or a 5xx status, its message ends with
 /// "; the transaction may have been accepted", so reconcile by transaction id before deciding whether to resubmit.

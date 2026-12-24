@@ -14,7 +14,7 @@ internal sealed class ResolvedInputSet(string provider, string operation)
     private readonly List<ResolvedInput> _ordered = [];
 
     /// <summary>Adds an input from a request, or rejects a repeated or conflicting answer.</summary>
-    public void Add(string request, ResolvedInput input)
+    public void Add(string request, ResolvedInput input, bool paged = true)
     {
         ArgumentNullException.ThrowIfNull(input);
         (TxId, ulong) key = (input.Outref.TransactionId, input.Outref.Index);
@@ -29,11 +29,14 @@ internal sealed class ResolvedInputSet(string provider, string operation)
             requests = [with(StringComparer.Ordinal), previous];
             _overlap.Add(key, requests);
         }
+        bool equal = CborSerializer.Serialize(existing.Output).AsSpan().SequenceEqual(CborSerializer.Serialize(input.Output));
         if (!requests.Add(request))
         {
-            throw ProviderHttp.Unusable(provider, operation, "repeated output in one request");
+            // A list that changes between pages can give an output twice; a later read can pass.
+            throw equal && paged ? new ProviderException($"{provider} {operation}: repeated output in one request", isTransient: true)
+                : ProviderHttp.Unusable(provider, operation, "repeated output in one request");
         }
-        if (!CborSerializer.Serialize(existing.Output).AsSpan().SequenceEqual(CborSerializer.Serialize(input.Output)))
+        if (!equal)
         {
             throw ProviderHttp.Unusable(provider, operation, "conflicting output across requests");
         }

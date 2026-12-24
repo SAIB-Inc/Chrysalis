@@ -92,7 +92,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
             foreach (KupoMatch match in answers[i])
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                merged.Add(patterns[i], ProviderHttp.Map(match, item => MapMatch(item, operation), Provider, operation));
+                merged.Add(patterns[i], ProviderHttp.Map(match, item => MapMatch(item, operation), Provider, operation), paged: false);
             }
         }
         cancellationToken.ThrowIfCancellationRequested();
@@ -234,9 +234,10 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
                 "plutus:v1" => 0,
                 "plutus:v2" => 1,
                 "plutus:v3" => 2,
-                _ => throw new InvalidOperationException("Unknown cost model key.")
+                // A cost model under a name this provider does not map is skipped.
+                _ => -1
             };
-            models[idx] = CborList.Create(entry.Value.EnumerateArray().Select(item => item.GetInt64()));
+            if (idx >= 0) { models[idx] = CborList.Create(entry.Value.EnumerateArray().Select(item => item.GetInt64())); }
         }
         JsonElement version = p.GetProperty("version");
         JsonElement prices = p.GetProperty("scriptExecutionPrices");
@@ -337,7 +338,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
             long code = error.GetProperty("code").GetInt64();
             string? detail = error.TryGetProperty("message", out JsonElement message) ? message.GetString() : null;
             return (default, new ProviderException(string.Create(CultureInfo.InvariantCulture, $"{Provider} {operation}: JSON-RPC error {code}"),
-                isTransient: false, _ogmios.RedactDetail(detail)));
+                isTransient: false, _ogmios.RedactDetail(ProviderHttp.RpcReason(detail, error))));
         }
         string hash = root.GetProperty("result").GetProperty("transaction").GetProperty("id").GetString()
             ?? throw ProviderHttp.Unusable(Provider, operation, "missing transaction id");

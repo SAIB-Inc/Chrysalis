@@ -184,7 +184,7 @@ public class KoiosTests
         if (scenario is "oversize" or "ignores-offset")
         {
             ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => koios.GetUtxosAsync(addresses, timeout.Token));
-            Assert.False(error.IsTransient);
+            Assert.Equal(scenario == "ignores-offset", error.IsTransient);
             Assert.Equal(scenario == "oversize" ? 1 : 2, stub.Requests.Count);
             return;
         }
@@ -304,7 +304,6 @@ public class KoiosTests
     [InlineData("cbor-truncated")]
     [InlineData("partial-page")]
     [InlineData("params-missing-fee")]
-    [InlineData("params-unknown-cost-model")]
     [InlineData("params-negative-ratio")]
     [InlineData("params-zero-denominator")]
     [InlineData("params-null-body")]
@@ -338,7 +337,6 @@ public class KoiosTests
             "cbor-truncated" => $$"""[{"tx_hash":"{{BlockfrostTests.Hash}}","cbor":"8400"}]""",
             "partial-page" => new JsonArray(FixtureRow(0), new JsonObject()).ToJsonString(),
             "params-missing-fee" => MutateParams(root => _ = root.Remove("txFeeFixed")),
-            "params-unknown-cost-model" => MutateParams(root => root["costModels"]!["PlutusV9"] = new JsonArray(0)),
             "params-negative-ratio" => MutateParams(root => root["executionUnitPrices"]!["priceMemory"] = -1),
             "params-zero-denominator" => MutateParams(root => root["monetaryExpansion"] = new JsonObject { ["numerator"] = 1, ["denominator"] = 0 }),
             _ => "null"
@@ -352,7 +350,7 @@ public class KoiosTests
             "outref-other-output" or "outref-wrong-hash" => koios.GetUtxoByOutRefAsync(TxId.Parse(new string('1', 64)), 1, timeout.Token),
             "outref-two-rows" or "outref-missing-is-spent" => koios.GetUtxoByOutRefAsync(TxId.Parse(new string('1', 64)), 0, timeout.Token),
             "cbor-null" or "cbor-wrong-hash" or "cbor-truncated" => koios.GetTransactionMetadataAsync(BlockfrostTests.HashId, timeout.Token),
-            "params-missing-fee" or "params-unknown-cost-model" or "params-negative-ratio"
+            "params-missing-fee" or "params-negative-ratio"
                 or "params-zero-denominator" or "params-null-body" => koios.GetParametersAsync(timeout.Token),
             _ => koios.GetUtxosAsync([MainAddress], timeout.Token)
         };

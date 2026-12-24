@@ -238,6 +238,22 @@ public class KupmiosTests
         Assert.Null(error.InnerException);
     }
 
+    // Ogmios's error data says which input or amount is wrong: it follows the message in the reason, masked with it, in an HTTP 200 and an HTTP 400 answer.
+    [Theory]
+    [InlineData(200)]
+    [InlineData(400)]
+    public async Task OgmiosErrorDataFollowsItsMessage(int status)
+    {
+        const string key = "CANARY-ogmios-data";
+        string data = $$"""{"unknownOutputReferences":[{"transaction":{"id":"{{BlockfrostTests.Hash}}"},"index":0}],"seen":"{{key}}"}""";
+        using StubHttpHandler stub = new(_ => StubHttpHandler.Json(
+            $$"""{"jsonrpc":"2.0","error":{"code":3117,"message":"Unknown inputs.","data":{{data}}} }""", (HttpStatusCode)status));
+        using Kupmios provider = new("https://kupo.test/", $"https://ogmios.test/{key}/", NetworkType.Preprod, handler: stub);
+        ProviderException error = await Assert.ThrowsAnyAsync<ProviderException>(() => provider.SubmitTransactionAsync(BlockfrostTests.Transaction, TestContext.Current.CancellationToken));
+        Assert.Equal("Unknown inputs. " + data.Replace(key, new string('*', key.Length), StringComparison.Ordinal), error.Detail);
+        ProviderHttpTests.AssertNoCanary(error, key);
+    }
+
     [Theory]
     [InlineData("transaction_id")]
     [InlineData("address")]
@@ -299,6 +315,18 @@ public class KupmiosTests
         Assert.Equal(0UL, output.Output.Amount.Lovelace);
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<KupoMatch>(Match("")));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<KupoMatch>(Match(value: "")));
+    }
+
+    // Kupo answers a pattern once, so an output it gives twice would come again on a second read: the failure is not transient.
+    [Fact]
+    public async Task RepeatedMatchIsNotTransient()
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        using StubHttpHandler stub = new(_ => StubHttpHandler.Json($"[{Match()},{Match()}]"));
+        using Kupmios provider = Create(stub);
+        ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => provider.GetUtxosAsync([BlockfrostTests.Address], timeout.Token));
+        Assert.Contains("repeated output in one request", error.Message, StringComparison.Ordinal);
+        Assert.False(error.IsTransient);
     }
 
     [Theory]
@@ -426,7 +454,6 @@ public class KupmiosTests
     [InlineData("no-drep-lovelace")]
     [InlineData("no-max-value-bytes")]
     [InlineData("no-cost-models")]
-    [InlineData("extra-plutus-v4")]
     [InlineData("no-drep-gov")]
     [InlineData("numeric-ratio")]
     [InlineData("negative-ref-base")]
@@ -442,7 +469,6 @@ public class KupmiosTests
             "no-drep-lovelace" => OgmiosParameters(r => _ = r["delegateRepresentativeDeposit"]!["ada"]!.AsObject().Remove("lovelace")),
             "no-max-value-bytes" => OgmiosParameters(r => _ = r["maxValueSize"]!.AsObject().Remove("bytes")),
             "no-cost-models" => OgmiosParameters(r => _ = r.Remove("plutusCostModels")),
-            "extra-plutus-v4" => OgmiosParameters(r => r["plutusCostModels"]!["plutus:v4"] = new JsonArray(0)),
             "no-drep-gov" => OgmiosParameters(r => _ = r["delegateRepresentativeVotingThresholds"]!["protocolParametersUpdate"]!.AsObject().Remove("governance")),
             "numeric-ratio" => OgmiosParameters(r => r["monetaryExpansion"] = 0.003),
             _ => OgmiosParameters(r => r["minFeeReferenceScripts"]!["base"] = -1)

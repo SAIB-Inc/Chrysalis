@@ -141,7 +141,7 @@ public sealed class UtxoTests
         using UtxoRpc provider = new(fake.Endpoint, NetworkType.Preprod);
         ProviderException error = await Assert.ThrowsAnyAsync<ProviderException>(() => provider.GetUtxosAsync([TestData.Address()], timeout.Token));
         Assert.Contains(cycle ? "repeated start_token" : "repeated output", error.Message, StringComparison.Ordinal);
-        Assert.False(error.IsTransient);
+        Assert.Equal(!cycle, error.IsTransient);
         Assert.Equal(cycle ? 3 : 2, fake.RequestCount);
     }
 

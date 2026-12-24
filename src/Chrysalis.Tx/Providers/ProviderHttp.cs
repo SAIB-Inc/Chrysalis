@@ -85,7 +85,7 @@ internal sealed class ProviderHttp(HttpClient client, string provider, IReadOnly
                     try { detail = message.GetString(); }
                     catch (InvalidOperationException) { /* An invalid string escape must not hide the HTTP or RPC status. */ }
                 }
-                return (number, detail);
+                return (number, RpcReason(detail, error));
             }
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException)
@@ -94,6 +94,10 @@ internal sealed class ProviderHttp(HttpClient client, string provider, IReadOnly
         }
         return null;
     }
+
+    /// <summary>A JSON-RPC error's reason, not yet masked: its message, then its data, where Ogmios names what is wrong, such as the unknown inputs or the value consumed.</summary>
+    internal static string? RpcReason(string? message, JsonElement error) =>
+        error.TryGetProperty("data", out JsonElement data) ? $"{message} {data.GetRawText()}".TrimStart() : message;
 
     private async Task<(string Text, bool Complete)> ReadErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
