@@ -68,52 +68,66 @@ public static class TransactionBuilderExtensions
 
         List<ResolvedInput>? resolutions = resolvedInputs is null && availableInputs is null && referenceInputs is null ? null
             : [.. resolvedInputs ?? [], .. availableInputs ?? [], .. referenceInputs ?? []];
-        // The change as it was before the last CalculateFee took its fee, or the change that call dropped: pricing again takes the fee once.
-        ulong? budget = builder.ChangeOutputIndex is { } i ? builder.Outputs[i].Amount.Lovelace + (builder.ChangeFee ?? 0) : builder.ChangeFee;
-        if (changeAddress is not null)
+        // A call that throws leaves the outputs, the change mark and the fee taken from the change as they were before it.
+        List<TransactionOutput> outputs = [.. builder.Outputs];
+        int? changeIndex = builder.ChangeOutputIndex;
+        ulong? changeFee = builder.ChangeFee;
+        try
         {
-            List<ResolvedInput> spending = [.. builder.Inputs.Select(input => Resolve(input, resolutions!))];
-            (ulong surplus, OutputValue? deficit) = BuildChangeOutput(builder, spending, changeAddress);
-            if (deficit is { })
+            // The change as it was before the last CalculateFee took its fee, or the change that call dropped: pricing again takes the fee once.
+            ulong? budget = builder.ChangeOutputIndex is { } i ? builder.Outputs[i].Amount.Lovelace + (builder.ChangeFee ?? 0) : builder.ChangeFee;
+            if (changeAddress is not null)
             {
-                throw InsufficientSpending(deficit, $"from {Counted(builder.Inputs.Count, "input")}");
+                List<ResolvedInput> spending = [.. builder.Inputs.Select(input => Resolve(input, resolutions!))];
+                (ulong surplus, OutputValue? deficit) = BuildChangeOutput(builder, spending, changeAddress);
+                if (deficit is { })
+                {
+                    throw InsufficientSpending(deficit, $"from {Counted(builder.Inputs.Count, "input")}");
+                }
+                budget = surplus;
             }
-            budget = surplus;
-        }
-        ulong? fixedFee = defaultFee == 0 ? null : defaultFee;
-        if (fixedFee.HasValue && budget == fixedFee)
-        {
-            _ = TryDropChange(builder);
-        }
-        if (RedeemerUnits(builder.Redeemers).Any() && builder.CollateralInputs is null && availableInputs is { Count: > 0 }
-            && !TrySelectCollateral(builder, 0, availableInputs))
-        {
-            throw new InvalidOperationException("Insufficient collateral funds.");
-        }
+            ulong? fixedFee = defaultFee == 0 ? null : defaultFee;
+            if (fixedFee.HasValue && budget == fixedFee)
+            {
+                _ = TryDropChange(builder);
+            }
+            if (RedeemerUnits(builder.Redeemers).Any() && builder.CollateralInputs is null && availableInputs is { Count: > 0 }
+                && !TrySelectCollateral(builder, 0, availableInputs))
+            {
+                throw new InvalidOperationException("Insufficient collateral funds.");
+            }
 
-        ulong? earlier = null, later = null; // the fee the last two unbalanced rounds needed
-        int limit = (availableInputs?.Count ?? 0) + 3;
-        for (int round = 0; round < limit; round++)
-        {
-            FeeResult fee = PriceStructure(builder, resolutions, new FeeInputs(Budget: budget, FixedFee: fixedFee), mockWitnessFee, out _);
-            if (fee.Status == FeeStatus.Balanced)
+            ulong? earlier = null, later = null; // the fee the last two unbalanced rounds needed
+            int limit = (availableInputs?.Count ?? 0) + 3;
+            for (int round = 0; round < limit; round++)
             {
-                builder.ChangeFee = budget.HasValue ? fee.Fee : null;
-                return builder;
+                FeeResult fee = PriceStructure(builder, resolutions, new FeeInputs(Budget: budget, FixedFee: fixedFee), mockWitnessFee, out _);
+                if (fee.Status == FeeStatus.Balanced)
+                {
+                    builder.ChangeFee = budget.HasValue ? fee.Fee : null;
+                    return builder;
+                }
+                (earlier, later) = (later, fee.FeeHint);
+                RejectFixedFee(fee);
+                bool changed = fee.Status.HasFlag(FeeStatus.SpendingShort) && TryDropChange(builder, fixedFee);
+                if (fee.Status.HasFlag(FeeStatus.CollateralShort) && availableInputs is { Count: > 0 })
+                {
+                    changed |= TrySelectCollateral(builder, fixedFee ?? fee.FeeHint, availableInputs);
+                }
+                if (!changed)
+                {
+                    throw InsufficientFunds(fee, $"from {Counted(builder.Inputs.Count, "input")}");
+                }
             }
-            (earlier, later) = (later, fee.FeeHint);
-            RejectFixedFee(fee);
-            bool changed = fee.Status.HasFlag(FeeStatus.SpendingShort) && TryDropChange(builder, fixedFee);
-            if (fee.Status.HasFlag(FeeStatus.CollateralShort) && availableInputs is { Count: > 0 })
-            {
-                changed |= TrySelectCollateral(builder, fixedFee ?? fee.FeeHint, availableInputs);
-            }
-            if (!changed)
-            {
-                throw InsufficientFunds(fee, $"from {Counted(builder.Inputs.Count, "input")}");
-            }
+            throw DidNotSettle(earlier, later, fixedFee);
         }
-        throw DidNotSettle(earlier, later, fixedFee);
+        catch
+        {
+            _ = builder.ReplaceOutputs(outputs);
+            builder.ChangeOutputIndex = changeIndex;
+            builder.ChangeFee = changeFee;
+            throw;
+        }
     }
 
     internal static FeeResult PriceStructure(TransactionBuilder builder, IReadOnlyCollection<ResolvedInput>? resolutions,

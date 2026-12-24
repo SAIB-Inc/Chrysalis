@@ -1844,6 +1844,36 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         AssertConservation(tx, 11_500_000);
     }
 
+    // A call that throws leaves the outputs and the change mark as they were: a change too small for the fee is priced short, and the retry with one more input and its own change keeps the first change.
+    [Fact]
+    public void CalculateFeeThatFailsShortKeepsTheChangeForTheRetry()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        TransactionBuilder builder = Low(pp, Utxo(0xc7, 2_100_000), 2_000_000).AddOutput(new OutputBuilder(OtherRecipient, Lovelace.Create(100_000)).Build(), isChange: true);
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => builder.CalculateFee([]));
+        Assert.StartsWith("Insufficient spending funds", error.Message, StringComparison.Ordinal);
+        Assert.Equal(1, builder.ChangeOutputIndex);
+        Assert.Equal(100_000UL, builder.Outputs[1].Amount.Lovelace);
+        _ = builder.AddInput(Utxo(0xc8, 5_000_000).Outref).AddOutput(new OutputBuilder(OtherRecipient, Lovelace.Create(5_000_000)).Build(), isChange: true).CalculateFee([]);
+        Transaction tx = builder.Build();
+        Assert.Equal(3, tx.Body.Outputs.Count());
+        AssertConservation(tx, 7_100_000);
+    }
+
+    // A fixed fee that takes the whole change and is too low throws and leaves the change marked; priced again without it, the same change is short.
+    [Fact]
+    public void CalculateFeeWithAFixedFeeTooLowKeepsTheChange()
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        TransactionBuilder builder = Low(pp, Utxo(0xc9, 2_100_000), 2_000_000).AddOutput(new OutputBuilder(OtherRecipient, Lovelace.Create(100_000)).Build(), isChange: true);
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => builder.CalculateFee([], defaultFee: 100_000));
+        Assert.StartsWith("Fixed fee is below", error.Message, StringComparison.Ordinal);
+        Assert.Equal(1, builder.ChangeOutputIndex);
+        Assert.Equal(100_000UL, builder.Outputs[1].Amount.Lovelace);
+        error = Assert.Throws<InvalidOperationException>(() => builder.CalculateFee([]));
+        Assert.StartsWith("Insufficient spending funds", error.Message, StringComparison.Ordinal);
+    }
+
     // Metadata needs its hash as redeemers need theirs: Build refuses it without one, by the step that makes it; a hash set by hand is written as given, even over metadata added after it.
     [Fact]
     public void BuildRefusesMetadataWithoutAnAuxiliaryDataHashAndWritesOneSetByHand()
