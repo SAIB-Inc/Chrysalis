@@ -24,4 +24,38 @@ public partial class GeneratorIsolationTests
         Assert.Equal(Wire, WriteBox(type, Activator.CreateInstance(type, items, pairs)!));
         Assert.Equal(Wire, WriteBox(type, type.GetMethod("Create")!.Invoke(null, [items, pairs])!));
     }
+
+    // A member that holds both marks, its own and its class's, is read as indefinite, so Write and Create give it indefinite
+    // and Read takes what they give, whichever of the two the class carries.
+    [Fact]
+    public void MemberOfBothMarksIsWrittenAsItIsRead()
+    {
+        Assembly assembly = CompileCollectionProbe("BothMarksMemberProbe", $$"""
+            {{ConstructorNamesStorage}}
+            [CborSerializable, CborList, CborDefinite]
+            public partial class Open : Storage
+            {
+                [CborOrder(0), CborIndefinite] public List<long> Items { get; }
+                public Open(List<long> items) => Items = items;
+            }
+            [CborSerializable, CborList, CborIndefinite]
+            public partial class Fixed : Storage
+            {
+                [CborOrder(0), CborDefinite] public List<long> Items { get; }
+                public Fixed(List<long> items) => Items = items;
+            }
+            """);
+        foreach ((string name, string wire) in new[] { ("Open", "819F0102FF"), ("Fixed", "9F9F0102FFFF") })
+        {
+            Type type = assembly.GetType("BothMarksMemberProbe." + name, throwOnError: true)!;
+            List<long> items = [1, 2];
+            foreach (object model in new[] { Activator.CreateInstance(type, items)!, type.GetMethod("Create")!.Invoke(null, [items])! })
+            {
+                Assert.Equal(wire, WriteBox(type, model));
+                (object read, int consumed) = ReadBox(type, Convert.FromHexString(wire));
+                Assert.Equal(wire.Length / 2, consumed);
+                Assert.Equal([1L, 2L], Assert.IsType<List<long>>(type.GetProperty("Items")!.GetValue(read)));
+            }
+        }
+    }
 }

@@ -202,8 +202,9 @@ public sealed partial class CborSerializerCodeGen
         }
 
         // [CborDefinite] on the member wins over the tracked state; otherwise the attribute, the runtime flag or the tracked indefinite state decides.
+        // A member that holds both marks (a class's own marks count for its members) is read as indefinite, so it is written indefinite as well.
         private static string UseIndefiniteExpression(SerializablePropertyMetadata metadata, string propertyName)
-            => metadata.IsDefinite
+            => metadata.IsDefinite && !metadata.IsIndefinite
                 ? "false"
                 : $"{(metadata.IsIndefinite ? "true" : "false")} || \n    Chrysalis.Codec.Serialization.IndefiniteStateTracker.IsIndefinite({propertyName})";
 
