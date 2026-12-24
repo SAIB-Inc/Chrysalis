@@ -249,6 +249,43 @@ public class TransactionBuilderTests
         Assert.Equal(5L, assets["0C"]);
     }
 
+    [Fact]
+    public void MintBuilderLeavesOutAnAssetThatAddsUpToZeroAndAPolicyLeftWithNone()
+    {
+        string keptHex = new('A', 56);
+        PolicyId kept = PolicyId.Parse(keptHex);
+        PolicyId emptied = PolicyId.Parse(new string('B', 56));
+
+        MultiAssetMint mint = MintBuilder.Create().AddToken(kept, "0A", 3).AddToken(kept, "0B", 4).AddToken(kept, "0A", -3)
+            .AddToken(emptied, "0C", 5).AddToken(emptied, "0C", -5).Build();
+
+        _ = Assert.Single(mint.Value);
+        Assert.Equal(new KeyValuePair<string, long>("0B", 4), Assert.Single(mint.SignedTokenBundleByPolicyId(keptHex)!));
+        Assert.Empty(MintBuilder.Create().AddToken(kept, "0A", 2).AddToken(kept, "0A", -2).AddToken(emptied, "0C", 0).Build().Value);
+    }
+
+    [Fact]
+    public void AddMintThenABurnOfTheSameAssetLeavesItOut()
+    {
+        string policyHex = new('A', 56);
+        PolicyId policy = PolicyId.Parse(policyHex);
+
+        TransactionBuilder builder = new TransactionBuilder().AddMint(policy, "0A", 3).AddMint(policy, "0B", 1).AddMint(policy, "0A", -3);
+
+        Assert.Equal(new KeyValuePair<string, long>("0B", 1), Assert.Single(builder.Mint!.Value.SignedTokenBundleByPolicyId(policyHex)!));
+    }
+
+    [Theory]
+    [InlineData(long.MaxValue, 1L)]
+    [InlineData(long.MinValue, -1L)]
+    public void MintBuilderRefusesQuantitiesThatAddUpPastALong(long first, long second)
+    {
+        PolicyId policy = PolicyId.Parse(new string('A', 56));
+        MintBuilder builder = MintBuilder.Create().AddToken(policy, "0A", first);
+
+        _ = Assert.Throws<OverflowException>(() => builder.AddToken(policy, "0A", second));
+    }
+
     // ── AddCertificate with script ──
 
     [Fact]
