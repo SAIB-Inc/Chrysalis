@@ -135,6 +135,8 @@ public sealed partial class CborSerializerCodeGen
         // Default ties preserve wire-list order for Create signatures. Split records may differ.
         public int CreateParameterOrder { get; init; }
         public bool IsLedgerText { get; init; }
+        // A byte string field of a [CborConstr] or [PlutusData] type (Parser.WithPlutusBoundedBytesSize): Plutus data, so it takes no tag when read.
+        public bool IsPlutusBytes { get; init; }
         // A positional property of a record class that the compiler would make: the generator declares it, so that assigning it drops the kept bytes.
         public bool IsPositionalInit { get; init; }
         public string? Summary { get; init; }

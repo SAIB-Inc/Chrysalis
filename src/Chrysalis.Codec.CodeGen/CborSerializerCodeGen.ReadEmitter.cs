@@ -141,6 +141,11 @@ public sealed partial class CborSerializerCodeGen
                         _ = sb.AppendLine($"if (isIndefiniteArray && (reader.Buffer.Length == 0 || reader.Buffer[0] == 0xFF)) {arityFailure}");
                     }
                     _ = sb.AppendLine($"int _s{i} = data.Length - reader.Buffer.Length;");
+                    if (property.IsPlutusBytes)
+                    {
+                        // A byte string inside Plutus data takes no tag; a field that can be null is CHCB012, so only this branch needs it.
+                        _ = sb.AppendLine(PlutusBytesGuard($"{metadata.FullyQualifiedName}.{property.PropertyName}"));
+                    }
                     _ = sb.AppendLine(needsArrayHeader && !validateSize && !property.IsLedgerText
                         ? $"if (isIndefiniteArray && !reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw new global::SAIB.Cbor.CborException(\"Missing required array field.\", _s{i}); else {skipField}"
                         : skipField);
@@ -221,6 +226,12 @@ public sealed partial class CborSerializerCodeGen
                     }
                     _ = sb.AppendLine(guard);
                 }
+            }
+
+            // PlutusBoundedBytes is a byte string inside Plutus data, which takes no tag.
+            if (NormalizeTypeName(metadata.FullyQualifiedName) == "Chrysalis.Codec.Types.Cardano.Core.Common.PlutusBoundedBytes")
+            {
+                _ = sb.AppendLine(PlutusBytesGuard($"{metadata.FullyQualifiedName}.{metadata.Properties[0].PropertyName}"));
             }
 
             // For a container, the single field IS the entire CBOR data item (no array wrapper)
@@ -396,6 +407,10 @@ public sealed partial class CborSerializerCodeGen
                 string valueType = metadata.IsMapValueTypeOpenGeneric ? fieldType : $"typeof({StripOuterNullability(metadata.MapValueTypeFullName!).Replace("?", "")})";
                 expectedType = $"({errorSlot} switch {{ 1 => {keyType}, 2 => {valueType}, _ => {fieldType} }})";
             }
+            if (metadata.IsPlutusBytes)
+            {
+                _ = sb.AppendLine(PlutusBytesGuard(fieldPath));
+            }
             _ = sb.AppendLine($"int {errorStart} = data.Length - reader.Buffer.Length;");
             _ = sb.AppendLine($"bool {errorSlice} = false;");
             if (errorSlot is not null)
@@ -475,7 +490,7 @@ public sealed partial class CborSerializerCodeGen
                     {
                         _ = sb.AppendLine($"{(encoded ? CborEncodeValueFullName : "global::System.ReadOnlyMemory<byte>")} {site.Target};");
                     }
-                    _ = EmitByteMemoryRead(sb, site.Reader, site.Data, $"{site.Target} =", encoded);
+                    _ = EmitByteMemoryRead(sb, site.Reader, site.Data, $"{site.Target} =", encoded, site.Place);
                     if (site.After is not null)
                     {
                         _ = sb.AppendLine(site.After);
@@ -593,6 +608,10 @@ public sealed partial class CborSerializerCodeGen
         // A failed TryReadSemanticTag can cache the non-tag header and move Buffer past it.
         private static string HasTag(string buffer) => $"!{buffer}.IsEmpty && ({buffer}[0] >> 5) == 6";
 
+        // A byte string inside Plutus data takes no tag: C2 41 AA is an integer, not the bytes AA. The error is placed at the tag.
+        private static string PlutusBytesGuard(string typePath) =>
+            $"if ({HasTag("reader.Buffer")}) throw CborError.Decode(data, data.Length - reader.Buffer.Length, \"{typePath}\", \"byte string\");";
+
         private static StringBuilder EmitContentBuffer(StringBuilder sb, string reader, string buffer)
         {
             _ = sb.AppendLine($"var {buffer} = {reader}.Buffer;");
@@ -612,17 +631,24 @@ public sealed partial class CborSerializerCodeGen
             return sb;
         }
 
-        private static StringBuilder EmitByteMemoryRead(StringBuilder sb, string reader, string data, string assignment, bool encoded = false)
+        // An encoded value (CborEncodedValue) takes tag 24 once, or no tag; place names it in an error.
+        private static StringBuilder EmitByteMemoryRead(StringBuilder sb, string reader, string data, string assignment, bool encoded = false, string place = "")
         {
             string Wrap(string memory) => encoded ? $"new {CborEncodeValueFullName}({memory})" : memory;
             _ = sb.AppendLine("{");
             if (encoded)
             {
-                // A concrete eager encoded field accepts one optional tag in addition to the one SAIB skips.
-                _ = sb.AppendLine($"if ({HasTag($"{reader}.Buffer")}) _ = {reader}.TryReadSemanticTag(out _);");
+                // The tag is read here, so SAIB, which skips one tag, would skip a second: that one is refused too.
+                _ = sb.AppendLine($"if ({HasTag($"{reader}.Buffer")})");
+                _ = sb.AppendLine("{");
+                _ = sb.AppendLine($"int _encodedTagStart = {data}.Length - {reader}.Buffer.Length;");
+                _ = sb.AppendLine($"_ = {reader}.TryReadSemanticTag(out ulong _encodedTag);");
+                _ = sb.AppendLine($"if (_encodedTag != 24) throw CborError.Decode({data}, _encodedTagStart, \"{place}\", \"tag 24\", _encodedTag);");
+                _ = sb.AppendLine($"if ({HasTag($"{reader}.Buffer")}) throw CborError.Decode({data}, {data}.Length - {reader}.Buffer.Length, \"{place}\", \"byte string\");");
+                _ = sb.AppendLine("}");
             }
-            // Probe on a copy: don't extend the set of tag prefixes the real reader accepts.
-            _ = EmitContentBuffer(sb, reader, "_content");
+            // Probe on a copy: don't extend the set of tag prefixes the real reader accepts. An encoded value has no tag left here.
+            _ = encoded ? sb.AppendLine($"var _content = {reader}.Buffer;") : EmitContentBuffer(sb, reader, "_content");
             _ = sb.AppendLine("if (!_content.IsEmpty && _content[0] == 0x5F)");
             _ = sb.AppendLine("{");
             _ = sb.AppendLine($"{assignment} {Wrap($"(ReadOnlyMemory<byte>){reader}.ReadByteStringToArray()")};");

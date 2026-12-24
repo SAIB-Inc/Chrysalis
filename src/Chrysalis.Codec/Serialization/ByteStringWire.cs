@@ -5,7 +5,8 @@ namespace Chrysalis.Codec.Serialization;
 
 internal static class ByteStringWire
 {
-    internal static ReadOnlyMemory<byte> ReadSlice(ref CborReader reader, ReadOnlyMemory<byte> data)
+    // A tag24Path names an encoded value, whose one tag must be tag 24: another tag is refused, not skipped.
+    internal static ReadOnlyMemory<byte> ReadSlice(ref CborReader reader, ReadOnlyMemory<byte> data, string? tag24Path = null)
     {
         ReadOnlySpan<byte> content = reader.Buffer;
         if (!content.IsEmpty && (content[0] >> 5) == 6)
@@ -13,7 +14,12 @@ internal static class ByteStringWire
             CborReader probe = reader;
             try
             {
-                _ = probe.TryReadSemanticTag(out _);
+                _ = probe.TryReadSemanticTag(out ulong tag);
+                if (tag24Path is not null && tag != 24)
+                {
+                    throw CborError.Decode(data, data.Length - reader.Buffer.Length, tag24Path, "tag 24", tag);
+                }
+
                 content = probe.Buffer;
             }
             catch (SAIB.Cbor.CborException)
@@ -32,12 +38,12 @@ internal static class ByteStringWire
         return data.Slice(after - bytes.Length, bytes.Length);
     }
 
-    internal static void Read(ReadOnlyMemory<byte> data, string fieldPath, out ReadOnlyMemory<byte> value, out int bytesConsumed)
+    internal static void Read(ReadOnlyMemory<byte> data, string fieldPath, out ReadOnlyMemory<byte> value, out int bytesConsumed, bool tag24 = false)
     {
         CborReader reader = new(data.Span);
         try
         {
-            value = ReadSlice(ref reader, data);
+            value = ReadSlice(ref reader, data, tag24 ? fieldPath : null);
         }
         catch (Exception error) when (CborError.ShouldWrapReader(error, 0, fieldPath))
         {
