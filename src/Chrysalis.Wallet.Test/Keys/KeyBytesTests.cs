@@ -1,6 +1,7 @@
 using Chrysalis.Wallet.Models.Addresses;
 using Chrysalis.Wallet.Models.Keys;
 using Chrysalis.Wallet.Test.Addresses;
+using Chrysalis.Wallet.Words;
 
 namespace Chrysalis.Wallet.Test.Keys;
 
@@ -64,5 +65,29 @@ public class KeyBytesTests
         raw[^1] ^= 0xFF;
 
         Assert.Equal(AddressTests.ExpectedMainnetBase, address.ToBech32());
+    }
+
+    [Fact]
+    public void Mnemonic_WipingEntropyArray_KeepsTheKeysOfItsWords()
+    {
+        byte[] entropy = new byte[32];
+        entropy[0] = 1;
+
+        Mnemonic mnemonic = Mnemonic.CreateMnemonicFromEntropy(entropy, English.Words);
+        Array.Clear(entropy);
+
+        Assert.True(mnemonic.GetRootKey().Key.Span.SequenceEqual(Mnemonic.Restore(string.Join(" ", mnemonic.Words)).GetRootKey().Key.Span));
+    }
+
+    [Fact]
+    public void Mnemonic_ChangingWordsArray_DoesNotChangeWords()
+    {
+        string phrase = string.Join(" ", Mnemonic.CreateMnemonicFromEntropy(new byte[16], English.Words).Words);
+        string[] words = phrase.Split(' ');
+
+        Mnemonic mnemonic = Mnemonic.Restore(words);
+        words[0] = "zoo";
+
+        Assert.Equal(phrase, string.Join(" ", mnemonic.Words));
     }
 }

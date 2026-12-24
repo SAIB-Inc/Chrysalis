@@ -35,10 +35,11 @@ public sealed class Mnemonic
 
     #region Constructors
 
+    // The instance keeps its own copies, as PrivateKey and PublicKey do: a caller may wipe or reuse the arrays it passed.
     private Mnemonic(string[] words, byte[] entropy)
     {
-        Words = words;
-        Entropy = entropy;
+        Words = [.. words];
+        Entropy = entropy.AsSpan().ToArray();
     }
 
     #endregion
