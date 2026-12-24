@@ -106,6 +106,15 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
                 output.ReportDiagnostic(refusal);
             }
         });
+
+        // A member the generator leaves out is told, so that its value is not lost unseen in a round trip.
+        context.RegisterSourceOutput(candidates.Where(static candidate => candidate.Diagnostics.Count > 0), static (output, candidate) =>
+        {
+            foreach (Diagnostic diagnostic in candidate.Diagnostics)
+            {
+                output.ReportDiagnostic(diagnostic);
+            }
+        });
     }
 
     /// <summary>
@@ -225,6 +234,14 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         Location? looseFields = metadata.UnionError is null && Emitter.HasRuntimeConstrIndex(metadata)
             && !(metadata.Properties.Count == 1 && Parser.HoldsConstrFields(metadata.Properties[0])) ? declaration.Identifier.GetLocation() : null;
         Location? unionLocation = (isUnion || metadata.UnionError is not null) ? declaration.Identifier.GetLocation() : null;
+        // A settable property the generator neither writes nor reads is told at the property, or at the type for one it inherits.
+        IEnumerable<Diagnostic> leftOut = metadata.UnionError is null && !isUnion && !skipSerialization
+            ? Parser.LeftOutMembers(symbol, payload is RecordDeclarationSyntax { ParameterList: not null }, metadata.Properties, compilation)
+                .Select(property => SymbolEqualityComparer.Default.Equals(property.ContainingType, symbol)
+                    ? Diagnostic.Create(LeftOutMember, property.Locations.FirstOrDefault(), property.Name, metadata.FullyQualifiedName, "")
+                    : Diagnostic.Create(LeftOutMember, declaration.Identifier.GetLocation(), property.Name, metadata.FullyQualifiedName,
+                        $" (inherited from '{property.ContainingType.ToDisplayString()}')"))
+            : [];
         // The first member the parser's stable sort would move: its order is below the one of the member before it, and a member without [CborOrder] sorts last.
         OrderInversion? outOfOrder = metadata.Properties.Zip(metadata.Properties.Skip(1), static (previous, property) => (Previous: previous, Property: property))
             .Where(static pair => (pair.Property.Order ?? int.MaxValue) < (pair.Previous.Order ?? int.MaxValue))
@@ -246,7 +263,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
         return new(parsed, unionLocation, new(unchunked.Select(property =>
             (symbol.GetMembers(property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(), property.PropertyName))), outOfOrder,
             new(nonPlutus.Select(field => (symbol.GetMembers(field.Property.PropertyName).FirstOrDefault()?.Locations.FirstOrDefault() ?? declaration.Identifier.GetLocation(),
-                field.Property.PropertyName, field.Leaf))), looseFields, new(refusals));
+                field.Property.PropertyName, field.Leaf))), looseFields, new(refusals), new(leftOut));
     }
 
     // The first leaf a constructor field writes (as the field, a list item, a map key or a map value, or inside a type argument of any of them,
@@ -653,7 +670,7 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
     }
 
     private sealed record Candidate(ParsedType Type, Location? UnionLocation, EquatableArray<(Location Location, string Field)> UnchunkedBytes, OrderInversion? OutOfOrder,
-        EquatableArray<(Location Location, string Field, string? Leaf)> NonPlutusFields, Location? LooseFields, EquatableArray<Diagnostic> Refusals);
+        EquatableArray<(Location Location, string Field, string? Leaf)> NonPlutusFields, Location? LooseFields, EquatableArray<Diagnostic> Refusals, EquatableArray<Diagnostic> Diagnostics);
     private sealed record OrderInversion(Location Location, string Field, int Order, string Previous, string PreviousOrder);
     private sealed record ParsedType(SerializableTypeMetadata Metadata, string SymbolName, string Path, int Start,
         EquatableArray<string> Containers, EquatableArray<string> Ancestors, ClosedCases? Closed);

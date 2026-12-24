@@ -21,3 +21,4 @@ CHCB014 | Chrysalis.Codec | Error | Constructor without an index whose fields ar
 CHCB015 | Chrysalis.Codec | Error | Validator of another construction of a generic type
 CHCB016 | Chrysalis.Codec | Error | Second validator of one type
 CHCB017 | Chrysalis.Codec | Error | First member that cannot hold the [CborIndex]
+CHCB019 | Chrysalis.Codec | Warning | Settable member the generator leaves out
