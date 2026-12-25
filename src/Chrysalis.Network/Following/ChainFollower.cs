@@ -4,6 +4,7 @@ using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Network.Cbor.ChainSync;
 using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.MiniProtocols;
@@ -18,11 +19,13 @@ namespace Chrysalis.Network.Following;
 /// until the window is full, the peer has no more, or it rolls back; their blocks are then fetched as one range. The end of a
 /// range is read before its last block is yielded, so a peer that sends more blocks than the range asked for fails the follow
 /// before the caller sees that block, and the block-fetch protocol is at rest again when the caller holds the last one.
+/// A block with a Leios certificate gets its transactions from the endorser block that the block before it announced; when a range
+/// would start with one, it starts one block earlier.
 /// </summary>
-internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point from, int window, CancellationToken cancellationToken)
+internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point from, int window, CancellationToken cancellationToken, LeiosFetch? leios = null)
     : IAsyncEnumerable<ChainEvent>, IAsyncEnumerator<ChainEvent>, IValueTaskSource<bool>
 {
-    private enum Wait { None, Intersection, Requests, Reply, Range, Block, RangeEnd }
+    private enum Wait { None, Intersection, Requests, Reply, Range, Block, Endorsed, RangeEnd }
 
     private readonly Queue<N2NMessageRollForward> _announced = new();
     private ManualResetValueTaskSourceCore<bool> _move;
@@ -33,6 +36,9 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
     private IAsyncEnumerator<BlockWithEra>? _blocks;
     private N2NMessageRollForward? _newest;
     private MessageRollBackward? _rollback;
+    private Point? _point = from;
+    private BlockHeader? _previous;
+    private Block? _fetched;
     private Task? _task;
     private ConfiguredValueTaskAwaitable<MessageNextResponse>.ConfiguredValueTaskAwaiter _reply;
     private ConfiguredValueTaskAwaitable<bool>.ConfiguredValueTaskAwaiter _block;
@@ -40,6 +46,7 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
     private int _owed;
     private int _read;
     private bool _range;
+    private bool _lead;
     private Exception? _failure;
 
     public ChainEvent Current { get; private set; } = default!;
@@ -143,14 +150,32 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
                     {
                         throw new InvalidOperationException($"The peer ended a block range {_announced.Count} short of the blocks it announced.");
                     }
-                    if (_blocks!.Current.Block.Hash != new BlockHash(ChainSyncHeader.Decode(_announced.Peek().Payload.Raw).ExtractPoint().Hash))
+                    Block block = _blocks!.Current.Block;
+                    if (_lead)
+                    {
+                        _lead = false;
+                        _previous = HeaderOf(block);
+                        break;
+                    }
+                    if (block.Hash != new BlockHash(ChainSyncHeader.Decode(_announced.Peek().Payload.Raw).ExtractPoint().Hash))
                     {
                         throw new InvalidOperationException("The peer sent a block other than the one it announced.");
                     }
-                    Current = new RollForward(_blocks!.Current.Block, _announced.Dequeue().Tip);
-                    if (_announced.Count != 0) { return true; }
-                    if (!Park(_blocks!.MoveNextAsync(), Wait.RangeEnd)) { return false; }
-                    continue;
+                    if (block is DijkstraBlock { Body.LeiosCertificate: not null } certified)
+                    {
+                        if (leios is null) { throw new InvalidOperationException("The block has its transactions in an endorser block, which a peer serves from node-to-node version 16 on."); }
+                        if (_previous is not { } previous || LeiosFetch.AnnouncedFor(certified, previous) is null)
+                        {
+                            throw new InvalidOperationException("The peer sent a block with a Leios certificate after a block that is not the one before it or announced no endorser block.");
+                        }
+                        if (!Park(leios.CompleteBlockAsync(block, previous, _token), Wait.Endorsed)) { return false; }
+                        continue;
+                    }
+                    _fetched = block;
+                    break;
+                case Wait.Endorsed:
+                    _fetched = ((Task<Block>)_task!).GetAwaiter().GetResult();
+                    break;
                 case Wait.RangeEnd:
                     if (_block.GetResult()) { throw new InvalidOperationException("The peer sent more blocks than the range asked for."); }
                     _blocks = null;
@@ -163,7 +188,16 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
             if (_turn is null)
             {
                 _turn = chain.Follows.Take();
-                if (!Park(chain.FindIntersectionAsync([from], _token), Wait.Intersection)) { return false; }
+                if (!Park(chain.FindIntersectionAsync([_point!], _token), Wait.Intersection)) { return false; }
+            }
+            else if (_fetched is { } next)
+            {
+                _fetched = null;
+                _previous = HeaderOf(next);
+                _point = null;
+                Current = new RollForward(next, _announced.Dequeue().Tip);
+                if (_announced.Count != 0) { return true; }
+                if (!Park(_blocks!.MoveNextAsync(), Wait.RangeEnd)) { return false; }
             }
             else if (_blocks is not null)
             {
@@ -172,11 +206,15 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
             else if (_range)
             {
                 _range = false;
-                if (!Park(fetch!.RequestRangeAsync(PointOf(_announced.Peek()), PointOf(_newest!), _token), Wait.Range)) { return false; }
+                N2NMessageRollForward first = _announced.Peek();
+                _lead = _point is not null && HasCertificate(first);
+                if (!Park(fetch!.RequestRangeAsync(_lead ? _point! : PointOf(first), PointOf(_newest!), _token), Wait.Range)) { return false; }
             }
             else if (_rollback is { } back)
             {
                 _rollback = null;
+                _previous = null;
+                _point = back.Point;
                 Current = new RollBackward(back.Point, back.Tip);
                 return true;
             }
@@ -217,6 +255,13 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
                 throw new InvalidOperationException($"Unexpected chain-sync reply {reply.GetType().Name}.");
         }
     }
+
+    private static bool HasCertificate(N2NMessageRollForward header) =>
+        ChainSyncHeader.Decode(header.Payload.Raw) is { Variant: 7 } dijkstra &&
+        CborSerializer.Deserialize<BlockHeader>(dijkstra.HeaderCbor).HeaderBody is DijkstraHeaderBody { BodyContainsLeiosCertificate: true };
+
+    /// <summary>The header that can announce an endorser block: a Dijkstra block's, or null.</summary>
+    private static BlockHeader? HeaderOf(Block block) => block is DijkstraBlock dijkstra ? dijkstra.Header : null;
 
     private static Point PointOf(N2NMessageRollForward header)
     {
