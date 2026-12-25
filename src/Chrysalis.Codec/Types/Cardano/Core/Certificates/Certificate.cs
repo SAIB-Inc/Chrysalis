@@ -210,7 +210,7 @@ public readonly partial record struct UpdateDrepCert : ICborType
     [CborOrder(2), CborNullable] public partial Anchor? Anchor { get; }
 }
 
-/// <summary>Experimental until node 12.0: a pool registration of eleven elements, the BLS key after the VRF key; one without the key keeps the ten-element `PoolRegistration`.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: a pool registration of eleven elements, the BLS key after the VRF key; one without the key keeps the ten-element `PoolRegistration`.</summary>
 [CborSerializable]
 [CborList]
 [CborIndex(3)]
@@ -229,7 +229,7 @@ public readonly partial record struct PoolRegistrationWithBlsKey : ICborType
     [CborOrder(10), CborNullable] public partial PoolMetadata? PoolMetadata { get; }
 }
 
-/// <summary>Experimental until node 12.0: a BLS public key and its proof of possession.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: a BLS public key and its proof of possession.</summary>
 [CborSerializable]
 [CborList]
 public readonly partial record struct BlsKey : ICborType

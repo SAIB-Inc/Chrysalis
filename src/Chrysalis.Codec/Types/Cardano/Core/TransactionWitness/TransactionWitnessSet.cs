@@ -37,7 +37,7 @@ public readonly partial record struct AlonzoTransactionWitnessSet : ICborType
     [CborProperty(5)] public partial Redeemers? Redeemers { get; }
 }
 
-/// <summary>Experimental until node 12.0: the witness set of a Dijkstra transaction, keys 0 to 8 (8 holds the Plutus V4 scripts).</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: the witness set of a Dijkstra transaction, keys 0 to 8 (8 holds the Plutus V4 scripts).</summary>
 [CborSerializable]
 [CborMap]
 public readonly partial record struct DijkstraTransactionWitnessSet : ICborType

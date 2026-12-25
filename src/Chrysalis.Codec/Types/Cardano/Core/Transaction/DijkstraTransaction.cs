@@ -7,7 +7,7 @@ using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 
 namespace Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
-/// <summary>Experimental until node 12.0: a submitted Dijkstra transaction, <c>[body, witness set, auxiliary data / nil]</c>.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: a submitted Dijkstra transaction, <c>[body, witness set, auxiliary data / nil]</c>.</summary>
 [CborSerializable]
 [CborList]
 public readonly partial record struct DijkstraTransaction : ICborType
@@ -17,7 +17,7 @@ public readonly partial record struct DijkstraTransaction : ICborType
     [CborOrder(2), CborNullable] public partial AuxiliaryData? AuxiliaryData { get; }
 }
 
-/// <summary>Experimental until node 12.0: the older submitted form, <c>[body, witness set, true, auxiliary data / nil]</c>; the flag must be <c>true</c>.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: the older submitted form, <c>[body, witness set, true, auxiliary data / nil]</c>; the flag must be <c>true</c>.</summary>
 [CborSerializable]
 [CborList]
 public readonly partial record struct DijkstraLegacyTransaction : ICborType
@@ -28,7 +28,7 @@ public readonly partial record struct DijkstraLegacyTransaction : ICborType
     [CborOrder(3), CborNullable] public partial AuxiliaryData? AuxiliaryData { get; }
 }
 
-/// <summary>Experimental until node 12.0: a Dijkstra transaction body: Conway's keys with 14 as the guards, and keys 23 to 27.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: a Dijkstra transaction body: Conway's keys with 14 as the guards, and keys 23 to 27.</summary>
 [CborSerializable]
 [CborMap]
 public readonly partial record struct DijkstraTransactionBody : ICborType
@@ -62,7 +62,7 @@ public readonly partial record struct DijkstraTransactionBody : ICborType
     [CborProperty(27)] public partial CborMap<RewardAccount, AccountBalanceInterval>? StartingAccountBalanceIntervals { get; }
 }
 
-/// <summary>Experimental until node 12.0: a sub-transaction, <c>[sub body, witness set, auxiliary data / nil]</c>.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: a sub-transaction, <c>[sub body, witness set, auxiliary data / nil]</c>.</summary>
 [CborSerializable]
 [CborList]
 public readonly partial record struct DijkstraSubTransaction : ICborType
@@ -72,7 +72,7 @@ public readonly partial record struct DijkstraSubTransaction : ICborType
     [CborOrder(2), CborNullable] public partial AuxiliaryData? AuxiliaryData { get; }
 }
 
-/// <summary>Experimental until node 12.0: the body of a sub-transaction: nineteen keys (no fee, collateral, sub-transactions or starting intervals).</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: the body of a sub-transaction: nineteen keys (no fee, collateral, sub-transactions or starting intervals).</summary>
 [CborSerializable]
 [CborMap]
 public readonly partial record struct DijkstraSubTransactionBody : ICborType
@@ -100,31 +100,31 @@ public readonly partial record struct DijkstraSubTransactionBody : ICborType
     [CborProperty(26)] public partial CborMap<RewardAccount, AccountBalanceInterval>? AccountBalanceIntervals { get; }
 }
 
-/// <summary>Experimental until node 12.0: a guard, either an address key hash or a credential.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: a guard, either an address key hash or a credential.</summary>
 [CborSerializable]
 [CborUnion]
 public readonly partial union Guard(GuardKeyHash, Credential) : ICborType;
 
-/// <summary>Experimental until node 12.0: the key-hash form of a <see cref="Guard"/>, written as a bare byte string. The generator takes no <c>KeyHash</c> as a union case, so the bytes are held here.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: the key-hash form of a <see cref="Guard"/>, written as a bare byte string. The generator takes no <c>KeyHash</c> as a union case, so the bytes are held here.</summary>
 [CborSerializable]
 public readonly partial record struct GuardKeyHash : ICborType
 {
     [CborOrder(0)] public partial ReadOnlyMemory<byte> Hash { get; }
 }
 
-/// <summary>Experimental until node 12.0: the value of a required top-level guard, a datum or <c>nil</c>. The generator has no map with <c>nil</c> values, so the nil sits in this wrapper (written as the bare datum or <c>nil</c>).</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: the value of a required top-level guard, a datum or <c>nil</c>. The generator has no map with <c>nil</c> values, so the nil sits in this wrapper (written as the bare datum or <c>nil</c>).</summary>
 [CborSerializable]
 public readonly partial record struct RequiredGuardDatum : ICborType
 {
     [CborOrder(0), CborNullable] public partial PlutusData? Datum { get; }
 }
 
-/// <summary>Experimental until node 12.0: an account balance interval: two bounds (one may be <c>nil</c>) or one exact amount.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: an account balance interval: two bounds (one may be <c>nil</c>) or one exact amount.</summary>
 [CborSerializable]
 [CborUnion]
 public readonly partial union AccountBalanceInterval(AccountBalanceBounds, AccountBalanceExact) : ICborType;
 
-/// <summary>Experimental until node 12.0: <c>[inclusive lower bound, exclusive upper bound]</c>, at most one of them <c>nil</c>.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: <c>[inclusive lower bound, exclusive upper bound]</c>, at most one of them <c>nil</c>.</summary>
 [CborSerializable]
 [CborList]
 public readonly partial record struct AccountBalanceBounds : ICborType
@@ -133,7 +133,7 @@ public readonly partial record struct AccountBalanceBounds : ICborType
     [CborOrder(1), CborNullable] public partial ulong? ExclusiveUpperBound { get; }
 }
 
-/// <summary>Experimental until node 12.0: an exact balance, one coin amount.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: an exact balance, one coin amount.</summary>
 [CborSerializable]
 public readonly partial record struct AccountBalanceExact : ICborType
 {

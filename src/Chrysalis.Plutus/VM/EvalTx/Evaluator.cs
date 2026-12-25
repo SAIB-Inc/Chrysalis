@@ -13,8 +13,8 @@ namespace Chrysalis.Plutus.VM.EvalTx;
 public static class Evaluator
 {
     /// <summary>The protocol version of the current networks and the default of <c>ScriptContextBuilder.EvaluateTx</c>: 11.
-    /// <c>EvaluateScript</c> also accepts 12 (Dijkstra) with the rules of plutus 1.71.0.0 (node 11.2.1), experimental until the Dijkstra hard-fork node.
-    /// Protocol version 12 and Plutus V4 are experimental and follow the node's pinned Plutus; batch 7 builtins are present but not yet enabled by any network.</summary>
+    /// <c>EvaluateScript</c> also accepts 12 (Dijkstra) with the rules of plutus 1.71.0.0 (node 11.2.1); they are experimental and can change until mainnet enters the Dijkstra era.
+    /// Protocol version 12 and Plutus V4 are experimental and follow the node's pinned Plutus; batch 7 builtins are present but not yet enabled on mainnet.</summary>
     public const int LatestProtocolVersion = Availability.VanRossem;
 
     /// <summary>

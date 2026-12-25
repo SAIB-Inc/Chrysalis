@@ -79,7 +79,7 @@ public readonly partial record struct BabbageProtocolParamUpdate : ICborType
     [CborProperty(24)] public partial ulong? MaxCollateralInputs { get; }
 }
 
-/// <summary>Experimental until node 12.0: a protocol parameter update read as Dijkstra, Conway's keys and keys 34 to 56.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: a protocol parameter update read as Dijkstra, Conway's keys and keys 34 to 56.</summary>
 [CborSerializable]
 [CborMap]
 public readonly partial record struct DijkstraProtocolParamUpdate : ICborType
@@ -138,10 +138,10 @@ public readonly partial record struct DijkstraProtocolParamUpdate : ICborType
     [CborProperty(55)] public partial ulong? RefInputsCostPerMultiAssetByte { get; }
     [CborProperty(56)] public partial ulong? RefInputsCostPerDatumByte { get; }
 
-    /// <summary>Experimental until node 12.0: true when this update clears the pledge-leverage limit (key 38 is present and nil).</summary>
+    /// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: true when this update clears the pledge-leverage limit (key 38 is present and nil).</summary>
     public bool ClearsMaxPledgeLeverage => ProtocolUpdateWire.IsNil(Raw, 38);
 
-    /// <summary>Experimental until node 12.0: true when this update clears the Peras bootstrap round (key 53 is present and nil).</summary>
+    /// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: true when this update clears the Peras bootstrap round (key 53 is present and nil).</summary>
     public bool ClearsPerasBootstrapRound => ProtocolUpdateWire.IsNil(Raw, 53);
 }
 

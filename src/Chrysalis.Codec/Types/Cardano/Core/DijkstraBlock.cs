@@ -6,7 +6,7 @@ using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 
 namespace Chrysalis.Codec.Types.Cardano.Core;
 
-/// <summary>Experimental until node 12.0: a Dijkstra block, wire era 8: <c>[header, [[* transaction], leios certificate / nil, peras certificate / nil]]</c>.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: a Dijkstra block, wire era 8: <c>[header, [[* transaction], leios certificate / nil, peras certificate / nil]]</c>.</summary>
 /// <remarks>The header is <see cref="BlockHeader"/>: the twelve-field header body that node 12.0.0 writes reads as <see cref="DijkstraHeaderBody"/>, and the ten-field one that node 11.2.1 wrote as <see cref="BabbageHeaderBody"/>.</remarks>
 [CborSerializable]
 [CborList]
@@ -16,7 +16,7 @@ public readonly partial record struct DijkstraBlock : ICborType
     [CborOrder(1)] public partial DijkstraBlockBody Body { get; }
 }
 
-/// <summary>Experimental until node 12.0: the body of a Dijkstra block, the transactions and the two optional certificates.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: the body of a Dijkstra block, the transactions and the two optional certificates.</summary>
 [CborSerializable]
 [CborList]
 public readonly partial record struct DijkstraBlockBody : ICborType
@@ -26,7 +26,7 @@ public readonly partial record struct DijkstraBlockBody : ICborType
     [CborOrder(2), CborNullable] public partial ReadOnlyMemory<byte>? PerasCertificate { get; }
 }
 
-/// <summary>Experimental until node 12.0: a transaction as a block holds it: <c>[body, witness set, auxiliary data / nil, valid]</c>, the flag last (not the submitted form of <see cref="DijkstraLegacyTransaction"/>).</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: a transaction as a block holds it: <c>[body, witness set, auxiliary data / nil, valid]</c>, the flag last (not the submitted form of <see cref="DijkstraLegacyTransaction"/>).</summary>
 [CborSerializable]
 [CborList]
 public readonly partial record struct DijkstraBlockTransaction : ICborType
@@ -37,7 +37,7 @@ public readonly partial record struct DijkstraBlockTransaction : ICborType
     [CborOrder(3)] public partial bool IsValid { get; }
 }
 
-/// <summary>Experimental until node 12.0: a Leios certificate, the signers' bit field and a 48-byte signature.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: a Leios certificate, the signers' bit field and a 48-byte signature.</summary>
 [CborSerializable]
 [CborList]
 public readonly partial record struct LeiosCertificate : ICborType

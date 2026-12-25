@@ -101,7 +101,7 @@ public static class TransactionWitnessSetExtensions
         };
 
         /// <summary>
-        /// Gets the Plutus V4 script set (key 8 of a Dijkstra witness set), if present; always null for the other eras. Experimental until node 12.0.
+        /// Gets the Plutus V4 script set (key 8 of a Dijkstra witness set), if present; always null for the other eras. Experimental: its form can change until mainnet enters the Dijkstra era.
         /// </summary>
         public CborList<ReadOnlyMemory<byte>>? PlutusV4Scripts => self switch
         {

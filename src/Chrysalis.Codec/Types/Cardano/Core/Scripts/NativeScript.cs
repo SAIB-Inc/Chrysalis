@@ -63,7 +63,7 @@ public readonly partial record struct InvalidHereafter : ICborType
     [CborOrder(1)] public partial ulong Slot { get; }
 }
 
-/// <summary>Experimental until node 12.0: the native script `[6, credential]`, which holds when the credential is among the transaction's guards.</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: the native script `[6, credential]`, which holds when the credential is among the transaction's guards.</summary>
 [CborSerializable]
 [CborList]
 [CborIndex(6)]

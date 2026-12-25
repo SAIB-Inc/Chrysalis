@@ -261,7 +261,7 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the guards (key 14, the required signers' successor) of a Dijkstra body; always null for the other eras. Experimental until node 12.0.
+        /// Gets the guards (key 14, the required signers' successor) of a Dijkstra body; always null for the other eras. Experimental: its form can change until mainnet enters the Dijkstra era.
         /// </summary>
         public CborList<Guard>? Guards => self switch
         {
@@ -271,7 +271,7 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the sub-transactions (key 23) of a Dijkstra body; always null for the other eras. Experimental until node 12.0.
+        /// Gets the sub-transactions (key 23) of a Dijkstra body; always null for the other eras. Experimental: its form can change until mainnet enters the Dijkstra era.
         /// </summary>
         public CborList<DijkstraSubTransaction>? SubTransactions => self switch
         {
@@ -281,7 +281,7 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the direct deposits (key 25) of a Dijkstra body; always null for the other eras. Experimental until node 12.0.
+        /// Gets the direct deposits (key 25) of a Dijkstra body; always null for the other eras. Experimental: its form can change until mainnet enters the Dijkstra era.
         /// </summary>
         public CborMap<RewardAccount, ulong>? DirectDeposits => self switch
         {
@@ -291,7 +291,7 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the account balance intervals (key 26) of a Dijkstra body; always null for the other eras. Experimental until node 12.0.
+        /// Gets the account balance intervals (key 26) of a Dijkstra body; always null for the other eras. Experimental: its form can change until mainnet enters the Dijkstra era.
         /// </summary>
         public CborMap<RewardAccount, AccountBalanceInterval>? AccountBalanceIntervals => self switch
         {
@@ -301,7 +301,7 @@ public static class TransactionBodyExtensions
         };
 
         /// <summary>
-        /// Gets the starting account balance intervals (key 27) of a Dijkstra body; always null for the other eras. Experimental until node 12.0.
+        /// Gets the starting account balance intervals (key 27) of a Dijkstra body; always null for the other eras. Experimental: its form can change until mainnet enters the Dijkstra era.
         /// </summary>
         public CborMap<RewardAccount, AccountBalanceInterval>? StartingAccountBalanceIntervals => self switch
         {
@@ -326,7 +326,7 @@ public static class TransactionBodyExtensions
     }
 
     /// <summary>
-    /// Gets the required top-level guards (key 24) of a Dijkstra body. Experimental until node 12.0.
+    /// Gets the required top-level guards (key 24) of a Dijkstra body. Experimental: its form can change until mainnet enters the Dijkstra era.
     /// </summary>
     /// <param name="self">The transaction body instance.</param>
     /// <returns>The guards with their datums, or null (always null for the other eras). Each call builds a new dictionary (it allocates).</returns>

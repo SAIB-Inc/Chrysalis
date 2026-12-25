@@ -43,7 +43,7 @@ public readonly partial record struct PlutusV3Script : ICborType
     [CborOrder(1)] public partial ReadOnlyMemory<byte> ScriptBytes { get; }
 }
 
-/// <summary>Experimental until node 12.0: a Plutus V4 script, `[4, bytes]` (the ledger's golden transaction carries it).</summary>
+/// <summary>Experimental, its form can change until mainnet enters the Dijkstra era: a Plutus V4 script, `[4, bytes]` (the ledger's golden transaction carries it).</summary>
 [CborSerializable]
 [CborList]
 [CborIndex(4)]

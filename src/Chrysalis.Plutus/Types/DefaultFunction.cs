@@ -6,7 +6,7 @@ namespace Chrysalis.Plutus.Types;
 /// Ledger language and protocol availability is separate (see VM/EvalTx/Availability.cs).
 /// </summary>
 /// <remarks>Values are Flat tags defined by the Plutus Builtins.hs instance Flat DefaultFun.
-/// Experimental: batch 7 (tags 101 to 105) follows the node's pinned Plutus. It is present but not yet enabled by any network,
+/// Experimental: batch 7 (tags 101 to 105) follows the node's pinned Plutus. It is present but not yet enabled on mainnet,
 /// so the ledger paths refuse it; only the raw evaluator runs it.</remarks>
 public enum DefaultFunction
 {

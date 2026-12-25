@@ -66,7 +66,7 @@ public static class AuxiliaryDataExtensions
         };
 
         /// <summary>
-        /// Gets the Plutus V4 script set from the auxiliary data, if present. Experimental until node 12.0.
+        /// Gets the Plutus V4 script set from the auxiliary data, if present. Experimental: its form can change until mainnet enters the Dijkstra era.
         /// </summary>
         /// <remarks>
         /// Key 5 has no member of its own, since a member would make every auxiliary data map 16 bytes larger. The scripts stay in the map's raw bytes, which re-encode as read,
