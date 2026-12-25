@@ -57,6 +57,16 @@ public class ByteStringTagTests
     }
 
     [Fact]
+    public void PlutusConstructorFieldsTakeNoSecondTag()
+    {
+        // plutus-core's Data decoder reads the field list right after a constructor's tag, or after the alternative of the tag-102 form.
+        AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusListValue.Read(Convert.FromHexString("D879D9010281820102"))),
+            "Chrysalis.Codec.Test.PlutusListValue", 2, "array", "semantic tag");
+        AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusListDatum.Read(Convert.FromHexString("D8668200D9010282820102820304"))),
+            "Chrysalis.Codec.Test.PlutusListDatum", 4, "array", "semantic tag");
+    }
+
+    [Fact]
     public void PlutusListsTakeNoTag()
     {
         PlutusListDatum datum = PlutusListDatum.Read(Convert.FromHexString("D87982820102820304"));
@@ -72,6 +82,17 @@ public class ByteStringTagTests
         AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusListValue.Read(Convert.FromHexString("D87981D87A820102"))),
             "Chrysalis.Codec.Test.PlutusListValue.Prices", 3, "array", "semantic tag");
     }
+
+    [Fact]
+    public void PlutusCborListsTakeNoSetTag()
+    {
+        // conway.cddl's plutus_data has no tag 258, and plutus-core's Data decoder reads a constructor's fields from a bare list header.
+        Assert.Equal([1L, 2L], PlutusCborListDatum.Read(Convert.FromHexString("D87981820102")).Prices);
+        AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusCborListDatum.Read(Convert.FromHexString("D87981D90102820102"))),
+            "Chrysalis.Codec.Test.PlutusCborListDatum.Prices", 3, "array", "semantic tag");
+        AssertRefused(Assert.Throws<CborDecodeException>(() => AnyAlt.Read(Convert.FromHexString("D879D9010280"))),
+            "Chrysalis.Codec.Test.AnyAlt.Fields", 2, "array", "semantic tag");
+    }
 }
 
 [PlutusData(0)]
@@ -79,6 +100,9 @@ public partial record PlutusBytesDatum([CborOrder(0)] byte[] Owner) : CborRecord
 
 [PlutusData(0)]
 public partial record PlutusListDatum([CborOrder(0)] List<long> Prices, [CborOrder(1)] PlutusPair Pair) : CborRecord;
+
+[PlutusData(0)]
+public partial record PlutusCborListDatum([CborOrder(0)] CborList<long> Prices) : CborRecord;
 
 [CborSerializable, CborList]
 public partial record PlutusPair([CborOrder(0)] long A, [CborOrder(1)] long B) : CborRecord;

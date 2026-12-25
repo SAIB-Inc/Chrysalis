@@ -910,6 +910,8 @@ public sealed partial class CborSerializerCodeGen
             GetListArityBounds(metadata, out int min, out int max);
             string arity = min == max ? $"{max}" : $"{min}..{max}";
             _ = sb.AppendLine("int _arrayStart = data.Length - reader.Buffer.Length;");
+            // Plutus data takes no tag between a constructor's tag, or the alternative of the tag-102 form, and its field list.
+            if (metadata.SerializationType == SerializationType.Constr) { _ = sb.AppendLine(PlutusTagGuard(metadata.FullyQualifiedName, "array")); }
             _ = sb.AppendLine("reader.ReadBeginArray();");
             _ = sb.AppendLine("int arraySize = reader.ReadSize();");
             _ = sb.AppendLine("bool isIndefiniteArray = arraySize == -1;");
