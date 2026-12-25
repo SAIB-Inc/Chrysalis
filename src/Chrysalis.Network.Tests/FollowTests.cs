@@ -45,6 +45,8 @@ public sealed class FollowTests
         {
             InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => NextAsync(missing));
             Assert.Equal("The node does not have the point to follow from on its chain.", refusal.Message);
+            // A later move fails alike, from the same failure.
+            Assert.Same(refusal, await Assert.ThrowsAsync<InvalidOperationException>(() => NextAsync(missing)));
             // One intersect request and no chain-sync request for a block.
             Assert.Equal([$"intersect {AnchorText}"], Sent(bearer));
         }
@@ -111,6 +113,7 @@ public sealed class FollowTests
     [InlineData("none")]
     [InlineData("short")]
     [InlineData("long")]
+    [InlineData("other")]
     public async Task APeerRangeThatDoesNotMatchItsHeadersFailsTheFollow(string kind)
     {
         Wire wire = Wire.Load();
@@ -121,6 +124,7 @@ public sealed class FollowTests
             "none" => [NoBlocks],
             "short" => [StartBatch, wire.BodyA, BatchDone],
             "long" => [StartBatch, wire.BodyA, wire.BodyB, wire.BodyA, BatchDone],
+            "other" => [StartBatch, wire.BodyB, wire.BodyA, BatchDone],
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         await FeedAsync(bearer, client.ChainSync.Protocol, wire.Found, wire.Rollback, wire.HeaderA, wire.HeaderB);
@@ -129,12 +133,12 @@ public sealed class FollowTests
         await using IAsyncEnumerator<ChainEvent> events = follow.GetAsyncEnumerator(CancellationToken.None);
 
         _ = Assert.IsType<RollBackward>(await NextAsync(events));
-        if (kind != "none")
+        if (kind is "short" or "long")
         {
             Assert.StartsWith($"forward {wire.PointA} ", DescribeEvent(await NextAsync(events)), StringComparison.Ordinal);
         }
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() => NextAsync(events));
-        Assert.Contains(kind switch { "none" => "2 short of the blocks it announced", "short" => "1 short of the blocks it announced", _ => "more blocks than the range asked for" }, failure.Message, StringComparison.Ordinal);
+        Assert.Contains(kind switch { "none" => "2 short of the blocks it announced", "short" => "1 short of the blocks it announced", "other" => "a block other than the one it announced", _ => "more blocks than the range asked for" }, failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -219,6 +223,28 @@ public sealed class FollowTests
         }
         Assert.Equal(length, bearer.Output.Bytes.Length);
         Assert.False(client.Completion.IsCompleted);
+    }
+
+    [Fact]
+    public async Task ARefusedFollowMovesOnceTheFollowHoldingTheProtocolIsDisposed()
+    {
+        Wire wire = Wire.Load();
+        using SendBearer bearer = new();
+        await using NodeClient client = await ReplyLimitTests.StartedNodeAsync(bearer, new ManualClock(), TestContext.Current.CancellationToken);
+        await FeedAsync(bearer, client.ChainSync.Protocol, wire.Found, wire.Rollback, wire.Found, wire.Rollback);
+        await using IAsyncEnumerator<ChainEvent> waiting = client.Follow(Anchor, TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+
+        await using (IAsyncEnumerator<ChainEvent> first = client.Follow(Anchor, TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken))
+        {
+            _ = Assert.IsType<RollBackward>(await NextAsync(first));
+            InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => NextAsync(waiting));
+            Assert.StartsWith("Another request on this protocol has not finished", refusal.Message, StringComparison.Ordinal);
+        }
+
+        // The refusal is not kept: once the first follow is disposed, the same enumerator takes the protocol and follows.
+        _ = Assert.IsType<RollBackward>(await NextAsync(waiting));
+        List<string> expected = [$"intersect {AnchorText}", "next", $"intersect {AnchorText}", "next"];
+        Assert.Equal(expected, Sent(bearer));
     }
 
     [Theory]
@@ -490,7 +516,7 @@ public sealed class FollowTests
     }
 
     /// <summary>Writes each payload as responder segments of at most the send size, one write per segment, before the client asks.</summary>
-    private static async Task FeedAsync(SendBearer bearer, ProtocolType protocol, params byte[][] payloads)
+    internal static async Task FeedAsync(SendBearer bearer, ProtocolType protocol, params byte[][] payloads)
     {
         foreach (byte[] payload in payloads)
         {

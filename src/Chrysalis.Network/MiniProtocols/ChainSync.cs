@@ -184,10 +184,11 @@ public class ChainSync
     /// Until every reply is received with <see cref="ReceiveNextResponseAsync"/>, <see cref="FindIntersectionAsync"/>, <see cref="NextRequestAsync"/> and <see cref="DoneAsync"/> are refused.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="count"/> exceeds <see cref="MaxNextRequestBatch"/> requests in one batch. No requests are written.
+    /// <paramref name="count"/> is negative or exceeds <see cref="MaxNextRequestBatch"/> requests in one batch. No requests are written.
     /// </exception>
     public async Task SendNextRequestBatchAsync(int count, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
         await _channel.WriteBatchRawSegmentsAsync(_preEncodedNextRequest, count, cancellationToken).ConfigureAwait(false);
         _ = Interlocked.Add(ref _owed, count);
     }

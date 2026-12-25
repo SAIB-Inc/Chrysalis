@@ -251,7 +251,7 @@ internal static class Program
                         case MessageRollBackward rollBackward:
                             inFlight--;
                             Console.WriteLine($"rollback to {FormatPoint(rollBackward.Point)}");
-                            batch.Clear();
+                            RollBack(batch, rollBackward.Point);
                             break;
                         case MessageAwaitReply:
                             reachedTip = true;
@@ -387,7 +387,7 @@ internal static class Program
 
     #region BlockFetch
 
-    private static async Task<int> RunBlockFetch(PeerClient peer, Options options, CancellationToken ct)
+    internal static async Task<int> RunBlockFetch(PeerClient peer, Options options, CancellationToken ct)
     {
         Point startPoint = (options.Slot is not null && options.Hash is not null)
             ? Point.Specific(options.Slot.Value, BlockHash.Parse(options.Hash))
@@ -457,6 +457,10 @@ internal static class Program
                             batch.Add(headerPoint);
                         }
                     }
+                    else if (response is MessageRollBackward rollBackward)
+                    {
+                        RollBack(batch, rollBackward.Point);
+                    }
                     else if (response is MessageAwaitReply)
                     {
                         atTip = true;
@@ -525,6 +529,11 @@ internal static class Program
             _undecodable++;
         }
     }
+
+    // A rollback keeps the headers up to its point and drops the ones after it, by slot, which never falls along a chain
+    // (a Byron epoch-boundary block can share its slot with the next block).
+    private static void RollBack(List<Point> batch, Point point) =>
+        _ = batch.RemoveAll(header => point is not SpecificPoint back || (header is SpecificPoint kept && kept.Slot > back.Slot));
 
     #endregion
 

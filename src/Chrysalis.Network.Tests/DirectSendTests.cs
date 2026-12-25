@@ -132,6 +132,19 @@ public sealed class DirectSendTests
         }
     }
 
+    [Fact]
+    public async Task ChainSyncNextRequestBatchRefusesANegativeCount()
+    {
+        using SendBearer bearer = new();
+        using Plexer plexer = new(bearer);
+        ChainSync sync = new(plexer.SubscribeClient(ProtocolType.NodeChainSync), ProtocolType.NodeChainSync);
+
+        ArgumentOutOfRangeException rejected = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => sync.SendNextRequestBatchAsync(-5, TestContext.Current.CancellationToken));
+        Assert.Equal("count", rejected.ParamName);
+        Assert.Equal(0, bearer.Output.Flushes);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

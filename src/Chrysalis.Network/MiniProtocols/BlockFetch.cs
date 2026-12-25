@@ -178,6 +178,8 @@ public class BlockFetch(AgentChannel channel)
     /// <param name="point">The point identifying the block to fetch.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>The deserialized block, or null when the peer has no block at <paramref name="point"/> (it answers NoBlocks); a missing block is never returned as a default <typeparamref name="T"/>.</returns>
+    /// <remarks>The block is not checked against <paramref name="point"/>: a peer can send another block, or several, of which the last is returned.
+    /// A block's hash covers its header only: when the peer is not trusted, compare the hash and check the body against the header's body hash.</remarks>
     public async Task<T?> FetchSingleAsync<T>(Point point, CancellationToken cancellationToken = default) where T : struct, ICborType
     {
         await RequestRangeAsync(point, point, cancellationToken).ConfigureAwait(false);

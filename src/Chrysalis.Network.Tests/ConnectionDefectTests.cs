@@ -159,4 +159,12 @@ public sealed class ConnectionDefectTests
             () => TcpBearer.ConnectOrDisposeAsync(client, "127.0.0.1", PeerWire.ClosedPort(), CancellationToken.None));
         Assert.True(socket.SafeHandle.IsClosed);
     }
+
+    [Fact]
+    public void ATcpBearerSocketHasKeepAliveOn()
+    {
+        using TcpClient client = new();
+        TcpBearer.ConfigureSocket(client);
+        Assert.NotEqual(0, (int)client.Client.GetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive)!);
+    }
 }

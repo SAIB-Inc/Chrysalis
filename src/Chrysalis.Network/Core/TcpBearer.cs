@@ -32,13 +32,14 @@ public sealed class TcpBearer : IBearer
     }
 
     /// <summary>
-    /// Configures socket options for optimal throughput.
+    /// Configures socket options for throughput, and keep-alive probes so that a path that dies without a close ends the connection.
     /// </summary>
-    private static void ConfigureSocket(TcpClient client)
+    internal static void ConfigureSocket(TcpClient client)
     {
         client.NoDelay = true;
         client.SendBufferSize = 131_072;
         client.ReceiveBufferSize = 262_144;
+        client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
     }
 
     /// <summary>

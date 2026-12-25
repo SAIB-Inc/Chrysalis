@@ -123,6 +123,44 @@ public sealed class NetworkCliTests
         Assert.Equal(0, await run.WaitAsync(PeerWire.Deadline, CancellationToken.None));
     }
 
+    /// <summary>A rollback inside a batch keeps the headers up to its point: the block of the header before it is still fetched.</summary>
+    [Fact]
+    public async Task ChainSyncN2N_RollbackInsideABatch_FetchesTheHeadersUpToItsPoint()
+    {
+        FollowTests.Wire wire = FollowTests.Wire.Load();
+        using SendBearer bearer = new();
+        await using PeerClient peer = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), TestContext.Current.CancellationToken);
+        await FollowTests.FeedAsync(bearer, ProtocolType.NodeChainSync, wire.Found, wire.Rollback, wire.HeaderA, wire.HeaderB, wire.RollbackA);
+        await FollowTests.FeedAsync(bearer, ProtocolType.BlockFetch, [0x81, 0x02], wire.BodyA, [0x81, 0x05]);
+        using CancellationTokenSource cancel = new();
+        async Task<int> RunAsync() => await Program.RunChainSyncN2N(peer, 4, false, cancel.Token).ConfigureAwait(false);
+        Task<int> run = RunAsync();
+        await Receive.SharedReaderTests.UntilAsync(() => Sent(bearer).Count >= 6);
+
+        // The four requests are answered by the rollback to the anchor, A, B and the rollback to A: A is fetched before the next request.
+        Assert.Equal(["NodeChainSync", "next", "next", "next", "next", "BlockFetch"], Sent(bearer).GetRange(0, 6));
+        await cancel.CancelAsync();
+        Assert.Equal(0, await run.WaitAsync(PeerWire.Deadline, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>A rollback while a batch is collected drops the headers after its point, so the range asked for is on the peer's chain.</summary>
+    [Fact]
+    public async Task BlockFetch_RollbackWhileCollecting_DropsTheHeadersAfterItsPoint()
+    {
+        FollowTests.Wire wire = FollowTests.Wire.Load();
+        using SendBearer bearer = new();
+        await using PeerClient peer = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), TestContext.Current.CancellationToken);
+        await FollowTests.FeedAsync(bearer, ProtocolType.NodeChainSync, wire.Found, wire.Rollback, wire.HeaderB, wire.Rollback, wire.HeaderA, wire.HeaderB);
+        await FollowTests.FeedAsync(bearer, ProtocolType.BlockFetch, [0x81, 0x02], wire.BodyA, wire.BodyB, [0x81, 0x05]);
+        Assert.True(Program.TryParseOptions(["blockfetch", .. GivenOptions, "--blocks", "2"], out Program.Options options, out string? error), error);
+        async Task<int> RunAsync() => await Program.RunBlockFetch(peer, options, TestContext.Current.CancellationToken).ConfigureAwait(false);
+        Task<int> run = RunAsync();
+
+        Assert.Equal(0, await run.WaitAsync(PeerWire.Deadline, TestContext.Current.CancellationToken));
+        // B, then the rollback to the anchor, which drops B; two more requests bring A and B, fetched as one range, then the block-fetch done.
+        Assert.Equal(["NodeChainSync", "next", "next", "next", "next", "next", "BlockFetch", "BlockFetch"], Sent(bearer));
+    }
+
     private static List<string> Sent(SendBearer bearer) =>
         [.. SegmentSplitTests.Frames(bearer.Output.Bytes)
             .Where(frame => frame.Header.ProtocolId != ProtocolType.Handshake)

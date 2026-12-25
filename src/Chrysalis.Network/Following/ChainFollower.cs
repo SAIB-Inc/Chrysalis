@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks.Sources;
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -39,6 +40,7 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
     private int _owed;
     private int _read;
     private bool _range;
+    private Exception? _failure;
 
     public ChainEvent Current { get; private set; } = default!;
 
@@ -58,6 +60,9 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
 
     public ValueTask<bool> MoveNextAsync()
     {
+        // A follow that failed while it held the handler stays failed: a later move would go on from what the failure left, such as
+        // the node's own read pointer. A move refused the handler took nothing, so a later move asks for it again.
+        if (_failure is not null) { return ValueTask.FromException<bool>(_failure); }
         _move.Reset();
         short version = _move.Version;
         try
@@ -66,6 +71,7 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
         }
         catch (Exception error)
         {
+            if (_turn is not null) { _failure = error; }
             return ValueTask.FromException<bool>(error);
         }
     }
@@ -100,7 +106,7 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
         }
         catch (Exception error)
         {
-            _move.SetException(error);
+            _move.SetException(_failure = error);
             return;
         }
         if (moved) { _move.SetResult(true); }
@@ -136,6 +142,10 @@ internal sealed class ChainFollower(ChainSync chain, BlockFetch? fetch, Point fr
                     if (!_block.GetResult())
                     {
                         throw new InvalidOperationException($"The peer ended a block range {_announced.Count} short of the blocks it announced.");
+                    }
+                    if (_blocks!.Current.Block.Hash != new BlockHash(ChainSyncHeader.Decode(_announced.Peek().Payload.Raw).ExtractPoint().Hash))
+                    {
+                        throw new InvalidOperationException("The peer sent a block other than the one it announced.");
                     }
                     Current = new RollForward(_blocks!.Current.Block, _announced.Dequeue().Tip);
                     if (_announced.Count != 0) { return true; }
