@@ -8,7 +8,7 @@ namespace Chrysalis.Plutus.VM.EvalTx;
 /// <summary>
 /// Evaluator for Plutus scripts. Operates on raw bytes only — no Codec/Wallet dependencies.
 /// Chrysalis.Tx is responsible for CBOR deserialization and stitching transaction context.
-/// A budget bounds the units a script is charged, not the memory the evaluator takes: some list and data builtins copy a whole list at a constant price, so a script you do not know can take far more memory than its units suggest.
+/// A budget bounds the units a script is charged, not the memory the evaluator takes: insertCoin and dropPolicies copy a whole level of a value at a price that follows its depth, not its size, so a script you do not know can take far more memory than its units suggest.
 /// </summary>
 public static class Evaluator
 {

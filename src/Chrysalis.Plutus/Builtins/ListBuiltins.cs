@@ -1,5 +1,4 @@
 // Contains code adapted from Blaze (Apache-2.0); changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
-using System.Collections.Immutable;
 using System.Numerics;
 using Chrysalis.Plutus.Cek;
 using Chrysalis.Plutus.Types;
@@ -16,7 +15,7 @@ internal static class ListBuiltins
         {
             throw new EvaluationException("headList: empty list");
         }
-        return new VConstant(list.ElementAt(0));
+        return new VConstant(list.Head);
     }
 
     internal static CekValue TailList(CekValue[] args)
@@ -24,7 +23,7 @@ internal static class ListBuiltins
         ListConstant list = UnwrapListConstant(args[0]);
         return list.IsListEmpty
             ? throw new EvaluationException("tailList: empty list")
-            : new VConstant(list with { Offset = list.Offset + 1 });
+            : new VConstant(list.Drop(1));
     }
 
     internal static CekValue MkCons(CekValue[] args)
@@ -36,13 +35,7 @@ internal static class ListBuiltins
             throw new EvaluationException($"mkCons: type mismatch, expected {list.ItemType} got {elem.ConstantType}");
         }
 
-        ImmutableArray<Constant>.Builder builder = ImmutableArray.CreateBuilder<Constant>(list.Count + 1);
-        builder.Add(elem);
-        for (int i = 0; i < list.Count; i++)
-        {
-            builder.Add(list.ElementAt(i));
-        }
-        return new VConstant(new ListConstant(list.ItemType, builder.MoveToImmutable()));
+        return new VConstant(list.Cons(elem));
     }
 
     internal static CekValue NullList(CekValue[] args) => BoolResult(UnwrapListConstant(args[0]).IsListEmpty);
@@ -55,6 +48,6 @@ internal static class ListBuiltins
         ListConstant list = UnwrapListConstant(args[1]);
 
         int drop = n < 0 ? 0 : n > list.Count ? list.Count : (int)n;
-        return new VConstant(list with { Offset = list.Offset + drop });
+        return new VConstant(list.Drop(drop));
     }
 }
