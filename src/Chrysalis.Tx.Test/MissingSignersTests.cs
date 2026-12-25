@@ -1,8 +1,10 @@
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
+using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Wallet.Models.Keys;
@@ -66,6 +68,37 @@ public sealed class MissingSignersTests
         Assert.Equal(Sorted([first, second]), Sorted(tx.MissingSigners(utxos)));
         Assert.Empty(tx.Sign(firstKey).MissingSigners(utxos));
         Assert.Empty(tx.Sign(secondKey).MissingSigners(utxos));
+    }
+
+    // Lists inside each other, all, any and 1-of-1 in turn, around one key that has not signed: the bytes by hand from the ledger's native_script, the hash by b2sum -l 224 over 00 and those bytes.
+    // The last row fills a transaction of nearly the 16,384 bytes the network takes.
+    [Theory]
+    [InlineData(64, "a39e5e27d8052cc23339cf46f7dc41a19e12ab624caa8d741ef06d83")]
+    [InlineData(65, "2e4e271d91a4799de118994cf48b226e3544d53634f2f2b7b9f64947")]
+    [InlineData(4_800, "1f6441d793d211de606d69a56fb6cc71fc855d472f52c2ef0cb4dfed")]
+    public void ANativeScriptOfMoreThan64ListsInsideEachOtherIsRefused(int lists, string hash)
+    {
+        string script = string.Concat(Enumerable.Range(0, lists).Select(level => (level % 3) switch { 0 => "820181", 1 => "820281", _ => "83030181" })) + "8200" + ByteString28;
+        Transaction tx = Read("A3" + "00" + "81" + Input + "0180" + "0200", "A1" + "01" + "81" + script);
+        ResolvedInput spent = Spent([0x70, .. Convert.FromHexString(hash)]);
+        TransactionBuilder builder = new TransactionBuilder().AddInput(spent.Outref).AddNativeScript(NativeScript.Read(Convert.FromHexString(script)));
+
+        Func<IEnumerable<KeyHash>>[] walks = [() => tx.MissingSigners([spent]), () => WitnessRequirements.FromBuilder(builder, [spent]).VKeyHashes];
+        foreach (Func<IEnumerable<KeyHash>> walk in walks)
+        {
+            if (lists <= 64)
+            {
+                Assert.Equal(new string('a', 56), Assert.Single(walk()).ToString());
+            }
+            else
+            {
+                NotSupportedException error = Assert.Throws<NotSupportedException>(() => _ = walk());
+                Assert.Equal($"Native script {hash} holds more than 64 lists inside each other.", error.Message);
+            }
+        }
+
+        // A script that the transaction carries and does not need is not looked at.
+        Assert.Equal(new string('b', 56), Assert.Single(tx.MissingSigners([Spent([0x60, .. Enumerable.Repeat((byte)0xBB, 28)])])).ToString());
     }
 
     [Fact]

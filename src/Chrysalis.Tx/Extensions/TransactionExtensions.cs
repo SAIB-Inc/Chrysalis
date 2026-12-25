@@ -110,7 +110,7 @@ public static class TransactionExtensions
     /// and the keys under each native script it runs that its present witnesses do not already satisfy (time locks and guard conditions count as satisfied; under an unsatisfied any or n-of-k branch every unsigned key is listed).
     /// <paramref name="utxos"/> must hold the resolved output of every input, collateral input and reference input of the transaction; the first one missing throws <see cref="ArgumentException"/> naming its id and index.
     /// A Byron input throws <see cref="ArgumentException"/>, because its bootstrap witness has no key hash; a Dijkstra or legacy Dijkstra transaction throws <see cref="InvalidOperationException"/> as <see cref="AddWitnesses"/> does, because the walk covers none of its guards or sub-transactions;
-    /// a genesis key delegation or move-instantaneous-rewards certificate throws <see cref="NotSupportedException"/>, because Conway gives it no witness rule; an empty result means every required key has signed.
+    /// a genesis key delegation or move-instantaneous-rewards certificate throws <see cref="NotSupportedException"/>, because Conway gives it no witness rule; a native script it runs with a part inside more than 64 lists throws <see cref="NotSupportedException"/> too; an empty result means every required key has signed.
     /// </summary>
     public static IReadOnlyList<KeyHash> MissingSigners(this Transaction self, IReadOnlyCollection<ResolvedInput> utxos)
     {

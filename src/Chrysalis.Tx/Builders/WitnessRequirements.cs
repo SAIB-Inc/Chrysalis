@@ -37,6 +37,8 @@ public sealed class WitnessRequirements
     /// <summary>Required signer key hashes (for Plutus scripts that check signatories).</summary>
     public List<KeyHash> RequiredSigners { get; } = [];
 
+    private const int MaxScriptLists = 64;
+
     private PlutusData _redeemerData;
 
     /// <summary>Redeemer data associated with this input/action.</summary>
@@ -134,7 +136,7 @@ public sealed class WitnessRequirements
                 AddCredential(true, hash.AsSpan());
             }
         }
-        return (result, [.. nativeScripts.Where(script => result.ScriptHashes.Contains(script.Hash()))]);
+        return (result, [.. nativeScripts.Where(script => result.ScriptHashes.Contains(script.Hash())).DistinctBy(script => script.Hash()).Select(Bounded)]);
 
         void AddCredential(bool script, ReadOnlySpan<byte> hash) => _ = script ? result.ScriptHashes.Add(new ScriptHash(hash)) : result.VKeyHashes.Add(new KeyHash(hash));
         void AddPayment(ResolvedInput resolved)
@@ -174,6 +176,13 @@ public sealed class WitnessRequirements
             }
         }
     }
+
+    // The walks over a required script call themselves once for each list, and the ledger limits a script by the size of its transaction, not by its nesting: without a limit a stranger's script could end the process.
+    private static NativeScript Bounded(NativeScript script) => NestsDeeper(script, MaxScriptLists)
+        ? throw new NotSupportedException($"Native script {script.Hash()} holds more than {MaxScriptLists} lists inside each other.") : script;
+
+    // Whether a part of the script stands inside more than the given number of lists; it looks no deeper than that.
+    private static bool NestsDeeper(NativeScript script, int lists) => script.Scripts.Any(child => lists == 0 || NestsDeeper(child, lists - 1));
 
     private static void AddNativeKeys(NativeScript script, HashSet<KeyHash> keys)
     {
