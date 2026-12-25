@@ -283,4 +283,30 @@ public partial class GeneratorIsolationTests
         (object pairs, _) = ReadBox(pairBox, Convert.FromHexString("BF0405FF"));
         _ = Assert.Single((System.Collections.ICollection)pairBox.GetProperty("Value")!.GetValue(pairs)!);
     }
+
+    // A [CborSize] below 1 cuts no chunk: a byte string longer than it is refused when written, where 0 wrote empty chunks without end.
+    [Fact]
+    public void AChunkSizeBelowOneRefusesALongerByteStringAtWrite()
+    {
+        Type type = CompileCollectionProbe("ChunkSizeProbe", "[CborSerializable, CborList] public partial record Sized([CborOrder(0), CborSize(0)] byte[] Payload) : CborRecord;")
+            .GetType("ChunkSizeProbe.Sized", throwOnError: true)!;
+        byte[] empty = [];
+        byte[] one = [0x01];
+        Assert.Equal(Convert.FromHexString("8140"), SerializeICbor(type, Activator.CreateInstance(type, empty)!));
+        TargetInvocationException failure = Assert.Throws<TargetInvocationException>(() => SerializeICbor(type, Activator.CreateInstance(type, one)!));
+        CborValidationException refusal = Assert.IsType<CborValidationException>(failure.InnerException);
+        Assert.Equal(("CborSize", "chunk size of 1 or more", "chunk size 0"), (refusal.TypePath, refusal.Expected, refusal.Actual));
+    }
+
+    // A member typed by the name of a primitive, UInt64, System.Int64 or Nullable<long>, reads and writes as its keyword does.
+    [Fact]
+    public void AMemberTypedByAPrimitivesNameIsThatPrimitive()
+    {
+        Type type = CompileCollectionProbe("PrimitiveNameProbe", "[CborSerializable, CborList] public partial record Named([CborOrder(0)] UInt64 Amount, [CborOrder(1)] System.Int64 Fee, [CborOrder(2)] Nullable<long> Tip) : CborRecord;")
+            .GetType("PrimitiveNameProbe.Named", throwOnError: true)!;
+        byte[] wire = Convert.FromHexString("83052007");
+        (object model, int consumed) = ReadBox(type, wire);
+        Assert.Equal((wire.Length, 5UL, -1L, 7L), (consumed, (ulong)type.GetProperty("Amount")!.GetValue(model)!, (long)type.GetProperty("Fee")!.GetValue(model)!, (long)type.GetProperty("Tip")!.GetValue(model)!));
+        Assert.Equal(wire, SerializeICbor(type, Activator.CreateInstance(type, 5UL, -1L, 7L)!));
+    }
 }

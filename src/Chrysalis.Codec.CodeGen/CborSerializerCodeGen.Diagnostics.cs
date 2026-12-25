@@ -145,4 +145,9 @@ public sealed partial class CborSerializerCodeGen
         "CHCB030", "Second shape attribute on one type",
         "'{0}' has more than one of [CborMap], [CborList], [CborUnion], [CborConstr] and [PlutusData], and only one of them would give its wire form; keep the one its data has",
         "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor SharedPartOrder = new(
+        "CHCB031", "Two members with one [CborOrder] number in a type of several parts",
+        "Member '{0}' of '{1}' has [CborOrder({2})], as member '{3}' has, and the members of '{1}' come from more than one part, so where the two are declared would decide which comes first in the encoding; give '{0}' a number of its own",
+        "Chrysalis.Codec", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

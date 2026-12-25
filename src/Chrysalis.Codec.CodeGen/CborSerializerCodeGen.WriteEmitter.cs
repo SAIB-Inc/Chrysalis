@@ -179,8 +179,13 @@ public sealed partial class CborSerializerCodeGen
         // A byte string longer than size is written as an indefinite byte string of size-byte chunks.
         private static void EmitByteStringWriter(StringBuilder sb, string value, string span, string length, int? size)
         {
-            if (size is null)
+            if (size is null or < 1)
             {
+                // A size below 1 cuts no chunk: a value longer than it is refused, where the loop below would run without end at 0 and fail in Slice below 0.
+                if (size < 1)
+                {
+                    _ = sb.AppendLine($"if ({length} > {size}) throw CborError.Validation(-1, \"CborSize\", \"chunk size of 1 or more\", \"chunk size {size}\");");
+                }
                 _ = sb.AppendLine($"writer.WriteByteString({value});");
                 return;
             }

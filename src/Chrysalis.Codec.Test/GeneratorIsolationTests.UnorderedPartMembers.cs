@@ -76,4 +76,24 @@ public partial class GeneratorIsolationTests
             cancellationToken: TestContext.Current.CancellationToken).GetRunResult();
         Assert.Empty(result.Diagnostics);
     }
+
+    // Two members of one [CborOrder] number in a type whose members come from more than one part are refused at the second,
+    // since where they are declared, not their numbers, would decide which comes first in the encoding.
+    [Theory]
+    [InlineData("[CborSerializable, CborList] public partial class Pay : Storage { [CborOrder(0)] public long Amount { get; } public Pay(long amount, long fee) => (Amount, Fee) = (amount, fee); }",
+        "public partial class Pay { [CborOrder(0)] public long Fee { get; } }", "Amount")]
+    [InlineData("[CborSerializable, CborList] public partial record Pay([CborOrder(0)] long Amount) : CborRecord;",
+        "public partial record Pay { [CborOrder(0)] public long Fee { get; init; } }", "Fee")]
+    public void SharedOrderInATypeOfSeveralPartsIsAnError(string main, string extra, string second)
+    {
+        SyntaxTree first = ParseIncremental("Pay.cs", "namespace Snapshot;\n" + PartStorage + "\n" + main);
+        SyntaxTree other = ParseIncremental("Pay.Extra.cs", "namespace Snapshot;\n" + extra, includeGlobals: false);
+        GeneratorDriverRunResult result = CreateDriver().RunGenerators(IncrementalCompilation("SharedPartOrderProbe", first, other),
+            cancellationToken: TestContext.Current.CancellationToken).GetRunResult();
+        Diagnostic diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal("CHCB031", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(second, diagnostic.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(diagnostic.Location.SourceSpan));
+        Assert.Contains($"Member '{second}' of 'Snapshot.Pay' has [CborOrder(0)], as member", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
 }

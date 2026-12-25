@@ -78,6 +78,7 @@ while (isIndefiniteMap ? (reader.Buffer.Length > 0 && reader.Buffer[0] != 0xFF) 
 int keyOffset = data.Length - reader.Buffer.Length;
 int key = reader.ReadInt32();
 int _vs = data.Length - reader.Buffer.Length;
+if (!reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw CborError.Decode(data, _vs, "Snapshot.Value", "valid CBOR data item", "unexpected break");
 reader.SkipDataItem();
 int _ve = data.Length - reader.Buffer.Length;
 switch (key)

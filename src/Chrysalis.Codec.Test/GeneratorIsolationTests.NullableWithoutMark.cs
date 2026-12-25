@@ -116,4 +116,18 @@ public partial class GeneratorIsolationTests
         Assert.Equal(3, consumed);
         Assert.Equal(0L, (long)keyed.GetProperty("Item")!.GetValue(read)!);
     }
+
+    // An indefinite list reads the null of a [CborNullable] member without `?` and refuses the member's absence, as a definite list does.
+    [Fact]
+    public void IndefiniteListRefusesAMissingNullableMemberWithoutMark()
+    {
+        Type pair = CompileCollectionProbe("NullableTailProbe", """
+            [CborSerializable, CborList]
+            public partial record Pair([CborOrder(0)] long Number, [CborOrder(1), CborNullable] string Text) : CborRecord;
+            """).GetType("NullableTailProbe.Pair", throwOnError: true)!;
+
+        Assert.Null(pair.GetProperty("Text")!.GetValue(ReadBox(pair, Convert.FromHexString("9F01F6FF")).Model));
+        Assert.Equal("NullableTailProbe.Pair", AssertReadDecodeError(pair, "8101").TypePath);
+        Assert.Equal("NullableTailProbe.Pair.Text", AssertReadDecodeError(pair, "9F01FF").TypePath);
+    }
 }

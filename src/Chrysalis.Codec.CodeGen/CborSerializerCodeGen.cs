@@ -322,6 +322,10 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             {
                 refusals = refusals.Concat(members.Where(static member => member.Property.Order is null)
                     .Select(member => Diagnostic.Create(UnorderedPartMember, member.Location ?? declaration.Identifier.GetLocation(), member.Property.PropertyName, metadata.FullyQualifiedName)));
+                // Two members of one [CborOrder] number would stand where they are declared: the second is refused there.
+                refusals = refusals.Concat(members.Where(static member => member.Property.Order is not null).GroupBy(static member => member.Property.Order)
+                    .SelectMany(group => group.Skip(1).Select(member => Diagnostic.Create(SharedPartOrder, member.Location ?? declaration.Identifier.GetLocation(),
+                        member.Property.PropertyName, metadata.FullyQualifiedName, group.Key, group.First().Property.PropertyName))));
             }
         }
         // A map reads each key into one member: a member whose key a member before it already has would be a second case of one switch, and is refused there.

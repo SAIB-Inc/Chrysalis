@@ -115,9 +115,11 @@ public sealed partial class CborSerializerCodeGen
             for (int i = 0; i < fieldCount; i++)
             {
                 SerializablePropertyMetadata property = metadata.Properties[i];
+                // A break is no field, in a definite array either, though SkipDataItem takes one where no array or map is open; LedgerText.Skip refuses it itself.
                 string skipField = property.IsLedgerText
                     ? $"global::Chrysalis.Codec.Serialization.LedgerText.Skip(ref reader, data, \"{metadata.FullyQualifiedName}.{property.PropertyName}\");"
-                    : i == 0 && readsIndex ? $"_index = reader.{GetPrimitiveReader(property.PropertyTypeFullName).Method}();" : "reader.SkipDataItem();";
+                    : $"if (!reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw new global::SAIB.Cbor.CborException(\"Missing required array field.\", _s{i}); else "
+                        + (i == 0 && readsIndex ? $"_index = reader.{GetPrimitiveReader(property.PropertyTypeFullName).Method}();" : "reader.SkipDataItem();");
                 if (property.IsTypeNullable)
                 {
                     // Guard nullable fields — they may not be present in the array
@@ -148,9 +150,7 @@ public sealed partial class CborSerializerCodeGen
                         // A byte string or list inside Plutus data takes no tag; a field that can be null is CHCB012, so only this branch needs it.
                         _ = sb.AppendLine(PlutusTagGuard($"{metadata.FullyQualifiedName}.{property.PropertyName}", plutusKind));
                     }
-                    _ = sb.AppendLine(needsArrayHeader && !validateSize && !property.IsLedgerText
-                        ? $"if (isIndefiniteArray && !reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw new global::SAIB.Cbor.CborException(\"Missing required array field.\", _s{i}); else {skipField}"
-                        : skipField);
+                    _ = sb.AppendLine(skipField);
                     if (i == 0 && readsIndex) { _ = EmitIndexCheck(sb, metadata, static _ => "_index", "_s0"); }
                 }
             }
@@ -228,6 +228,11 @@ public sealed partial class CborSerializerCodeGen
                         _ = EmitContentBuffer(sb, "reader", shapeBuffer);
                     }
                     _ = sb.AppendLine(guard);
+                }
+                else
+                {
+                    // A break is no value, though SkipDataItem takes one where no array or map is open.
+                    _ = sb.AppendLine($"if (!reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw CborError.Decode(data, data.Length - reader.Buffer.Length, \"{metadata.FullyQualifiedName}.{prop.PropertyName}\", \"valid CBOR data item\", \"unexpected break\");");
                 }
             }
 
@@ -310,6 +315,8 @@ public sealed partial class CborSerializerCodeGen
 
             // Mark value start, skip value, mark value end
             _ = sb.AppendLine("int _vs = data.Length - reader.Buffer.Length;");
+            // A break is no value, though SkipDataItem takes one where no array or map is open.
+            _ = sb.AppendLine($"if (!reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw CborError.Decode(data, _vs, \"{metadata.FullyQualifiedName}\", \"valid CBOR data item\", \"unexpected break\");");
             _ = sb.AppendLine("reader.SkipDataItem();");
             _ = sb.AppendLine("int _ve = data.Length - reader.Buffer.Length;");
 
@@ -1051,7 +1058,8 @@ public sealed partial class CborSerializerCodeGen
                 _ = sb.AppendLine($"int {metadata.BaseIdentifier}ArrayRemaining = {metadata.Properties.Count};");
             }
 
-            bool shouldTrackFields = detectIndefinite && metadata.Properties.Any(p => p.IsRequired);
+            // An indefinite list asks for each member a definite one counts (GetListArityBounds): one without `?`, [CborNullable] or not.
+            bool shouldTrackFields = detectIndefinite && metadata.Properties.Any(p => !p.IsTypeNullable);
             bool useFieldMask = shouldTrackFields && metadata.Properties.Count <= 64;
             if (shouldTrackFields)
             {
@@ -1071,7 +1079,7 @@ public sealed partial class CborSerializerCodeGen
 
             if (shouldTrackFields)
             {
-                List<SerializablePropertyMetadata> requiredProps = [.. metadata.Properties.Where(p => p.IsRequired)];
+                List<SerializablePropertyMetadata> requiredProps = [.. metadata.Properties.Where(p => !p.IsTypeNullable)];
                 foreach (SerializablePropertyMetadata requiredProp in requiredProps)
                 {
                     int propIndex = metadata.Properties.ToList().IndexOf(requiredProp);

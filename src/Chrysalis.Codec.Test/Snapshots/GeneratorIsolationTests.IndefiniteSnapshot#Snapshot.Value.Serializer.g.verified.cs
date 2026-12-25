@@ -51,7 +51,7 @@ int arraySize = reader.ReadSize();
 bool isIndefiniteArray = arraySize == -1;
 if (!isIndefiniteArray && (arraySize < 1 || arraySize > 1)) throw CborError.ArrayLength(data, _arrayStart, "Snapshot.Value", "array length 1", arraySize);
 int _s0 = data.Length - reader.Buffer.Length;
-if (isIndefiniteArray && !reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw new global::SAIB.Cbor.CborException("Missing required array field.", _s0); else reader.SkipDataItem();
+if (!reader.Buffer.IsEmpty && reader.Buffer[0] == 0xFF) throw new global::SAIB.Cbor.CborException("Missing required array field.", _s0); else reader.SkipDataItem();
 int _lastFieldEnd = data.Length - reader.Buffer.Length;
 if (isIndefiniteArray) { if (reader.Buffer.IsEmpty || reader.Buffer[0] != 0xFF) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.Value", "end of indefinite array"); reader.ReadDataItem(); }
 bytesConsumed = data.Length - reader.Buffer.Length;
