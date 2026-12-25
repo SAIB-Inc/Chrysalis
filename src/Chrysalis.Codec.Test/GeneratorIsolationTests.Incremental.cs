@@ -393,6 +393,32 @@ public partial class GeneratorIsolationTests
         Assert.Equal(IncrementalStepRunReason.Cached, SourceReason(removed, "Snapshot.Case"));
     }
 
+    // The validators are looked up once for each compilation and never carried to the next: one that an edit adds runs, and one that an edit takes away does not.
+    [Fact]
+    public void AddingAndRemovingAValidatorUpdatesItsType()
+    {
+        SyntaxTree root = ParseIncremental("Root.cs", """
+            namespace Snapshot;
+            [CborSerializable, CborList] public partial record Checked([CborOrder(0)] int Item) : CborRecord;
+            """);
+        SyntaxTree validator = ParseIncremental("Validator.cs", """
+            namespace Snapshot;
+            public readonly struct CheckedValidator : ICborValidator<Checked>
+            {
+                public bool Validate(Checked value) => value.Item >= 0;
+            }
+            """, includeGlobals: false);
+        CSharpCompilation input = IncrementalCompilation("ValidatorEditProbe", root);
+        GeneratorDriver first = CreateDriver().RunGenerators(input, cancellationToken: CancellationToken.None);
+        GeneratorDriver added = first.RunGenerators(input.AddSyntaxTrees(validator), cancellationToken: CancellationToken.None);
+        GeneratorDriver removed = added.RunGenerators(input, cancellationToken: CancellationToken.None);
+
+        string before = GeneratedText(first, "Snapshot.Checked");
+        Assert.DoesNotContain("CheckedValidator", before, StringComparison.Ordinal);
+        Assert.Contains("CheckedValidator validator = new();", GeneratedText(added, "Snapshot.Checked"), StringComparison.Ordinal);
+        Assert.Equal(before, GeneratedText(removed, "Snapshot.Checked"));
+    }
+
     [Fact]
     public void UnrelatedEditCachesCborRegistrationStep()
     {

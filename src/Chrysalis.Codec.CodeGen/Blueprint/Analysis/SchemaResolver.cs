@@ -262,8 +262,25 @@ internal sealed class SchemaResolver
             return new ResolvedType { Category = TypeCategory.PrimitiveInteger };
         }
 
-        return schema.DataType is null or "list" or "map" or "constructor"
+        return schema.DataType is null or "list" or "map" or "constructor" || IsBuiltin(schema.DataType)
             ? new ResolvedType { Category = TypeCategory.PrimitiveData }
             : throw new InvalidOperationException($"A schema has dataType '{schema.DataType}', which is not Plutus data in CIP-57; use bytes, integer, list, map or constructor.");
+    }
+
+    // The types of the script's own machine, which CIP-57 lists beside those of Plutus data. No Plutus data has one, so what a schema says of it is opaque: PlutusData.
+    internal static bool IsBuiltin(string? dataType) => dataType is "#unit" or "#boolean" or "#integer" or "#bytes" or "#string" or "#pair" or "#list";
+
+    /// <summary>
+    /// Returns the builtin type that a schema, the definition it refers to or an arm of its anyOf is of, each node read once; null for Plutus data.
+    /// </summary>
+    public string? BuiltinType(SchemaNode schema)
+    {
+        HashSet<SchemaNode> seen = [];
+        return Of(schema);
+
+        string? Of(SchemaNode node) => !seen.Add(node) ? null
+            : ResolveRef(node.Ref) is { } defKey && _definitions.TryGetValue(defKey, out SchemaNode? definition) ? Of(definition)
+            : IsBuiltin(node.DataType) ? node.DataType
+            : node.AnyOf?.Select(Of).FirstOrDefault(static type => type is not null);
     }
 }

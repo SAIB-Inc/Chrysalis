@@ -1,0 +1,2 @@
+file	repository	tag	commit	path at that commit	licence	sha256	derived from
+plinth-acme.json	https://github.com/IntersectMBO/plutus	1.71.0.0	261766ad1d582bce8c86bad1af7a3b0e5355b21c	plutus-tx-plugin/test/Blueprint/Acme.golden.json	Apache-2.0	3945445a08a15b71190232058f0de4777f3558f338bee9393773919bc571e8f4	-
