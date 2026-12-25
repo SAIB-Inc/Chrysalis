@@ -17,7 +17,7 @@ internal static class HandshakeWireValidation
                 RequireArray(accept.VersionData, 2);
                 break;
             case N2NAcceptVersion accept:
-                ValidateVersionData(accept.VersionData);
+                ValidateVersionData(accept.Version, accept.VersionData);
                 break;
             case Refuse refuse:
                 RequireArray(refuse.Reason, refuse.Reason is VersionMismatch ? 2 : 3);
@@ -49,7 +49,7 @@ internal static class HandshakeWireValidation
             case N2NVersionTable n2n:
                 foreach (KeyValuePair<N2NVersion, N2NVersionData> entry in n2n.Value)
                 {
-                    ValidateVersionData(entry.Value);
+                    ValidateVersionData(entry.Key, entry.Value);
                 }
                 break;
             default:
@@ -57,7 +57,9 @@ internal static class HandshakeWireValidation
         }
     }
 
-    private static void ValidateVersionData(N2NVersionData data) => RequireArray(data, 4);
+    // Four items, or five from version 16 on: the fifth is perasSupport, which ouroboros-network gave to version 16 and has since moved to version 17.
+    private static void ValidateVersionData(N2NVersion version, N2NVersionData data) =>
+        RequireArray(data, version.Value >= 16 && data.PerasSupport is not null ? 5 : 4);
 
     private static void RequireArray(CborRecord record, int arity)
     {
