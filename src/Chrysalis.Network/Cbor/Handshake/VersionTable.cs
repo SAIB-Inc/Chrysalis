@@ -93,7 +93,7 @@ public static class VersionTables
         });
 
     /// <summary>
-    /// Creates a node-to-node version table proposing versions 11 through 15.
+    /// Creates a node-to-node version table proposing versions 11 through 16.
     /// </summary>
     /// <remarks>
     /// Declares <c>InitiatorOnlyDiffusionMode = true</c>: this client only initiates the
@@ -104,7 +104,7 @@ public static class VersionTables
     /// protocols are implemented.
     /// </remarks>
     /// <param name="networkMagic">The network magic number.</param>
-    /// <returns>A new <see cref="N2NVersionTable"/> with versions V11 through V15.</returns>
+    /// <returns>A new <see cref="N2NVersionTable"/> with versions V11 through V16.</returns>
     public static N2NVersionTable N2nV11AndAbove(ulong networkMagic) => new(new()
         {
             {N2NVersions.V11, new N2NVersionData(networkMagic, true, 0, false)},
@@ -112,5 +112,6 @@ public static class VersionTables
             {N2NVersions.V13, new N2NVersionData(networkMagic, true, 0, false)},
             {N2NVersions.V14, new N2NVersionData(networkMagic, true, 0, false)},
             {N2NVersions.V15, new N2NVersionData(networkMagic, true, 0, false)},
+            {N2NVersions.V16, new N2NVersionData(networkMagic, true, 0, false)},
         });
 }

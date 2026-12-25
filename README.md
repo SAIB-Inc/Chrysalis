@@ -281,16 +281,21 @@ if (result is RejectTx rejected) { Console.WriteLine($"Refused: {rejected.Descri
 
 // N2N: remote node via TCP with pipelined sync
 PeerClient peer = await PeerClient.ConnectAsync("relay.cardano.org", 3001, NetworkType.Preprod);
-await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
 
 // Hand a signed transaction to the relay: no node of your own. It asks 60 seconds after StartAsync, so start early.
 await peer.TxSubmission.StartAsync(ct);
 bool taken = await peer.TxSubmission.SubmitAsync(new EraTx(6, new CborEncodedValue(signedTxBytes)), ct);
+
+await foreach (ChainEvent next in peer.Follow(Point.Origin, ct))
+{
+    // A Dijkstra block with a Leios certificate comes with the transactions of its endorser block
+    if (next is RollForward { Block: DijkstraBlock block }) { foreach (DijkstraBlockTransaction tx in block.Body.Transactions) { Index(tx); } }
+}
 ```
 
 ## Node Compatibility
 
-`NodeClient` offers node-to-client versions 16 to 23 and `PeerClient` node-to-node versions 11 to 15; the node picks one. Each row is proved by tests that read bytes captured from that node and committed to this repository.
+`NodeClient` offers node-to-client versions 16 to 23 and `PeerClient` node-to-node versions 11 to 16; the node picks one. A node of 11.2.x or older with experimental protocols switched on, as on DijkstraNet, knows an older version 16 and refuses `PeerClient`. Each row is proved by tests that read bytes captured from that node and committed to this repository.
 
 | Node | Connection | Era, protocol version | What works |
 |---|---|---|---|
