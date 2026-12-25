@@ -736,6 +736,7 @@ public sealed class RedeemerPointerTests
     [Theory]
     [InlineData("moved", 2)]
     [InlineData("changed", 1)]
+    [InlineData("changed before", 1)] // the hook changes the equal output before "tip" where it stands
     [InlineData("removed", null)]
     [InlineData("replaced", null)] // as many outputs as before, and the one now at 1 was at 0
     public async Task AnOutputIdFollowsItsOutputThroughAHook(string hook, int? index)
@@ -753,6 +754,7 @@ public sealed class RedeemerPointerTests
             {
                 "moved" => [extra, .. builder.Outputs],
                 "changed" => [builder.Outputs[0], extra],
+                "changed before" => [extra, builder.Outputs[1]],
                 "removed" => [builder.Outputs[0]],
                 "replaced" => [extra, builder.Outputs[0]],
                 _ => throw new ArgumentOutOfRangeException(nameof(hook))
@@ -767,6 +769,51 @@ public sealed class RedeemerPointerTests
 
         Dictionary<(int Tag, ulong Index), string> expected = new() { [(1, 0)] = Data(read) };
         Assert.Equal(expected, Pointers(await Build(template)));
+    }
+
+    /// <summary>An output Id follows its own output among outputs written alike. After the template's own output stand equal outputs with the given Ids, an empty one giving none,
+    /// all tied to "anchor"; a hook changes or moves some of them, and a later hook reads each Id at its own output, or the build fails by the Id of the output the hook removed.</summary>
+    [Theory]
+    [InlineData("changed", "first,", null, 1UL)] // the hook writes a new output in the place of "first", and the equal output after it stays at 2
+    [InlineData("changed", "first,second", null, 1UL, 2UL)]
+    [InlineData("shifted", "first,", null, 2UL)] // a new output after the template's own pushes the others on and the last goes: "first" moves to 2
+    [InlineData("shifted", "first,second", "second")] // "second" was the last
+    [InlineData("shifted", "first,second,", null, 2UL, 3UL)]
+    [InlineData("swapped", "first,second", null, 2UL, 1UL)]
+    [InlineData("rewritten", "first,second", null, 0UL, 1UL)] // the hook writes both anew with the same bytes, before the template's own
+    [InlineData("removed", "first,second", "first")] // the hook drops "first"
+    public async Task AnOutputIdFollowsItsOwnOutputAmongEqualOutputs(string hook, string ids, string? removed, params ulong[] indexes)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        Dictionary<string, ulong> read = [];
+        TransactionOutput extra = PostAlonzoTransactionOutput.Create(new AddressBytes(Funds.Output.Address), Lovelace.Create(3_000_000));
+        TransactionTemplateBuilder<int> template = Template().AddInput((options, _) => { options.Utxo = Utxo(0x20, 20_000_000); options.Id = "anchor"; });
+        foreach (string id in ids.Split(','))
+        {
+            _ = template.AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(4_000_000); options.AssociatedInputId = "anchor"; options.Id = id; });
+        }
+
+        _ = template
+            .AddPreBuildHook((builder, _, _) => builder.SetOutputs(hook switch
+            {
+                "changed" => [builder.Outputs[0], extra, .. builder.Outputs.Skip(2)],
+                "shifted" => [builder.Outputs[0], extra, .. builder.Outputs.Skip(1).SkipLast(1)],
+                "swapped" => [builder.Outputs[0], builder.Outputs[2], builder.Outputs[1]],
+                "rewritten" => [.. builder.Outputs.Skip(1).Select(output => output.Detach()), builder.Outputs[0]],
+                "removed" => [builder.Outputs[0], builder.Outputs[2]],
+                _ => throw new ArgumentOutOfRangeException(nameof(hook))
+            }))
+            .AddPreBuildHook((_, mapping, _) => read = mapping.GetInput("anchor").OutputIndexes);
+
+        if (removed is { })
+        {
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => template.Build(eval: false)(0, TestContext.Current.CancellationToken));
+            Assert.Equal($"A pre-build hook removed the output \"{removed}\": a hook may move an output that has an Id, or change it where it stands if it leaves as many outputs.", error.Message);
+            return;
+        }
+
+        _ = await Build(template);
+        Assert.Equal(ids.Split(',').Where(id => id.Length > 0).Zip(indexes).ToDictionary(pair => pair.First, pair => pair.Second), read);
     }
 
     /// <summary>A change that a pre-build hook marks leaves the transaction, and the template's own change goes last: "tip", which the hook writes after the marked output,

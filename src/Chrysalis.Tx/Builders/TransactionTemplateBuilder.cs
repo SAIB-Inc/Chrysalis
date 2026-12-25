@@ -135,7 +135,7 @@ public sealed class TransactionTemplateBuilder<T>
     /// <summary>
     /// Adds a pre-build hook for custom transaction modifications.
     /// The template's generated redeemers are built after every hook, against the inputs, reference inputs, mint and withdrawals the hooks leave.
-    /// An output with an Id and an AssociatedInputId is found again by its bytes after each hook; one a hook changes where it stands, leaving as many outputs, keeps its index, and one a hook removes fails the build.
+    /// An output with an Id and an AssociatedInputId is found again after each hook, where the hook put it or, if the hook wrote it anew, by its bytes; one a hook changes where it stands, leaving as many outputs, keeps its index, and one a hook removes fails the build.
     /// </summary>
     /// <param name="preBuildHook">The hook to execute before building.</param>
     public TransactionTemplateBuilder<T> AddPreBuildHook(PreBuildHook<T> preBuildHook)
@@ -1018,20 +1018,33 @@ public sealed class TransactionTemplateBuilder<T>
         return indexedAssociations;
     }
 
-    // A hook may move outputs: each named output is found again by its bytes, the n-th of equal outputs as the n-th. One found nowhere was
-    // changed where it stands when the hook left as many outputs as before and none of them stands there now; else the hook removed it.
+    // A hook may move, change, add or remove outputs, so each output before it is paired with at most one output after it, and each after with at most one
+    // before. First, an output the hook handed on (the same value, so the same buffer) is found by its buffer. Then, of the outputs left on both sides, the n-th
+    // of equal bytes is the n-th. A named output still not found keeps its index when the hook left as many outputs and none of the found ones stands there;
+    // else the hook removed it.
     private static void FindNamedOutputs(BuildContext context, List<TransactionOutput> before)
     {
         IReadOnlyList<TransactionOutput> after = context.TxBuilder.Outputs;
+        int[] found = [.. Enumerable.Repeat(-1, before.Count)];
+        Pair(static (left, right) => left.Raw.Equals(right.Raw));
+        Pair(Same);
         foreach (Dictionary<string, int> outputIndices in context.AssociationsByInputId.Values)
         {
             foreach ((string outputId, int index) in outputIndices.ToList())
             {
-                int rank = before.Take(index).Count(output => Same(output, before[index]));
-                int found = Enumerable.Range(0, after.Count).Where(at => Same(after[at], before[index])).Skip(rank).FirstOrDefault(-1);
-                bool changed = found < 0 && after.Count == before.Count && !before.Exists(output => Same(output, after[index]));
-                outputIndices[outputId] = found >= 0 ? found : changed ? index
+                outputIndices[outputId] = found[index] >= 0 ? found[index] : after.Count == before.Count && !found.Contains(index) ? index
                     : throw new InvalidOperationException($"A pre-build hook removed the output \"{outputId}\": a hook may move an output that has an Id, or change it where it stands if it leaves as many outputs.");
+            }
+        }
+
+        void Pair(Func<TransactionOutput, TransactionOutput, bool> equal)
+        {
+            for (int index = 0; index < before.Count; index++)
+            {
+                if (found[index] < 0)
+                {
+                    found[index] = Enumerable.Range(0, after.Count).FirstOrDefault(at => equal(after[at], before[index]) && !found.Contains(at), -1);
+                }
             }
         }
 
