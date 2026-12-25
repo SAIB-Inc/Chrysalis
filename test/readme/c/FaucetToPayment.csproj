@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Chrysalis.Codec" Version="2.0.0-alpha" />
+    <PackageReference Include="Chrysalis.Wallet" Version="2.0.0-alpha" />
+    <PackageReference Include="Chrysalis.Tx" Version="2.0.0-alpha" />
+    <PackageReference Include="Chrysalis.Tx.Providers.Kupmios" Version="2.0.0-alpha" />
+  </ItemGroup>
+
+</Project>

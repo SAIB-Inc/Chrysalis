@@ -1,0 +1,12 @@
+4e8003612ad6dafc1b6f10b516b29234ec1300f160743b694fe6228238d60aff  Chrysalis.2.0.0-alpha.nupkg
+8bfc9da4d98da92124fc5d6dac51f101794d12d58f5bd121b07c3c7aad055d0d  Chrysalis.Codec.2.0.0-alpha.nupkg
+223617ba24cf17095dfc6e3b238b3e7f644f8aa08fbfc2e966e57b9a770ce295  Chrysalis.Crypto.2.0.0-alpha.nupkg
+c78b7e88d11d47cd673619e83567b4a0a058e075922d661540074807fba519bf  Chrysalis.Network.2.0.0-alpha.nupkg
+3fe1313c7d72068ec32412d9dc9ca89fa48762bff47af62b8f17ac597d05a5a1  Chrysalis.Plutus.2.0.0-alpha.nupkg
+df6fe516b831e76502884ebc7f6d86384cc554fcdc9a10fb6134d7fee36c13c5  Chrysalis.Tx.2.0.0-alpha.nupkg
+72230c2c1e233cb0e78fed91f26e66f52821423acbde472c9906436f9b027d9a  Chrysalis.Tx.Providers.Blockfrost.2.0.0-alpha.nupkg
+bb49c547a073b24e0753e1a449a09dcc48463c44fd422a6840fa473990178d91  Chrysalis.Tx.Providers.Koios.2.0.0-alpha.nupkg
+9c1ccd39c436f1d342f9598e4875008007c30236de34b740f970eea37e12f664  Chrysalis.Tx.Providers.Kupmios.2.0.0-alpha.nupkg
+f819e436065d00d9d767d6f93fb3480e5400191770e5728fc80a3b8a3c17a104  Chrysalis.Tx.Providers.Ouroboros.2.0.0-alpha.nupkg
+ad9078b17f306b8991b3865521805e818d6d3191d57f6e425ec910414b9257fd  Chrysalis.Tx.Providers.UtxoRpc.2.0.0-alpha.nupkg
+99f00214c4abbb0cb39707766072ecccd40f687904dc57ca76924ea35d541249  Chrysalis.Wallet.2.0.0-alpha.nupkg
