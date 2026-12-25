@@ -25,6 +25,7 @@ public static class ByronAddressExtensions
     {
         /// <summary>
         /// Decodes a base58 string to a <see cref="ByronAddress"/>.
+        /// The CRC-32 is read as it stands, not checked against the payload; <c>Address.FromBase58</c> of Chrysalis.Wallet checks it.
         /// </summary>
         /// <param name="base58">The base58-encoded Byron address string.</param>
         /// <returns>The decoded Byron address.</returns>

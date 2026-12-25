@@ -1,10 +1,13 @@
 using System.Text;
+using System.Text.Json;
+using Chrysalis.Codec.Types;
 using Chrysalis.Wallet.Cli;
 using Chrysalis.Wallet.CIPs.CIP8.Builders;
 using Chrysalis.Wallet.CIPs.CIP8.Extensions;
 using Chrysalis.Wallet.CIPs.CIP8.Models;
 using Chrysalis.Wallet.CIPs.CIP8.Signers;
 using Chrysalis.Wallet.Models.Addresses;
+using Chrysalis.Wallet.Models.Enums;
 using Chrysalis.Wallet.Models.Keys;
 
 if (args.Length == 0)
@@ -32,7 +35,7 @@ try
             return 1;
     }
 }
-catch (Exception ex) when (ex is InvalidOperationException or FormatException)
+catch (Exception ex) when (ex is InvalidOperationException or FormatException or ArgumentException or IOException or UnauthorizedAccessException or JsonException or SAIB.Cbor.CborException)
 {
     Console.WriteLine($"Error: {ex.Message}");
     return 1;
@@ -57,7 +60,7 @@ static void ShowHelp()
     Console.WriteLine("  --external-aad <text>   Optional external additional authenticated data");
     Console.WriteLine("  --detached              Create detached signature (payload not included)");
     Console.WriteLine("  --hash-payload          Hash the payload before signing");
-    Console.WriteLine("  --output <file>         Output file for signature (default: stdout)");
+    Console.WriteLine("  --output <file>         New file for the signature; an existing file is refused (default: stdout)");
     Console.WriteLine();
     Console.WriteLine("Verify options:");
     Console.WriteLine("  --signature <sig>       CIP-8 signature string or path to file (required)");
@@ -112,6 +115,12 @@ static async Task<int> HandleSign(string[] args)
     {
         Console.WriteLine("Error: Missing required arguments");
         Console.WriteLine("Required: --skey <file> --address <bech32> --payload <file>");
+        return 1;
+    }
+
+    if (outputPath != null && File.Exists(outputPath))
+    {
+        Console.WriteLine($"Error: --output {outputPath} already exists; give a new file, so that no key file or earlier signature is overwritten.");
         return 1;
     }
 
@@ -262,6 +271,12 @@ static async Task<int> VerifySignature(string signatureInput, string vkeyPath, s
     Console.WriteLine("\n=== Verification Result ===");
     Console.WriteLine($"Status: {(verified ? "VALID" : "INVALID")}");
 
+    // A valid signature shows only that the --vkey key signed: the address the message names may be another key's.
+    if (verified)
+    {
+        Console.WriteLine(DescribeAddress(coseSign1.ProtectedHeaders, publicKey));
+    }
+
     if (!verified)
     {
         Console.WriteLine("\nPossible reasons for verification failure:");
@@ -272,4 +287,33 @@ static async Task<int> VerifySignature(string signatureInput, string vkeyPath, s
     }
 
     return verified ? 0 : 1;
+}
+
+// The address in a verified message's protected headers, and whether the --vkey key owns it.
+static string DescribeAddress(byte[] protectedHeaders, PublicKey key)
+{
+    Address? address;
+    try
+    {
+        address = protectedHeaders.Length > 0 && CborMap<CborLabel, byte[]>.Read(protectedHeaders).TryGetValue(HeaderLabels.Address, out byte[]? bytes)
+            ? Address.FromBytes(bytes)
+            : null;
+    }
+    catch (Exception ex) when (ex is FormatException or ArgumentException)
+    {
+        return "Address: not readable in the protected headers";
+    }
+
+    if (address is null)
+    {
+        return "Address: none in the protected headers";
+    }
+
+    if (address.Type == AddressType.Byron)
+    {
+        return $"Address: {address.ToBase58()} (ownership not checked: a Byron address)";
+    }
+
+    byte[]? keyHash = address.Type == AddressType.Delegation ? address.GetStakeKeyHash() : address.GetPaymentKeyHash();
+    return $"Address: {address.ToBech32()} ({(key.ToBlake2b224().AsSpan().SequenceEqual(keyHash) ? "belongs to" : "does NOT belong to")} the --vkey key)";
 }

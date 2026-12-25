@@ -950,6 +950,13 @@ public class AddressTests
         _ = Assert.Throws<ArgumentException>("stakePub", () => Address.FromPublicKeys(network, AddressType.Delegation, paymentPub, stakePub));
     }
 
+    [Fact]
+    public void FromPublicKeys_EnterprisePaymentWithStakeKey_ThrowsArgumentException()
+    {
+        (PublicKey paymentPub, PublicKey stakePub) = CreateTestKeyPair();
+        _ = Assert.Throws<ArgumentException>("stakePub", () => Address.FromPublicKeys(NetworkType.Mainnet, AddressType.EnterprisePayment, paymentPub, stakePub));
+    }
+
     [Theory]
     [InlineData("addr1qx2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3n0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgse35a3x", false, "key", false, "stake")]
     [InlineData("addr1z8phkx6acpnf78fuvxn0mkew3l0fd058hzquvz7w36x4gten0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgs9yc0hh", true, "script", false, "stake")]
