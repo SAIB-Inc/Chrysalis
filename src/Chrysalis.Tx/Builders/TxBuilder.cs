@@ -103,12 +103,17 @@ public class TxBuilder
     }
 
     /// <summary>Explicitly spend a script UTxO with redeemer and explicit datum (for datum-hash UTxOs).</summary>
+    /// <exception cref="ArgumentException">The UTxO holds an inline datum: the ledger refuses a datum in the witness set that nothing asks for.</exception>
     /// <exception cref="InvalidOperationException">The builder already spends this UTxO (the same transaction id and index).</exception>
     public TxBuilder AddInput(ResolvedInput utxo, ICborType redeemer, ICborType datum)
     {
         ArgumentNullException.ThrowIfNull(utxo);
         ArgumentNullException.ThrowIfNull(redeemer);
         ArgumentNullException.ThrowIfNull(datum);
+        if (utxo.Output is PostAlonzoTransactionOutput { Datum: InlineDatumOption })
+        {
+            throw new ArgumentException("The UTxO holds an inline datum, which the script reads from it: a datum given beside it would stand in the witness set, where the ledger refuses a datum that nothing asks for. Spend it with AddInput(utxo, redeemer).", nameof(datum));
+        }
         return Spend(new InputDirective(utxo, ToPlutusData(redeemer), ToPlutusData(datum)));
     }
 
@@ -456,7 +461,7 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Provide an extraneous datum (not tied to specific output).</summary>
+    /// <summary>Provide a datum for the witness set that no spent input asks for: the ledger takes it only when an output of the transaction, or of a reference input, names its hash.</summary>
     public TxBuilder ProvideDatum(PlutusData datum)
     {
         _providedDatums.Add(datum);
@@ -521,6 +526,7 @@ public class TxBuilder
     /// Returns a balanced, ready-to-sign transaction.
     /// Each call reads the protocol parameters from the provider once and keeps none of them for the next call.
     /// If what is left over is ADA alone, too little for a change output on top of the fee, and no further UTxO can be added, the change output is left out and all of it is paid as fee.
+    /// If no choice of collateral leaves a return over its minimum, collateral of ADA alone is taken whole as the total collateral, with no return: the coin beyond the required collateral is at stake only if a script fails.
     /// </summary>
     /// <param name="cancellationToken">Cancels the provider calls the completion makes; an external evaluator gets it too.</param>
     /// <exception cref="SlotConversionException">A script runs on a transaction with a validity bound and the provider has no <see cref="SlotNetworkConfig"/> for its network, or the bound is outside it.</exception>
@@ -732,6 +738,15 @@ public class TxBuilder
             _ = builder.AddOutput(built);
         }
 
+        // An output given raw or on a draft keeps its coin as given: one under its minimum is refused here, as the node would refuse it.
+        foreach ((int index, TransactionOutput output) in builder.Outputs.Index())
+        {
+            if (FeeEngine.MinLovelace(output, pparams.AdaPerUTxOByte ?? 0) is var minimum && output.Amount.Lovelace < minimum)
+            {
+                throw new InvalidOperationException($"Output {index} holds {output.Amount.Lovelace} lovelace, under its minimum of {minimum}.");
+            }
+        }
+
         builder.IntegrateWithdrawals();
         List<ResolvedInput> fetched = _fromAddress is { } fromAddress
             ? await _provider.GetUtxosAsync([fromAddress], cancellationToken).ConfigureAwait(false)
@@ -859,12 +874,14 @@ public class TxBuilder
         EarlierFee = LaterFee = null;
         // Units that no run has measured are the limit of a whole transaction, which would ask that fee and collateral of each redeemer: they count as nothing
         // until the run on the balanced transaction measures them. Of a target that a list names twice, the last entry is the one the ledger reads.
-        if (evaluate && builder.Redeemers is { })
+        // Without a run, each unmeasured redeemer (no units, or the placeholder) carries the placeholder, for the caller to replace.
+        if (builder.Redeemers is { })
         {
             _ = TransactionBuilderExtensions.UpdateRedeemersWithEvalResults(builder, [.. TransactionBuilderExtensions.RedeemerUnits(builder.Redeemers)
                 .GroupBy(unit => (unit.Tag, unit.Index), (_, same) => same.Last())
                 .Select(unit => new Plutus.VM.Models.EvaluationResult(unit.Tag, unit.Index,
-                    (unit.Mem, unit.Steps) == (PlaceholderExUnits.Mem, PlaceholderExUnits.Steps) ? new(0, 0) : new(unit.Mem, unit.Steps)))]);
+                    (unit.Mem, unit.Steps) != (0, 0) && (unit.Mem, unit.Steps) != (PlaceholderExUnits.Mem, PlaceholderExUnits.Steps) ? new(unit.Mem, unit.Steps)
+                    : evaluate ? new(0, 0) : new(PlaceholderExUnits.Mem, PlaceholderExUnits.Steps)))]);
         }
         int structureLimit = pool.Count + collateralPool.Count + namedInputs.Count + 2;
         int repairs = 0;

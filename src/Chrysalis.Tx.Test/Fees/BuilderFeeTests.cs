@@ -473,6 +473,24 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(seed.Body.ScriptDataHash?.ToArray(), tx.Body.ScriptDataHash?.ToArray());
     }
 
+    // A datum given beside a UTxO that holds an inline datum would stand in the witness set where nothing asks for it, which the ledger refuses.
+    [Fact]
+    public void ADatumGivenForAnInlineDatumUtxoIsRefused()
+    {
+        (ProtocolParams pp, ResolvedInput input, _, _, _) = ScriptVector();
+        TxBuilder builder = new(new CliSnapshotProvider(pp, [input]));
+        Assert.Equal("datum", Assert.Throws<ArgumentException>(() => builder.AddInput(input, PlutusInt.Create(42), PlutusInt.Create(42))).ParamName);
+    }
+
+    // A raw output keeps its coin as given: one under its minimum is refused by its index before the node would refuse it.
+    [Fact]
+    public async Task ARawOutputUnderItsMinimumIsRefused()
+    {
+        TxBuilder builder = Transfer(fixture.Pp(fixture.Row("F09")), Utxo(1, 30_000_000), 2_000_000).AddOutput(PostAlonzoTransactionOutput.Create(PayAddress, Lovelace.Create(1)));
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.StartsWith("Output 1 holds 1 lovelace", error.Message, StringComparison.Ordinal);
+    }
+
     // Each language that is run adds its view, a spend or a mint alike.
     [Theory]
     [InlineData(new[] { 2, 3 }, true)]
@@ -886,21 +904,59 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(FeeEngine.MinFee(Sign(tx), pp), tx.Body.Fee);
     }
 
-    [Fact]
-    public void CalculateFeeFailsWhenSuppliedCollateralPoolCannotMeetMinimumReturn()
+    // Collateral of ADA alone with room for a return over its minimum at a fee of 0, but not at the fee, is taken whole as the total collateral with no return;
+    // collateral that holds tokens must return them, so the same coin with tokens is still refused.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CalculateFeeTakesCollateralTooSmallForAReturnWholeOnlyWhenItIsAdaAlone(bool tokens)
     {
         (ProtocolParams pp, ResolvedInput spend, _, PlutusV3Script script, _) = ScriptVector();
         ulong minReturn = FeeEngine.MinLovelace(new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(1_000_000)).Build(), pp.AdaPerUTxOByte!.Value);
-        ResolvedInput tooSmall = Utxo(0xc1, minReturn - 1);
+        MultiAssetOutput assets = Assert.IsType<LovelaceWithMultiAsset>(fixture.Tx(fixture.Row("F03")).Body.Outputs.Last().Amount.Value).MultiAsset;
+        ResolvedInput tooSmall = tokens ? new(Utxo(0xc1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, LovelaceWithMultiAsset.Create(minReturn + 1, assets)))
+            : Utxo(0xc1, minReturn + 1);
         TransactionBuilder b = Low(pp, spend, 2_000_000)
             .AddPlutusScript(script)
             .SetRedeemers(RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(new Dictionary<RedeemerKey, RedeemerValue>
             {
                 [RedeemerKey.Create(0, 0)] = RedeemerValue.Create(PlutusInt.Create(42), ExUnits.Create(0, 0))
             })));
-        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-            b.CalculateFee([script], resolvedInputs: [spend], availableInputs: [tooSmall]));
-        Assert.Equal("Insufficient collateral funds.", error.Message);
+        if (tokens)
+        {
+            InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+                b.CalculateFee([script], resolvedInputs: [spend], availableInputs: [tooSmall]));
+            Assert.Equal("Insufficient collateral funds.", error.Message);
+            return;
+        }
+        _ = b.CalculateFee([script], resolvedInputs: [spend], availableInputs: [tooSmall]);
+        PostMaryTransaction tx = Modern(b.Build());
+        Assert.True(SameOutref(tooSmall.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
+        Assert.Null(tx.Body.CollateralReturn);
+        Assert.Equal(minReturn + 1, tx.Body.TotalCollateral);
+    }
+
+    // In CompleteAsync the same coin is taken whole when it is the only collateral given, but not in the pool beside a named key input: every choice that leaves a return
+    // comes first.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CompleteAsyncTakesCollateralWholeOnlyWhenNoChoiceLeavesAReturn(bool alone)
+    {
+        (ProtocolParams parameters, ResolvedInput input, _, PlutusV3Script script, _) = ScriptVector();
+        ProtocolParams pp = parameters with { MinFeeA = 0, MinFeeB = 200_000, ExecutionCosts = ExUnitPrices.Create(new(0, 1), new(0, 1)) };
+        ulong minReturn = FeeEngine.MinLovelace(new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(1_000_000)).Build(), pp.AdaPerUTxOByte!.Value);
+        ResolvedInput small = Utxo(0xc1, minReturn + 1), named = Utxo(0xc2, 20_000_000);
+        TxBuilder builder = new TxBuilder(new CliSnapshotProvider(pp, [input, named, small]))
+            .AddInput(input, PlutusInt.Create(42))
+            .AddInput(named)
+            .PayLovelace(Recipient, 2_000_000)
+            .SetChangeAddress(Recipient)
+            .ProvideScript(script)
+            .UseEvaluator((_, _, _) => Result(0, 0));
+        PostMaryTransaction tx = Modern(await (alone ? builder.ProvideCollateral([small]) : builder.AddUnspentOutputs([small])).CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.True(SameOutref((alone ? small : named).Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).Collateral!.Value)));
+        Assert.Equal(alone, tx.Body.CollateralReturn is null);
     }
 
     [Theory]

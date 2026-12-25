@@ -86,7 +86,8 @@ public static class TransactionExtensions
             AddOrReplace(vkeyWitnessSet, witness);
         }
 
-        return RebuildWithWitnesses(tx, vkeyWitnessSet);
+        // From protocol version 9 a node cannot decode an empty key witness list: with no witness at all the transaction stays as it is.
+        return vkeyWitnessSet.Count == 0 ? self : RebuildWithWitnesses(tx, vkeyWitnessSet);
     }
 
     /// <summary>

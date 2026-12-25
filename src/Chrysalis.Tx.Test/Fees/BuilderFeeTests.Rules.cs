@@ -316,6 +316,19 @@ public sealed partial class BuilderFeeTests
         AssertHeldScript(tx, pp, [holder.Outref], [], [holder]);
     }
 
+    // A spend whose validator lies on another spent key-locked UTxO, where the ledger finds it (cardano-ledger 95b369053f: Babbage/UTxO.hs getBabbageScriptsProvided
+    // reads the spent and reference inputs): no copy in the witness set, and the hash covers its view.
+    [Fact]
+    public async Task ASpendWhoseValidatorLiesOnAnotherSpentInputIsHashed()
+    {
+        (ProtocolParams pp, ResolvedInput input, _, _, ExUnits units) = ScriptVector();
+        ResolvedInput holder = Carrier(CliProgram(3));
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, [input, holder, Utxo(3, 10_000_000)])).AddInput(holder).AddInput(input, PlutusInt.Create(42))
+            .PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).ProvideCollateral([Utxo(3, 10_000_000)]).UseEvaluator((candidate, _, _) => Answers(candidate, units))
+            .CompleteAsync(TestContext.Current.CancellationToken));
+        AssertHeldScript(tx, pp, [input.Outref, holder.Outref], [], [input, holder]);
+    }
+
     // A draft spends by a reference script and the builder, not the draft, names the reference input that holds it.
     [Fact]
     public async Task ADraftsReferenceSpendOnTheBuildersReferenceInputIsHashed()

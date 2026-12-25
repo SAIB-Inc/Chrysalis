@@ -52,6 +52,14 @@ public sealed class SignTests(BuilderFeeFixture fixture) : IClassFixture<Builder
         Assert.Equal(2, witnesses.Length);
     }
 
+    // From protocol version 9 a node cannot decode an empty key witness list: adding no witness to an unsigned transaction leaves it as it is.
+    [Fact]
+    public async Task AddWitnesses_OfNone_LeavesAnUnsignedTransactionAsItIs()
+    {
+        Transaction completed = await Completed();
+        Assert.Equal(completed.ToCbor(), completed.AddWitnesses([]).ToCbor());
+    }
+
     [Fact]
     public async Task GetOutputUtxos_ReferToTheIdAndTheIndexOfEachOutput()
     {

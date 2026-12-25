@@ -29,7 +29,7 @@ public static class TransactionBuilderExtensions
     /// that <paramref name="mockWitnessFee"/> VKey witnesses sign. With UTxOs, that count is a floor.
     /// A nonzero <paramref name="defaultFee"/> is fixed and must cover its own minimum.
     /// Without a fixed fee, if what is left over is ADA alone and too little for a change output on top of the fee, the change output is removed and all of it is paid as fee.
-    /// It adds no collateral return to collateral named with <see cref="TransactionBuilder.AddCollateral(TransactionInput)"/>, so a failing script takes all of it unless you set one with <see cref="TransactionBuilder.SetCollateralReturn(TransactionOutput)"/>; <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.
+    /// It adds no collateral return to collateral named with <see cref="TransactionBuilder.AddCollateral(TransactionInput)"/>, so a failing script takes all of it unless you set one with <see cref="TransactionBuilder.SetCollateralReturn(TransactionOutput)"/> (dropped when ADA-only collateral from <paramref name="availableInputs"/> is too small for a return and is taken whole); <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.
     /// <paramref name="scripts"/> holds the Plutus scripts the transaction runs, those added to the builder and those in reference inputs: the script data hash covers their languages.
     /// With redeemers it must hold one, unless the builder already holds a script data hash.
     /// With neither redeemers nor witness datums, a script data hash the builder made is dropped.
@@ -92,7 +92,7 @@ public static class TransactionBuilderExtensions
                 _ = TryDropChange(builder);
             }
             if (RedeemerUnits(builder.Redeemers).Any() && builder.CollateralInputs is null && availableInputs is { Count: > 0 }
-                && !TrySelectCollateral(builder, 0, availableInputs))
+                && !TrySelectCollateral(builder, 0, availableInputs, []))
             {
                 throw new InvalidOperationException("Insufficient collateral funds.");
             }
@@ -112,7 +112,8 @@ public static class TransactionBuilderExtensions
                 bool changed = fee.Status.HasFlag(FeeStatus.SpendingShort) && TryDropChange(builder, fixedFee);
                 if (fee.Status.HasFlag(FeeStatus.CollateralShort) && availableInputs is { Count: > 0 })
                 {
-                    changed |= TrySelectCollateral(builder, fixedFee ?? fee.FeeHint, availableInputs);
+                    // A round that dropped the change asked at the fee of the body that had it: taking collateral whole waits for a round short of collateral alone.
+                    changed |= TrySelectCollateral(builder, fixedFee ?? fee.FeeHint, availableInputs, changed ? null : []);
                 }
                 if (!changed)
                 {
@@ -419,11 +420,14 @@ public static class TransactionBuilderExtensions
             return fallbackChanged;
         }
         // Only when the pool alone does not suffice do the spent inputs join it, chosen the same way: the ledger lets collateral and spent inputs overlap.
-        return spentInputs is { Count: > 0 } && TrySelectCollateral(builder, fee, [.. candidates, .. spentInputs]);
+        // Last, when no choice leaves a return over its minimum, ADA alone is taken whole as the total collateral, which the ledger allows; collateral with tokens
+        // needs its return. With null it waits for a later round, which may yet leave a return with the spent inputs or at a lower fee.
+        return spentInputs is { Count: > 0 } ? TrySelectCollateral(builder, fee, [.. candidates, .. spentInputs], [])
+            : spentInputs is not null && TryPickCollateral(builder, fee, adaOnlyInputs, out bool wholeChanged, whole: true) && wholeChanged;
     }
 
     private static bool TryPickCollateral(
-        TransactionBuilder builder, ulong fee, List<ResolvedInput> collateralCandidates, out bool changed)
+        TransactionBuilder builder, ulong fee, List<ResolvedInput> collateralCandidates, out bool changed, bool whole = false)
     {
         changed = false;
         ulong totalCollateral = FeeEngine.RequiredCollateral(fee, FeeEngine.Parameter(builder.ProtocolParams?.CollateralPercentage, nameof(ProtocolParams.CollateralPercentage)));
@@ -452,18 +456,19 @@ public static class TransactionBuilderExtensions
             OutputValue returnValue = OutputValue.FromPolicyMap(returnLovelace, value.Tokens(1));
 
             TransactionOutput returnOutput = new OutputBuilder(selected[0].Output.Address.ToArray(), returnValue).Build();
-            if (returnLovelace < FeeEngine.MinLovelace(returnOutput, cost))
+            if (!whole && returnLovelace < FeeEngine.MinLovelace(returnOutput, cost))
             {
                 continue;
             }
 
-            if (builder.CollateralReturn.HasValue && builder.CollateralInputs is { } original
+            if (builder.CollateralReturn.HasValue != whole && builder.CollateralInputs is { } original
                 && original.Count == selected.Count
                 && original.Zip(selected).All(pair => TxBuilder.InputComparer.Compare(pair.First, pair.Second.Outref) == 0))
             {
                 return true;
             }
-            _ = builder.ClearCollateral().SetTotalCollateral(totalCollateral).SetCollateralReturn(returnOutput);
+            _ = whole ? builder.ClearCollateral().ClearCollateralReturn().SetTotalCollateral(totalCollateralLovelace)
+                : builder.ClearCollateral().SetTotalCollateral(totalCollateral).SetCollateralReturn(returnOutput);
             foreach (ResolvedInput input in selected)
             {
                 _ = builder.AddCollateral(input.Outref);

@@ -856,6 +856,19 @@ public sealed class RedeemerPointerTests
         Assert.Equal(0, read);
     }
 
+    /// <summary>A pre-build hook reads the index of an output that names "fee", as a redeemer builder does.</summary>
+    [Fact]
+    public async Task AHookReadsTheIndexOfAnOutputThatNamesFee()
+    {
+        int read = -1;
+        TransactionTemplateBuilder<int> template = Template()
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); options.AssociatedInputId = "fee"; options.Id = "tip"; })
+            .AddPreBuildHook((_, mapping, _) => read = (int)mapping.GetInput("fee").OutputIndexes["tip"]);
+
+        _ = await Build(template);
+        Assert.Equal(1, read);
+    }
+
     /// <summary>"fee" is the template's own Id for outputs tied to no input, so an input config that takes it is refused.</summary>
     [Fact]
     public async Task AnInputConfigThatTakesTheIdFeeIsRefused()

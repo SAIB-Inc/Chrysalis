@@ -1010,7 +1010,8 @@ public sealed class TransactionTemplateBuilder<T>
         Dictionary<string, (ulong inputIndex, Dictionary<string, int> outputIndices)> indexedAssociations = [];
         foreach ((string inputId, Dictionary<string, int> roleToOutputIndex) in associationsByInputId)
         {
-            if (inputIdToOrderedIndex.TryGetValue(inputId, out int inputIndex))
+            // "fee" names outputs tied to no input: a hook reads them as a redeemer builder does.
+            if (inputIdToOrderedIndex.TryGetValue(inputId, out int inputIndex) || inputId == "fee")
             {
                 indexedAssociations[inputId] = ((ulong)inputIndex, new Dictionary<string, int>(roleToOutputIndex));
             }

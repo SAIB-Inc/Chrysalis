@@ -316,7 +316,7 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Adds a withdrawal from a reward address.</summary>
+    /// <summary>Adds a withdrawal from a reward address. A later call for the same account replaces the amount: the ledger takes one withdrawal of the whole reward balance from an account.</summary>
     public TransactionBuilder AddWithdrawal(string rewardAddressHex, ulong amount)
     {
         Retarget();

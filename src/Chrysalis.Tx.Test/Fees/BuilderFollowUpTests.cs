@@ -104,6 +104,28 @@ public sealed class BuilderFollowUpTests
         Assert.Equal(0, TxBuilder.InputComparer.Compare(small.Outref, collateral));
     }
 
+    // Built without evaluation, a certificate's redeemer carries the same placeholder units as any other unmeasured redeemer, for the caller to replace.
+    [Fact]
+    public async Task ACertificateRedeemerBuiltWithoutEvaluationCarriesThePlaceholderUnits()
+    {
+        byte[] hash = [.. Enumerable.Repeat((byte)0x0C, 28)];
+        ResolvedInput funds = CoinSelectionTests.MakeUtxo(2, 20_000_000);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(KoiosTests.Vectors.Value.Parameters(CliVectors.G1), [funds]))
+            .SetChangeAddress(CliSnapshotProvider.Bech32(funds.Output))
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddCertificate((options, _) =>
+            {
+                options.Certificate = StakeDelegation.Create(Credential.Create(1, new Hash28(hash)), new PoolId(hash));
+                options.RedeemerData = PlutusInt.Create(3);
+            })
+            .Build(eval: false);
+
+        PostMaryTransaction tx = Assert.IsType<PostMaryTransaction>((await template(0, TestContext.Current.CancellationToken)).Value);
+        RedeemerMap redeemers = Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value);
+        ExUnits units = Assert.Single(redeemers.Value).Value.ExUnits;
+        Assert.Equal((TxBuilder.PlaceholderExUnits.Mem, TxBuilder.PlaceholderExUnits.Steps), (units.Mem, units.Steps));
+    }
+
     [Theory]
     [InlineData("10", 56)]
     [InlineData("30", 56)]
