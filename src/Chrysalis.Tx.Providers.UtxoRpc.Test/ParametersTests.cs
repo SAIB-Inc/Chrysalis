@@ -127,7 +127,7 @@ public sealed class ParametersTests
         AssertInvalid(error, pool ? "pool_voting_thresholds" : "drep_voting_thresholds");
     }
 
-    /// <summary>Absent messages, empty models and empty threshold lists stay unknown; an unset size limit reads as null.</summary>
+    /// <summary>Absent messages, empty models and empty threshold lists stay unknown; an unset size limit reads as null; a Plutus V4 model is read (utxorpc spec v0.19.0, <c>plutus_v4</c>).</summary>
     /// <returns>A task for the absence checks.</returns>
     [Fact]
     public async Task PreservesMissingMessagesAndReadsUnsetSizeLimitsAsNull()
@@ -155,6 +155,7 @@ public sealed class ParametersTests
         Assert.Null(empty.CostModelsForScriptLanguage.PlutusV1);
         Assert.Null(empty.CostModelsForScriptLanguage.PlutusV2);
         Assert.Null(empty.CostModelsForScriptLanguage.PlutusV3);
+        Assert.Equal([7L], empty.CostModelsForScriptLanguage.PlutusV4!.Value.ToArray());
         Assert.Null(empty.PoolVotingThresholds);
         Assert.Null(empty.DRepVotingThresholds);
     }

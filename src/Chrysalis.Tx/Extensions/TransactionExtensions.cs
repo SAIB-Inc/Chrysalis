@@ -46,7 +46,7 @@ public static class TransactionExtensions
     }
 
     /// <summary>
-    /// Signs a transaction with a wallet's keys: always the payment key, and the stake key too when the body requires it through a certificate, a withdrawal from <see cref="HdWallet.StakeAddress"/> or the required signers.
+    /// Signs a transaction with a wallet's keys: always the payment key, and the stake key too when the body requires it through a certificate, a withdrawal from <see cref="HdWallet.StakeAddress"/> or the required signers (in a Dijkstra body, the guards that are keys).
     /// Votes never ask for the stake key, since it is not a voter credential. The witnesses are added as <see cref="Sign(Transaction, PrivateKey[])"/> adds them.
     /// A wallet whose stake key alone the body requires, as when it only withdraws or delegates while another wallet pays, signs with <see cref="Sign(Transaction, PrivateKey)"/> and its <see cref="HdWallet.StakeKey"/> instead: a builder prices the fee for the keys the body requires, and the payment witness this method adds would leave it short.
     /// </summary>
@@ -54,8 +54,8 @@ public static class TransactionExtensions
     {
         ArgumentNullException.ThrowIfNull(wallet);
 
-        TransactionBody body = PostMary(self).Body;
-        (WitnessRequirements requirements, _) = WitnessRequirements.Collect([], [], [], body.Withdrawals, body.Certificates ?? [], [], body.RequiredSigners ?? [], null, [], [], []);
+        TransactionBody body = SignableBody(self);
+        (WitnessRequirements requirements, _) = WitnessRequirements.Collect([], [], [], body.Withdrawals, body.Certificates ?? [], [], RequiredKeys(body), null, [], [], []);
         KeyHash stakeKeyHash = new(HashUtil.Blake2b224(wallet.StakeKey.GetPublicKey().Key.Span));
         PrivateKey[] keys = requirements.VKeyHashes.Contains(stakeKeyHash) ? [wallet.PaymentKey, wallet.StakeKey] : [wallet.PaymentKey];
         return self.Sign(keys);
@@ -78,8 +78,8 @@ public static class TransactionExtensions
     {
         ArgumentNullException.ThrowIfNull(witnesses);
 
-        PostMaryTransaction tx = PostMary(self);
-        List<VKeyWitness> vkeyWitnessSet = tx.Witnesses.VKeyWitnesses is { } existing ?
+        _ = SignableBody(self);
+        List<VKeyWitness> vkeyWitnessSet = self.Witnesses.VKeyWitnesses is { } existing ?
             [.. existing] : [];
         foreach (VKeyWitness witness in witnesses)
         {
@@ -87,7 +87,7 @@ public static class TransactionExtensions
         }
 
         // From protocol version 9 a node cannot decode an empty key witness list: with no witness at all the transaction stays as it is.
-        return vkeyWitnessSet.Count == 0 ? self : RebuildWithWitnesses(tx, vkeyWitnessSet);
+        return vkeyWitnessSet.Count == 0 ? self : RebuildWithWitnesses(self, vkeyWitnessSet);
     }
 
     /// <summary>
@@ -107,18 +107,21 @@ public static class TransactionExtensions
     }
 
     /// <summary>
-    /// Returns the key hashes the transaction needs and does not yet carry as vkey witnesses: the payment keys of its spent and collateral inputs, its withdrawal, certificate and vote credentials, its required signers,
+    /// Returns the key hashes the transaction needs and does not yet carry as vkey witnesses: the payment keys of its spent and collateral inputs, its withdrawal, certificate and vote credentials, its required signers (in a Dijkstra body, the guards that are keys),
     /// and the keys under each native script it runs that its present witnesses do not already satisfy (time locks and guard conditions count as satisfied; under an unsatisfied any or n-of-k branch every unsigned key is listed).
     /// <paramref name="utxos"/> must hold the resolved output of every input, collateral input and reference input of the transaction; the first one missing throws <see cref="ArgumentException"/> naming its id and index.
-    /// A Byron input throws <see cref="ArgumentException"/>, because its bootstrap witness has no key hash; a Dijkstra or legacy Dijkstra transaction throws <see cref="InvalidOperationException"/> as <see cref="AddWitnesses"/> does, because the walk covers none of its guards or sub-transactions;
+    /// A Byron input throws <see cref="ArgumentException"/>, because its bootstrap witness has no key hash; a Dijkstra transaction with sub-transactions or a script guard throws <see cref="InvalidOperationException"/>, because the walk covers neither;
     /// a genesis key delegation or move-instantaneous-rewards certificate throws <see cref="NotSupportedException"/>, because Conway gives it no witness rule; a native script it runs with a part inside more than 64 lists throws <see cref="NotSupportedException"/> too; an empty result means every required key has signed.
     /// </summary>
     public static IReadOnlyList<KeyHash> MissingSigners(this Transaction self, IReadOnlyCollection<ResolvedInput> utxos)
     {
         ArgumentNullException.ThrowIfNull(utxos);
-        if (self is DijkstraTransaction or DijkstraLegacyTransaction) { throw Unsupported(self.Value); }
 
         TransactionBody body = self.Body;
+        if (body is DijkstraTransactionBody dijkstra && (dijkstra.SubTransactions is { } || (dijkstra.Guards ?? []).Any(guard => guard is Credential { Type: not 0 })))
+        {
+            throw new InvalidOperationException("The keys of sub-transactions and of script guards are not walked.");
+        }
         TransactionWitnessSet witnesses = self.Witnesses;
         foreach (TransactionInput input in body.Inputs.Concat(body.Collateral ?? []).Concat(body.ReferenceInputs ?? []))
         {
@@ -129,7 +132,7 @@ public static class TransactionExtensions
         }
 
         (WitnessRequirements requirements, List<NativeScript> required) = WitnessRequirements.Collect(body.Inputs, body.Collateral ?? [], body.ReferenceInputs ?? [], body.Withdrawals,
-            body.Certificates ?? [], body.GetVotingProcedures()?.Keys ?? [], body.RequiredSigners ?? [], body.Mint, body.ProposalProcedures ?? [], witnesses.NativeScripts ?? [], utxos);
+            body.Certificates ?? [], body.GetVotingProcedures()?.Keys ?? [], RequiredKeys(body), body.Mint, body.ProposalProcedures ?? [], witnesses.NativeScripts ?? [], utxos);
         if (requirements.BootstrapAttributes.Count > 0)
         {
             throw new ArgumentException("An input at a Byron address has a bootstrap witness, which has no key hash.", nameof(self));
@@ -149,14 +152,24 @@ public static class TransactionExtensions
         return missing;
     }
 
-    private static PostMaryTransaction PostMary(Transaction self) => self switch
+    // The body of a transaction the library signs: from Alonzo on.
+    private static TransactionBody SignableBody(Transaction self) => self switch
     {
-        PostMaryTransaction postMaryTransaction => postMaryTransaction,
-        AllegraTransaction or ShelleyTransaction or DijkstraTransaction or DijkstraLegacyTransaction => throw Unsupported(self.Value),
+        PostMaryTransaction or DijkstraTransaction or DijkstraLegacyTransaction => self.Body,
+        AllegraTransaction or ShelleyTransaction => throw Unsupported(self.Value),
         null => throw CborUnionWire.Uninitialized(nameof(Transaction))
     };
 
-    private static byte[] BodyHash(Transaction self) => HashUtil.Blake2b256(CborSerializer.Serialize(PostMary(self).Body));
+    // The keys the body names to sign: the required signers, which from Dijkstra on are the guards that are keys (cardano-ledger 48bf9494a9, Dijkstra/TxBody.hs:1423-1427).
+    private static IEnumerable<KeyHash> RequiredKeys(TransactionBody body) => body is not DijkstraTransactionBody dijkstra ? body.RequiredSigners ?? []
+        : (dijkstra.Guards ?? []).SelectMany<Guard, KeyHash>(guard => guard switch
+        {
+            GuardKeyHash key => [new KeyHash(key.Hash.Span)],
+            Credential { Type: 0 } credential => [new KeyHash(credential.Hash.AsSpan())],
+            _ => []
+        });
+
+    private static byte[] BodyHash(Transaction self) => HashUtil.Blake2b256(CborSerializer.Serialize(SignableBody(self)));
 
     private static VKeyWitness MakeWitness(byte[] bodyHash, PrivateKey key)
     {
@@ -205,19 +218,11 @@ public static class TransactionExtensions
         witnesses.Insert(first < 0 ? witnesses.Count : first, witness);
     }
 
-    private static PostMaryTransaction RebuildWithWitnesses(PostMaryTransaction tx, List<VKeyWitness> vKeyWitnesses)
+    private static Transaction RebuildWithWitnesses(Transaction tx, List<VKeyWitness> vKeyWitnesses)
     {
-        PostAlonzoTransactionWitnessSet existingWitnesses = tx.Witnesses switch
-        {
-            PostAlonzoTransactionWitnessSet ws => PostAlonzoTransactionWitnessSet.Read(ws.Raw),
-            AlonzoTransactionWitnessSet ws => PostAlonzoTransactionWitnessSet.Create(
-                nativeScripts: ws.NativeScripts, bootstrapWitnesses: ws.BootstrapWitnesses,
-                plutusV1Scripts: ws.PlutusV1Scripts, plutusDataSet: ws.PlutusDataSet, redeemers: ws.Redeemers),
-            DijkstraTransactionWitnessSet => throw Unsupported(tx.Witnesses.Value),
-            null => throw CborUnionWire.Uninitialized(nameof(TransactionWitnessSet))
-        };
-
-        PostAlonzoTransactionWitnessSet newWitnessSet = PostAlonzoTransactionWitnessSet.Create(
+        // The Dijkstra set has the keys of the earlier sets, 0 to 7, and 8, so it reads and writes them all.
+        DijkstraTransactionWitnessSet existingWitnesses = DijkstraTransactionWitnessSet.Read(tx.Witnesses.Raw);
+        DijkstraTransactionWitnessSet newWitnessSet = DijkstraTransactionWitnessSet.Create(
             vKeyWitnesses: CborList.Create(vKeyWitnesses, hasSetTag: true),
             nativeScripts: existingWitnesses.NativeScripts,
             bootstrapWitnesses: existingWitnesses.BootstrapWitnesses,
@@ -225,9 +230,17 @@ public static class TransactionExtensions
             plutusDataSet: existingWitnesses.PlutusDataSet,
             redeemers: existingWitnesses.Redeemers,
             plutusV2Scripts: existingWitnesses.PlutusV2Scripts,
-            plutusV3Scripts: existingWitnesses.PlutusV3Scripts
+            plutusV3Scripts: existingWitnesses.PlutusV3Scripts,
+            plutusV4Scripts: existingWitnesses.PlutusV4Scripts
         );
 
-        return PostMaryTransaction.Create(tx.Body, newWitnessSet, tx.IsValid, tx.AuxiliaryData);
+        return tx switch
+        {
+            DijkstraTransaction dijkstra => DijkstraTransaction.Create(dijkstra.Body, newWitnessSet, dijkstra.AuxiliaryData),
+            DijkstraLegacyTransaction legacy => DijkstraLegacyTransaction.Create(legacy.Body, newWitnessSet, legacy.IsValid, legacy.AuxiliaryData),
+            PostMaryTransaction modern => PostMaryTransaction.Create(modern.Body, PostAlonzoTransactionWitnessSet.Read(newWitnessSet.Raw), modern.IsValid, modern.AuxiliaryData),
+            AllegraTransaction or ShelleyTransaction => throw Unsupported(tx.Value),
+            null => throw CborUnionWire.Uninitialized(nameof(Transaction))
+        };
     }
 }

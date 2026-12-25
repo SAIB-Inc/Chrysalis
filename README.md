@@ -201,6 +201,23 @@ return 0;
 
 With Blockfrost, an address read can return an output without its reference script: the service may give that script's hash as null. The node refuses a transaction that spends such an output, for too small a fee (`FeeTooSmallUTxO`). Read an output that may hold a reference script with `GetUtxoByOutRefAsync`, which returns the script.
 
+### Dijkstra transactions
+
+The builders write the Conway form unless `SetEra(Era.Dijkstra)` asks for the Dijkstra form, which a network takes from protocol version 12:
+
+```csharp
+using Chrysalis.Codec.Types.Cardano.Core;
+
+Transaction tx = await new TxBuilder(provider)
+    .SetEra(Era.Dijkstra)
+    .AddUnspentOutputs(utxos)
+    .PayLovelace(recipient, 5_000_000)
+    .SetChangeAddress(sender)
+    .CompleteAsync();
+```
+
+A template takes it in a pre-build hook: `.AddPreBuildHook((builder, _, _) => builder.SetEra(Era.Dijkstra))`. From protocol version 12, in either form, a stake registration or deregistration states its deposit, as `AddRegisterStake(credential, deposit)` does, and a script that the witness set holds is not also the reference script of one of the transaction's own outputs: deploy it in a transaction of its own. The library does not run a Plutus V4 script: give its units with `UseEvaluator` or `SetRedeemers`. Sub-transactions, guards and direct deposits are read and not built.
+
 ### Value arithmetic
 
 ```csharp
@@ -338,7 +355,7 @@ The benchmarks and how to run them are in [`benchmarks/README.md`](https://githu
 | **Alonzo** | ✅ | ✅ | — | — |
 | **Babbage** | ✅ | ✅ | — | — |
 | **Conway** | ✅ | ✅ | ✅ | ✅ |
-| **Dijkstra** | ✅ | ✅ | — | — |
+| **Dijkstra** | ✅ | ✅ | ✅ without sub-transactions and guards | ✅ Plutus V1 to V3 |
 
 ## Contributing
 

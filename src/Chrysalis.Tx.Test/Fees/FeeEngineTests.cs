@@ -122,6 +122,20 @@ public sealed class FeeEngineTests
         Assert.Equal(Number(row, "q"), Quote(tx, row));
     }
 
+    /// <summary>
+    /// The transfer a node accepted on DijkstraNet, in both Dijkstra forms with its one witness to come: the fee counts the transaction without its validity flag
+    /// (dijkstra.cddl:57-59), as Conway's does, so both cost 155,381 + 44 for each of 297 bytes. The node took 168,493 for the Conway form, 44 more.
+    /// </summary>
+    [Theory]
+    [InlineData("83", "F6")]
+    [InlineData("84", "F5F6")]
+    public async Task ADijkstraTransactionIsPricedWithoutItsValidityFlag(string head, string tail)
+    {
+        string body = Convert.ToHexString(Transaction.Read(DijkstraNet.Accepted(), Era.Conway).Body.Raw.Span);
+        Transaction tx = Transaction.Read(Convert.FromHexString(head + body + "A0" + tail), Era.Dijkstra);
+        Assert.Equal(168_449UL, FeeEngine.MinFee(tx, await DijkstraNet.Parameters(), extraVKeyWitnesses: 1));
+    }
+
     /// <summary>Preserved list and map outputs reproduce every CLI minimum at their stored width, and the builder writes each in the same form.</summary>
     [Theory]
     [MemberData(nameof(Rows), "min-utxo")]

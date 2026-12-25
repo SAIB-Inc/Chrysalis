@@ -29,6 +29,10 @@
           Link="TestData/g1/c10-out-p6-002.cbor" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Chrysalis.Network.Tests/Fixtures/Preprod/wire/c10-in-p6-002.cbor"
           Link="TestData/g1/c10-in-p6-002.cbor" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Chrysalis.IntegrationTests/Golden/Dijkstra/parameters.json"
+          Link="TestData/dijkstra/parameters.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Chrysalis.IntegrationTests/Golden/Dijkstra/conway.transaction.cbor"
+          Link="TestData/dijkstra/conway.transaction.cbor" CopyToOutputDirectory="PreserveNewest" />
     <None Update="TestData/**" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Chrysalis.Tx.Providers.UtxoRpc.Test/LedgerParameters.cs" Link="Providers/LedgerParameters.cs" />
   </ItemGroup>

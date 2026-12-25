@@ -155,12 +155,12 @@ public static class FeeEngine
     {
         ArgumentNullException.ThrowIfNull(pp);
         ArgumentOutOfRangeException.ThrowIfNegative(extraVKeyWitnesses);
-        if (tx is not PostMaryTransaction envelope)
+        if (tx is not (PostMaryTransaction or DijkstraTransaction or DijkstraLegacyTransaction) || tx.Body is DijkstraTransactionBody { SubTransactions: { } })
         {
-            throw new ArgumentException("Fee pricing requires a post-Mary transaction envelope.", nameof(tx));
+            throw new ArgumentException("Fee pricing requires a post-Mary transaction envelope without sub-transactions.", nameof(tx));
         }
-        ulong? witnessLength = extraVKeyWitnesses == 0 ? null : DraftSize.SignedWitnessLength(envelope.Witnesses, extraVKeyWitnesses);
-        return FeeSolver.Solve(FeeSolver.Prepare(envelope, pp, new FeeInputs(ReferenceScriptSize: referenceScriptSize), witnessLength)).Fee;
+        ulong? witnessLength = extraVKeyWitnesses == 0 ? null : DraftSize.SignedWitnessLength(tx.Witnesses, extraVKeyWitnesses);
+        return FeeSolver.Solve(FeeSolver.Prepare(tx, pp, new FeeInputs(ReferenceScriptSize: referenceScriptSize), witnessLength)).Fee;
     }
 
     /// <summary>Computes minimum lovelace from the output's actual encoded size (Babbage onward, including list-form outputs).</summary>

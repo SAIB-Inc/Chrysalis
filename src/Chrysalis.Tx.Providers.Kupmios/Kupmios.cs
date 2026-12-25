@@ -226,7 +226,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
     private static ProtocolParams MapParameters(JsonElement root)
     {
         JsonElement p = root.GetProperty("result");
-        CborList<long>?[] models = new CborList<long>?[3];
+        CborList<long>?[] models = new CborList<long>?[4];
         foreach (JsonProperty entry in p.GetProperty("plutusCostModels").EnumerateObject())
         {
             int idx = entry.Name switch
@@ -234,6 +234,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
                 "plutus:v1" => 0,
                 "plutus:v2" => 1,
                 "plutus:v3" => 2,
+                "plutus:v4" => 3,
                 // A cost model under a name this provider does not map is skipped.
                 _ => -1
             };
@@ -256,7 +257,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
             Ratio(p, "stakePoolPledgeInfluence"), Ratio(p, "monetaryExpansion"), Ratio(p, "treasuryExpansion"),
             ProtocolVersion.Create(U(version, "major"), U(version, "minor")),
             Lovelace(p, "minStakePoolCost"), U(p, "minUtxoDepositCoefficient"),
-            new CostMdls(models[0], models[1], models[2]),
+            new CostMdls(models[0], models[1], models[2], models[3]),
             ExUnitPrices.Create(Ratio(prices, "memory"), Ratio(prices, "cpu")),
             ExUnits.Create(U(txUnits, "memory"), U(txUnits, "cpu")),
             ExUnits.Create(U(blockUnits, "memory"), U(blockUnits, "cpu")),
