@@ -146,8 +146,8 @@ public class PlutusDataToVmTests
         return bytes;
     }
 
-    // Runs on a fresh Thread of the runtime's default stack size so the main thread's stack cannot mask overflow.
-    internal static T OnDefaultStack<T>(Func<T> run)
+    // Runs on a fresh Thread of the runtime's default stack size, or of stackBytes, so the main thread's stack cannot mask overflow.
+    internal static T OnDefaultStack<T>(Func<T> run, int stackBytes = 0)
     {
         T? result = default;
         ExceptionDispatchInfo? error = null;
@@ -161,7 +161,7 @@ public class PlutusDataToVmTests
             {
                 error = ExceptionDispatchInfo.Capture(ex);
             }
-        });
+        }, stackBytes);
         thread.Start();
         thread.Join();
         error?.Throw();

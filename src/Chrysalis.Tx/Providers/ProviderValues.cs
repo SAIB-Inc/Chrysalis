@@ -74,6 +74,10 @@ internal static class ProviderValues
         return CborList.Create(children, isIndefinite: ledgerLists && children.Length > 23);
     }
 
+    // Whether more than `lists` lists stand inside each other. It looks no deeper than that.
+    private static bool NestsDeeper(JsonElement json, int lists) => json.TryGetProperty("scripts", out JsonElement scripts)
+        && (lists == 0 || scripts.EnumerateArray().Any(child => NestsDeeper(child, lists - 1)));
+
     private static KeyHash ScriptKeyHash(string? hash) => hash is { Length: 56 }
         ? KeyHash.Parse(hash) : throw new FormatException("Invalid native script key hash length.");
 
@@ -91,9 +95,11 @@ internal static class ProviderValues
     /// definite and, when that gives another hash, as the ledger writes them.</summary>
     /// <param name="json">The native script JSON object.</param>
     /// <param name="expectedHash">The script hash the service gave.</param>
-    /// <returns>The script, or null when neither form has the expected hash.</returns>
+    /// <returns>The script, or null when neither form has the expected hash or it nests more than 64 lists.</returns>
     public static Script? HashedScript(JsonElement json, ScriptHash expectedHash)
     {
+        // The ledger sets no limit on nesting, and the mapping spends several calls on each list: a script of more than 64 is left to the CBOR of its transaction.
+        if (NestsDeeper(json, 64)) { return null; }
         Script script = MultiSigScript.Create(NativeScript(json));
         if (script.Hash() == expectedHash) { return script; }
         script = MultiSigScript.Create(NativeScript(json, ledgerLists: true));
@@ -111,7 +117,7 @@ internal static class ProviderValues
     public static TransactionOutput ScriptOutput(byte[]? transaction, TransactionInput outref, ScriptHash scriptHash, string provider, string operation) =>
         transaction is null
             ? throw ProviderHttp.Unusable(provider, operation,
-                FormattableString.Invariant($"script hash differs from the requested hash for output {outref.TransactionId}#{outref.Index}"))
+                FormattableString.Invariant($"native script cannot be rebuilt from its JSON for output {outref.TransactionId}#{outref.Index}"))
             : ProviderHttp.Map(transaction, bytes =>
             {
                 // Only the body is read, by its own keys: a whole read takes Conway's rules, which refuse an older transaction's empty witness lists.

@@ -427,16 +427,21 @@ public class BlockfrostTests
         Assert.Equal(CborSerializer.Serialize(example.Script), CborSerializer.Serialize(actual.NativeScript));
     }
 
-    [Fact]
-    public async Task OutputWhoseScriptJsonCannotRebuildComesFromItsTransaction()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5394)]
+    public async Task OutputWhoseScriptJsonCannotRebuildComesFromItsTransaction(int lists)
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        (byte[] tx, byte[] script, TxId id, ScriptHash hash) = KoiosTests.UnbuiltScriptTransaction();
+        string json = KoiosTests.UnbuiltScriptJson;
+        byte[]? native = null;
+        if (lists > 0) { (json, native) = KoiosTests.NestedScript(lists); }
+        (byte[] tx, byte[] script, TxId id, ScriptHash hash) = KoiosTests.UnbuiltScriptTransaction(native: native);
         string utxos = $$"""[{"tx_hash":"{{id}}","output_index":0,"address":"{{Address}}","amount":[{"unit":"lovelace","quantity":"2000000"}],"reference_script_hash":"{{hash}}"}]""";
         using StubHttpHandler stub = new(request => StubHttpHandler.Json(request.RequestUri!.AbsolutePath switch
         {
             string path when path.EndsWith("/utxos", StringComparison.Ordinal) => utxos,
-            string path when path.EndsWith("/json", StringComparison.Ordinal) => $$"""{"json":{{KoiosTests.UnbuiltScriptJson}}}""",
+            string path when path.EndsWith("/json", StringComparison.Ordinal) => $$"""{"json":{{json}}}""",
             string path when path.EndsWith("/cbor", StringComparison.Ordinal) => $$"""{"cbor":"{{Convert.ToHexStringLower(tx)}}"}""",
             _ => """{"type":"timelock"}"""
         }));

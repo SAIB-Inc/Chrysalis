@@ -256,13 +256,14 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
 
     /// <summary>
     /// Retrieves a script by its hash from Blockfrost.
+    /// Blockfrost gives a native script only as JSON: one that JSON cannot rebuild, or that nests more than 64 lists, is refused as an unusable response.
     /// </summary>
     /// <param name="scriptHash">The script hash.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The script object.</returns>
     public async Task<Script> GetScriptAsync(ScriptHash scriptHash, CancellationToken cancellationToken = default) =>
         await ReadScriptAsync(scriptHash, cancellationToken).ConfigureAwait(false)
-            ?? throw ProviderHttp.Unusable(Provider, nameof(GetScriptAsync), "script hash differs from the requested hash");
+            ?? throw ProviderHttp.Unusable(Provider, nameof(GetScriptAsync), "native script cannot be rebuilt from its JSON");
 
     // The script with the requested hash, or null for a native script that its JSON cannot rebuild.
     private async Task<Script?> ReadScriptAsync(ScriptHash scriptHash, CancellationToken cancellationToken)

@@ -16,6 +16,10 @@ internal sealed class ProviderHttp(HttpClient client, string provider, IReadOnly
 {
     private const int DetailLimit = 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    // The ledger limits a native script or a datum by the size of its transaction, not by its nesting. A byte can open one list, which is two levels of
+    // JSON: 32,768 levels for the 16,384 bytes of today, doubled here. The default of 64 refuses a whole page for one such output. The parse takes time
+    // with the square of the depth, and once the body is read neither the caller's token nor the timeout stops it: this number is what bounds it.
+    private static readonly JsonSerializerOptions DeepJson = new(JsonSerializerDefaults.Web) { MaxDepth = 65_536 };
     private readonly string[] _secrets = OrderSecrets(secrets);
 
     /// <summary>Sends through the headers. Dispose a successful response after reading it.</summary>
@@ -148,7 +152,7 @@ internal sealed class ProviderHttp(HttpClient client, string provider, IReadOnly
         try
         {
             Stream stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
-            body = await JsonSerializer.DeserializeAsync<T>(stream, jsonOptions ?? JsonSerializerOptions.Web, deadline.Token).ConfigureAwait(false);
+            body = await JsonSerializer.DeserializeAsync<T>(stream, jsonOptions ?? DeepJson, deadline.Token).ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {

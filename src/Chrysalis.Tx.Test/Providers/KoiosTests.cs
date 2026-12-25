@@ -366,12 +366,13 @@ public class KoiosTests
     // The JSON of a native script that the ledger accepts but JSON cannot rebuild: `all` of one key, written as an indefinite list.
     internal static readonly string UnbuiltScriptJson = $$"""{"type":"all","scripts":[{"type":"sig","keyHash":"{{new string('0', 56)}}"}]}""";
 
-    // A transaction whose output 0, at BlockfrostTests.Address, holds that script, and whose witness set holds an empty list, as one made
+    // A transaction whose output 0, at BlockfrostTests.Address, holds that script or the native one given, and whose witness set holds an empty list, as one made
     // before Conway may; with its script bytes, id and script hash. A failed one also holds that output as its collateral return, numbered 1.
-    internal static (byte[] Transaction, byte[] Script, TxId Id, ScriptHash Hash) UnbuiltScriptTransaction(bool failed = false)
+    internal static (byte[] Transaction, byte[] Script, TxId Id, ScriptHash Hash) UnbuiltScriptTransaction(bool failed = false, byte[]? native = null)
     {
-        byte[] native = [0x82, 0x01, 0x9f, 0x82, 0x00, 0x58, 0x1c, .. new byte[28], 0xff];
-        byte[] output = [0xa3, 0x00, 0x58, 0x1d, 0x60, .. new byte[28], 0x01, 0x1a, 0x00, 0x1e, 0x84, 0x80, 0x03, 0xd8, 0x18, 0x58, 0x26, 0x82, 0x00, .. native];
+        native ??= [0x82, 0x01, 0x9f, 0x82, 0x00, 0x58, 0x1c, .. new byte[28], 0xff];
+        byte[] output = [0xa3, 0x00, 0x58, 0x1d, 0x60, .. new byte[28], 0x01, 0x1a, 0x00, 0x1e, 0x84, 0x80, 0x03, 0xd8, 0x18,
+            0x59, (byte)((native.Length + 2) >> 8), (byte)(native.Length + 2), 0x82, 0x00, .. native];
         byte[] fields = [0x00, 0x81, 0x82, 0x58, 0x20, .. new byte[32], 0x00, 0x01, 0x81, .. output, 0x02, 0x00];
         byte[] body = failed ? [0xa4, .. fields, 0x10, .. output] : [0xa3, .. fields];
         return ([0x84, .. body, 0xa1, 0x00, 0x80, failed ? (byte)0xf4 : (byte)0xf5, 0xf6], [0x82, 0x00, .. native],
@@ -426,7 +427,7 @@ public class KoiosTests
             return;
         }
         ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => koios.GetUtxosAsync([MainAddress], timeout.Token));
-        Assert.Equal($"Koios GetUtxosAsync: unusable response: script hash differs from the requested hash for output {id}#0", error.Message);
+        Assert.Equal($"Koios GetUtxosAsync: unusable response: native script cannot be rebuilt from its JSON for output {id}#0", error.Message);
         Assert.Equal(2, stub.Requests.Count);
     }
 
@@ -443,6 +444,55 @@ public class KoiosTests
         }
         ProviderException error = Assert.Throws<ProviderException>(() => ProviderValues.ScriptOutput(tx, TransactionInput.Create(BlockfrostTests.HashId, 0), hash, "Koios", "GetUtxosAsync"));
         Assert.Equal("Koios GetUtxosAsync: unusable response: wrong transaction hash", error.Message);
+    }
+
+    // `lists` nested `all` lists, the innermost empty: the JSON as db-sync writes it, and the bytes of the ledger's script_all = (1, [* native_script]).
+    internal static (string Json, byte[] Native) NestedScript(int lists) => (Nested("""{"type":"all","scripts":[""", lists),
+        [.. Enumerable.Repeat<byte[]>([0x82, 0x01, 0x81], lists - 1).SelectMany(level => level), 0x82, 0x01, 0x80]);
+
+    private static string Nested(string open, int lists) => string.Concat(Enumerable.Repeat(open, lists)) + string.Concat(Enumerable.Repeat("]}", lists));
+
+    // 31 lists pass the 64 levels that a JSON reader takes by default, 65 pass the lists rebuilt from JSON, and 5,394 fill a transaction of
+    // 16,384 bytes. The datum nests three times as deep: its 16,182 lists in the last row still fit such a transaction and take the reader
+    // past 32,000 levels. The hashes are `b2sum -l 224` over 00 and the script's bytes.
+    [Theory]
+    [InlineData(31, "8d810d6480d935c60b7f1bc815bdb7079aebc311e4fcefea8be0dcf2", 2)]
+    [InlineData(64, "dd1f5a6fbb939b172f6e661255d161ebd55db5b02b12a047eb7b89a6", 2)]
+    [InlineData(65, "052b850acabf56de60f777df8a9a9041d6b324c13ffdc58ae6089328", 3)]
+    [InlineData(5394, "f331f61e1bb0514832cee86a7891d9983d4fa6a67dbcf442585f493c", 3)]
+    public async Task NestingNeverHidesAnOutput(int lists, string hash, int requests)
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        (string json, byte[] native) = NestedScript(lists);
+        (byte[] tx, byte[] script, TxId id, _) = UnbuiltScriptTransaction(native: native);
+        byte[] datum = [.. Enumerable.Repeat((byte)0x81, (lists * 3) - 1), 0x80];
+        string value = Nested("""{"list":[""", lists * 3);
+        string rows = "[" + RowJson(0, BlockfrostTests.Address).Replace(BlockfrostTests.Hash, id.ToString(), StringComparison.Ordinal)[..^1]
+            + $$$""","reference_script":{"type":"timelock","hash":"{{{hash}}}","value":{{{json}}}}},""" + RowJson(1)[..^1]
+            + $$$""","inline_datum":{"bytes":"{{{Convert.ToHexStringLower(datum)}}}","value":{{{value}}}}}]""";
+        string transactions = $$"""[{"tx_hash":"{{id}}","cbor":"{{Convert.ToHexStringLower(tx)}}"}]""";
+        using StubHttpHandler stub = new(request => StubHttpHandler.Json(request.RequestUri!.AbsolutePath.EndsWith("/tx_cbor", StringComparison.Ordinal)
+            ? transactions : QueryInt(request.RequestUri!, "offset") == 0 ? rows : "[]"));
+        using Koios koios = Create(stub);
+        List<ResolvedInput> outputs = await koios.GetUtxosAsync([MainAddress], timeout.Token);
+        Assert.Equal(2, outputs.Count);
+        Assert.Equal(script, outputs[0].Output.ScriptRef?.ToArray());
+        Assert.Equal(datum, outputs[1].Output.InlineDatumRaw?.ToArray());
+        Assert.Equal(requests, stub.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(64, true)]
+    [InlineData(5394, false)]
+    public void NestedScriptsNeedNoDeepStack(int lists, bool rebuilt)
+    {
+        (string json, byte[] native) = NestedScript(lists);
+        (byte[] tx, byte[] script, TxId id, ScriptHash hash) = UnbuiltScriptTransaction(native: native);
+        using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 65_536 });
+        (Script? built, TransactionOutput output) = PlutusDataToVmTests.OnDefaultStack(() => (ProviderValues.HashedScript(document.RootElement, hash),
+            ProviderValues.ScriptOutput(tx, TransactionInput.Create(id, 0), hash, "Koios", "GetUtxosAsync")), stackBytes: 1_048_576);
+        Assert.Equal(rebuilt, built is not null);
+        Assert.Equal(script, output.ScriptRef?.ToArray());
     }
 
     [Fact]
