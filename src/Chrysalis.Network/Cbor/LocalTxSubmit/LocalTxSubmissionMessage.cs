@@ -1,6 +1,9 @@
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Network.Cbor.Common;
+using Chrysalis.Network.Cbor.LocalTxSubmit.Failures;
 using SAIB.Cbor;
 using SAIB.Cbor.Serialization;
 
@@ -83,10 +86,7 @@ public partial record RejectTx(
         ReadOnlySpan<byte> raw = RejectReason.Raw.Span;
         try
         {
-            // Checks the whole reason is one well-formed item within MaxDepth before dispatching.
-            CborReader check = new(raw);
-            check.SkipDataItem(CborText.MaxDepth);
-            if (check.DataAvailable) { throw check.BuildException("Trailing bytes after CBOR item"); }
+            CheckOneItem(raw);
             // [[era, errors]] for a ledger rejection, [txEra, ledgerEra] for an era mismatch
             // (ouroboros-consensus 5.4.0.0, HardFork/Combinator/Serialisation/Common.hs:534-557).
             return raw switch
@@ -100,6 +100,49 @@ public partial record RejectTx(
         {
             return $"h'{Convert.ToHexStringLower(raw)}'";
         }
+    }
+
+    /// <summary>Reads the node's reason as the ledger's failures, typed where this version knows them; never throws.</summary>
+    /// <returns>
+    /// For a ledger rejection, its failures in the node's order: each that this version does not type, or cannot read, is an
+    /// <see cref="UnknownFailure"/> with the era and its bytes, beside the others. For an era mismatch, one <see cref="EraMismatch"/>.
+    /// Otherwise one <see cref="UnknownFailure"/> with the whole reason and no era. Failures of eras other than Conway are not typed.
+    /// </returns>
+    /// <remarks>
+    /// The lists and maps in a typed failure are checked here as well-formed, and their items are read as they are enumerated: an
+    /// item of a shape this version does not know throws <see cref="CborDecodeException"/> there, in the caller's loop.
+    /// </remarks>
+    public IReadOnlyList<TransactionFailure> ReadFailures()
+    {
+        ReadOnlyMemory<byte> raw = RejectReason.Raw;
+        try
+        {
+            CheckOneItem(raw.Span);
+            // The shapes Describe reads: [txEra, ledgerEra] for an era mismatch, [[era, failures]] for a ledger rejection.
+            if (raw.Span is [0x82, ..])
+            {
+                ((ulong transaction, _), (ulong ledger, _)) = CborText.ReadEras(raw.Span);
+                return [new EraMismatch((Era)Math.Min(transaction, int.MaxValue), (Era)Math.Min(ledger, int.MaxValue)) { Raw = raw }];
+            }
+            if (raw.Span is [0x81, 0x82, <= 0x17, ..])
+            {
+                Era era = (Era)raw.Span[2];
+                return [.. CborSerializer.Deserialize<CborList<CborAny>>(raw[3..]).Select(failure => TransactionFailure.ReadOne(failure.Raw, era))];
+            }
+        }
+        catch (Exception error) when (error is CborException or CborDecodeException)
+        {
+            // Kept whole below: a reason that is not one well-formed item, or whose eras or list of failures cannot be read.
+        }
+        return [new UnknownFailure(null) { Raw = raw }];
+    }
+
+    // Checks the whole reason is one well-formed item within MaxDepth before dispatching.
+    private static void CheckOneItem(ReadOnlySpan<byte> raw)
+    {
+        CborReader check = new(raw);
+        check.SkipDataItem(CborText.MaxDepth);
+        if (check.DataAvailable) { throw check.BuildException("Trailing bytes after CBOR item"); }
     }
 }
 
