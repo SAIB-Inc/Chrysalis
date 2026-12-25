@@ -364,7 +364,7 @@ internal static class CostModelLoader
             LinearCost.InY(G("scaleValue-cpu-arguments-intercept"), G("scaleValue-cpu-arguments-slope")),
             LinearCost.InY(G("scaleValue-memory-arguments-intercept"), G("scaleValue-memory-arguments-slope")));
 
-        // Batch 7: refused on every ledger path, so only the raw machine charges these.
+        // Batch 7, from protocol version 12.
         c[(int)DefaultFunction.MultiIndexArray] = new(
             QuadraticCost.InY(G("multiIndexArray-cpu-arguments-c0"), G("multiIndexArray-cpu-arguments-c1"), G("multiIndexArray-cpu-arguments-c2")),
             LinearCost.InY(G("multiIndexArray-memory-arguments-intercept"), G("multiIndexArray-memory-arguments-slope")));

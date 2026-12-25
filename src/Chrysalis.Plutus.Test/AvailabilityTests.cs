@@ -15,7 +15,7 @@ public sealed class AvailabilityTests
     private static readonly (string Pin, Lazy<Oracle> Source)[] Oracles =
     [
         ("1.70.0.0", new(() => ReadOracle("1.70.0.0"))),
-        ("1.71.0.0", new(() => ReadOracle("1.71.0.0")))
+        ("1.73.0.0", new(() => ReadOracle("1.73.0.0")))
     ];
 
     [Theory]
@@ -201,7 +201,7 @@ public sealed class AvailabilityTests
         }
     }
 
-    // The pins differ at PV 12: 1.70.0.0 has no Dijkstra, and Chrysalis follows node 11.2.1 (1.71.0.0) there.
+    // The pins differ at PV 12: 1.70.0.0 has no Dijkstra, and Chrysalis follows node 12.0.0 (1.73.0.0) there.
     private static int Last(string pin) => pin == "1.70.0.0" ? 11 : Availability.Dijkstra;
 
     private static void Compare(List<string> mismatches, string scenario, Type? expected, Exception? observed)
