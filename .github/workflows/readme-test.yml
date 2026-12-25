@@ -24,6 +24,7 @@ jobs:
         shell: bash
     outputs:
       who: ${{ steps.who.outputs.who }}
+      sdk10: ${{ steps.who.outputs.sdk10 }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,10 +35,14 @@ jobs:
         run: |
           read -r -a names < test/readme/RUN
           [ "${#names[@]}" -gt 0 ]
+          who=()
+          sdk10=false
           for n in "${names[@]}"; do
-            case $n in a|b|frame) ;; *) echo "test/readme/RUN: unknown name $n" >&2; exit 1 ;; esac
+            case $n in a|b|frame) who+=("$n") ;; sdk10) sdk10=true ;; *) echo "test/readme/RUN: unknown name $n" >&2; exit 1 ;; esac
           done
-          printf 'who=%s\n' "$(printf '%s\n' "${names[@]}" | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+          list='[]'
+          [ "${#who[@]}" -eq 0 ] || list=$(printf '%s\n' "${who[@]}" | jq -R . | jq -cs .)
+          printf 'who=%s\nsdk10=%s\n' "$list" "$sdk10" >> "$GITHUB_OUTPUT"
 
       # The first run packs; every later run takes the same files back, so the readers' runs use the files they read.
       - name: Take back the first run's packages
@@ -80,6 +85,7 @@ jobs:
 
   run:
     needs: pack
+    if: needs.pack.outputs.who != '[]'
     name: run (${{ matrix.who }})
     strategy:
       fail-fast: false
@@ -118,16 +124,7 @@ jobs:
           top=$RUNNER_TEMP/readers
           mkdir -p "$top"
           cp -R "$src" "$top/project"
-          {
-            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<configuration>' '  <packageSources>' '    <clear />'
-            printf '    <add key="packed" value="%s" />\n' "$RUNNER_TEMP/packages"
-            printf '%s\n' '    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />' '  </packageSources>' '  <packageSourceMapping>' '    <packageSource key="packed">'
-            for f in "$RUNNER_TEMP"/packages/*.nupkg; do
-              id=$(basename "$f" ".$PACKAGE_VERSION.nupkg")
-              printf '      <package pattern="%s" />\n' "$id"
-            done
-            printf '%s\n' '    </packageSource>' '    <packageSource key="nuget.org">' '      <package pattern="*" />' '    </packageSource>' '  </packageSourceMapping>' '</configuration>'
-          } > "$top/NuGet.Config"
+          bash test/readme/nuget-config.sh "$RUNNER_TEMP/packages" "$PACKAGE_VERSION" "$top/NuGet.Config"
           [ "$(grep -c '<package pattern="Chrysalis' "$top/NuGet.Config")" -eq 12 ]
           find "$top/project" -type f | sort
 
@@ -168,3 +165,48 @@ jobs:
           name: devnet-${{ matrix.who }}
           path: ${{ runner.temp }}/results
           if-no-files-found: ignore
+
+  # What a developer with the .NET 10 SDK meets at the README's install step.
+  sdk10:
+    needs: pack
+    if: needs.pack.outputs.sdk10 == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Download the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+
+      # The folder's global.json holds the SDK to 10.0, whatever else the runner has.
+      - name: dotnet new console, then the README's install step
+        run: |
+          top=$RUNNER_TEMP/sdk10
+          mkdir -p "$top"
+          bash test/readme/nuget-config.sh "$RUNNER_TEMP/packages" "$PACKAGE_VERSION" "$top/NuGet.Config"
+          printf '%s\n' '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }' > "$top/global.json"
+          cd "$top"
+          set +e
+          dotnet new console -o App
+          echo "frame: dotnet new console -o App exited $?"
+          cd App || exit 1
+          dotnet add package Chrysalis --prerelease
+          echo "frame: dotnet add package Chrysalis --prerelease exited $?"
+          dotnet build
+          rc=$?
+          echo "frame: dotnet build exited $rc"
+          cat App.csproj
+          exit "$rc"
