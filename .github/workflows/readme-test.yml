@@ -25,6 +25,7 @@ jobs:
     outputs:
       who: ${{ steps.who.outputs.who }}
       sdk10: ${{ steps.who.outputs.sdk10 }}
+      tfm: ${{ steps.who.outputs.tfm }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,12 +38,13 @@ jobs:
           [ "${#names[@]}" -gt 0 ]
           who=()
           sdk10=false
+          tfm=false
           for n in "${names[@]}"; do
-            case $n in a|b|frame) who+=("$n") ;; sdk10) sdk10=true ;; *) echo "test/readme/RUN: unknown name $n" >&2; exit 1 ;; esac
+            case $n in a|b|frame) who+=("$n") ;; sdk10) sdk10=true ;; tfm) tfm=true ;; *) echo "test/readme/RUN: unknown name $n" >&2; exit 1 ;; esac
           done
           list='[]'
           [ "${#who[@]}" -eq 0 ] || list=$(printf '%s\n' "${who[@]}" | jq -R . | jq -cs .)
-          printf 'who=%s\nsdk10=%s\n' "$list" "$sdk10" >> "$GITHUB_OUTPUT"
+          printf 'who=%s\nsdk10=%s\ntfm=%s\n' "$list" "$sdk10" "$tfm" >> "$GITHUB_OUTPUT"
 
       # The first run packs; every later run takes the same files back, so the readers' runs use the files they read.
       - name: Take back the first run's packages
@@ -210,3 +212,36 @@ jobs:
           echo "frame: dotnet build exited $rc"
           cat App.csproj
           exit "$rc"
+
+  # Each package as packed and with its framework-less build props moved under build/net11.0: NU1202 on net10.0, and what net11.0 takes.
+  tfm:
+    needs: pack
+    if: needs.pack.outputs.tfm == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Download the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/tfm/packed
+
+      - name: Check both sets
+        run: bash test/readme/tfm-check.sh "$RUNNER_TEMP/tfm" "$PACKAGE_VERSION"
