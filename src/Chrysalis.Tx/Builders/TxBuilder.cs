@@ -112,7 +112,7 @@ public class TxBuilder
         ArgumentNullException.ThrowIfNull(datum);
         if (utxo.Output is PostAlonzoTransactionOutput { Datum: InlineDatumOption })
         {
-            throw new ArgumentException("The UTxO holds an inline datum, which the script reads from it: a datum given beside it would stand in the witness set, where the ledger refuses a datum that nothing asks for. Spend it with AddInput(utxo, redeemer).", nameof(datum));
+            throw new ArgumentException("The UTxO holds an inline datum, which the script reads from it: a datum given beside it would stand in the witness set, where the ledger refuses a datum that nothing asks for. Spend it with AddInput(utxo, redeemer), and where an output names that datum by its hash, add it with ProvideDatum(datum).", nameof(datum));
         }
         return Spend(new InputDirective(utxo, ToPlutusData(redeemer), ToPlutusData(datum)));
     }
