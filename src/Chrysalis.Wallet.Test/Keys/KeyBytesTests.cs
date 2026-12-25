@@ -27,6 +27,15 @@ public class KeyBytesTests
     }
 
     [Fact]
+    public void PrivateKey_HashCode_TakesNothingOfTheKey()
+    {
+        byte[] seed = new byte[32];
+        seed[0] = 1;
+
+        Assert.Equal(new PrivateKey(new byte[32], new byte[32]).GetHashCode(), new PrivateKey(seed, new byte[32]).GetHashCode());
+    }
+
+    [Fact]
     public void PublicKey_ChangingSourceArrays_ChangesNeitherKeyNorChaincode()
     {
         byte[] seed = new byte[32];

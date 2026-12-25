@@ -7,7 +7,7 @@ namespace Chrysalis.Tx.Providers.UtxoRpcTests;
 /// <summary>Guards the generated-message boundary of the shipped package.</summary>
 public sealed class PublicSurfaceTests
 {
-    /// <summary>Only the provider API is exported; exactly one friend, UtxoRpcBench, is allowed, and no test-side lean type is allowed.</summary>
+    /// <summary>Only the provider API is exported; exactly one friend, UtxoRpcBench, is allowed, which scripts/pack.sh leaves out of the package, and no test-side lean type is allowed.</summary>
     [Fact]
     public void ExportsOnlyTheProviderApiAndTheBenchmarkFriend()
     {

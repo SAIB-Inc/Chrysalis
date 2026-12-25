@@ -30,7 +30,6 @@
     <InternalsVisibleTo Include="Chrysalis.Tx.Providers.Kupmios" />
     <InternalsVisibleTo Include="Chrysalis.Tx.Providers.Ouroboros" />
     <InternalsVisibleTo Include="Chrysalis.Tx.Providers.UtxoRpc" />
-    <InternalsVisibleTo Include="Chrysalis.Tx.Providers.UtxoRpc.Test" />
   </ItemGroup>
 
   <ItemGroup>

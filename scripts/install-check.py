@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SHAPES = ("Generator", "Umbrella", "Leaves", "UmbrellaPlusLeaf")
 PROVIDER = "Chrysalis.Tx.Providers."
 AOT_COMPATIBLE = {"Chrysalis.Codec", "Chrysalis.Crypto", "Chrysalis.Network", "Chrysalis.Plutus", "Chrysalis.Wallet"}
+SHIPPED = {project.stem for project in ROOT.glob("src/*/*.csproj") if "<PackageId>" in project.read_text(encoding="utf-8-sig")}
 
 
 def check_package(path, problems, archives):
@@ -51,6 +52,10 @@ def check_package(path, problems, archives):
             marked = b"IsAotCompatible" in library
             if marked != (package_id in AOT_COMPATIBLE):
                 problems.append(f"{package_id}: {entry} is {'marked' if marked else 'not marked'} AOT-compatible")
+            project_file = ROOT / "src" / package_id / f"{package_id}.csproj"
+            for friend in re.findall(r'<InternalsVisibleTo Include="([^"]+)"', project_file.read_text(encoding="utf-8-sig")):
+                if friend not in SHIPPED and friend.encode() in library:
+                    problems.append(f"{package_id}: {entry} names the friend {friend}, which is not a package")
         if package_id == "Chrysalis" and dlls != {"lib/net11.0/Chrysalis.dll"}:
             problems.append(f"{package_id}: unexpected lib DLLs: {sorted(dlls)}")
     project = ROOT / "src" / package_id

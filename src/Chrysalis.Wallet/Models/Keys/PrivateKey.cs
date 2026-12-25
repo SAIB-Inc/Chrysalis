@@ -211,8 +211,8 @@ public class PrivateKey
     /// <inheritdoc/>
     public override int GetHashCode()
     {
+        // The chain code only: a hash code is not kept secret, and keys that are equal share their chain code.
         HashCode hash = new();
-        hash.AddBytes(Key.Span);
         hash.AddBytes(Chaincode.Span);
         return hash.ToHashCode();
     }

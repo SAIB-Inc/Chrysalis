@@ -337,6 +337,8 @@ The benchmarks and how to run them are in [`benchmarks/README.md`](https://githu
 3. Commit your changes: `git commit -m 'feat: add my feature'`
 4. Push and open a Pull Request
 
+Report a fault that can put coins or keys at risk, or bring down a program, privately as [SECURITY.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/SECURITY.md) says, never in a public issue; any other fault is welcome in an issue or a pull request.
+
 ## License
 
 MIT — see [LICENSE.md](https://github.com/SAIB-Inc/Chrysalis/blob/main/LICENSE.md).

@@ -45,7 +45,7 @@ public sealed class CekMachine
         internal readonly List<string> Traces = [];
     }
 
-    /// <summary>Creates a machine that charges <c>CostModel.Default</c>: the Plutus V3 variant C costs of protocol versions 9 and 10, with the full case arm.</summary>
+    /// <summary>Creates a machine that charges the Plutus V3 variant C costs of protocol versions 9 and 10, with the full case arm.</summary>
     public CekMachine(ExBudget? initialBudget = null)
         : this(initialBudget, CostModel.Default, Caser.Full)
     {

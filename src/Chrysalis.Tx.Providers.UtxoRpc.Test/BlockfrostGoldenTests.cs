@@ -85,16 +85,16 @@ public sealed class BlockfrostGoldenTests
     public void ParityRatioComparisonHandlesNonTerminatingLedgerRatios()
     {
         CborRationalNumber twoThirds = CborRationalNumber.Create(2, 3);
-        ParityTests.EqualValue(ProviderValues.ExactRational(0.6666666666666666m), twoThirds, "dRepVotingThresholds.committeeNormal");
+        ParityTests.EqualValue(CborRationalNumber.Create(6_666_666_666_666_666, 10_000_000_000_000_000), twoThirds, "dRepVotingThresholds.committeeNormal");
         _ = Assert.Throws<TrueException>(() =>
-            ParityTests.EqualValue(ProviderValues.ExactRational(0.67m), twoThirds, "dRepVotingThresholds.committeeNormal"));
+            ParityTests.EqualValue(CborRationalNumber.Create(67, 100), twoThirds, "dRepVotingThresholds.committeeNormal"));
         _ = Assert.Throws<TrueException>(() =>
-            ParityTests.EqualValue(ProviderValues.ExactRational(0.6666666666666665m), twoThirds, "dRepVotingThresholds.committeeNormal"));
+            ParityTests.EqualValue(CborRationalNumber.Create(6_666_666_666_666_665, 10_000_000_000_000_000), twoThirds, "dRepVotingThresholds.committeeNormal"));
 
         CborRationalNumber terminating = CborRationalNumber.Create(51, 100);
-        ParityTests.EqualValue(ProviderValues.ExactRational(0.51m), terminating, "poolVotingThresholds.committeeNormal");
+        ParityTests.EqualValue(CborRationalNumber.Create(51, 100), terminating, "poolVotingThresholds.committeeNormal");
         // Same IEEE-754 double as 0.51, but a terminating ledger ratio must still match exactly.
         _ = Assert.Throws<TrueException>(() =>
-            ParityTests.EqualValue(ProviderValues.ExactRational(0.51000000000000001m), terminating, "poolVotingThresholds.committeeNormal"));
+            ParityTests.EqualValue(CborRationalNumber.Create(51_000_000_000_000_001, 100_000_000_000_000_000), terminating, "poolVotingThresholds.committeeNormal"));
     }
 }

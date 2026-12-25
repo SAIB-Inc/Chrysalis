@@ -24,4 +24,9 @@
     <None Include="$(MSBuildThisFileDirectory)README.md;$(MSBuildThisFileDirectory)LICENSE.md;$(MSBuildThisFileDirectory)THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
     <None Update="**/LICENSE*;**/NOTICE*" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
+
+  <!-- scripts/pack.sh sets ShippedFriendsOnly: an unsigned friend is matched by its name alone, so a package names no assembly that we do not ship. -->
+  <ItemGroup Condition="'$(ShippedFriendsOnly)' == 'true'">
+    <InternalsVisibleTo Remove="Chrysalis.Codec.Test;Chrysalis.Crypto.Test;Chrysalis.Network.Tests;Chrysalis.Plutus.Test;Chrysalis.Tx.Test;UtxoRpcBench" />
+  </ItemGroup>
 </Project>
