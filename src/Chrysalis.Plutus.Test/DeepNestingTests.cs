@@ -175,8 +175,8 @@ public sealed class DeepNestingTests
         }
 
         Started(nameof(DeepApplicationSpineChecksScopeWithoutRecursion));
-        Assert.True(Evaluator.IsClosed(closed, 0), "Expected closed application spine.");
-        Assert.False(Evaluator.IsClosed(open, 0), "Expected open application spine to report unbound.");
+        Assert.True(Evaluator.IsClosed(closed, 0, full: true), "Expected closed application spine.");
+        Assert.False(Evaluator.IsClosed(open, 0, full: true), "Expected open application spine to report unbound.");
     }
 
     [Fact]

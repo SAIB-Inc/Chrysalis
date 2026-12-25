@@ -6,8 +6,7 @@ namespace Chrysalis.Plutus.Types;
 /// Ledger language and protocol availability is separate (see VM/EvalTx/Availability.cs).
 /// </summary>
 /// <remarks>Values are Flat tags defined by the Plutus Builtins.hs instance Flat DefaultFun.
-/// Experimental: batch 7 (tags 101 to 105) follows the node's pinned Plutus. It is present but not yet enabled on mainnet,
-/// so the ledger paths refuse it; only the raw evaluator runs it.</remarks>
+/// Batch 7 (tags 101 to 105) is available from protocol version 12 (Dijkstra); it is not yet enabled on mainnet.</remarks>
 public enum DefaultFunction
 {
     // Batch 1 — the original builtin set
@@ -125,7 +124,7 @@ public enum DefaultFunction
     UnValueData = 99,
     ScaleValue = 100,
 
-    // Batch 7 — arrays and Value policies (enabled by no language or protocol version)
+    // Batch 7 — arrays and Value policies (from protocol version 12 in every language)
     MultiIndexArray = 101,
     Policies = 102,
     AssetCount = 103,

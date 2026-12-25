@@ -30,7 +30,7 @@ public sealed class CostModelTests
 
     internal static string[] DeployedNames(int language) => ReadNames(language);
 
-    // Plutus 1.71.0.0's whole table: the 19 batch-7 names closing it are parameters of the raw paths only.
+    // Plutus 1.71.0.0's whole table, the same bytes at 1.73.0.0: the 19 batch-7 names close it.
     private static string[] ReadNames(int language)
     {
         using StreamReader reader = new(Golden.Open($"plutus-1.71.0.0/V{language}/ParamName.hs"));

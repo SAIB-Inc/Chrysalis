@@ -15,7 +15,7 @@ internal readonly record struct FlatRules(UInt128 Builtins, bool Sop, bool Limit
 /// </summary>
 public static class FlatDecoder
 {
-    // PlutusLedgerApi/Common/Versions.hs:389-399
+    // PlutusLedgerApi/Common/Versions.hs:390-394 at 1.73.0.0 (maxHeaderSize, maxConstrFields)
     private const int MaxTypeTags = 32;
     private const int MaxConstrFields = 1024;
     private static readonly UInt128 KnownBuiltins = BuildKnownBuiltins();

@@ -19,13 +19,12 @@ public sealed class ConformanceTests
     private const string EvalMarker = "evaluation failure";
 
     private static readonly Pin NodePin = new("conformance.json");
-    private static readonly Pin Batch7Pin = new("conformance-batch7.json");
 
     private enum OutcomeKind : byte { DecodeError, EvalFailure, Program }
 
     private enum WalkStatus : byte { Ok, Missing, Symlink }
 
-    private sealed record CorpusPin(string TreeId, string TreePath, string[] BlobPaths, string Sha256, int Files, int Uplc, int Flat, string[] Select);
+    private sealed record CorpusPin(string TreeId, string TreePath, string[] BlobPaths, string Sha256, int Files, int Uplc, int Flat);
 
     // One pin file: its data, the digest of its fetched folder and its cost profile, each read at first use.
     private sealed class Pin
@@ -66,8 +65,6 @@ public sealed class ConformanceTests
 
     public static TheoryData<string, string> DiscoverTests() => Rows(NodePin);
 
-    public static TheoryData<string, string> Batch7Cases() => Rows(Batch7Pin);
-
     private static TheoryData<string, string> Rows(Pin pin)
     {
         TheoryData<string, string> data = [];
@@ -82,15 +79,6 @@ public sealed class ConformanceTests
     [Fact]
     public void TheCorpusIsTheNodePinnedSuite() => CheckCorpus(NodePin);
 
-    [Fact]
-    public void TheBatch7CasesAreTheNamedSelection()
-    {
-        CheckCorpus(Batch7Pin);
-        Assert.Equal(
-            Batch7Pin.State.Value.Select,
-            DiscoverRows(Batch7Pin).Select(static r => r.Case[..r.Case.IndexOf('/', StringComparison.Ordinal)]).Distinct().Order(StringComparer.Ordinal));
-    }
-
     private static void CheckCorpus(Pin pin)
     {
         EnsureVerified(pin);
@@ -104,10 +92,6 @@ public sealed class ConformanceTests
     [Theory]
     [MemberData(nameof(DiscoverTests))]
     public void Conformance(string testCase, string form) => Check(NodePin, testCase, form);
-
-    [Theory]
-    [MemberData(nameof(Batch7Cases))]
-    public void Batch7Conformance(string testCase, string form) => Check(Batch7Pin, testCase, form);
 
     private static void Check(Pin pin, string testCase, string form)
     {
@@ -195,7 +179,7 @@ public sealed class ConformanceTests
             return (OutcomeKind.DecodeError, null, null, null);
         }
 
-        return Evaluator.IsClosed(input.Term, 0)
+        return Evaluator.IsClosed(input.Term, 0, full: true)
             ? EvaluateInput(input, pin)
             : (OutcomeKind.DecodeError, null, null, null);
     }
@@ -408,7 +392,6 @@ public sealed class ConformanceTests
         JsonElement root = doc.RootElement;
         JsonElement tree = root.GetProperty("tree");
         string[] blobPaths = [.. root.GetProperty("blobs").EnumerateObject().Select(static p => p.Name)];
-        string[] selected = root.TryGetProperty("select", out JsonElement names) ? [.. names.EnumerateArray().Select(static e => e.GetString()!)] : [];
         return new(
             tree.GetProperty("id").GetString()!,
             tree.GetProperty("path").GetString()!,
@@ -416,8 +399,7 @@ public sealed class ConformanceTests
             root.GetProperty("sha256").GetString()!,
             root.GetProperty("files").GetInt32(),
             root.GetProperty("uplc").GetInt32(),
-            root.GetProperty("flat").GetInt32(),
-            selected);
+            root.GetProperty("flat").GetInt32());
     }
 
     private static CostModel LoadProfile(Pin pin)
