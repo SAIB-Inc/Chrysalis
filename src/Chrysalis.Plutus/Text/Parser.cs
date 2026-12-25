@@ -2,6 +2,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Chrysalis.Crypto.Bls12381;
 using Chrysalis.Plutus.Types;
 
@@ -110,6 +111,7 @@ internal sealed class Parser
 
     private Term<Name> ParseTerm()
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (IsName())
         {
             Name name = InternName(_current.Value);
@@ -326,6 +328,7 @@ internal sealed class Parser
 
     private ConstantType ParseTypeSpec()
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // Check for bare list/pair/array (requires parens)
         if (Is(TokenType.List) || Is(TokenType.Pair) || Is(TokenType.Array))
         {
@@ -400,6 +403,7 @@ internal sealed class Parser
 
     private Constant ParseConstantValue(ConstantType typeSpec)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (typeSpec)
         {
             case IntegerType:
@@ -575,6 +579,7 @@ internal sealed class Parser
 
     private UplcData ParsePlutusData()
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         if (Is(TokenType.DataI))
         {
             Advance();

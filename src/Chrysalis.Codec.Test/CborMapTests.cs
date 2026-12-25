@@ -410,6 +410,19 @@ public class CborMapTests
         Assert.Equal(CborSerializer.Serialize(coin), CborSerializer.Serialize(coin.WithToken(AaPolicy, "00", 0)));
     }
 
+    // An output from before protocol version 9 may hold a zero quantity or an empty policy; Merge, Subtract and WithToken leave both
+    // out of a value they compute from it, as Conway refuses them.
+    [Fact]
+    public void ValueArithmeticLeavesOutZeroQuantitiesAndEmptyPolicies()
+    {
+        OutputValue zero = LovelaceWithMultiAsset.Read(Convert.FromHexString($"8207A1581C{AaPolicy}A1416100"));
+        OutputValue empty = LovelaceWithMultiAsset.Read(Convert.FromHexString($"8207A1581C{AaPolicy}A0"));
+        Assert.Multiple(
+            () => Assert.True(zero.Merge(Lovelace.Create(1)) is Lovelace { Amount: 8 }),
+            () => Assert.True(empty.Subtract(Lovelace.Create(1)) is Lovelace { Amount: 6 }),
+            () => Assert.Null(zero.WithToken(AaPolicy, "62", 1).QuantityOf(AaPolicy + "61")));
+    }
+
     [Fact]
     public void QuantityOfHexThatIsNotHexIsNull()
     {

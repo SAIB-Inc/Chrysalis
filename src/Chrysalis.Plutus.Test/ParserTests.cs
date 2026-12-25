@@ -152,4 +152,30 @@ public sealed class ParserTests
 
         Assert.Equal(levels, depth);
     });
+
+    // Parsing and naming by index run on a stack of their own; a program nested deeper than a stack holds throws there instead of ending
+    // the process. Here the walks run on the child's 1 MiB stack, so 100,000 levels are past it: of delays, of list types and of data lists.
+    [Fact]
+    public Task TooDeepAProgramThrows() => ChildProcess.RunAsync(typeof(ParserTests), nameof(TooDeepAProgramChild));
+
+    [Fact(Explicit = true)]
+    [Trait("Category", "Integration")]
+    public void TooDeepAProgramChild() => ChildProcess.OnOneMegabyteStack(static () =>
+    {
+        const int levels = 100_000;
+        string text = "(program 1.0.0 " + string.Concat(Enumerable.Repeat("(delay ", levels)) + "(con unit ())" + new string(')', levels) + ")";
+        string types = "(program 1.0.0 (con " + string.Concat(Enumerable.Repeat("(list ", levels));
+        string data = "(program 1.0.0 (con data (" + string.Concat(Enumerable.Repeat("List [", levels));
+        Term<Name> named = new ConstTerm<Name>(UnitConstant.Instance);
+        for (int i = 0; i < levels; i++)
+        {
+            named = new DelayTerm<Name>(named);
+        }
+
+        Assert.Multiple(
+            () => Assert.Throws<InsufficientExecutionStackException>(() => new Parser(text).ParseProgram()),
+            () => Assert.Throws<InsufficientExecutionStackException>(() => new Parser(types).ParseProgram()),
+            () => Assert.Throws<InsufficientExecutionStackException>(() => new Parser(data).ParseProgram()),
+            () => Assert.Throws<InsufficientExecutionStackException>(() => new DeBruijnConverter().Convert(new Program<Name>(new ProgramVersion(1, 0, 0), named))));
+    });
 }

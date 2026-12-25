@@ -49,6 +49,7 @@ public record ChainSyncHeader(
     /// For Shelley+ blocks, the slot and hash are read directly from the header body.
     /// </summary>
     /// <returns>A <see cref="ChainPoint"/> containing the slot, hash, and block height.</returns>
+    /// <exception cref="OverflowException">A Byron header's absolute slot exceeds ulong.MaxValue.</exception>
     public ChainPoint ExtractPoint()
     {
         if (IsByron)

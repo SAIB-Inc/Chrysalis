@@ -158,6 +158,10 @@ internal static class TransactionEraReader
                 }
                 seen |= 1UL << key;
             }
+            if (reader.Buffer.IsEmpty || reader.Buffer[0] == 0xFF)
+            {
+                throw CborError.Decode(data, data.Length - reader.Buffer.Length, nameof(TransactionBody), "map value");
+            }
             reader.SkipDataItem();
             remaining -= remaining > 0 ? 1 : 0;
         }

@@ -23,6 +23,7 @@ public static class BlockExtensions
         /// <summary>
         /// Gets the absolute slot number from any block era.
         /// </summary>
+        /// <exception cref="OverflowException">A Byron block's absolute slot exceeds ulong.MaxValue.</exception>
         public ulong Slot => self.Views switch
         {
             ByronMainBlock byron => byron.Header.ConsensusData.ToAbsoluteSlot(),
@@ -171,14 +172,16 @@ public static class BlockExtensions
     /// Converts a Byron main-block consensus slot id to an absolute slot:
     /// <c>epoch * <see cref="ByronSlotsPerEpoch"/> + intra-epoch slot</c>.
     /// </summary>
+    /// <exception cref="OverflowException">The absolute slot exceeds ulong.MaxValue.</exception>
     public static ulong ToAbsoluteSlot(this ByronBlockCons consensus) =>
-        (consensus.SlotId.Epoch * ByronSlotsPerEpoch) + consensus.SlotId.Slot;
+        checked((consensus.SlotId.Epoch * ByronSlotsPerEpoch) + consensus.SlotId.Slot);
 
     /// <summary>
     /// Converts a Byron epoch-boundary block (EBB) consensus to an absolute slot:
     /// <c>epoch * <see cref="ByronSlotsPerEpoch"/></c> (an EBB sits at the first slot of its epoch).
     /// </summary>
-    public static ulong ToAbsoluteSlot(this ByronEbbCons consensus) => consensus.Epoch * ByronSlotsPerEpoch;
+    /// <exception cref="OverflowException">The absolute slot exceeds ulong.MaxValue.</exception>
+    public static ulong ToAbsoluteSlot(this ByronEbbCons consensus) => checked(consensus.Epoch * ByronSlotsPerEpoch);
 
     /// <summary>
     /// Gets the auxiliary data set mapping transaction indices to auxiliary data.

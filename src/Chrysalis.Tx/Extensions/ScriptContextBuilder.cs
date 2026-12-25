@@ -93,7 +93,7 @@ public static class ScriptContextBuilder
 
             // Staking credential
             VmPlutusData stakingCredential;
-            if (addr.Length > 29)
+            if (addr.Length > 29 && addressType < 6)
             {
                 bool isScriptStake = (addressType & 0x02) != 0;
                 // Check for pointer addresses (types 4, 5)
@@ -104,6 +104,11 @@ public static class ScriptContextBuilder
                     ulong slot = DecodeVariableLength(addr, ref offset);
                     ulong txIdx = DecodeVariableLength(addr, ref offset);
                     ulong certIdx = DecodeVariableLength(addr, ref offset);
+                    // The ledger shows a pointer past 32, 16 and 16 bits as 0, 0, 0 (mkPtrNormalized).
+                    if (slot > uint.MaxValue || txIdx > ushort.MaxValue || certIdx > ushort.MaxValue)
+                    {
+                        (slot, txIdx, certIdx) = (0, 0, 0);
+                    }
                     stakingCredential = OptionSome(Constr(1, Int(slot), Int(txIdx), Int(certIdx)));
                 }
                 else

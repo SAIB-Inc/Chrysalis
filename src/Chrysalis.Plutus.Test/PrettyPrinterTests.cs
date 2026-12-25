@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Reflection;
+using System.Text;
 using Chrysalis.Plutus.Flat;
 using Chrysalis.Plutus.Text;
 using Chrysalis.Plutus.Types;
@@ -108,5 +110,36 @@ public sealed class PrettyPrinterTests
         const int levels = 200_000;
         string text = "(program 1.0.0 " + string.Concat(Enumerable.Repeat("(delay ", levels)) + "(con unit ())" + new string(')', levels) + ")";
         Assert.Equal(text, PrettyPrinter.Print(UplcParser.ParseToDeBruijn(text)));
+    });
+
+    // Printing runs on a stack of its own; a term nested deeper than a stack holds throws there instead of ending the process. The walk
+    // is called here on the child's 1 MiB stack, so 100,000 levels are past it: a chain of delays, and constants of nested data lists,
+    // of nested list items (under a shallow type) and of a nested list type.
+    [Fact]
+    public Task TooDeepATermThrows() => ChildProcess.RunAsync(typeof(PrettyPrinterTests), nameof(TooDeepATermChild));
+
+    [Fact(Explicit = true)]
+    [Trait("Category", "Integration")]
+    public void TooDeepATermChild() => ChildProcess.OnOneMegabyteStack(static () =>
+    {
+        Term<DeBruijn> delays = new ConstTerm<DeBruijn>(UnitConstant.Instance);
+        UplcData data = new UplcDataInteger(0);
+        Constant list = UnitConstant.Instance;
+        ConstantType type = ConstantType.PlutusUnit;
+        for (int i = 0; i < 100_000; i++)
+        {
+            delays = new DelayTerm<DeBruijn>(delays);
+            data = new UplcDataList([data]);
+            list = new ListConstant(ConstantType.PlutusUnit, [list]);
+            type = new ListType(type);
+        }
+
+        MethodInfo walk = typeof(PrettyPrinter).GetMethod("PrintTerm", BindingFlags.Static | BindingFlags.NonPublic)!;
+        Action<StringBuilder, Term<DeBruijn>, int> print = walk.CreateDelegate<Action<StringBuilder, Term<DeBruijn>, int>>();
+        Assert.Multiple(
+            () => Assert.Throws<InsufficientExecutionStackException>(() => print(new StringBuilder(), delays, 0)),
+            () => Assert.Throws<InsufficientExecutionStackException>(() => print(new StringBuilder(), new ConstTerm<DeBruijn>(list), 0)),
+            () => Assert.Throws<InsufficientExecutionStackException>(() => print(new StringBuilder(), new ConstTerm<DeBruijn>(new ListConstant(type, [])), 0)),
+            () => Assert.Throws<InsufficientExecutionStackException>(() => print(new StringBuilder(), new ConstTerm<DeBruijn>(new DataConstant(data)), 0)));
     });
 }

@@ -1,5 +1,6 @@
 // Contains code adapted from Blaze (Apache-2.0); changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Chrysalis.Plutus.Types;
 
@@ -21,6 +22,7 @@ public static class PrettyPrinter
     /// <summary>
     /// Prints a DeBruijn-indexed term as UPLC text.
     /// </summary>
+    /// <exception cref="InsufficientExecutionStackException">The term is nested deeper than the 256 MiB stack of this call holds.</exception>
     public static string Print(Term<DeBruijn> term)
     {
         ArgumentNullException.ThrowIfNull(term);
@@ -35,6 +37,7 @@ public static class PrettyPrinter
     /// <summary>
     /// Prints a DeBruijn-indexed program as UPLC text.
     /// </summary>
+    /// <exception cref="InsufficientExecutionStackException">The program is nested deeper than the 256 MiB stack of this call holds.</exception>
     public static string Print(Program<DeBruijn> program)
     {
         ArgumentNullException.ThrowIfNull(program);
@@ -52,6 +55,7 @@ public static class PrettyPrinter
     // depth is the number of lambdas around the term.
     private static void PrintTerm(StringBuilder sb, Term<DeBruijn> term, int depth)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (term)
         {
             case VarTerm<DeBruijn> v:
@@ -152,6 +156,7 @@ public static class PrettyPrinter
     // A constant's value without its type, as plutus writes the items of a list, array or pair.
     private static void PrintValue(StringBuilder sb, Constant constant)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (constant)
         {
             case IntegerConstant c:
@@ -267,6 +272,7 @@ public static class PrettyPrinter
 
     private static void PrintType(StringBuilder sb, ConstantType type)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (type)
         {
             case IntegerType: _ = sb.Append("integer"); break;
@@ -303,6 +309,7 @@ public static class PrettyPrinter
 
     private static void PrintPlutusData(StringBuilder sb, UplcData data)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (data)
         {
             case UplcDataInteger d:

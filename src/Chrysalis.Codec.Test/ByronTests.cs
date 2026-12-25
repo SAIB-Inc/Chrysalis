@@ -221,6 +221,20 @@ public class ByronTests
         Assert.Equal(byron.Header.ConsensusData.SlotId.Slot, byron.SlotInEpoch);
     }
 
+    // A Byron slot past ulong.MaxValue is refused, not wrapped: epoch 854015929338406 would give slot 17984, and epoch 1 with slot ulong.MaxValue overflows in the sum.
+    [Fact]
+    public void ByronSlotPastUlongMaxIsRefused()
+    {
+        byte[] epoch = [0x1B, 0x00, 0x03, 0x08, 0xB9, 0x14, 0x19, 0xCA, 0x26];
+        byte[] ebb = [0x82, .. epoch, 0x80];
+        byte[] main = [0x84, 0x82, .. epoch, 0x00, 0x40, 0x80, 0x00];
+        byte[] lastSlot = [0x84, 0x82, 0x01, 0x1B, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x40, 0x80, 0x00];
+        Assert.Multiple(
+            () => Assert.Throws<OverflowException>(() => ByronEbbCons.Read(ebb).ToAbsoluteSlot()),
+            () => Assert.Throws<OverflowException>(() => ByronBlockCons.Read(main).ToAbsoluteSlot()),
+            () => Assert.Throws<OverflowException>(() => ByronBlockCons.Read(lastSlot).ToAbsoluteSlot()));
+    }
+
     // the eight real Byron main blocks hold the extra proof as a bare 32-byte hash, the premise the Hash32 member rests on.
     [Theory]
     [InlineData("byron1.block")]

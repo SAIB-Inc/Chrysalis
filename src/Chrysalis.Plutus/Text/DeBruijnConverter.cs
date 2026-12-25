@@ -1,4 +1,5 @@
 // Contains code adapted from Blaze (Apache-2.0); changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
+using System.Runtime.CompilerServices;
 using Chrysalis.Plutus.Types;
 
 namespace Chrysalis.Plutus.Text;
@@ -14,36 +15,40 @@ internal sealed class DeBruijnConverter
 
     internal Program<DeBruijn> Convert(Program<Name> program) => new(program.Version, ConvertTerm(program.Term));
 
-    private Term<DeBruijn> ConvertTerm(Term<Name> term) => term switch
+    private Term<DeBruijn> ConvertTerm(Term<Name> term)
     {
-        VarTerm<Name> v => new VarTerm<DeBruijn>(new DeBruijn(GetIndex(v.Name.Unique))),
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        return term switch
+        {
+            VarTerm<Name> v => new VarTerm<DeBruijn>(new DeBruijn(GetIndex(v.Name.Unique))),
 
-        LambdaTerm<Name> lam => ConvertLambda(lam),
+            LambdaTerm<Name> lam => ConvertLambda(lam),
 
-        ApplyTerm<Name> app => new ApplyTerm<DeBruijn>(
-            ConvertTerm(app.Function),
-            ConvertTerm(app.Argument)),
+            ApplyTerm<Name> app => new ApplyTerm<DeBruijn>(
+                ConvertTerm(app.Function),
+                ConvertTerm(app.Argument)),
 
-        DelayTerm<Name> delay => new DelayTerm<DeBruijn>(ConvertTerm(delay.Body)),
+            DelayTerm<Name> delay => new DelayTerm<DeBruijn>(ConvertTerm(delay.Body)),
 
-        ForceTerm<Name> force => new ForceTerm<DeBruijn>(ConvertTerm(force.Body)),
+            ForceTerm<Name> force => new ForceTerm<DeBruijn>(ConvertTerm(force.Body)),
 
-        ConstrTerm<Name> constr => new ConstrTerm<DeBruijn>(
-            constr.Tag,
-            [.. constr.Fields.Select(ConvertTerm)]),
+            ConstrTerm<Name> constr => new ConstrTerm<DeBruijn>(
+                constr.Tag,
+                [.. constr.Fields.Select(ConvertTerm)]),
 
-        CaseTerm<Name> caseTerm => new CaseTerm<DeBruijn>(
-            ConvertTerm(caseTerm.Scrutinee),
-            [.. caseTerm.Branches.Select(ConvertTerm)]),
+            CaseTerm<Name> caseTerm => new CaseTerm<DeBruijn>(
+                ConvertTerm(caseTerm.Scrutinee),
+                [.. caseTerm.Branches.Select(ConvertTerm)]),
 
-        ConstTerm<Name> con => new ConstTerm<DeBruijn>(con.Value),
+            ConstTerm<Name> con => new ConstTerm<DeBruijn>(con.Value),
 
-        BuiltinTerm<Name> builtin => new BuiltinTerm<DeBruijn>(builtin.Function),
+            BuiltinTerm<Name> builtin => new BuiltinTerm<DeBruijn>(builtin.Function),
 
-        ErrorTerm<Name> => new ErrorTerm<DeBruijn>(),
+            ErrorTerm<Name> => new ErrorTerm<DeBruijn>(),
 
-        _ => throw new ConvertException($"unknown term type: {term.GetType().Name}"),
-    };
+            _ => throw new ConvertException($"unknown term type: {term.GetType().Name}"),
+        };
+    }
 
     private Term<DeBruijn> ConvertLambda(LambdaTerm<Name> lam)
     {

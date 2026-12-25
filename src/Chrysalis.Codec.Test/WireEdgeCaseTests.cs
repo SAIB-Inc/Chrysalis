@@ -248,6 +248,13 @@ public class WireEdgeCaseTests
         _ = Assert.Throws<CborDecodeException>(() => CborSerializer.Deserialize<TransactionBody>(raw));
     }
 
+    [Fact]
+    public void EraLessBodyRefusesABreakAsAValue()
+    {
+        CborDecodeException error = Assert.Throws<CborDecodeException>(() => TransactionBody.Read(Convert.FromHexString("A30080018002FF")));
+        Assert.Equal((6, "map value"), (error.Offset, error.Expected));
+    }
+
     [Theory]
     [InlineData("A10C00")]
     [InlineData("A10D00")]

@@ -589,6 +589,21 @@ public sealed partial class LegacyScriptContextTests(BuilderFeeFixture fixture) 
         Assert.Equal($"Constr 0 [Constr 0 [B #{new string('0', 56)}], Constr 0 [Constr 1 [I 130, I 3, I 4]]]", Show(output.Fields[0]));
     }
 
+    // The ledger shows a pointer past 32, 16 and 16 bits as 0, 0, 0, and an enterprise address with bytes after its hash (an output
+    // from before Babbage may hold one) without a staking part.
+    [Theory]
+    [InlineData("40", "8FFFFFFF7F83FF7F83FF7F", "Constr 0 [Constr 1 [I 4294967295, I 65535, I 65535]]")]
+    [InlineData("40", "90808080000304", "Constr 0 [Constr 1 [I 0, I 0, I 0]]")]
+    [InlineData("40", "0184800003", "Constr 0 [Constr 1 [I 0, I 0, I 0]]")]
+    [InlineData("40", "0102848000", "Constr 0 [Constr 1 [I 0, I 0, I 0]]")]
+    [InlineData("60", "00", "Constr 1 []")]
+    public void AnAddressShowsItsStakingPartAsTheLedgerDoes(string header, string tail, string staking)
+    {
+        byte[] address = [.. Convert.FromHexString(header), .. new byte[28], .. Convert.FromHexString(tail)];
+        UplcDataConstr output = V3Output(new TransactionBuilder().AddOutput(new OutputBuilder(address, Lovelace.Create(1))));
+        Assert.Equal($"Constr 0 [Constr 0 [B #{new string('0', 56)}], {staking}]", Show(output.Fields[0]));
+    }
+
     [Fact]
     public void AZeroLovelaceValueKeepsItsAdaEntry()
     {

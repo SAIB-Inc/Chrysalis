@@ -11,6 +11,7 @@ public static class UplcParser
     /// <summary>
     /// Parses a UPLC text program into a named AST.
     /// </summary>
+    /// <exception cref="InsufficientExecutionStackException">The program is nested deeper than the 256 MiB stack of this call holds.</exception>
     public static Program<Name> Parse(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -20,6 +21,7 @@ public static class UplcParser
     /// <summary>
     /// Parses a UPLC text program and converts to DeBruijn-indexed AST.
     /// </summary>
+    /// <exception cref="InsufficientExecutionStackException">The program is nested deeper than the 256 MiB stack of this call holds.</exception>
     public static Program<DeBruijn> ParseToDeBruijn(string source)
     {
         Program<Name> named = Parse(source);
@@ -29,6 +31,7 @@ public static class UplcParser
     /// <summary>
     /// Converts a named program to DeBruijn-indexed form.
     /// </summary>
+    /// <exception cref="InsufficientExecutionStackException">The program is nested deeper than the 256 MiB stack of this call holds.</exception>
     public static Program<DeBruijn> NameToDeBruijn(Program<Name> program)
     {
         ArgumentNullException.ThrowIfNull(program);
@@ -45,6 +48,11 @@ public static class UplcParser
                 try
                 {
                     result = walk();
+                }
+                catch (InsufficientExecutionStackException)
+                {
+                    // A fresh exception: the caught one holds a stack-trace entry for each of up to millions of frames.
+                    error = ExceptionDispatchInfo.Capture(new InsufficientExecutionStackException("The program is nested deeper than the 256 MiB stack of this call holds."));
                 }
                 catch (Exception ex)
                 {

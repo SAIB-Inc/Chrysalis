@@ -99,7 +99,7 @@ public static class ValueExtensions
     /// <param name="policyIdHex">The hex-encoded policy ID (56 characters).</param>
     /// <param name="assetNameHex">The hex-encoded asset name.</param>
     /// <param name="amount">The token quantity.</param>
-    /// <returns>A new value containing the original lovelace plus all tokens.</returns>
+    /// <returns>A new value containing the original lovelace plus all tokens; a zero quantity or an empty policy is left out.</returns>
     /// <exception cref="OverflowException">A token sum exceeds ulong.MaxValue.</exception>
     public static OutputValue WithToken(this OutputValue self, string policyIdHex, string assetNameHex, ulong amount)
     {
@@ -211,7 +211,7 @@ public static class ValueExtensions
     /// </summary>
     /// <param name="self">The first value.</param>
     /// <param name="other">The value to merge in.</param>
-    /// <returns>A new value containing the combined lovelace and all tokens from both values.</returns>
+    /// <returns>A new value containing the combined lovelace and all tokens from both values; a zero quantity or an empty policy is left out.</returns>
     /// <exception cref="OverflowException">A lovelace or token sum exceeds ulong.MaxValue.</exception>
     public static OutputValue Merge(this OutputValue self, OutputValue other)
     {
@@ -290,6 +290,7 @@ public static class ValueExtensions
         }
     }
 
+    // A zero quantity or an empty policy, which an output from before protocol version 9 may hold, is left out: Conway refuses both in a new output.
     private static void MergeTokens(OutputValue value, Dictionary<PolicyId, Dictionary<ReadOnlyMemory<byte>, ulong>> byPolicy)
     {
         if (value is LovelaceWithMultiAsset other)
@@ -304,9 +305,17 @@ public static class ValueExtensions
 
                 foreach (KeyValuePair<ReadOnlyMemory<byte>, ulong> token in policyEntry.Value.Value)
                 {
-                    bundle[token.Key] = bundle.TryGetValue(token.Key, out ulong existing)
-                        ? checked(existing + token.Value)
-                        : token.Value;
+                    if (token.Value > 0)
+                    {
+                        bundle[token.Key] = bundle.TryGetValue(token.Key, out ulong existing)
+                            ? checked(existing + token.Value)
+                            : token.Value;
+                    }
+                }
+
+                if (bundle.Count == 0)
+                {
+                    _ = byPolicy.Remove(policyEntry.Key);
                 }
             }
         }
