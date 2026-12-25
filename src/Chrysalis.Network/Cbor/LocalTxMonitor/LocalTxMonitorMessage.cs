@@ -139,6 +139,8 @@ public partial record NextTx(
 /// </summary>
 /// <param name="Idx">The CBOR message type index.</param>
 /// <param name="EraTx">The era-tagged transaction from the mempool, or null if no more transactions are available.</param>
+/// <remarks>From node 12.0.0 on, a Dijkstra transaction (<c>EraTx.Era</c> 7) comes as a block holds it, the validity flag last: read <c>EraTx.Tx.Value</c> as
+/// <see cref="DijkstraBlockTransaction"/>.</remarks>
 [CborSerializable]
 [CborList]
 [CborIndex(6)]

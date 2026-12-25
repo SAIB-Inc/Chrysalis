@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Network.Cbor.LocalTxMonitor;
 using Chrysalis.Network.Core;
 using Chrysalis.Network.MiniProtocols;
@@ -138,5 +139,24 @@ public sealed class TxMonitorTests
         Assert.NotNull(next.EraTx);
         Assert.Equal(6, next.EraTx.Era);
         Assert.Equal(golden[5..], next.EraTx.Tx.Value.ToArray());
+    }
+
+    // The ledger's golden transaction (cardano-ledger 48bf9494a983, eras/dijkstra/impl/golden/tx.cbor) as node 12 serves it from the mempool in era 7: the block
+    // form, the validity flag last (dijkstra.cddl:8-9; ouroboros-consensus 6.1.0.0 CHANGELOG.md:306-309). Its fee is the ledger example's 3 (Shelley Examples.hs:391-392).
+    [Theory]
+    [InlineData("F5", true)]
+    [InlineData("F4", false)]
+    public void DijkstraTransactionReadsFromTheNextTx(string flag, bool valid)
+    {
+        byte[] golden = PreprodFixtures.Read("Ledger", "dijkstra.cbor");
+        Assert.Equal("b82dad309333a1b1fd943b2877e2f77e1b37303324438441a78b8b4bbc670183", Convert.ToHexStringLower(SHA256.HashData(golden)));
+        byte[] tx = [0x84, .. golden.AsSpan(1), .. Convert.FromHexString(flag)];
+        byte[] message = [0x82, 0x06, 0x82, 0x07, 0xD8, 0x18, 0x59, 0x4B, 0x13, .. tx]; // 24(bytes), 19,219 long
+        ReplyNextTx next = Assert.IsType<ReplyNextTx>(CborSerializer.Deserialize<LocalTxMonitorMessage>(message));
+        Assert.NotNull(next.EraTx);
+        Assert.Equal(7, next.EraTx.Era);
+        DijkstraBlockTransaction read = CborSerializer.Deserialize<DijkstraBlockTransaction>(next.EraTx.Tx.Value);
+        Assert.Equal(valid, read.IsValid);
+        Assert.Equal(3UL, read.Body.Fee);
     }
 }
