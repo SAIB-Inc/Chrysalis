@@ -94,13 +94,22 @@
     "candidates": {"V1": 132, "V2": 2111, "V3": 1363},
     "skipped": []
   },
+  "rejections": {
+    "source": "Three transactions the chain rejected, found in the blocks from first to last through Koios's keyless API (api.koios.rest/api/v1), with the outputs they spend and reference: its tx_cbor gave each transaction and each producer, all checked by their body hashes.",
+    "fetchedUtc": "2026-12-24T21:43:30Z",
+    "used": "A pin's used units are what a mainnet node's evaluator measured for each redeemer, in wire order, through Koios's keyless Ogmios evaluateTransaction (api.koios.rest/api/v1/ogmios) on 25 Dec 2026 (UTC+8), under cost models and protocol version 11 equal to those of the transaction's epoch.",
+    "first": {"slot": 202502247, "hash": "33dff15ca700df999c0d0b9ff74e482e7f8d09a0e80e416026ef26ae30609632"},
+    "last": {"slot": 203639762, "hash": "e952d8f4308460fd8572d0d6ac7b3e1f9866990aec5c49c68b95a1ef8b255b28"}
+  },
   "licence": [
     "Cardano mainnet blockchain data, public. No licence is granted or asserted by the capturer.",
     "Transactions hold content written by third parties: compiled Plutus scripts, datums, inline datums, redeemers, asset names and addresses, which may include personal data or copyrighted text. Auxiliary data (metadata) is left out.",
-    "Source: public bootstrap relays run by IOG and the Cardano Foundation. Koios was used only to look up block points; no Koios reply is stored."
+    "Source of corpus.json: public bootstrap relays run by IOG and the Cardano Foundation. Koios was used only to look up block points; no Koios reply is stored.",
+    "Source of rejected.json: Koios's keyless API; nothing of its replies is stored but the block points, pins and used units here and the bytes of the transactions and of the outputs they spend and reference."
   ],
   "files": [
-    {"path": "corpus.json", "bytes": 851423, "sha256": "3adca0f412519ff18d3157d54f794446ce1a1f0061c51be0cb7b8b8ece5ee92e", "note": "made by the script collect.py at commit dcb5788f64d1"}
+    {"path": "corpus.json", "bytes": 851423, "sha256": "3adca0f412519ff18d3157d54f794446ce1a1f0061c51be0cb7b8b8ece5ee92e", "note": "made by the script collect.py at commit dcb5788f64d1"},
+    {"path": "rejected.json", "bytes": 90998, "sha256": "3b0468258c3429ef4674bbc065a1b97d1906d1ff129697ccf564aa6a1223bc51", "note": "written by hand from Koios tx_cbor replies; each transaction and each producer checked by its body hash"}
   ],
   "transactions": [
     {"id": "ffafd45983976de04a593bc582d2da005f92666f6e5263ff186d33f1e4f20ec3", "block": "2c110d970d72bfb5d4e6170e6f0916596033bdb7dbc7afa4095ee35013900d32", "slot": 203130932, "height": 14201501, "index": 0},
@@ -132,6 +141,9 @@
     {"id": "3ea1c027d7d3d7c72e7696aebfaa2999777ea4be1ee0ab6432ed4af876729960", "block": "0ac0ab618a042e8a521689a436f582c2ca4147ef6de31bc743e568960ca78f25", "slot": 203144816, "height": 14202237, "index": 0},
     {"id": "f2aab21d17fbce52994d42094b5ba2b4f2d5bbc966c62bec636f1f76da4543c0", "block": "245d358621e22ef2b248a5fa356986024369e386991f83617adc0fabdb1ebbc4", "slot": 203145707, "height": 14202289, "index": 1},
     {"id": "8aa0424e40d25c9d13d354906224d42fe0fc1769400ae5e462b93a98f7309340", "block": "0413c25555ddacced98d613372816b11b130edbe9f4a149b5d6a647b1f779a25", "slot": 203146578, "height": 14202339, "index": 2},
-    {"id": "c5bec073a645723cce993e6e641843eb2e49eeb8d159229e70f3032baa728486", "block": "f92ee20fdd28414235813869d53f8963c2957d543715aca5cf719bae0d0efb4d", "slot": 203146707, "height": 14202345, "index": 1}
+    {"id": "c5bec073a645723cce993e6e641843eb2e49eeb8d159229e70f3032baa728486", "block": "f92ee20fdd28414235813869d53f8963c2957d543715aca5cf719bae0d0efb4d", "slot": 203146707, "height": 14202345, "index": 1},
+    {"id": "8d48fdbe41c8c2ff127d3a4fd1c947ab6fff0606e002b5f139b142239c57c23d", "block": "2bf3abd15aac378626d82d7962e78724cb68aa1f933d0e7dfab9ce211358c6bf", "slot": 203109387, "height": 14200397, "index": 15},
+    {"id": "493738f968359f9931620158e3f20f5689efb963c720fdb1c84937092486ea2f", "block": "37ebb6b69fa9e33189e7b2dc2e3efc91d7cb6466322278413f1224409b88da33", "slot": 203407496, "height": 14215131, "index": 20, "used": [{"mem": 285123, "steps": 105948122}, {"mem": 408610, "steps": 152985233}, {"mem": 4097707, "steps": 1312763871}]},
+    {"id": "4b559c0b7938f1fc9390f5dbafbff4a2993089dd6e5989d5b59368560c62476d", "block": "b0c7e731d8605f20819ac91c29657e48c49a474e636a4f676299b08e720486f0", "slot": 203583593, "height": 14223787, "index": 0}
   ]
 }

@@ -41,4 +41,4 @@ Do not read the attributed licence of a neighboring file as covering the items b
 
 - `src/Chrysalis.Codec.Test/TestData/{alonzo,alonzo-duplicate-key,babbage,babbage-failing,babbage-notsupported,conway}.block`: legacy fixture bytes, not matched to Pallas. History includes `0c6eb76` and the directory rename `ee1b0ea`; it does not identify the source or licence. The Pallas manifest does not list them.
 - The original import revisions of the Blaze, noble-curves, Aiken and Cardano Multiplatform Library ports were not recorded; the entries above give reference snapshots.
-- `src/Chrysalis.Tx.Test/TestData/chain/`: public Cardano mainnet chain data (30 transactions with the outputs they spend and reference, metadata left out) holding third-party Plutus scripts, datums, redeemers and asset names; licence unknown, provenance in its `manifest.json`.
+- `src/Chrysalis.Tx.Test/TestData/chain/`: public Cardano mainnet chain data (33 transactions, three of them rejected by the chain, with the outputs they spend and reference, metadata left out) holding third-party Plutus scripts, datums, redeemers and asset names; licence unknown, provenance in its `manifest.json`.
