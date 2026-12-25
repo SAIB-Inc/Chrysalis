@@ -97,7 +97,7 @@ public static class VersionTables
     /// </summary>
     /// <remarks>
     /// Declares <c>InitiatorOnlyDiffusionMode = true</c>: this client only initiates the
-    /// chain-sync/block-fetch/keep-alive mini-protocols and does not service responder duties.
+    /// chain-sync/block-fetch/tx-submission/keep-alive mini-protocols and does not service responder duties.
     /// A P2P node (e.g. cardano-node 11+) that negotiates InitiatorAndResponder would promote
     /// the connection to a hot peer and initiate protocols back toward us; no responder side
     /// is subscribed, so the connection ends. Keep this <c>true</c> unless responder-side
