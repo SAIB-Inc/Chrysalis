@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "notice": "Real Haskell node replies captured on the isolated private devnet (test/devnet) by DevnetIntegrationTests.AcquireFailuresAreTheNodesReplies; these 3-byte replies carry no wallet, key or address data.",
+  "notice": "The two acquire-failure files are real Haskell node replies captured on the isolated private devnet (test/devnet) by DevnetIntegrationTests.AcquireFailuresAreTheNodesReplies; these 3-byte replies carry no wallet, key or address data. query-proposals-conway.cbor is cardano-ledger's golden, copied unchanged.",
   "captures": {
     "acquire-failure-too-old.cbor": {
       "source_repository": "https://github.com/IntersectMBO/cardano-node",
@@ -40,6 +40,20 @@
         "reply": "Failure",
         "reason": "AcquireFailurePointNotOnChain",
         "code": 1
+      }
+    },
+    "query-proposals-conway.cbor": {
+      "source_repository": "https://github.com/IntersectMBO/cardano-ledger",
+      "source_tag": "cardano-ledger-conway-1.24.0.2",
+      "source_commit": "8af7a3a915a28ddfb091948dadc90b5609376a07",
+      "producer_path": "libs/cardano-ledger-api/golden/conway/cbor/queryProposals.cbor",
+      "values_path": "libs/cardano-ledger-api/golden/conway/json/queryProposals.json",
+      "bytes": 3319,
+      "sha256": "3146ccf97df2a2d0fb21c9ca51960bba83076784254e87023def3ad616bac1e2",
+      "license": "Apache-2.0; licence and notice under src/Chrysalis.Codec.Test/TestData/UpstreamNotices/",
+      "expected": {
+        "examples": 2,
+        "proposals": 7
       }
     }
   }

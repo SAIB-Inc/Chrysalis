@@ -3,6 +3,7 @@ using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 namespace Chrysalis.Network.Cbor.LocalStateQuery;
@@ -99,6 +100,26 @@ public static class RawQueries
     /// <param name="era">The ledger era of the acquired state, Conway or later, as the current-era query answered it.</param>
     /// <returns>A <see cref="QueryReq"/> for the DRep states.</returns>
     public static QueryReq GetDRepStates(List<Credential> credentials, Era era) => WithCredentials(25, credentials, era);
+
+    /// <summary>
+    /// Creates a query request for the given governance proposals with their votes, as of the last epoch boundary (the node's
+    /// <c>GetProposals</c>, tag 31). An empty list asks for every proposal.
+    /// </summary>
+    /// <param name="actionIds">The ids of the proposals. An id given more than once is named once, at its first place.</param>
+    /// <param name="era">The ledger era of the acquired state, Conway or later, as the current-era query answered it.</param>
+    /// <returns>A <see cref="QueryReq"/> for the proposals.</returns>
+    public static QueryReq GetProposals(List<GovActionId> actionIds, Era era)
+    {
+        ArgumentNullException.ThrowIfNull(actionIds);
+        return WithSet(31, actionIds.Distinct(), era);
+    }
+
+    /// <summary>
+    /// Gets a query request for the stake distribution: each pool's share, stake and VRF key hash, and the total active stake
+    /// (the node's <c>GetStakeDistribution2</c>, tag 37).
+    /// </summary>
+    /// <param name="era">The ledger era of the acquired state, Conway or later, as the current-era query answered it.</param>
+    public static QueryReq GetStakeDistribution(Era era) => CreateBlockQuery(new GlobalQuery(37), era);
 
     // Credentials in the node's order: scripts (1) before keys (0), then by hash, each once (cardano-ledger 8af7a3a915,
     // libs/cardano-ledger-core/src/Cardano/Ledger/Credential.hs:98-101). The node reads tag 25's set strictly and refuses any other order.

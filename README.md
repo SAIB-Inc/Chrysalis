@@ -281,8 +281,9 @@ await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
 The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/src/Chrysalis.IntegrationTests/README.md) make the same calls against a running node and compare its answers with `cardano-cli`. The [devnet workflow](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/.github/workflows/devnet.yml) runs them on every pull request against node 11.1.3, at protocol versions 10 and 11.
 
 - `LocalTxMonitor.GetMeasuresAsync` needs version 20. On versions 16 to 19 it throws `N2CVersionNotSupportedException` and sends nothing.
+- `GetProposalsAsync` needs version 17 and `GetStakeDistributionAsync` version 21; below that they throw `N2CVersionNotSupportedException` and send nothing. `GetProposalsAsync` answers from the copy the ledger takes at each epoch boundary: a proposal or a vote of the current epoch is not in it yet.
 - What a transaction still meets on a network past the Dijkstra fork is in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/known-issues.md#a-network-past-the-dijkstra-fork).
-- The stake account, vote delegation and DRep state helpers read Conway and Dijkstra; in an earlier era they throw `InvalidOperationException` after the era query and do not send their own query.
+- The stake account, vote delegation, DRep state, proposals and stake distribution helpers read Conway and Dijkstra; in an earlier era they throw `InvalidOperationException` after the era query and do not send their own query.
 - Limits of the CBOR codec are in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/known-issues.md).
 
 ## Plutus VM

@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.LocalStateQuery;
 using Chrysalis.Network.MiniProtocols.Extensions;
@@ -72,6 +73,14 @@ public sealed class LedgerSnapshot : IAsyncDisposable
     /// <param name="credentials">The DRep credentials to look up; an empty list asks for every DRep.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public Task<DRepStatesResponse> GetDRepStatesAsync(List<Credential> credentials, CancellationToken cancellationToken = default) => LocalStateQueryExtensions.DRepStatesAsync(_owner, this, credentials, cancellationToken);
+
+    /// <summary>Gets the proposals of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetProposalsAsync"/>.</summary>
+    /// <param name="actionIds">The ids of the proposals to look up; an empty list asks for every proposal.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<ProposalsResponse> GetProposalsAsync(List<GovActionId> actionIds, CancellationToken cancellationToken = default) => LocalStateQueryExtensions.ProposalsAsync(_owner, this, actionIds, cancellationToken);
+
+    /// <summary>Gets the stake distribution of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetStakeDistributionAsync"/>.</summary>
+    public Task<StakeDistributionResponse> GetStakeDistributionAsync(CancellationToken cancellationToken = default) => LocalStateQueryExtensions.StakeDistributionAsync(_owner, this, cancellationToken);
 
     /// <summary>Releases the state if the handler still holds it. A closed connection does not make this throw.</summary>
     public ValueTask DisposeAsync() => IsHeld ? _owner.DisposeAsync() : ValueTask.CompletedTask; // relies on the handler's dispose staying a best-effort release
