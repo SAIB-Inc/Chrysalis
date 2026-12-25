@@ -41,10 +41,6 @@ To read untrusted data of unknown depth with the least cost, decode it as `Plutu
 - A type declared inside another type ends as a compiler error in the generated file, because the generated code declares a top-level type of the same name in place of the nested one. Declare the type at namespace level.
 - A type named like the first part of its namespace (a type `Vesting` in `namespace Vesting` or in `namespace Vesting.Contracts`) ends as a compiler error in the generated file, because the generated code names the type through its namespace, where that first name then means the type. Rename the type or the namespace.
 
-## Building inputs by hand
-
-- `InputBuilder`'s `PlutusScript`, and its `PlutusScriptRef` given a datum, put that datum in the witness set whatever the UTxO holds: for a UTxO that holds an inline datum, the node refuses the transaction for a datum that nothing asks for, unless an output of the transaction, or of a reference input, names that datum's hash. For such a UTxO, use `PlutusScriptInlineDatum`, or `PlutusScriptRef` with no datum. `TxBuilder` refuses the case: spend the UTxO with `AddInput(utxo, redeemer)`, and add a datum that an output names by its hash with `ProvideDatum`.
-
 ## A network past the Dijkstra fork
 
 From protocol version 12 the node reads a transaction in Conway's form, the one the builders write unless `SetEra(Era.Dijkstra)` chooses the Dijkstra form, by the Dijkstra rules. Some of what a user still meets there:
