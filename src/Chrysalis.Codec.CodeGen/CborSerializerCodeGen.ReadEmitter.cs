@@ -707,7 +707,7 @@ public sealed partial class CborSerializerCodeGen
 
                 _ = sb.AppendLine("}");
                 _ = EmitBreak(sb, $"{propertyName}IsIndefinite", typePath, "array");
-                _ = sb.AppendLine($"{propertyName} = {propertyName}TempList;");
+                _ = sb.AppendLine($"{propertyName} = {ListAsMember(metadata, $"{propertyName}TempList")};");
                 _ = sb.AppendLine($"if ({propertyName}IsIndefinite)");
                 _ = sb.AppendLine("{");
                 _ = sb.AppendLine($"    global::Chrysalis.Codec.Serialization.IndefiniteStateTracker.SetIndefinite({propertyName});");
