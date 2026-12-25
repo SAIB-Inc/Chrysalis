@@ -105,12 +105,14 @@ public sealed class Plexer : IDisposable
     }
 
     /// <summary>Starts <see cref="RunAsync"/> for an owner that may never await it: its fault is marked observed.</summary>
-    internal Task StartReading()
+    internal Task StartReading() => Observed(RunAsync(CancellationToken.None));
+
+    /// <summary>Marks the fault of a task that its owner may never await as observed, and returns the task.</summary>
+    internal static Task Observed(Task task)
     {
-        Task run = RunAsync(CancellationToken.None);
-        _ = run.ContinueWith(static task => _ = task.Exception, CancellationToken.None,
+        _ = task.ContinueWith(static faulted => _ = faulted.Exception, CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        return run;
+        return task;
     }
 
     /// <summary>

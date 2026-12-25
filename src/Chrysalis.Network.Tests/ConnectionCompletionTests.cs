@@ -172,42 +172,51 @@ public sealed class ConnectionCompletionTests
     [Theory]
     [InlineData("node")]
     [InlineData("peer")]
-    public async Task PlainDisposeAfterAPeerCloseLeavesNoUnobservedReadLoopFault(string kind)
+    [InlineData("keep-alive")]
+    public async Task PlainDisposeAfterAConnectionEndLeavesNoUnobservedFault(string kind)
     {
-        Exception? readLoopFault = null;
+        Exception? fault = null;
         List<Exception> unobserved = [];
         void OnUnobserved(object? sender, UnobservedTaskExceptionEventArgs args)
         {
-            lock (unobserved) { unobserved.AddRange(args.Exception.InnerExceptions.Where(inner => ReferenceEquals(inner, Volatile.Read(ref readLoopFault)))); }
+            // This connection's own faults: those that are, or carry, the cause it ended with.
+            lock (unobserved) { unobserved.AddRange(args.Exception.InnerExceptions.Where(inner => ReferenceEquals(inner.InnerException ?? inner, Volatile.Read(ref fault)))); }
         }
         TaskScheduler.UnobservedTaskException += OnUnobserved;
         try
         {
-            await PeerCloseThenPlainDisposeAsync(kind, fault => Volatile.Write(ref readLoopFault, fault));
+            await ConnectionEndThenPlainDisposeAsync(kind, cause => Volatile.Write(ref fault, cause));
             for (int round = 0; round < 5; round++)
             {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
             }
-            Assert.NotNull(readLoopFault);
+            Assert.NotNull(fault);
             lock (unobserved) { Assert.Empty(unobserved); }
         }
         finally { TaskScheduler.UnobservedTaskException -= OnUnobserved; }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task PeerCloseThenPlainDisposeAsync(string kind, Action<Exception> seen)
+    private static async Task ConnectionEndThenPlainDisposeAsync(string kind, Action<Exception> seen)
     {
         using SendBearer bearer = new();
         ManualClock clock = new();
         IDisposable client = kind == "node"
             ? await ReplyLimitTests.StartedNodeAsync(bearer, clock, CancellationToken.None)
             : await ConnectionLifecycleTests.StartedPeerAsync(bearer, clock, CancellationToken.None);
-        Task run = (Task)(kind == "node" ? NodePlexerTaskField : PeerPlexerTaskField).GetValue(client)!;
-        await bearer.Input.CompleteAsync();
+        Task run = (Task)(kind == "node" ? NodePlexerTaskField : kind == "peer" ? PeerPlexerTaskField : ConnectionEndDefectTests.KeepAliveTaskField).GetValue(client)!;
+        if (kind == "keep-alive")
+        {
+            // A wrong cookie faults the keep-alive loop, which ends the connection with that error.
+            await PeerWire.ReplyAsync(bearer, ProtocolType.KeepAlive, await ConnectionEndDefectTests.TriggerKeepAliveAndBuildWrongCookieReplyAsync(bearer, clock.Timers[1]));
+        }
+        else
+        {
+            await bearer.Input.CompleteAsync();
+        }
         Assert.True(SpinWait.SpinUntil(() => run.IsCompleted, PeerWire.Deadline));
-        Task completion = kind == "node" ? ((NodeClient)client).Completion : ((PeerClient)client).Completion;
-        seen(completion.Exception!.InnerException!);
+        seen((kind == "node" ? ((NodeClient)client).ConnectionException : ((PeerClient)client).ConnectionException)!);
         client.Dispose();
     }
 

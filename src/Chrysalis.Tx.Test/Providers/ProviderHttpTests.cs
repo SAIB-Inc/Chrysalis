@@ -162,6 +162,7 @@ public class ProviderHttpTests
         ProviderException error = await Assert.ThrowsAsync<ProviderException>(() => http.SendAsync(request, "Read", null, timeout.Token));
         Assert.Contains(type, error.Message, StringComparison.Ordinal);
         if (kind == 0) { Assert.Contains("ConnectionError", error.Message, StringComparison.Ordinal); }
+        if (kind == 2) { Assert.Contains("timed out", error.Message, StringComparison.Ordinal); }
         Assert.Equal(transient, error.IsTransient);
         Assert.Empty(error.Detail);
         Assert.Empty(error.Data);
@@ -195,6 +196,21 @@ public class ProviderHttpTests
         if (seconds == -1) { Assert.Null(error.RetryAfter); }
         else if (seconds == 86400) { Assert.InRange(error.RetryAfter!.Value.TotalHours, 23, 24); }
         else { Assert.Equal(TimeSpan.FromSeconds(seconds), error.RetryAfter); }
+    }
+
+    // A relative request address drops the base address's query; a key a service takes there goes with every request.
+    [Theory]
+    [InlineData("https://stub.test/api/?token=K%2B1", "read", "/api/read?token=K%2B1")]
+    [InlineData("https://stub.test/api/?token=K%2B1", "read?page=2", "/api/read?page=2&token=K%2B1")]
+    [InlineData("https://stub.test/api/", "read?page=2", "/api/read?page=2")]
+    public async Task TheBaseAddressQueryGoesWithEveryRequest(string baseAddress, string relative, string sent)
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        using StubHttpHandler stub = new(_ => StubHttpHandler.Json("\"ok\""));
+        using HttpClient client = new(stub, disposeHandler: false) { BaseAddress = new(baseAddress) };
+        ProviderHttp http = new(client, "Test", []);
+        Assert.Equal("ok", await http.GetJsonAsync<string>(relative, "Read", null, timeout.Token));
+        Assert.Equal(sent, Assert.Single(stub.Requests).Uri);
     }
 
     [Fact]

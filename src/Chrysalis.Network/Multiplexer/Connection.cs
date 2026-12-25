@@ -96,7 +96,7 @@ internal sealed class Connection(IBearer? bearer)
     {
         if (Interlocked.Exchange(ref _dispose, 1) != 0) { return; }
         End(new ObjectDisposedException(nameof(Plexer)));
-        _ = DisposeBearerAsync();
+        _ = Plexer.Observed(DisposeBearerAsync());
     }
 
     private async Task DisposeBearerAsync()

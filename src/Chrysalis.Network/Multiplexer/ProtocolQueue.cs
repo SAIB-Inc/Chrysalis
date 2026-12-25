@@ -162,8 +162,9 @@ internal sealed class ProtocolQueue(Demuxer owner, ProtocolType protocol, Protoc
     private void Drained()
     {
         if (!_ended || Occupancy != 0) { return; }
+        // Mark a fault observed so an unawaited Completion never raises UnobservedTaskException.
         if (_cause is null || Connection.IsLocal(_cause)) { _ = _completion.TrySetResult(); }
-        else { _ = _completion.TrySetException(_cause); }
+        else if (_completion.TrySetException(_cause)) { _ = _completion.Task.Exception; }
     }
 
     private Delivery TakeWaiter(ReadOnlyMemory<byte> item, Exception? error)

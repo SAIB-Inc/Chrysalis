@@ -231,7 +231,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
             throw;
         }
 
-        _keepAliveTask = RunKeepAliveLoop(interval, _keepAliveToken);
+        _keepAliveTask = Plexer.Observed(RunKeepAliveLoop(interval, _keepAliveToken));
     }
 
     /// <summary>

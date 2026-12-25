@@ -41,6 +41,12 @@ internal sealed class ProviderHttp(HttpClient client, string provider, IReadOnly
         Func<string, bool>? isAbsent, bool jsonRpc, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        // A relative request address drops the base address's query, where a service may take its key: carry it over.
+        if (client.BaseAddress is { Query.Length: > 1 } baseAddress && request.RequestUri is { IsAbsoluteUri: false } relative)
+        {
+            string path = relative.OriginalString;
+            request.RequestUri = new Uri($"{path}{(path.Contains('?', StringComparison.Ordinal) ? '&' : '?')}{baseAddress.Query[1..]}", UriKind.Relative);
+        }
         HttpResponseMessage response;
         try
         {
@@ -244,6 +250,7 @@ internal sealed class ProviderHttp(HttpClient client, string provider, IReadOnly
         {
             HttpRequestException http => $"{type} ({http.HttpRequestError})",
             SocketException socket => $"{type} ({socket.SocketErrorCode})",
+            OperationCanceledException => $"timed out or provider disposed ({type})",
             JsonException json => FormattableString.Invariant($"unusable response ({type}, line {json.LineNumber}, byte {json.BytePositionInLine})"),
             _ => type
         };
