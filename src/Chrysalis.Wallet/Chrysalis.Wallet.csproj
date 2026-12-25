@@ -28,7 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="build/Chrysalis.Wallet.props" Pack="true" PackagePath="build/" />
+    <Content Include="build/Chrysalis.Wallet.props" Pack="true" PackagePath="build/$(TargetFramework)/" />
   </ItemGroup>
 
 </Project>

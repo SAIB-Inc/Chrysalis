@@ -23,7 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="build/Chrysalis.Network.props" Pack="true" PackagePath="build/" />
+    <Content Include="build/Chrysalis.Network.props" Pack="true" PackagePath="build/$(TargetFramework)/" />
   </ItemGroup>
 
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />

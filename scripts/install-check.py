@@ -58,6 +58,9 @@ def check_package(path, problems, archives):
                     problems.append(f"{package_id}: {entry} names the friend {friend}, which is not a package")
         if package_id == "Chrysalis" and dlls != {"lib/net11.0/Chrysalis.dll"}:
             problems.append(f"{package_id}: unexpected lib DLLs: {sorted(dlls)}")
+        for entry in sorted(entry for entry in entries if re.match(r"build(?:Transitive)?/(?!net11\.0/)", entry)):
+            problems.append(f"{package_id}: {entry} is outside the net11.0 folder, so NuGet takes the package for every framework:"
+                            " a project on an older framework restores it with no NU1202 and then fails to build")
     project = ROOT / "src" / package_id
     if project.name != package_id or not (project / f"{package_id}.csproj").is_file():
         raise ValueError(f"{package_id}: no corresponding source project")
