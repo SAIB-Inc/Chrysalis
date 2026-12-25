@@ -8,6 +8,8 @@ CBOR serialization, transaction building, wallet management, Ouroboros mini-prot
 
 ## Installation
 
+Every package targets `net11.0`: you need the .NET 11 SDK, and a project that targets `net11.0`.
+
 ```bash
 dotnet add package Chrysalis --prerelease
 ```
@@ -26,6 +28,8 @@ dotnet add package Chrysalis.Tx.Providers.Kupmios --prerelease # Kupo/Ogmios pro
 dotnet add package Chrysalis.Tx.Providers.Ouroboros --prerelease # Local-node provider
 dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO RPC provider
 ```
+
+With `ImplicitUsings` on, `Chrysalis.Codec`, `Chrysalis.Network`, `Chrysalis.Tx` and `Chrysalis.Wallet` each add a set of their namespaces as global usings to a project that references them directly, and `Chrysalis` adds those of all four (the [migration guide](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/MIGRATION.md#1-packages-and-setup) lists them); `<ChrysalisImplicitUsings>false</ChrysalisImplicitUsings>` in the project turns them off.
 
 ## Packages
 
@@ -173,6 +177,7 @@ This is the `TxBuilder` part of [samples/SendAda](https://github.com/SAIB-Inc/Ch
 ```csharp
 using System.Globalization;
 using Chrysalis.Codec;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Wallet;
 
@@ -183,6 +188,7 @@ if (args.Length != 4 || Environment.GetEnvironmentVariable("CHRYSALIS_MNEMONIC")
 }
 
 // The wallet's first address on preview, from its words.
+// For a new wallet, pass Mnemonic.Generate() (Chrysalis.Wallet.Models.Keys) here; keep its Words secret and never print them.
 HdWallet wallet = HdWallet.FromMnemonic(words, NetworkType.Preview);
 string sender = wallet.Address.ToBech32();
 ulong lovelace = ulong.Parse(args[3], CultureInfo.InvariantCulture);
@@ -195,15 +201,28 @@ Transaction tx = await new TxBuilder(provider)
     .PayLovelace(args[2], lovelace)
     .SetChangeAddress(sender)
     .CompleteAsync();
-Console.WriteLine($"TxBuilder: submitted {await provider.SubmitTransactionAsync(tx.Sign(wallet))}, fee {tx.Body.Fee}");
+TxId txId = await provider.SubmitTransactionAsync(tx.Sign(wallet));
+Console.WriteLine($"TxBuilder: submitted {txId}, fee {tx.Body.Fee}");
+
+// Wait for the chain: once the transaction is on it, the sender's outputs no longer hold its inputs, on every provider.
+// A dropped transaction never gets there, so after ten minutes the wait throws.
+using CancellationTokenSource limit = new(TimeSpan.FromMinutes(10));
+while ((await provider.GetUtxosAsync([sender], limit.Token)).Exists(utxo => tx.Body.Inputs.Contains(utxo.Outref)))
+{
+    await Task.Delay(TimeSpan.FromSeconds(10), limit.Token);
+}
+Console.WriteLine("TxBuilder: on the chain");
 return 0;
 ```
+
+`Kupmios` needs a Cardano node, of a public network or a private test chain, with [Kupo](https://github.com/CardanoSolutions/kupo) and [Ogmios](https://github.com/CardanoSolutions/ogmios) running beside it. A private network, or a test network other than Preview and Preprod, is `NetworkType.Testnet`, and only `Ouroboros`, `NodeClient` and `PeerClient` want its magic number: the wallet, the builder and the other providers ask none.
 
 With Blockfrost, an address read can return an output without its reference script: the service may give that script's hash as null. The node refuses a transaction that spends such an output, for too small a fee (`FeeTooSmallUTxO`). Read an output that may hold a reference script with `GetUtxoByOutRefAsync`, which returns the script.
 
 ### Value arithmetic
 
 ```csharp
+ulong coin = utxo.Output.Amount.Lovelace; // an output's ada, in lovelace (Amount and Lovelace: using Chrysalis.Codec)
 OutputValue total = value1.Merge(value2);
 OutputValue remaining = total.Subtract(spent);
 ulong? qty = value.QuantityOf(policyHex, assetNameHex);
