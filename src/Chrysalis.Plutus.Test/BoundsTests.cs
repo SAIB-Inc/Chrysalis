@@ -312,9 +312,9 @@ public sealed class BoundsTests
         }
 
         // keepPolicies and dropPolicies of one id, searched once in the outer map.
-        LedgerValue Filtered(DefaultFunction function, int currency)
+        LedgerValue Filtered(DefaultFunction function, int currency, LedgerValue? value = null)
         {
-            (_, int reads, CekValue result) = Run(App(function, List(ConstantType.PlutusByteString, Sought(currency)), new ValueConstant(v)), function);
+            (_, int reads, CekValue result) = Run(App(function, List(ConstantType.PlutusByteString, Sought(currency)), new ValueConstant(value ?? v)), function);
             Assert.InRange(reads, 0, 15);
             return Assert.IsType<ValueConstant>(Assert.IsType<VConstant>(result).Value).Value;
         }
@@ -341,7 +341,14 @@ public sealed class BoundsTests
             ("15 and made positive again", () => Verdict(Containing(Inserting(2, Inserting(-2, Plain(v))), w), true, int.MaxValue, contains)),
             ("16 the early False", () => Verdict(Containing(Plain(u), uPlus), false, 0, 213_283)),
             ("17 the negative check comes first", () => Fails(Containing(Plain(n), u), "first")),
-            ("18 insertCoin copies each level once", () => Assert.InRange(Allocated(v, InsertCoin, Sought(16_383), Sought(16_384), Int(1)), 0, (8 * (16_384 + 16_384)) + 1024)),
+            ("18 insertCoin copies the path to the change", () => Assert.InRange(Allocated(v, InsertCoin, Sought(16_383), Sought(16_384), Int(1)), 0, 4_096)),
+            ("18a and the machine lays out no changed value", () => Assert.InRange(Changing(v) - Changing(small), 0, 8_192)),
+            ("18b a changed value is the one built in code, with keys put before and between others too", () =>
+            {
+                Assert.Equal(Val(new ValueConstant(uPlus)), ValueBuiltins.InsertCoin([Val(Sought(1_024)), Val(Sought(0)), Val(Int(1)), Val(new ValueConstant(u))]));
+                AsBuilt(new([Currency(0, 0), Currency(1, 0), Currency(2, 0), Currency(3, 0)]), Inserted(Inserted(new([Currency(0, 0), Currency(3, 0)]), 2, 0), 1, 0));
+                AsBuilt(new([Currency(0, 0, 1, 2, 3)]), Inserted(Inserted(new([Currency(0, 0, 3)]), 0, 2), 0, 1));
+            }),
             ("19 lookupCoin allocates nothing", () => Assert.Equal(0, Allocated(v, LookupCoin, Sought(16_383), Sought(16_383)))),
             ("20 a with copy starts with no counts", () =>
             {
@@ -364,6 +371,14 @@ public sealed class BoundsTests
             }),
             ("23 keepPolicies keeps the one hit", () => Assert.Equal(Sought(5).Value.ToArray(), Assert.Single(Filtered(KeepPolicies, 5).Entries).Currency.ToArray())),
             ("24 dropPolicies removes the one hit", () => Assert.Equal(16_383, Filtered(DropPolicies, 5).Entries.Length)),
+            ("24a a count of what dropPolicies made keeps no array", () =>
+            {
+                LedgerValue dropped = Filtered(DropPolicies, 5, Inserted(v, 16_383, 5));
+                Assert.Equal((29, 0L), (ExMem.ValueMaxDepth(dropped), dropped.Negatives));
+                Assert.False(dropped.Items.InOneArray == dropped.Items.InOneArray);
+                SharedItems<TokenEntry> tokens = dropped.Items[16_382].Items;
+                Assert.False(tokens.InOneArray == tokens.InOneArray);
+            }),
             ("25 dropPolicies of an absent id returns its Value", () => Assert.Same(absent[1], BuiltinRuntime.Call(DropPolicies, absent, Variant.E))),
             ("26 assetCount reads no key", () =>
             {
@@ -382,6 +397,23 @@ public sealed class BoundsTests
             CekValue[] values = [.. args.Select(Val), Val(new ValueConstant(value))];
             return AllocationAssert.Measure(() => _ = BuiltinRuntime.Call(function, values, Variant.E), () => _ = BuiltinRuntime.Call(function, values, Variant.E));
         }
+
+        // Two insertCoin and a dropPolicies, each but the first on a changed value; a copy or a read of one level takes 8 bytes for each of its items.
+        long Changing(LedgerValue value)
+        {
+            Term<DeBruijn> term = App(DropPolicies, new ConstTerm<DeBruijn>(present), Inserting(2, Inserting(1, Plain(value))));
+            return AllocationAssert.Measure(() => Turn(term), () => Turn(term));
+        }
+
+        static void Turn(Term<DeBruijn> term) => _ = new CekMachine(null, CostModel.LatestV3).RunValue(term);
+
+        // Value.hs:382-420: Map.alterF and Map.insertLookupWithKey keep the keys ascending wherever a new one goes, so a value changed in a tree is the one built in code.
+        static CurrencyEntry Currency(int currency, params int[] tokens) => new(Sought(currency).Value, [.. tokens.Select(token => new TokenEntry(Sought(token).Value, 1))]);
+
+        static LedgerValue Inserted(LedgerValue value, int currency, int token) =>
+            Assert.IsType<ValueConstant>(Assert.IsType<VConstant>(ValueBuiltins.InsertCoin([Val(Sought(currency)), Val(Sought(token)), Val(Int(1)), Val(new ValueConstant(value))])).Value).Value;
+
+        static void AsBuilt(LedgerValue built, LedgerValue changed) => Assert.Equal((built, built.GetHashCode()), (changed, changed.GetHashCode()));
     }
 
     private static Term<DeBruijn> App(DefaultFunction func, params Constant[] args) =>

@@ -139,7 +139,7 @@ internal static class ExMem
 
     internal static int ValueMaxDepth(LedgerValue v)
     {
-        int outerSize = v.Entries.Length;
+        int outerSize = v.Items.Count;
         int maxInner = v.MaxTokens;
         return LogSize(outerSize) + LogSize(maxInner);
     }
@@ -189,9 +189,9 @@ internal static class ExMem
 
     private static long ValueMaxDepthFromArg(CekValue val) => val is VConstant { Value: ValueConstant v } ? ValueMaxDepth(v.Value) : 0;
 
-    private static long ValueOuterSizeFromArg(CekValue val) => val is VConstant { Value: ValueConstant v } ? v.Value.Entries.Length : 0;
+    private static long ValueOuterSizeFromArg(CekValue val) => val is VConstant { Value: ValueConstant v } ? v.Value.Items.Count : 0;
 
-    private static long ValueOuterDepthFromArg(CekValue val) => val is VConstant { Value: ValueConstant v } ? Math.Max(1, LogSize(v.Value.Entries.Length)) : 0;
+    private static long ValueOuterDepthFromArg(CekValue val) => val is VConstant { Value: ValueConstant v } ? Math.Max(1, LogSize(v.Value.Items.Count)) : 0;
 
     private static long DataNodeCountFromArg(CekValue val, long cap) => val is VConstant { Value: DataConstant d } ? DataNodeCount(d.Value, cap) : 0;
 
