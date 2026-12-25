@@ -246,6 +246,24 @@ public partial class GeneratorIsolationTests
         _ = Assert.IsType<CborDecodeException>(refused.InnerException);
     }
 
+    // A record struct read on its own refuses a lone break too: as a map value, as a field of a definite list and as its one member.
+    [Fact]
+    public void ARecordStructRefusesALoneBreakAsAnItem()
+    {
+        Assembly assembly = CompileCollectionProbe("OpaqueStructProbe", """
+            [CborSerializable, CborMap]
+            public readonly partial record struct Keyed : ICborType { [CborProperty(1)] public partial CborAny Value { get; } }
+            [CborSerializable, CborList]
+            public readonly partial record struct Listed : ICborType { [CborOrder(0)] public partial int First { get; } [CborOrder(1)] public partial CborAny Value { get; } }
+            [CborSerializable]
+            public readonly partial record struct Held : ICborType { public partial CborAny Value { get; } }
+            """);
+        foreach ((string name, string hex) in new[] { ("Keyed", "A101FF"), ("Listed", "8201FF"), ("Held", "FF") })
+        {
+            _ = Assert.Throws<TargetInvocationException>(() => ReadBox(assembly.GetType($"OpaqueStructProbe.{name}", throwOnError: true)!, Convert.FromHexString(hex)));
+        }
+    }
+
     // The attribute's own example: a record class read from a map refuses a missing required key, as a record struct and a list do.
     [Fact]
     public void AMapRecordClassRefusesAMissingRequiredKey()

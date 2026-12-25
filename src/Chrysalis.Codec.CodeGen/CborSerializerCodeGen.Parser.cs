@@ -613,6 +613,9 @@ public sealed partial class CborSerializerCodeGen
                 isPairList = IsPairList(typeSymbol, out _);
             }
 
+            // A value-type member typed by the name of a primitive, such as UInt64, System.Int64 or Nullable<long>, is that primitive, as its keyword is; a reference type keeps its own name, whose `?` the full name here drops.
+            propertyType = typeSymbol is { IsValueType: true } && Emitter.IsPrimitiveType(propertyTypeFullName) ? propertyTypeFullName : propertyType;
+
             SerializablePropertyMetadata propMetadata = new(
                 propertyName, propertyType, propertyTypeFullName,
                 isList, isMap, listItemType, listItemTypeFullName,

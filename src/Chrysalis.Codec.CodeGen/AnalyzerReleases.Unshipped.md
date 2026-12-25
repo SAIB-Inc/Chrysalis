@@ -33,3 +33,4 @@ CHCB027 | Chrysalis.Codec | Error | Member without [CborOrder] in a type of seve
 CHCB028 | Chrysalis.Codec | Error | Type that writes none of its settable properties
 CHCB029 | Chrysalis.Codec | Error | [CborTag] on a union
 CHCB030 | Chrysalis.Codec | Error | Second shape attribute on one type
+CHCB031 | Chrysalis.Codec | Error | Two members with one [CborOrder] number in a type of several parts

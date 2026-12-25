@@ -237,9 +237,10 @@ public sealed class CborHashAttribute(int size) : Attribute
 
 /// <summary>
 /// Sets the chunk size of a byte string: one longer than this is written as an indefinite byte
-/// string of chunks of this size, and one that fits as a single string. It applies to a byte string
-/// property and to the byte strings in a list or map property. In a <see cref="CborConstrAttribute"/>
-/// type, byte strings without it use 64, the ledger's limit for Plutus data.
+/// string of chunks of this size, and one that fits as a single string; a size below 1 refuses a
+/// longer one when it is written. It applies to a byte string property and to the byte strings in
+/// a list or map property. In a <see cref="CborConstrAttribute"/> type, byte strings without it
+/// use 64, the ledger's limit for Plutus data.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, Inherited = false, AllowMultiple = false)]
 public sealed class CborSizeAttribute(int size) : Attribute
