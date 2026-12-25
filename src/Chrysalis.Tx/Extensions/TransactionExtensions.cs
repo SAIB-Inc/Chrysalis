@@ -220,7 +220,7 @@ public static class TransactionExtensions
 
     private static Transaction RebuildWithWitnesses(Transaction tx, List<VKeyWitness> vKeyWitnesses)
     {
-        // The Dijkstra set has the keys of the earlier sets, 0 to 7, and 8, so it reads and writes them all.
+        // The Dijkstra set has the keys of the earlier sets, 0 to 7, and 8: it reads them all, and 8 is written only in a Dijkstra form.
         DijkstraTransactionWitnessSet existingWitnesses = DijkstraTransactionWitnessSet.Read(tx.Witnesses.Raw);
         DijkstraTransactionWitnessSet newWitnessSet = DijkstraTransactionWitnessSet.Create(
             vKeyWitnesses: CborList.Create(vKeyWitnesses, hasSetTag: true),
@@ -231,7 +231,7 @@ public static class TransactionExtensions
             redeemers: existingWitnesses.Redeemers,
             plutusV2Scripts: existingWitnesses.PlutusV2Scripts,
             plutusV3Scripts: existingWitnesses.PlutusV3Scripts,
-            plutusV4Scripts: existingWitnesses.PlutusV4Scripts
+            plutusV4Scripts: tx is PostMaryTransaction ? null : existingWitnesses.PlutusV4Scripts
         );
 
         return tx switch
