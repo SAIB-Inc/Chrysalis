@@ -9,7 +9,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parent
 PLUTUS = "1.70.0.0"
-NAMED = "52fc5c0a111f9ae70fae22728bfc46458f63c5ca"
+NAMED = "1.73.0.0"
 
 
 def git(repo, *args):
