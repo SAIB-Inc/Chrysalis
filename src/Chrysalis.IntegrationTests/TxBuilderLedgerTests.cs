@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
@@ -7,6 +9,9 @@ using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
+using Chrysalis.Network.Cbor.LocalStateQuery;
+using Chrysalis.Network.MiniProtocols;
+using Chrysalis.Network.Multiplexer;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Fees;
@@ -16,6 +21,7 @@ using Chrysalis.Tx.Test;
 using Chrysalis.Wallet.Models.Keys;
 using Xunit;
 using Env = Chrysalis.IntegrationTests.IntegrationEnvironment;
+using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
 
 namespace Chrysalis.IntegrationTests;
 
@@ -93,6 +99,9 @@ public sealed class TxBuilderLedgerTests
         await StepAsync(4, b => b.AddWithdrawal(Convert.ToHexStringLower(account.Value.Span), 0), body => body.Withdrawals is { Count: 1 } withdrawals && withdrawals.Single().Value == 0);
         await StepAsync(5, b => b.AddProposal(ProposalProcedure.Create(proposalDeposit, account, InfoAction.Create(), Anchor.Create("https://example.invalid", new Hash32(new byte[32])))),
             body => body.ProposalProcedures?.Any(p => p.GovAction is InfoAction && p.Deposit == proposalDeposit) == true);
+        // The state queries read the ledger, not the mempool: wait until step 5, and so the steps before it, is in the ledger.
+        await chain.WaitForAsync(5, chain.Funds.Outref, cancellationToken);
+        await QueryTheLedgerStateAsync(chain, credential, drepDeposit, cancellationToken);
         await StepAsync(6, b => b.AddRegisterPool(Pool(poolCost)), body => body.Certificates?.Any(c => c is PoolRegistration pool && pool.Cost == poolCost) == true);
         await StepAsync(7, b => b.AddUpdatePool(Pool(poolCost + 1)), body => body.Certificates?.Any(c => c is PoolRegistration pool && pool.Cost == poolCost + 1) == true);
         await StepAsync(8, b => b.SetDonation(donation), body => body.Donation == donation);
@@ -101,6 +110,27 @@ public sealed class TxBuilderLedgerTests
         await StepAsync(11, b => b.AddDeregisterStake(credential, keyDeposit), body => body.Certificates?.Any(c => c is UnRegCert cert && cert.Coin == keyDeposit) == true);
         await chain.WaitForAsync(11, chain.Funds.Outref, cancellationToken);
         chain.Finish();
+    }
+
+    // Steps 1 to 3 as the typed state queries read them from one snapshot, beside cardano-cli's stake-address-info on the same node:
+    // registered with rewards 0 and in no pool, the vote with Abstain, a DRep that holds its deposit. The cli's answer names the wallet's
+    // stake address, so it is not recorded.
+    private static async Task QueryTheLedgerStateAsync(DevnetChain chain, Credential credential, ulong drepDeposit, CancellationToken cancellationToken)
+    {
+        await using NodeClient node = await NodeConnections.OpenAsync(cancellationToken);
+        await using LedgerSnapshot state = await node.LocalStateQuery.AcquireSnapshotAsync(null, cancellationToken);
+        StakeAccounts accounts = (await state.GetStakeAccountsAsync([credential], cancellationToken)).Accounts;
+        Dictionary<Credential, DRep> votes = (await state.GetVoteDelegationsAsync([credential], cancellationToken)).DReps;
+        Dictionary<Credential, DRepState> dreps = (await state.GetDRepStatesAsync([credential], cancellationToken)).States;
+        (int exit, string output) = await chain.RunCliAsync("stake_address_info", ["latest", "query", "stake-address-info", "--address", WalletAddress.FromBytes((byte[])[0xe0, .. chain.KeyHash]).ToBech32(),
+            "--socket-path", Env.Required(Env.Socket), "--testnet-magic", Env.NetworkMagic.ToString(CultureInfo.InvariantCulture), "--output-json"], cancellationToken);
+        chain.Require(5, exit == 0);
+        using JsonDocument cli = JsonDocument.Parse(output);
+        JsonElement info = Assert.Single(cli.RootElement.EnumerateArray());
+        chain.Require(5, accounts.Rewards.TryGetValue(credential, out ulong rewards) && rewards == 0 && info.GetProperty("rewardAccountBalance").GetUInt64() == rewards);
+        chain.Require(5, !accounts.Delegations.ContainsKey(credential) && info.GetProperty("stakeDelegation").ValueKind == JsonValueKind.Null);
+        chain.Require(5, votes.TryGetValue(credential, out DRep vote) && vote is Abstain && info.GetProperty("voteDelegation").GetString() == "alwaysAbstain");
+        chain.Require(5, dreps.TryGetValue(credential, out DRepState? drep) && drep.Deposit == drepDeposit && drep.Anchor.Count == 0);
     }
 
     private static async Task RunTemplateAsync(PrivateKey key, CancellationToken cancellationToken)

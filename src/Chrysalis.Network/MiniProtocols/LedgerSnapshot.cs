@@ -12,8 +12,9 @@ namespace Chrysalis.Network.MiniProtocols;
 /// </summary>
 /// <remarks>
 /// One call at a time, as on the handler. Once it is disposed, or the handler releases or acquires again (each one-shot
-/// helper such as <see cref="LocalStateQueryExtensions.GetTipAsync"/> acquires), a query through it throws
-/// <see cref="ObjectDisposedException"/> and sends nothing, and disposing it does nothing.
+/// helper such as <see cref="LocalStateQueryExtensions.GetTipAsync"/> acquires), a query through it on an open connection throws
+/// <see cref="ObjectDisposedException"/> and sends nothing, and disposing it does nothing. After a query through it is cancelled
+/// while it waits for its reply, the reply is still owed and the handler refuses further requests: dispose the client and connect again.
 /// </remarks>
 public sealed class LedgerSnapshot : IAsyncDisposable
 {
@@ -56,6 +57,21 @@ public sealed class LedgerSnapshot : IAsyncDisposable
     /// <param name="txIns">List of transaction inputs to query.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public Task<UtxoByAddressResponse> GetUtxosByTxInAsync(List<TransactionInput> txIns, CancellationToken cancellationToken = default) => LocalStateQueryExtensions.UtxosByTxInAsync(_owner, this, txIns, cancellationToken);
+
+    /// <summary>Gets the stake accounts of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetStakeAccountsAsync"/>.</summary>
+    /// <param name="credentials">The stake credentials to look up; an empty list asks for nothing.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<StakeAccountsResponse> GetStakeAccountsAsync(List<Credential> credentials, CancellationToken cancellationToken = default) => LocalStateQueryExtensions.StakeAccountsAsync(_owner, this, credentials, cancellationToken);
+
+    /// <summary>Gets the vote delegations of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetVoteDelegationsAsync"/>.</summary>
+    /// <param name="credentials">The stake credentials to look up; an empty list asks for every account on the chain.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<VoteDelegationsResponse> GetVoteDelegationsAsync(List<Credential> credentials, CancellationToken cancellationToken = default) => LocalStateQueryExtensions.VoteDelegationsAsync(_owner, this, credentials, cancellationToken);
+
+    /// <summary>Gets the DRep states of this state. Result and errors: <see cref="LocalStateQueryExtensions.GetDRepStatesAsync"/>.</summary>
+    /// <param name="credentials">The DRep credentials to look up; an empty list asks for every DRep.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public Task<DRepStatesResponse> GetDRepStatesAsync(List<Credential> credentials, CancellationToken cancellationToken = default) => LocalStateQueryExtensions.DRepStatesAsync(_owner, this, credentials, cancellationToken);
 
     /// <summary>Releases the state if the handler still holds it. A closed connection does not make this throw.</summary>
     public ValueTask DisposeAsync() => IsHeld ? _owner.DisposeAsync() : ValueTask.CompletedTask; // relies on the handler's dispose staying a best-effort release
