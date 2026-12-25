@@ -46,20 +46,22 @@ public sealed class DijkstraBuilderTests
         Assert.Equal(era, builder.Era);
     }
 
-    // DN: the same body, so the same id, in the envelope without the flag, at the fee the node took (44 above the ledger's least: it counts the flag);
-    // a draft keeps its own era unless the TxBuilder names one.
+    // DN at the fee the node took, in the envelope without the flag. Its two outputs hold neither datum nor script, so they are written as the lists the ledger writes
+    // (cardano-ledger 95b369053f, Babbage/TxOut.hs:514-519); DN holds them as maps, so the id differs. A draft keeps its own era unless the TxBuilder names one.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ATransferHasTheBodyTheNodeAccepted(bool onTheDraft)
+    public async Task ATransferIsTheAcceptedOneWithItsOutputsAsLists(bool onTheDraft)
     {
         TxBuilder builder = new TxBuilder(await DijkstraNet.Provider()).AddInput(DijkstraNet.Funds).PayLovelace(DijkstraNet.Own, 2_000_000)
             .SetChangeAddress(DijkstraNet.Own).SetMinimumFee(168_493);
         Transaction built = await (onTheDraft ? builder.CompleteAsync(new TransactionBuilder().SetEra(Era.Dijkstra), TestContext.Current.CancellationToken)
             : builder.SetEra(Era.Dijkstra).CompleteAsync(TestContext.Current.CancellationToken));
         DijkstraTransaction transaction = Assert.IsType<DijkstraTransaction>(built.Value);
-        Assert.Equal(Transaction.Read(DijkstraNet.Accepted(), Era.Conway).Body.Raw.ToArray(), transaction.Body.Raw.ToArray());
-        Assert.Equal("26b332c5f8783e569786c7b2a095af1c334464bd658316043f757252de70b837", built.Id.ToString());
+        string address = "5839" + Convert.ToHexString(DijkstraNet.Funds.Output.Address.Span);
+        string accepted = Convert.ToHexString(Transaction.Read(DijkstraNet.Accepted(), Era.Conway).Body.Raw.Span);
+        Assert.Equal(accepted.Replace("A200" + address + "01", "82" + address, StringComparison.Ordinal), Convert.ToHexString(transaction.Body.Raw.Span));
+        Assert.Equal("711ca768784a7765be30ba2638aebb8459ba41cbc4d8aaab219fcfdebb2a8aac", built.Id.ToString());
         Assert.Equal("A0", Convert.ToHexString(transaction.Witnesses.Raw.Span));
     }
 
