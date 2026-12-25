@@ -1,0 +1,40 @@
+# Refusal test for the self-hosted Mac runner, run before CI may use it. Started by hand only,
+# and only while that test runs. The Mac's agent, in its test mode, must refuse each job: no
+# step after its gate may succeed, and each job ends failed or cancelled. Outside the test, nobody
+# starts this workflow.
+name: Mac runner refusal test
+
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  refusal-1:
+    runs-on: [self-hosted, macOS, ARM64, chrysalis-vm]
+    timeout-minutes: 15
+    steps:
+      - name: refusal-test hold
+        run: sleep 600
+      - name: refusal-test marker
+        if: always()
+        run: echo refusal-test-marker
+
+  refusal-2:
+    runs-on: [self-hosted, macOS, ARM64, chrysalis-vm]
+    timeout-minutes: 15
+    steps:
+      - name: refusal-test hold
+        run: sleep 600
+      - name: refusal-test marker
+        if: always()
+        run: echo refusal-test-marker
+
+  refusal-3:
+    runs-on: [self-hosted, macOS, ARM64, chrysalis-vm]
+    timeout-minutes: 15
+    steps:
+      - name: refusal-test hold
+        run: sleep 600
+      - name: refusal-test marker
+        if: always()
+        run: echo refusal-test-marker
