@@ -14,7 +14,7 @@ internal sealed record KupoValue(
 /// <summary>
 /// Represents a script attached to a Kupo UTxO match.
 /// </summary>
-/// <param name="Language">The script language (native, plutus:v1, plutus:v2, plutus:v3).</param>
+/// <param name="Language">The script language (native, plutus:v1, plutus:v2, plutus:v3, plutus:v4).</param>
 /// <param name="Script">The hex-encoded script bytes.</param>
 internal sealed record KupoScript(
     [property: JsonPropertyName("language"), JsonRequired] string Language,

@@ -27,7 +27,6 @@ public static class LocalStateQueryExtensions
         LedgerSnapshot? held,
         QueryReq query,
         Func<Era, QueryReq>? eraQuery,
-        Era newest,
         CancellationToken cancellationToken) where T : CborRecord
     {
         // Reject before any lifecycle message, including the re-acquire that replaces an existing snapshot.
@@ -53,7 +52,6 @@ public static class LocalStateQueryExtensions
             {
                 Era era = held?.Era ?? LedgerEra(await localStateQuery.QueryAsync(query, cancellationToken).ConfigureAwait(false));
                 held?.Era = era;
-                if (era > newest) { throw Unqueryable((ulong)era); }
                 result = DecodeResult<T>(await localStateQuery.QueryAsync(eraQuery(era), cancellationToken).ConfigureAwait(false), eraSpecific: true);
             }
             succeeded = true;
@@ -77,7 +75,7 @@ public static class LocalStateQueryExtensions
     /// <param name="localStateQuery">The LocalStateQuery protocol instance.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task yielding the ledger tip as a <see cref="LedgerTipResponse"/>; this query reports no block number.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era these helpers cannot query, including Dijkstra (7), when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era after Dijkstra, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
     /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
     public static Task<LedgerTipResponse> GetTipAsync(this LocalStateQuery localStateQuery, CancellationToken cancellationToken = default)
     {
@@ -87,7 +85,7 @@ public static class LocalStateQueryExtensions
 
     // One definition per query: the helper above runs it on fresh state (held null), LedgerSnapshot on its own state.
     internal static Task<LedgerTipResponse> TipAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
-        ExecuteAsync<LedgerTipResponse>(localStateQuery, held, RawQueries.GetCurrentEra, RawQueries.GetTip, Era.Conway, cancellationToken);
+        ExecuteAsync<LedgerTipResponse>(localStateQuery, held, RawQueries.GetCurrentEra, RawQueries.GetTip, cancellationToken);
 
     /// <summary>
     /// Gets the current era of the Cardano blockchain. Always re-acquires state to ensure fresh data.
@@ -104,7 +102,7 @@ public static class LocalStateQueryExtensions
     }
 
     internal static Task<CurrentEraQueryResponse> CurrentEraAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
-        ExecuteAsync<CurrentEraQueryResponse>(localStateQuery, held, RawQueries.GetCurrentEra, null, Era.Conway, cancellationToken);
+        ExecuteAsync<CurrentEraQueryResponse>(localStateQuery, held, RawQueries.GetCurrentEra, null, cancellationToken);
 
     /// <summary>
     /// Gets the system start, the UTC time of slot zero, in any era. Always re-acquires state to ensure fresh data.
@@ -121,7 +119,7 @@ public static class LocalStateQueryExtensions
     }
 
     internal static Task<SystemStartResponse> SystemStartAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
-        ExecuteAsync<SystemStartResponse>(localStateQuery, held, RawQueries.GetSystemStart, null, Era.Conway, cancellationToken);
+        ExecuteAsync<SystemStartResponse>(localStateQuery, held, RawQueries.GetSystemStart, null, cancellationToken);
 
     /// <summary>
     /// Gets the era history, one summary per era the ledger knows, in any era. Always re-acquires state to ensure fresh data.
@@ -138,7 +136,7 @@ public static class LocalStateQueryExtensions
     }
 
     internal static Task<EraHistoryResponse> EraHistoryAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
-        ExecuteAsync<EraHistoryResponse>(localStateQuery, held, RawQueries.GetEraHistory, null, Era.Conway, cancellationToken);
+        ExecuteAsync<EraHistoryResponse>(localStateQuery, held, RawQueries.GetEraHistory, null, cancellationToken);
 
     /// <summary>
     /// Gets the current protocol parameters from the Cardano node. Always re-acquires state to ensure fresh data.
@@ -155,7 +153,7 @@ public static class LocalStateQueryExtensions
     }
 
     internal static Task<CurrentProtocolParamsResponse> CurrentProtocolParamsAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
-        ExecuteAsync<CurrentProtocolParamsResponse>(localStateQuery, held, RawQueries.GetCurrentEra, RawQueries.GetCurrentProtocolParams, Era.Dijkstra, cancellationToken);
+        ExecuteAsync<CurrentProtocolParamsResponse>(localStateQuery, held, RawQueries.GetCurrentEra, RawQueries.GetCurrentProtocolParams, cancellationToken);
 
     /// <summary>
     /// Gets UTxOs by address.
@@ -164,7 +162,7 @@ public static class LocalStateQueryExtensions
     /// <param name="addresses">List of addresses to query.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task yielding the UTxO response.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era these helpers cannot query, including Dijkstra (7), when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era after Dijkstra, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
     /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
     public static Task<UtxoByAddressResponse> GetUtxosByAddressAsync(
         this LocalStateQuery localStateQuery,
@@ -176,7 +174,7 @@ public static class LocalStateQueryExtensions
     }
 
     internal static Task<UtxoByAddressResponse> UtxosByAddressAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, List<ReadOnlyMemory<byte>> addresses, CancellationToken cancellationToken) =>
-        ExecuteAsync<UtxoByAddressResponse>(localStateQuery, held, RawQueries.GetCurrentEra, era => RawQueries.GetUtxoByAddress(addresses, era), Era.Conway, cancellationToken);
+        ExecuteAsync<UtxoByAddressResponse>(localStateQuery, held, RawQueries.GetCurrentEra, era => RawQueries.GetUtxoByAddress(addresses, era), cancellationToken);
 
     /// <summary>
     /// Gets UTxOs by transaction inputs.
@@ -185,7 +183,7 @@ public static class LocalStateQueryExtensions
     /// <param name="txIns">List of transaction inputs to query.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task yielding the UTxO response.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era these helpers cannot query, including Dijkstra (7), when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in Byron or in an era after Dijkstra, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
     /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
     public static Task<UtxoByAddressResponse> GetUtxosByTxInAsync(
         this LocalStateQuery localStateQuery,
@@ -197,7 +195,7 @@ public static class LocalStateQueryExtensions
     }
 
     internal static Task<UtxoByAddressResponse> UtxosByTxInAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, List<TransactionInput> txIns, CancellationToken cancellationToken) =>
-        ExecuteAsync<UtxoByAddressResponse>(localStateQuery, held, RawQueries.GetCurrentEra, era => RawQueries.GetUtxoByTxIns(txIns, era), Era.Conway, cancellationToken);
+        ExecuteAsync<UtxoByAddressResponse>(localStateQuery, held, RawQueries.GetCurrentEra, era => RawQueries.GetUtxoByTxIns(txIns, era), cancellationToken);
 
     /// <summary>Decodes a helper's result, or throws for an era mismatch or a result that cannot be decoded.</summary>
     private static T DecodeResult<T>(Result result, bool eraSpecific) where T : CborRecord
@@ -222,7 +220,7 @@ public static class LocalStateQueryExtensions
     private static Era LedgerEra(Result result)
     {
         ulong index = DecodeResult<CurrentEraQueryResponse>(result, eraSpecific: false).CurrentEra;
-        // The bound is written out, so a new member of Era does not move it; ExecuteAsync holds each helper to its own newest era.
+        // The bound is written out, so a new member of Era does not move it.
         return index is > (ulong)Era.Byron and <= (ulong)Era.Dijkstra
             ? (Era)index
             : throw Unqueryable(index);

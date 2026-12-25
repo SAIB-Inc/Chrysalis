@@ -429,6 +429,7 @@ public sealed class Kupmios : ICardanoDataProvider, IDisposable
             "plutus:v1" => PlutusV1Script.Create(bytes),
             "plutus:v2" => PlutusV2Script.Create(bytes),
             "plutus:v3" => PlutusV3Script.Create(bytes),
+            "plutus:v4" => PlutusV4Script.Create(bytes),
             _ => throw ProviderHttp.Unusable(Provider, operation, "unknown script language")
         };
         return new(CborSerializer.Serialize(ProviderValues.RequireScriptHash(value, ScriptHash.Parse(match.ScriptHash), Provider, operation)));

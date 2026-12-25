@@ -114,7 +114,7 @@ public static class FeeEngine
         reader.ReadBeginArray();
         int elements = reader.ReadSize();
         ulong language = reader.ReadUInt64();
-        if (elements is not (2 or -1) || language > 3)
+        if (elements is not (2 or -1) || language > 4)
         {
             throw new InvalidDataException("Invalid Conway reference script.");
         }

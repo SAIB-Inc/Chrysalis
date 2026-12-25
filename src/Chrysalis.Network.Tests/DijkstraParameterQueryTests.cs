@@ -1,6 +1,8 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.Cbor.LocalStateQuery;
 using Chrysalis.Network.MiniProtocols;
 using Chrysalis.Tx.Providers.UtxoRpcTests;
@@ -31,29 +33,26 @@ public sealed class DijkstraParameterQueryTests
         Assert.Equal(PreprodFixtureTests.Wire("c1-out-p7-004.cbor"), sent[^1]);
     }
 
-    [Theory]
-    [InlineData("tip")]
-    [InlineData("address")]
-    [InlineData("input")]
-    public async Task OneSnapshotOpensParametersOnlyInDijkstra(string helper)
+    // Golden: Result_Dijkstra_LedgerTip and Query_Dijkstra_GetLedgerTip (ouroboros-consensus release-ouroboros-consensus-6.1.0.0 (ea09ca5b), CardanoNodeToClientVersion20).
+    [Fact]
+    public async Task OneSnapshotReadsTheParametersAndTheTipInDijkstra()
     {
+        byte[] tip = Convert.FromHexString("818209582026f6f07395f03187bc2c4814c74285c22f9ab19ae2a11ce4f0e710b614ca3f2c");
+        Assert.Equal("1163d8f7928641980fe06ddf87493b11f0f17719e232c83e7844c9a784860200", Convert.ToHexStringLower(SHA256.HashData(tip)));
         byte[] reply = NodeAnswer();
-        using ProtocolReplay replay = QueryResultTests.Conversation("parameters", 7, reply);
+        using ProtocolReplay replay = QueryResultTests.Conversation("parameters", 7, reply, [0x82, 0x04, .. tip]);
         await using LocalStateQuery query = new(replay.Channel);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         await using (LedgerSnapshot snapshot = await query.AcquireSnapshotAsync(null, deadline.Token))
         {
-            AssertNodeAnswer(reply, await SnapshotHelper(snapshot, "parameters", deadline.Token));
-            InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() => SnapshotHelper(snapshot, helper, deadline.Token));
-            Assert.Equal("The node's ledger is in era 7, which these helpers cannot query.", failure.Message);
-            // The snapshot is still held after the refusal.
-            Assert.True(query.IsAcquired);
+            AssertNodeAnswer(reply, await snapshot.GetCurrentProtocolParamsAsync(deadline.Token));
+            Assert.Equal(9UL, Assert.IsType<SpecificPoint>((await snapshot.GetTipAsync(deadline.Token)).Point).Slot);
         }
 
-        Assert.False(query.IsAcquired);
-        // Acquire, the era query, the parameters query, and the one release that the dispose sends.
+        // Acquire, one era query for both, the parameters query, the tip query, release.
         List<byte[]> sent = replay.ReadSentPayloads();
-        Assert.Equal(4, sent.Count);
+        Assert.Equal(5, sent.Count);
+        Assert.Equal([0x82, 0x03, 0x82, 0x00, .. Convert.FromHexString("820082078100")], sent[3]);
         Assert.Equal(PreprodFixtureTests.Wire("c1-out-p7-004.cbor"), sent[^1]);
     }
 
@@ -103,13 +102,4 @@ public sealed class DijkstraParameterQueryTests
         Assert.Equal(PreprodFixtureTests.Wire("c1-out-p7-004.cbor"), replay.ReadSentPayloads()[^1]);
         return failure;
     }
-
-    private static async Task<CborRecord> SnapshotHelper(LedgerSnapshot snapshot, string helper, CancellationToken token) => helper switch
-    {
-        "tip" => await snapshot.GetTipAsync(token),
-        "parameters" => await snapshot.GetCurrentProtocolParamsAsync(token),
-        "address" => await snapshot.GetUtxosByAddressAsync([PreprodFixtureTests.Wire("c1-out-p7-012.cbor").AsMemory(^57..)], token),
-        "input" => await snapshot.GetUtxosByTxInAsync([], token),
-        _ => throw new ArgumentOutOfRangeException(nameof(helper))
-    };
 }

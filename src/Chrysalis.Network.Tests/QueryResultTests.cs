@@ -32,18 +32,21 @@ public sealed class QueryResultTests
         return from helper in helpers from mismatch in cases select new object[] { helper, mismatch.Hex, mismatch.Sha256, mismatch.QueryEra, mismatch.LedgerEra };
     }
 
-    // Eras 1 and 5 send that era's request but replay the Conway capture as the result: those rows check the request side only.
+    // Eras 1, 5 and 7 send that era's request but replay the Conway capture as the result: those rows check the request side only.
     [Theory]
     [InlineData("tip", 3, 6, "c1-out-p7-003")]
     [InlineData("tip", 3, 5, "c1-out-p7-003")]
     [InlineData("tip", 3, 1, "c1-out-p7-003")]
+    [InlineData("tip", 3, 7, "c1-out-p7-003")]
     [InlineData("era", 5, 6, null)]
     [InlineData("parameters", 7, 6, "c1-out-p7-009")]
     [InlineData("parameters", 7, 5, "c1-out-p7-009")]
     [InlineData("address", 9, 6, "c1-out-p7-012")]
     [InlineData("address", 9, 5, "c1-out-p7-012")]
+    [InlineData("address", 9, 7, "c1-out-p7-012")]
     [InlineData("input", 11, 6, "c1-out-p7-015")]
     [InlineData("input", 11, 5, "c1-out-p7-015")]
+    [InlineData("input", 11, 7, "c1-out-p7-015")]
     public async Task HelperQueriesInTheLedgerEraAndReturnsTheCapturedResult(string helper, int sequence, int era, string? conwayQuery)
     {
         byte[] reply = PreprodFixtureTests.Wire($"c1-in-p7-{sequence:D3}.cbor");
@@ -70,6 +73,8 @@ public sealed class QueryResultTests
 
     // Golden: the block queries [0, [era, query]] of Query_<era>_GetLedgerTip and Query_<era>_GetCurrentPParams,
     // inside the query envelope [0, block query] (ouroboros-consensus 5.4.0.0 Ledger/Query.hs:420-427).
+    // The two UTxO rows are Query_Dijkstra_GetUTxOByAddress and Query_Dijkstra_GetUTxOByTxIn of release-ouroboros-consensus-6.1.0.0 (ea09ca5b); their empty set has tag 258,
+    // which the ledger's decoder permits and does not ask for (cardano-ledger 48bf9494a9, Decoder.hs:928-930, :1069-1070): ours goes without.
     [Theory]
     [InlineData("tip", 5, "820082058100", "974dfab2a8018adfe9b5eef72f38af9f29148c81cc1cd85f66616eb1bb7085cf")]
     [InlineData("tip", 6, "820082068100", "fd80b9f6d2f00c3a3ee2e9dd125f00b7e9b8a9a1450659a7f2f236d424615ed9")]
@@ -77,12 +82,21 @@ public sealed class QueryResultTests
     [InlineData("parameters", 5, "820082058103", "db3d61b6341764599c44dd2b3fa5a5eeb715a2725355595052eec428d0c7053b")]
     [InlineData("parameters", 6, "820082068103", "78697eb8345aaeff303bc5ba1af930be40f9f62925b566b87cfea11ab2545409")]
     [InlineData("parameters", 7, "820082078103", "f2c791b7c9ea7a5ef9f6dbb7156dbc2f5e39709e9bd7ba54ade712337b2a3165")]
+    [InlineData("address", 7, "820082078206d9010280", "d882efde25c0948508f84c0c900e0de8274e30393fb0cfc506c9675caee0ee00")]
+    [InlineData("input", 7, "82008207820fd9010280", "ed5fac05ab808593d72a7e97151ebf4fae1008b4b08148922db611ee9e56841e")]
     public void BlockQueryNamesTheGivenEra(string query, int era, string hex, string sha256)
     {
+        ArgumentNullException.ThrowIfNull(hex);
         byte[] golden = Convert.FromHexString(hex);
         Assert.Equal(sha256, Convert.ToHexStringLower(SHA256.HashData(golden)));
-        QueryReq request = query == "tip" ? RawQueries.GetTip((Era)era) : RawQueries.GetCurrentProtocolParams((Era)era);
-        byte[] expected = [0x82, 0x00, .. golden];
+        QueryReq request = query switch
+        {
+            "tip" => RawQueries.GetTip((Era)era),
+            "address" => RawQueries.GetUtxoByAddress([], (Era)era),
+            "input" => RawQueries.GetUtxoByTxIns([], (Era)era),
+            _ => RawQueries.GetCurrentProtocolParams((Era)era)
+        };
+        byte[] expected = [0x82, 0x00, .. Convert.FromHexString(hex.Replace("d90102", "", StringComparison.Ordinal))];
         Assert.Equal(expected, CborSerializer.Serialize(request));
     }
 
@@ -122,9 +136,7 @@ public sealed class QueryResultTests
     [InlineData("input", true)]
     public async Task HelperRefusesAnEraItCannotQuery(string helper, bool unknown)
     {
-        // Era 7 is Dijkstra. The parameters helper reads it with its own decoder, so it opens at 7 and refuses 8, the first era after it;
-        // tip, address and input read every answer with Conway's types and refuse 7 with this message.
-        ulong era = unknown ? (helper == "parameters" ? 8UL : (ulong)Era.Dijkstra) : (ulong)Era.Byron;
+        ulong era = unknown ? 8UL : (ulong)Era.Byron; // 8 is the first era after Dijkstra.
         using ProtocolReplay replay = Conversation(helper, (int)era);
         replay.CompleteIncoming();
         await using LocalStateQuery query = new(replay.Channel);

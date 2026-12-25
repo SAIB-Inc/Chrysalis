@@ -198,7 +198,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
             if (value.ValueKind != JsonValueKind.Object) { throw ProviderHttp.Unusable(Provider, operation, "missing native script object"); }
             return ProviderValues.HashedScript(value, expected);
         }
-        if (type is not ("plutusV1" or "plutusV2" or "plutusV3"))
+        if (type is not ("plutusV1" or "plutusV2" or "plutusV3" or "plutusV4"))
         {
             throw ProviderHttp.Unusable(Provider, operation, "unknown script type");
         }
@@ -219,7 +219,8 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
         {
             "plutusV1" => PlutusV1Script.Create(scriptBytes),
             "plutusV2" => PlutusV2Script.Create(scriptBytes),
-            _ => PlutusV3Script.Create(scriptBytes)
+            "plutusV3" => PlutusV3Script.Create(scriptBytes),
+            _ => PlutusV4Script.Create(scriptBytes)
         };
     }
 

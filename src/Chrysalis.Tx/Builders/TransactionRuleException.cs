@@ -6,7 +6,7 @@ public enum TransactionRule
     /// <summary>No rule: what <see cref="TransactionRuleException.Rule"/> holds for an exception that a builder did not make. A builder never throws it.</summary>
     None = 0,
 
-    /// <summary>An input is also a reference input: always at protocol version 9 and 10, from 11 only when a Plutus V3 script runs.</summary>
+    /// <summary>An input is also a reference input: always at protocol version 9 and 10, from 11 only when a Plutus V3 or later script runs.</summary>
     InputAlsoReferenced,
 
     /// <summary>An asset name in the mint or in an output is over 32 bytes.</summary>

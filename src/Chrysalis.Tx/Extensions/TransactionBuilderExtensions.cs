@@ -360,21 +360,22 @@ public static class TransactionBuilderExtensions
 
     /// <summary>
     /// The map of language views the script data hash covers (cardano-ledger 95b369053f, Alonzo/PParams.hs:547-585); bit n-1 of <paramref name="languages"/> stands for Plutus Vn.
-    /// A V2 or V3 view is {language id: its costs as a fixed-length list}, V1's is {h'00': its costs as an indefinite-length list, held in a byte string}.
+    /// A view from V2 on is {language id: its costs as a fixed-length list}, V1's is {h'00': its costs as an indefinite-length list, held in a byte string}.
     /// The map is definite and its keys run shorter first, so V1 comes last.
     /// </summary>
     internal static byte[] LanguageViews(CostMdls? models, int languages)
     {
-        // The ledger hashes a V2 or V3 view as a fixed-length list; a decoded list (a node sends indefinite ones) would be written back as it came.
+        // The ledger hashes a view from V2 on as a fixed-length list; a decoded list (a node sends indefinite ones) would be written back as it came.
         byte[] latest = CborSerializer.Serialize(new CostMdls(
             null,
             (languages & 2) != 0 ? CborList.Create(Costs(models?.PlutusV2, 2)) : null,
-            (languages & 4) != 0 ? CborList.Create(Costs(models?.PlutusV3, 3)) : null));
+            (languages & 4) != 0 ? CborList.Create(Costs(models?.PlutusV3, 3)) : null,
+            (languages & 8) != 0 ? CborList.Create(Costs(models?.PlutusV4, 4)) : null));
         if ((languages & 1) == 0)
         {
             return latest;
         }
-        if (latest[0] is not (0xa0 or 0xa1 or 0xa2))
+        if (latest[0] is not (0xa0 or 0xa1 or 0xa2 or 0xa3))
         {
             throw new InvalidOperationException("Unexpected map of language views.");
         }

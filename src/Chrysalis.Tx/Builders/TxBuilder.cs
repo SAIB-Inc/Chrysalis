@@ -1032,7 +1032,7 @@ public class TxBuilder
         }
     }
 
-    // Whether a Plutus V3 script is needed and supplied, by the filter of SetIntegrityHash: the V3 context refuses an input that is also a reference input.
+    // Whether a Plutus V3 or later script is needed and supplied, by the filter of SetIntegrityHash: the V3 and V4 contexts refuse an input that is also a reference input.
     private static bool RunsPlutusV3(TransactionBuilder builder, List<Script> scripts, List<ResolvedInput> resolutions)
     {
         if (builder.Redeemers is not { })
@@ -1040,7 +1040,7 @@ public class TxBuilder
             return false;
         }
         HashSet<ScriptHash> needed = WitnessRequirements.FromBuilder(builder, resolutions).ScriptHashes;
-        return scripts.Any(script => script.Version() == 3 && needed.Contains(script.Hash()));
+        return scripts.Any(script => script.Version() >= 3 && needed.Contains(script.Hash()));
     }
 
     internal static IComparer<TransactionInput> InputComparer { get; } = Comparer<TransactionInput>.Create(static (a, b) =>

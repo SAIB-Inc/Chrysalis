@@ -63,6 +63,8 @@ public sealed partial class BuilderFeeTests
         ResolvedInput funds = Utxo(1, 30_000_000), first = Utxo(0x30, 5_000_000);
         // The V3 script sits on a reference input and the spent script UTxO is referenced too (`ScriptSpend` also provides the script, but a reference input is looked at first).
         ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(2_000_000)).WithScriptRef(script).Build());
+        // The V4 script's own UTxO holds the script, and its units are given: the built-in evaluator runs no V4 script.
+        ResolvedInput v4 = new(input.Outref, new OutputBuilder([0x70, .. V4.Hash().AsSpan()], input.Output.Amount).WithInlineDatum(PlutusInt.Create(42)).WithScriptRef(V4).Build());
         return shape switch
         {
             "key" => (Transfer(pp, funds, 2_000_000).AddReferenceInput(funds), funds.Outref),
@@ -72,6 +74,7 @@ public sealed partial class BuilderFeeTests
             "v3-ref" => (ScriptSpend(pp, input, collateral, script, (_, _, _) => Result(units.Mem, units.Steps)).AddReferenceInput(carrier).AddReferenceInput(input), input.Outref),
             "v3-mint" => (Transfer(pp, funds, 2_000_000).AddReferenceInput(funds).ProvideCollateral([collateral])
                 .AddMint(PolicyId.Parse(CliProgram(3).HashHex()), new() { ["00"] = 1 }, CliProgram(3), PlutusInt.Create(0)).UseEvaluator((tx, _, _) => Answers(tx, units)), funds.Outref),
+            "v4" => (ScriptSpend(pp with { CostModelsForScriptLanguage = V4Costs }, v4, collateral, V4, (_, _, _) => Result(units.Mem, units.Steps)).AddReferenceInput(v4), v4.Outref),
             _ => throw new ArgumentOutOfRangeException(nameof(shape))
         };
     }
@@ -498,7 +501,7 @@ public sealed partial class BuilderFeeTests
 
     // ── Red first: each row fails on the base because the builder writes what the ledger refuses ──
 
-    // The ledger refuses an overlap of inputs and reference inputs at protocol version 9 and 10 (Babbage/Rules/Utxo.hs:214-229), and at 11 and later only when a Plutus V3 script runs
+    // The ledger refuses an overlap of inputs and reference inputs at protocol version 9 and 10 (Babbage/Rules/Utxo.hs:214-229), and at 11 and later only when a Plutus V3 or later script runs
     // (Conway/TxInfo.hs:502-512; cardano-ledger 95b369053f). Parameters that name no version count as 11.
     [Theory]
     [InlineData(10UL, "key")]
@@ -507,11 +510,12 @@ public sealed partial class BuilderFeeTests
     [InlineData(11UL, "v3")]
     [InlineData(11UL, "v3-ref")]
     [InlineData(11UL, "v3-mint")]
+    [InlineData(11UL, "v4")]
     [InlineData(null, "v3")]
     public async Task AnInputThatIsAlsoReferencedIsRefused(ulong? major, string shape)
     {
         (TxBuilder builder, TransactionInput overlap) = Overlap(Parameters(major), shape);
-        await Refused(() => builder.CompleteAsync(TestContext.Current.CancellationToken), OutrefText(overlap), major is 10 ? "protocol version 10" : "Plutus V3");
+        await Refused(() => builder.CompleteAsync(TestContext.Current.CancellationToken), OutrefText(overlap), major is 10 ? "protocol version 10" : "Plutus V3 or later");
     }
 
     [Fact]

@@ -272,7 +272,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
         string path = $"scripts/{scriptHash}";
         using JsonDocument descriptor = (await _http.GetJsonAsync<JsonDocument>(path, operation, null, cancellationToken).ConfigureAwait(false))!;
         string? language = ProviderHttp.Map(descriptor.RootElement, element => element.GetProperty("type").GetString(), Provider, operation);
-        if (language is not ("timelock" or "multisig" or "plutusV1" or "plutusV2" or "plutusV3"))
+        if (language is not ("timelock" or "multisig" or "plutusV1" or "plutusV2" or "plutusV3" or "plutusV4"))
         {
             throw ProviderHttp.Unusable(Provider, operation, "unknown script language");
         }
@@ -292,7 +292,8 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
             {
                 "plutusV1" => PlutusV1Script.Create(bytes),
                 "plutusV2" => PlutusV2Script.Create(bytes),
-                _ => PlutusV3Script.Create(bytes)
+                "plutusV3" => PlutusV3Script.Create(bytes),
+                _ => PlutusV4Script.Create(bytes)
             }, scriptHash, Provider, operation);
         }, Provider, operation);
     }

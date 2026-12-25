@@ -558,6 +558,36 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         Assert.Equal(expected, TransactionBuilderExtensions.LanguageViews(models, 1 << (version - 1)));
     }
 
+    // The view of V4 has the form of V2's and V3's (cardano-ledger 48bf9494a9, Alonzo/PParams.hs:550-585). The hash of the redeemers, the datums and the view is made with coreutils' b2sum -l 256.
+    [Fact]
+    public void AV4ViewIsHashed()
+    {
+        TransactionBuilder builder = TransactionBuilder.Create(fixture.Pp(fixture.Row("F01")) with { CostModelsForScriptLanguage = V4Costs })
+            .AddPlutusData(PlutusInt.Create(42)).SetRedeemers(RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(
+                [KeyValuePair.Create(RedeemerKey.Create(0, 0), RedeemerValue.Create(PlutusInt.Create(1), ExUnits.Create(100, 8000)))])))
+            .ComputeAndSetScriptDataHash([V4]);
+        Assert.Equal("A10383010203", Convert.ToHexString(TransactionBuilderExtensions.LanguageViews(V4Costs, 8)));
+        Assert.Equal("48acac6ec0a145f9d048bad0dd5d08ca94ae6041e62bfe5b101f1fb36e485871", builder.BuildBody().ScriptDataHash.ToString());
+    }
+
+    // The Conway form takes a V4 script by reference. The built-in evaluator does not run it, and its error names the way out; with given units the hash covers the V4 view.
+    [Fact]
+    public async Task AV4ReferenceScriptNeedsGivenUnits()
+    {
+        (ProtocolParams pp, ResolvedInput input, ResolvedInput collateral, _, _) = ScriptVector();
+        ResolvedInput locked = new(input.Outref, PostAlonzoTransactionOutput.Create(new AddressBytes((byte[])[0x70, .. V4.Hash().AsSpan()]), input.Output.Amount,
+            InlineDatumOption.From(PlutusInt.Create(42)), new CborEncodedValue(CborSerializer.Serialize(V4))));
+        TxBuilder builder = new TxBuilder(new CliSnapshotProvider(pp with { CostModelsForScriptLanguage = V4Costs }, [locked, collateral])).AddInput(locked, PlutusInt.Create(42))
+            .PayLovelace(Recipient, 2_000_000).SetChangeAddress(Recipient).ProvideCollateral([collateral]);
+        NotSupportedException error = await Assert.ThrowsAsync<NotSupportedException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("UseEvaluator", error.Message, StringComparison.Ordinal);
+        PostMaryTransaction tx = Modern(await builder.UseEvaluator((_, _, _) => Result(1_000, 200_000)).CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(HashUtil.Blake2b256([.. tx.Witnesses.Redeemers?.Raw.ToArray() ?? [], 0xa1, 0x03, 0x83, 1, 2, 3]), tx.Body.ScriptDataHash?.ToArray());
+    }
+
+    private static readonly Script V4 = PlutusV4Script.Create(Convert.FromHexString("4701000022220011"));
+    private static readonly CostMdls V4Costs = new(null, null, null, CborList.Create<long>([1, 2, 3], isIndefinite: true));
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

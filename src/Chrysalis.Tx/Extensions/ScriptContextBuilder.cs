@@ -292,7 +292,7 @@ public static class ScriptContextBuilder
             return null;
         }
         ulong language = reader.ReadUInt64();
-        if (language > 3 || !reader.DataAvailable || reader.Buffer[0] == 0xff)
+        if (language > 4 || !reader.DataAvailable || reader.Buffer[0] == 0xff)
         {
             return null;
         }
@@ -1295,7 +1295,7 @@ public static class ScriptContextBuilder
     /// For a script you do not know, give the network's maximum units: the protocol parameters' <c>MaxTxExUnits</c> (an <c>ExUnits</c>) as <c>new ExBudget(Cpu: (long)maximum.Steps, Mem: (long)maximum.Mem)</c>, where <c>maximum</c> is that value and both its parts fit a signed 64-bit integer; <c>TransactionBuilderExtensions.Evaluate</c> gives each script that budget.
     /// </summary>
     /// <exception cref="SlotConversionException">A validity bound is outside <paramref name="slotConfig"/>, or there is a bound and no <paramref name="slotConfig"/>.</exception>
-    /// <exception cref="NotSupportedException">The transaction contains an address or field that cannot be translated for the script's language.</exception>
+    /// <exception cref="NotSupportedException">The transaction contains an address or field that cannot be translated for the script's language, or a redeemer runs a Plutus V4 script.</exception>
     /// <exception cref="TransactionRuleException">A Plutus V3 or later script has bytes after its program (<see cref="TransactionRule.ScriptTrailingBytes"/>), or a Plutus V3 script runs where an input is also a reference input (<see cref="TransactionRule.InputAlsoReferenced"/>); the ledger refuses either.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="protocolVersion"/> is below 9, before Conway.</exception>
     public static IReadOnlyList<Plutus.VM.Models.EvaluationResult> EvaluateTx(
@@ -1352,6 +1352,10 @@ public static class ScriptContextBuilder
         {
             (byte[] scriptBytes, int version, VmPlutusData? datum, ScriptHash scriptHash) =
                 FindScript(redeemer, sortedInputs, sortedMint, certificates, sortedWithdrawals, sortedVoters, proposals, lookupTable);
+            if (version > 3)
+            {
+                throw new NotSupportedException($"The built-in evaluator does not run the Plutus V{version} script {scriptHash}: give its units with UseEvaluator or SetRedeemers.");
+            }
 
             // The V3 view refuses an input that is also a reference input (Conway TxInfo.hs:502-512), by the rule TxBuilder refuses it with.
             if (version == 3 && shared is { } overlap)

@@ -33,7 +33,7 @@ public class KoiosTests
     private static readonly Lazy<string> FixtureJson = new(() =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "providers", "koios", "address_utxos.json")));
 
-    private static Koios Create(StubHttpHandler stub, string? token = null, string url = "https://koios.test/api/v1/") =>
+    internal static Koios Create(StubHttpHandler stub, string? token = null, string url = "https://koios.test/api/v1/") =>
         new(NetworkType.Preprod, token, url, stub);
 
     private static JsonObject FixtureRow(int index) => JsonNode.Parse(FixtureJson.Value)!.AsArray()[index]!.DeepClone().AsObject();
@@ -290,7 +290,7 @@ public class KoiosTests
     [InlineData("repeated-asset")]
     [InlineData("null-inline-datum-bytes")]
     [InlineData("short-datum-hash")]
-    [InlineData("plutus-v4")]
+    [InlineData("unknown-plutus-version")]
     [InlineData("plutus-hash-mismatch")]
     [InlineData("plutus-truncated-cbor")]
     [InlineData("plutus-trailing-byte")]
@@ -323,7 +323,7 @@ public class KoiosTests
             "repeated-asset" => MutateRow(1, row => row["asset_list"]!.AsArray().Add(row["asset_list"]![0]!.DeepClone())),
             "null-inline-datum-bytes" => MutateRow(0, row => row["inline_datum"] = new JsonObject { ["bytes"] = null }),
             "short-datum-hash" => MutateRow(0, row => row["datum_hash"] = new string('a', 62)),
-            "plutus-v4" => MutateRow(4, row => row["reference_script"]!["type"] = "plutusV4"),
+            "unknown-plutus-version" => MutateRow(4, row => row["reference_script"]!["type"] = "plutusV9"),
             "plutus-hash-mismatch" => MutateRow(4, row => row["reference_script"]!["hash"] = new string('0', 56)),
             "plutus-truncated-cbor" => MutateRow(4, row => row["reference_script"]!["bytes"] = "5f"),
             "plutus-trailing-byte" => MutateRow(5, row => row["reference_script"]!["bytes"] = "4645010100249900"),

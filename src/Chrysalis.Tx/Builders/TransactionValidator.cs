@@ -42,7 +42,7 @@ internal static class TransactionValidator
             }
             else if (version is null or >= 11 && runsPlutusV3())
             {
-                yield return new(TransactionRule.InputAlsoReferenced, $"{text}a Plutus V3 script cannot run in such a transaction.");
+                yield return new(TransactionRule.InputAlsoReferenced, $"{text}a Plutus V3 or later script cannot run in such a transaction.");
             }
         }
 
