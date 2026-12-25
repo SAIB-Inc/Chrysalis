@@ -267,6 +267,7 @@ bool valid = signer.VerifyCoseSign1(parsed, paymentKey.GetPublicKey(), payload: 
 
 ```csharp
 using Chrysalis.Network.Cbor.LocalTxSubmit;
+using Chrysalis.Network.Cbor.LocalTxSubmit.Failures;
 using Chrysalis.Network.MiniProtocols.Extensions;
 // N2C: local node via Unix socket
 NodeClient node = await NodeClient.ConnectAsync("/ipc/node.socket", NetworkType.Preprod);
@@ -277,7 +278,18 @@ var accounts = await node.LocalStateQuery.GetStakeAccountsAsync([stakeCredential
 var votes = await node.LocalStateQuery.GetVoteDelegationsAsync([stakeCredential]); // the DRep each credential votes with
 var dreps = await node.LocalStateQuery.GetDRepStatesAsync([]); // an empty list asks for every DRep
 var result = await node.LocalTxSubmit.SubmitTxAsync(new SubmitTx(0, new EraTx(6, new CborEncodedValue(signedTxBytes)))); // era 6 is Conway
-if (result is RejectTx rejected) { Console.WriteLine($"Refused: {rejected.Describe()}"); }
+if (result is RejectTx rejected)
+{
+    foreach (TransactionFailure failure in rejected.ReadFailures())
+    {
+        Console.WriteLine(failure switch
+        {
+            FeeTooSmall fee => $"the fee is {fee.Supplied}, the node wants {fee.Expected}",
+            UtxoFailure => failure.GetType().Name,
+            _ => rejected.Describe()
+        });
+    }
+}
 
 // N2N: remote node via TCP with pipelined sync
 PeerClient peer = await PeerClient.ConnectAsync("relay.cardano.org", 3001, NetworkType.Preprod);
