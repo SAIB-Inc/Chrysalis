@@ -93,7 +93,7 @@ public class WalletCliSignTests
         {
             "missing key file" => null,
             "key file not JSON" => "not json",
-            "key file not a CBOR byte string" => """{"cborHex":"01"}""",
+            "key file not a CBOR byte string" => /*lang=json,strict*/ """{"cborHex":"01"}""",
             _ => VerificationKeyFile(signingKey.GetPublicKey()),
         };
 
