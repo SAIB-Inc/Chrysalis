@@ -58,11 +58,14 @@ public class TransactionBuilder
     /// <summary>Gets the output marked as the change, or null when none is marked; mark one with <see cref="AddOutput(TransactionOutput, bool)"/> and isChange, or with <see cref="OutputBuilder.AsChange"/>.</summary>
     public TransactionOutput? ChangeOutput => ChangeOutputIndex is { } index ? _outputs[index] : null;
 
-    /// <summary>Gets the index of the output marked as the change, or null when none is marked.</summary>
-    public int? ChangeOutputIndex { get; internal set { field = value; ChangeFee = null; } }
+    /// <summary>Gets the index of the output marked as the change, or null when none is marked. Of a change split over several outputs, it is the last.</summary>
+    public int? ChangeOutputIndex { get; internal set { field = value; ChangeFee = null; ChangeParts = 0; } }
 
     // The fee the last CalculateFee took from the marked change, or the whole of a change it dropped: the next CalculateFee adds it back to what the change has to spend.
     internal ulong? ChangeFee { get; set; }
+
+    // How many outputs right before the marked change hold the tokens it had no room for: the library removes them with it.
+    internal int ChangeParts { get; set; }
 
     /// <summary>Gets the redeemer builder for deferred index computation.</summary>
     public RedeemerBuilder RedeemerSet { get; } = new();
@@ -257,14 +260,17 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Replaces all transaction outputs. The change mark moves to the first output written as the same bytes as the change output; when the list holds none, the builder has no change and forgets the fee it took from it, or the change it dropped. To edit the change, leave it out of the list and add it with <see cref="AddOutput(TransactionOutput, bool)"/> and isChange: true.</summary>
+    /// <summary>Replaces all transaction outputs. The change mark moves to the first output written as the same bytes as the change output; when the list holds none, the builder has no change and forgets the fee it took from it, or the change it dropped. A change split over several outputs stays whole when the list holds its other outputs right before it, written as the same bytes; otherwise only the last is the change and the others are payments like the rest. To edit the change, leave it out of the list and add it with <see cref="AddOutput(TransactionOutput, bool)"/> and isChange: true.</summary>
     public TransactionBuilder SetOutputs(List<TransactionOutput> outputs)
     {
         ArgumentNullException.ThrowIfNull(outputs);
-        int at = ChangeOutputIndex is { } index ? WrittenAt(outputs, _outputs[index]) : -1;
+        int index = ChangeOutputIndex ?? -1;
+        int at = index < 0 ? -1 : WrittenAt(outputs, _outputs[index]);
+        int parts = at >= ChangeParts && Enumerable.Range(1, ChangeParts).All(back => HoldsWritten([outputs[at - back]], _outputs[index - back])) ? ChangeParts : 0;
         ulong? taken = at < 0 ? null : ChangeFee;
         ChangeOutputIndex = at < 0 ? null : at;
         ChangeFee = taken;
+        ChangeParts = parts;
         return ReplaceOutputs(outputs);
     }
 

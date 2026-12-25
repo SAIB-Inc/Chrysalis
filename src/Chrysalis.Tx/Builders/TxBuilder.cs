@@ -544,6 +544,7 @@ public class TxBuilder
     /// Each call reads the protocol parameters from the provider once and keeps none of them for the next call.
     /// If what is left over is ADA alone, too little for a change output on top of the fee, and no further UTxO can be added, the change output is left out and all of it is paid as fee.
     /// If no choice of collateral leaves a return over its minimum, collateral of ADA alone is taken whole as the total collateral, with no return: the coin beyond the required collateral is at stake only if a script fails.
+    /// A change with more tokens than one output may hold (the protocol's maximum value size) is split over several outputs at the change address, each with at least its minimum coin.
     /// </summary>
     /// <param name="cancellationToken">Cancels the provider calls the completion makes; an external evaluator gets it too.</param>
     /// <exception cref="SlotConversionException">A script runs on a transaction with a validity bound and the provider has no <see cref="SlotNetworkConfig"/> for its network, or the bound is outside it.</exception>

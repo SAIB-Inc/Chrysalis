@@ -549,6 +549,7 @@ public sealed class TransactionTemplateBuilder<T>
     /// Builds the transaction template into an executable delegate.
     /// The template runs on a copy of this builder that <c>Build</c> takes: it holds the configs, hooks, parties and settings set before <c>Build</c>, and a later call on the builder reaches only the templates built after that call.
     /// If what is left over is ADA alone, too little for a change output on top of the fee, and no further UTxO can be added, the change output is left out and all of it is paid as fee.
+    /// A change with more tokens than one output may hold (the protocol's maximum value size) is split over several outputs at the change address, each with at least its minimum coin.
     /// </summary>
     /// <param name="eval">Whether to evaluate Plutus scripts.</param>
     /// <returns>A delegate that builds transactions from parameters.</returns>
@@ -665,15 +666,16 @@ public sealed class TransactionTemplateBuilder<T>
             mapping.AddReferenceInput(refInputId, (ulong)refInputIndex);
         }
 
-        // Finalize takes out a change a hook marked and adds the template's own last: an output after it stands one place earlier in the transaction.
+        // Finalize takes out a change a hook marked, with the outputs before it that hold the rest of a split change, and adds the template's own last: an output after it stands one place earlier in the transaction for each output taken out.
         int marked = buildContext.TxBuilder.ChangeOutputIndex ?? int.MaxValue;
+        int takenOut = 1 + buildContext.TxBuilder.ChangeParts;
 
         // An Id whose input a hook removed passes on no outputs; "fee" names outputs tied to no input.
         foreach ((string inputId, Dictionary<string, int> outputsDict) in buildContext.AssociationsByInputId.Where(association => association.Key == "fee" || inputIdToIndex.ContainsKey(association.Key)))
         {
             foreach ((string outputId, int outputIndex) in outputsDict)
             {
-                mapping.AddOutput(inputId, outputId, (ulong)(outputIndex > marked ? outputIndex - 1 : outputIndex));
+                mapping.AddOutput(inputId, outputId, (ulong)(outputIndex > marked ? outputIndex - takenOut : outputIndex));
             }
         }
 
