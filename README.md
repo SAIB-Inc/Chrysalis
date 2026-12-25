@@ -111,7 +111,7 @@ Drop an Aiken-compiled `plutus.json` into your project and get fully typed, seri
 </ItemGroup>
 ```
 
-The source generator reads [CIP-0057](https://cips.cardano.org/cip/CIP-0057) blueprint schemas and emits records with full CBOR serialization (an inline list, map, constructor or anyOf field is `PlutusData`) — types appear in IntelliSense immediately:
+The source generator reads [CIP-0057](https://cips.cardano.org/cip/CIP-0057) blueprint schemas and emits records with full CBOR serialization (an inline list, map, constructor or anyOf field is `PlutusData`, and so is a type of CIP-57's seven builtin `dataType`s, such as `#integer`) — types appear in IntelliSense immediately:
 
 ```csharp
 using MyProject.Blueprint;

@@ -25,6 +25,7 @@
     <AdditionalFiles Include="data/aiken-079.json" />
     <AdditionalFiles Include="data/cbor-vectors.json" />
     <AdditionalFiles Include="data/params.json" />
+    <AdditionalFiles Include="data/plinth-acme.json" />
   </ItemGroup>
 
 </Project>

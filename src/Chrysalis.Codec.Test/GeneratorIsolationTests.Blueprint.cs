@@ -617,9 +617,9 @@ public partial class GeneratorIsolationTests
 
     [Theory]
     [InlineData(/*lang=json,strict*/ """{ "dataType": "bytes" }""", /*lang=json,strict*/ """{ "title": "kind", "$ref": "#/definitions/Typo" }""", "Typo")]
-    [InlineData(/*lang=json,strict*/ """{ "dataType": "#integer" }""", /*lang=json,strict*/ """{ "title": "kind", "$ref": "#/definitions/Odd" }""", "#integer")]
+    [InlineData(/*lang=json,strict*/ """{ "dataType": "#data" }""", /*lang=json,strict*/ """{ "title": "kind", "$ref": "#/definitions/Odd" }""", "#data")]
     [InlineData(/*lang=json,strict*/ """{ "dataType": "float" }""", /*lang=json,strict*/ """{ "title": "kind", "$ref": "#/definitions/Odd" }""", "float")]
-    [InlineData(/*lang=json,strict*/ """{ "dataType": "bytes" }""", /*lang=json,strict*/ """{ "title": "kind", "dataType": "#integer" }""", "#integer")]
+    [InlineData(/*lang=json,strict*/ """{ "dataType": "bytes" }""", /*lang=json,strict*/ """{ "title": "kind", "dataType": "#data" }""", "#data")]
     [InlineData(/*lang=json,strict*/ """{ "anyOf": [{ "dataType": "bytes" }, { "$ref": "#/definitions/Typo" }] }""", /*lang=json,strict*/ """{ "title": "kind", "$ref": "#/definitions/Odd" }""", "Typo")]
     public void BlueprintUntypableSchemaReportsBlueprint001(string odd, string field, string named)
     {
@@ -641,6 +641,58 @@ public partial class GeneratorIsolationTests
         Assert.Equal("BLUEPRINT001", refused.Id);
         Assert.Equal("second.json", refused.Location.GetLineSpan().Path);
         Assert.Contains(named, refused.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    // CIP-57's builtin types ("#integer", "#string", …) are the machine's own and no Plutus data: a definition of one and a field of one are both opaque.
+    [Fact]
+    public void BlueprintBuiltinTypeIsPlutusData()
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "builtin-types" },
+              "definitions": {
+                "Text": { "dataType": "#string" },
+                "Holder": { "anyOf": [{ "dataType": "constructor", "index": 0, "fields": [{ "title": "named", "$ref": "#/definitions/Text" }, { "title": "inline", "dataType": "#pair" }] }] }
+              }
+            }
+            """;
+        Assembly assembly = EmitBlueprintAssembly("BlueprintBuiltin", blueprint, out GeneratorDriverRunResult result);
+        Assert.Empty(result.Diagnostics);
+        Type holder = Assert.Single(assembly.GetTypes(), static type => type.Name == "Holder");
+        Assert.Equal(["PlutusData", "PlutusData"], [holder.GetProperty("Named")!.PropertyType.Name, holder.GetProperty("Inline")!.PropertyType.Name]);
+    }
+
+    // A script that takes a "#integer" parameter wants the machine's own integer (CIP-57, "Core vocabulary"), and the generated constructor applies Plutus data: no validator is generated rather than one with a wrong hash. The type may be named directly, by a $ref, or by an arm of the anyOf that a $ref names, after an arm that names the same definition again, which is read once.
+    [Theory]
+    [InlineData(/*lang=json,strict*/ """{ "dataType": "#integer" }""")]
+    [InlineData(/*lang=json,strict*/ """{ "$ref": "#/definitions/Count" }""")]
+    [InlineData(/*lang=json,strict*/ """{ "$ref": "#/definitions/Either" }""")]
+    public void BlueprintBuiltinParameterReportsBlueprint001(string schema)
+    {
+        const string blueprint = /*lang=json,strict*/ """
+            {
+              "preamble": { "title": "builtin-parameter", "plutusVersion": "v3" },
+              "validators": [
+                {
+                  "title": "vault.vault.spend",
+                  "parameters": [{ "title": "count", "schema": "SCHEMA" }],
+                  "compiledCode": "4701000022220011",
+                  "hash": "f630ed7a34084de8bd767d21f345c42e35b5a25165e5aba335c33766"
+                }
+              ],
+              "definitions": { "Count": { "dataType": "#integer" }, "Either": { "anyOf": [{ "$ref": "#/definitions/Either" }, { "$ref": "#/definitions/Count" }, { "dataType": "#bytes" }] } }
+            }
+            """;
+        // The generator writes that constructor only where it finds this type of Chrysalis.Tx.
+        const string tx = "namespace Chrysalis.Tx.Extensions; public static class ScriptExtensions { }";
+        GeneratorDriverRunResult result = CreateBlueprintDriver("builtin-parameter.json", blueprint.Replace("\"SCHEMA\"", schema, StringComparison.Ordinal))
+            .RunGenerators(CreateCompilation("BlueprintBuiltinParameter", tx), cancellationToken: CancellationToken.None)
+            .GetRunResult();
+        Diagnostic refused = Assert.Single(result.Diagnostics);
+        Assert.Equal("BLUEPRINT001", refused.Id);
+        Assert.Contains("Validator 'vault.vault.spend' takes a parameter of dataType '#integer'", refused.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.DoesNotContain(Assert.Single(result.Results).GeneratedSources,
+            static generated => generated.HintName.EndsWith(".Validators.g.cs", StringComparison.Ordinal));
     }
 
     [Fact]

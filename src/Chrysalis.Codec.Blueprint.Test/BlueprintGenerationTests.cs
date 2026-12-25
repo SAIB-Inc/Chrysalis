@@ -8,6 +8,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Extensions;
 using Xunit;
 using Acceptance = AikenLang.AcceptanceTest079.Blueprint;
+using Acme = AcmeContract.Blueprint;
 using BlueprintAddress = CborVectors.CborVectors.Blueprint.Address;
 using BlueprintCredential = CborVectors.CborVectors.Blueprint.ICredential;
 using Params = Fixtures.Params.Blueprint;
@@ -363,6 +364,22 @@ public class Aiken079BlueprintTests
         Assert.Equal("v2", Acceptance.FooMint.PlutusVersion);
         Assert.IsType<PlutusV2Script>(Acceptance.FooSpend.Script.Value);
         Assert.IsType<PlutusV2Script>(Acceptance.FooMint.Script.Value);
+    }
+}
+
+/// <summary>
+/// Tests for Plinth's own golden blueprint, whose first validator has a redeemer of the builtin type "#string".
+/// </summary>
+public class PlinthBlueprintTests
+{
+    [Fact]
+    public void ValidatorBesideABuiltinTypeTakesItsParameters()
+    {
+        Assert.Equal("582e010200322224a100149a9469040404040404040404001600690016006900260069003600029801010300a4410001", Acme.AcmeValidator1.CompiledCode);
+        Acme.Params parameters = new(Field0: new Acme.Unit(), Field1: new Acme.BoolVariant1(), Field2: PlutusInt.Create(1),
+            Field3: CborList.Create<PlutusBigInt>([PlutusInt.Create(2)]), Field4: PlutusInt.Create(3), Field5: PlutusBoundedBytes.Create(new byte[] { 4 }));
+        Script unapplied = PlutusV3Script.Create(Convert.FromHexString(Acme.AcmeValidator1.CompiledCode));
+        Assert.Equal(unapplied.ApplyParameters(parameters).HashHex(), new Acme.AcmeValidator1(parameters).Hash);
     }
 }
 

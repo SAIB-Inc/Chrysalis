@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -359,19 +360,8 @@ public sealed partial class CborSerializerCodeGen
         // (CHCB016), or another construction of its generic definition (CHCB015), is refused rather than never run.
         private static string? FindValidatorForType(INamedTypeSymbol typeSymbol, Compilation compilation, out EquatableArray<RefusedValidator> refused)
         {
-            refused = default;
-            INamedTypeSymbol? openValidatorInterface = compilation.GetTypeByMetadataName(ICborValidatorFullName);
-            if (openValidatorInterface == null) { return null; }
-
-            (INamedTypeSymbol Type, ITypeSymbol Checked)[] validators = [.. compilation
-                .GetSymbolsWithName(_ => true, SymbolFilter.Type)
-                .OfType<INamedTypeSymbol>()
-                .Where(static type => !type.IsAbstract)
-                .SelectMany(type => type.AllInterfaces
-                    .Where(i => SymbolEqualityComparer.Default.Equals(i.OriginalDefinition, openValidatorInterface)
-                        && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0].OriginalDefinition, typeSymbol.OriginalDefinition))
-                    .Select(i => (Type: type, Checked: i.TypeArguments[0])))
-                .OrderBy(static validator => validator.Type.ToDisplayString(), StringComparer.Ordinal)];
+            (INamedTypeSymbol Type, ITypeSymbol Checked)[] validators = [.. Validators.GetValue(compilation, FindValidators)
+                .Where(validator => SymbolEqualityComparer.Default.Equals(validator.Checked.OriginalDefinition, typeSymbol.OriginalDefinition))];
             INamedTypeSymbol? runs = validators.FirstOrDefault(validator => SymbolEqualityComparer.Default.Equals(validator.Checked, typeSymbol)).Type;
             refused = new(validators
                 .Where(validator => !SymbolEqualityComparer.Default.Equals(validator.Checked, typeSymbol) || !SymbolEqualityComparer.Default.Equals(validator.Type, runs))
@@ -379,6 +369,23 @@ public sealed partial class CborSerializerCodeGen
                     ? new RefusedValidator(SecondValidator, validator.Type.ToDisplayString(), runs!.ToDisplayString())
                     : new RefusedValidator(GenericTypeValidator, validator.Type.ToDisplayString(), validator.Checked.ToDisplayString())));
             return runs?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        }
+
+        // Every validator the compilation declares, with the type it checks, by name. Each serializable type asks for its own, so all type symbols are walked once for a compilation
+        // and not once for a type; the table lets go of the list together with the compilation, whose symbols it holds.
+        private static readonly ConditionalWeakTable<Compilation, (INamedTypeSymbol Type, ITypeSymbol Checked)[]> Validators = new();
+
+        private static (INamedTypeSymbol Type, ITypeSymbol Checked)[] FindValidators(Compilation compilation)
+        {
+            INamedTypeSymbol? openValidatorInterface = compilation.GetTypeByMetadataName(ICborValidatorFullName);
+            return [.. compilation
+                .GetSymbolsWithName(_ => true, SymbolFilter.Type)
+                .OfType<INamedTypeSymbol>()
+                .Where(static type => !type.IsAbstract)
+                .SelectMany(type => type.AllInterfaces
+                    .Where(i => SymbolEqualityComparer.Default.Equals(i.OriginalDefinition, openValidatorInterface))
+                    .Select(i => (Type: type, Checked: i.TypeArguments[0])))
+                .OrderBy(static validator => validator.Type.ToDisplayString(), StringComparer.Ordinal)];
         }
 
         private static IEnumerable<SerializablePropertyMetadata> GetPropertyMetadata(TypeDeclarationSyntax tds, SemanticModel model,
