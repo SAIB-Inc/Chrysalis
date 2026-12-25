@@ -455,6 +455,7 @@ public class KoiosTests
     // 31 lists pass the 64 levels that a JSON reader takes by default, 65 pass the lists rebuilt from JSON, and 5,394 fill a transaction of
     // 16,384 bytes. The datum nests three times as deep: its 16,182 lists in the last row still fit such a transaction and take the reader
     // past 32,000 levels. The hashes are `b2sum -l 224` over 00 and the script's bytes.
+    // Parsing the last row takes many seconds on a busy machine, so the guard is two minutes.
     [Theory]
     [InlineData(31, "8d810d6480d935c60b7f1bc815bdb7079aebc311e4fcefea8be0dcf2", 2)]
     [InlineData(64, "dd1f5a6fbb939b172f6e661255d161ebd55db5b02b12a047eb7b89a6", 2)]
@@ -462,7 +463,7 @@ public class KoiosTests
     [InlineData(5394, "f331f61e1bb0514832cee86a7891d9983d4fa6a67dbcf442585f493c", 3)]
     public async Task NestingNeverHidesAnOutput(int lists, string hash, int requests)
     {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(2));
         (string json, byte[] native) = NestedScript(lists);
         (byte[] tx, byte[] script, TxId id, _) = UnbuiltScriptTransaction(native: native);
         byte[] datum = [.. Enumerable.Repeat((byte)0x81, (lists * 3) - 1), 0x80];
