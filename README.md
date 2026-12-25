@@ -8,6 +8,8 @@ CBOR serialization, transaction building, wallet management, Ouroboros mini-prot
 
 ## Installation
 
+Every package targets `net11.0`: you need the .NET 11 SDK, and a project that targets `net11.0`.
+
 ```bash
 dotnet add package Chrysalis --prerelease
 ```
@@ -27,6 +29,8 @@ dotnet add package Chrysalis.Tx.Providers.Ouroboros --prerelease # Local-node pr
 dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO RPC provider
 ```
 
+With `ImplicitUsings` on, `Chrysalis.Codec`, `Chrysalis.Network`, `Chrysalis.Tx` and `Chrysalis.Wallet` each add a set of their namespaces as global usings to a project that references them directly, `Chrysalis` adds those of all four, and a package reached only through another adds none (the [migration guide](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/MIGRATION.md#1-packages-and-setup) lists them); `<ChrysalisImplicitUsings>false</ChrysalisImplicitUsings>` in the project turns them off.
+
 ## Packages
 
 | Package | Description |
@@ -39,7 +43,7 @@ dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO R
 | **Chrysalis.Tx.Providers.Koios** | Koios data provider for `Chrysalis.Tx` |
 | **Chrysalis.Tx.Providers.Kupmios** | Kupo/Ogmios data provider for `Chrysalis.Tx` |
 | **Chrysalis.Tx.Providers.Ouroboros** | Local-node data provider for `Chrysalis.Tx` |
-| **Chrysalis.Tx.Providers.UtxoRpc** | Optional UTxO RPC data provider for `Chrysalis.Tx` (.NET 11) |
+| **Chrysalis.Tx.Providers.UtxoRpc** | Optional UTxO RPC data provider for `Chrysalis.Tx` |
 | **Chrysalis.Plutus** | Pure C# UPLC interpreter — 1,915/1,915 conformance tests, no native dependencies |
 | **Chrysalis.Wallet** | BIP-39 mnemonic, BIP-32 HD key derivation, Bech32 addresses |
 | **Chrysalis.Crypto** | Ed25519 signatures and BLS12-381 for Plutus |
@@ -173,6 +177,7 @@ This is the `TxBuilder` part of [samples/SendAda](https://github.com/SAIB-Inc/Ch
 ```csharp
 using System.Globalization;
 using Chrysalis.Codec;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Wallet;
 
@@ -183,6 +188,8 @@ if (args.Length != 4 || Environment.GetEnvironmentVariable("CHRYSALIS_MNEMONIC")
 }
 
 // The wallet's first address on preview, from its words.
+// A new wallet: mnemonic = Mnemonic.Generate() (namespace Chrysalis.Wallet.Models.Keys); store mnemonic.Words where you
+// keep secrets, then HdWallet.FromMnemonic(mnemonic, NetworkType.Preview) signs as this one does.
 HdWallet wallet = HdWallet.FromMnemonic(words, NetworkType.Preview);
 string sender = wallet.Address.ToBech32();
 ulong lovelace = ulong.Parse(args[3], CultureInfo.InvariantCulture);
@@ -195,15 +202,29 @@ Transaction tx = await new TxBuilder(provider)
     .PayLovelace(args[2], lovelace)
     .SetChangeAddress(sender)
     .CompleteAsync();
-Console.WriteLine($"TxBuilder: submitted {await provider.SubmitTransactionAsync(tx.Sign(wallet))}, fee {tx.Body.Fee}");
+TxId txId = await provider.SubmitTransactionAsync(tx.Sign(wallet));
+Console.WriteLine($"TxBuilder: submitted {txId}, fee {tx.Body.Fee}");
+
+// Wait until the last output is on the chain: the change, at the address read above (Kupo may not index the payee's), or
+// the payment when TxBuilder left the change out. A dropped transaction never shows, so after ten minutes the wait throws.
+using CancellationTokenSource limit = new(TimeSpan.FromMinutes(10));
+ulong last = (ulong)tx.Body.Outputs.Count() - 1;
+while (await provider.GetUtxoByOutRefAsync(txId, last, limit.Token) is null)
+{
+    await Task.Delay(TimeSpan.FromSeconds(10), limit.Token);
+}
+Console.WriteLine("TxBuilder: on the chain");
 return 0;
 ```
+
+`Kupmios` needs a Cardano node with Kupo and Ogmios beside it; `Koios` needs nothing of your own: it uses the public Koios servers on Mainnet, Preview and Preprod, with a token optional. A private network, or a test network other than Preview and Preprod, is `NetworkType.Testnet`, and only `Ouroboros`, `NodeClient` and `PeerClient` want its magic number: the wallet, the builder and the other providers ask none (`Koios` then needs its `url`).
 
 With Blockfrost, an address read can return an output without its reference script: the service may give that script's hash as null. The node refuses a transaction that spends such an output, for too small a fee (`FeeTooSmallUTxO`). Read an output that may hold a reference script with `GetUtxoByOutRefAsync`, which returns the script.
 
 ### Value arithmetic
 
 ```csharp
+ulong coin = utxo.Output.Amount.Lovelace; // an output's ada, in lovelace (Amount and Lovelace: using Chrysalis.Codec)
 OutputValue total = value1.Merge(value2);
 OutputValue remaining = total.Subtract(spent);
 ulong? qty = value.QuantityOf(policyHex, assetNameHex);

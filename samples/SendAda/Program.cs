@@ -1,6 +1,7 @@
-// Sends ada three ways: TxBuilder (signed and submitted), then TransactionBuilder and a template (built only).
+// Sends ada three ways: TxBuilder (signed, submitted and seen on the chain), then TransactionBuilder and a template (built only).
 using System.Globalization;
 using Chrysalis.Codec;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Wallet;
@@ -12,6 +13,8 @@ if (args.Length != 4 || Environment.GetEnvironmentVariable("CHRYSALIS_MNEMONIC")
 }
 
 // The wallet's first address on preview, from its words.
+// A new wallet: mnemonic = Mnemonic.Generate() (namespace Chrysalis.Wallet.Models.Keys); store mnemonic.Words where you
+// keep secrets, then HdWallet.FromMnemonic(mnemonic, NetworkType.Preview) signs as this one does.
 HdWallet wallet = HdWallet.FromMnemonic(words, NetworkType.Preview);
 string sender = wallet.Address.ToBech32();
 ulong lovelace = ulong.Parse(args[3], CultureInfo.InvariantCulture);
@@ -24,7 +27,18 @@ Transaction tx = await new TxBuilder(provider)
     .PayLovelace(args[2], lovelace)
     .SetChangeAddress(sender)
     .CompleteAsync();
-Console.WriteLine($"TxBuilder: submitted {await provider.SubmitTransactionAsync(tx.Sign(wallet))}, fee {tx.Body.Fee}");
+TxId txId = await provider.SubmitTransactionAsync(tx.Sign(wallet));
+Console.WriteLine($"TxBuilder: submitted {txId}, fee {tx.Body.Fee}");
+
+// Wait until the last output is on the chain: the change, at the address read above (Kupo may not index the payee's), or
+// the payment when TxBuilder left the change out. A dropped transaction never shows, so after ten minutes the wait throws.
+using CancellationTokenSource limit = new(TimeSpan.FromMinutes(10));
+ulong last = (ulong)tx.Body.Outputs.Count() - 1;
+while (await provider.GetUtxoByOutRefAsync(txId, last, limit.Token) is null)
+{
+    await Task.Delay(TimeSpan.FromSeconds(10), limit.Token);
+}
+Console.WriteLine("TxBuilder: on the chain");
 
 // TransactionBuilder: the input is named, and CalculateFee sets the fee and the change.
 ResolvedInput input = utxos.MaxBy(utxo => utxo.Output.Amount.Lovelace) ?? throw new InvalidOperationException("The wallet has no UTxO.");

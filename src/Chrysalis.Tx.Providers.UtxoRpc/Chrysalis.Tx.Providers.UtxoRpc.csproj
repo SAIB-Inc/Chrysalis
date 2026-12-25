@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>Chrysalis.Tx.Providers.UtxoRpc</PackageId>
-    <Description>Optional UTxO RPC data provider for Chrysalis.Tx (.NET 11)</Description>
+    <Description>Optional UTxO RPC data provider for Chrysalis.Tx</Description>
     <RootNamespace>Chrysalis.Tx.Providers</RootNamespace>
     <Authors>Clark Alesna, Rico Quiblat</Authors>
     <Company>SAIB Inc</Company>
