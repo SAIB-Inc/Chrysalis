@@ -252,13 +252,14 @@ public sealed partial class CborSerializerCodeGen : IIncrementalGenerator
             && !(metadata.Properties.Count == 1 && Parser.HoldsConstrFields(metadata.Properties[0])) ? declaration.Identifier.GetLocation() : null;
         Location? unionLocation = (isUnion || metadata.UnionError is not null) ? recordStructParameters?.GetLocation() ?? declaration.Identifier.GetLocation() : null;
         // A settable property the generator neither writes nor reads is told at the property, or at the type for one it inherits; a [CborList], [CborMap]
-        // or [CborConstr] record or struct that writes none of them would be written with no field at all, and one error at its name names them instead.
+        // or [CborConstr] record or struct that declares settable properties but writes no field would lose them, and one error at its name names them instead.
+        // A type that only inherits one, such as an empty case under a union base with a helper property, has no field of its own to lose and keeps the warning.
         // A class takes every property it declares as a member, a record only its fields and a plain struct none: the last two may leave out their own.
         bool includeOwn = symbol.IsRecord || symbol.IsValueType;
         IPropertySymbol[] leftOutMembers = metadata.UnionError is null && !isUnion && !skipSerialization
             ? [.. Parser.LeftOutMembers(symbol, includeOwn, metadata.Properties, compilation)]
             : [];
-        IEnumerable<Diagnostic> leftOut = includeOwn && leftOutMembers.Length > 0
+        IEnumerable<Diagnostic> leftOut = leftOutMembers.Any(property => SymbolEqualityComparer.Default.Equals(property.ContainingType, symbol))
             && metadata is { Properties.Count: 0, SerializationType: SerializationType.List or SerializationType.Map or SerializationType.Constr }
             ? [Diagnostic.Create(UnwrittenRecord, declaration.Identifier.GetLocation(), metadata.FullyQualifiedName, string.Join(", ", leftOutMembers.Select(property =>
                 SymbolEqualityComparer.Default.Equals(property.ContainingType, symbol) ? $"'{property.Name}'" : $"'{property.Name}' (inherited from '{property.ContainingType.ToDisplayString()}')")))]

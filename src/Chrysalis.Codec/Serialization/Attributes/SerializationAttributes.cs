@@ -8,7 +8,7 @@ namespace Chrysalis.Codec.Serialization.Attributes;
 /// <see cref="CborListAttribute"/>, or <see cref="CborUnionAttribute"/> to specify the encoding format.
 /// A settable property the generator neither writes nor reads, such as one in the body of a record without
 /// <see cref="CborOrderAttribute"/> or <see cref="CborPropertyAttribute"/>, or one inherited from a base type, is named by warning CHCB019;
-/// a <see cref="CborListAttribute"/>, <see cref="CborMapAttribute"/> or <see cref="CborConstrAttribute"/> record or struct that writes none of its settable properties fails with error CHCB028.
+/// a <see cref="CborListAttribute"/>, <see cref="CborMapAttribute"/> or <see cref="CborConstrAttribute"/> record or struct that declares settable properties but writes no field fails with error CHCB028.
 /// A decoded value that keeps the bytes it was read from in <c>Raw</c> writes them again, even when a <c>List</c>, <c>Dictionary</c>, <c>byte[]</c> or settable
 /// object inside it was changed in place: that change is not seen, and no error says so. To write it, replace the member by <c>with</c>, or build a new value with <c>Create</c>.
 /// <example>
