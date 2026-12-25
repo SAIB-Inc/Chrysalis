@@ -529,8 +529,8 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(2_000_000)).WithScriptRef(CliProgram(2)).Build());
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(input.Outref, input.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
             .AddReferenceInput(carrier.Outref).AddOutput(new OutputBuilder(Recipient, Lovelace.Create(2_000_000)));
-        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [input, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
-            .Finalize(builder, Recipient, [input], [input, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, [input, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
+            .Finalize(builder, Recipient, [input], [input, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild."));
         Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 3), tx.Body.ScriptDataHash?.ToArray());
     }
 

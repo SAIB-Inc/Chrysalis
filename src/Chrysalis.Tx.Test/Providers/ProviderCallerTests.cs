@@ -105,7 +105,7 @@ public class ProviderCallerTests
         Assert.Empty(stub.Requests);
     }
 
-    // A cost model under a name the provider does not map, as the next era's Plutus V4, is skipped: the known ones are read, and a build gets the script data hash the ledger computes from them.
+    // A cost model under a name the provider does not map, as a Plutus version after V4, is skipped: the known ones are read, and a build gets the script data hash the ledger computes from them.
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -113,11 +113,11 @@ public class ProviderCallerTests
     public async Task UnknownCostModelIsSkippedAndTheBuildHashesTheKnownOnes(int provider)
     {
         JsonObject cli = JsonNode.Parse(KoiosTests.Vectors.Value.Bytes(CliVectors.G1))!.AsObject();
-        cli["costModels"]!["PlutusV4"] = new JsonArray(0);
+        cli["costModels"]!["PlutusV9"] = new JsonArray(0);
         string body = provider switch
         {
             0 => $$"""{"min_fee_ref_script_cost_per_byte":15,"cost_models_raw":{{cli["costModels"]!.ToJsonString()}},{{BlockfrostTests.LegacyParameters}}}""",
-            1 => KupmiosTests.OgmiosParameters(result => result["plutusCostModels"]!["plutus:v4"] = new JsonArray(0)),
+            1 => KupmiosTests.OgmiosParameters(result => result["plutusCostModels"]!["plutus:v9"] = new JsonArray(0)),
             _ => cli.ToJsonString()
         };
         using StubHttpHandler stub = new(_ => StubHttpHandler.Json(body));

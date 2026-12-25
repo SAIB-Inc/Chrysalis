@@ -41,7 +41,13 @@ public enum TransactionRule
     ExecutionUnitsTooLarge,
 
     /// <summary>An output, the collateral return included, or the change address is a stake address, which has no payment part: the ledger cannot read it as an output's address. A Byron address goes on.</summary>
-    AddressWithoutPaymentPart
+    AddressWithoutPaymentPart,
+
+    /// <summary>A certificate registers or deregisters a stake credential without stating the deposit, which the ledger refuses from protocol version 12, the Dijkstra era.</summary>
+    CertificateWithoutDeposit,
+
+    /// <summary>A script of the witness set is also the reference script of an output, the collateral return included, which the ledger refuses from protocol version 12.</summary>
+    ScriptAlsoInOutput
 }
 
 /// <summary>

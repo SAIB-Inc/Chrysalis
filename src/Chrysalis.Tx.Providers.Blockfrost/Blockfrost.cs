@@ -107,7 +107,7 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
         CostMdls? costModels = null;
         if (parameters.CostModelsRaw is { } raw)
         {
-            CborList<long>?[] models = new CborList<long>?[3];
+            CborList<long>?[] models = new CborList<long>?[4];
             foreach ((string key, long[] value) in raw)
             {
                 int version = key switch
@@ -115,12 +115,13 @@ public sealed class Blockfrost : ICardanoDataProvider, IDisposable
                     "PlutusV1" => 0,
                     "PlutusV2" => 1,
                     "PlutusV3" => 2,
+                    "PlutusV4" => 3,
                     // A cost model under a name this provider does not map is skipped.
                     _ => -1
                 };
                 if (version >= 0) { models[version] = CborList.Create(value); }
             }
-            costModels = new CostMdls(models[0], models[1], models[2]);
+            costModels = new CostMdls(models[0], models[1], models[2], models[3]);
         }
 
         CborRationalNumber[]? pool = Rationals(parameters.PvtMotionNoConfidence, parameters.PvtCommitteeNormal,
