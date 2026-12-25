@@ -17,6 +17,7 @@ public static class HeaderBodyExtensions
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.BlockNumber,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.BlockNumber,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.BlockNumber,
             null => UnionRefusal.Default<ulong>(nameof(BlockHeaderBody))
         };
 
@@ -27,6 +28,7 @@ public static class HeaderBodyExtensions
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.Slot,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.Slot,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.Slot,
             null => UnionRefusal.Default<ulong>(nameof(BlockHeaderBody))
         };
 
@@ -37,6 +39,7 @@ public static class HeaderBodyExtensions
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.PrevHash,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.PrevHash,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.PrevHash,
             null => UnionRefusal.Default<BlockHash?>(nameof(BlockHeaderBody))
         };
 
@@ -47,6 +50,7 @@ public static class HeaderBodyExtensions
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.IssuerVkey,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.IssuerVkey,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.IssuerVkey,
             null => UnionRefusal.Default<ReadOnlyMemory<byte>>(nameof(BlockHeaderBody))
         };
 
@@ -57,6 +61,7 @@ public static class HeaderBodyExtensions
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.VrfVkey,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.VrfVkey,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.VrfVkey,
             null => UnionRefusal.Default<ReadOnlyMemory<byte>>(nameof(BlockHeaderBody))
         };
 
@@ -66,6 +71,7 @@ public static class HeaderBodyExtensions
         public VrfCert VrfResult => self switch
         {
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.VrfResult,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.VrfResult,
             AlonzoHeaderBody => throw new NotSupportedException("A Shelley-to-Alonzo header body has no VrfResult."),
             null => UnionRefusal.Default<VrfCert>(nameof(BlockHeaderBody))
         };
@@ -77,6 +83,7 @@ public static class HeaderBodyExtensions
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.BodySize,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.BodySize,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.BodySize,
             null => UnionRefusal.Default<ulong>(nameof(BlockHeaderBody))
         };
 
@@ -87,6 +94,7 @@ public static class HeaderBodyExtensions
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.BodyHash,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.BodyHash,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.BodyHash,
             null => UnionRefusal.Default<Hash32>(nameof(BlockHeaderBody))
         };
 
@@ -97,6 +105,7 @@ public static class HeaderBodyExtensions
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.OperationalCertSequenceNumber,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.OperationalCert.SequenceNumber,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.OperationalCert.SequenceNumber,
             null => UnionRefusal.Default<ulong>(nameof(BlockHeaderBody))
         };
 
@@ -107,6 +116,7 @@ public static class HeaderBodyExtensions
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.OperationalCertKesPeriod,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.OperationalCert.KesPeriod,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.OperationalCert.KesPeriod,
             null => UnionRefusal.Default<ulong>(nameof(BlockHeaderBody))
         };
 
@@ -117,6 +127,7 @@ public static class HeaderBodyExtensions
         {
             AlonzoHeaderBody alonzoHeaderBody => alonzoHeaderBody.OperationalCertSigma,
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.OperationalCert.Sigma,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.OperationalCert.Sigma,
             null => UnionRefusal.Default<ReadOnlyMemory<byte>>(nameof(BlockHeaderBody))
         };
 
@@ -126,16 +137,18 @@ public static class HeaderBodyExtensions
         public OperationalCert OperationalCert => self switch
         {
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.OperationalCert,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.OperationalCert,
             AlonzoHeaderBody a => OperationalCert.Create(a.OperationalCertHotVkey, a.OperationalCertSequenceNumber, a.OperationalCertKesPeriod, a.OperationalCertSigma),
             null => UnionRefusal.Default<OperationalCert>(nameof(BlockHeaderBody))
         };
 
         /// <summary>
-        /// Gets the protocol version from the header body.
+        /// Gets the protocol version from the header body: the version the node that produced the block writes, not the network's protocol version.
         /// </summary>
         public ProtocolVersion ProtocolVersion => self switch
         {
             BabbageHeaderBody babbageHeaderBody => babbageHeaderBody.ProtocolVersion,
+            DijkstraHeaderBody dijkstraHeaderBody => dijkstraHeaderBody.ProtocolVersion,
             AlonzoHeaderBody a => ProtocolVersion.Create(a.ProtocolMajor, a.ProtocolMinor),
             null => UnionRefusal.Default<ProtocolVersion>(nameof(BlockHeaderBody))
         };

@@ -211,7 +211,7 @@ public sealed class DijkstraParameterTests
         "LeiosAnnouncementPeriodLength", "LeiosVotePeriodLength", "LeiosDiffusionPeriodLength", "LeiosCommitteeSize", "LeiosQuorumStakeThreshold",
         "MaxEndorserBlockReferencesSize", "MaxEndorserBlockTxsSize", "MaxEndorserBlockExUnits", "MaxRefScriptSizePerEndorserBlock", "PerasMinCandidateBlockAge",
         "PerasHealingFactor", "PerasCertBoost", "PerasTargetCommitteeSize", "PerasBootstrapRound", "PerasQuorumThresholdSafetyMargin",
-        "RefInputsCostPerMultiAssetPolicy", "RefInputsCostPerDatumByte"
+        "RefInputsCostPerMultiAssetByte", "RefInputsCostPerDatumByte"
     ];
 
     private static byte[] Checked(byte[] bytes, string sha256)

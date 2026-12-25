@@ -91,7 +91,7 @@ internal static class LedgerParameters
         ["perasTargetCommitteeSize"] = p.PerasTargetCommitteeSize,
         ["perasBootstrapRound"] = p.PerasBootstrapRound?.ToArray() is [ulong round] ? round : null,
         ["perasQuorumThresholdSafetyMargin"] = p.PerasQuorumThresholdSafetyMargin,
-        ["refInputsCostPerMultiAssetPolicy"] = p.RefInputsCostPerMultiAssetPolicy,
+        ["refInputsCostPerMultiAssetPolicy"] = p.RefInputsCostPerMultiAssetByte,
         ["refInputsCostPerDatumByte"] = p.RefInputsCostPerDatumByte
     };
 

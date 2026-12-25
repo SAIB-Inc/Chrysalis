@@ -7,7 +7,7 @@ using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 namespace Chrysalis.Codec.Types.Cardano.Core;
 
 /// <summary>Experimental until node 12.0: a Dijkstra block, wire era 8: <c>[header, [[* transaction], leios certificate / nil, peras certificate / nil]]</c>.</summary>
-/// <remarks>The header is the existing <see cref="BlockHeader"/>. A header with twelve fields (the CDDL's) is neither of its two cases, so reading it throws <see cref="CborDecodeException"/> when the header is read; the block itself decodes lazily.</remarks>
+/// <remarks>The header is <see cref="BlockHeader"/>: the twelve-field header body that node 12.0.0 writes reads as <see cref="DijkstraHeaderBody"/>, and the ten-field one that node 11.2.1 wrote as <see cref="BabbageHeaderBody"/>.</remarks>
 [CborSerializable]
 [CborList]
 public readonly partial record struct DijkstraBlock : ICborType

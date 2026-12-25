@@ -1,7 +1,10 @@
+using System.Security.Cryptography;
 using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Network.Cbor.ChainSync;
+using Chrysalis.Network.Cbor.Common;
+using Chrysalis.Network.Cbor.LocalStateQuery;
 using SAIB.Cbor;
 using Xunit;
 
@@ -71,6 +74,34 @@ public class ChainSyncHeaderTests
         Assert.Equal(86523UL, main.Slot);
         Assert.Equal(56789UL, main.BlockNumber);
         Assert.Equal("90a62abc5aa2541ff647f3bea0923e7125c820a6e68d841a798ca913eabe8df9", Convert.ToHexStringLower(main.Hash));
+    }
+
+    // Provenance (Apache-2.0): ouroboros-consensus release-ouroboros-consensus-6.1.0.0 (ea09ca5b), ouroboros-consensus-cardano/golden/cardano/:
+    // CardanoNodeToNodeVersion2/Header_Dijkstra, the header of a Dijkstra block as node-to-node chain sync sends it, [7, tag24(header)], with a
+    // twelve-field header body; and QueryVersion3/CardanoNodeToClientVersion20/Result_Dijkstra_LedgerTip, the point of that block, [[9, hash]].
+    // The ledger hashes this header as the header body's bytes followed by the KES signature's own bytes, not as the header's bytes.
+    private const string DijkstraHeader = "8207d818590377828c03095820bb30a42c1e62f0afda5f0a4e8a562f7a13a24cea00ee81917b86b89e801314aa58208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c58208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c8258404fefc7c718693b57c87170ceba220382afbdd148c0a53b4a009ca63ad1f101483a6170c83a77f23d362a68dcb502802df7f98fa4f7a78b4082b211530e1234305850f770f6769ae9871d42b970fc6254bb927c2181fff45897f241bd72221d86d33c8df64c0a3c8cbb9aa52fef191d7202465c52df8d33727a38c7dc5d40864d753348a340f8afcbb3bb05d4a03f16b1080d19092958205329b24a7688be59aa7dff62bd44b81b92e220fbe6c3fe2616702b9b78bcd26e845820d298da3803eb9958f01c02e73f2410f2f9bb2ecbc346526b1b76772e1bdd7db500005840940f8a3696847e4a238705bdd27a345086282067b9bc5cb7b69847ca8756085844d576f59ab056c169a504320cc1eab4c11fd529482b3c57da6fa96d44635b08820200f48258205329b24a7688be59aa7dff62bd44b81b92e220fbe6c3fe2616702b9b78bcd26e187b5901c0d95b6cb1953df7a35ec00b38b6ffc8ac0d8eac75d4b799f4d6cd8deae62b4645216d10825035443882cbb7a49dae08b2f09f9bac9e9469f8e3ab32fcd719380fcc6a5ab5c9b40f817c715df558af7d07b6186f0ccf31715ec2fb00980730ac166af657e6670608afe1bf651d496e01b1c7ff1eb44614d8cfd1b7e32b2c2939349236cc0ada145d8d8d7ad919ef1e60c8bbad31dbedf9f395849705a00c14a8785106aae31f55abc5b1f2089cbef16d9401f158704c1e4f740f7125cfc700a99d97d0332eacb33e4bbc8dab2872ec2b3df9e113addaebd156bfc64fdfc732614d2aedd10a58a34993b7b08c822af3aa615b6bbb9b267bc902e4f1075e194aed084ca18f8bcde1a6b094bf3f5295a0d454c0a083ed5b74f7092fc0a7346c03979a30eeea76d686e512ba48d21544ba874886cdd166cbf275b11f1f3881f4c4277c09a24b88fc6168f4578267bdc9d62cb9b78b8dfc888ccce226a177725f39e7d50930552861d1e88b7898971c780dc3b773321ba1854422b5cecead7d50e77783050eeae2cd9595b9cd91681c72e5d53bb7d12f28dec9b2847ee70a3d7781fb1133aea3b169f536ff5945ec0a76950e51beded0627bb78120617a2f0842e50e39";
+    private const string DijkstraLedgerTip = "818209582026f6f07395f03187bc2c4814c74285c22f9ab19ae2a11ce4f0e710b614ca3f2c";
+
+    [Fact]
+    public void ExtractPointHashesADijkstraHeaderAsTheLedgerDoes()
+    {
+        byte[] payload = Convert.FromHexString(DijkstraHeader);
+        byte[] answer = Convert.FromHexString(DijkstraLedgerTip);
+        Assert.Equal("710586b01b90821540e8637718672c8b5f188a2aa57a0f9ae53fde3fa71dbafa", Convert.ToHexStringLower(SHA256.HashData(payload)));
+        Assert.Equal("1163d8f7928641980fe06ddf87493b11f0f17719e232c83e7844c9a784860200", Convert.ToHexStringLower(SHA256.HashData(answer)));
+        SpecificPoint tip = Assert.IsType<SpecificPoint>(CborSerializer.Deserialize<LedgerTipResponse>(answer).Point);
+        ChainSyncHeader header = ChainSyncHeader.Decode(payload);
+        Assert.Equal("Dijkstra", header.Era);
+        ChainPoint point = header.ExtractPoint();
+        Assert.Equal((9UL, 9UL, 3UL), (tip.Slot, point.Slot, point.BlockNumber));
+        Assert.Equal(tip.Hash.ToArray(), point.Hash);
+        BlockHeader decoded = CborSerializer.Deserialize<BlockHeader>(header.HeaderCbor);
+        Assert.Equal(tip.Hash, decoded.Hash);
+        DijkstraHeaderBody body = Assert.IsType<DijkstraHeaderBody>(decoded.HeaderBody.Value);
+        Assert.False(body.BodyContainsLeiosCertificate);
+        EndorserBlockAnnouncement announcement = body.EndorserBlockAnnouncement!.Value;
+        Assert.Equal(("5329b24a7688be59aa7dff62bd44b81b92e220fbe6c3fe2616702b9b78bcd26e", 123UL), (announcement.Hash.ToString(), announcement.Size));
     }
 
     [Theory]

@@ -55,11 +55,11 @@ public class HeaderBodyUnionTests
     [InlineData("shelley1.block", -1)]
     [InlineData("shelley1.block", 1)]
     [InlineData("preprod-conway.block.cbor", -1)]
-    [InlineData("preprod-conway.block.cbor", 1)]
+    [InlineData("preprod-conway.block.cbor", 3)]
     public void WrongLengthHeaderBodyFailsAtDecode(string file, int change)
     {
         List<byte[]> items = Items(HeaderParts(file).Body);
-        AssertRefused(Definite(change < 0 ? items.Take(items.Count - 1) : [.. items, items[^1]]));
+        AssertRefused(Definite(change < 0 ? items.Take(items.Count - 1) : [.. items, .. Enumerable.Repeat(items[^1], change)]));
     }
 
     [Theory]

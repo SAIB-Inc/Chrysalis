@@ -125,14 +125,29 @@ public static class BlockExtensions
     extension(BlockHeader self)
     {
         /// <summary>
-        /// Computes the Blake2b-256 hash of the block header. Its text (<c>ToString()</c>) is lower-case hex.
+        /// Computes the Blake2b-256 hash of the block header, as the ledger hashes it: the header's bytes, or for a <see cref="DijkstraHeaderBody"/>
+        /// the body's bytes followed by the signature's own bytes. Its text (<c>ToString()</c>) is lower-case hex.
         /// </summary>
+        /// <exception cref="CborDecodeException">The header body does not start with a one-byte list head and is none of the cases of <see cref="BlockHeaderBody"/>, as in a default header.</exception>
         public BlockHash Hash
         {
             get
             {
                 Span<byte> hash = stackalloc byte[32];
-                Blake2b.HashData(32, self.Raw.Span, hash);
+                ReadOnlySpan<byte> body = self._field0.Span;
+                // A one-byte list head (80 to 97) holds the body's item count, so the body is not walked: 11 or 12 items (8B, 8C) is the union's Dijkstra case.
+                // Any other body (indefinite, a longer head, no bytes) is read by the union.
+                if (body is [>= 0x80 and <= 0x97, ..] ? body[0] is 0x8B or 0x8C : self.HeaderBody is DijkstraHeaderBody)
+                {
+                    Blake2bHashState hasher = Blake2b.CreateIncrementalHasher(32);
+                    hasher.Update(body);
+                    hasher.Update(self.BodySignature.Span);
+                    hasher.Finish(hash);
+                }
+                else
+                {
+                    Blake2b.HashData(32, self.Raw.Span, hash);
+                }
                 return new BlockHash(hash);
             }
         }

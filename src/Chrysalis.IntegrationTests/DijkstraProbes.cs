@@ -3,6 +3,7 @@ using System.Text.Json;
 using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.BlockFetch;
 using Chrysalis.Network.Cbor.ChainSync;
@@ -98,7 +99,7 @@ internal static class DijkstraProbes
         reader.ReadBeginArray(); _ = reader.ReadSize();
         ulong height = reader.ReadUInt64();
         ulong slot = reader.ReadUInt64();
-        return new ChainPoint(slot, Blake2Fast.Blake2b.HashData(32, header.Span), height);
+        return new ChainPoint(slot, CborSerializer.Deserialize<BlockHeader>(header).Hash.ToArray(), height);
     }
 
     internal static byte[] PreviousHash(ReadOnlySpan<byte> header)

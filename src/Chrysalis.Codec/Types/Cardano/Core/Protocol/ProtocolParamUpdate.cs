@@ -135,7 +135,7 @@ public readonly partial record struct DijkstraProtocolParamUpdate : ICborType
     [CborProperty(52)] public partial ulong? PerasTargetCommitteeSize { get; }
     [CborProperty(53)] public partial ulong? PerasBootstrapRound { get; }
     [CborProperty(54)] public partial CborRationalNumber? PerasQuorumThresholdSafetyMargin { get; }
-    [CborProperty(55)] public partial ulong? RefInputsCostPerMultiAssetPolicy { get; }
+    [CborProperty(55)] public partial ulong? RefInputsCostPerMultiAssetByte { get; }
     [CborProperty(56)] public partial ulong? RefInputsCostPerDatumByte { get; }
 
     /// <summary>Experimental until node 12.0: true when this update clears the pledge-leverage limit (key 38 is present and nil).</summary>

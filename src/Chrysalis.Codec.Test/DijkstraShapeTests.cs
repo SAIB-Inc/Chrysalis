@@ -208,10 +208,27 @@ public class DijkstraShapeTests
         Assert.Equal(invalid, seen);
     }
 
-    // The twelve-field header body of the CDDL (ten fields of DJ's 64739 header, then `F4` and `F6`) is neither of the two header bodies the model has.
-    // If this reads, a tag-8 block whose header has twelve fields no longer decodes lazily and its header no longer throws CborDecodeException when read.
+    // The twelve-field header body of the CDDL (ten fields of DJ's 64739 header, then `F4` and `F6`) reads as the Dijkstra case: each member read through
+    // the union gives what DJ's own ten-field header gives, and the two new fields read as false and nil.
     [Fact]
-    public void TwelveFieldHeaderBodyIsRefused() => _ = Assert.Throws<CborDecodeException>(() => BlockHeaderBody.Read(TwelveFieldHeaderBody()));
+    public void TwelveFieldHeaderBodyReads()
+    {
+        BlockHeaderBody twelve = BlockHeaderBody.Read(TwelveFieldHeaderBody());
+        BlockHeaderBody ten = BlockHeaderBody.Read(Golden("block-2.cbor", Block2Sha).AsMemory(HeaderBodyFields - 1, SignatureStart - HeaderBodyFields + 1));
+        DijkstraHeaderBody dijkstra = Assert.IsType<DijkstraHeaderBody>(twelve.Value);
+        _ = Assert.IsType<BabbageHeaderBody>(ten.Value);
+        Assert.Equal(Members(ten), Members(twelve));
+        Assert.Equal((64739UL, 1296023UL, 12UL), (twelve.BlockNumber, twelve.Slot, twelve.ProtocolVersion.Major));
+        Assert.False(dijkstra.BodyContainsLeiosCertificate);
+        Assert.Null(dijkstra.EndorserBlockAnnouncement);
+    }
+
+    private static string[] Members(BlockHeaderBody body) =>
+    [
+        $"{body.BlockNumber} {body.Slot} {body.PrevHash} {body.BodySize} {body.BodyHash} {body.OperationalCertSequenceNumber} {body.OperationalCertKesPeriod}",
+        Convert.ToHexString(body.IssuerVkey.Span), Convert.ToHexString(body.VrfVkey.Span), Convert.ToHexString(body.VrfResult.Raw.Span),
+        Convert.ToHexString(body.OperationalCertSigma.Span), Convert.ToHexString(body.OperationalCert.Raw.Span), Convert.ToHexString(body.ProtocolVersion.Raw.Span)
+    ];
 
     private static byte[] TwelveFieldHeaderBody()
     {
@@ -219,10 +236,10 @@ public class DijkstraShapeTests
         return [0x8C, .. block.AsSpan(HeaderBodyFields, SignatureStart - HeaderBodyFields), 0xF4, 0xF6];
     }
 
-    // A tag-8 block whose header has twelve fields decodes lazily and throws CborDecodeException when its header is read, so a follower that catches
-    // UnknownEraException at a fork does not catch it. (862 bytes: `82 08 82`, the header `82 8C` + the ten fields + `F4 F6` + the KES signature, `83 80 F6 F6`.)
+    // A tag-8 block whose header has twelve fields reads its header, and its slot and height come from the Dijkstra header body.
+    // (862 bytes: `82 08 82`, the header `82 8C` + the ten fields + `F4 F6` + the KES signature, `83 80 F6 F6`.)
     [Fact]
-    public void TwelveFieldHeaderBlockDecodesAndItsHeaderThrowsCborDecodeException()
+    public void TwelveFieldHeaderBlockReadsItsHeader()
     {
         byte[] block = Golden("block-2.cbor", Block2Sha);
         byte[] twelve = [0x82, 0x08, 0x82, 0x82, .. TwelveFieldHeaderBody(), .. block.AsSpan(SignatureStart, HeaderEnd - SignatureStart), 0x83, 0x80, 0xF6, 0xF6];
@@ -230,7 +247,8 @@ public class DijkstraShapeTests
         Assert.Equal("d379ac9f10893b5fcf61330978edeeb68057eced5594792cc30a69e69d258b57", FreshReencodeTests.Sha(twelve));
         BlockWithEra decoded = CborSerializer.Deserialize<BlockWithEra>(twelve);
         Assert.Equal(8, decoded.EraNumber);
-        _ = Assert.Throws<CborDecodeException>(() => decoded.Block.Header.HeaderBody);
+        _ = Assert.IsType<DijkstraHeaderBody>(decoded.Block.Header.HeaderBody.Value);
+        Assert.Equal((64739UL, 1296023UL), (decoded.Block.Height, decoded.Block.Slot));
     }
 
     // The four list enumerators pick the era by hand, so a new case would give an empty foreach and no compile error. A block of two Dijkstra
@@ -278,7 +296,7 @@ public class DijkstraShapeTests
 
     private const string HashTxSha = "8f4b69bf93ef766bcc7aff533866878cf2ae4a52c6a27f123f7837665db232ae";
 
-    // The ledger's header body has twelve fields, so the block's header is the model's ten-field case; DJ's headers carry protocol version (12, 0).
+    // DJ's blocks (node 11.2.1) carry a ten-field header body, Babbage's case, where node 12.0.0 writes twelve; their headers carry protocol version (12, 0).
     [Theory]
     [InlineData("block-2.cbor", Block2Sha)]
     [InlineData("block-3.cbor", Block3Sha)]

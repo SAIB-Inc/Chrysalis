@@ -375,7 +375,7 @@ public class BorrowedCodecTests
         _ = Assert.Throws<CborValidationException>(() => CborSerializer.Serialize(held));
         _ = Assert.Throws<CborValidationException>(() => _ = held.Hash);
 
-        Assert.Equal(Convert.ToHexStringLower(Blake2b.HashData(32, [])), default(BlockHeader).Hash.ToString());
+        _ = Assert.Throws<CborDecodeException>(() => _ = default(BlockHeader).Hash);
         _ = Assert.Throws<CborValidationException>(() => _ = default(TransactionBody).Hash);
 
         foreach (byte tag in ByronTags)

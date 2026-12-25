@@ -59,7 +59,7 @@ namespace Chrysalis.Codec.Types.Cardano.Core.Protocol;
 /// <param name="PerasTargetCommitteeSize">Experimental until node 12.0: the target size of the Peras voting committee.</param>
 /// <param name="PerasBootstrapRound">Experimental until node 12.0: the Peras bootstrap round as a list; an empty list means no round, one item is the round.</param>
 /// <param name="PerasQuorumThresholdSafetyMargin">Experimental until node 12.0: the Peras quorum threshold safety margin.</param>
-/// <param name="RefInputsCostPerMultiAssetPolicy">Experimental until node 12.0: the cost per multi-asset policy of reference inputs; read and not used in any fee.</param>
+/// <param name="RefInputsCostPerMultiAssetByte">Experimental until node 12.0: the cost per byte of the multi-asset overhead of reference inputs; read and not used in any fee.</param>
 /// <param name="RefInputsCostPerDatumByte">Experimental until node 12.0: the cost per datum byte of reference inputs; read and not used in any fee.</param>
 [CborSerializable]
 [CborList]
@@ -116,6 +116,6 @@ public partial record ProtocolParams(
     [CborOrder(52)] ulong? PerasTargetCommitteeSize = null,
     [CborOrder(53)] CborList<ulong>? PerasBootstrapRound = null,
     [CborOrder(54)] CborRationalNumber? PerasQuorumThresholdSafetyMargin = null,
-    [CborOrder(55)] ulong? RefInputsCostPerMultiAssetPolicy = null,
+    [CborOrder(55)] ulong? RefInputsCostPerMultiAssetByte = null,
     [CborOrder(56)] ulong? RefInputsCostPerDatumByte = null
 ) : CborRecord;

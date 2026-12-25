@@ -46,7 +46,7 @@ public record ChainSyncHeader(
     /// Extracts the absolute slot number, block hash, and height from this header, regardless of era.
     /// For Byron EBBs, the slot is computed as <c>epoch * 21600</c>.
     /// For Byron main blocks, the slot is <c>(epoch * 21600) + relativeSlot</c>.
-    /// For Shelley+ blocks, the slot and hash are read directly from the header body.
+    /// For Shelley+ blocks, the slot is read from the header body and the hash is the header's <c>Hash</c>.
     /// </summary>
     /// <returns>A <see cref="ChainPoint"/> containing the slot, hash, and block height.</returns>
     /// <exception cref="OverflowException">A Byron header's absolute slot exceeds ulong.MaxValue.</exception>
@@ -75,7 +75,7 @@ public record ChainSyncHeader(
         BlockHeaderBody body = header.HeaderBody;
         ulong headerSlot = body.Slot;
         ulong blockNumber = body.BlockNumber;
-        byte[] headerHash = Blake2Fast.Blake2b.HashData(32, header.Raw.Span);
+        byte[] headerHash = header.Hash.ToArray();
         return new ChainPoint(headerSlot, headerHash, blockNumber);
     }
 
