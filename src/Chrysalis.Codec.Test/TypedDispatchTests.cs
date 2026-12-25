@@ -219,6 +219,20 @@ public sealed class TypedDispatchTests
     }
 
     [Fact]
+    public void AValueHeldAsATypeWithoutAWriterIsToldWhichTypeToPass()
+    {
+        TrialLeaf value = new(5);
+        CborValidationException err = Assert.Throws<CborValidationException>(() => _ = CborSerializer.Serialize<ICborType>(value));
+        Assert.Equal((typeof(ICborType).FullName, "registered CBOR type"), (err.TypePath, err.Expected));
+        Assert.Contains($"declare the value as {typeof(TrialLeaf)}", err.Actual, StringComparison.Ordinal);
+        CborValidationException lengthErr = Assert.Throws<CborValidationException>(() => _ = CborSerializer.GetEncodedLength<CborRecord>(value));
+        Assert.Contains($"holding a {typeof(TrialLeaf)}", lengthErr.Actual, StringComparison.Ordinal);
+        Assert.Equal([0x81, 0x05], Pass(value));
+
+        static byte[] Pass<T>(T item) where T : ICborType => CborSerializer.Serialize(item);
+    }
+
+    [Fact]
     public void GenericUnionsGenericCollectionsAndAddressRoundTripThroughCache()
     {
         GenericDispatchChoice<int> intUnion = GenericDispatchPresent<int>.Create(77);

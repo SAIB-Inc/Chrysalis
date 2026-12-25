@@ -211,8 +211,13 @@ internal static class CborCodecCache<T>
         if (Volatile.Read(ref _writer) is { } registered) { return registered; }
         CborCodecCache.EnsureModuleInitialized(typeof(T), 0, default);
         return Volatile.Read(ref _writer)
-            ?? throw CborError.Validation(-1, typeof(T).FullName ?? typeof(T).Name, "registered CBOR type", "unregistered type");
+            ?? throw CborError.Validation(-1, typeof(T).FullName ?? typeof(T).Name, "registered CBOR type", Unregistered(value));
     }
+
+    // The declared type chooses the writer: a value held as an interface or an abstract type that has none is told which type to pass.
+    private static string Unregistered(T value) => value is not null && typeof(T).IsAbstract
+        ? $"unregistered type, holding a {value.GetType()}; the declared type chooses the writer, so declare the value as {value.GetType()}, or pass it through a generic T where T : ICborType"
+        : "unregistered type";
 }
 
 /// <summary>Pre-built reader methods for primitive CBOR types.</summary>

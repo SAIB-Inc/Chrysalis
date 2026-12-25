@@ -888,6 +888,8 @@ public class TxBuilder
         bool rebuild = false;
         List<(int Tag, ulong Index, ulong Mem, ulong Steps)[]> seen = [];
         (ulong budget, OutputValue? deficit) = TransactionBuilderExtensions.BuildChangeOutput(builder, spending, changeAddress, _registeredPools);
+        // CompleteAsync ran the scripts before this; a template's redeemers hold no measured units until the run below, and without evaluation no run changes them.
+        bool measured = inPlace || !evaluate;
         if (builder.Redeemers is { } && builder.CollateralInputs is null
             && !TransactionBuilderExtensions.TrySelectCollateral(builder, 0, collateralPool, namedInputs))
         {
@@ -923,6 +925,8 @@ public class TxBuilder
                 }
                 if (!changed)
                 {
+                    // More funds would not mend measured units over the maximum, whose fee asks the collateral or spending that falls short: the error names the units.
+                    ThrowFirst(TransactionValidator.Sizes(builder, fee.LedgerSize).Where(finding => measured && finding.Rule == TransactionRule.ExecutionUnitsTooLarge));
                     throw TransactionBuilderExtensions.InsufficientFunds(fee, Counts());
                 }
                 seen.Clear();
@@ -939,6 +943,7 @@ public class TxBuilder
             {
                 return Sized(result, fee.LedgerSize);
             }
+            measured = true;
             (int, ulong, ulong, ulong)[] next = UnitVector(builder.Redeemers!.Value);
             if (seen.Count == 4 || seen.Any(previous => previous.AsSpan().SequenceEqual(next)))
             {

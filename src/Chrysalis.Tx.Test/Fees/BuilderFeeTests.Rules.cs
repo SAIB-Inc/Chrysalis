@@ -753,6 +753,38 @@ public sealed partial class BuilderFeeTests
         Assert.All(redeemers.Value, entry => Assert.Equal((units.Mem, units.Steps), (entry.Value.ExUnits.Mem, entry.Value.ExUnits.Steps)));
     }
 
+    // Units over the maximum raise the fee and so the collateral: at one lovelace a memory unit, 5,000,000 units ask more than a collateral of 5,000,000 holds.
+    // The error names the units, which no more collateral would mend; with a maximum that holds them it is the collateral's.
+    [Fact]
+    public async Task UnitsOverTheMaximumAreNamedBeforeTheCollateralTheyAsk()
+    {
+        ResolvedInput collateral = Utxo(3, 5_000_000);
+        ExUnits asked = ExUnits.Create(5_000_000, 0);
+        ProtocolParams pp = Parameters(11) with { ExecutionCosts = ExUnitPrices.Create(new(1, 1), new(0, 1)) };
+        Assert.Equal(TransactionRule.ExecutionUnitsTooLarge, (await Assert.ThrowsAsync<TransactionRuleException>(() => Build(asked.Mem - 1))).Rule);
+        Assert.Equal("Insufficient collateral funds.", (await Assert.ThrowsAsync<InvalidOperationException>(() => Build(asked.Mem))).Message);
+
+        Task<Transaction> Build(ulong maximum) => V3Spend(pp with { MaxTxExUnits = ExUnits.Create(maximum, 0) }, collateral).ProvideCollateral([collateral])
+            .UseEvaluator((tx, _, _) => Answers(tx, asked)).CompleteAsync(TestContext.Current.CancellationToken);
+    }
+
+    // Units that a template's redeemer builder wrote are not measured until the run on the balanced transaction: a guess over the maximum whose fee asks more
+    // collateral than there is keeps the collateral's error, and more collateral mends it, as the run replaces the guess with F09's 500 memory and 64,100 steps.
+    [Fact]
+    public async Task UnitsATemplateWroteAreNamedOnlyOnceMeasured()
+    {
+        (_, ResolvedInput input, _, PlutusV3Script script, ExUnits units) = ScriptVector();
+        ExUnits asked = ExUnits.Create(5_000_000, units.Steps);
+        ProtocolParams pp = Parameters(11) with { ExecutionCosts = ExUnitPrices.Create(new(1, 1), new(0, 1)), MaxTxExUnits = ExUnits.Create(asked.Mem - 1, asked.Steps) };
+        Assert.Equal("Insufficient collateral funds.", (await Assert.ThrowsAsync<InvalidOperationException>(() => Complete(5_000_000))).Message);
+        _ = await Complete(10_000_000);
+
+        Task<Transaction> Complete(ulong coin) => TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [Utxo(3, coin)])).SetChangeAddress(Recipient)
+            .AddInput((options, _) => { options.Utxo = input; options.RedeemerBuilder = (_, _, _) => new Redeemer<ICborType>(RedeemerTag.Spend, PlutusInt.Create(42), asked); })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); })
+            .AddPreBuildHook((builder, _, _) => builder.AddPlutusScript(script)).UseEvaluator((tx, _, _) => Answers(tx, units)).Build()(0, TestContext.Current.CancellationToken);
+    }
+
     // TxBuilder's placeholder units, which a build without evaluation writes for the caller to replace, are left out of the total; units a caller gave count.
     // Two redeemers of the placeholder pass a maximum of 17,500,000 memory and 10,000,000,000 steps; two of one step less are refused.
     [Theory]
