@@ -46,7 +46,7 @@ With `ImplicitUsings` on, `Chrysalis.Codec`, `Chrysalis.Network`, `Chrysalis.Tx`
 | **Chrysalis.Tx.Providers.Kupmios** | Kupo/Ogmios data provider for `Chrysalis.Tx` |
 | **Chrysalis.Tx.Providers.Ouroboros** | Local-node data provider for `Chrysalis.Tx` |
 | **Chrysalis.Tx.Providers.UtxoRpc** | Optional UTxO RPC data provider for `Chrysalis.Tx` (.NET 11) |
-| **Chrysalis.Plutus** | Pure C# UPLC interpreter — 1,915/1,915 conformance tests, no native dependencies |
+| **Chrysalis.Plutus** | Pure C# UPLC interpreter — 2,101/2,101 conformance tests, no native dependencies |
 | **Chrysalis.Wallet** | BIP-39 mnemonic, BIP-32 HD key derivation, Bech32 addresses |
 | **Chrysalis.Crypto** | Ed25519 signatures and BLS12-381 for Plutus |
 
@@ -333,7 +333,7 @@ The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/
 
 ## Plutus VM
 
-Pure managed UPLC interpreter — no Haskell, no Rust, no FFI. **1,915/1,915 conformance tests**, including BLS12-381 cryptographic primitives.
+Pure managed UPLC interpreter — no Haskell, no Rust, no FFI. **2,101/2,101 conformance tests**, including BLS12-381 cryptographic primitives.
 
 ```csharp
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;

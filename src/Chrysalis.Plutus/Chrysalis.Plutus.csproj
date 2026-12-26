@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>Chrysalis.Plutus</PackageId>
-    <Description>Pure C# UPLC interpreter — 1,915/1,915 conformance tests, no native dependencies</Description>
+    <Description>Pure C# UPLC interpreter — 2,101/2,101 conformance tests, no native dependencies</Description>
     <Authors>Clark Alesna, Rico Quiblat</Authors>
     <Company>SAIB Inc</Company>
     <PackageTags>uplc;plutus</PackageTags>
