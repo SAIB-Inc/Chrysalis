@@ -93,6 +93,11 @@ public sealed partial class NodeBudgetTests
         string[] unboundReached = ["O-taken-branch-V1", "O-taken-branch-V2", "O-taken-branch-V3",
             "P-A5-free-var-taken-case-branch", "O-evaluated-constr-field-V1", "O-evaluated-constr-field-V2",
             "O-evaluated-constr-field-V3"];
+        // From PV 12 the scope check looks into constr and case (Eval.hs:131-134 and Scope.hs:62-69 at 1.73.0.0; plutus's own freeconstr and freecase, testlib/DeBruijn/Scope.hs:44-45, :59), so these scripts, each open only there, are refused before they run.
+        HashSet<string> unboundFromDijkstra = [.. unboundReached, "P-A3-free-var-untaken-case-branch", "P-A4-free-var-unevaluated-constr-field",
+            "F-var-2^63+1-V3", "F-var-2^63-10groups-V3", "F-var-2^64-1-V2", "F-var-2^64-1-V3",
+            .. scripts.Select(s => s.Id).Where(id => id.StartsWith("O-", StringComparison.Ordinal))];
+        Assert.Equal(37, unboundFromDijkstra.Count);
         string[] v4Prefixes = ["BI-", "BB-", "BLS-", "D-", "SER-", "EXP-", "S-", "W-", "R-"];
         HashSet<string> v4Ids =
         [
@@ -113,11 +118,12 @@ public sealed partial class NodeBudgetTests
         (Script Script, string Outcome)[] values = [.. fixture.Failures.Where(row =>
             row.Script.Id.StartsWith("VF-", StringComparison.Ordinal) || row.Script.Id.StartsWith("VAL-", StringComparison.Ordinal))];
         Assert.Equal([30, 27], values.GroupBy(row => row.Outcome).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Count()));
-        // At PV 12 the integer bound goes (variants F and G: Builtins.hs ensurableInteger is D and E only) and PLC 1.2.0 is accepted (Versions.hs), so these recorded failures return.
+        // At PV 12 the integer bound goes (variants F and G: Builtins.hs ensurableInteger is D and E only), PLC 1.2.0 is accepted and batch 7 is on (Versions.hs at 1.73.0.0, and its test Spec/Versions.hs:284-285, :298-299, :312-313), so these recorded failures return.
         HashSet<string> flips = [.. fixture.Failures.Select(row => row.Script.Id).Where(id => id is "F-ver-1.2.0-V3" or "P-B17-addInteger-arg-2^262143" or "P-B18-addInteger-arg-2^262143-1"
+            || id.StartsWith("AV-multiIndexArray-", StringComparison.Ordinal)
             || (id.StartsWith("BI-", StringComparison.Ordinal) && !id.StartsWith("BI-integerToByteString-", StringComparison.Ordinal)
                 && !(id.StartsWith("BI-consByteString-", StringComparison.Ordinal) && id.EndsWith("-V3", StringComparison.Ordinal))))];
-        Assert.Equal(87, flips.Count);
+        Assert.Equal(90, flips.Count);
         HashSet<string> checkedIds = [.. phase1, .. phase2, .. unboundScope, .. unboundReached, .. v4.Select(row => row.Script.Id), .. values.Select(row => row.Script.Id)];
         Assert.True(flips.IsSubsetOf(checkedIds), "every PV 12 flip is among the ids the verdict sets check");
         foreach (int pv in (int[])[Availability.VanRossem, Availability.Dijkstra])
@@ -127,13 +133,18 @@ public sealed partial class NodeBudgetTests
             {
                 Script script = scripts[i];
                 ExUnitsResult expected = (script.Units ?? script.Budget)!;
+                bool refused = pv == Availability.Dijkstra && unboundFromDijkstra.Contains(script.Id);
                 try
                 {
                     ExUnitsResult actual = EvaluateRecordedScript(script, pv);
-                    if (actual != expected)
+                    if (refused || actual != expected)
                     {
-                        mismatches[i] = $"PV{pv} {script.Id} V{script.Language}: expected {Show(expected)}; got {Show(actual)}";
+                        mismatches[i] = $"PV{pv} {script.Id} V{script.Language}: expected {(refused ? "a refusal" : Show(expected))}; got {Show(actual)}";
                     }
+                }
+                catch (UnboundVariableException) when (refused)
+                {
+                    // refused before it ran, as the node's scope check does
                 }
                 catch (Exception ex)
                 {
@@ -166,7 +177,7 @@ public sealed partial class NodeBudgetTests
             {
                 (Script script, string recorded) = fixture.Failures.Single(row => row.Script.Id == id);
                 Exception? observed = Record.Exception(() => EvaluateRecordedScript(script, pv));
-                Type? want = pv == Availability.Dijkstra && flips.Contains(id) ? null : expected;
+                Type? want = pv < Availability.Dijkstra ? expected : flips.Contains(id) ? null : unboundFromDijkstra.Contains(id) ? typeof(UnboundVariableException) : expected;
                 if (recorded != outcome || observed?.GetType() != want
                     || (expectedMessage is not null && observed?.Message != expectedMessage)
                     || (prefix is not null && observed?.Message.StartsWith(prefix, StringComparison.Ordinal) != true))

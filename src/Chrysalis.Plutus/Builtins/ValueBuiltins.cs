@@ -307,7 +307,7 @@ internal static class ValueBuiltins
 
     internal static CekValue AssetCount(CekValue[] args) => IntegerResult(UnwrapValue(args[0]).Size);
 
-    // plutus 52fc5c0a Value.hs:466-512 (1.71.0.0 differs: 8191 policies in the Value): both filters fail on a list of more than this many ids, repeats and over-long ids counted.
+    // plutus 1.73.0.0 Value.hs:466-512: both filters fail on a list of more than this many ids, repeats and over-long ids counted.
     private const int PolicyFilterMaxIds = 256;
 
     internal static CekValue KeepPolicies(CekValue[] args) => FilterPolicies(args, true, "keepPolicies");

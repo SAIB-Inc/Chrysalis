@@ -176,6 +176,8 @@ public class EvaluatorTests
     [InlineData(3, 11, 1, "0100002324989400c1", true)] // under force
     [InlineData(3, 11, 1, "0100002324984c004025", true)] // argument side
     [InlineData(3, 11, 1, "0100002324984c024005", true)] // function side
+    [InlineData(3, 11, 1, "01010023249860020041", false)] // depth + 1 in a constr field, before version 12
+    [InlineData(3, 12, 1, "01010023249860020041", true)] // and from 12
     [InlineData(1, 5, 2, "0100002232498400c1", true)] // depth + 1 at V1 PV 5
     [InlineData(2, 7, 2, "0100002232498400c1", true)] // depth + 1 at V2 PV 7
     [InlineData(1, 5, 2, "010000223249840081", false)] // bound twin at V1 PV 5
@@ -255,12 +257,12 @@ public class EvaluatorTests
         {
             bool observed = !expected;
             return AllocationAssert.Measure(
-                () => observed = Evaluator.IsClosed(term, 0),
+                () => observed = Evaluator.IsClosed(term, 0, full: true),
                 () =>
                 {
                     for (int i = 0; i < 1000; i++)
                     {
-                        observed = Evaluator.IsClosed(term, 0);
+                        observed = Evaluator.IsClosed(term, 0, full: true);
                     }
                 },
                 () => Assert.Equal(expected, observed));
