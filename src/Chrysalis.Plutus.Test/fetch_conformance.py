@@ -23,7 +23,6 @@ def fetch(pin_path):
     if target.is_dir():
         print(f"conformance: ok {tree['id']}")
         return
-    folders = [f"{tree['path']}/{name}" for name in pin["select"]] if "select" in pin else [tree["path"]]
     CORPORA.mkdir(exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=".fetch-", dir=CORPORA))
     try:
@@ -36,7 +35,7 @@ def fetch(pin_path):
         for path, expected in [(tree["path"], tree["id"]), *blobs.items()]:
             if git(work, "rev-parse", f"FETCH_HEAD:{path}") != expected:
                 sys.exit(f"conformance: fail verify {tree['id']} {path}")
-        git(work, "sparse-checkout", "set", "--no-cone", "--", *(f"/{folder}/" for folder in folders), *(f"/{path}" for path in blobs))
+        git(work, "sparse-checkout", "set", "--no-cone", "--", f"/{tree['path']}/", *(f"/{path}" for path in blobs))
         git(work, "checkout", "--quiet", "--detach", "FETCH_HEAD")
         remove(work / ".git")
         work.chmod(0o755)  # mkdtemp makes it private to its owner

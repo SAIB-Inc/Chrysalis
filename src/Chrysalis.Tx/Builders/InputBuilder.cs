@@ -44,12 +44,14 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
     /// <summary>
     /// Plutus script input with an explicit datum (for UTxOs locked with a datum hash).
     /// </summary>
+    /// <exception cref="ArgumentException">A datum is given for a UTxO that holds an inline datum: the ledger refuses a datum in the witness set that nothing asks for.</exception>
     public InputBuilderResult PlutusScript(
         Script script,
         PlutusData redeemer,
         PlutusData datum,
         params KeyHash[] requiredSigners)
     {
+        RefuseDatumBesideInlineDatum(datum);
         WitnessRequirements reqs = new() { RedeemerData = redeemer };
         _ = reqs.ScriptHashes.Add(script.Hash());
         reqs.ScriptWitnesses.Add(script);
@@ -61,6 +63,7 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
     /// <summary>
     /// Plutus script input with an explicit datum, taking the redeemer as any typed value.
     /// </summary>
+    /// <exception cref="ArgumentException">A datum is given for a UTxO that holds an inline datum: the ledger refuses a datum in the witness set that nothing asks for.</exception>
     public InputBuilderResult PlutusScript(
         Script script,
         ICborType redeemer,
@@ -101,12 +104,14 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
     /// <summary>
     /// Plutus script input using a reference script (script is in a reference input, not the witness set).
     /// </summary>
+    /// <exception cref="ArgumentException">A datum is given for a UTxO that holds an inline datum: the ledger refuses a datum in the witness set that nothing asks for.</exception>
     public InputBuilderResult PlutusScriptRef(
         ScriptHash scriptHash,
         PlutusData redeemer,
         PlutusData? datum = null,
         params KeyHash[] requiredSigners)
     {
+        RefuseDatumBesideInlineDatum(datum);
         WitnessRequirements reqs = new() { RedeemerData = redeemer };
         _ = reqs.ScriptRefHashes.Add(scriptHash);
         if (datum is { } present)
@@ -121,6 +126,7 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
     /// <summary>
     /// Plutus script input using a reference script, taking the redeemer as any typed value.
     /// </summary>
+    /// <exception cref="ArgumentException">A datum is given for a UTxO that holds an inline datum: the ledger refuses a datum in the witness set that nothing asks for.</exception>
     public InputBuilderResult PlutusScriptRef(
         ScriptHash scriptHash,
         ICborType redeemer,
@@ -137,6 +143,14 @@ public sealed class InputBuilder(TransactionInput input, TransactionOutput utxo)
         foreach (KeyHash signer in signers)
         {
             reqs.RequiredSigners.Add(signer);
+        }
+    }
+
+    private void RefuseDatumBesideInlineDatum(PlutusData? datum)
+    {
+        if (datum is not null && _utxo is PostAlonzoTransactionOutput { Datum: InlineDatumOption })
+        {
+            throw new ArgumentException("The UTxO holds an inline datum, which the script reads from it: a datum given beside it would stand in the witness set, where the ledger refuses a datum that nothing asks for. Spend it with PlutusScriptInlineDatum, or PlutusScriptRef without a datum, and where an output names that datum by its hash, add it with TransactionBuilder.AddPlutusData(datum).", nameof(datum));
         }
     }
 }

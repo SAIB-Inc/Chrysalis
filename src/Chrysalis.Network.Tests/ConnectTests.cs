@@ -65,20 +65,25 @@ public sealed class ConnectTests
     }
 
     /// <summary>A named network offers its own magic to a peer and the client comes back started.</summary>
-    [Fact]
-    public async Task ConnectAsync_PeerNetworkType_OffersMagicAndStarts()
+    /// <param name="accept">The peer's accept.</param>
+    /// <param name="version">The version it accepts.</param>
+    [Theory]
+    [InlineData("83010e8401f500f4", 14)]
+    [InlineData("83010f8401f500f4", 15)]
+    [InlineData("8301108401f500f4", 16)]
+    public async Task ConnectAsync_PeerNetworkType_OffersMagicAndStarts(string accept, int version)
     {
         TaskCompletionSource<int> port = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
         TaskCompletionSource<byte[]> proposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        // SYNTHETIC from pinned OND CDDL: accept V14/magic 1.
-        Task peer = NodeClientApiTests.ReplyAsync(port, Convert.FromHexString("83010e8401f500f4"), proposed, release.Task, deadline.Token);
+        // SYNTHETIC from pinned OND CDDL: accept V14, V15 or V16/magic 1.
+        Task peer = NodeClientApiTests.ReplyAsync(port, Convert.FromHexString(accept), proposed, release.Task, deadline.Token);
         try
         {
             await using PeerClient client = await PeerClient.ConnectAsync("127.0.0.1", await port.Task.WaitAsync(deadline.Token), NetworkType.Preprod, cancellationToken: deadline.Token);
             Assert.Equal(1UL, client.NetworkMagic);
-            Assert.Equal(14, Assert.IsType<N2NVersion>(client.NegotiatedVersion).Value);
+            Assert.Equal(version, Assert.IsType<N2NVersion>(client.NegotiatedVersion).Value);
             ProposeVersions proposal = CborSerializer.Deserialize<ProposeVersions>(await proposed.Task.WaitAsync(deadline.Token));
             N2NVersionTable table = Assert.IsType<N2NVersionTable>(proposal.VersionTable);
             Assert.All(table.Value.Values, data => Assert.Equal(1UL, data.NetworkMagic));

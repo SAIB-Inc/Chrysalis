@@ -146,7 +146,7 @@ internal static class BitwiseBuiltins
     internal static CekValue WriteBits(CekValue[] args)
     {
         ReadOnlyMemory<byte> bsMem = UnwrapByteString(args[0]);
-        Constant[] indices = UnwrapList(args[1]);
+        ListConstant indices = UnwrapListConstant(args[1]);
         bool setVal = UnwrapBool(args[2]);
 
         ReadOnlySpan<byte> bs = bsMem.Span;
@@ -154,7 +154,7 @@ internal static class BitwiseBuiltins
 
         byte[] result = bsMem.ToArray();
 
-        foreach (Constant c in indices)
+        foreach (Constant c in indices.Values)
         {
             BigInteger idx = ((IntegerConstant)c).Value;
             if (idx < 0 || idx >= totalBits)

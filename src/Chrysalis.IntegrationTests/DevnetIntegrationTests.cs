@@ -157,6 +157,32 @@ public sealed class DevnetIntegrationTests
         Assert.Fail("A block took each held transaction before the snapshot.");
     }
 
+    /// <summary>Hands a devnet self-transfer to the node over node-to-node tx-submission and verifies with the CLI that it reaches the chain.</summary>
+    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.WalletFile, Env.FundedOptIn, Env.CollateralTxIn, Env.Host, Env.Port])]
+    [Trait("Category", "Integration")]
+    public async Task ATransactionHandedToAPeerReachesTheChain()
+    {
+        Env.RequireDevnet();
+        Env.RequireFundedOptIn();
+        TransactionInput collateral = FundingSelection.ParseInputReference(Env.Required(Env.CollateralTxIn));
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(4));
+        await OracleCli.RecordVersionAsync(deadline.Token);
+        FundedIntegrationTests.SelfTransfer? built = null;
+        await FundedIntegrationTests.WithWalletKeyAsync(
+            async (key, ct) => built = await FundedIntegrationTests.BuildSelfTransferAsync(key, collateral, 2_000_000, null, null, ct),
+            deadline.Token);
+        FundedIntegrationTests.SelfTransfer transfer = built ?? throw new InvalidOperationException("Self-transfer was not built.");
+
+        await using PeerClient peer = await PeerClient.OpenAsync(Env.RequireLoopbackHost(), Env.NodeToNodePort, deadline.Token);
+        await peer.StartAsync(Env.NetworkMagic, cancellationToken: deadline.Token);
+        EraTx transaction = new((int)Era.Conway, new CborEncodedValue(transfer.SignedBytes));
+        Assert.True(await peer.TxSubmission.SubmitAsync(transaction, deadline.Token), "The node did not ask for a new transaction.");
+
+        string outref = transfer.TxId + "#" + transfer.Index.ToString(CultureInfo.InvariantCulture);
+        await FundedIntegrationTests.WaitForOutputAsync(outref, 2_000_000, deadline.Token);
+        _ = await peer.TxSubmission.SubmitAsync(transaction, deadline.Token); // answers the open request; whether the node asks again is its own choice
+    }
+
     /// <summary>Captures the node's raw LocalStateQuery MsgFailure bytes for PointNotOnChain and PointTooOld and checks AcquireAsync.</summary>
     [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output])]
     [Trait("Category", "Integration")]

@@ -78,6 +78,7 @@ internal sealed class PeerConnection : IAsyncDisposable
             N2NAcceptVersion accepted = await connection.Handshake.SendAsync<N2NAcceptVersion>(
                 HandshakeMessages.ProposeVersions(VersionTables.N2nV11AndAbove(IntegrationEnvironment.NetworkMagic)), cancellationToken);
             Assert.Equal(IntegrationEnvironment.NetworkMagic, accepted.VersionData.NetworkMagic);
+            Assert.InRange(accepted.Version.Value, 15, 16); // node 10.6.0 and later have version 15 and node 12 takes 16; a node takes the highest both sides offer
             return connection;
         }
         catch

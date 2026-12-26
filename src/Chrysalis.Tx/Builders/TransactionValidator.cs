@@ -5,6 +5,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
+using Chrysalis.Codec.Types.Cardano.Core.Scripts;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Extensions;
 using Chrysalis.Tx.Fees;
@@ -92,6 +93,50 @@ internal static class TransactionValidator
         {
             yield return stakeAddress;
         }
+        if (version >= 12 && WithoutDeposit(builder.CertificatesList) is { } undeposited)
+        {
+            yield return undeposited;
+        }
+        if (version >= 12 && ScriptAlsoInOutput(builder) is { } extraneous)
+        {
+            yield return extraneous;
+        }
+    }
+
+    // The Dijkstra decoder refuses certificates 0 and 1, whose deposit the ledger took from its parameters (cardano-ledger 48bf9494a9, Dijkstra/TxCert.hs:241),
+    // and from protocol version 12 the node reads the Conway form with it.
+    internal static TransactionRuleException? WithoutDeposit(IReadOnlyList<Certificate>? certificates)
+    {
+        for (int i = 0; certificates is not null && i < certificates.Count; i++)
+        {
+            if (certificates[i] is StakeRegistration or StakeDeregistration)
+            {
+                return new(TransactionRule.CertificateWithoutDeposit,
+                    $"Certificate {i} states no deposit; protocol version 12 refuses that: give the deposit to AddRegisterStake or AddDeregisterStake, or use RegCert or UnRegCert.");
+            }
+        }
+        return null;
+    }
+
+    // From protocol version 12 the reference scripts of the transaction's own outputs, the collateral return included, count as provided (CIP-0172; cardano-ledger 48bf9494a9,
+    // Dijkstra/Rules/Utxow.hs:285-289, Dijkstra/UTxO.hs:227-236), and a script of the witness set that one of them holds is extraneous (Babbage/Rules/Utxow.hs:213-221).
+    internal static TransactionRuleException? ScriptAlsoInOutput(TransactionBuilder builder)
+    {
+        HashSet<ScriptHash> witnessed = [.. builder.PlutusScripts.Select(script => script.Hash()), .. (builder.NativeScripts ?? []).Select(script => script.Hash())];
+        List<(TransactionOutput Output, string Name)> outputs = [.. builder.Outputs.Select((output, index) => (output, $"Output {index}"))];
+        if (builder.CollateralReturn is { } returned)
+        {
+            outputs.Add((returned, "The collateral return"));
+        }
+        foreach ((TransactionOutput output, string name) in outputs)
+        {
+            if (output is PostAlonzoTransactionOutput { ScriptRef: { } reference } && reference.Deserialize<Script>().Hash() is var hash && witnessed.Contains(hash))
+            {
+                return new(TransactionRule.ScriptAlsoInOutput,
+                    $"{name} holds script {hash} as its reference script, and so does the witness set; protocol version 12 refuses that: deploy the script in a transaction of its own, then use it by reference.");
+            }
+        }
+        return null;
     }
 
     // Value size of every output and of the collateral return (Alonzo Utxo.hs:420-444), the signed size (Shelley Utxo.hs:567-584),
@@ -325,9 +370,10 @@ internal static class TransactionValidator
         return null;
     }
 
-    // The ledger's own encoding of a value (Mary Value.hs:354-362): a coin alone, or [coin, {policy: {name: quantity}}] with definite lengths and shortest integers.
+    // The ledger's own encoding of a value (Mary Value.hs:354-362): a coin alone, or [coin, {policy: {name: quantity}}] with shortest integers.
+    // It opens and closes a map of more than 23 entries with a byte each (Encoder.hs:433-443), so the size of a map counts for two bytes at most.
     // Arithmetic on the widths of the parts, never the bytes the value was read from, which may be longer.
-    private static ulong ValueSize(OutputValue value)
+    internal static ulong ValueSize(OutputValue value)
     {
         ulong coin = DraftSize.Width(value.Lovelace);
         ulong policies = 0, bundles = 0;
@@ -342,9 +388,9 @@ internal static class TransactionValidator
                     namesSize += DraftSize.Width((ulong)name.Length) + (ulong)name.Length + DraftSize.Width(quantity);
                 }
                 policies++;
-                bundles += DraftSize.Width(PolicyIdLength) + PolicyIdLength + DraftSize.Width(names) + namesSize;
+                bundles += DraftSize.Width(PolicyIdLength) + PolicyIdLength + Math.Min(DraftSize.Width(names), 2) + namesSize;
             }
         }
-        return policies == 0 ? coin : 1 + coin + DraftSize.Width(policies) + bundles;
+        return policies == 0 ? coin : 1 + coin + Math.Min(DraftSize.Width(policies), 2) + bundles;
     }
 }

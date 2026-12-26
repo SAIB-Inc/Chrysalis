@@ -60,7 +60,7 @@ public sealed class QuerySnapshotTests
         byte[] tip = PreprodFixtureTests.Wire("c1-in-p7-003.cbor");
         byte[] parameters = PreprodFixtureTests.Wire("c1-in-p7-007.cbor");
         byte[] utxos = PreprodFixtureTests.Wire("c1-in-p7-009.cbor");
-        using ProtocolReplay replay = QueryResultTests.Conversation("tip", 6, tip, parameters, utxos);
+        using ProtocolReplay replay = QueryResultTests.Conversation("tip", 6, tip, parameters, utxos, Acquired);
         await using LocalStateQuery query = new(replay.Channel);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         await using (LedgerSnapshot snapshot = await query.AcquireSnapshotAsync(null, deadline.Token))
@@ -71,8 +71,10 @@ public sealed class QuerySnapshotTests
             Assert.True(query.IsAcquired);
         }
         Assert.False(query.IsAcquired);
-        // Acquire, the era query once, G1's three Conway queries, release.
-        string[] expected = ["c1-out-p7-002", "c4-out-p7-003", "c1-out-p7-003", "c1-out-p7-009", "c1-out-p7-012", "c1-out-p7-004"];
+        // The handler outlives the snapshot's dispose: it acquires again, with a plain acquire, as it holds no state.
+        await query.AcquireAsync(null, deadline.Token);
+        // Acquire, the era query once, G1's three Conway queries, release, acquire.
+        string[] expected = ["c1-out-p7-002", "c4-out-p7-003", "c1-out-p7-003", "c1-out-p7-009", "c1-out-p7-012", "c1-out-p7-004", "c1-out-p7-002"];
         Assert.Equal(
             expected.Select(name => Convert.ToHexStringLower(PreprodFixtureTests.Wire($"{name}.cbor"))),
             replay.ReadSentPayloads().Select(Convert.ToHexStringLower));
@@ -99,6 +101,14 @@ public sealed class QuerySnapshotTests
         }
         Assert.Equal(sentByThat, string.Join(' ', replay.ReadSentPayloads().Select(Convert.ToHexStringLower)));
         _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetTipAsync(deadline.Token));
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetCurrentEraAsync(deadline.Token));
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetSystemStartAsync(deadline.Token));
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetEraHistoryAsync(deadline.Token));
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetStakeAccountsAsync([], deadline.Token));
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetVoteDelegationsAsync([], deadline.Token));
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetDRepStatesAsync([], deadline.Token));
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetProposalsAsync([], deadline.Token));
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetStakeDistributionAsync(deadline.Token));
         await stale.DisposeAsync();
         Assert.Equal(ended == "acquire", query.IsAcquired);
         replay.AssertNothingSent("A released or replaced snapshot wrote an outgoing frame.");

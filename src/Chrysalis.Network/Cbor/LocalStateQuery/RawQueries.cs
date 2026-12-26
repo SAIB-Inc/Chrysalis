@@ -3,6 +3,7 @@ using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Serialization.Utils;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
 namespace Chrysalis.Network.Cbor.LocalStateQuery;
@@ -73,6 +74,65 @@ public static class RawQueries
         ArgumentNullException.ThrowIfNull(txIns);
         return CreateBlockQuery(new UtxoByTxInQuery(15, [.. txIns.DistinctBy(txIn => (txIn.TransactionId, txIn.Index))]), era);
     }
+
+    /// <summary>
+    /// Creates a query request for the stake accounts of the given credentials: the pool each one delegates to and its rewards
+    /// (the node's <c>GetFilteredDelegationsAndRewardAccounts</c>, tag 10). An empty list asks for nothing.
+    /// </summary>
+    /// <param name="credentials">The stake credentials. A credential given more than once is named once.</param>
+    /// <param name="era">The ledger era of the acquired state, Conway or later, as the current-era query answered it.</param>
+    /// <returns>A <see cref="QueryReq"/> for the stake accounts.</returns>
+    public static QueryReq GetStakeAccounts(List<Credential> credentials, Era era) => WithCredentials(10, credentials, era);
+
+    /// <summary>
+    /// Creates a query request for the DRep each of the given stake credentials delegates its vote to (the node's
+    /// <c>GetFilteredVoteDelegatees</c>, tag 28). An empty list asks for every account on the chain, which is very large on mainnet.
+    /// </summary>
+    /// <param name="credentials">The stake credentials. A credential given more than once is named once.</param>
+    /// <param name="era">The ledger era of the acquired state, Conway or later, as the current-era query answered it.</param>
+    /// <returns>A <see cref="QueryReq"/> for the vote delegations.</returns>
+    public static QueryReq GetVoteDelegations(List<Credential> credentials, Era era) => WithCredentials(28, credentials, era);
+
+    /// <summary>
+    /// Creates a query request for the state of the given DReps (the node's <c>GetDRepState</c>, tag 25). An empty list asks for every DRep.
+    /// </summary>
+    /// <param name="credentials">The DRep credentials. A credential given more than once is named once.</param>
+    /// <param name="era">The ledger era of the acquired state, Conway or later, as the current-era query answered it.</param>
+    /// <returns>A <see cref="QueryReq"/> for the DRep states.</returns>
+    public static QueryReq GetDRepStates(List<Credential> credentials, Era era) => WithCredentials(25, credentials, era);
+
+    /// <summary>
+    /// Creates a query request for the given governance proposals with their votes, as of the last epoch boundary (the node's
+    /// <c>GetProposals</c>, tag 31). An empty list asks for every proposal.
+    /// </summary>
+    /// <param name="actionIds">The ids of the proposals. An id given more than once is named once, at its first place.</param>
+    /// <param name="era">The ledger era of the acquired state, Conway or later, as the current-era query answered it.</param>
+    /// <returns>A <see cref="QueryReq"/> for the proposals.</returns>
+    public static QueryReq GetProposals(List<GovActionId> actionIds, Era era)
+    {
+        ArgumentNullException.ThrowIfNull(actionIds);
+        return WithSet(31, actionIds.Distinct(), era);
+    }
+
+    /// <summary>
+    /// Gets a query request for the stake distribution: each pool's share, stake and VRF key hash, and the total active stake
+    /// (the node's <c>GetStakeDistribution2</c>, tag 37).
+    /// </summary>
+    /// <param name="era">The ledger era of the acquired state, Conway or later, as the current-era query answered it.</param>
+    public static QueryReq GetStakeDistribution(Era era) => CreateBlockQuery(new GlobalQuery(37), era);
+
+    // Credentials in the node's order: scripts (1) before keys (0), then by hash, each once (cardano-ledger 8af7a3a915,
+    // libs/cardano-ledger-core/src/Cardano/Ledger/Credential.hs:98-101). The node reads tag 25's set strictly and refuses any other order.
+    private static QueryReq WithCredentials(ulong query, List<Credential> credentials, Era era)
+    {
+        ArgumentNullException.ThrowIfNull(credentials);
+        return WithSet(query, credentials.Distinct().OrderByDescending(credential => credential.Type).ThenBy(credential => credential.Hash), era);
+    }
+
+    // [query, set]: the set as the node reads every argument set, tag 258 around a definite list (cardano-binary 1.9.1.0, FromCBOR.hs:555-578;
+    // ouroboros-consensus 5.5.0.0, Shelley/Ledger/Query.hs:847, :861, :868-869, :872).
+    private static QueryReq WithSet<T>(ulong query, IEnumerable<T> items, Era era) =>
+        CreateBlockQuery(new GlobalQuery(query, raw: default, arguments: CborSerializer.SerializeToMemory(CborList.Create(items, hasSetTag: true)), argumentCount: 1, isIndefinite: false), era);
 }
 
 

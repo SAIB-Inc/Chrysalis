@@ -14,6 +14,7 @@ using Chrysalis.Network.Following;
 using Chrysalis.Network.Multiplexer;
 using Xunit;
 using BlockWithEra = Chrysalis.Codec.Types.Cardano.Core.BlockWithEra;
+using DijkstraBlock = Chrysalis.Codec.Types.Cardano.Core.DijkstraBlock;
 using ProtocolType = Chrysalis.Network.Core.ProtocolType;
 
 namespace Chrysalis.Network.Tests;
@@ -312,6 +313,77 @@ public sealed class FollowTests
         Assert.Equal(expected, Sent(bearer));
     }
 
+    // Two synthetic Dijkstra blocks after Preprod's anchor: A announces an endorser block of the ledger's golden transaction and B carries its
+    // certificate (LeiosFetchTests). From A, the first header is B's and no header of the follow announces its endorser block, so the range
+    // starts one block early, at A, which is not yielded. At a chain's tip each block comes alone, so A and B come in two ranges: B's range
+    // starts at B and takes the endorser block from A, the block yielded before it.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ACertifiedBlockIsFollowedWithItsTransactions(bool fromA, bool apart)
+    {
+        Wire wire = Wire.Load();
+        (byte[] headerA, byte[] headerB, byte[] bodyA, byte[] bodyB, byte[] rollbackA, Point a, Point b) = Certified(wire);
+        byte[] transaction = LeiosFetchTests.GoldenTransaction();
+        byte[][] chain = fromA ? [wire.Found, rollbackA, headerB, AwaitReply] : apart ? [wire.Found, wire.Rollback, headerA, AwaitReply, headerB, AwaitReply] : [wire.Found, wire.Rollback, headerA, headerB, AwaitReply];
+        byte[][] blocks = apart ? [StartBatch, bodyA, BatchDone, StartBatch, bodyB, BatchDone] : [StartBatch, bodyA, bodyB, BatchDone];
+        string[] ranges = apart ? [$"range {ShowPoint(a)} {ShowPoint(a)}", $"range {ShowPoint(b)} {ShowPoint(b)}"] : [$"range {ShowPoint(a)} {ShowPoint(b)}"];
+        string from = fromA ? ShowPoint(a) : AnchorText;
+        using SendBearer bearer = new();
+        await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), TestContext.Current.CancellationToken, "83011084182af500f4");
+        await FeedAsync(bearer, client.ChainSync.Protocol, chain);
+        await FeedAsync(bearer, ProtocolType.BlockFetch, blocks);
+        await FeedAsync(bearer, ProtocolType.LeiosFetch, [0x82, 0x02, .. LeiosFetchTests.Tagged(LeiosFetchTests.EndorserBlockOfTheGolden())], [0x82, 0x04, 0x81, .. LeiosFetchTests.Tagged(transaction)]);
+        await using IAsyncEnumerator<ChainEvent> events = client.Follow(fromA ? a : Anchor, TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+
+        Assert.StartsWith($"back {from} ", DescribeEvent(await NextAsync(events)), StringComparison.Ordinal);
+        if (!fromA) { Assert.StartsWith($"forward {ShowPoint(a)} ", DescribeEvent(await NextAsync(events)), StringComparison.Ordinal); }
+        RollForward certified = Assert.IsType<RollForward>(await NextAsync(events));
+
+        Assert.StartsWith($"forward {ShowPoint(b)} ", DescribeEvent(certified), StringComparison.Ordinal);
+        DijkstraBlock block = Assert.IsType<DijkstraBlock>(certified.Block.Value);
+        Assert.Equal(transaction, Assert.Single(block.Body.Transactions).Raw.ToArray());
+        Assert.Equal([$"intersect {from}", .. Enumerable.Repeat("next", 32), .. ranges, "leios 1", "leios 3"], Sent(bearer));
+    }
+
+    // A peer below node-to-node 16 does not serve the endorser block, so the follow fails where it gave an empty block; and a block before a
+    // certified one must announce its endorser block (ouroboros-consensus Leios/Protocol.hs:114-117). Nothing is asked for on Leios fetch.
+    [Theory]
+    [InlineData("83010e84182af500f4", true, "version 16")]
+    [InlineData("83011084182af500f4", false, "announced no endorser block")]
+    public async Task ACertifiedBlockWithoutItsEndorserBlockFailsTheFollow(string accept, bool announced, string message)
+    {
+        Wire wire = Wire.Load();
+        (byte[] headerA, byte[] headerB, byte[] bodyA, byte[] bodyB, _, Point a, _) = Certified(wire, announced);
+        using SendBearer bearer = new();
+        await using PeerClient client = await ConnectionLifecycleTests.StartedPeerAsync(bearer, new ManualClock(), TestContext.Current.CancellationToken, accept);
+        await FeedAsync(bearer, client.ChainSync.Protocol, wire.Found, wire.Rollback, headerA, headerB, AwaitReply);
+        await FeedAsync(bearer, ProtocolType.BlockFetch, StartBatch, bodyA, bodyB, BatchDone);
+        await using IAsyncEnumerator<ChainEvent> events = client.Follow(Anchor, TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+
+        _ = Assert.IsType<RollBackward>(await NextAsync(events));
+        Assert.StartsWith($"forward {ShowPoint(a)} ", DescribeEvent(await NextAsync(events)), StringComparison.Ordinal);
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => NextAsync(events));
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Sent(bearer), line => line.StartsWith("leios ", StringComparison.Ordinal));
+    }
+
+    /// <summary>The chain-sync and block-fetch messages of A, which announces an endorser block or none, and of B; a rollback to A; their points.</summary>
+    private static (byte[] HeaderA, byte[] HeaderB, byte[] BodyA, byte[] BodyB, byte[] RollbackA, Point A, Point B) Certified(Wire wire, bool announced = true)
+    {
+        byte[] a = LeiosFetchTests.Header(139_055_800, Convert.FromHexString(AnchorHash), false, announced ? LeiosFetchTests.EndorserBlockOfTheGolden() : null);
+        byte[] b = LeiosFetchTests.Header(139_055_820, LeiosFetchTests.HashOf(a), true, null);
+        byte[] rollbackA = [.. wire.RollbackA];
+        BinaryPrimitives.WriteUInt32BigEndian(rollbackA.AsSpan(4), 139_055_800);
+        LeiosFetchTests.HashOf(a).CopyTo(rollbackA, 10);
+        return (Announce(a), Announce(b), Body(a, false), Body(b, true), rollbackA,
+            Point.Specific(139_055_800, new BlockHash(LeiosFetchTests.HashOf(a))), Point.Specific(139_055_820, new BlockHash(LeiosFetchTests.HashOf(b))));
+
+        byte[] Announce(byte[] header) => [0x83, 0x02, 0x82, 0x07, .. LeiosFetchTests.Tagged(header), .. TipOf(wire.HeaderA)];
+        static byte[] Body(byte[] header, bool certified) => [0x82, 0x04, .. LeiosFetchTests.Tagged([0x82, 0x08, .. LeiosFetchTests.BlockOf(header, certified)])];
+    }
+
     [Theory]
     [InlineData("messages")]
     [InlineData("blocks")]
@@ -553,7 +625,7 @@ public sealed class FollowTests
         }
     }
 
-    /// <summary>What the client wrote on the chain-sync and block-fetch protocols, in order, one line per segment.</summary>
+    /// <summary>What the client wrote on the chain-sync, block-fetch and Leios fetch protocols, in order, one line per segment.</summary>
     private static List<string> Sent(SendBearer bearer) =>
         [.. SegmentSplitTests.Frames(bearer.Output.Bytes)
             .Where(frame => frame.Header.ProtocolId != ProtocolType.Handshake)
@@ -569,6 +641,10 @@ public sealed class FollowTests
         {
             RequestRange range = Assert.IsType<RequestRange>(CborSerializer.Deserialize<BlockFetchMessage>(payload));
             return $"range {ShowPoint(range.From)} {ShowPoint(range.To)}";
+        }
+        if (protocol == ProtocolType.LeiosFetch)
+        {
+            return $"leios {payload[1]}";
         }
         MessageFindIntersect find = Assert.IsType<MessageFindIntersect>(CborSerializer.Deserialize<ChainSyncMessage>(payload));
         return $"intersect {string.Join(',', find.Points.Select(ShowPoint))}";

@@ -1,6 +1,7 @@
 // Contains code adapted from Blaze (Apache-2.0); changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
 using System.Collections.Immutable;
 using System.Numerics;
+using Chrysalis.Plutus.Cek;
 
 namespace Chrysalis.Plutus.Types;
 
@@ -164,9 +165,26 @@ public abstract record UplcData
     }
 }
 
+// The next three hold their items as an array when they were read or built in code, and as the list they were given when a builtin
+// made them. Each form is made from the other when it is first asked for, and kept, so a builtin never copies the same items twice.
 /// <summary>Constructor application: a tag index plus a list of fields.</summary>
 public sealed record UplcDataConstr(BigInteger Tag, ImmutableArray<UplcData> Fields) : UplcData
 {
+    private ImmutableArray<UplcData> _fields = Fields;
+    private ListConstant? _list;
+
+    internal UplcDataConstr(BigInteger tag, ListConstant fields) : this(tag, default(ImmutableArray<UplcData>)) => _list = fields;
+
+    public ImmutableArray<UplcData> Fields
+    {
+        get => _fields is { IsDefault: false } fields ? fields : _fields = InOneArray;
+        init => (_fields, _list) = (value, null);
+    }
+
+    internal int Count => _list?.Count ?? _fields.Length;
+    internal ListConstant List => _list ??= DataItems.Wrap(_fields);
+    internal ImmutableArray<UplcData> InOneArray => _fields is { IsDefault: false } fields ? fields : _list is { } list ? DataItems.Unwrap(list) : default;
+
     public bool Equals(UplcDataConstr? other) => ContentEquals(this, other);
 
     public override int GetHashCode() => ContentHash(this);
@@ -175,6 +193,21 @@ public sealed record UplcDataConstr(BigInteger Tag, ImmutableArray<UplcData> Fie
 /// <summary>An association list of key-value pairs.</summary>
 public sealed record UplcDataMap(ImmutableArray<(UplcData Key, UplcData Value)> Entries) : UplcData
 {
+    private ImmutableArray<(UplcData Key, UplcData Value)> _entries = Entries;
+    private ListConstant? _list;
+
+    internal UplcDataMap(ListConstant entries) : this(default(ImmutableArray<(UplcData, UplcData)>)) => _list = entries;
+
+    public ImmutableArray<(UplcData Key, UplcData Value)> Entries
+    {
+        get => _entries is { IsDefault: false } entries ? entries : _entries = InOneArray;
+        init => (_entries, _list) = (value, null);
+    }
+
+    internal int Count => _list?.Count ?? _entries.Length;
+    internal ListConstant List => _list ??= DataItems.Wrap(_entries);
+    internal ImmutableArray<(UplcData Key, UplcData Value)> InOneArray => _entries is { IsDefault: false } entries ? entries : _list is { } list ? DataItems.UnwrapPairs(list) : default;
+
     public bool Equals(UplcDataMap? other) => ContentEquals(this, other);
 
     public override int GetHashCode() => ContentHash(this);
@@ -183,6 +216,21 @@ public sealed record UplcDataMap(ImmutableArray<(UplcData Key, UplcData Value)> 
 /// <summary>A list of data values.</summary>
 public sealed record UplcDataList(ImmutableArray<UplcData> Values) : UplcData
 {
+    private ImmutableArray<UplcData> _values = Values;
+    private ListConstant? _list;
+
+    internal UplcDataList(ListConstant values) : this(default(ImmutableArray<UplcData>)) => _list = values;
+
+    public ImmutableArray<UplcData> Values
+    {
+        get => _values is { IsDefault: false } values ? values : _values = InOneArray;
+        init => (_values, _list) = (value, null);
+    }
+
+    internal int Count => _list?.Count ?? _values.Length;
+    internal ListConstant List => _list ??= DataItems.Wrap(_values);
+    internal ImmutableArray<UplcData> InOneArray => _values is { IsDefault: false } values ? values : _list is { } list ? DataItems.Unwrap(list) : default;
+
     public bool Equals(UplcDataList? other) => ContentEquals(this, other);
 
     public override int GetHashCode() => ContentHash(this);
@@ -204,9 +252,9 @@ internal static class DataItems
 {
     internal static int Count(UplcData data) => data switch
     {
-        UplcDataList list => list.Values.Length,
-        UplcDataConstr constr => constr.Fields.Length,
-        UplcDataMap map => map.Entries.Length * 2,
+        UplcDataList list => list.Count,
+        UplcDataConstr constr => constr.Count,
+        UplcDataMap map => map.Count * 2,
         _ => 0
     };
 
@@ -217,4 +265,21 @@ internal static class DataItems
         UplcDataMap map => (index & 1) == 0 ? map.Entries[index >> 1].Key : map.Entries[index >> 1].Value,
         _ => throw new ArgumentOutOfRangeException(nameof(index))
     };
+
+    internal static ListConstant Wrap(ImmutableArray<UplcData> items) =>
+        new(ConstantType.PlutusData, ImmutableArray.CreateRange<UplcData, Constant>(items, static item => new DataConstant(item)));
+
+    internal static ListConstant Wrap(ImmutableArray<(UplcData Key, UplcData Value)> entries) =>
+        new(new PairType(ConstantType.PlutusData, ConstantType.PlutusData), ImmutableArray.CreateRange<(UplcData Key, UplcData Value), Constant>(entries, static entry =>
+            new PairConstant(ConstantType.PlutusData, ConstantType.PlutusData, new DataConstant(entry.Key), new DataConstant(entry.Value))));
+
+    internal static ImmutableArray<UplcData> Unwrap(ListConstant list) => ImmutableArray.CreateRange(list.InOneArray(), Data);
+
+    internal static ImmutableArray<(UplcData Key, UplcData Value)> UnwrapPairs(ListConstant list) =>
+        ImmutableArray.CreateRange(list.InOneArray(), static item => item is PairConstant pair ? (Data(pair.First), Data(pair.Second)) : throw NotData(item));
+
+    // A list built by hand may hold items that are not of its type, which no builtin looks at.
+    private static UplcData Data(Constant item) => item is DataConstant data ? data.Value : throw NotData(item);
+
+    private static EvaluationException NotData(Constant item) => new($"expected data, got {item.GetType().Name}");
 }

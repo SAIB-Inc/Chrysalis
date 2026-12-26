@@ -39,7 +39,7 @@ public sealed class ProviderIntegrationTests
     }
 
     /// <summary>Reads a RAM-file key in this test process only and makes one modest parameter request.</summary>
-    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.BlockfrostFile])]
+    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.BlockfrostFile, Env.BlockfrostUrl])]
     [Trait("Category", "Integration")]
     public async Task BlockfrostPreprodParametersMatchCli()
     {
@@ -53,7 +53,7 @@ public sealed class ProviderIntegrationTests
         try
         {
             Assert.False(string.IsNullOrWhiteSpace(key));
-            using Blockfrost provider = new(key, NetworkType.Preprod, "https://cardano-preprod.blockfrost.io/api/v0/");
+            using Blockfrost provider = new(key, NetworkType.Preprod, Env.Required(Env.BlockfrostUrl));
             ProtocolParams actual = await provider.GetParametersAsync().WaitAsync(deadline.Token);
             JsonElement after = await OracleCli.QueryJsonAsync("blockfrost-epoch-after", deadline.Token, "tip");
             Assert.Equal(before.GetProperty("epoch").GetUInt64(), after.GetProperty("epoch").GetUInt64());

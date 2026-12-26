@@ -93,23 +93,25 @@ public static class VersionTables
         });
 
     /// <summary>
-    /// Creates a node-to-node version table proposing versions 11 through 14.
+    /// Creates a node-to-node version table proposing versions 11 through 16.
     /// </summary>
     /// <remarks>
     /// Declares <c>InitiatorOnlyDiffusionMode = true</c>: this client only initiates the
-    /// chain-sync/block-fetch/keep-alive mini-protocols and does not service responder duties.
+    /// chain-sync/block-fetch/tx-submission/keep-alive mini-protocols and does not service responder duties.
     /// A P2P node (e.g. cardano-node 11+) that negotiates InitiatorAndResponder would promote
     /// the connection to a hot peer and initiate protocols back toward us; no responder side
     /// is subscribed, so the connection ends. Keep this <c>true</c> unless responder-side
     /// protocols are implemented.
     /// </remarks>
     /// <param name="networkMagic">The network magic number.</param>
-    /// <returns>A new <see cref="N2NVersionTable"/> with versions V11 through V14.</returns>
+    /// <returns>A new <see cref="N2NVersionTable"/> with versions V11 through V16.</returns>
     public static N2NVersionTable N2nV11AndAbove(ulong networkMagic) => new(new()
         {
             {N2NVersions.V11, new N2NVersionData(networkMagic, true, 0, false)},
             {N2NVersions.V12, new N2NVersionData(networkMagic, true, 0, false)},
             {N2NVersions.V13, new N2NVersionData(networkMagic, true, 0, false)},
             {N2NVersions.V14, new N2NVersionData(networkMagic, true, 0, false)},
+            {N2NVersions.V15, new N2NVersionData(networkMagic, true, 0, false)},
+            {N2NVersions.V16, new N2NVersionData(networkMagic, true, 0, false)},
         });
 }

@@ -44,7 +44,7 @@ With `ImplicitUsings` on, `Chrysalis.Codec`, `Chrysalis.Network`, `Chrysalis.Tx`
 | **Chrysalis.Tx.Providers.Kupmios** | Kupo/Ogmios data provider for `Chrysalis.Tx` |
 | **Chrysalis.Tx.Providers.Ouroboros** | Local-node data provider for `Chrysalis.Tx` |
 | **Chrysalis.Tx.Providers.UtxoRpc** | Optional UTxO RPC data provider for `Chrysalis.Tx` (.NET 11) |
-| **Chrysalis.Plutus** | Pure C# UPLC interpreter — 1,915/1,915 conformance tests, no native dependencies |
+| **Chrysalis.Plutus** | Pure C# UPLC interpreter — 2,101/2,101 conformance tests, no native dependencies |
 | **Chrysalis.Wallet** | BIP-39 mnemonic, BIP-32 HD key derivation, Bech32 addresses |
 | **Chrysalis.Crypto** | Ed25519 signatures and BLS12-381 for Plutus |
 
@@ -115,7 +115,7 @@ Drop an Aiken-compiled `plutus.json` into your project and get fully typed, seri
 </ItemGroup>
 ```
 
-The source generator reads [CIP-0057](https://cips.cardano.org/cip/CIP-0057) blueprint schemas and emits records with full CBOR serialization (an inline list, map, constructor or anyOf field is `PlutusData`) — types appear in IntelliSense immediately:
+The source generator reads [CIP-0057](https://cips.cardano.org/cip/CIP-0057) blueprint schemas and emits records with full CBOR serialization (an inline list, map, constructor or anyOf field is `PlutusData`, and so is a type of CIP-57's seven builtin `dataType`s, such as `#integer`) — types appear in IntelliSense immediately:
 
 ```csharp
 using MyProject.Blueprint;
@@ -219,6 +219,23 @@ return 0;
 
 With Blockfrost, an address read can return an output without its reference script: the service may give that script's hash as null. The node refuses a transaction that spends such an output, for too small a fee (`FeeTooSmallUTxO`). Read an output that may hold a reference script with `GetUtxoByOutRefAsync`, which returns the script.
 
+### Dijkstra transactions
+
+The builders write the Conway form unless `SetEra(Era.Dijkstra)` asks for the Dijkstra form, which a network takes from protocol version 12:
+
+```csharp
+using Chrysalis.Codec.Types.Cardano.Core;
+
+Transaction tx = await new TxBuilder(provider)
+    .SetEra(Era.Dijkstra)
+    .AddUnspentOutputs(utxos)
+    .PayLovelace(recipient, 5_000_000)
+    .SetChangeAddress(sender)
+    .CompleteAsync();
+```
+
+A template takes it in a pre-build hook: `.AddPreBuildHook((builder, _, _) => builder.SetEra(Era.Dijkstra))`. From protocol version 12, in either form, a stake registration or deregistration states its deposit, as `AddRegisterStake(credential, deposit)` does, and a script that the witness set holds is not also the reference script of one of the transaction's own outputs: deploy it in a transaction of its own. The library does not run a Plutus V4 script: give its units with `UseEvaluator` or `SetRedeemers`. Sub-transactions, guards and direct deposits are read and not built.
+
 ### Value arithmetic
 
 ```csharp
@@ -269,23 +286,47 @@ bool valid = signer.VerifyCoseSign1(parsed, paymentKey.GetPublicKey(), payload: 
 
 ```csharp
 using Chrysalis.Network.Cbor.LocalTxSubmit;
+using Chrysalis.Network.Cbor.LocalTxSubmit.Failures;
 using Chrysalis.Network.MiniProtocols.Extensions;
 // N2C: local node via Unix socket
 NodeClient node = await NodeClient.ConnectAsync("/ipc/node.socket", NetworkType.Preprod);
 
 var tip = await node.LocalStateQuery.GetTipAsync();
 var utxos = await node.LocalStateQuery.GetUtxosByAddressAsync([addressBytes]);
+var accounts = await node.LocalStateQuery.GetStakeAccountsAsync([stakeCredential]); // rewards and pool of each credential
+var votes = await node.LocalStateQuery.GetVoteDelegationsAsync([stakeCredential]); // the DRep each credential votes with
+var dreps = await node.LocalStateQuery.GetDRepStatesAsync([]); // an empty list asks for every DRep
 var result = await node.LocalTxSubmit.SubmitTxAsync(new SubmitTx(0, new EraTx(6, new CborEncodedValue(signedTxBytes)))); // era 6 is Conway
-if (result is RejectTx rejected) { Console.WriteLine($"Refused: {rejected.Describe()}"); }
+if (result is RejectTx rejected)
+{
+    foreach (TransactionFailure failure in rejected.ReadFailures())
+    {
+        Console.WriteLine(failure switch
+        {
+            FeeTooSmall fee => $"the fee is {fee.Supplied}, the node wants {fee.Expected}",
+            UtxoFailure => failure.GetType().Name,
+            _ => rejected.Describe()
+        });
+    }
+}
 
 // N2N: remote node via TCP with pipelined sync
 PeerClient peer = await PeerClient.ConnectAsync("relay.cardano.org", 3001, NetworkType.Preprod);
-await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
+
+// Hand a signed transaction to the relay: no node of your own. It asks 60 seconds after StartAsync, so start early.
+await peer.TxSubmission.StartAsync(ct);
+bool taken = await peer.TxSubmission.SubmitAsync(new EraTx(6, new CborEncodedValue(signedTxBytes)), ct);
+
+await foreach (ChainEvent next in peer.Follow(Point.Origin, ct))
+{
+    // A Dijkstra block with a Leios certificate comes with the transactions of its endorser block
+    if (next is RollForward { Block: DijkstraBlock block }) { foreach (DijkstraBlockTransaction tx in block.Body.Transactions) { Index(tx); } }
+}
 ```
 
 ## Node Compatibility
 
-`NodeClient` offers node-to-client versions 16 to 23 and the node picks one. Each row is proved by tests that read bytes captured from that node and committed to this repository.
+`NodeClient` offers node-to-client versions 16 to 23 and `PeerClient` node-to-node versions 11 to 16; the node picks one. A node of 11.2.x or older with experimental protocols switched on, as on DijkstraNet, knows an older version 16 and refuses `PeerClient`. Each row is proved by tests that read bytes captured from that node and committed to this repository.
 
 | Node | Connection | Era, protocol version | What works |
 |---|---|---|---|
@@ -297,12 +338,16 @@ await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
 The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/src/Chrysalis.IntegrationTests/README.md) make the same calls against a running node and compare its answers with `cardano-cli`. The [devnet workflow](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/.github/workflows/devnet.yml) runs them on every pull request against node 11.1.3, at protocol versions 10 and 11.
 
 - `LocalTxMonitor.GetMeasuresAsync` needs version 20. On versions 16 to 19 it throws `N2CVersionNotSupportedException` and sends nothing.
+- In the Dijkstra era, from node 12.0.0 on, `LocalTxMonitor.NextTxAsync` gives a transaction as a block holds it, the validity flag last: read it as `DijkstraBlockTransaction`.
+- `GetProposalsAsync` needs version 17 and `GetStakeDistributionAsync` version 21; below that they throw `N2CVersionNotSupportedException` and send nothing. `GetProposalsAsync` answers from the copy the ledger takes at each epoch boundary: a proposal or a vote of the current epoch is not in it yet.
+- `TxSubmission.SubmitAsync` completes when the peer is done with the transaction. No peer says whether its mempool accepted it, and no answer means nothing: look for it on the chain, with a deadline, as a dropped transaction never appears.
 - What a transaction still meets on a network past the Dijkstra fork is in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/known-issues.md#a-network-past-the-dijkstra-fork).
+- The stake account, vote delegation, DRep state, proposals and stake distribution helpers read Conway and Dijkstra; in an earlier era they throw `InvalidOperationException` after the era query and do not send their own query.
 - Limits of the CBOR codec are in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/known-issues.md).
 
 ## Plutus VM
 
-Pure managed UPLC interpreter — no Haskell, no Rust, no FFI. **1,915/1,915 conformance tests**, including BLS12-381 cryptographic primitives.
+Pure managed UPLC interpreter — no Haskell, no Rust, no FFI. **2,101/2,101 conformance tests**, including BLS12-381 cryptographic primitives.
 
 ```csharp
 using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
@@ -347,7 +392,7 @@ The benchmarks and how to run them are in [`benchmarks/README.md`](https://githu
 | **Alonzo** | ✅ | ✅ | — | — |
 | **Babbage** | ✅ | ✅ | — | — |
 | **Conway** | ✅ | ✅ | ✅ | ✅ |
-| **Dijkstra** | ✅ | ✅ | — | — |
+| **Dijkstra** | ✅ | ✅ | ✅ without sub-transactions and guards | ✅ Plutus V1 to V3 |
 
 ## Contributing
 

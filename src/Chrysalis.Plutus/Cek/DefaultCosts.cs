@@ -45,7 +45,7 @@ internal static class DefaultCosts
         22, 1000, 95933, 1, 1, 11, 1000, 277577, 12, 21,
     ];
 
-    // Plutus 1.70.0.0 builtinCostModelC and cekMachineCostsC, and the 19 batch-7 values of builtinCostModelC at commit 52fc5c0a (conformance-batch7.json), in V3 ParamName order.
+    // Plutus 1.70.0.0 builtinCostModelC and cekMachineCostsC, and the 19 batch-7 values of builtinCostModelC at 1.73.0.0, in V3 ParamName order.
     internal static readonly ImmutableArray<long> VariantC =
     [
         100788, 420, 1, 1, 1000, 173, 0, 1, 1000, 59957,

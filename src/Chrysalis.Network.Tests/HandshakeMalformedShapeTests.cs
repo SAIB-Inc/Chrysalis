@@ -56,6 +56,19 @@ public sealed class HandshakeMalformedShapeTests
         Assert.False(handshake.IsDone);
     }
 
+    /// <summary>Version 14 has no fifth item, and the fifth item of version 17 is a boolean, never null.</summary>
+    /// <param name="hex">SYNTHETIC from handshake-node-to-node-v14.cddl of ouroboros-network cardano-diffusion 2.0.0.0: [1, 14, [42,true,0,false,true]] and [1, 17, [42,true,0,false,null]].</param>
+    [Theory]
+    [InlineData("83010e85182af500f4f5")]
+    [InlineData("83011185182af500f4f6")]
+    public async Task HandshakeRejectsAFifthItemItsVersionDoesNotHave(string hex)
+    {
+        using ProtocolReplay replay = new(ProtocolType.Handshake, Convert.FromHexString(hex));
+        Handshake handshake = new(replay.Channel);
+        _ = await Assert.ThrowsAnyAsync<FormatException>(() => handshake.SendAsync(HandshakeMessages.ProposeVersions(VersionTables.N2nV11AndAbove(42)), TestContext.Current.CancellationToken));
+        Assert.False(handshake.IsDone);
+    }
+
     /// <summary>Arity validation also sees a header declaring extra elements when the frame arrived in pieces.</summary>
     [Fact]
     public async Task FragmentedAcceptWithExtraElementIsMalformed()

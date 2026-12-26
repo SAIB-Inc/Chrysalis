@@ -176,6 +176,8 @@ public class EvaluatorTests
     [InlineData(3, 11, 1, "0100002324989400c1", true)] // under force
     [InlineData(3, 11, 1, "0100002324984c004025", true)] // argument side
     [InlineData(3, 11, 1, "0100002324984c024005", true)] // function side
+    [InlineData(3, 11, 1, "01010023249860020041", false)] // depth + 1 in a constr field, before version 12
+    [InlineData(3, 12, 1, "01010023249860020041", true)] // and from 12
     [InlineData(1, 5, 2, "0100002232498400c1", true)] // depth + 1 at V1 PV 5
     [InlineData(2, 7, 2, "0100002232498400c1", true)] // depth + 1 at V2 PV 7
     [InlineData(1, 5, 2, "010000223249840081", false)] // bound twin at V1 PV 5
@@ -255,12 +257,12 @@ public class EvaluatorTests
         {
             bool observed = !expected;
             return AllocationAssert.Measure(
-                () => observed = Evaluator.IsClosed(term, 0),
+                () => observed = Evaluator.IsClosed(term, 0, full: true),
                 () =>
                 {
                     for (int i = 0; i < 1000; i++)
                     {
-                        observed = Evaluator.IsClosed(term, 0);
+                        observed = Evaluator.IsClosed(term, 0, full: true);
                     }
                 },
                 () => Assert.Equal(expected, observed));
@@ -272,6 +274,12 @@ public class EvaluatorTests
     [InlineData("1.0.0", "[(force (builtin dropList)) (con integer 2) (con (list integer) [1, 2, 3])]", "[3]")]
     [InlineData("1.1.0", "(case (con (list integer) [1, 2, 3]) (lam h (lam t t)))", "[2, 3]")]
     [InlineData("1.0.0", "[(force (builtin mkCons)) [(force (builtin tailList)) (con (list integer) [1, 2, 3])] (con (list (list integer)) [])]", "[[2, 3]]")]
+    [InlineData("1.0.0", "[(force (builtin mkCons)) (con integer 0) [(force (builtin tailList)) (con (list integer) [1, 2, 3])]]", "[0, 2, 3]")]
+    [InlineData("1.0.0", "[(force (builtin tailList)) [(force (builtin mkCons)) (con integer 0) (con (list integer) [1, 2])]]", "[1, 2]")]
+    [InlineData("1.0.0", "[(force (builtin dropList)) (con integer 3) [(force (builtin mkCons)) (con integer 9) [(force (builtin mkCons)) (con integer 0) (con (list integer) [1, 2, 3])]]]", "[2, 3]")]
+    [InlineData("1.0.0", "[(lam l [(force (builtin mkCons)) [(force (builtin mkCons)) (con integer 1) l] [(force (builtin mkCons)) [(force (builtin mkCons)) (con integer 2) l] (con (list (list integer)) [])]]) (con (list integer) [9])]", "[[1, 9], [2, 9]]")]
+    [InlineData("1.1.0", "(case [(force (builtin mkCons)) (con integer 0) (con (list integer) [1, 2])] (lam h (lam t t)))", "[1, 2]")]
+    [InlineData("1.0.0", "[(force (builtin indexArray)) [(force (builtin listToArray)) [(force (builtin mkCons)) (con integer 7) (con (list integer) [8, 9])]] (con integer 2)]", "9")]
     public void ListResultsShowOnlyTheVisibleItems(string version, string term, string visible)
     {
         Term<DeBruijn> result = Evaluator.EvaluateTerm(UplcParser.NameToDeBruijn(UplcParser.Parse($"(program {version} {term})")).Term).Result;

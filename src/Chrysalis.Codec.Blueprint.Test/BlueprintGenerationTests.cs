@@ -8,6 +8,7 @@ using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Tx.Extensions;
 using Xunit;
 using Acceptance = AikenLang.AcceptanceTest079.Blueprint;
+using Acme = AcmeContract.Blueprint;
 using BlueprintAddress = CborVectors.CborVectors.Blueprint.Address;
 using BlueprintCredential = CborVectors.CborVectors.Blueprint.ICredential;
 using Params = Fixtures.Params.Blueprint;
@@ -162,6 +163,17 @@ public class ShapesBlueprintTests
 
         // Constructor 1 [03, 04] where the tuple stands: another datum, not that tuple.
         CborDecodeException refusal = Assert.Throws<CborDecodeException>(() => Shape.Note.Read(Convert.FromHexString("D87E9FD87A9F41034104FFFF")));
+        Assert.Equal((3, "array", "semantic tag"), (refusal.Offset, refusal.Expected, refusal.Actual));
+    }
+
+    // Hand-made bytes, not Aiken output: All is constructor 1 (D87A) with indefinite fields (9F..FF); its policies are a definite list (81) of constructor 0 with the one-byte hash AB. conway.cddl's plutus_data has no tag 258, and plutus-core's Data decoder reads a list from a bare list header.
+    [Fact]
+    public void ListMemberOfAConstructorTakesNoSetTag()
+    {
+        _ = Assert.Single(Shape.All.Read(Convert.FromHexString("D87A9F81D8799F41ABFFFF")).Policies);
+
+        // Set tag 258 where the list stands: a set, not Plutus data.
+        CborDecodeException refusal = Assert.Throws<CborDecodeException>(() => Shape.All.Read(Convert.FromHexString("D87A9FD9010281D8799F41ABFFFF")));
         Assert.Equal((3, "array", "semantic tag"), (refusal.Offset, refusal.Expected, refusal.Actual));
     }
 
@@ -352,6 +364,22 @@ public class Aiken079BlueprintTests
         Assert.Equal("v2", Acceptance.FooMint.PlutusVersion);
         Assert.IsType<PlutusV2Script>(Acceptance.FooSpend.Script.Value);
         Assert.IsType<PlutusV2Script>(Acceptance.FooMint.Script.Value);
+    }
+}
+
+/// <summary>
+/// Tests for Plinth's own golden blueprint, whose first validator has a redeemer of the builtin type "#string".
+/// </summary>
+public class PlinthBlueprintTests
+{
+    [Fact]
+    public void ValidatorBesideABuiltinTypeTakesItsParameters()
+    {
+        Assert.Equal("582e010200322224a100149a9469040404040404040404001600690016006900260069003600029801010300a4410001", Acme.AcmeValidator1.CompiledCode);
+        Acme.Params parameters = new(Field0: new Acme.Unit(), Field1: new Acme.BoolVariant1(), Field2: PlutusInt.Create(1),
+            Field3: CborList.Create<PlutusBigInt>([PlutusInt.Create(2)]), Field4: PlutusInt.Create(3), Field5: PlutusBoundedBytes.Create(new byte[] { 4 }));
+        Script unapplied = PlutusV3Script.Create(Convert.FromHexString(Acme.AcmeValidator1.CompiledCode));
+        Assert.Equal(unapplied.ApplyParameters(parameters).HashHex(), new Acme.AcmeValidator1(parameters).Hash);
     }
 }
 

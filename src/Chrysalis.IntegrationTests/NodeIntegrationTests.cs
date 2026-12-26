@@ -73,7 +73,7 @@ public sealed class NodeIntegrationTests
         Assert.True(node.IsConnected);
     }
 
-    /// <summary>Runs queries on one acquired state, then re-acquires at the same node's CLI point and at the tip, on one connection.</summary>
+    /// <summary>Acquires a state, re-acquires at the same node's CLI point and runs queries on that state, then re-acquires at the tip, all on one open connection.</summary>
     [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output])]
     [Trait("Category", "Integration")]
     public async Task SnapshotQueriesShareOneStateAndReAcquireKeepsTheConnection()

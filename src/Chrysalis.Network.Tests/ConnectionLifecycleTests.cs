@@ -12,17 +12,17 @@ namespace Chrysalis.Network.Tests;
 public sealed class ConnectionLifecycleTests
 {
     /// <summary>
-    /// A PeerClient over the bearer, started against the accept of WireVersionEqualityTests.cs:30 (version 14, magic 42), with its
+    /// A PeerClient over the bearer, started against an accept, by default that of WireVersionEqualityTests.cs:30 (version 14, magic 42), with its
     /// first keep-alive answered and the wire cleared: the loop waits for its next tick, clock.Timers[1].
     /// </summary>
-    internal static async Task<PeerClient> StartedPeerAsync(SendBearer bearer, ManualClock clock, CancellationToken startup)
+    internal static async Task<PeerClient> StartedPeerAsync(SendBearer bearer, ManualClock clock, CancellationToken startup, string accept = "83010e84182af500f4")
     {
         PeerClient client = PeerClient.CreateFromBearer(bearer);
         try
         {
             client.Replies.Clock = clock;
             Task start = client.StartAsync(42, TimeSpan.FromHours(1), startup);
-            await PeerWire.ReplyAsync(bearer, ProtocolType.Handshake, Convert.FromHexString("83010e84182af500f4"));
+            await PeerWire.ReplyAsync(bearer, ProtocolType.Handshake, Convert.FromHexString(accept));
             await start.WaitAsync(PeerWire.Deadline, CancellationToken.None);
             MessageKeepAlive first = Assert.IsType<MessageKeepAlive>(CborSerializer.Deserialize<KeepAliveMessage>(SegmentSplitTests.Frames(bearer.Output.Bytes)[^1].Payload));
             await PeerWire.ReplyAsync(bearer, ProtocolType.KeepAlive, CborSerializer.Serialize(KeepAliveMessages.KeepAliveResponse(first.Cookie)));

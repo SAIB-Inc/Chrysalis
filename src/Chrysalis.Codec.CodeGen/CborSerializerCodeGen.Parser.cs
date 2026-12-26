@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -335,9 +336,9 @@ public sealed partial class CborSerializerCodeGen
         private static int CoveredByteStrings(SerializablePropertyMetadata property) =>
             new[] { property.PropertyType, property.ListItemTypeFullName, property.MapKeyTypeFullName, property.MapValueTypeFullName }.Count(IsByteString);
 
-        // A field of a constructor is Plutus data: its byte strings are written in 64-byte chunks, and a byte string, list or untagged [CborList] field takes no tag when read.
+        // A field of a constructor is Plutus data: its byte strings are written in 64-byte chunks, and a byte string, list, CborList<T> or untagged [CborList] field takes no tag when read.
         private static SerializablePropertyMetadata WithPlutusBoundedBytesSize(SerializablePropertyMetadata property) =>
-            (property.Size is null && CoveredByteStrings(property) > 0 ? property with { Size = PlutusBoundedBytesSize } : property) with { PlutusKind = IsByteString(property.PropertyType) ? "byte string" : property.IsList || property.IsUntaggedTuple ? "array" : null };
+            (property.Size is null && CoveredByteStrings(property) > 0 ? property with { Size = PlutusBoundedBytesSize } : property) with { PlutusKind = IsByteString(property.PropertyType) ? "byte string" : property.IsList || property.CborList is not null || property.IsUntaggedTuple ? "array" : null };
 
         // A [CborDefinite] list has a fixed length, and a one-member type has no count that could leave its member out, so each C#-nullable field of either is written as null when it is null.
         private static SerializablePropertyMetadata WithWrittenNull(SerializablePropertyMetadata property) =>
@@ -359,19 +360,8 @@ public sealed partial class CborSerializerCodeGen
         // (CHCB016), or another construction of its generic definition (CHCB015), is refused rather than never run.
         private static string? FindValidatorForType(INamedTypeSymbol typeSymbol, Compilation compilation, out EquatableArray<RefusedValidator> refused)
         {
-            refused = default;
-            INamedTypeSymbol? openValidatorInterface = compilation.GetTypeByMetadataName(ICborValidatorFullName);
-            if (openValidatorInterface == null) { return null; }
-
-            (INamedTypeSymbol Type, ITypeSymbol Checked)[] validators = [.. compilation
-                .GetSymbolsWithName(_ => true, SymbolFilter.Type)
-                .OfType<INamedTypeSymbol>()
-                .Where(static type => !type.IsAbstract)
-                .SelectMany(type => type.AllInterfaces
-                    .Where(i => SymbolEqualityComparer.Default.Equals(i.OriginalDefinition, openValidatorInterface)
-                        && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0].OriginalDefinition, typeSymbol.OriginalDefinition))
-                    .Select(i => (Type: type, Checked: i.TypeArguments[0])))
-                .OrderBy(static validator => validator.Type.ToDisplayString(), StringComparer.Ordinal)];
+            (INamedTypeSymbol Type, ITypeSymbol Checked)[] validators = [.. Validators.GetValue(compilation, FindValidators)
+                .Where(validator => SymbolEqualityComparer.Default.Equals(validator.Checked.OriginalDefinition, typeSymbol.OriginalDefinition))];
             INamedTypeSymbol? runs = validators.FirstOrDefault(validator => SymbolEqualityComparer.Default.Equals(validator.Checked, typeSymbol)).Type;
             refused = new(validators
                 .Where(validator => !SymbolEqualityComparer.Default.Equals(validator.Checked, typeSymbol) || !SymbolEqualityComparer.Default.Equals(validator.Type, runs))
@@ -379,6 +369,23 @@ public sealed partial class CborSerializerCodeGen
                     ? new RefusedValidator(SecondValidator, validator.Type.ToDisplayString(), runs!.ToDisplayString())
                     : new RefusedValidator(GenericTypeValidator, validator.Type.ToDisplayString(), validator.Checked.ToDisplayString())));
             return runs?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        }
+
+        // Every validator the compilation declares, with the type it checks, by name. Each serializable type asks for its own, so all type symbols are walked once for a compilation
+        // and not once for a type; the table lets go of the list together with the compilation, whose symbols it holds.
+        private static readonly ConditionalWeakTable<Compilation, (INamedTypeSymbol Type, ITypeSymbol Checked)[]> Validators = new();
+
+        private static (INamedTypeSymbol Type, ITypeSymbol Checked)[] FindValidators(Compilation compilation)
+        {
+            INamedTypeSymbol? openValidatorInterface = compilation.GetTypeByMetadataName(ICborValidatorFullName);
+            return [.. compilation
+                .GetSymbolsWithName(_ => true, SymbolFilter.Type)
+                .OfType<INamedTypeSymbol>()
+                .Where(static type => !type.IsAbstract)
+                .SelectMany(type => type.AllInterfaces
+                    .Where(i => SymbolEqualityComparer.Default.Equals(i.OriginalDefinition, openValidatorInterface))
+                    .Select(i => (Type: type, Checked: i.TypeArguments[0])))
+                .OrderBy(static validator => validator.Type.ToDisplayString(), StringComparer.Ordinal)];
         }
 
         private static IEnumerable<SerializablePropertyMetadata> GetPropertyMetadata(TypeDeclarationSyntax tds, SemanticModel model,

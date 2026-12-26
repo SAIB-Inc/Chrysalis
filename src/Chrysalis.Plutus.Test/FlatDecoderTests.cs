@@ -127,7 +127,7 @@ public sealed class FlatDecoderTests
                 }
             }
         }
-        Assert.Equal((51, 30), (inputs, results));
+        Assert.Equal((116, 72), (inputs, results));
     }
 
     private static bool HoldsValue(string path) =>

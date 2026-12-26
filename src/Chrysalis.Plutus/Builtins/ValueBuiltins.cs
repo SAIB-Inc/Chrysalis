@@ -21,27 +21,30 @@ internal static class ValueBuiltins
         }
     }
 
-    // ByteString Ord (unsigned, shorter prefix first), as plutus's Map K searches by.
-    private readonly struct ByteKey<T>(ReadOnlyMemory<byte> key, Func<T, ReadOnlyMemory<byte>> keyOf) : IComparable<T>
+    // ByteString Ord (unsigned, shorter prefix first), as plutus's Map K searches by. A tree is searched for null, which stands for the key: ImmutableList's
+    // BinarySearch hands its comparer the sought item first and gives the complement of the place on a miss (dotnet/runtime v11.0.0, ImmutableList_1.Node.cs:651-705).
+    private readonly struct ByteKey<T>(ReadOnlyMemory<byte> key, Func<T, ReadOnlyMemory<byte>> keyOf) : IComparable<T>, IComparer<T>
     {
         public int CompareTo(T? other) => key.Span.SequenceCompareTo(keyOf(other!).Span);
+
+        public int Compare(T? x, T? y) => x is null ? CompareTo(y) : -CompareTo(x);
     }
 
-    private static int FindCurrency(ImmutableArray<CurrencyEntry> entries, ReadOnlyMemory<byte> ccy) =>
-        entries.AsSpan().BinarySearch(new ByteKey<CurrencyEntry>(ccy, static entry => entry.Currency));
+    private static int FindCurrency(LedgerValue v, ReadOnlyMemory<byte> ccy) =>
+        v.Items.Find(new ByteKey<CurrencyEntry>(ccy, static entry => entry.Currency));
 
-    private static int FindToken(ImmutableArray<TokenEntry> tokens, ReadOnlyMemory<byte> name) =>
-        tokens.AsSpan().BinarySearch(new ByteKey<TokenEntry>(name, static token => token.Name));
+    private static int FindToken(SharedItems<TokenEntry> tokens, ReadOnlyMemory<byte> name) =>
+        tokens.Find(new ByteKey<TokenEntry>(name, static token => token.Name));
 
     private static BigInteger LookupCoinImpl(
         ReadOnlyMemory<byte> ccy, ReadOnlyMemory<byte> token, LedgerValue v)
     {
-        int ci = FindCurrency(v.Entries, ccy);
+        int ci = FindCurrency(v, ccy);
         if (ci < 0)
         {
             return BigInteger.Zero;
         }
-        ImmutableArray<TokenEntry> tokens = v.Entries[ci].Tokens;
+        SharedItems<TokenEntry> tokens = v.Items[ci].Items;
         int ti = FindToken(tokens, token);
         return ti < 0 ? BigInteger.Zero : tokens[ti].Quantity;
     }
@@ -57,21 +60,22 @@ internal static class ValueBuiltins
     private static LedgerValue DeleteToken(
         LedgerValue v, ReadOnlyMemory<byte> ccy, ReadOnlyMemory<byte> token)
     {
-        int ci = FindCurrency(v.Entries, ccy);
+        int ci = FindCurrency(v, ccy);
         if (ci < 0)
         {
             return v;
         }
-        ImmutableArray<TokenEntry> tokens = v.Entries[ci].Tokens;
+        CurrencyEntry entry = v.Items[ci];
+        SharedItems<TokenEntry> tokens = entry.Items;
         int ti = FindToken(tokens, token);
         if (ti < 0)
         {
             return v;
         }
         long negatives = v.Negatives - (tokens[ti].Quantity.Sign < 0 ? 1 : 0);
-        return tokens.Length == 1
-            ? v.Changed(v.Entries.RemoveAt(ci), 1, 0, negatives)
-            : v.Changed(v.Entries.SetItem(ci, new CurrencyEntry(v.Entries[ci].Currency, tokens.RemoveAt(ti))), tokens.Length, tokens.Length - 1, negatives);
+        return tokens.Count == 1
+            ? v.Changed(v.Items.Tree.RemoveAt(ci), 1, 0, negatives)
+            : v.Changed(v.Items.Tree.SetItem(ci, entry with { Items = new(tokens.Tree.RemoveAt(ti)) }), tokens.Count, tokens.Count - 1, negatives);
     }
 
     private static LedgerValue InsertToken(
@@ -79,19 +83,20 @@ internal static class ValueBuiltins
     {
         long negatives = v.Negatives + (qty.Sign < 0 ? 1 : 0);
         TokenEntry added = new(token, qty);
-        int ci = FindCurrency(v.Entries, ccy);
+        int ci = FindCurrency(v, ccy);
         if (ci < 0)
         {
-            return v.Changed(v.Entries.Insert(~ci, new CurrencyEntry(ccy, [added])), 0, 1, negatives);
+            return v.Changed(v.Items.Tree.Insert(~ci, new CurrencyEntry(ccy, [added])), 0, 1, negatives);
         }
-        CurrencyEntry entry = v.Entries[ci];
-        int ti = FindToken(entry.Tokens, token);
+        CurrencyEntry entry = v.Items[ci];
+        SharedItems<TokenEntry> tokens = entry.Items;
+        int ti = FindToken(tokens, token);
         if (ti < 0)
         {
-            return v.Changed(v.Entries.SetItem(ci, new CurrencyEntry(entry.Currency, entry.Tokens.Insert(~ti, added))), entry.Tokens.Length, entry.Tokens.Length + 1, negatives);
+            return v.Changed(v.Items.Tree.SetItem(ci, entry with { Items = new(tokens.Tree.Insert(~ti, added)) }), tokens.Count, tokens.Count + 1, negatives);
         }
-        negatives -= entry.Tokens[ti].Quantity.Sign < 0 ? 1 : 0;
-        return v.Changed(v.Entries.SetItem(ci, new CurrencyEntry(entry.Currency, entry.Tokens.SetItem(ti, added))), entry.Tokens.Length, entry.Tokens.Length, negatives);
+        negatives -= tokens[ti].Quantity.Sign < 0 ? 1 : 0;
+        return v.Changed(v.Items.Tree.SetItem(ci, entry with { Items = new(tokens.Tree.SetItem(ti, added)) }), tokens.Count, tokens.Count, negatives);
     }
 
     internal static CekValue InsertCoin(CekValue[] args)
@@ -302,14 +307,14 @@ internal static class ValueBuiltins
 
     internal static CekValue AssetCount(CekValue[] args) => IntegerResult(UnwrapValue(args[0]).Size);
 
-    // plutus 52fc5c0a Value.hs:466-512 (1.71.0.0 differs: 8191 policies in the Value): both filters fail on a list of more than this many ids, repeats and over-long ids counted.
+    // plutus 1.73.0.0 Value.hs:466-512: both filters fail on a list of more than this many ids, repeats and over-long ids counted.
     private const int PolicyFilterMaxIds = 256;
 
     internal static CekValue KeepPolicies(CekValue[] args) => FilterPolicies(args, true, "keepPolicies");
 
     internal static CekValue DropPolicies(CekValue[] args) => FilterPolicies(args, false, "dropPolicies");
 
-    // Each id is found by search in O(log m); a keep adds only the hit entries, a drop copies the runs between them.
+    // Each id is found by search in O(log m); a keep adds only the hit entries, a drop takes them out of the tree, O(log m) each once the tree is made.
     private static CekValue FilterPolicies(CekValue[] args, bool keep, string name)
     {
         ListConstant ids = UnwrapListConstant(args[0]);
@@ -323,7 +328,7 @@ internal static class ValueBuiltins
         int found = 0;
         for (int i = 0; i < ids.Count; i++)
         {
-            int at = FindCurrency(v.Entries, ((ByteStringConstant)ids.ElementAt(i)).Value);
+            int at = FindCurrency(v, ((ByteStringConstant)ids.ElementAt(i)).Value);
             if (at >= 0)
             {
                 hits[found++] = at;
@@ -336,28 +341,26 @@ internal static class ValueBuiltins
 
         hits = hits[..found];
         hits.Sort();
-        ImmutableArray<CurrencyEntry>.Builder result =
-            ImmutableArray.CreateBuilder<CurrencyEntry>(keep ? found : Math.Max(0, v.Entries.Length - found));
+        if (!keep)
+        {
+            // From the last hit to the first, so the indexes still to come stay true; a repeated id is one hit.
+            ImmutableList<CurrencyEntry> rest = v.Items.Tree;
+            for (int i = found - 1; i >= 0; i--)
+            {
+                rest = i > 0 && hits[i] == hits[i - 1] ? rest : rest.RemoveAt(hits[i]);
+            }
+            return ValueResult(new LedgerValue([]) { Items = new(rest) });
+        }
+
+        ImmutableArray<CurrencyEntry>.Builder result = ImmutableArray.CreateBuilder<CurrencyEntry>(found);
         int start = 0;
         foreach (int hit in hits)
         {
-            if (hit < start)
+            if (hit >= start)
             {
-                continue;
+                result.Add(v.Items[hit]);
+                start = hit + 1;
             }
-            if (keep)
-            {
-                result.Add(v.Entries[hit]);
-            }
-            else
-            {
-                result.AddRange(v.Entries.AsSpan(start..hit));
-            }
-            start = hit + 1;
-        }
-        if (!keep)
-        {
-            result.AddRange(v.Entries.AsSpan(start..));
         }
         return ValueResult(new LedgerValue(result.DrainToImmutable()));
     }

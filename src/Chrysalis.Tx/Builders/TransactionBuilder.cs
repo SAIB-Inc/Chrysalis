@@ -31,7 +31,7 @@ public class TransactionBuilder
     private ulong? _treasuryValue;
     internal ulong? Donation { get; private set; }
     // Keep both presence flags in the space formerly used by the nullable network ID.
-    private (int NetworkId, bool HasNetworkId, bool HasRedeemers, bool HasCollateralReturn, bool AuxHashMade, bool ScriptHashMade) _compactState;
+    private (int NetworkId, bool HasNetworkId, bool HasRedeemers, bool HasCollateralReturn, bool AuxHashMade, bool ScriptHashMade, bool Dijkstra) _compactState;
     private TransactionOutput _collateralReturn;
 
     private List<VKeyWitness>? _vkeyWitnesses;
@@ -52,14 +52,20 @@ public class TransactionBuilder
     /// <summary>Gets or sets the protocol parameters used for fee calculation.</summary>
     public ProtocolParams? ProtocolParams { get; set; }
 
+    /// <summary>Gets the era whose form <see cref="Build"/> writes: Conway, unless <see cref="SetEra"/> chose Dijkstra.</summary>
+    public Era Era => _compactState.Dijkstra ? Era.Dijkstra : Era.Conway;
+
     /// <summary>Gets the output marked as the change, or null when none is marked; mark one with <see cref="AddOutput(TransactionOutput, bool)"/> and isChange, or with <see cref="OutputBuilder.AsChange"/>.</summary>
     public TransactionOutput? ChangeOutput => ChangeOutputIndex is { } index ? _outputs[index] : null;
 
-    /// <summary>Gets the index of the output marked as the change, or null when none is marked.</summary>
-    public int? ChangeOutputIndex { get; internal set { field = value; ChangeFee = null; } }
+    /// <summary>Gets the index of the output marked as the change, or null when none is marked. Of a change split over several outputs, it is the last.</summary>
+    public int? ChangeOutputIndex { get; internal set { field = value; ChangeFee = null; ChangeParts = 0; } }
 
     // The fee the last CalculateFee took from the marked change, or the whole of a change it dropped: the next CalculateFee adds it back to what the change has to spend.
     internal ulong? ChangeFee { get; set; }
+
+    // How many outputs right before the marked change hold the tokens it had no room for: the library removes them with it.
+    internal int ChangeParts { get; set; }
 
     /// <summary>Gets the redeemer builder for deferred index computation.</summary>
     public RedeemerBuilder RedeemerSet { get; } = new();
@@ -135,6 +141,23 @@ public class TransactionBuilder
 
     /// <summary>Creates a new TransactionBuilder with protocol parameters.</summary>
     public static TransactionBuilder Create(ProtocolParams protocolParams) => new() { ProtocolParams = protocolParams };
+
+    /// <summary>
+    /// Chooses the era whose form <see cref="Build"/> writes; a network takes the Dijkstra form from protocol version 12. That form has no validity flag, holds Plutus V4 scripts and has its redeemers as a map:
+    /// a list given with <see cref="SetRedeemers"/> is written as one, with the last entry of a target it repeats, as it is in the Conway form when the parameters name version 12 or later; a hash given with <see cref="SetScriptDataHash"/> must then be made from the map.
+    /// The body is the same in both, and so are the transaction id and the signatures. A script data hash that CalculateFee made is dropped.
+    /// </summary>
+    /// <param name="era">Conway, the default, or Dijkstra.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The era is another one.</exception>
+    public TransactionBuilder SetEra(Era era)
+    {
+        _compactState.Dijkstra = Written(era) is Era.Dijkstra;
+        DropMadeScriptDataHash();
+        return this;
+    }
+
+    internal static Era Written(Era era) => era is Era.Conway or Era.Dijkstra ? era
+        : throw new ArgumentOutOfRangeException(nameof(era), era, "The builders write Conway and Dijkstra transactions.");
 
     /// <summary>Adds a transaction input.</summary>
     /// <exception cref="InvalidOperationException">The builder already spends this input (the same transaction id and index).</exception>
@@ -237,14 +260,17 @@ public class TransactionBuilder
         return this;
     }
 
-    /// <summary>Replaces all transaction outputs. The change mark moves to the first output written as the same bytes as the change output; when the list holds none, the builder has no change and forgets the fee it took from it, or the change it dropped. To edit the change, leave it out of the list and add it with <see cref="AddOutput(TransactionOutput, bool)"/> and isChange: true.</summary>
+    /// <summary>Replaces all transaction outputs. The change mark moves to the first output written as the same bytes as the change output; when the list holds none, the builder has no change and forgets the fee it took from it, or the change it dropped. A change split over several outputs stays whole when the list holds its other outputs right before it, written as the same bytes; otherwise only the last is the change and the others are payments like the rest. To edit the change, leave it out of the list and add it with <see cref="AddOutput(TransactionOutput, bool)"/> and isChange: true.</summary>
     public TransactionBuilder SetOutputs(List<TransactionOutput> outputs)
     {
         ArgumentNullException.ThrowIfNull(outputs);
-        int at = ChangeOutputIndex is { } index ? WrittenAt(outputs, _outputs[index]) : -1;
+        int index = ChangeOutputIndex ?? -1;
+        int at = index < 0 ? -1 : WrittenAt(outputs, _outputs[index]);
+        int parts = at >= ChangeParts && Enumerable.Range(1, ChangeParts).All(back => HoldsWritten([outputs[at - back]], _outputs[index - back])) ? ChangeParts : 0;
         ulong? taken = at < 0 ? null : ChangeFee;
         ChangeOutputIndex = at < 0 ? null : at;
         ChangeFee = taken;
+        ChangeParts = parts;
         return ReplaceOutputs(outputs);
     }
 
@@ -690,6 +716,7 @@ public class TransactionBuilder
     /// Sets the redeemers directly (manual override).
     /// Prefer using AddInput(InputBuilderResult), AddMint with script, or AddCertificate with script
     /// which auto-populate RedeemerSet. Only use this for pre-built redeemers.
+    /// A list is written as a map in the Dijkstra form (<see cref="SetEra"/>) and when the parameters name protocol version 12 or later, with the last entry of a target it repeats; a hash given with <see cref="SetScriptDataHash"/> must then be made from the map.
     /// A script data hash that CalculateFee made is dropped.
     /// </summary>
     public TransactionBuilder SetRedeemers(Redeemers redeemers)
@@ -762,15 +789,23 @@ public class TransactionBuilder
             donation: Donation is 0 ? null : Donation);
     }
 
-    /// <summary>Builds the witness set. A script or a datum added more than once is written once, where it was first added. An empty list or map is left out: the ledger cannot decode it.</summary>
+    /// <summary>Builds the witness set in the Conway form. A script or a datum added more than once is written once, where it was first added. An empty list or map is left out: the ledger cannot decode it.</summary>
     /// <exception cref="NotSupportedException">A Plutus V4 script was added: the Conway witness set holds Plutus V1 to V3 scripts only.</exception>
-    public PostAlonzoTransactionWitnessSet BuildWitnessSet()
+    public PostAlonzoTransactionWitnessSet BuildWitnessSet() => ConwayForm(BuildWitnesses());
+
+    private static PostAlonzoTransactionWitnessSet ConwayForm(DijkstraTransactionWitnessSet witnesses) => witnesses.PlutusV4Scripts is null
+        ? PostAlonzoTransactionWitnessSet.Read(witnesses.Raw)
+        : throw new NotSupportedException("The Conway witness set and the built-in evaluator take Plutus V1 to V3 scripts only: a transaction with a Plutus V4 script needs SetEra(Era.Dijkstra), "
+            + "and the script's units given with UseEvaluator or SetRedeemers.");
+
+    // The Dijkstra witness set is Conway's with key 8, the Plutus V4 scripts: without one, the same bytes.
+    internal DijkstraTransactionWitnessSet BuildWitnesses()
     {
         IntegrateRedeemerSet();
 
         // A Conway node refuses a witness set that holds a Plutus script twice (from protocol version 9) or a native script or a datum twice (from 12).
         // A Plutus script is the same by its language and bytes, a native script or a datum by the bytes it is written as.
-        List<ReadOnlyMemory<byte>>? v1 = null, v2 = null, v3 = null;
+        List<ReadOnlyMemory<byte>>? v1 = null, v2 = null, v3 = null, v4 = null;
         foreach (Script script in _plutusScripts)
         {
             int version = script.Version();
@@ -779,6 +814,7 @@ public class TransactionBuilder
                 1 => v1 ??= [],
                 2 => v2 ??= [],
                 3 => v3 ??= [],
+                4 => v4 ??= [],
                 _ => throw new NotSupportedException($"Unsupported Plutus version {version}.")
             };
             ReadOnlyMemory<byte> bytes = script.Bytes();
@@ -789,7 +825,7 @@ public class TransactionBuilder
         }
 
         // From protocol version 9 the decoder refuses an empty key, bootstrap, script or datum list and an empty redeemer map (Alonzo/TxWits.hs), so they are absent too.
-        return PostAlonzoTransactionWitnessSet.Create(
+        return DijkstraTransactionWitnessSet.Create(
             vKeyWitnesses: WrapIfAny(_vkeyWitnesses),
             nativeScripts: WrapIfAny(Once(_nativeScripts)),
             bootstrapWitnesses: WrapIfAny(_bootstrapWitnesses),
@@ -797,7 +833,8 @@ public class TransactionBuilder
             plutusDataSet: WrapIfAny(Once(_plutusData)),
             redeemers: Redeemers?.Value is null || !TransactionBuilderExtensions.RedeemerUnits(Redeemers).Any() ? null : Redeemers,
             plutusV2Scripts: WrapIfAny(v2),
-            plutusV3Scripts: WrapIfAny(v3));
+            plutusV3Scripts: WrapIfAny(v3),
+            plutusV4Scripts: WrapIfAny(v4));
     }
 
     // Each element once, where it was first added, by the bytes it is written as.
@@ -840,17 +877,18 @@ public class TransactionBuilder
         }
     }
 
-    /// <summary>Builds and returns the complete transaction.</summary>
-    /// <exception cref="NotSupportedException">A Plutus V4 script was added: the Conway witness set holds Plutus V1 to V3 scripts only.</exception>
+    /// <summary>Builds and returns the complete transaction in the form of <see cref="Era"/>.</summary>
+    /// <exception cref="NotSupportedException">A Plutus V4 script was added and the era is Conway, whose witness set holds Plutus V1 to V3 scripts only.</exception>
+    /// <exception cref="TransactionRuleException">The era is Dijkstra and a certificate states no deposit (<see cref="TransactionRule.CertificateWithoutDeposit"/>), or a script of the witness set is also the reference script of an output (<see cref="TransactionRule.ScriptAlsoInOutput"/>).</exception>
     /// <exception cref="InvalidOperationException">
     /// A redeemer has 0 memory units and 0 steps, so its script cannot run: call <see cref="TransactionBuilderExtensions.CalculateFee"/>, then <see cref="TransactionBuilderExtensions.Evaluate"/>, then <see cref="TransactionBuilderExtensions.CalculateFee"/> again first: a script runs on the transaction as the builder holds it, which has its change output and fee only after the first call.
-    /// Redeemers given with <see cref="SetRedeemers"/> are written as given.
+    /// Redeemers given with <see cref="SetRedeemers"/> are written as given, but for a list, which can be written as a map (see <see cref="SetRedeemers"/>).
     /// The transaction has redeemers or witness datums and no script data hash, which <see cref="TransactionBuilderExtensions.CalculateFee"/> makes, <see cref="TransactionBuilderExtensions.Evaluate"/> clears when it changes the units, a change to the datums, the redeemers, the inputs, the mint, the withdrawals or the certificates drops when the builder made it, and <see cref="SetScriptDataHash"/> sets; this holds for redeemers given with <see cref="SetRedeemers"/> too.
     /// The transaction has auxiliary data and no auxiliary data hash, which <see cref="TransactionBuilderExtensions.CalculateFee"/> makes and <see cref="AddMetadata"/>, <see cref="SetMetadata"/> and <see cref="SetAuxiliaryData"/> clear; a hash set with <see cref="SetAuxiliaryDataHash"/> is written as given.
     /// </exception>
     public Transaction Build()
     {
-        PostMaryTransaction transaction = BuildPostMary();
+        Transaction transaction = BuildInEra();
         if (!RedeemersSetByIndex)
         {
             foreach ((int tag, ulong index, ulong mem, ulong steps) in TransactionBuilderExtensions.RedeemerUnits(Redeemers))
@@ -875,7 +913,17 @@ public class TransactionBuilder
         return transaction;
     }
 
-    internal PostMaryTransaction BuildPostMary() => PostMaryTransaction.Create(BuildBody(), BuildWitnessSet(), true, BuildAuxiliaryData() is { } aux ? aux : null);
+    internal Transaction BuildInEra() => Envelope(BuildBody(), BuildWitnesses());
+
+    // A plain Dijkstra body has Conway's bytes: the same keys, with the required signers as guards of the key hash form. In that form the builder refuses,
+    // whatever the parameters say, what the node refuses there: a certificate that states no deposit, and a script of the witness set that an output also holds.
+    private Transaction Envelope(ConwayTransactionBody body, DijkstraTransactionWitnessSet witnesses)
+    {
+        AuxiliaryData? auxiliary = BuildAuxiliaryData() is { } aux ? aux : null;
+        return !_compactState.Dijkstra ? PostMaryTransaction.Create(body, ConwayForm(witnesses), true, auxiliary)
+            : (TransactionValidator.WithoutDeposit(_certificates) ?? TransactionValidator.ScriptAlsoInOutput(this)) is { } refused ? throw refused
+            : DijkstraTransaction.Create(DijkstraTransactionBody.Read(body.Raw), witnesses, auxiliary);
+    }
 
     internal IReadOnlyList<TransactionInput>? CollateralInputs => _collateral;
     internal IReadOnlyList<NativeScript>? NativeScripts => _nativeScripts;
@@ -903,17 +951,17 @@ public class TransactionBuilder
         return _auxiliaryData;
     }
 
-    internal (PostMaryTransaction Draft, ulong SigningDelta) BuildDraft(WitnessRequirements requirements, int minimumKeys)
+    internal (Transaction Draft, ulong SigningDelta) BuildDraft(WitnessRequirements requirements, int minimumKeys)
     {
         List<VKeyWitness>? keys = _vkeyWitnesses;
         List<BootstrapWitness>? bootstraps = _bootstrapWitnesses;
         int keyCount = keys?.Count ?? 0, bootstrapCount = bootstraps?.Count ?? 0;
-        PostAlonzoTransactionWitnessSet unsigned = BuildWitnessSet();
-        PostMaryTransaction signed;
+        DijkstraTransactionWitnessSet unsigned = BuildWitnesses();
+        DijkstraTransactionWitnessSet signed;
         try
         {
             TransactionBuilderExtensions.AddPlaceholders(this, requirements, minimumKeys);
-            signed = BuildPostMary();
+            signed = BuildWitnesses();
         }
         finally
         {
@@ -923,19 +971,26 @@ public class TransactionBuilder
             _bootstrapWitnesses = bootstraps;
         }
 
-        ulong delta = checked(DraftSize.EncodedLength(signed.Witnesses) - DraftSize.EncodedLength(unsigned));
-        return (PostMaryTransaction.Create(signed.Body, unsigned, signed.IsValid, signed.AuxiliaryData), delta);
+        ulong delta = checked(DraftSize.EncodedLength(signed) - DraftSize.EncodedLength(unsigned));
+        return (Envelope(BuildBody(), unsigned), delta);
     }
 
     // Called at Build time: IntegrateRedeemerSet, IntegrateWithdrawals and IntegrateMetadata.
 
     /// <summary>
     /// Builds the redeemers from RedeemerSet when the builder holds none, or when those it built or wrote itself no longer match the set, the inputs,
-    /// the mint, the withdrawals or the certificates; redeemers set with SetRedeemers stay as given.
+    /// the mint, the withdrawals or the certificates; redeemers set with SetRedeemers stay as given, but for a list, which is written as a map in the Dijkstra form and from protocol version 12 (see SetRedeemers).
     /// Called by BuildWitnessSet() and available to extension methods.
     /// </summary>
     internal void IntegrateRedeemerSet()
     {
+        // The Dijkstra decoder reads redeemers as a map only, and from protocol version 12 the node reads the Conway form with it (cardano-ledger 48bf9494a9, Alonzo/TxWits.hs:566-569).
+        // The ledger's list keeps the last entry of a target that it repeats, and so does the map made here.
+        if ((_compactState.Dijkstra || ProtocolParams?.ProtocolVersion?.Major >= 12) && Redeemers?.Value is RedeemerList list)
+        {
+            Redeemers = RedeemerMap.Create(CborMap<RedeemerKey, RedeemerValue>.Create(ScriptContextBuilder.EffectiveListRedeemers(list)
+                .Select(entry => KeyValuePair.Create(RedeemerKey.Create(entry.Tag, entry.Index), RedeemerValue.Create(entry.Data, entry.ExUnits)))));
+        }
         if (Redeemers is { } written)
         {
             if (RedeemersSetByIndex || _redeemersRead == RedeemerSet.Stored)

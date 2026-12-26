@@ -50,14 +50,14 @@ public sealed class TypedIdBuilderTests
     [
         ("AddRequiredSigner", () => Task.FromResult(Bytes(Simple().AddRequiredSigner(KeyHash.Parse(SignerText)).Build()))),
         ("body hash setters", () => Task.FromResult(Bytes(Simple().SetAuxiliaryDataHash(Hash32.Parse(Hash32Text)).SetScriptDataHash(Hash32.Parse(OtherHash32Text)).Build()))),
-        ("AddMint policy, one signer", () => Task.FromResult(Bytes(Simple().AddMint(PolicyId.Parse(PolicyText), "00", 1, Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).BuildPostMary()))),
-        ("AddMint multi-asset, one signer", () => Task.FromResult(Bytes(Simple().AddMint(MintBuilder.Create().AddToken(PolicyId.Parse(PolicyText), "01", 2).Build(), Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).BuildPostMary()))),
-        ("AddWithdrawal script, one signer", () => Task.FromResult(Bytes(Simple().AddWithdrawal(Account, 0, Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).BuildPostMary()))),
-        ("AddCertificate script, one signer", () => Task.FromResult(Bytes(Simple().AddCertificate(StakeRegistration.Create(Credential.Create(1, new Hash28(new byte[28]))), Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).BuildPostMary()))),
+        ("AddMint policy, one signer", () => Task.FromResult(Bytes(Simple().AddMint(PolicyId.Parse(PolicyText), "00", 1, Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).BuildInEra()))),
+        ("AddMint multi-asset, one signer", () => Task.FromResult(Bytes(Simple().AddMint(MintBuilder.Create().AddToken(PolicyId.Parse(PolicyText), "01", 2).Build(), Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).BuildInEra()))),
+        ("AddWithdrawal script, one signer", () => Task.FromResult(Bytes(Simple().AddWithdrawal(Account, 0, Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).BuildInEra()))),
+        ("AddCertificate script, one signer", () => Task.FromResult(Bytes(Simple().AddCertificate(StakeRegistration.Create(Credential.Create(1, new Hash28(new byte[28]))), Opaque(), PlutusInt.Create(0), KeyHash.Parse(SignerText)).BuildInEra()))),
         ("WithDatumHash", () => Task.FromResult(Bytes(Simple().AddOutput(new OutputBuilder(BlockfrostTests.Address, Lovelace.Create(2_000_000)).WithDatumHash(DatumHash.Parse(Hash32Text))).Build()))),
         ("PlutusScriptRef, one signer", () => Task.FromResult(Bytes(new TransactionBuilder()
             .AddInput(new InputBuilder(Input(2, 0), Output(10_000_000)).PlutusScriptRef(ScriptHash.Parse(PolicyText), PlutusInt.Create(0), PlutusInt.Create(1), KeyHash.Parse(SignerText)))
-            .AddOutput(Output(4_000_000)).SetFee(200_000).BuildPostMary()))),
+            .AddOutput(Output(4_000_000)).SetFee(200_000).BuildInEra()))),
         ("TxBuilder AddMint and AddWithdrawal by reference script hash, AddRequiredSigner", async () =>
             Bytes(await Builder().AddReferenceInput(Holder()).AddMint(PolicyId.Parse(Policy().HashHex().ToUpperInvariant()), new() { ["00"] = 1 }, Policy().Hash(), PlutusInt.Create(0))
                 .AddWithdrawal("F0" + Policy().HashHex().ToUpperInvariant(), 0, Policy().Hash(), PlutusInt.Create(0)).AddRequiredSigner(KeyHash.Parse(SignerText)).CompleteAsync(TestContext.Current.CancellationToken))),

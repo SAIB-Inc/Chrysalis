@@ -12,7 +12,7 @@ using CScript = Chrysalis.Codec.Types.Cardano.Core.Scripts.Script;
 namespace Chrysalis.Codec.Test;
 
 /// <summary>
-/// The Dijkstra shapes. Shapes come from the CDDL at the ledger commit 95b369053fd3, bytes from DJ (the capture of cardano-node 11.2.1, pinned by
+/// The Dijkstra shapes. Shapes come from the CDDL at the ledger commit 48bf9494a983, bytes from DJ (the capture of cardano-node 11.2.1, pinned by
 /// SHA-256), from the ledger's golden transaction (TXG) and from the token lists of its binary golden tests (LG), values from its example (LE) and DJ's manifest.
 /// No expected value is read back from Chrysalis's own encoder.
 /// </summary>
@@ -24,7 +24,7 @@ public class DijkstraShapeTests
     private const string Block2Sha = "6ba8d94f7fcd9339acfeab16e08fbffc0f9a2249b8a87885f3c74115482b303f";
     private const string Block3Sha = "d74e9a18a1eb01d7503b3efb6b8a7cbad42d081fd7df85d68505ebf815cb9826";
     private const string ConwayTransactionSha = "15e35eb8559b872f6f00bafc470679ca9f2a2a9b879d6d580565589bbd902d9f";
-    private const string GoldenSha = "1d5a8b413456d213ca5a4c3c93bcda106317f9fe00bd9b679a53d7b269acb38d";
+    private const string GoldenSha = "b82dad309333a1b1fd943b2877e2f77e1b37303324438441a78b8b4bbc670183";
     private const string GoldenPath = "UpstreamGoldens/ledger/dijkstra.cbor";
 
     // DJ block-2 (860 bytes): `82 08 82` envelope and block, the header [header body, KES signature] at 3 to 855, and the block body `83 80 F6 F6` at 856.
@@ -68,7 +68,7 @@ public class DijkstraShapeTests
         _ = Assert.Throws<ArgumentException>(() => BlockWithEra.ReadUnknownEra(bytes));
     }
 
-    // LG's submitted forms (Golden.hs `:296-351`); the flag's offset 12 is LG's failure offset 13 less the item read.
+    // LG's submitted forms (Golden.hs `:460-517`); the flag's offset 12 is LG's failure offset 13 less the item read.
     [Theory]
     [InlineData("83" + LgBody + "A0F6", "DijkstraTransaction")]
     [InlineData("84" + LgBody + "A0F5F6", "DijkstraLegacyTransaction")]
@@ -124,7 +124,7 @@ public class DijkstraShapeTests
         Assert.Equal(script, CborSerializer.Serialize(read));
     }
 
-    // CDDL `:436`: script_require_guard = (6, credential).
+    // CDDL `:443`: script_require_guard = (6, credential).
     [Fact]
     public void NativeScriptFormSixReads()
     {
@@ -135,14 +135,14 @@ public class DijkstraShapeTests
     }
 
     // The first eleven-element pool registration of TXG (its top-level body), pinned by offset, length and SHA-256 (the golden's own bytes). Its pledge, cost
-    // and margin are LE's `exampleStakePoolParams` (shelley.testlib.Examples.hs:483-490): 1, 5 and 1/10.
+    // and margin are LE's `exampleStakePoolParams` (shelley.testlib.Examples.hs:484-491): 1, 5 and 1/10.
     [Fact]
     public void PoolRegistrationWithABlsKeyReads()
     {
         const int offset = 2690;
-        const int length = 377;
+        const int length = 521;
         byte[] slice = LedgerGolden().AsSpan(offset, length).ToArray();
-        Assert.Equal("d18144820643b3f73d7a64f1ad47dd4209befb47cd5290c81dc2feb38ad4e5d8", FreshReencodeTests.Sha(slice));
+        Assert.Equal("bb0917bae962b82dadbc1ab198dfb90fde2311a4e3e9ab7f4b45501133028e9b", FreshReencodeTests.Sha(slice));
         Assert.Equal(Hex("8B03581C"), slice[..4]);
         Certificate certificate = CborSerializer.Deserialize<Certificate>(slice);
         Assert.Equal(3, certificate.Tag);
@@ -150,7 +150,7 @@ public class DijkstraShapeTests
         Assert.Equal(slice, CborSerializer.Serialize(certificate));
     }
 
-    // LG `:244-295`: key 23 holds one sub-transaction (an empty body, an empty witness map, no auxiliary data).
+    // LG `:408-459`: key 23 holds one sub-transaction (an empty body, an empty witness map, no auxiliary data).
     [Fact]
     public void EraLessBodyReadSeesDijkstraKeys()
     {
@@ -189,7 +189,7 @@ public class DijkstraShapeTests
         Assert.Equal(offset, error.Offset);
     }
 
-    // LG `:352-412`: in a block the flag follows the auxiliary data; the mempool position (before it) is not a block transaction.
+    // LG `:518-591`: in a block the flag follows the auxiliary data; the mempool position (before it) is not a block transaction.
     [Theory]
     [InlineData("A0F6F5", "valid")]
     [InlineData("A0F6F4", "invalid")]
@@ -294,7 +294,7 @@ public class DijkstraShapeTests
 
     // ---- The new types and members, by name ----
 
-    private const string HashTxSha = "8f4b69bf93ef766bcc7aff533866878cf2ae4a52c6a27f123f7837665db232ae";
+    private const string HashTxSha = "af70e3fd89cf1bda80005f5d35ca3040a30f5711104c3bd3d2fd5bfda6ec5a5e";
 
     // DJ's blocks (node 11.2.1) carry a ten-field header body, Babbage's case, where node 12.0.0 writes twelve; their headers carry protocol version (12, 0).
     [Theory]
@@ -311,7 +311,7 @@ public class DijkstraShapeTests
         Assert.Null(block.Body.PerasCertificate);
     }
 
-    // TXG, the ledger's golden transaction, with every key of its body read. Values are LE's (`Examples.hs:264-360`, `:483-490`) and the golden's own bytes;
+    // TXG, the ledger's golden transaction, with every key of its body read. Values are LE's (`Examples.hs:272-368`, `:484-491`) and the golden's own bytes;
     // the hashes and account bytes below are cut from the golden (SHA-256 pinned above), not produced by this code.
     [Fact]
     public void LedgerGoldenTransactionEveryField()
@@ -355,7 +355,7 @@ public class DijkstraShapeTests
         Assert.Equal((null, 10_000UL), intervals["E101A1D395ABB1BAA33C53D26889D484437301CBBA548C0FA0D28B4BD7"]);
         Assert.Equal((100UL, 5_000UL), intervals["F1A9BFEE58B8BDA1A3DF2861735BAACB11B594C51DCFE49A4F2A6EA1C4"]);
 
-        // One sub-transaction; its body has two required top-level guards, one with nil and one with a datum (LE `:268-274`).
+        // One sub-transaction; its body has two required top-level guards, one with nil and one with a datum (LE `:281-284`).
         DijkstraSubTransaction sub = Assert.Single(body.SubTransactions!.Value);
         (int Type, string Hash, bool HasDatum, string Datum)[] required =
         [
@@ -369,21 +369,21 @@ public class DijkstraShapeTests
             (1, "c28625280779716c698cc343cb9f247fe8f466fdfcd17274e61aeae9", true, "D8799F9F00FFA1014131FF")
         ], required);
 
-        // The pool registration with a BLS key: pledge 1, cost 5, margin 1/10 (`sppMargin`, LE `:490`), a key of 96 bytes and a proof of 48, in a transaction whose fee is 3 (`Coin 3`, LE `:390-391`).
+        // The pool registration with a BLS key: pledge 1, cost 5, margin 1/10 (`sppMargin`, LE `:491`), a key of 192 bytes and a proof of 96, in a transaction whose fee is 3 (`Coin 3`, LE `:391-392`).
         PoolRegistrationWithBlsKey pool = Assert.Single(typed.Certificates!.Value.Select(static certificate => certificate.Value).OfType<PoolRegistrationWithBlsKey>());
         Assert.Equal(1UL, pool.Pledge);
         Assert.Equal(5UL, pool.Cost);
         Assert.Equal((1UL, 10UL), (pool.Margin.Numerator, pool.Margin.Denominator));
         Assert.Equal(3UL, typed.Fee);
-        Assert.Equal(96, pool.BlsKey!.Value.PublicKey.Length);
-        Assert.Equal(48, pool.BlsKey!.Value.PossessionProof.Length);
+        Assert.Equal(192, pool.BlsKey!.Value.PublicKey.Length);
+        Assert.Equal(96, pool.BlsKey!.Value.PossessionProof.Length);
 
         // An output whose reference script is Plutus V4 (the bytes of LE's `alwaysSucceeds 3`).
         PostAlonzoTransactionOutput withV4 = Assert.Single(typed.Outputs.Select(static output => output.Value).OfType<PostAlonzoTransactionOutput>(),
             static output => output.ScriptRef is { } script && script.Deserialize<CScript>().Value is PlutusV4Script);
         Assert.Equal(Hex("4701000022220011"), withV4.ScriptRef!.Value.Deserialize<CScript>().Value is PlutusV4Script v4 ? v4.ScriptBytes.ToArray() : []);
 
-        // The witness set: V4 scripts (key 8) and the guarding redeemer, key (6, 3), added to the example's other purposes (LE `:319-322`, `<>~`): units (5000, 5000), data `Constr 1 [[1], {2: h'32'}]` (LE `:300-305`).
+        // The witness set: V4 scripts (key 8) and the guarding redeemer, key (6, 3), added to the example's other purposes (LE `:303`, `:337-341`, `<>~`): units (5000, 5000), data `Constr 1 [[1], {2: h'32'}]` (LE `:340-342`).
         TransactionWitnessSet witnesses = transaction.Witnesses;
         Assert.Equal(Hex("4701000022220011"), Assert.Single(witnesses.PlutusV4Scripts!.Value).ToArray());
         RedeemerMap redeemers = Assert.IsType<RedeemerMap>(witnesses.Redeemers!.Value.Value);
@@ -396,22 +396,16 @@ public class DijkstraShapeTests
         Assert.Equal(Hex("4701000022220011"), Assert.Single(transaction.AuxiliaryData!.Value.PlutusV4Scripts!.Value).ToArray());
     }
 
-    // The ledger hashes a Dijkstra transaction as Blake2b-256 of the hashes of its body, its witness set and its auxiliary data, then the flag byte
-    // (`src/Tx.hs:461-470`). The result is `hashtx.hex`: the three slices are the ledger's, byte for byte.
+    // The ledger hashes a Dijkstra transaction as Blake2b-256 of its block form, four items with the validity flag last (`src/Tx.hs:534-562`).
+    // The result is `hashtx.hex`; an endorser block names a transaction by it.
     [Fact]
     public void LedgerHashOfTheGoldenTransaction()
     {
-        DijkstraTransaction transaction = Assert.IsType<DijkstraTransaction>(ReadDijkstra(LedgerGolden()).Value);
-        byte[] parts =
-        [
-            .. Blake2b.HashData(32, transaction.Body.Raw.Span),
-            .. Blake2b.HashData(32, transaction.Witnesses.Raw.Span),
-            .. Blake2b.HashData(32, transaction.AuxiliaryData!.Value.Raw.Span),
-            0xF5
-        ];
+        byte[] inBlock = [0x84, .. LedgerGolden().AsSpan(1), 0xF5];
+        Assert.True(CborSerializer.Deserialize<DijkstraBlockTransaction>(inBlock).IsValid);
         string expected = System.Text.Encoding.ASCII.GetString(FreshReencodeTests.Verified(
             Path.Combine(FreshReencodeTests.RepositoryRoot(), "src", "Chrysalis.Codec.Test", "TestData", "dijkstra-ledger-hashtx.hex"), HashTxSha)).Trim();
-        Assert.Equal(expected, Convert.ToHexStringLower(Blake2b.HashData(32, parts)));
+        Assert.Equal(expected, Convert.ToHexStringLower(Blake2b.HashData(32, inBlock)));
     }
 
     [Theory]
@@ -434,7 +428,7 @@ public class DijkstraShapeTests
         Assert.Null(sub.AuxiliaryData);
     }
 
-    // CDDL `:644`: a guard may be a bare key hash, and `RequiredSigners` is null for the new case; a Conway body has no guards.
+    // CDDL `:651`: a guard may be a bare key hash, and `RequiredSigners` is null for the new case; a Conway body has no guards.
     [Fact]
     public void KeyHashGuardsReadThroughGuards()
     {
@@ -451,7 +445,7 @@ public class DijkstraShapeTests
         Assert.Null(body.Guards);
     }
 
-    // CDDL `:860`, `src/Scripts.hs:684-688`: an interval that is one amount.
+    // CDDL `:867`, `src/Scripts.hs:691-695`: an interval that is one amount.
     [Fact]
     public void BalanceIntervalOfOneAmountReads()
     {
@@ -498,12 +492,12 @@ public class DijkstraShapeTests
     [Fact]
     public void RepeatedKeyFiveOfAuxiliaryDataIsRefused() => _ = Assert.Throws<CborDecodeException>(() => AuxiliaryData.Read(Hex("D90103A205800580")));
 
-    // Index 3 keeps its ten-element case (the TXG certificate without its key) and reads the eleven-element form with `nil` as no key (`core.State.StakePool.hs:754-756`).
+    // Index 3 keeps its ten-element case (the TXG certificate without its key) and reads the eleven-element form with `nil` as no key (`core.State.StakePool.hs:842-844`).
     [Fact]
     public void PoolRegistrationWithoutAKeyKeepsTheTenElementCase()
     {
         byte[] slice = TxgBlsCertificate();
-        byte[] ten = [0x8A, .. slice.AsSpan(1, 65), .. slice.AsSpan(215)];
+        byte[] ten = [0x8A, .. slice.AsSpan(1, 65), .. slice.AsSpan(359)];
         Certificate certificate = CborSerializer.Deserialize<Certificate>(ten);
         PoolRegistration pool = Assert.IsType<PoolRegistration>(certificate.Value);
         Assert.Equal(1UL, pool.Pledge);
@@ -514,7 +508,7 @@ public class DijkstraShapeTests
     public void PoolRegistrationWithANilKeyReadsWithNoKey()
     {
         byte[] slice = TxgBlsCertificate();
-        byte[] nil = [0x8B, .. slice.AsSpan(1, 65), 0xF6, .. slice.AsSpan(215)];
+        byte[] nil = [0x8B, .. slice.AsSpan(1, 65), 0xF6, .. slice.AsSpan(359)];
         Certificate certificate = CborSerializer.Deserialize<Certificate>(nil);
         PoolRegistrationWithBlsKey pool = Assert.IsType<PoolRegistrationWithBlsKey>(certificate.Value);
         Assert.Null(pool.BlsKey);
@@ -522,12 +516,12 @@ public class DijkstraShapeTests
         Assert.Equal(nil, CborSerializer.Serialize(certificate));
     }
 
-    // The first eleven-element pool registration of TXG: `8B 03 581C`, the operator (28 bytes), `5820`, the VRF hash (32), then the key `82 5860`+96 `5830`+48 at 66 to 214.
+    // The first eleven-element pool registration of TXG: `8B 03 581C`, the operator (28 bytes), `5820`, the VRF hash (32), then the key `82 58C0`+192 `5860`+96 at 66 to 358.
     private static byte[] TxgBlsCertificate()
     {
-        byte[] slice = LedgerGolden().AsSpan(2690, 377).ToArray();
-        Assert.Equal(Hex("825860"), slice[66..69]);
-        Assert.Equal(Hex("5830"), slice[165..167]);
+        byte[] slice = LedgerGolden().AsSpan(2690, 521).ToArray();
+        Assert.Equal(Hex("8258C0"), slice[66..69]);
+        Assert.Equal(Hex("5860"), slice[261..263]);
         return slice;
     }
 

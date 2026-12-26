@@ -8,12 +8,12 @@ namespace Chrysalis.Plutus.VM.EvalTx;
 /// <summary>
 /// Evaluator for Plutus scripts. Operates on raw bytes only — no Codec/Wallet dependencies.
 /// Chrysalis.Tx is responsible for CBOR deserialization and stitching transaction context.
-/// A budget bounds the units a script is charged, not the memory the evaluator takes: some list and data builtins copy a whole list at a constant price, so a script you do not know can take far more memory than its units suggest.
+/// A budget bounds the units a script is charged, and the lists, data and values it makes take memory by what it pays for.
 /// </summary>
 public static class Evaluator
 {
     /// <summary>The protocol version of the current networks and the default of <c>ScriptContextBuilder.EvaluateTx</c>: 11.
-    /// <c>EvaluateScript</c> also accepts 12 (Dijkstra) with the rules of plutus 1.71.0.0 (node 11.2.1); they are experimental and can change until mainnet enters the Dijkstra era.
+    /// <c>EvaluateScript</c> also accepts 12 (Dijkstra) with the rules of plutus 1.73.0.0 (node 12.0.0); they are experimental and can change until mainnet enters the Dijkstra era.
     /// Protocol version 12 and Plutus V4 are experimental and follow the node's pinned Plutus; batch 7 builtins are present but not yet enabled on mainnet.</summary>
     public const int LatestProtocolVersion = Availability.VanRossem;
 
@@ -38,7 +38,7 @@ public static class Evaluator
     /// <exception cref="ArgumentNullException">An argument is null, or the language and protocol version require a cost model.</exception>
     /// <exception cref="InvalidOperationException">The Flat bytes are malformed or do not end after their filler, an argument's CBOR is not one PlutusData item with nothing after it, or the language or a decoded term is unavailable.</exception>
     /// <exception cref="UnboundVariableException">
-    /// The script has a variable no enclosing lambda binds, outside <c>constr</c> and <c>case</c>; the node refuses it before running it.
+    /// The script has a variable no enclosing lambda binds; the node refuses it before running it. Before protocol version 12, one inside <c>constr</c> or <c>case</c> is not refused and fails only when evaluated.
     /// </exception>
     /// <exception cref="EvaluationException">The Plutus Core version is unavailable or the script failed during evaluation.</exception>
     public static ExUnitsResult EvaluateScript(
@@ -85,7 +85,7 @@ public static class Evaluator
     /// <exception cref="ArgumentNullException">An argument is null, or the language and protocol version require a cost model.</exception>
     /// <exception cref="InvalidOperationException">The Flat bytes are malformed or do not end after their filler, or the language or a decoded term is unavailable.</exception>
     /// <exception cref="UnboundVariableException">
-    /// The script has a variable no enclosing lambda binds, outside <c>constr</c> and <c>case</c>; the node refuses it before running it.
+    /// The script has a variable no enclosing lambda binds; the node refuses it before running it. Before protocol version 12, one inside <c>constr</c> or <c>case</c> is not refused and fails only when evaluated.
     /// </exception>
     /// <exception cref="EvaluationException">The Plutus Core version is unavailable or the script failed during evaluation.</exception>
     public static ExUnitsResult EvaluateScript(
@@ -158,17 +158,17 @@ public static class Evaluator
             throw new EvaluationException($"Plutus Core {version} is not available for Plutus V{plutusVersion} at protocol version {protocolVersion}.");
         }
 
-        if (!IsClosed(term, 0))
+        if (!IsClosed(term, 0, protocolVersion >= Availability.Dijkstra))
         {
             throw new UnboundVariableException();
         }
         return (term, model, Availability.CaserFor(protocolVersion, version));
     }
 
-    // Upstream's scope check (Check/Scope.hs:33-55; Common/Eval.hs:130): a variable must be bound by an
-    // enclosing lambda, index 1 to the depth. Constr and case are not looked into, so a variable there
-    // fails only if it is evaluated. Flat decodes every binder as 0 (FlatDecoder.Close).
-    internal static bool IsClosed(Term<DeBruijn> term, int depth)
+    // Upstream's scope check (Check/Scope.hs:16-72; Common/Eval.hs:131-134 at 1.73.0.0): a variable must be bound by an
+    // enclosing lambda, index 1 to the depth. Before protocol version 12 constr and case are not looked into (full is
+    // false), so a variable there fails only if it is evaluated. Flat decodes every binder as 0 (FlatDecoder.Close).
+    internal static bool IsClosed(Term<DeBruijn> term, int depth, bool full)
     {
         PooledStack<(Term<DeBruijn> Term, int Depth)> pending = default;
         bool rented = false;
@@ -196,14 +196,23 @@ public static class Evaluator
                         term = force.Body;
                         continue;
                     case ApplyTerm<DeBruijn> apply:
-                        if (!rented)
+                        Push(apply.Argument);
+                        term = apply.Function;
+                        continue;
+                    case ConstrTerm<DeBruijn> constr when full:
+                        foreach (Term<DeBruijn> field in constr.Fields)
                         {
-                            pending = new(16);
-                            rented = true;
+                            Push(field);
                         }
 
-                        pending.Push((apply.Argument, depth));
-                        term = apply.Function;
+                        break;
+                    case CaseTerm<DeBruijn> match when full:
+                        foreach (Term<DeBruijn> branch in match.Branches)
+                        {
+                            Push(branch);
+                        }
+
+                        term = match.Scrutinee;
                         continue;
                     default:
                         break;
@@ -220,6 +229,17 @@ public static class Evaluator
         finally
         {
             pending.Dispose();
+        }
+
+        void Push(Term<DeBruijn> next)
+        {
+            if (!rented)
+            {
+                pending = new(16);
+                rented = true;
+            }
+
+            pending.Push((next, depth));
         }
     }
 

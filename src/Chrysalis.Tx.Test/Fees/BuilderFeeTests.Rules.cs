@@ -1,6 +1,7 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -25,8 +26,8 @@ namespace Chrysalis.Tx.Test.Fees;
 // The expectation of every row is the ledger's, written here; no row asks the code under test what the rule says.
 public sealed partial class BuilderFeeTests
 {
-    // The ledger's encoding of Policies(30) with a coin of 20,000,000 (Mary/Value.hs:354-362, cardano-ledger 95b369053f): [coin, {policy: {name: quantity}}] with definite lengths and shortest integers.
-    // 1 (array head) + 5 (the coin) + 2 (head of a map of 30) + 30 policies of 34 (2 + 28 for the policy, 1 for its map head, 2 for the name, 1 for the quantity).
+    // The ledger's encoding of Policies(30) with a coin of 20,000,000 (Mary/Value.hs:354-362, cardano-ledger 95b369053f): [coin, {policy: {name: quantity}}] with shortest integers.
+    // 1 (array head) + 5 (the coin) + 2 (a map of 30, opened and closed) + 30 policies of 34 (2 + 28 for the policy, 1 for its map head, 2 for the name, 1 for the quantity).
     private const ulong CanonicalValue = 1 + 5 + 2 + (30 * 34);
     private const ulong ValueCoin = 20_000_000;
 
@@ -184,8 +185,8 @@ public sealed partial class BuilderFeeTests
         ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(2_000_000)).WithScriptRef(script).Build());
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(v2, PlutusInt.Create(42)))
             .AddReferenceInput(locked.Outref).AddReferenceInput(carrier.Outref).AddOutput(new OutputBuilder(Recipient, Lovelace.Create(2_000_000)));
-        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [locked, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
-            .Finalize(builder, Recipient, [locked], [locked, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, [locked, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
+            .Finalize(builder, Recipient, [locked], [locked, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild."));
         Assert.True(SameOutref(locked.Outref, Assert.Single(tx.Body.Inputs)));
         Assert.True(SameOutref(locked.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ReferenceInputs!.Value, reference => SameOutref(reference, locked.Outref))));
     }
@@ -436,6 +437,95 @@ public sealed partial class BuilderFeeTests
         Assert.Equal(value.ToAssetList().Order(), tx.Body.Outputs.First().Amount.ToAssetList().Order());
     }
 
+    // 40 ADA with the tokens of Policies(30), 5 ADA of it paid: all 30 tokens are change.
+    private static ResolvedInput HolderOf30(ulong coin) => new(Utxo(1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, Policies(30).WithLovelace(coin)));
+
+    private async Task<PostMaryTransaction> ChangeOf30(ulong? maximum, ulong coin = 40_000_000, ulong paid = 5_000_000, params ResolvedInput[] wallet) =>
+        Modern(await new TxBuilder(new CliSnapshotProvider(Parameters(11) with { MaxValueSize = maximum }, [HolderOf30(coin), .. wallet])).AddInput(HolderOf30(coin)).From(Recipient)
+            .PayLovelace(Recipient, paid).CompleteAsync(TestContext.Current.CancellationToken));
+
+    // The limit holds for each output (OutputTooBigUTxO, cardano-ledger 95b369053f, Alonzo/Rules/Utxo.hs:425-444). A change at the limit is the output it is without one.
+    // The second coin leaves 2^32 + 100,000 before the fee, a coin of nine bytes, and less than 2^32 after it, one of five: that change fits too.
+    [Theory]
+    [InlineData(40_000_000UL)]
+    [InlineData(4_300_067_296UL)]
+    public async Task AChangeAtTheValueLimitIsNotSplit(ulong coin)
+    {
+        PostMaryTransaction tx = await ChangeOf30(CanonicalValue, coin);
+        Assert.Equal(2, tx.Body.Outputs.Count());
+        Assert.Equal(Hex(await ChangeOf30(null, coin)), Hex(tx));
+    }
+
+    // The ledger opens and closes a map of more than 23 entries with a byte each (cardano-ledger 95b369053f, Encoder.hs:433-443). One policy with 261 names of 17 bytes, 260 of quantity 1 and one of 256:
+    // 1 (array head) + 5 (the coin) + 1 (map of one policy) + 30 (the policy) + 2 (the names' map) + 261 * 18 (the names) + 260 + 3 (the quantities) = 5,000 bytes. At that limit the change is one output, a byte under it two.
+    [Theory]
+    [InlineData(5_000UL, 2)]
+    [InlineData(4_999UL, 3)]
+    public async Task AChangeOf261NamesIsMeasuredAsTheLedgerWritesIt(ulong maximum, int outputs)
+    {
+        Dictionary<ReadOnlyMemory<byte>, ulong> names = Enumerable.Range(0, 261).ToDictionary(name => (ReadOnlyMemory<byte>)(byte[])[.. new byte[15], (byte)(name >> 8), (byte)name], name => name == 0 ? 256UL : 1UL);
+        ResolvedInput holder = new(Utxo(1, 0).Outref, PostAlonzoTransactionOutput.Create(PayAddress, OutputValue.FromPolicyMap(40_000_000, new() { [new PolicyId(Key(1))] = names })));
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(Parameters(11) with { MaxValueSize = maximum }, [holder])).AddInput(holder).SetChangeAddress(Recipient)
+            .PayLovelace(Recipient, 5_000_000).CompleteAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(outputs, tx.Body.Outputs.Count());
+    }
+
+    // One byte less and the tokens go by halves: each value is, as CanonicalValue counts it, 1 (array head) + 5 (the coin) + 1 (head of a map of 15) + 15 policies of 34, 517 bytes. The first half stands before the change in an
+    // output of 1 + 2 + 29 (the address) + 517 = 549 bytes and holds the least coin the ledger takes for it: 160 bytes more, times the cost of a byte (cardano-ledger 95b369053f, Babbage/TxOut.hs:678-701).
+    [Fact]
+    public async Task AChangeOverTheValueLimitIsSplit()
+    {
+        PostMaryTransaction tx = await ChangeOf30(CanonicalValue - 1);
+        TransactionOutput[] change = [.. tx.Body.Outputs.Skip(1)];
+        Assert.Equal(2, change.Length);
+        Assert.All(change, output => Assert.Equal(517, CborSerializer.Serialize(output.Amount).Length));
+        Assert.Equal((160 + 549) * Parameters(11).AdaPerUTxOByte, change[0].Amount.Lovelace);
+        Assert.Equal(Policies(30).ToAssetList().Order(), change.SelectMany(output => output.Amount.ToAssetList()).Order());
+        AssertConservation(tx, 40_000_000);
+    }
+
+    // 2.8 ADA is left over, less than the first half's least coin alone: the wallet's other output is spent too.
+    [Fact]
+    public async Task ASplitChangeSelectsTheCoinItsOutputsNeed()
+    {
+        PostMaryTransaction tx = await ChangeOf30(CanonicalValue - 1, 5_300_000, 2_500_000, Utxo(2, 10_000_000));
+        Assert.Equal((2, 3), (tx.Body.Inputs.Count(), tx.Body.Outputs.Count()));
+        AssertConservation(tx, 15_300_000);
+    }
+
+    // Priced again after a call that throws and another payment, a split change is made anew: no output of the first one stays, and every token is written once.
+    [Fact]
+    public void PricingAgainReplacesASplitChangeWhole()
+    {
+        List<ResolvedInput> spent = [HolderOf30(40_000_000)];
+        TransactionBuilder builder = Low(Parameters(11) with { MaxValueSize = CanonicalValue - 1 }, spent[0], 5_000_000)
+            .CalculateFee([], changeAddress: Recipient, resolvedInputs: spent);
+        _ = Assert.Throws<InvalidOperationException>(() => builder.CalculateFee([], defaultFee: 1, changeAddress: Recipient, resolvedInputs: spent));
+        _ = builder.AddOutput(new OutputBuilder(Recipient, Lovelace.Create(2_000_000))).CalculateFee([], changeAddress: Recipient, resolvedInputs: spent);
+        Assert.Equal(4, builder.Outputs.Count);
+        Assert.Equal(3, builder.ChangeOutputIndex);
+        Assert.Equal(Policies(30).ToAssetList().Order(), builder.Outputs.SelectMany(output => output.Amount.ToAssetList()).Order());
+        AssertConservation(builder.Build(), 40_000_000);
+    }
+
+    // Set again from Outputs with a payment of a token its first output holds, a split change stays whole: pricing takes all of it out, pays the token from the inputs and writes every token once.
+    // The 29 tokens left are one policy of 34 bytes fewer than Policies(30), 994 bytes as CanonicalValue counts them; at a limit a byte under that (OutputTooBigUTxO, cardano-ledger 95b369053f,
+    // Alonzo/Rules/Utxo.hs:425-444) they are split again, and the mark is on the last part.
+    [Fact]
+    public void SettingOutputsAgainKeepsASplitChangeWhole()
+    {
+        List<ResolvedInput> spent = [HolderOf30(40_000_000)];
+        TransactionBuilder builder = Low(Parameters(11) with { MaxValueSize = CanonicalValue - 34 - 1 }, spent[0], 5_000_000)
+            .CalculateFee([], changeAddress: Recipient, resolvedInputs: spent);
+        Assert.Contains(Policies(1).ToAssetList().Single(), builder.Outputs[1].Amount.ToAssetList());
+        _ = builder.SetOutputs([.. builder.Outputs, new OutputBuilder(Recipient, Policies(1).WithLovelace(2_000_000)).Build()])
+            .CalculateFee([], changeAddress: Recipient, resolvedInputs: spent);
+        Assert.Equal(4, builder.Outputs.Count);
+        Assert.Equal(3, builder.ChangeOutputIndex);
+        Assert.Equal(Policies(30).ToAssetList().Order(), builder.Outputs.SelectMany(output => output.Amount.ToAssetList()).Order());
+        AssertConservation(builder.Build(), 40_000_000);
+    }
+
     // The ledger measures its own encoding of a value, not the bytes the transaction carries: the same value read from indefinite-length maps is as large as the canonical one.
     [Fact]
     public async Task AValueReadFromIndefiniteMapsIsMeasuredAsTheLedgerWritesIt()
@@ -502,13 +592,16 @@ public sealed partial class BuilderFeeTests
         Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ProposalProcedures!.Value);
     }
 
-    // The built-in evaluator runs at the parameters' version. F09's V3 spend is valid at version 10.
-    [Fact]
-    public async Task TheBuiltInEvaluatorRunsAtVersion10()
+    // The built-in evaluator runs at the parameters' version. F09's V3 spend is valid at version 10, and at version 12 in the Dijkstra form, whose V3 context the ledger makes as Conway's.
+    [Theory]
+    [InlineData(10UL, Era.Conway)]
+    [InlineData(12UL, Era.Dijkstra)]
+    public async Task TheBuiltInEvaluatorRunsAtTheParametersVersion(ulong major, Era era)
     {
         (_, _, ResolvedInput collateral, _, _) = ScriptVector();
-        PostMaryTransaction tx = Modern(await V3Spend(Parameters(10), collateral).ProvideCollateral([collateral]).CompleteAsync(TestContext.Current.CancellationToken));
-        RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value).Value;
+        Transaction tx = await V3Spend(Parameters(major), collateral).SetEra(era).ProvideCollateral([collateral]).CompleteAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(era is Era.Dijkstra, tx is DijkstraTransaction);
+        RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(tx.Witnesses.Redeemers?.Value).Value).Value;
         Assert.True(redeemer.ExUnits.Mem > 0 && redeemer.ExUnits.Steps > 0);
     }
 
@@ -729,7 +822,7 @@ public sealed partial class BuilderFeeTests
             TransactionRule.ProtocolVersionMinorTooLarge => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
                 .AddProposal(Proposal(HardForkInitiationAction.Create(ProtocolVersion.Create(11, 1UL << 32), null))),
             TransactionRule.ExecutionUnitsTooLarge => TwoSpends(1),
-            TransactionRule.None or TransactionRule.ScriptTrailingBytes or TransactionRule.WrongNetwork or TransactionRule.AddressWithoutPaymentPart or _ => throw new ArgumentOutOfRangeException(nameof(rule))
+            TransactionRule.None or TransactionRule.ScriptTrailingBytes or TransactionRule.WrongNetwork or TransactionRule.AddressWithoutPaymentPart or TransactionRule.CertificateWithoutDeposit or TransactionRule.ScriptAlsoInOutput or _ => throw new ArgumentOutOfRangeException(nameof(rule))
         };
         Assert.Equal(rule, (await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken))).Rule);
     }

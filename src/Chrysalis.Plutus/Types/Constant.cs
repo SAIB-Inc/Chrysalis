@@ -240,21 +240,69 @@ public sealed record UnitConstant : Constant
 
 public sealed record ListConstant(ConstantType ItemType, ImmutableArray<Constant> Values) : Constant
 {
+    private sealed class Cell(Constant item, Cell? next)
+    {
+        internal Constant Item { get; } = item;
+        internal Cell? Next { get; } = next;
+        internal int Count { get; } = (next?.Count ?? 0) + 1;
+    }
+
     private readonly ImmutableArray<Constant> _items = NotDefault(Values, nameof(Values));
-    internal int Offset { get; init; }
+
+    // Every item in one array: default until Values is first read, and again in a copy that holds other items.
+    private ImmutableArray<Constant> _values;
+
+    // What mkCons has put before _items, newest first. A cell never changes, so lists share it: mkCons and tailList take
+    // one step on a list of any length, as the node charges them.
+    private Cell? Front { get; init => (field, _values) = (value, default); }
+    internal int Offset { get; init => (field, _values) = (value, default); }
     public ImmutableArray<Constant> Values
     {
-        get => Offset == 0 ? _items : ImmutableArray.Create(_items, Offset, _items.Length - Offset);
+        get => _values is { IsDefault: false } values ? values : _values = InOneArray();
         init
         {
             _items = NotDefault(value, nameof(Values));
+            Front = null;
             Offset = 0;
         }
     }
-    internal int Count => _items.Length - Offset;
-    internal bool IsListEmpty => Offset >= _items.Length;
-    internal Constant ElementAt(int index) => _items[Offset + index];
+    internal int Count => (Front?.Count ?? 0) + _items.Length - Offset;
+    internal bool IsListEmpty => Front is null && Offset >= _items.Length;
+    internal Constant Head => Front is null ? _items[Offset] : Front.Item;
+    internal Constant ElementAt(int index) => Values[index];
     public override ConstantType ConstantType => new ListType(ItemType);
+
+    internal ListConstant Cons(Constant item) => this with { Front = new(item, Front) };
+
+    // The list without its first count items, of which it has at least that many.
+    internal ListConstant Drop(int count)
+    {
+        Cell? front = Front;
+        for (; count > 0 && front is not null; count--)
+        {
+            front = front.Next;
+        }
+
+        return this with { Front = front, Offset = Offset + count };
+    }
+
+    // The items in one array, which this list does not keep.
+    internal ImmutableArray<Constant> InOneArray()
+    {
+        if (Front is null && Offset == 0)
+        {
+            return _items;
+        }
+
+        ImmutableArray<Constant>.Builder all = ImmutableArray.CreateBuilder<Constant>(Count);
+        for (Cell? cell = Front; cell is not null; cell = cell.Next)
+        {
+            all.Add(cell.Item);
+        }
+
+        all.AddRange(_items.AsSpan(Offset..));
+        return all.MoveToImmutable();
+    }
 
     public bool Equals(ListConstant? other) => ContentEquals(this, other);
 
@@ -337,11 +385,13 @@ public sealed record TokenEntry(ReadOnlyMemory<byte> Name, BigInteger Quantity)
 
 public sealed record CurrencyEntry(ReadOnlyMemory<byte> Currency, ImmutableArray<TokenEntry> Tokens)
 {
+    internal SharedItems<TokenEntry> Items { get; init; } = new(Constant.NotDefault(Tokens, nameof(Tokens)));
+
     public ImmutableArray<TokenEntry> Tokens
     {
-        get;
-        init => field = Constant.NotDefault(value, nameof(Tokens));
-    } = Constant.NotDefault(Tokens, nameof(Tokens));
+        get => Items.Array;
+        init => Items = new(Constant.NotDefault(value, nameof(Tokens)));
+    }
 
     public bool Equals(CurrencyEntry? other) =>
         other is not null && Currency.Span.SequenceEqual(other.Currency.Span) && Tokens.AsSpan().SequenceEqual(other.Tokens.AsSpan());
@@ -361,11 +411,13 @@ public sealed record CurrencyEntry(ReadOnlyMemory<byte> Currency, ImmutableArray
 
 public sealed record LedgerValue(ImmutableArray<CurrencyEntry> Entries)
 {
+    internal SharedItems<CurrencyEntry> Items { get; init; } = new(Constant.NotDefault(Entries, nameof(Entries)));
+
     public ImmutableArray<CurrencyEntry> Entries
     {
-        get;
-        init => field = Constant.NotDefault(value, nameof(Entries));
-    } = Constant.NotDefault(Entries, nameof(Entries));
+        get => Items.Array;
+        init => Items = new(Constant.NotDefault(value, nameof(Entries)));
+    }
 
     internal const int MaxKeyLength = 32;
     internal static readonly BigInteger QuantityMax = (BigInteger.One << 127) - 1;
@@ -379,7 +431,7 @@ public sealed record LedgerValue(ImmutableArray<CurrencyEntry> Entries)
     // A record's copy constructor runs no field initializer, so a `with` copy sets its counts to unknown here.
     private LedgerValue(LedgerValue original)
     {
-        Entries = original.Entries;
+        Items = original.Items;
         _maxTokens = -1;
         _size = -1;
         _negatives = -1;
@@ -451,22 +503,24 @@ public sealed record LedgerValue(ImmutableArray<CurrencyEntry> Entries)
 
     // The value after one token list went from oldTokens to newTokens entries (0 for a currency added or removed), with its new negative count.
     // It reads no count, so it never walks: an unknown count stays unknown, and the largest list shrinking makes the largest unknown.
-    internal LedgerValue Changed(ImmutableArray<CurrencyEntry> entries, int oldTokens, int newTokens, long negatives) =>
-        new(entries)
+    internal LedgerValue Changed(ImmutableList<CurrencyEntry> entries, int oldTokens, int newTokens, long negatives) =>
+        new([])
         {
+            Items = new(entries),
             _size = _size < 0 ? -1 : _size + newTokens - oldTokens,
             _maxTokens = _maxTokens < 0 || (newTokens < oldTokens && oldTokens == _maxTokens) ? -1 : Math.Max(_maxTokens, newTokens),
             _negatives = negatives
         };
 
+    // Both counts walk every currency. On a changed value they read InOneArray, which keeps no array: Entries would keep one that a price by depth does not pay for.
     private (int MaxTokens, long Size) Measure()
     {
         int maxTokens = 0;
         long size = 0;
-        foreach (CurrencyEntry entry in Entries)
+        foreach (CurrencyEntry entry in Items.InOneArray)
         {
-            maxTokens = Math.Max(maxTokens, entry.Tokens.Length);
-            size += entry.Tokens.Length;
+            maxTokens = Math.Max(maxTokens, entry.Items.Count);
+            size += entry.Items.Count;
         }
         _maxTokens = maxTokens;
         _size = size;
@@ -476,9 +530,9 @@ public sealed record LedgerValue(ImmutableArray<CurrencyEntry> Entries)
     private long CountNegatives()
     {
         long negatives = 0;
-        foreach (CurrencyEntry entry in Entries)
+        foreach (CurrencyEntry entry in Items.InOneArray)
         {
-            foreach (TokenEntry token in entry.Tokens)
+            foreach (TokenEntry token in entry.Items.InOneArray)
             {
                 negatives += token.Quantity.Sign < 0 ? 1 : 0;
             }

@@ -707,7 +707,7 @@ public sealed partial class CborSerializerCodeGen
 
                 _ = sb.AppendLine("}");
                 _ = EmitBreak(sb, $"{propertyName}IsIndefinite", typePath, "array");
-                _ = sb.AppendLine($"{propertyName} = {propertyName}TempList;");
+                _ = sb.AppendLine($"{propertyName} = {ListAsMember(metadata, $"{propertyName}TempList")};");
                 _ = sb.AppendLine($"if ({propertyName}IsIndefinite)");
                 _ = sb.AppendLine("{");
                 _ = sb.AppendLine($"    global::Chrysalis.Codec.Serialization.IndefiniteStateTracker.SetIndefinite({propertyName});");
@@ -910,6 +910,8 @@ public sealed partial class CborSerializerCodeGen
             GetListArityBounds(metadata, out int min, out int max);
             string arity = min == max ? $"{max}" : $"{min}..{max}";
             _ = sb.AppendLine("int _arrayStart = data.Length - reader.Buffer.Length;");
+            // Plutus data takes no tag between a constructor's tag, or the alternative of the tag-102 form, and its field list.
+            if (metadata.SerializationType == SerializationType.Constr) { _ = sb.AppendLine(PlutusTagGuard(metadata.FullyQualifiedName, "array")); }
             _ = sb.AppendLine("reader.ReadBeginArray();");
             _ = sb.AppendLine("int arraySize = reader.ReadSize();");
             _ = sb.AppendLine("bool isIndefiniteArray = arraySize == -1;");

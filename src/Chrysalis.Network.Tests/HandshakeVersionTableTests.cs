@@ -134,6 +134,21 @@ public sealed class HandshakeVersionTableTests
         Assert.All(table.Value.Values, data => Assert.False(data.Query));
     }
 
+    /// <summary>The node-to-node default offer is versions 11 through 16, each with the given magic, initiator only, no peer sharing and the query flag off.</summary>
+    [Fact]
+    public async Task NodeToNodeDefaultOfferIsVersions11To16()
+    {
+        N2NVersionTable table = VersionTables.N2nV11AndAbove(42);
+        Assert.Equal(Enumerable.Range(11, 6), table.Value.Keys.Select(key => key.Value).Order());
+        using ProtocolReplay replay = new(ProtocolType.Handshake, Convert.FromHexString("8203a0"));
+        Handshake handshake = new(replay.Channel);
+        _ = await handshake.SendAsync(HandshakeMessages.ProposeVersions(table), CancellationToken.None);
+        // SYNTHETIC from the CDDL at ouroboros-network cardano-diffusion-2.0.0.0 (e1d9cb90f7): versions 14 to 16 share one version
+        // data of four fields (cardano-diffusion/protocols/cddl/specs/handshake-node-to-node-v14.cddl:11,17,21 and
+        // node-to-node-version-data-v14.cddl:5).
+        Assert.Equal(Convert.FromHexString("8200a60b84182af500f40c84182af500f40d84182af500f40e84182af500f40f84182af500f41084182af500f4"), replay.ReadSentPayload());
+    }
+
     /// <summary>Both send APIs reject a duplicate-key reply, not just a hand-built offer.</summary>
     /// <param name="generic">Whether to use the generic send API.</param>
     [Theory]

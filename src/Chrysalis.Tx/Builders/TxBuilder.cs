@@ -1,6 +1,7 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
@@ -61,6 +62,7 @@ public class TxBuilder
     private ulong? _validFrom;
     private ulong? _validUntil;
     private int? _networkId;
+    private Era? _era;
     private readonly List<KeyHash> _requiredSigners = [];
     private readonly Dictionary<ulong, TransactionMetadatum> _metadata = [];
     private CoinSelectionStrategy _coinSelectionStrategy = CoinSelectionStrategy.LargestFirst;
@@ -247,21 +249,28 @@ public class TxBuilder
         return this;
     }
 
-    /// <summary>Register a stake credential.</summary>
+    /// <summary>Register a stake credential with the certificate that states no deposit, which TxBuilder refuses from protocol version 12 (<see cref="TransactionRule.CertificateWithoutDeposit"/>): there use <see cref="AddRegisterStake(Credential, ulong)"/>.</summary>
     public TxBuilder AddRegisterStake(Credential credential)
     {
         _certificateDirectives.Add(new CertificateDirective(StakeRegistration.Create(credential)));
         return this;
     }
 
-    /// <summary>Deregister a stake credential.</summary>
+    /// <summary>Register a stake credential and state the deposit it pays, the protocol parameters' <c>KeyDeposit</c>. The credential's key signs; for a script give <see cref="AddCertificate(Certificate, Script, ICborType)"/> a <see cref="RegCert"/>.</summary>
+    public TxBuilder AddRegisterStake(Credential credential, ulong deposit)
+    {
+        _certificateDirectives.Add(new CertificateDirective(RegCert.Create(credential, deposit)));
+        return this;
+    }
+
+    /// <summary>Deregister a stake credential with the certificate that states no deposit, which TxBuilder refuses from protocol version 12 (<see cref="TransactionRule.CertificateWithoutDeposit"/>): there use <see cref="AddDeregisterStake(Credential, ulong)"/>.</summary>
     public TxBuilder AddDeregisterStake(Credential credential)
     {
         _certificateDirectives.Add(new CertificateDirective(StakeDeregistration.Create(credential)));
         return this;
     }
 
-    /// <summary>Deregister a stake credential with script witness.</summary>
+    /// <summary>Deregister a stake credential with script witness, with the certificate that states no deposit, which TxBuilder refuses from protocol version 12: there use <see cref="AddDeregisterStake(Credential, ulong, Script, ICborType)"/>.</summary>
     public TxBuilder AddDeregisterStake(Credential credential, Script script, ICborType redeemer)
     {
         ArgumentNullException.ThrowIfNull(redeemer);
@@ -440,6 +449,14 @@ public class TxBuilder
         return this;
     }
 
+    /// <summary>Set the era whose form the transaction is written in, as <see cref="TransactionBuilder.SetEra"/> does: Conway, the default, or Dijkstra. A draft keeps its own era unless this is called.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The era is another one.</exception>
+    public TxBuilder SetEra(Era era)
+    {
+        _era = TransactionBuilder.Written(era);
+        return this;
+    }
+
     /// <summary>Add a required signer.</summary>
     public TxBuilder AddRequiredSigner(KeyHash signer)
     {
@@ -527,6 +544,7 @@ public class TxBuilder
     /// Each call reads the protocol parameters from the provider once and keeps none of them for the next call.
     /// If what is left over is ADA alone, too little for a change output on top of the fee, and no further UTxO can be added, the change output is left out and all of it is paid as fee.
     /// If no choice of collateral leaves a return over its minimum, collateral of ADA alone is taken whole as the total collateral, with no return: the coin beyond the required collateral is at stake only if a script fails.
+    /// A change with more tokens than one output may hold (the protocol's maximum value size) is split over several outputs at the change address, each with at least its minimum coin.
     /// </summary>
     /// <param name="cancellationToken">Cancels the provider calls the completion makes; an external evaluator gets it too.</param>
     /// <exception cref="SlotConversionException">A script runs on a transaction with a validity bound and the provider has no <see cref="SlotNetworkConfig"/> for its network, or the bound is outside it.</exception>
@@ -600,6 +618,11 @@ public class TxBuilder
         if (_networkId is not null)
         {
             _ = builder.SetNetworkId(_networkId.Value);
+        }
+
+        if (_era is not null)
+        {
+            _ = builder.SetEra(_era.Value);
         }
 
         if (_votingProcedures is not null)
@@ -759,7 +782,7 @@ public class TxBuilder
         _ = builder.SetFee(300_000);
         if (builder.Redeemers is { })
         {
-            PostMaryTransaction unfinished = builder.BuildPostMary();
+            Transaction unfinished = builder.BuildInEra();
             try
             {
                 _ = await EvaluateScripts(builder, unfinished, DistinctInputs(spending.Concat(referenceInputs)), cancellationToken).ConfigureAwait(false);
@@ -852,7 +875,7 @@ public class TxBuilder
         bool Held(ScriptHash hash) => ResolveScriptFromOutputs(holders, hash) is { };
     }
 
-    internal async Task<PostMaryTransaction?> Finalize(
+    internal async Task<Transaction?> Finalize(
         TransactionBuilder builder, string changeAddress, List<ResolvedInput> resolvedInputs, List<ResolvedInput> allUtxos,
         List<ResolvedInput> collateralPool, List<ResolvedInput> spare, bool evaluate = true, CancellationToken cancellationToken = default)
     {
@@ -867,7 +890,7 @@ public class TxBuilder
         return await Balance(builder, changeAddress, resolvedInputs, allUtxos, collateralPool, builder.CollateralInputs is null ? [.. resolvedInputs] : [], scripts, spare, inPlace: false, evaluate, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<PostMaryTransaction?> Balance(TransactionBuilder builder, string changeAddress,
+    private async Task<Transaction?> Balance(TransactionBuilder builder, string changeAddress,
         List<ResolvedInput> spending, List<ResolvedInput> allUtxos, List<ResolvedInput> collateralPool, List<ResolvedInput> namedInputs,
         List<Script> scripts, List<ResolvedInput> pool, bool inPlace, bool evaluate, CancellationToken cancellationToken)
     {
@@ -911,7 +934,7 @@ public class TxBuilder
 
             List<ResolvedInput> prices = [.. spending, .. allUtxos, .. collateralPool];
             FeeInputs inputs = new(Budget: budget, Padding: _feePadding, MinimumFee: _minimumFee ?? 0);
-            FeeResult fee = TransactionBuilderExtensions.PriceStructure(builder, prices, inputs, 0, out PostMaryTransaction result);
+            FeeResult fee = TransactionBuilderExtensions.PriceStructure(builder, prices, inputs, 0, out Transaction result);
             if (fee.Status != FeeStatus.Balanced)
             {
                 (EarlierFee, LaterFee) = (LaterFee, fee.FeeHint);
@@ -962,7 +985,7 @@ public class TxBuilder
             }
         }
 
-        PostMaryTransaction Sized(PostMaryTransaction transaction, ulong ledgerSize)
+        Transaction Sized(Transaction transaction, ulong ledgerSize)
         {
             ThrowFirst(TransactionValidator.Sizes(builder, ledgerSize));
             return transaction;
@@ -1142,7 +1165,7 @@ public class TxBuilder
     /// <summary>
     /// Evaluates scripts using the external evaluator if provided, otherwise the built-in Plutus VM.
     /// </summary>
-    private async Task<bool> EvaluateScripts(TransactionBuilder builder, PostMaryTransaction transaction, List<ResolvedInput> resolvedInputs, CancellationToken cancellationToken)
+    private async Task<bool> EvaluateScripts(TransactionBuilder builder, Transaction transaction, List<ResolvedInput> resolvedInputs, CancellationToken cancellationToken)
     {
         IReadOnlyList<Plutus.VM.Models.EvaluationResult> evaluated;
         if (_evaluator is { } evaluator)
@@ -1151,13 +1174,10 @@ public class TxBuilder
         }
         else
         {
-            if (transaction.Body is not ConwayTransactionBody body || transaction.Witnesses is not PostAlonzoTransactionWitnessSet witnesses)
-            {
-                throw new InvalidCastException("Expected a Conway transaction body and post-Alonzo witnesses.");
-            }
-            body = ConwayTransactionBody.Read(body.Raw); // a body read from the transaction is a view; the evaluator reads many members, so index it once
-            witnesses = PostAlonzoTransactionWitnessSet.Read(witnesses.Raw); // a witness set read from the transaction is a view; the evaluator reads many members, so index it once
-            evaluated = ScriptContextBuilder.EvaluateTx(body, witnesses, resolvedInputs,
+            // The contexts of Plutus V1 to V3 are made from Conway's types, which read a plain Dijkstra body as it is, and from the builder's witnesses in the Conway form:
+            // a Plutus V4 script there is refused, as the evaluator runs none. A body read from the transaction is a view; the evaluator reads many members, so index it once.
+            ConwayTransactionBody body = ConwayTransactionBody.Read(transaction.Body.Raw);
+            evaluated = ScriptContextBuilder.EvaluateTx(body, builder.BuildWitnessSet(), resolvedInputs,
                 await SlotsFor(body, cancellationToken).ConfigureAwait(false), builder.ProtocolParams?.CostModelsForScriptLanguage, TransactionBuilderExtensions.EvaluatorVersion(builder.ProtocolParams),
                 budget: TransactionBuilderExtensions.EvaluatorBudget(builder.ProtocolParams));
         }

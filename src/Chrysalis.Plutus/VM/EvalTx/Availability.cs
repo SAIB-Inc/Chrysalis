@@ -11,20 +11,22 @@ internal static class Availability
     internal const int Dijkstra = 12;
 
     // PlutusLedgerApi/Common/Versions.hs. AvailabilityTests compares every tag with both pinned releases.
-    // Batch 7 (tags 101 to 105) is at futurePV in every language at 1.71.0.0, so no row has it.
     private static readonly (int Language, int ProtocolVersion, DefaultFunction First, DefaultFunction Last)[] Introductions =
     [
         (1, 5, AddInteger, MkNilPairData),
         (1, VanRossem, SerialiseData, ScaleValue),
+        (1, Dijkstra, MultiIndexArray, DropPolicies),
         (2, 7, AddInteger, SerialiseData),
         (2, 8, VerifyEcdsaSecp256k1Signature, VerifySchnorrSecp256k1Signature),
         (2, 10, IntegerToByteString, ByteStringToInteger),
         (2, VanRossem, Bls12_381_G1_Add, Blake2b_224),
         (2, VanRossem, AndByteString, ScaleValue),
+        (2, Dijkstra, MultiIndexArray, DropPolicies),
         (3, 9, AddInteger, ByteStringToInteger),
         (3, 10, AndByteString, Ripemd_160),
         (3, VanRossem, ExpModInteger, ScaleValue),
-        (4, Dijkstra, AddInteger, ScaleValue)
+        (3, Dijkstra, MultiIndexArray, DropPolicies),
+        (4, Dijkstra, AddInteger, DropPolicies)
     ];
 
     internal static void Check(int plutusVersion, int protocolVersion)
@@ -69,10 +71,10 @@ internal static class Availability
         ? (pv < VanRossem ? Variant.C : pv < Dijkstra ? Variant.E : Variant.G)
         : pv < 9 ? Variant.A : pv < VanRossem ? Variant.B : pv < Dijkstra ? Variant.D : Variant.F;
 
-    // PlutusLedgerApi/Common/Eval.hs:144-148 (defaultCaserBuiltinFor).
+    // PlutusLedgerApi/Common/Eval.hs:147-151 at 1.73.0.0 (defaultCaserBuiltinFor).
     internal static Caser CaserFor(int pv, ProgramVersion version) => pv < VanRossem ? Caser.Unavailable
         : pv < Dijkstra || version.Major < 1 || (version.Major == 1 && version.Minor < 2) ? Caser.NoData : Caser.Full;
 
-    // PlutusLedgerApi/Common/Versions.hs:389-399: maxBoundsByPV applies from vanRossem (PV 11).
+    // Versions.hs at 1.71.0.0, maxBoundsByPV: from vanRossem (PV 11). 1.73.0.0 applies the limits at every version; no script submitted on chain exceeds them.
     internal static bool DecodeLimits(int pv) => pv >= VanRossem;
 }

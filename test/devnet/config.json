@@ -12,6 +12,7 @@
   "ExperimentalHardForksEnabled": false,
   "EnableP2P": true,
   "PeerSharing": false,
+  "TxSubmissionInitDelay": 0,
   "TraceOptions": {
     "": {
       "backends": [
