@@ -1,4 +1,5 @@
 using Chrysalis.Codec.Serialization;
+using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 
@@ -26,5 +27,13 @@ internal static class CertificateCredential
         UpdateDrepCert c => c.DRepCredential,
         GenesisKeyDelegation or MoveInstantaneousRewardsCert => throw new NotSupportedException("Pre-Conway certificate is not supported."),
         null => throw CborUnionWire.Uninitialized(nameof(Certificate))
+    };
+
+    // The operator and the owners of a pool registration, of ten elements or of eleven with a BLS key; null for any other certificate.
+    internal static (PoolId Operator, CborList<KeyHash> Owners)? Pool(Certificate certificate) => certificate switch
+    {
+        PoolRegistration registration => (registration.Operator, registration.PoolOwners),
+        PoolRegistrationWithBlsKey registration => (registration.Operator, registration.PoolOwners),
+        _ => null
     };
 }

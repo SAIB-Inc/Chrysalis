@@ -96,10 +96,10 @@ public sealed class WitnessRequirements
         }
         foreach (Certificate certificate in certificates)
         {
-            if (certificate is PoolRegistration registration)
+            if (CertificateCredential.Pool(certificate) is { } registered)
             {
-                AddCredential(false, registration.Operator.AsSpan());
-                foreach (KeyHash owner in registration.PoolOwners)
+                AddCredential(false, registered.Operator.AsSpan());
+                foreach (KeyHash owner in registered.Owners)
                 {
                     AddCredential(false, owner.AsSpan());
                 }

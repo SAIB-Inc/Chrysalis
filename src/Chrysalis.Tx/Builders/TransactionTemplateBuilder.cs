@@ -313,7 +313,7 @@ public sealed class TransactionTemplateBuilder<T>
         return this;
     }
 
-    private async Task<PostMaryTransaction> EvaluateTemplate(T param, bool eval, CancellationToken cancellationToken)
+    private async Task<Transaction> EvaluateTemplate(T param, bool eval, CancellationToken cancellationToken)
     {
         BuildRun run = new();
         while (true)
@@ -330,7 +330,7 @@ public sealed class TransactionTemplateBuilder<T>
         }
     }
 
-    private async Task<PostMaryTransaction?> Attempt(T param, bool eval, BuildRun run, CancellationToken cancellationToken)
+    private async Task<Transaction?> Attempt(T param, bool eval, BuildRun run, CancellationToken cancellationToken)
     {
         BuildContext context = new()
         {
@@ -536,7 +536,7 @@ public sealed class TransactionTemplateBuilder<T>
         {
             _ = finalizer.SetMinimumFee(minimumFee);
         }
-        PostMaryTransaction? result = await finalizer.Finalize(context.TxBuilder, changeAddrBech32, spending, allUtxos,
+        Transaction? result = await finalizer.Finalize(context.TxBuilder, changeAddrBech32, spending, allUtxos,
             prioritizedInputsForCollateral, spare, eval, cancellationToken).ConfigureAwait(false);
         if (!result.HasValue)
         {
@@ -637,7 +637,7 @@ public sealed class TransactionTemplateBuilder<T>
                     _ = context.TxBuilder.RedeemerSet.AddCert(certIndex, redeemer);
                 }
 
-                if (certOptions.UpdatesRegisteredPool && certificate is PoolRegistration pool)
+                if (certOptions.UpdatesRegisteredPool && CertificateCredential.Pool(certificate) is { } pool)
                 {
                     _ = context.UpdatedPools.Add(pool.Operator);
                 }
