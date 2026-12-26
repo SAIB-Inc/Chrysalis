@@ -646,7 +646,7 @@ public sealed class CekMachine
                 return (TagOf(i.Value, numBranches), null, 0);
 
             case DataConstant { Value: UplcDataConstr constr } when allowData:
-                return (TagOf(constr.Tag, numBranches), [new VConstant(Builtins.DataBuiltins.ConstrFields(constr))], 1);
+                return (TagOf(constr.Tag, numBranches), [new VConstant(constr.List)], 1);
 
             case DataConstant:
                 throw new EvaluationException(allowData
@@ -695,8 +695,8 @@ public sealed class CekMachine
                 }
 
                 return (0UL, [
-                    new VConstant(list.ElementAt(0)),
-                    new VConstant(list with { Offset = list.Offset + 1 })], 2);
+                    new VConstant(list.Head),
+                    new VConstant(list.Drop(1))], 2);
 
             default:
                 throw new EvaluationException(

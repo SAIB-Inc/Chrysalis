@@ -1,6 +1,4 @@
 // Contains code adapted from Blaze (Apache-2.0); changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
-using System.Collections.Immutable;
-using System.Numerics;
 using Chrysalis.Plutus.Cek;
 using Chrysalis.Plutus.Types;
 using static Chrysalis.Plutus.Builtins.BuiltinHelpers;
@@ -9,65 +7,12 @@ namespace Chrysalis.Plutus.Builtins;
 
 internal static class DataBuiltins
 {
-    internal static CekValue ConstrData(CekValue[] args)
-    {
-        BigInteger tag = UnwrapInteger(args[0]);
-        Constant[] fieldConstants = UnwrapList(args[1]);
-        ImmutableArray<UplcData>.Builder fields =
-            ImmutableArray.CreateBuilder<UplcData>(fieldConstants.Length);
-        foreach (Constant c in fieldConstants)
-        {
-            if (c is not DataConstant d)
-            {
-                throw new EvaluationException(
-                    $"constrData: expected list of data, got {c.GetType().Name}");
-            }
+    // BuiltinBounds has checked the type of the list. Constr, Map and List wrap and unwrap one list, as in the node (Default/Builtins.hs:1763-1838).
+    internal static CekValue ConstrData(CekValue[] args) => DataResult(new UplcDataConstr(UnwrapInteger(args[0]), UnwrapListConstant(args[1])));
 
-            fields.Add(d.Value);
-        }
+    internal static CekValue MapData(CekValue[] args) => DataResult(new UplcDataMap(UnwrapListConstant(args[0])));
 
-        return DataResult(new UplcDataConstr(tag, fields.MoveToImmutable()));
-    }
-
-    internal static CekValue MapData(CekValue[] args)
-    {
-        Constant[] pairConstants = UnwrapList(args[0]);
-        ImmutableArray<(UplcData Key, UplcData Value)>.Builder entries =
-            ImmutableArray.CreateBuilder<(UplcData, UplcData)>(pairConstants.Length);
-        foreach (Constant c in pairConstants)
-        {
-            if (c is not PairConstant p
-                || p.First is not DataConstant dk
-                || p.Second is not DataConstant dv)
-            {
-                throw new EvaluationException(
-                    $"mapData: expected list of pair<data,data>, got {c.GetType().Name}");
-            }
-
-            entries.Add((dk.Value, dv.Value));
-        }
-
-        return DataResult(new UplcDataMap(entries.MoveToImmutable()));
-    }
-
-    internal static CekValue ListData(CekValue[] args)
-    {
-        Constant[] elConstants = UnwrapList(args[0]);
-        ImmutableArray<UplcData>.Builder values =
-            ImmutableArray.CreateBuilder<UplcData>(elConstants.Length);
-        foreach (Constant c in elConstants)
-        {
-            if (c is not DataConstant d)
-            {
-                throw new EvaluationException(
-                    $"listData: expected list of data, got {c.GetType().Name}");
-            }
-
-            values.Add(d.Value);
-        }
-
-        return DataResult(new UplcDataList(values.MoveToImmutable()));
-    }
+    internal static CekValue ListData(CekValue[] args) => DataResult(new UplcDataList(UnwrapListConstant(args[0])));
 
     internal static CekValue IData(CekValue[] args) => DataResult(new UplcDataInteger(UnwrapInteger(args[0])));
 
@@ -86,20 +31,7 @@ internal static class DataBuiltins
             ConstantType.PlutusInteger,
             new ListType(ConstantType.PlutusData),
             new IntegerConstant(constr.Tag),
-            ConstrFields(constr)));
-    }
-
-    /// <summary>The fields of a constructor as the <c>list data</c> that <c>unConstrData</c> returns and a case on a Data constructor passes.</summary>
-    internal static ListConstant ConstrFields(UplcDataConstr constr)
-    {
-        ImmutableArray<Constant>.Builder fieldConstants =
-            ImmutableArray.CreateBuilder<Constant>(constr.Fields.Length);
-        foreach (UplcData f in constr.Fields)
-        {
-            fieldConstants.Add(new DataConstant(f));
-        }
-
-        return new ListConstant(ConstantType.PlutusData, fieldConstants.MoveToImmutable());
+            constr.List));
     }
 
     internal static CekValue UnMapData(CekValue[] args)
@@ -111,20 +43,7 @@ internal static class DataBuiltins
                 $"unMapData: expected map data, got {d.GetType().Name}");
         }
 
-        ImmutableArray<Constant>.Builder pairs =
-            ImmutableArray.CreateBuilder<Constant>(map.Entries.Length);
-        foreach ((UplcData key, UplcData value) in map.Entries)
-        {
-            pairs.Add(new PairConstant(
-                ConstantType.PlutusData,
-                ConstantType.PlutusData,
-                new DataConstant(key),
-                new DataConstant(value)));
-        }
-
-        return new VConstant(new ListConstant(
-            new PairType(ConstantType.PlutusData, ConstantType.PlutusData),
-            pairs.MoveToImmutable()));
+        return new VConstant(map.List);
     }
 
     internal static CekValue UnListData(CekValue[] args)
@@ -136,16 +55,7 @@ internal static class DataBuiltins
                 $"unListData: expected list data, got {d.GetType().Name}");
         }
 
-        ImmutableArray<Constant>.Builder constants =
-            ImmutableArray.CreateBuilder<Constant>(list.Values.Length);
-        foreach (UplcData v in list.Values)
-        {
-            constants.Add(new DataConstant(v));
-        }
-
-        return new VConstant(new ListConstant(
-            ConstantType.PlutusData,
-            constants.MoveToImmutable()));
+        return new VConstant(list.List);
     }
 
     internal static CekValue UnIData(CekValue[] args)
