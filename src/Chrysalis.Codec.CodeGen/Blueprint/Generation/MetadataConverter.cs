@@ -107,8 +107,8 @@ internal static class MetadataConverter
             ShouldPreserveRaw: true
         )
         {
-            // A tuple member is an untagged array, so it takes no tag (Parser.WithPlutusBoundedBytesSize); a recursive $ref is a stub that holds the type in Target.
-            Properties = new(fields.Select(field => ConvertField(ns, field) with { PlutusKind = (field.Type.Target ?? field.Type).Category == TypeCategory.Tuple ? "array" : null }))
+            // A tuple or list member is an untagged array, so it takes no tag (Parser.WithPlutusBoundedBytesSize); a recursive $ref is a stub that holds the type in Target.
+            Properties = new(fields.Select(field => ConvertField(ns, field) with { PlutusKind = (field.Type.Target ?? field.Type).Category is TypeCategory.Tuple or TypeCategory.List ? "array" : null }))
         };
 
     private static SerializablePropertyMetadata ConvertField(string ns, ResolvedField field)

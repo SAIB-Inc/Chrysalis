@@ -165,6 +165,17 @@ public class ShapesBlueprintTests
         Assert.Equal((3, "array", "semantic tag"), (refusal.Offset, refusal.Expected, refusal.Actual));
     }
 
+    // Hand-made bytes, not Aiken output: All is constructor 1 (D87A) with indefinite fields (9F..FF); its policies are a definite list (81) of constructor 0 with the one-byte hash AB. conway.cddl's plutus_data has no tag 258, and plutus-core's Data decoder reads a list from a bare list header.
+    [Fact]
+    public void ListMemberOfAConstructorTakesNoSetTag()
+    {
+        _ = Assert.Single(Shape.All.Read(Convert.FromHexString("D87A9F81D8799F41ABFFFF")).Policies);
+
+        // Set tag 258 where the list stands: a set, not Plutus data.
+        CborDecodeException refusal = Assert.Throws<CborDecodeException>(() => Shape.All.Read(Convert.FromHexString("D87A9FD9010281D8799F41ABFFFF")));
+        Assert.Equal((3, "array", "semantic tag"), (refusal.Offset, refusal.Expected, refusal.Actual));
+    }
+
     [Fact]
     public void PolicyRecursiveUnionIsGenerated()
     {

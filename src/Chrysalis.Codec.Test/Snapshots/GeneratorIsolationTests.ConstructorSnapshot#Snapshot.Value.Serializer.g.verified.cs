@@ -54,6 +54,7 @@ if (_constrIndexRaw == 102) { constrIndex = CborUnionWire.ReadAlternative(ref re
     if (constrIndex != 2) throw CborError.Decode(data, _constrIndexStart, "Snapshot.Value", "constructor 2", constrIndex); }
 else if (_constrIndexRaw != 123) throw CborError.DecodeTag("Snapshot.Value", "tag 123", _constrIndexRaw);
 int _arrayStart = data.Length - reader.Buffer.Length;
+if (!reader.Buffer.IsEmpty && (reader.Buffer[0] >> 5) == 6) throw CborError.Decode(data, data.Length - reader.Buffer.Length, "Snapshot.Value", "array");
 reader.ReadBeginArray();
 int arraySize = reader.ReadSize();
 bool isIndefiniteArray = arraySize == -1;
