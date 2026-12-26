@@ -31,7 +31,7 @@ dotnet add package Chrysalis.Tx.Providers.Ouroboros --prerelease # Local-node pr
 dotnet add package Chrysalis.Tx.Providers.UtxoRpc --prerelease # Optional UTxO RPC provider
 ```
 
-With `ImplicitUsings` on, `Chrysalis.Codec`, `Chrysalis.Network`, `Chrysalis.Tx` and `Chrysalis.Wallet` each add a set of their namespaces as global usings to a project that references them directly, and `Chrysalis` adds those of all four (the [migration guide](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/MIGRATION.md#1-packages-and-setup) lists them); `<ChrysalisImplicitUsings>false</ChrysalisImplicitUsings>` in the project turns them off.
+With `ImplicitUsings` on, `Chrysalis.Codec`, `Chrysalis.Network`, `Chrysalis.Tx` and `Chrysalis.Wallet` each add a set of their namespaces as global usings to a project that references them directly, and `Chrysalis` adds those of all four (the [migration guide](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/docs/MIGRATION.md#1-packages-and-setup) lists them); `<ChrysalisImplicitUsings>false</ChrysalisImplicitUsings>` in the project turns them off.
 
 ## Packages
 
@@ -54,7 +54,7 @@ These are SAIB's NuGet ids. `Chrysalis.Cbor` on NuGet belongs to another owner a
 
 `Chrysalis.Tx.Providers.Blockfrost` speaks the Blockfrost API, which other servers offer too: Demeter by TxPipe, Dolos, or your own. Pass that server's base address, with `/api/v0` only if the server has it. blockfrost.io's own service ends: Preview on 15 December 2026, Preprod on 30 December 2026, Mainnet on 31 January 2027.
 
-Moving from 1.x? The [migration guide](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/MIGRATION.md) lists the package, namespace and API changes.
+Moving from 1.x? The [migration guide](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/docs/MIGRATION.md) lists the package, namespace and API changes.
 
 ## UTxO RPC
 
@@ -174,7 +174,7 @@ If a `[CborUnion]` needs a wire discriminator the generator cannot infer, declar
 
 ## Transaction Building
 
-This is the `TxBuilder` part of [samples/SendAda](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/samples/SendAda/Program.cs), whose project references `Chrysalis.Tx` and `Chrysalis.Tx.Providers.Kupmios` with `ImplicitUsings` on. The same sample builds the payment with `TransactionBuilder` and `CalculateFee`, and with a template. The other [samples](https://github.com/SAIB-Inc/Chrysalis/tree/v2.0.0-alpha/samples) mint a token, spend from a Plutus script, submit through a node and more.
+This is the `TxBuilder` part of [samples/SendAda](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/samples/SendAda/Program.cs), whose project references `Chrysalis.Tx` and `Chrysalis.Tx.Providers.Kupmios` with `ImplicitUsings` on. The same sample builds the payment with `TransactionBuilder` and `CalculateFee`, and with a template. The other [samples](https://github.com/SAIB-Inc/Chrysalis/tree/v2.0.1-alpha/samples) mint a token, spend from a Plutus script, submit through a node and more.
 
 ```csharp
 using System.Globalization;
@@ -293,16 +293,16 @@ await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
 
 | Node | Connection | Era, protocol version | What works |
 |---|---|---|---|
-| 11.1.3 on Preprod | node-to-client, versions 20 and 22 | Conway, 11.0 | Chain sync, the tip, era, protocol parameter and UTxO queries, transaction submission and the mempool monitor ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/src/Chrysalis.Network.Tests/Fixtures/Preprod/README.md)) |
+| 11.1.3 on Preprod | node-to-client, versions 20 and 22 | Conway, 11.0 | Chain sync, the tip, era, protocol parameter and UTxO queries, transaction submission and the mempool monitor ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.Network.Tests/Fixtures/Preprod/README.md)) |
 | 11.1.3 on Preprod | node-to-node | Conway, 11.0 | Block fetch (same captures) |
-| 11.2.1 on a private network | node-to-client, version 23 only | | The handshake; the node refuses Chrysalis 1.7.14, which stops at version 20 ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/src/Chrysalis.Network.Tests/Fixtures/Handshake/README.md)) |
-| 11.2.1 on DijkstraNet | both | Conway, then Dijkstra, 12.0 | Blocks on both sides of the fork and the protocol parameter query ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/src/Chrysalis.IntegrationTests/Golden/Dijkstra/README.md)) |
+| 11.2.1 on a private network | node-to-client, version 23 only | | The handshake; the node refuses Chrysalis 1.7.14, which stops at version 20 ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.Network.Tests/Fixtures/Handshake/README.md)) |
+| 11.2.1 on DijkstraNet | both | Conway, then Dijkstra, 12.0 | Blocks on both sides of the fork and the protocol parameter query ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.IntegrationTests/Golden/Dijkstra/README.md)) |
 
-The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/src/Chrysalis.IntegrationTests/README.md) make the same calls against a running node and compare its answers with `cardano-cli`. The [devnet workflow](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/.github/workflows/devnet.yml) runs them on every pull request against node 11.1.3, at protocol versions 10 and 11.
+The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.IntegrationTests/README.md) make the same calls against a running node and compare its answers with `cardano-cli`. The [devnet workflow](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/.github/workflows/devnet.yml) runs them on every pull request against node 11.1.3, at protocol versions 10 and 11.
 
 - `LocalTxMonitor.GetMeasuresAsync` needs version 20. On versions 16 to 19 it throws `N2CVersionNotSupportedException` and sends nothing.
-- What a transaction still meets on a network past the Dijkstra fork is in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/known-issues.md#a-network-past-the-dijkstra-fork).
-- Limits of the CBOR codec are in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/known-issues.md).
+- What a transaction still meets on a network past the Dijkstra fork is in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/docs/known-issues.md#a-network-past-the-dijkstra-fork).
+- Limits of the CBOR codec are in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/docs/known-issues.md).
 
 ## Plutus VM
 
@@ -338,7 +338,7 @@ The transaction builder uses the VM automatically — no external evaluator need
 - **Source-generated CBOR dispatch** — compile-time probe-based union resolution via PeekState/PeekTag
 - **System.IO.Pipelines** — backpressure-aware async I/O with minimal buffer copies
 
-The benchmarks and how to run them are in [`benchmarks/README.md`](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/benchmarks/README.md).
+The benchmarks and how to run them are in [`benchmarks/README.md`](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/benchmarks/README.md).
 
 ## Era Support
 
@@ -360,7 +360,7 @@ The benchmarks and how to run them are in [`benchmarks/README.md`](https://githu
 3. Commit your changes: `git commit -m 'feat: add my feature'`
 4. Push and open a Pull Request
 
-Report a fault that can put coins or keys at risk, or bring down a program, privately as [SECURITY.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/SECURITY.md) says, never in a public issue; any other fault is welcome in an issue or a pull request.
+Report a fault that can put coins or keys at risk, or bring down a program, privately as [SECURITY.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/SECURITY.md) says, never in a public issue; any other fault is welcome in an issue or a pull request.
 
 ## License
 

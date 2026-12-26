@@ -51,7 +51,7 @@ The global usings, by package:
 <PackageReference Include="Chrysalis.Cbor.CodeGen" Version="1.2.1-alpha" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 
 <!-- 2.0 -->
-<PackageReference Include="Chrysalis.Codec" Version="2.0.0-alpha" />
+<PackageReference Include="Chrysalis.Codec" Version="2.0.1-alpha" />
 ```
 
 ## 2. Codec, types and names
