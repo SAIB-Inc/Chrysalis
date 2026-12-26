@@ -395,6 +395,7 @@ public class Address
     /// <param name="hex">The hex-encoded address bytes (Shelley, pointer, or Byron).</param>
     /// <returns>An <see cref="Address"/> instance.</returns>
     /// <exception cref="ArgumentException">The hex string holds no bytes, fails CIP-0019 validation, or is malformed Byron CBOR (parameter name: <c>addressBytes</c>).</exception>
+    /// <exception cref="FormatException"><paramref name="hex"/> is not hex: its length is odd, or it holds a character that is not a hex digit.</exception>
     public static Address FromHex(string hex) => new(Convert.FromHexString(hex));
 
     /// <summary>

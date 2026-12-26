@@ -93,6 +93,19 @@ public class ByteStringTagTests
         AssertRefused(Assert.Throws<CborDecodeException>(() => AnyAlt.Read(Convert.FromHexString("D879D9010280"))),
             "Chrysalis.Codec.Test.AnyAlt.Fields", 2, "array", "semantic tag");
     }
+
+    [Fact]
+    public void PlutusCborListSetTagIsWrittenButNotReadBack()
+    {
+        // Serialize writes the set tag of a list built with hasSetTag: true; Create reads back the bytes it writes, so it refuses them as Read does.
+        CborList<long> prices = CborList.Create([1L], hasSetTag: true);
+        byte[] written = CborSerializer.Serialize(new PlutusCborListDatum(prices));
+        Assert.Equal("D87981D901028101", Convert.ToHexString(written));
+        AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusCborListDatum.Read(written)),
+            "Chrysalis.Codec.Test.PlutusCborListDatum.Prices", 3, "array", "semantic tag");
+        AssertRefused(Assert.Throws<CborDecodeException>(() => PlutusCborListDatum.Create(prices)),
+            "Chrysalis.Codec.Test.PlutusCborListDatum.Prices", 3, "array", "semantic tag");
+    }
 }
 
 [PlutusData(0)]
