@@ -41,6 +41,7 @@ internal static class ExMem
     }
 
     // Both data walks stop once the total passes cap, so a total above cap is a lower bound.
+    // InOneArray keeps nothing: equalsData is charged for its smaller side only, so what the walk lays out of the other must not stay.
     internal static long DataExMem(UplcData d, long cap)
     {
         long total = 0;
@@ -52,24 +53,24 @@ internal static class ExMem
             total += 4;
             switch (current)
             {
-                case UplcDataConstr constr:
-                    for (int i = constr.Fields.Length - 1; i >= 0; i--)
+                case UplcDataConstr { InOneArray: var fields }:
+                    for (int i = fields.Length - 1; i >= 0; i--)
                     {
-                        stack.Push(constr.Fields[i]);
+                        stack.Push(fields[i]);
                     }
 
                     break;
-                case UplcDataMap map:
-                    for (int i = map.Entries.Length - 1; i >= 0; i--)
+                case UplcDataMap { InOneArray: var entries }:
+                    for (int i = entries.Length - 1; i >= 0; i--)
                     {
-                        stack.Push(map.Entries[i].Value);
-                        stack.Push(map.Entries[i].Key);
+                        stack.Push(entries[i].Value);
+                        stack.Push(entries[i].Key);
                     }
                     break;
-                case UplcDataList list:
-                    for (int i = list.Values.Length - 1; i >= 0; i--)
+                case UplcDataList { InOneArray: var values }:
+                    for (int i = values.Length - 1; i >= 0; i--)
                     {
-                        stack.Push(list.Values[i]);
+                        stack.Push(values[i]);
                     }
 
                     break;

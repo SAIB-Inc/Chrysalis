@@ -1,4 +1,5 @@
 // Contains code adapted from Blaze (Apache-2.0); changed for Chrysalis. See THIRD-PARTY-NOTICES.md.
+using System.Collections.Immutable;
 using System.Numerics;
 using Chrysalis.Crypto.Bls12381;
 using Chrysalis.Plutus.Cek;
@@ -79,8 +80,8 @@ internal static class BlsBuiltins
 
     internal static CekValue Bls12_381_G1_MultiScalarMul(CekValue[] args)
     {
-        Constant[] scalars = UnwrapList(args[0]);
-        Constant[] points = UnwrapList(args[1]);
+        ImmutableArray<Constant> scalars = UnwrapListConstant(args[0]).Values;
+        ImmutableArray<Constant> points = UnwrapListConstant(args[1]).Values;
         ValidateMsmScalars(scalars);
         int n = Math.Min(scalars.Length, points.Length);
         return n == 0
@@ -146,8 +147,8 @@ internal static class BlsBuiltins
 
     internal static CekValue Bls12_381_G2_MultiScalarMul(CekValue[] args)
     {
-        Constant[] scalars = UnwrapList(args[0]);
-        Constant[] points = UnwrapList(args[1]);
+        ImmutableArray<Constant> scalars = UnwrapListConstant(args[0]).Values;
+        ImmutableArray<Constant> points = UnwrapListConstant(args[1]).Values;
         ValidateMsmScalars(scalars);
         int n = Math.Min(scalars.Length, points.Length);
         return n == 0
@@ -215,7 +216,7 @@ internal static class BlsBuiltins
         }
     }
 
-    private static void ValidateMsmScalars(Constant[] scalars)
+    private static void ValidateMsmScalars(ImmutableArray<Constant> scalars)
     {
         foreach (Constant c in scalars)
         {
@@ -224,8 +225,8 @@ internal static class BlsBuiltins
     }
 
     private static byte[] MultiScalarMul(
-        Constant[] scalars,
-        Constant[] points,
+        ImmutableArray<Constant> scalars,
+        ImmutableArray<Constant> points,
         int n,
         Func<Constant, byte[]> pointBytes,
         Func<BigInteger, byte[], byte[]> mul,

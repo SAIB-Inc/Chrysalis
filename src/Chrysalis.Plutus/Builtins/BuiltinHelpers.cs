@@ -35,17 +35,6 @@ internal static class BuiltinHelpers
             : throw new EvaluationException(
                 $"expected data constant, got {DescribeValue(val)}");
 
-    internal static Constant[] UnwrapList(CekValue val)
-    {
-        if (val is not VConstant { Value: ListConstant l })
-        {
-            throw new EvaluationException(
-                $"expected list constant, got {DescribeValue(val)}");
-        }
-
-        return [.. l.Values];
-    }
-
     internal static ListConstant UnwrapListConstant(CekValue val) => val is VConstant { Value: ListConstant l }
             ? l
             : throw new EvaluationException(

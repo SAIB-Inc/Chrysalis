@@ -12,16 +12,7 @@ internal static class ArrayBuiltins
     internal static CekValue ListToArray(CekValue[] args)
     {
         ListConstant list = UnwrapListConstant(args[0]);
-        if (list.Offset == 0)
-        {
-            return new VConstant(new ArrayConstant(list.ItemType, list.Values));
-        }
-        ImmutableArray<Constant>.Builder builder = ImmutableArray.CreateBuilder<Constant>(list.Count);
-        for (int i = 0; i < list.Count; i++)
-        {
-            builder.Add(list.ElementAt(i));
-        }
-        return new VConstant(new ArrayConstant(list.ItemType, builder.MoveToImmutable()));
+        return new VConstant(new ArrayConstant(list.ItemType, list.Values));
     }
 
     internal static CekValue LengthOfArray(CekValue[] args) => IntegerResult(UnwrapArrayConstant(args[0]).Values.Length);
