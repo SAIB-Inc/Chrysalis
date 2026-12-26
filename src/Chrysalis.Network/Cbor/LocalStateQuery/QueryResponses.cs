@@ -3,6 +3,7 @@ using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Serialization.Attributes;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
+using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.Common;
@@ -173,3 +174,63 @@ public partial record StandardSafeZone(
 public partial record IndefiniteSafeZone(
     [CborOrder(0)] int Idx
 ) : EraSafeZone;
+
+/// <summary>
+/// The answer to the stake-account query: the accounts in consensus's one-item era-match wrapper, <c>[accounts]</c>.
+/// </summary>
+/// <param name="Accounts">The pools and rewards of the credentials asked for.</param>
+[CborSerializable]
+[CborList]
+public partial record StakeAccountsResponse(
+    [CborOrder(0)] StakeAccounts Accounts
+) : CborRecord;
+
+/// <summary>
+/// The stake accounts of the credentials asked for. <see cref="Rewards"/> has an entry for every registered credential, 0 included;
+/// an unregistered credential is in neither map.
+/// </summary>
+/// <param name="Delegations">The pool each registered credential delegates to; one that delegates to no pool is not in it.</param>
+/// <param name="Rewards">The rewards of each registered credential, in lovelace.</param>
+[CborSerializable]
+[CborList]
+public partial record StakeAccounts(
+    [CborOrder(0)] Dictionary<Credential, PoolId> Delegations,
+    [CborOrder(1)] Dictionary<Credential, ulong> Rewards
+) : CborRecord;
+
+/// <summary>
+/// The answer to the vote-delegation query, in consensus's one-item era-match wrapper: the DRep each credential asked for delegates
+/// its vote to. A credential that delegates no vote is not in it.
+/// </summary>
+/// <param name="DReps">The DRep of each credential.</param>
+[CborSerializable]
+[CborList]
+public partial record VoteDelegationsResponse(
+    [CborOrder(0)] Dictionary<Credential, DRep> DReps
+) : CborRecord;
+
+/// <summary>
+/// The answer to the DRep-state query, in consensus's one-item era-match wrapper: the state of each registered DRep asked for.
+/// </summary>
+/// <param name="States">The state of each DRep, by its credential.</param>
+[CborSerializable]
+[CborList]
+public partial record DRepStatesResponse(
+    [CborOrder(0)] Dictionary<Credential, DRepState> States
+) : CborRecord;
+
+/// <summary>
+/// The state of one registered DRep.
+/// </summary>
+/// <param name="ExpiryEpoch">The epoch after which the DRep counts as inactive, unless it votes or updates before.</param>
+/// <param name="Anchor">The DRep's anchor, a list of none or one.</param>
+/// <param name="Deposit">The deposit paid at registration, in lovelace.</param>
+/// <param name="Delegators">The stake credentials that delegate their vote to this DRep.</param>
+[CborSerializable]
+[CborList]
+public partial record DRepState(
+    [CborOrder(0)] ulong ExpiryEpoch,
+    [CborOrder(1)] CborList<Anchor> Anchor,
+    [CborOrder(2)] ulong Deposit,
+    [CborOrder(3)] CborList<Credential> Delegators
+) : CborRecord;

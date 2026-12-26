@@ -279,6 +279,9 @@ NodeClient node = await NodeClient.ConnectAsync("/ipc/node.socket", NetworkType.
 
 var tip = await node.LocalStateQuery.GetTipAsync();
 var utxos = await node.LocalStateQuery.GetUtxosByAddressAsync([addressBytes]);
+var accounts = await node.LocalStateQuery.GetStakeAccountsAsync([stakeCredential]); // rewards and pool of each credential
+var votes = await node.LocalStateQuery.GetVoteDelegationsAsync([stakeCredential]); // the DRep each credential votes with
+var dreps = await node.LocalStateQuery.GetDRepStatesAsync([]); // an empty list asks for every DRep
 var result = await node.LocalTxSubmit.SubmitTxAsync(new SubmitTx(0, new EraTx(6, new CborEncodedValue(signedTxBytes)))); // era 6 is Conway
 if (result is RejectTx rejected) { Console.WriteLine($"Refused: {rejected.Describe()}"); }
 
@@ -302,6 +305,7 @@ The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/
 
 - `LocalTxMonitor.GetMeasuresAsync` needs version 20. On versions 16 to 19 it throws `N2CVersionNotSupportedException` and sends nothing.
 - What a transaction still meets on a network past the Dijkstra fork is in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/docs/known-issues.md#a-network-past-the-dijkstra-fork).
+- The stake account, vote delegation and DRep state helpers read Conway and Dijkstra; in an earlier era they throw `InvalidOperationException` after the era query and do not send their own query.
 - Limits of the CBOR codec are in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/docs/known-issues.md).
 
 ## Plutus VM
