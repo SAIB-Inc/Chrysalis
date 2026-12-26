@@ -385,11 +385,13 @@ public sealed record TokenEntry(ReadOnlyMemory<byte> Name, BigInteger Quantity)
 
 public sealed record CurrencyEntry(ReadOnlyMemory<byte> Currency, ImmutableArray<TokenEntry> Tokens)
 {
+    internal SharedItems<TokenEntry> Items { get; init; } = new(Constant.NotDefault(Tokens, nameof(Tokens)));
+
     public ImmutableArray<TokenEntry> Tokens
     {
-        get;
-        init => field = Constant.NotDefault(value, nameof(Tokens));
-    } = Constant.NotDefault(Tokens, nameof(Tokens));
+        get => Items.Array;
+        init => Items = new(Constant.NotDefault(value, nameof(Tokens)));
+    }
 
     public bool Equals(CurrencyEntry? other) =>
         other is not null && Currency.Span.SequenceEqual(other.Currency.Span) && Tokens.AsSpan().SequenceEqual(other.Tokens.AsSpan());
@@ -409,11 +411,13 @@ public sealed record CurrencyEntry(ReadOnlyMemory<byte> Currency, ImmutableArray
 
 public sealed record LedgerValue(ImmutableArray<CurrencyEntry> Entries)
 {
+    internal SharedItems<CurrencyEntry> Items { get; init; } = new(Constant.NotDefault(Entries, nameof(Entries)));
+
     public ImmutableArray<CurrencyEntry> Entries
     {
-        get;
-        init => field = Constant.NotDefault(value, nameof(Entries));
-    } = Constant.NotDefault(Entries, nameof(Entries));
+        get => Items.Array;
+        init => Items = new(Constant.NotDefault(value, nameof(Entries)));
+    }
 
     internal const int MaxKeyLength = 32;
     internal static readonly BigInteger QuantityMax = (BigInteger.One << 127) - 1;
@@ -427,7 +431,7 @@ public sealed record LedgerValue(ImmutableArray<CurrencyEntry> Entries)
     // A record's copy constructor runs no field initializer, so a `with` copy sets its counts to unknown here.
     private LedgerValue(LedgerValue original)
     {
-        Entries = original.Entries;
+        Items = original.Items;
         _maxTokens = -1;
         _size = -1;
         _negatives = -1;
@@ -499,22 +503,24 @@ public sealed record LedgerValue(ImmutableArray<CurrencyEntry> Entries)
 
     // The value after one token list went from oldTokens to newTokens entries (0 for a currency added or removed), with its new negative count.
     // It reads no count, so it never walks: an unknown count stays unknown, and the largest list shrinking makes the largest unknown.
-    internal LedgerValue Changed(ImmutableArray<CurrencyEntry> entries, int oldTokens, int newTokens, long negatives) =>
-        new(entries)
+    internal LedgerValue Changed(ImmutableList<CurrencyEntry> entries, int oldTokens, int newTokens, long negatives) =>
+        new([])
         {
+            Items = new(entries),
             _size = _size < 0 ? -1 : _size + newTokens - oldTokens,
             _maxTokens = _maxTokens < 0 || (newTokens < oldTokens && oldTokens == _maxTokens) ? -1 : Math.Max(_maxTokens, newTokens),
             _negatives = negatives
         };
 
+    // Both counts walk every currency. On a changed value they read InOneArray, which keeps no array: Entries would keep one that a price by depth does not pay for.
     private (int MaxTokens, long Size) Measure()
     {
         int maxTokens = 0;
         long size = 0;
-        foreach (CurrencyEntry entry in Entries)
+        foreach (CurrencyEntry entry in Items.InOneArray)
         {
-            maxTokens = Math.Max(maxTokens, entry.Tokens.Length);
-            size += entry.Tokens.Length;
+            maxTokens = Math.Max(maxTokens, entry.Items.Count);
+            size += entry.Items.Count;
         }
         _maxTokens = maxTokens;
         _size = size;
@@ -524,9 +530,9 @@ public sealed record LedgerValue(ImmutableArray<CurrencyEntry> Entries)
     private long CountNegatives()
     {
         long negatives = 0;
-        foreach (CurrencyEntry entry in Entries)
+        foreach (CurrencyEntry entry in Items.InOneArray)
         {
-            foreach (TokenEntry token in entry.Tokens)
+            foreach (TokenEntry token in entry.Items.InOneArray)
             {
                 negatives += token.Quantity.Sign < 0 ? 1 : 0;
             }
