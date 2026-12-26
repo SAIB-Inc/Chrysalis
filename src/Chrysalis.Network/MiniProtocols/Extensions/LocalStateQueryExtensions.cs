@@ -3,6 +3,7 @@ using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.Common;
+using Chrysalis.Network.Cbor.Handshake;
 using Chrysalis.Network.Cbor.LocalStateQuery;
 using Chrysalis.Network.Cbor.LocalStateQuery.Messages;
 using Chrysalis.Network.Multiplexer;
@@ -66,6 +67,24 @@ public static class LocalStateQueryExtensions
                 catch (OperationCanceledException) when (!succeeded) { }
             }
         }
+    }
+
+    /// <summary>
+    /// Runs a query the node answers from Conway on: below <paramref name="minimum"/> it throws before any message is sent, and
+    /// the query built for an era before Conway throws after the era query and before the query itself.
+    /// </summary>
+    private static async Task<T> ExecuteFromConwayAsync<T>(
+        LocalStateQuery localStateQuery,
+        LedgerSnapshot? held,
+        N2CVersion minimum,
+        Func<Era, QueryReq> eraQuery,
+        CancellationToken cancellationToken) where T : CborRecord
+    {
+        // The node refuses tags 25, 28 and 31 before Conway (ouroboros-consensus 5.5.0.0, Shelley/Ledger/Query.hs:836); tags 10 and 37
+        // exist earlier, but their sets and shares had another encoding before protocol version 9.
+        localStateQuery.EnsureBuiltInQueryVersion(minimum);
+        return await ExecuteAsync<T>(localStateQuery, held, RawQueries.GetCurrentEra,
+            era => era >= Era.Conway ? eraQuery(era) : throw Unqueryable((ulong)era), cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -196,6 +215,63 @@ public static class LocalStateQueryExtensions
 
     internal static Task<UtxoByAddressResponse> UtxosByTxInAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, List<TransactionInput> txIns, CancellationToken cancellationToken) =>
         ExecuteAsync<UtxoByAddressResponse>(localStateQuery, held, RawQueries.GetCurrentEra, era => RawQueries.GetUtxoByTxIns(txIns, era), cancellationToken);
+
+    /// <summary>
+    /// Gets the stake accounts of the given credentials: the pool each one delegates to and its rewards. Always re-acquires state to ensure fresh data.
+    /// </summary>
+    /// <param name="localStateQuery">The LocalStateQuery protocol instance.</param>
+    /// <param name="credentials">The stake credentials to look up; an empty list asks for nothing.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task yielding the stake accounts: <see cref="StakeAccounts.Rewards"/> has an entry for every registered credential, 0 included; an unregistered credential is in neither map.</returns>
+    /// <exception cref="N2CVersionNotSupportedException">Thrown before anything is sent when the negotiated version is below 16.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in an era before Conway or after Dijkstra, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
+    public static Task<StakeAccountsResponse> GetStakeAccountsAsync(this LocalStateQuery localStateQuery, List<Credential> credentials, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(localStateQuery);
+        return StakeAccountsAsync(localStateQuery, null, credentials, cancellationToken);
+    }
+
+    internal static Task<StakeAccountsResponse> StakeAccountsAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, List<Credential> credentials, CancellationToken cancellationToken) =>
+        ExecuteFromConwayAsync<StakeAccountsResponse>(localStateQuery, held, N2CVersions.V16, era => RawQueries.GetStakeAccounts(credentials, era), cancellationToken);
+
+    /// <summary>
+    /// Gets the DRep each of the given stake credentials delegates its vote to. Always re-acquires state to ensure fresh data.
+    /// </summary>
+    /// <param name="localStateQuery">The LocalStateQuery protocol instance.</param>
+    /// <param name="credentials">The stake credentials to look up; from cardano-node 10.6.0 on, an empty list asks for every account on the chain, which is very large on mainnet, and an older node answers an empty map.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task yielding the DRep of each credential that delegates its vote.</returns>
+    /// <exception cref="N2CVersionNotSupportedException">Thrown before anything is sent when the negotiated version is below 16.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in an era before Conway or after Dijkstra, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
+    public static Task<VoteDelegationsResponse> GetVoteDelegationsAsync(this LocalStateQuery localStateQuery, List<Credential> credentials, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(localStateQuery);
+        return VoteDelegationsAsync(localStateQuery, null, credentials, cancellationToken);
+    }
+
+    internal static Task<VoteDelegationsResponse> VoteDelegationsAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, List<Credential> credentials, CancellationToken cancellationToken) =>
+        ExecuteFromConwayAsync<VoteDelegationsResponse>(localStateQuery, held, N2CVersions.V16, era => RawQueries.GetVoteDelegations(credentials, era), cancellationToken);
+
+    /// <summary>
+    /// Gets the state of the given DReps: expiry epoch, anchor, deposit and delegators. Always re-acquires state to ensure fresh data.
+    /// </summary>
+    /// <param name="localStateQuery">The LocalStateQuery protocol instance.</param>
+    /// <param name="credentials">The DRep credentials to look up; an empty list asks for every DRep.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task yielding the state of each registered DRep asked for.</returns>
+    /// <exception cref="N2CVersionNotSupportedException">Thrown before anything is sent when the negotiated version is below 16.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in an era before Conway or after Dijkstra, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
+    public static Task<DRepStatesResponse> GetDRepStatesAsync(this LocalStateQuery localStateQuery, List<Credential> credentials, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(localStateQuery);
+        return DRepStatesAsync(localStateQuery, null, credentials, cancellationToken);
+    }
+
+    internal static Task<DRepStatesResponse> DRepStatesAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, List<Credential> credentials, CancellationToken cancellationToken) =>
+        ExecuteFromConwayAsync<DRepStatesResponse>(localStateQuery, held, N2CVersions.V16, era => RawQueries.GetDRepStates(credentials, era), cancellationToken);
 
     /// <summary>Decodes a helper's result, or throws for an era mismatch or a result that cannot be decoded.</summary>
     private static T DecodeResult<T>(Result result, bool eraSpecific) where T : CborRecord

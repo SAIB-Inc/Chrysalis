@@ -60,7 +60,7 @@ public class LocalStateQuery : IAsyncDisposable
     }
 
     // Shared with the fresh-state helpers, before they can release or acquire.
-    internal void EnsureBuiltInQueryVersion() => _versions?.EnsureMinimum(N2CVersions.V16.Value, nameof(QueryAsync));
+    internal void EnsureBuiltInQueryVersion(N2CVersion? minimum = null) => _versions?.EnsureMinimum((minimum ?? N2CVersions.V16).Value, nameof(QueryAsync));
 
     private async Task<Result> QueryCoreAsync(QueryReq query, CancellationToken cancellationToken)
     {

@@ -30,6 +30,9 @@ public sealed class HelperVersionGuardTests
     [InlineData("input", true)]
     [InlineData("system-start", true)]
     [InlineData("era-history", true)]
+    [InlineData("accounts", true)]
+    [InlineData("vote-delegations", true)]
+    [InlineData("drep-states", true)]
     public async Task BuiltInHelpersRejectInsufficientVersionBeforeAnyWrite(string helper, bool acquired)
     {
         using ProtocolReplay replay = acquired
@@ -66,6 +69,9 @@ public sealed class HelperVersionGuardTests
     [InlineData("input", true)]
     [InlineData("system-start", true)]
     [InlineData("era-history", true)]
+    [InlineData("accounts", true)]
+    [InlineData("vote-delegations", true)]
+    [InlineData("drep-states", true)]
     public async Task BuiltInHelpersRejectUnstartedContextBeforeAnyWrite(string helper, bool acquired)
     {
         using ProtocolReplay replay = acquired
@@ -146,6 +152,9 @@ public sealed class HelperVersionGuardTests
         "input" => await query.GetUtxosByTxInAsync([], token),
         "system-start" => await query.GetSystemStartAsync(token),
         "era-history" => await query.GetEraHistoryAsync(token),
+        "accounts" => await query.GetStakeAccountsAsync([], token),
+        "vote-delegations" => await query.GetVoteDelegationsAsync([], token),
+        "drep-states" => await query.GetDRepStatesAsync([], token),
         _ => throw new ArgumentOutOfRangeException(nameof(helper))
     };
 
