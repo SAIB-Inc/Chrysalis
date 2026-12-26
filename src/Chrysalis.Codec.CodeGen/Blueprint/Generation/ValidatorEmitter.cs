@@ -187,6 +187,12 @@ internal sealed class ValidatorEmitter(string ns, string plutusVersion, SchemaRe
         _ = sb.AppendLine($"    public const string PlutusVersion = {SymbolDisplay.FormatLiteral(plutusVersion, true)};");
         if (applies)
         {
+            // A parameter is applied as Plutus data, which a script that takes a builtin type does not take: the applied code would have an address that nothing can be spent from.
+            if (parameters.Select(resolver.BuiltinType).FirstOrDefault(static type => type is not null) is { } builtin)
+            {
+                throw new InvalidOperationException($"Validator '{validator.Title}' takes a parameter of dataType '{builtin}', which is not Plutus data and cannot be applied here; give it a type of Plutus data in the contract or remove the validator from the blueprint; this blueprint's validators are not generated.");
+            }
+
             _ = sb.AppendLine();
             _ = sb.AppendLine("    /// <summary>Creates the validator with its parameters applied, in blueprint order.</summary>");
             for (int i = 0; i < names.Count; i++)

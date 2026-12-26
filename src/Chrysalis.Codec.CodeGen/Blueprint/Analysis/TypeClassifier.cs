@@ -57,7 +57,7 @@ internal sealed class TypeClassifier(SchemaResolver resolver)
             return ClassifyAnyOf(defKey, typeName, schema);
         }
 
-        if (schema.DataType != null)
+        if (schema.DataType != null && !SchemaResolver.IsBuiltin(schema.DataType))
         {
             throw new InvalidOperationException($"Definition '{defKey}' has dataType '{schema.DataType}', which is not Plutus data in CIP-57; use bytes, integer, list, map or constructor.");
         }
