@@ -62,6 +62,20 @@ public class HeaderBodyUnionTests
         AssertRefused(Definite(change < 0 ? items.Take(items.Count - 1) : [.. items, .. Enumerable.Repeat(items[^1], change)]));
     }
 
+    [Fact]
+    public void ElevenItemHeaderBodyReadsAsDijkstraWithNoAnnouncement()
+    {
+        // The ledger CDDL at 95b369053fd3 (dijkstra.cddl, header_body): Babbage's ten fields, a bool, then an announcement or nil, twelve items in all.
+        // Eleven, which a node never writes, read as if the last were nil.
+        byte[] body = Definite([.. Items(HeaderParts("preprod-conway.block.cbor").Body), [0xF4]]);
+        BlockHeaderBody decoded = BlockHeaderBody.Read(body, out int consumed);
+        DijkstraHeaderBody dijkstra = Assert.IsType<DijkstraHeaderBody>(decoded.Value);
+        Assert.False(dijkstra.BodyContainsLeiosCertificate);
+        Assert.Null(dijkstra.EndorserBlockAnnouncement);
+        Assert.Equal(body.Length, consumed);
+        Assert.Equal(body, decoded.Raw.ToArray());
+    }
+
     [Theory]
     [InlineData("80")]
     [InlineData("8A")]
