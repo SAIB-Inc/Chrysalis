@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Protocol;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
@@ -18,10 +19,12 @@ namespace Chrysalis.Network.Tests;
 // Result_EraMismatchByron, Result_EraMismatchShelley, the Babbage, Conway and Dijkstra GetLedgerTip and GetCurrentPParams queries, and
 // Result_Babbage_LedgerTip and Result_Babbage_EmptyPParams;
 // release-ouroboros-consensus-6.1.0.0 (ea09ca5b), the same folder: the Conway and Dijkstra GetFilteredDelegationsAndRewardAccounts,
-// GetFilteredVoteDelegatees and GetDRepState queries (G); the request and answer forms from release-ouroboros-consensus-5.5.0.0 (88ae3dbc),
+// GetFilteredVoteDelegatees, GetDRepState, GetProposals and GetStakeDistribution2 queries (G); release-ouroboros-consensus-5.5.0.0
+// (88ae3dbc), the same folder: Result_Conway_StakeDistribution2, and the request and answer forms in
 // ouroboros-consensus-cardano/src/shelley/Ouroboros/Consensus/Shelley/Ledger/Query.hs:742-933;
 // cardano-ledger cardano-ledger-conway-1.24.0.2 (8af7a3a9), libs/cardano-ledger-api/golden/conway/ (L): cbor/queryStakePoolDelegsAndRewards,
-// queryDRepDelegatees and queryDRepState, with the values of json/ beside them;
+// queryDRepDelegatees, queryDRepState, queryProposals (committed as Fixtures/LocalStateQuery/query-proposals-conway.cbor) and
+// querySetSnapshotStakePoolDistr, with the values of json/ beside them, and golden/dijkstra/cbor/querySetSnapshotStakePoolDistr;
 // MsgResult framing from ouroboros-network Codec.hs:112-115.
 public sealed class QueryResultTests
 {
@@ -80,7 +83,7 @@ public sealed class QueryResultTests
 
     // Golden: the block queries [0, [era, query]] of Query_<era>_GetLedgerTip and Query_<era>_GetCurrentPParams,
     // inside the query envelope [0, block query] (ouroboros-consensus 5.4.0.0 Ledger/Query.hs:420-427); and of 6.1.0.0's
-    // Query_<era>_GetFilteredDelegationsAndRewardAccounts, _GetFilteredVoteDelegatees and _GetDRepState, each with an empty set.
+    // Query_<era>_GetFilteredDelegationsAndRewardAccounts, _GetFilteredVoteDelegatees, _GetDRepState and _GetProposals, each with an empty set, and _GetStakeDistribution2.
     // The two UTxO rows are Query_Dijkstra_GetUTxOByAddress and Query_Dijkstra_GetUTxOByTxIn of release-ouroboros-consensus-6.1.0.0 (ea09ca5b); their empty set has tag 258,
     // which the ledger's decoder permits and does not ask for (cardano-ledger 48bf9494a9, Decoder.hs:928-930, :1069-1070): ours goes without.
     [Theory]
@@ -98,6 +101,10 @@ public sealed class QueryResultTests
     [InlineData("vote-delegations", 7, "8200820782181cd9010280", "242672ddfe98a4381fab97050d962782874b40081f22fdb1f6665e31bedc5251")]
     [InlineData("drep-states", 6, "82008206821819d9010280", "cc4064a8a63564226b38b48737d62f5614781e22542ae8ac544d402eaa09601a")]
     [InlineData("drep-states", 7, "82008207821819d9010280", "10ddd1b5cfe5d013c820cd6647df94b83ec0ec7ce8e3325e70c091f4969af40b")]
+    [InlineData("proposals", 6, "8200820682181fd9010280", "f75fb4aaf9e5bc87068a4c34f91d5bae901ec3a0120e11f9f3f45e0a1e559695")]
+    [InlineData("proposals", 7, "8200820782181fd9010280", "31de12e6d72225b562ed118d6124acd72c3acfb124900827ef000830cdd2ff36")]
+    [InlineData("stake-distribution", 6, "82008206811825", "036ceb9fec7326b951cf30005a23d8f1ac259e9a144c352e09e8e9f218db1338")]
+    [InlineData("stake-distribution", 7, "82008207811825", "1837ec1543ea3932c41f131a6b400ea38e3015ed8a6ad73d9f23e4bad3afeda3")]
     public void BlockQueryNamesTheGivenEra(string query, int era, string hex, string sha256)
     {
         ArgumentNullException.ThrowIfNull(hex);
@@ -111,6 +118,8 @@ public sealed class QueryResultTests
             "accounts" => RawQueries.GetStakeAccounts([], (Era)era),
             "vote-delegations" => RawQueries.GetVoteDelegations([], (Era)era),
             "drep-states" => RawQueries.GetDRepStates([], (Era)era),
+            "proposals" => RawQueries.GetProposals([], (Era)era),
+            "stake-distribution" => RawQueries.GetStakeDistribution((Era)era),
             _ => RawQueries.GetCurrentProtocolParams((Era)era)
         };
         byte[] expected = [0x82, 0x00, .. Convert.FromHexString(query is "address" or "input" ? hex.Replace("d90102", "", StringComparison.Ordinal) : hex)];
@@ -221,6 +230,76 @@ public sealed class QueryResultTests
         Assert.Equal(delegators, key.Delegators);
     }
 
+    // The id of L queryProposals' first proposal, given twice, is named once; only the count byte 81 is SYNTHETIC.
+    [Fact]
+    public void AnActionIdGivenTwiceIsWrittenOnce()
+    {
+        const string id = "825820ee155ace9c40292074cb6aff8c9ccdd273c81648ff1149ef36bcea6ebb8a3e2500";
+        GovActionId given = CborSerializer.Deserialize<GovActionId>(Convert.FromHexString(id));
+        QueryReq request = RawQueries.GetProposals([given, GovActionId.Create(TxId.Parse("ee155ace9c40292074cb6aff8c9ccdd273c81648ff1149ef36bcea6ebb8a3e25"), 0)], Era.Conway);
+        Assert.Equal("82008200820682181fd9010281" + id, Convert.ToHexStringLower(CborSerializer.Serialize(request)));
+    }
+
+    // Golden: L queryProposals, committed as Fixtures/LocalStateQuery/query-proposals-conway.cbor; its second example in the one-item
+    // wrapper: seven proposals. The values are those of json/queryProposals.json: the second proposal has a committee yes, a DRep no and
+    // a pool abstain, proposed in epoch 50 and expiring after 80.
+    [Fact]
+    public async Task HelperReadsProposals()
+    {
+        byte[] golden = PreprodFixtures.Read("LocalStateQuery", "query-proposals-conway.cbor");
+        Assert.Equal("3146ccf97df2a2d0fb21c9ca51960bba83076784254e87023def3ad616bac1e2", Convert.ToHexStringLower(SHA256.HashData(golden)));
+        List<GovActionState> proposals = Assert.IsType<ProposalsResponse>(await ReadAnswerAsync("proposals", golden[2..])).Proposals;
+        Assert.Equal(7, proposals.Count);
+        GovActionState second = proposals[1];
+        Assert.Equal(TxId.Parse("bb30a42c1e62f0afda5f0a4e8a562f7a13a24cea00ee81917b86b89e801314aa"), second.Id.TransactionId);
+        Assert.Equal(0UL, second.Id.GovActionIndex);
+        Assert.Equal(1, Assert.Single(second.CommitteeVotes, vote => vote.Key == Key).Value);
+        Assert.Equal(0, Assert.Single(second.DRepVotes, vote => vote.Key == Credential.Create(0, Hash28.Parse(ScriptHex))).Value);
+        Assert.Equal(2, Assert.Single(second.StakePoolVotes, vote => vote.Key == PoolId.Parse("b16b56f5ec064be6ac3cab6035efae86b366cc3dc4a0d571603d70e5")).Value);
+        Assert.Equal((50UL, 80UL), (second.ProposedInEpoch, second.ExpiresAfterEpoch));
+        Assert.Equal(1_000_000_000UL, second.Proposal.Deposit);
+        Assert.True(second.Proposal.GovAction is HardForkInitiationAction);
+    }
+
+    // Golden: consensus 5.5.0.0 Result_Conway_StakeDistribution2, in its own one-item wrapper; L querySetSnapshotStakePoolDistr, the third
+    // example of the Conway file in the one-item wrapper: shares 3/8 and 1/4, no BLS key; the values are those of the JSON beside it.
+    // The mixed map is SYNTHETIC from cardano-ledger libs/cardano-ledger-core/src/Cardano/Ledger/State/PoolDistr.hs:86-98: 82a2, the keyed
+    // entry of L's Dijkstra file of that name (229 bytes from offset 81), then the keyless entry and the total of the Conway file (its last
+    // 84 bytes). Only that keyed entry has tag 37's layout: the Dijkstra file answers tag 36, which gives every pool four fields
+    // (libs/cardano-ledger-api/src/Cardano/Ledger/Api/State/Query.hs:794-802).
+    [Fact]
+    public async Task HelperReadsTheStakeDistribution()
+    {
+        byte[] consensus = Convert.FromHexString("8182a1581ce0a714319812c3f773ba04ec5d6b3ffcd5aad85006805b047b08254183d81e820101015820c5e21ab1c9f6022d81c3b25e3436cb7f1df77f9652ae3e1310c28e621dd87b4c01");
+        Assert.Equal("02001ad293adc0c020d8a58868f3a6ab29824ff7fff745cd01d0cc7eb3a14786", Convert.ToHexStringLower(SHA256.HashData(consensus)));
+        StakeDistribution single = Assert.IsType<StakeDistributionResponse>(await ReadAnswerAsync("stake-distribution", consensus[1..])).Distribution;
+        PoolStake only = Assert.Single(single.Pools, pool => pool.Key == PoolId.Parse(KeyHex)).Value;
+        Assert.Equal((1UL, 1UL, 1UL, 1UL), (only.Share.Numerator, only.Share.Denominator, only.Stake, single.TotalActiveStake));
+        Assert.Null(only.BlsKey);
+
+        byte[] conway = Convert.FromHexString("8382a00182a1581ce0a714319812c3f773ba04ec5d6b3ffcd5aad85006805b047b08254183d81e820101015820c5e21ab1c9f6022d81c3b25e3436cb7f1df77f9652ae3e1310c28e621dd87b4c0182a2581ca646474b8f5431261506b6c273d307c7569a4eb6c96b42dd4a29520a83d81e8203081b000000012a05f2005820c5e21ab1c9f6022d81c3b25e3436cb7f1df77f9652ae3e1310c28e621dd87b4c581ce0a714319812c3f773ba04ec5d6b3ffcd5aad85006805b047b08254183d81e8201041a3b9aca005820c5e21ab1c9f6022d81c3b25e3436cb7f1df77f9652ae3e1310c28e621dd87b4c1b0000000165a0bc00");
+        Assert.Equal("08c01856eaaa8a06cf6e1c3e030e4bb57d7a3c70313407dd637c1ba569bbdd7d", Convert.ToHexStringLower(SHA256.HashData(conway)));
+        StakeDistribution keyless = Assert.IsType<StakeDistributionResponse>(await ReadAnswerAsync("stake-distribution", conway[78..])).Distribution;
+        Assert.Equal(6_000_000_000UL, keyless.TotalActiveStake);
+        PoolStake scriptPool = keyless.Pools[PoolId.Parse(ScriptHex)];
+        Assert.Equal((3UL, 8UL, 5_000_000_000UL), (scriptPool.Share.Numerator, scriptPool.Share.Denominator, scriptPool.Stake));
+        PoolStake keyPool = keyless.Pools[PoolId.Parse(KeyHex)];
+        Assert.Equal((1UL, 4UL, 1_000_000_000UL), (keyPool.Share.Numerator, keyPool.Share.Denominator, keyPool.Stake));
+        Assert.All(keyless.Pools.Values, pool => Assert.Equal(Hash32.Parse("c5e21ab1c9f6022d81c3b25e3436cb7f1df77f9652ae3e1310c28e621dd87b4c"), pool.VrfKeyHash));
+        Assert.All(keyless.Pools.Values, pool => Assert.Null(pool.BlsKey));
+
+        byte[] dijkstra = Convert.FromHexString("8382a00182a1581ce0a714319812c3f773ba04ec5d6b3ffcd5aad85006805b047b08254184d81e820101015820c5e21ab1c9f6022d81c3b25e3436cb7f1df77f9652ae3e1310c28e621dd87b4c800182a2581ca646474b8f5431261506b6c273d307c7569a4eb6c96b42dd4a29520a84d81e8203081b000000012a05f2005820c5e21ab1c9f6022d81c3b25e3436cb7f1df77f9652ae3e1310c28e621dd87b4c81825860a57565542eaa01ef2b910bf0eaba4d98a1e5b8b79cc425db08f8780732d0ea9bc85fc6175f272b2344bb27bc572ebf14022e52689dcedfccf44a00e5bd1aa59db44517217d6b0f21b372169ee761938c28914ddcb9663de54db288e760a8e14f58308114c1b1ef41b6b826f612f6383989ccefc82fb4df4a49dbd828b8fd94db9d0e86a55e22861b585edf411a48374aa42a581ce0a714319812c3f773ba04ec5d6b3ffcd5aad85006805b047b08254184d81e8201041a3b9aca005820c5e21ab1c9f6022d81c3b25e3436cb7f1df77f9652ae3e1310c28e621dd87b4c801b0000000165a0bc00");
+        Assert.Equal("6c4d85ad2ad46541322d8e888c4759016701b5bc381a8d0a69add287d250468d", Convert.ToHexStringLower(SHA256.HashData(dijkstra)));
+        StakeDistribution mixed = Assert.IsType<StakeDistributionResponse>(await ReadAnswerAsync("stake-distribution", [0x82, 0xa2, .. dijkstra[81..310], .. conway[^84..]])).Distribution;
+        Assert.Equal(6_000_000_000UL, mixed.TotalActiveStake);
+        CborAny bls = Assert.IsType<CborAny>(mixed.Pools[PoolId.Parse(ScriptHex)].BlsKey);
+        Assert.StartsWith("81825860", Convert.ToHexStringLower(bls.Raw.Span), StringComparison.Ordinal);
+        BlsKey blsKey = Assert.Single(bls.To<CborList<BlsKey>>());
+        Assert.Equal("a57565542eaa01ef2b910bf0eaba4d98a1e5b8b79cc425db08f8780732d0ea9bc85fc6175f272b2344bb27bc572ebf14022e52689dcedfccf44a00e5bd1aa59db44517217d6b0f21b372169ee761938c28914ddcb9663de54db288e760a8e14f", Convert.ToHexStringLower(blsKey.PublicKey.Span));
+        Assert.Equal("8114c1b1ef41b6b826f612f6383989ccefc82fb4df4a49dbd828b8fd94db9d0e86a55e22861b585edf411a48374aa42a", Convert.ToHexStringLower(blsKey.PossessionProof.Span));
+        Assert.Null(mixed.Pools[PoolId.Parse(KeyHex)].BlsKey);
+    }
+
     [Theory]
     [InlineData("tip", false)]
     [InlineData("tip", true)]
@@ -233,10 +312,14 @@ public sealed class QueryResultTests
     [InlineData("vote-delegations", true)]
     [InlineData("drep-states", false)]
     [InlineData("drep-states", true)]
+    [InlineData("proposals", false)]
+    [InlineData("proposals", true)]
+    [InlineData("stake-distribution", false)]
+    [InlineData("stake-distribution", true)]
     public async Task HelperRefusesAnEraItCannotQuery(string helper, bool unknown)
     {
         // The helpers of the queries the node answers only from Conway on refuse Babbage (5) instead of Byron (ouroboros-consensus 5.5.0.0, Query.hs:836).
-        bool fromConway = helper is "accounts" or "vote-delegations" or "drep-states";
+        bool fromConway = helper is "accounts" or "vote-delegations" or "drep-states" or "proposals" or "stake-distribution";
         ulong era = unknown ? 8UL : fromConway ? (ulong)Era.Babbage : (ulong)Era.Byron; // 8 is the first era after Dijkstra.
         using ProtocolReplay replay = Conversation(helper, (int)era);
         replay.CompleteIncoming();

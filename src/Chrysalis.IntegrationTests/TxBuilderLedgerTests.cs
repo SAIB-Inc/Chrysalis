@@ -19,6 +19,7 @@ using Chrysalis.Tx.Models;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test;
 using Chrysalis.Wallet.Models.Keys;
+using Chrysalis.Wallet.Utils;
 using Xunit;
 using Env = Chrysalis.IntegrationTests.IntegrationEnvironment;
 using WalletAddress = Chrysalis.Wallet.Models.Addresses.Address;
@@ -114,7 +115,7 @@ public sealed class TxBuilderLedgerTests
 
     // Steps 1 to 3 as the typed state queries read them from one snapshot, beside cardano-cli's stake-address-info on the same node:
     // registered with rewards 0 and in no pool, the vote with Abstain, a DRep that holds its deposit. The cli's answer names the wallet's
-    // stake address, so it is not recorded.
+    // stake address, so it is not recorded. Then the proposals, and the stake distribution's pools beside the cli's stake-distribution.
     private static async Task QueryTheLedgerStateAsync(DevnetChain chain, Credential credential, ulong drepDeposit, CancellationToken cancellationToken)
     {
         await using NodeClient node = await NodeConnections.OpenAsync(cancellationToken);
@@ -122,6 +123,8 @@ public sealed class TxBuilderLedgerTests
         StakeAccounts accounts = (await state.GetStakeAccountsAsync([credential], cancellationToken)).Accounts;
         Dictionary<Credential, DRep> votes = (await state.GetVoteDelegationsAsync([credential], cancellationToken)).DReps;
         Dictionary<Credential, DRepState> dreps = (await state.GetDRepStatesAsync([credential], cancellationToken)).States;
+        List<GovActionState> proposals = (await state.GetProposalsAsync([], cancellationToken)).Proposals;
+        StakeDistribution stake = (await state.GetStakeDistributionAsync(cancellationToken)).Distribution;
         (int exit, string output) = await chain.RunCliAsync("stake_address_info", ["latest", "query", "stake-address-info", "--address", WalletAddress.FromBytes((byte[])[0xe0, .. chain.KeyHash]).ToBech32(),
             "--socket-path", Env.Required(Env.Socket), "--testnet-magic", Env.NetworkMagic.ToString(CultureInfo.InvariantCulture), "--output-json"], cancellationToken);
         chain.Require(5, exit == 0);
@@ -131,6 +134,11 @@ public sealed class TxBuilderLedgerTests
         chain.Require(5, !accounts.Delegations.ContainsKey(credential) && info.GetProperty("stakeDelegation").ValueKind == JsonValueKind.Null);
         chain.Require(5, votes.TryGetValue(credential, out DRep vote) && vote is Abstain && info.GetProperty("voteDelegation").GetString() == "alwaysAbstain");
         chain.Require(5, dreps.TryGetValue(credential, out DRepState? drep) && drep.Deposit == drepDeposit && drep.Anchor.Count == 0);
+        // The proposals come from the copy taken at the epoch boundary, so step 5's may not be in it yet: only the reading is checked.
+        chain.Require(5, proposals.TrueForAll(proposal => proposal.ProposedInEpoch <= proposal.ExpiresAfterEpoch));
+        JsonElement pools = await OracleCli.QueryJsonAsync("rc-stake-distribution", cancellationToken, "stake-distribution", "--output-json");
+        HashSet<PoolId> cliPools = [.. pools.EnumerateObject().Select(pool => new PoolId(Bech32Util.Decode(pool.Name).data))];
+        chain.Require(5, cliPools.SetEquals(stake.Pools.Keys));
     }
 
     private static async Task RunTemplateAsync(PrivateKey key, CancellationToken cancellationToken)

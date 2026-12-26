@@ -1,6 +1,7 @@
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
+using Chrysalis.Codec.Types.Cardano.Core.Governance;
 using Chrysalis.Codec.Types.Cardano.Core.Transaction;
 using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.Cbor.Handshake;
@@ -272,6 +273,44 @@ public static class LocalStateQueryExtensions
 
     internal static Task<DRepStatesResponse> DRepStatesAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, List<Credential> credentials, CancellationToken cancellationToken) =>
         ExecuteFromConwayAsync<DRepStatesResponse>(localStateQuery, held, N2CVersions.V16, era => RawQueries.GetDRepStates(credentials, era), cancellationToken);
+
+    /// <summary>
+    /// Gets the given governance proposals with their votes. Always re-acquires state to ensure fresh data.
+    /// </summary>
+    /// <param name="localStateQuery">The LocalStateQuery protocol instance.</param>
+    /// <param name="actionIds">The ids of the proposals to look up; an empty list asks for every proposal.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task yielding the proposals, from the copy the ledger takes at each epoch boundary: a proposal or a vote of the current epoch is not in it yet.</returns>
+    /// <exception cref="N2CVersionNotSupportedException">Thrown before anything is sent when the negotiated version is below 17.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in an era before Conway or after Dijkstra, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
+    public static Task<ProposalsResponse> GetProposalsAsync(this LocalStateQuery localStateQuery, List<GovActionId> actionIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(localStateQuery);
+        return ProposalsAsync(localStateQuery, null, actionIds, cancellationToken);
+    }
+
+    internal static Task<ProposalsResponse> ProposalsAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, List<GovActionId> actionIds, CancellationToken cancellationToken) =>
+        ExecuteFromConwayAsync<ProposalsResponse>(localStateQuery, held, N2CVersions.V17, era => RawQueries.GetProposals(actionIds, era), cancellationToken);
+
+    /// <summary>
+    /// Gets the stake distribution: each pool's share of all ada in circulation, its stake and VRF key hash, and the total active stake.
+    /// Always re-acquires state to ensure fresh data.
+    /// </summary>
+    /// <param name="localStateQuery">The LocalStateQuery protocol instance.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task yielding the stake distribution, which the node computes from the acquired state: on mainnet that takes long, so raise <see cref="NodeClient.ReplyTimeLimit"/>.</returns>
+    /// <exception cref="N2CVersionNotSupportedException">Thrown before anything is sent when the negotiated version is below 21.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node's ledger is in an era before Conway or after Dijkstra, when the node answers in another era than it reported, or when a result cannot be decoded.</exception>
+    /// <exception cref="CborDecodeException">Thrown when the node's reply is not a well-formed result message.</exception>
+    public static Task<StakeDistributionResponse> GetStakeDistributionAsync(this LocalStateQuery localStateQuery, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(localStateQuery);
+        return StakeDistributionAsync(localStateQuery, null, cancellationToken);
+    }
+
+    internal static Task<StakeDistributionResponse> StakeDistributionAsync(LocalStateQuery localStateQuery, LedgerSnapshot? held, CancellationToken cancellationToken) =>
+        ExecuteFromConwayAsync<StakeDistributionResponse>(localStateQuery, held, N2CVersions.V21, RawQueries.GetStakeDistribution, cancellationToken);
 
     /// <summary>Decodes a helper's result, or throws for an era mismatch or a result that cannot be decoded.</summary>
     private static T DecodeResult<T>(Result result, bool eraSpecific) where T : CborRecord
