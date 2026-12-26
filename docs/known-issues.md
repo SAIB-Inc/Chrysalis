@@ -27,7 +27,7 @@ To read untrusted data of unknown depth with the least cost, decode it as `Plutu
 
 ## A peer that stops answering
 
-- A peer that answers keep-alives but not `ChainSync` or `BlockFetch` holds a `PeerClient`'s calls on those two handlers, and its `Follow`, until their token is cancelled: only the handshake and keep-alive replies have a time limit. Pass a token with a time limit longer than a wait for the next block at the chain's tip, and when it fires dispose the client and connect again. For `Follow`, call `CancelAfter` again after each event: its token covers the whole stream.
+- A peer that answers keep-alives but not `ChainSync`, `BlockFetch` or `TxSubmission` holds a `PeerClient`'s calls on those three handlers, `TxSubmission.SubmitAsync` among them, and its `Follow`, until their token is cancelled: only the handshake and keep-alive replies have a time limit. Pass a token with a time limit longer than a wait for the next block at the chain's tip, or for `SubmitAsync` longer than the 60 seconds cardano-node waits before it asks for the first transaction, and when it fires dispose the client and connect again. For `Follow`, call `CancelAfter` again after each event: its token covers the whole stream.
 
 ## Providers
 

@@ -288,6 +288,10 @@ if (result is RejectTx rejected) { Console.WriteLine($"Refused: {rejected.Descri
 // N2N: remote node via TCP with pipelined sync
 PeerClient peer = await PeerClient.ConnectAsync("relay.cardano.org", 3001, NetworkType.Preprod);
 await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
+
+// Hand a signed transaction to the relay: no node of your own. It asks 60 seconds after StartAsync, so start early.
+await peer.TxSubmission.StartAsync(ct);
+bool taken = await peer.TxSubmission.SubmitAsync(new EraTx(6, new CborEncodedValue(signedTxBytes)), ct);
 ```
 
 ## Node Compatibility
@@ -305,6 +309,7 @@ The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/
 
 - `LocalTxMonitor.GetMeasuresAsync` needs version 20. On versions 16 to 19 it throws `N2CVersionNotSupportedException` and sends nothing.
 - `GetProposalsAsync` needs version 17 and `GetStakeDistributionAsync` version 21; below that they throw `N2CVersionNotSupportedException` and send nothing. `GetProposalsAsync` answers from the copy the ledger takes at each epoch boundary: a proposal or a vote of the current epoch is not in it yet.
+- `TxSubmission.SubmitAsync` completes when the peer is done with the transaction. No peer says whether its mempool accepted it, and no answer means nothing: look for it on the chain, with a deadline, as a dropped transaction never appears.
 - What a transaction still meets on a network past the Dijkstra fork is in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/docs/known-issues.md#a-network-past-the-dijkstra-fork).
 - The stake account, vote delegation, DRep state, proposals and stake distribution helpers read Conway and Dijkstra; in an earlier era they throw `InvalidOperationException` after the era query and do not send their own query.
 - Limits of the CBOR codec are in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/docs/known-issues.md).

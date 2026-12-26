@@ -13,9 +13,9 @@ namespace Chrysalis.Network.Tests;
 // MsgHasTx and MsgReplyNextTx framing from ouroboros-network LocalTxMonitor/Codec.hs:74-75,91-92.
 public sealed class TxMonitorTests
 {
-    private const string ConwayTxId = "820658203da9a3b38dce0e87ca4a88f3328caac7a970cf9ac40424cde2b675768d11f11b";
+    internal const string ConwayTxId = "820658203da9a3b38dce0e87ca4a88f3328caac7a970cf9ac40424cde2b675768d11f11b";
     private const string BabbageTxId = "8205582036fdff68dfe3660f1ceea60f018a0fd7a83da13def229108794c397a879b0436";
-    private const string ConwayTx = "8206d8184e84a300d901028001800200a0f5f6";
+    internal const string ConwayTx = "8206d8184e84a300d901028001800200a0f5f6";
 
     [Fact]
     public async Task ReleaseReturnsWithoutAReplyAndTheConnectionAcquiresAgain()
