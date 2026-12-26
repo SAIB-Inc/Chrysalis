@@ -23,6 +23,7 @@ The classes marked `Needs=Nothing` check the harness and the committed goldens a
 - `CHRYSALIS_QUERY_ADDRESS`: a public address that holds at least one UTxO, for the UTxO queries.
 - `CHRYSALIS_OGMIOS_URL`, `CHRYSALIS_KUPO_URL`: the HTTP endpoints of Ogmios and Kupo.
 - `CHRYSALIS_BLOCKFROST_KEY_FILE`: the path of a Blockfrost key file, for the Preprod parameters comparison; only the test process reads it.
+- `CHRYSALIS_BLOCKFROST_URL`: the API address, with no key in it, of the Blockfrost-compatible Preprod server that the key is for; blockfrost.io's own, `https://cardano-preprod.blockfrost.io/api/v0/`, closes on 30 December 2026.
 - `CHRYSALIS_IT_FUNDED=1`, `CHRYSALIS_WALLET_KEY_FILE`, `CHRYSALIS_IT_COLLATERAL_TXIN` (`txid#index`), optionally `CHRYSALIS_WALLET_ADDRESS`: the tests that submit a transaction. Set the opt-in for that run only.
 - `CHRYSALIS_PUBLIC_RELAY`: a public relay's host name for `NewestBlocksOfAPublicNetworkDecode`, with the port, magic and output folder above; `.github/workflows/testnet-sync.yml` runs it weekly.
 - `CHRYSALIS_DIJKSTRA_PROBES=1`: enables the two DijkstraNet tests, which require magic `6`.

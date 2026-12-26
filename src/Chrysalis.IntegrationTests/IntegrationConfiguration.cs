@@ -30,6 +30,7 @@ internal static class IntegrationEnvironment
     internal const string ForcedN2CVersion = "CHRYSALIS_N2C_VERSION";
     internal const string CliBinary = "CHRYSALIS_CARDANO_CLI_BINARY";
     internal const string BlockfrostFile = "CHRYSALIS_BLOCKFROST_KEY_FILE";
+    internal const string BlockfrostUrl = "CHRYSALIS_BLOCKFROST_URL";
     internal const string KupoUrl = "CHRYSALIS_KUPO_URL";
     internal const string OgmiosUrl = "CHRYSALIS_OGMIOS_URL";
 
