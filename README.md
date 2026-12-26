@@ -292,7 +292,7 @@ await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
 
 ## Node Compatibility
 
-`NodeClient` offers node-to-client versions 16 to 23 and the node picks one. Each row is proved by tests that read bytes captured from that node and committed to this repository.
+`NodeClient` offers node-to-client versions 16 to 23 and `PeerClient` node-to-node versions 11 to 15; the node picks one. Each row is proved by tests that read bytes captured from that node and committed to this repository.
 
 | Node | Connection | Era, protocol version | What works |
 |---|---|---|---|
