@@ -28,12 +28,20 @@ To read untrusted data of unknown depth with the least cost, decode it as `Plutu
 
 - A peer that answers keep-alives but not `ChainSync` or `BlockFetch` holds a `PeerClient`'s calls on those two handlers, and its `Follow`, until their token is cancelled: only the handshake and keep-alive replies have a time limit. Pass a token with a time limit longer than a wait for the next block at the chain's tip, and when it fires dispose the client and connect again. For `Follow`, call `CancelAfter` again after each event: its token covers the whole stream.
 
+## Providers
+
+- Reading the UTxOs of an address through `Koios`, or through `Blockfrost` when an output holds a native script, can take seconds when a stranger has left an output there whose script or datum nests thousands of lists deep, and each such output adds to the time; once the answer has arrived, neither your token nor the timeout stops it. Read addresses that strangers can pay to through `Kupmios`, `Ouroboros` or `UtxoRpc`.
+
 ## Member and case shapes the generator does not take
 
 - A member of your own type declared `T[]` (other than `byte[]`) or `HashSet<T>` ends as a compiler error in the generated file, because the reader builds a `List<T>` for it. Declare the member as `List<T>`.
 - A union of your own refuses, with a decode error, the null (`F6`) that a case writes when two cases share one `[CborIndex]` and are told apart by that member, or when the case is a one-member type without a tag. Make such a one-member case a list case.
 - A type declared inside another type ends as a compiler error in the generated file, because the generated code declares a top-level type of the same name in place of the nested one. Declare the type at namespace level.
 - A type named like the first part of its namespace (a type `Vesting` in `namespace Vesting` or in `namespace Vesting.Contracts`) ends as a compiler error in the generated file, because the generated code names the type through its namespace, where that first name then means the type. Rename the type or the namespace.
+
+## Building inputs by hand
+
+- `InputBuilder`'s `PlutusScript`, and its `PlutusScriptRef` given a datum, put that datum in the witness set whatever the UTxO holds: for a UTxO that holds an inline datum, the node refuses the transaction for a datum that nothing asks for, unless an output of the transaction, or of a reference input, names that datum's hash. For such a UTxO, use `PlutusScriptInlineDatum`, or `PlutusScriptRef` with no datum. `TxBuilder` refuses the case: spend the UTxO with `AddInput(utxo, redeemer)`, and add a datum that an output names by its hash with `ProvideDatum`.
 
 ## A network past the Dijkstra fork
 
