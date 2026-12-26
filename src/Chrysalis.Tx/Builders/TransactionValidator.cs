@@ -370,9 +370,10 @@ internal static class TransactionValidator
         return null;
     }
 
-    // The ledger's own encoding of a value (Mary Value.hs:354-362): a coin alone, or [coin, {policy: {name: quantity}}] with definite lengths and shortest integers.
+    // The ledger's own encoding of a value (Mary Value.hs:354-362): a coin alone, or [coin, {policy: {name: quantity}}] with shortest integers.
+    // It opens and closes a map of more than 23 entries with a byte each (Encoder.hs:433-443), so the size of a map counts for two bytes at most.
     // Arithmetic on the widths of the parts, never the bytes the value was read from, which may be longer.
-    private static ulong ValueSize(OutputValue value)
+    internal static ulong ValueSize(OutputValue value)
     {
         ulong coin = DraftSize.Width(value.Lovelace);
         ulong policies = 0, bundles = 0;
@@ -387,9 +388,9 @@ internal static class TransactionValidator
                     namesSize += DraftSize.Width((ulong)name.Length) + (ulong)name.Length + DraftSize.Width(quantity);
                 }
                 policies++;
-                bundles += DraftSize.Width(PolicyIdLength) + PolicyIdLength + DraftSize.Width(names) + namesSize;
+                bundles += DraftSize.Width(PolicyIdLength) + PolicyIdLength + Math.Min(DraftSize.Width(names), 2) + namesSize;
             }
         }
-        return policies == 0 ? coin : 1 + coin + DraftSize.Width(policies) + bundles;
+        return policies == 0 ? coin : 1 + coin + Math.Min(DraftSize.Width(policies), 2) + bundles;
     }
 }
