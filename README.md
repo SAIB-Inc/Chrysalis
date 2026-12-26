@@ -14,6 +14,8 @@ Every package targets `net11.0`: you need the .NET 11 SDK, and a project that ta
 dotnet add package Chrysalis --prerelease
 ```
 
+In a project file the same is `<PackageReference Include="Chrysalis" Version="*-*" />`, where `*-*` takes the newest version, prereleases too; one such line per package.
+
 Or install individual packages:
 
 ```bash
@@ -215,7 +217,9 @@ Console.WriteLine("TxBuilder: on the chain");
 return 0;
 ```
 
-`Kupmios` needs a [Cardano node](https://github.com/IntersectMBO/cardano-node), of a public network or a private test chain, with [Kupo](https://github.com/CardanoSolutions/kupo) and [Ogmios](https://github.com/CardanoSolutions/ogmios) running beside it. A private network, or a test network other than Preview and Preprod, is `NetworkType.Testnet`, and only `Ouroboros`, `NodeClient` and `PeerClient` want its magic number: the wallet, the builder and the other providers ask none.
+To wait for the first deposit, repeat `await provider.GetUtxosAsync([sender])`, with a `Task.Delay` between, until its list is not empty.
+
+`Kupmios` needs a [Cardano node](https://github.com/IntersectMBO/cardano-node), of a public network or a private test chain, with [Kupo](https://github.com/CardanoSolutions/kupo) and [Ogmios](https://github.com/CardanoSolutions/ogmios) running beside it. A private network, or a test network other than Preview and Preprod, is `NetworkType.Testnet`, and only `Ouroboros`, `NodeClient` and `PeerClient` want its magic number: the wallet, the builder and the other providers ask none. So the payment above takes no magic number: on such a network it needs only `NetworkType.Testnet` in place of `NetworkType.Preview`.
 
 With Blockfrost, an address read can return an output without its reference script: the service may give that script's hash as null. The node refuses a transaction that spends such an output, for too small a fee (`FeeTooSmallUTxO`). Read an output that may hold a reference script with `GetUtxoByOutRefAsync`, which returns the script.
 
@@ -239,7 +243,7 @@ ReadOnlyMemory<byte>? rawCbor = output.InlineDatumRaw;
 ## Wallet
 
 ```csharp
-Mnemonic mnemonic = Mnemonic.Generate(24);
+Mnemonic mnemonic = Mnemonic.Generate(24); // 24 English words, as Generate() gives with no argument
 
 PrivateKey accountKey = mnemonic.GetRootKey().DeriveCardanoAccountKey();
 PrivateKey paymentKey = accountKey.DerivePaymentKey();
