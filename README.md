@@ -301,11 +301,12 @@ await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
 | 11.2.1 on a private network | node-to-client, version 23 only | | The handshake; the node refuses Chrysalis 1.7.14, which stops at version 20 ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.Network.Tests/Fixtures/Handshake/README.md)) |
 | 11.2.1 on DijkstraNet | both | Conway, then Dijkstra, 12.0 | Blocks on both sides of the fork and the protocol parameter query ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.IntegrationTests/Golden/Dijkstra/README.md)) |
 
-The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.IntegrationTests/README.md) make the same calls against a running node and compare its answers with `cardano-cli`. The [devnet workflow](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/.github/workflows/devnet.yml) runs them on every pull request against node 11.1.3, at protocol versions 10 and 11.
+The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.IntegrationTests/README.md) make the same calls against a running node and compare its answers with `cardano-cli`; for the proposals they check only that the answer reads. The [devnet workflow](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/.github/workflows/devnet.yml) runs them on every pull request against node 11.1.3, at protocol versions 10 and 11.
 
 - `LocalTxMonitor.GetMeasuresAsync` needs version 20. On versions 16 to 19 it throws `N2CVersionNotSupportedException` and sends nothing.
+- `GetProposalsAsync` needs version 17 and `GetStakeDistributionAsync` version 21; below that they throw `N2CVersionNotSupportedException` and send nothing. `GetProposalsAsync` answers from the copy the ledger takes at each epoch boundary: a proposal or a vote of the current epoch is not in it yet.
 - What a transaction still meets on a network past the Dijkstra fork is in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/docs/known-issues.md#a-network-past-the-dijkstra-fork).
-- The stake account, vote delegation and DRep state helpers read Conway and Dijkstra; in an earlier era they throw `InvalidOperationException` after the era query and do not send their own query.
+- The stake account, vote delegation, DRep state, proposals and stake distribution helpers read Conway and Dijkstra; in an earlier era they throw `InvalidOperationException` after the era query and do not send their own query.
 - Limits of the CBOR codec are in [docs/known-issues.md](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/docs/known-issues.md).
 
 ## Plutus VM

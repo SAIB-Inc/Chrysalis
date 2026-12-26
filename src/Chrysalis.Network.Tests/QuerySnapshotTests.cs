@@ -107,6 +107,8 @@ public sealed class QuerySnapshotTests
         _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetStakeAccountsAsync([], deadline.Token));
         _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetVoteDelegationsAsync([], deadline.Token));
         _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetDRepStatesAsync([], deadline.Token));
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetProposalsAsync([], deadline.Token));
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => stale.GetStakeDistributionAsync(deadline.Token));
         await stale.DisposeAsync();
         Assert.Equal(ended == "acquire", query.IsAcquired);
         replay.AssertNothingSent("A released or replaced snapshot wrote an outgoing frame.");

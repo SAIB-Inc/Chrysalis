@@ -53,6 +53,33 @@ public sealed class HelperVersionGuardTests
         replay.AssertNothingSent();
     }
 
+    /// <summary>The proposals and stake distribution helpers refuse the version below their query's before any write and send their query at it.</summary>
+    /// <param name="helper">The built-in helper to exercise.</param>
+    /// <param name="version">The node-to-client version the query needs.</param>
+    /// <param name="empty">An empty answer, the first example of cardano-ledger-conway-1.24.0.2's queryProposals and querySetSnapshotStakePoolDistr.</param>
+    /// <param name="request">The query in Conway as release-ouroboros-consensus-6.1.0.0's golden writes it.</param>
+    [Theory]
+    [InlineData("proposals", 17, "80", "8200820682181fd9010280")]
+    [InlineData("stake-distribution", 21, "82a001", "82008206811825")]
+    public async Task NewerQueriesNeedTheirVersion(string helper, int version, string empty, string request)
+    {
+        // The node answers GetProposals from query version 9 and GetStakeDistribution2 from 13 (ouroboros-consensus 4.2.1.0,
+        // Shelley/Ledger/Query.hs:552-580), which are node-to-client 17 and 21 (Shelley/Ledger/NetworkProtocolVersion.hs:60-67).
+        using (ProtocolReplay below = new(ProtocolType.LocalStateQuery))
+        {
+            await using LocalStateQuery query = new(below.Channel, new N2CVersion(32767 + version));
+            N2CVersionNotSupportedException failure = await Assert.ThrowsAsync<N2CVersionNotSupportedException>(() => InvokeHelper(query, helper, CancellationToken.None));
+            Assert.Equal(32768 + version, Assert.IsType<N2CVersion>(failure.RequiredVersion).Value);
+            Assert.Equal(32767 + version, Assert.IsType<N2CVersion>(failure.NegotiatedVersion).Value);
+            below.AssertNothingSent();
+        }
+        using ProtocolReplay replay = QueryResultTests.Conversation(helper, 6, [0x82, 0x04, 0x81, .. Convert.FromHexString(empty)]);
+        await using LocalStateQuery current = new(replay.Channel, new N2CVersion(32768 + version));
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
+        _ = await InvokeHelper(current, helper, deadline.Token);
+        Assert.Equal("8203" + "8200" + request, Convert.ToHexStringLower(replay.ReadSentPayloads()[2]));
+    }
+
     /// <summary>A present but unstarted connection context fails before release/acquire or waiting on the channel.</summary>
     /// <param name="helper">The built-in helper to exercise.</param>
     /// <param name="acquired">Whether a snapshot is already held.</param>
@@ -72,6 +99,8 @@ public sealed class HelperVersionGuardTests
     [InlineData("accounts", true)]
     [InlineData("vote-delegations", true)]
     [InlineData("drep-states", true)]
+    [InlineData("proposals", true)]
+    [InlineData("stake-distribution", true)]
     public async Task BuiltInHelpersRejectUnstartedContextBeforeAnyWrite(string helper, bool acquired)
     {
         using ProtocolReplay replay = acquired
@@ -155,6 +184,8 @@ public sealed class HelperVersionGuardTests
         "accounts" => await query.GetStakeAccountsAsync([], token),
         "vote-delegations" => await query.GetVoteDelegationsAsync([], token),
         "drep-states" => await query.GetDRepStatesAsync([], token),
+        "proposals" => await query.GetProposalsAsync([], token),
+        "stake-distribution" => await query.GetStakeDistributionAsync(token),
         _ => throw new ArgumentOutOfRangeException(nameof(helper))
     };
 
