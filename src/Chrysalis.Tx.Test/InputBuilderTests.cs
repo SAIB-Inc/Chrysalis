@@ -1,3 +1,4 @@
+using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
@@ -23,6 +24,34 @@ public class InputBuilderTests
             AddressBytes.Create(FakeAddress),
             Lovelace.Create(lovelace),
             null);
+
+    private static PostAlonzoTransactionOutput MakeOutput(DatumOption datum) =>
+        PostAlonzoTransactionOutput.Create(AddressBytes.Create(FakeAddress), Lovelace.Create(5_000_000), datum);
+
+    // The ledger refuses a datum in the witness set that no spent input's datum hash and no output's asks for
+    // (cardano-ledger ee2f709102d1, eras/alonzo/impl/src/Cardano/Ledger/Alonzo/Rules/Utxow.hs:231-246, NotAllowedSupplementalDatums, run by Babbage's UTXOW).
+    [Fact]
+    public void ADatumGivenForAnInlineDatumUtxoIsRefused()
+    {
+        PlutusData datum = PlutusInt.Create(42);
+        InputBuilder builder = new(MakeInput(3, 0), MakeOutput(InlineDatumOption.From(datum)));
+        ScriptHash scriptHash = ScriptHash.Parse("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD");
+
+        Assert.Equal("datum", Assert.Throws<ArgumentException>(() => builder.PlutusScript(TestScripts.ValidityRange, PlutusInt.Create(0), datum)).ParamName);
+        Assert.Equal("datum", Assert.Throws<ArgumentException>(() => builder.PlutusScriptRef(scriptHash, PlutusInt.Create(0), datum)).ParamName);
+    }
+
+    // The same rule asks for the datum of a spent datum-hash UTxO (MissingRequiredDatums); the hash is the Blake2b-256 of 18 2A, the datum 42's CBOR.
+    [Fact]
+    public void ADatumGivenForADatumHashUtxoStandsInTheWitnessSet()
+    {
+        PlutusData datum = PlutusInt.Create(42);
+        InputBuilder builder = new(MakeInput(4, 0), MakeOutput(DatumHashOption.Create(DatumHash.Parse("9e1199a988ba72ffd6e9c269cadb3b53b5f360ff99f112d9b2ee30c4d74ad88b"))));
+        ScriptHash scriptHash = ScriptHash.Parse("AABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDDAABBCCDD");
+
+        Assert.Equal(datum, Assert.Single(builder.PlutusScript(TestScripts.ValidityRange, PlutusInt.Create(0), datum).Requirements.Datums));
+        Assert.Equal(datum, Assert.Single(builder.PlutusScriptRef(scriptHash, PlutusInt.Create(0), datum).Requirements.Datums));
+    }
 
     [Fact]
     public void RedeemerDataDistinguishesAbsentValidAndDefault()
