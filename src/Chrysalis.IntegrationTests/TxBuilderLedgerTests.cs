@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Chrysalis.Codec;
+using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
 using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
@@ -45,6 +46,15 @@ public sealed class TxBuilderLedgerTests
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
         await FundedIntegrationTests.WithWalletKeyAsync(RunTemplateAsync, deadline.Token);
+    }
+
+    /// <summary>A payment from two outputs of 75 tokens each leaves 150 tokens as change, more than one output may hold: the node accepts the split change.</summary>
+    [IntegrationFact([Env.Socket, Env.Magic, Env.Cli, Env.NodeVersion, Env.Output, Env.WalletFile, Env.WalletAddress, Env.FundedOptIn, Env.CollateralTxIn])]
+    [Trait("Category", "Integration")]
+    public async Task ASplitChangeIsAccepted()
+    {
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
+        await FundedIntegrationTests.WithWalletKeyAsync(RunSplitChangeAsync, deadline.Token);
     }
 
     /// <summary>A template registers the wallet's stake credential and delegates its vote in one transaction; a second transaction takes the credential off again, so that the chain is as it was.</summary>
@@ -177,6 +187,28 @@ public sealed class TxBuilderLedgerTests
         chain.Require(2, attempts == 2 && provider.UtxoQueries == 1 && transaction.Body.Inputs.Count() == 2);
         _ = await chain.AcceptAsync(2, transaction, fromFunds: false, cancellationToken);
         await chain.WaitForAsync(2, DevnetChain.Output(transaction, 0).Outref, cancellationToken);
+        chain.Finish();
+    }
+
+    private static async Task RunSplitChangeAsync(PrivateKey key, CancellationToken cancellationToken)
+    {
+        await using DevnetChain chain = await DevnetChain.OpenAsync(key, "split_change", cancellationToken);
+        ProtocolParams pp = chain.Parameters;
+        NativeScript script = ScriptAll.Create(CborList.Create<NativeScript>([]));
+        string policy = script.HashHex();
+        string[] names = [.. Enumerable.Range(0, 150).Select(name => name.ToString("x64", CultureInfo.InvariantCulture))];
+        OutputValue Held(string[] tokens) => tokens.Aggregate((OutputValue)Lovelace.Create(14_000_000), (value, name) => value.WithToken(policy, name, 1));
+        PostMaryTransaction mint = await chain.BuildAsync(1, t => t.AddMint(PolicyId.Parse(policy), names.ToDictionary(name => name, _ => 1L), script)
+            .PayAssets(chain.Address, Held(names[..75])).PayAssets(chain.Address, Held(names[75..])), cancellationToken);
+        _ = await chain.AcceptAsync(1, mint, fromFunds: true, cancellationToken);
+
+        List<ResolvedInput> held = [DevnetChain.Output(mint, 0), DevnetChain.Output(mint, 1)];
+        Transaction built = await new TxBuilder(new CliSnapshotProvider(pp, held)).AddInput(held[0]).AddInput(held[1]).SetChangeAddress(chain.Address)
+            .PayLovelace(chain.Address, 2_000_000).CompleteAsync(cancellationToken);
+        PostMaryTransaction transaction = Assert.IsType<PostMaryTransaction>(built.Value);
+        chain.Require(2, (ulong)CborSerializer.Serialize(Held(names)).Length > pp.MaxValueSize && transaction.Body.Outputs.Count() == 3);
+        _ = await chain.AcceptAsync(2, transaction, fromFunds: false, cancellationToken);
+        await chain.WaitForAsync(2, DevnetChain.Output(transaction, 2).Outref, cancellationToken);
         chain.Finish();
     }
 

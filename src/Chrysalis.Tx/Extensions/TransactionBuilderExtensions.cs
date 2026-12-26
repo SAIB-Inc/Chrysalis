@@ -29,6 +29,7 @@ public static class TransactionBuilderExtensions
     /// that <paramref name="mockWitnessFee"/> VKey witnesses sign. With UTxOs, that count is a floor.
     /// A nonzero <paramref name="defaultFee"/> is fixed and must cover its own minimum.
     /// Without a fixed fee, if what is left over is ADA alone and too little for a change output on top of the fee, the change output is removed and all of it is paid as fee.
+    /// A change with more tokens than one output may hold (the protocol's maximum value size) is split over several outputs at the change address, each with at least its minimum coin.
     /// It adds no collateral return to collateral named with <see cref="TransactionBuilder.AddCollateral(TransactionInput)"/>, so a failing script takes all of it unless you set one with <see cref="TransactionBuilder.SetCollateralReturn(TransactionOutput)"/> (dropped when ADA-only collateral from <paramref name="availableInputs"/> is too small for a return and is taken whole); <see cref="TxBuilder.CompleteAsync(TransactionBuilder, CancellationToken)"/> adds the return.
     /// <paramref name="scripts"/> holds the Plutus scripts the transaction runs, those added to the builder and those in reference inputs: the script data hash covers their languages.
     /// With redeemers it must hold one, unless the builder already holds a script data hash.
@@ -72,6 +73,7 @@ public static class TransactionBuilderExtensions
         List<TransactionOutput> outputs = [.. builder.Outputs];
         int? changeIndex = builder.ChangeOutputIndex;
         ulong? changeFee = builder.ChangeFee;
+        int changeParts = builder.ChangeParts;
         try
         {
             // The change as it was before the last CalculateFee took its fee, or the change that call dropped: pricing again takes the fee once.
@@ -127,6 +129,7 @@ public static class TransactionBuilderExtensions
             _ = builder.ReplaceOutputs(outputs);
             builder.ChangeOutputIndex = changeIndex;
             builder.ChangeFee = changeFee;
+            builder.ChangeParts = changeParts;
             throw;
         }
     }
@@ -197,7 +200,7 @@ public static class TransactionBuilderExtensions
 
     internal static bool TryDropChange(TransactionBuilder builder, ulong? fixedFee = null)
     {
-        if (fixedFee.HasValue || builder.ChangeOutputIndex is not { } index || builder.Outputs[index].Amount is not Lovelace)
+        if (fixedFee.HasValue || builder.ChangeParts > 0 || builder.ChangeOutputIndex is not { } index || builder.Outputs[index].Amount is not Lovelace)
         {
             return false;
         }
@@ -210,7 +213,7 @@ public static class TransactionBuilderExtensions
         if (builder.ChangeOutputIndex is { } index)
         {
             List<TransactionOutput> outputs = [.. builder.Outputs];
-            outputs.RemoveAt(index);
+            outputs.RemoveRange(index - builder.ChangeParts, builder.ChangeParts + 1);
             _ = builder.ReplaceOutputs(outputs);
             builder.ChangeOutputIndex = null;
         }
@@ -480,7 +483,7 @@ public static class TransactionBuilderExtensions
         return false;
     }
 
-    /// <summary>Replaces change with the net surplus and returns its coin and any shortfall.</summary>
+    /// <summary>Replaces change with the net surplus and returns its coin and any shortfall. The tokens that one output may not hold go to outputs of their own right before the change.</summary>
     internal static (ulong Budget, OutputValue? Deficit) BuildChangeOutput(
         TransactionBuilder builder, List<ResolvedInput> resolvedInputs, string changeAddress,
         HashSet<PoolId>? registeredPools = null)
@@ -488,13 +491,50 @@ public static class TransactionBuilderExtensions
         RemoveChange(builder);
 
         NetValue net = Net(builder, resolvedInputs, registeredPools);
-        if (net.Side(1) is { } change)
+        int parts = 0;
+        while (net.Side(1) is { } change)
         {
+            if (builder.ProtocolParams is { MaxValueSize: { } maximum } pp && IsOversized(change, maximum, pp.MinFeeB ?? 0))
+            {
+                TransactionOutput part = ChangePart(net, changeAddress, maximum, pp.AdaPerUTxOByte);
+                net.Add(part.Amount, -1);
+                _ = builder.AddOutputInternal(part, isChange: false);
+                parts++;
+                continue;
+            }
             TransactionOutput output = new OutputBuilder(changeAddress, change).Build();
             _ = builder.AddOutputInternal(output, isChange: true);
+            builder.ChangeParts = parts;
             return (change.Lovelace, net.Side(-1));
         }
         return (0, net.Side(-1));
+    }
+
+    // The ledger refuses an output whose value is over maxValueSize (OutputTooBigUTxO, Alonzo Utxo.hs:425-444). A coin of nine bytes counts as five here
+    // when even the parameters' least fee, which the fee priced later never undercuts, takes it under 2^32: a change that then fits stays one output.
+    private static bool IsOversized(OutputValue change, ulong maximum, ulong leastFee) => change is LovelaceWithMultiAsset
+        && TransactionValidator.ValueSize(change) - (change.Lovelace > uint.MaxValue && change.Lovelace - uint.MaxValue <= leastFee ? 4UL : 0UL) > maximum;
+
+    // The first half of the tokens left over, or the first half of that half, until the value fits, in an output of their own with its least coin.
+    private static TransactionOutput ChangePart(NetValue net, string changeAddress, ulong maximum, ulong? coinsPerUtxoByte)
+    {
+        List<(PolicyId Policy, ReadOnlyMemory<byte> Name, ulong Quantity)> tokens =
+            [.. net.Tokens(1).SelectMany(policy => policy.Value.Select(token => (policy.Key, token.Key, token.Value)))];
+        int count = tokens.Count;
+        while (true)
+        {
+            count = (count + 1) / 2;
+            NetValue half = new();
+            foreach ((PolicyId policy, ReadOnlyMemory<byte> name, ulong quantity) in tokens.Take(count))
+            {
+                half.Add(policy, name, quantity);
+            }
+            TransactionOutput part = new OutputBuilder(changeAddress, half.Side(1)!.Value).Build(coinsPerUtxoByte);
+            if (count == 1 || TransactionValidator.ValueSize(part.Amount) <= maximum)
+            {
+                return part;
+            }
+        }
     }
 
     internal static OutputValue? Shortfall(TransactionBuilder builder, List<ResolvedInput> inputs, ulong headroom)
