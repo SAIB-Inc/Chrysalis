@@ -109,6 +109,23 @@ public sealed class QueryReplyFamilyTests
         }
     }
 
+    /// <summary>A node with its experimental versions on also lists one whose data has a fifth item, perasSupport: the whole table is read and keeps its bytes.</summary>
+    /// <param name="hex">SYNTHETIC from the CDDL of ouroboros-network: [3, {14: [42,true,0,false], version: [42,true,0,false,true]}].</param>
+    /// <param name="version">16 by node-to-node-version-data-v16.cddl of cardano-diffusion 1.4.1.0, 17 by node-to-node-version-data-v17.cddl of 2.0.0.0.</param>
+    [Theory]
+    [InlineData("8203a20e84182af500f41085182af500f4f5", 16)]
+    [InlineData("8203a20e84182af500f41185182af500f4f5", 17)]
+    public async Task VersionDataWithPerasSupportIsRead(string hex, int version)
+    {
+        using ProtocolReplay replay = new(ProtocolType.Handshake, Convert.FromHexString(hex));
+        Handshake handshake = new(replay.Channel);
+        N2NQueryReply reply = await handshake.SendAsync<N2NQueryReply>(Proposal(false), TestContext.Current.CancellationToken);
+        Assert.Null(reply.VersionTable.Value[N2NVersions.V14].PerasSupport);
+        Assert.True(reply.VersionTable.Value[new(version)].PerasSupport);
+        Assert.Equal(Convert.FromHexString(hex), CborSerializer.Serialize(reply));
+        Assert.Equal(Convert.FromHexString("85182af500f4f5"), CborSerializer.Serialize(new N2NVersionData(42, true, 0, false, true)));
+    }
+
     /// <summary>Proposal context must not relabel a nonempty table from the other wire family.</summary>
     /// <param name="nodeToClient">The proposal family; the wire table deliberately belongs to the other.</param>
     [Theory]
