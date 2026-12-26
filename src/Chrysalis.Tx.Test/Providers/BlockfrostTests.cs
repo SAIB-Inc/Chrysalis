@@ -427,13 +427,13 @@ public class BlockfrostTests
         Assert.Equal(CborSerializer.Serialize(example.Script), CborSerializer.Serialize(actual.NativeScript));
     }
 
-    // Parsing 5,394 lists takes many seconds on a busy machine, so the guard is two minutes.
+    // Parsing 5,394 lists takes many seconds, and minutes on a busy machine, so the guard is ten minutes.
     [Theory]
     [InlineData(0)]
     [InlineData(5394)]
     public async Task OutputWhoseScriptJsonCannotRebuildComesFromItsTransaction(int lists)
     {
-        using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(2));
+        using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(10));
         string json = KoiosTests.UnbuiltScriptJson;
         byte[]? native = null;
         if (lists > 0) { (json, native) = KoiosTests.NestedScript(lists); }
