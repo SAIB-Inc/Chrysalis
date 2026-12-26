@@ -58,6 +58,11 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// </summary>
     public BlockFetch BlockFetch { get; private set; }
 
+    /// <summary>
+    /// Gets the TxSubmission protocol handler (N2N), which hands transactions to the peer.
+    /// </summary>
+    public TxSubmission TxSubmission { get; private set; }
+
     private PeerClient(Plexer plexer)
     {
         _plexer = plexer;
@@ -68,6 +73,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
         ChainSync = new(_plexer.SubscribeClient(ProtocolType.NodeChainSync), ProtocolType.NodeChainSync);
         KeepAlive = new(_plexer.SubscribeClient(ProtocolType.KeepAlive));
         BlockFetch = new(_plexer.SubscribeClient(ProtocolType.BlockFetch));
+        TxSubmission = new(_plexer.SubscribeClient(ProtocolType.TxSubmission));
     }
 
     /// <summary>Opens the connection; call <see cref="StartAsync"/> before any mini-protocol.</summary>
