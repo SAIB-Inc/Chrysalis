@@ -16,8 +16,6 @@ namespace Chrysalis.Tx.Test;
 /// <summary>The key hashes a transaction still needs, over transactions read from bytes whose keys are made from repeated bytes.</summary>
 public sealed class MissingSignersTests
 {
-    // The body {0: #6.258([]), 1: [], 2: 0} that the Dijkstra reader takes.
-    private const string DijkstraBody = "A300D901028001800200";
     private const string ByteString28 = "581C" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     private const string ByteString32 = "5820" + "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
 
@@ -116,16 +114,81 @@ public sealed class MissingSignersTests
         Assert.Equal("utxos", error.ParamName);
     }
 
+    // Body {0: #6.258([input]), 1: [], 2: 0, 14: guards}: in the Dijkstra form key 14 holds key hashes or credentials (dijkstra.cddl:651),
+    // and a guard that is a key must sign (cardano-ledger 48bf9494a9, Dijkstra/TxBody.hs:1423-1427). The rows are a key hash and a key credential.
     [Theory]
-    [InlineData("83" + DijkstraBody + "A0F6", "DijkstraTransaction")]
-    [InlineData("84" + DijkstraBody + "A0F5F6", "DijkstraLegacyTransaction")]
-    public void ADijkstraTransactionIsRefusedAsAddWitnessesRefusesIt(string hex, string caseName)
+    [InlineData("D9010281" + ByteString28)]
+    [InlineData("D90102818200" + ByteString28)]
+    public void AKeyThatGuardsADijkstraTransactionIsListed(string guards)
     {
-        Transaction tx = Transaction.Read(Convert.FromHexString(hex), Era.Dijkstra);
+        PrivateKey paymentKey = Key(7);
+        KeyHash payment = HashOf(paymentKey);
+        KeyHash guard = KeyHash.Parse(ByteString28[4..]);
+        Transaction tx = Transaction.Read(Convert.FromHexString("83" + "A4" + "00" + "D9010281" + Input + "0180" + "0200" + "0E" + guards + "A0F6"), Era.Dijkstra);
+        ResolvedInput[] utxos = [Spent([0x60, .. payment.ToArray()])];
+
+        Assert.Equal(Sorted([payment, guard]), Sorted(tx.MissingSigners(utxos)));
+        Assert.Equal(Sorted([guard]), Sorted(tx.Sign(paymentKey).MissingSigners(utxos)));
+    }
+
+    // Body {0: #6.258([input]), 1: [], 2: 0, 4: #6.258([certificate])}: a pool registration of eleven elements, its BLS key nil, with pledge 0, cost 0, margin 1/100,
+    // a reward account of zeros and one owner. As for one of ten elements, the operator and each owner must sign.
+    [Fact]
+    public void APoolRegistrationWithABlsKeyListsItsOperatorAndItsOwner()
+    {
+        PrivateKey paymentKey = Key(8);
+        PrivateKey operatorKey = Key(9);
+        PrivateKey ownerKey = Key(17);
+        KeyHash payment = HashOf(paymentKey);
+        KeyHash poolOperator = HashOf(operatorKey);
+        KeyHash owner = HashOf(ownerKey);
+        string certificate = "8B" + "03" + "581C" + poolOperator.ToString() + ByteString32 + "F6" + "00" + "00" + "D81E" + "82" + "01" + "1864"
+            + "581D" + "E0" + new string('0', 56) + "81" + "581C" + owner.ToString() + "80" + "F6";
+        Transaction tx = Transaction.Read(Convert.FromHexString("83" + "A4" + "00" + "D9010281" + Input + "0180" + "0200" + "04" + "D9010281" + certificate + "A0F6"), Era.Dijkstra);
+        ResolvedInput[] utxos = [Spent([0x60, .. payment.ToArray()])];
+
+        Assert.Equal(Sorted([payment, poolOperator, owner]), Sorted(tx.MissingSigners(utxos)));
+        Assert.Empty(tx.Sign(paymentKey, operatorKey, ownerKey).MissingSigners(utxos));
+    }
+
+    // Body {0: #6.258([input]), 1: [output], 2: 0, 9: {policy: {h'': 1}}}, the witness set empty. The output {0: address, 1: 5 ada, 3: #6.24(h'8200' and the script)} holds the policy's
+    // native script [0, key hash] as its reference script; in the Dijkstra form that copy counts as provided (cardano-ledger 48bf9494a9, Dijkstra/UTxO.hs:227-236), so its key must sign.
+    [Fact]
+    public void AMintPolicyThatOnlyTheTransactionsOwnOutputHoldsListsItsKey()
+    {
+        PrivateKey paymentKey = Key(18);
+        PrivateKey policyKey = Key(19);
+        KeyHash payment = HashOf(paymentKey);
+        KeyHash signer = HashOf(policyKey);
+        string script = "82" + "00" + "581C" + signer.ToString();
+        byte[] preimage = [0x00, .. Convert.FromHexString(script)];
+        string policy = Convert.ToHexString(HashUtil.Blake2b224(preimage));
+        string output = "A3" + "00" + "581D60" + payment.ToString() + "01" + "1A004C4B40" + "03" + "D818" + "5822" + "8200" + script;
+        Transaction tx = Transaction.Read(Convert.FromHexString("83" + "A4" + "00" + "D9010281" + Input + "01" + "81" + output + "0200" + "09" + "A1" + "581C" + policy + "A1" + "40" + "01" + "A0F6"), Era.Dijkstra);
+        ResolvedInput[] utxos = [Spent([0x60, .. payment.ToArray()])];
+
+        Assert.Equal(Sorted([payment, signer]), Sorted(tx.MissingSigners(utxos)));
+        Assert.Empty(tx.Sign(paymentKey, policyKey).MissingSigners(utxos));
+    }
+
+    // A script guard [1, hash] needs its script run, and sub-transactions their own keys: the walk covers neither.
+    [Fact]
+    public void ADijkstraTransactionWithAScriptGuardIsRefused()
+    {
+        Transaction tx = Transaction.Read(Convert.FromHexString("83" + "A4" + "00" + "D9010280" + "0180" + "0200" + "0E" + "D90102818201" + ByteString28 + "A0F6"), Era.Dijkstra);
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => tx.MissingSigners([]));
-        Assert.Equal("Transaction type not supported: " + caseName, error.Message);
-        Assert.Equal(Assert.Throws<InvalidOperationException>(() => tx.AddWitnesses([])).Message, error.Message);
+        Assert.Equal("The keys of sub-transactions and of script guards are not walked.", error.Message);
+    }
+
+    // Body {0: #6.258([]), 1: [], 2: 0, 23: [[{0: #6.258([]), 1: []}, {}, null]]}: one sub-transaction, with no inputs or outputs.
+    [Fact]
+    public void ADijkstraTransactionWithASubTransactionIsRefused()
+    {
+        Transaction tx = Transaction.Read(Convert.FromHexString("83" + "A4" + "00" + "D9010280" + "0180" + "0200" + "17" + "81" + "83" + "A2" + "00" + "D9010280" + "0180" + "A0" + "F6" + "A0F6"), Era.Dijkstra);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => tx.MissingSigners([]));
+        Assert.Equal("The keys of sub-transactions and of script guards are not walked.", error.Message);
     }
 
     // The first row is a genesis key delegation [5, genesis hash, delegate hash, VRF hash], the second a move of instantaneous rewards [6, [0, 5000000]].

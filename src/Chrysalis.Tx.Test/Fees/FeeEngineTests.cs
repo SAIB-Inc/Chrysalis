@@ -122,6 +122,30 @@ public sealed class FeeEngineTests
         Assert.Equal(Number(row, "q"), Quote(tx, row));
     }
 
+    /// <summary>
+    /// The transfer a node accepted on DijkstraNet, in both Dijkstra forms with its one witness to come: the fee counts the transaction without its validity flag
+    /// (dijkstra.cddl:57-59), as Conway's does, so both cost 155,381 + 44 for each of 297 bytes. The node took 168,493 for the Conway form, 44 more.
+    /// </summary>
+    [Theory]
+    [InlineData("83", "F6")]
+    [InlineData("84", "F5F6")]
+    public async Task ADijkstraTransactionIsPricedWithoutItsValidityFlag(string head, string tail)
+    {
+        string body = Convert.ToHexString(Transaction.Read(DijkstraNet.Accepted(), Era.Conway).Body.Raw.Span);
+        Transaction tx = Transaction.Read(Convert.FromHexString(head + body + "A0" + tail), Era.Dijkstra);
+        Assert.Equal(168_449UL, FeeEngine.MinFee(tx, await DijkstraNet.Parameters(), extraVKeyWitnesses: 1));
+    }
+
+    /// <summary>A Dijkstra transaction with one sub-transaction, body {0: #6.258([]), 1: [], 2: 0, 23: [[{0: #6.258([]), 1: []}, {}, null]]}, is refused: no sub-transaction is priced.</summary>
+    [Fact]
+    public void ADijkstraTransactionWithASubTransactionIsRefused()
+    {
+        Transaction tx = Transaction.Read(Convert.FromHexString("83" + "A4" + "00" + "D9010280" + "0180" + "0200" + "17" + "81" + "83" + "A2" + "00" + "D9010280" + "0180" + "A0" + "F6" + "A0F6"), Era.Dijkstra);
+
+        ArgumentException error = Assert.Throws<ArgumentException>("tx", () => FeeEngine.MinFee(tx, Pp(Row("F01"))));
+        Assert.StartsWith("Fee pricing requires a post-Mary transaction envelope without sub-transactions.", error.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>Preserved list and map outputs reproduce every CLI minimum at their stored width, and the builder writes each in the same form.</summary>
     [Theory]
     [MemberData(nameof(Rows), "min-utxo")]

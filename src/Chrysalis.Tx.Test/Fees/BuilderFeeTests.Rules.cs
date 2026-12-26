@@ -1,6 +1,7 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Common;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -184,8 +185,8 @@ public sealed partial class BuilderFeeTests
         ResolvedInput carrier = new(Utxo(0x44, 0).Outref, new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(2_000_000)).WithScriptRef(script).Build());
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(locked.Outref, locked.Output).PlutusScriptInlineDatum(v2, PlutusInt.Create(42)))
             .AddReferenceInput(locked.Outref).AddReferenceInput(carrier.Outref).AddOutput(new OutputBuilder(Recipient, Lovelace.Create(2_000_000)));
-        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [locked, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
-            .Finalize(builder, Recipient, [locked], [locked, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, [locked, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
+            .Finalize(builder, Recipient, [locked], [locked, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild."));
         Assert.True(SameOutref(locked.Outref, Assert.Single(tx.Body.Inputs)));
         Assert.True(SameOutref(locked.Outref, Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ReferenceInputs!.Value, reference => SameOutref(reference, locked.Outref))));
     }
@@ -502,13 +503,16 @@ public sealed partial class BuilderFeeTests
         Assert.Single(Assert.IsType<ConwayTransactionBody>(tx.Body.Value).ProposalProcedures!.Value);
     }
 
-    // The built-in evaluator runs at the parameters' version. F09's V3 spend is valid at version 10.
-    [Fact]
-    public async Task TheBuiltInEvaluatorRunsAtVersion10()
+    // The built-in evaluator runs at the parameters' version. F09's V3 spend is valid at version 10, and at version 12 in the Dijkstra form, whose V3 context the ledger makes as Conway's.
+    [Theory]
+    [InlineData(10UL, Era.Conway)]
+    [InlineData(12UL, Era.Dijkstra)]
+    public async Task TheBuiltInEvaluatorRunsAtTheParametersVersion(ulong major, Era era)
     {
         (_, _, ResolvedInput collateral, _, _) = ScriptVector();
-        PostMaryTransaction tx = Modern(await V3Spend(Parameters(10), collateral).ProvideCollateral([collateral]).CompleteAsync(TestContext.Current.CancellationToken));
-        RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(Assert.IsType<PostAlonzoTransactionWitnessSet>(tx.Witnesses.Value).Redeemers?.Value).Value).Value;
+        Transaction tx = await V3Spend(Parameters(major), collateral).SetEra(era).ProvideCollateral([collateral]).CompleteAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(era is Era.Dijkstra, tx is DijkstraTransaction);
+        RedeemerValue redeemer = Assert.Single(Assert.IsType<RedeemerMap>(tx.Witnesses.Redeemers?.Value).Value).Value;
         Assert.True(redeemer.ExUnits.Mem > 0 && redeemer.ExUnits.Steps > 0);
     }
 
@@ -729,7 +733,7 @@ public sealed partial class BuilderFeeTests
             TransactionRule.ProtocolVersionMinorTooLarge => Transfer(Parameters(11), Utxo(1, 30_000_000), 2_000_000)
                 .AddProposal(Proposal(HardForkInitiationAction.Create(ProtocolVersion.Create(11, 1UL << 32), null))),
             TransactionRule.ExecutionUnitsTooLarge => TwoSpends(1),
-            TransactionRule.None or TransactionRule.ScriptTrailingBytes or TransactionRule.WrongNetwork or TransactionRule.AddressWithoutPaymentPart or _ => throw new ArgumentOutOfRangeException(nameof(rule))
+            TransactionRule.None or TransactionRule.ScriptTrailingBytes or TransactionRule.WrongNetwork or TransactionRule.AddressWithoutPaymentPart or TransactionRule.CertificateWithoutDeposit or TransactionRule.ScriptAlsoInOutput or _ => throw new ArgumentOutOfRangeException(nameof(rule))
         };
         Assert.Equal(rule, (await Assert.ThrowsAsync<TransactionRuleException>(() => builder.CompleteAsync(TestContext.Current.CancellationToken))).Rule);
     }

@@ -132,7 +132,7 @@ public static class TransactionBuilderExtensions
     }
 
     internal static FeeResult PriceStructure(TransactionBuilder builder, IReadOnlyCollection<ResolvedInput>? resolutions,
-        FeeInputs inputs, int minimumKeys, out PostMaryTransaction result)
+        FeeInputs inputs, int minimumKeys, out Transaction result)
     {
         FeeResult solved = FeeSolver.Solve(PrepareStructure(builder, resolutions, inputs, minimumKeys));
         result = default;
@@ -152,7 +152,7 @@ public static class TransactionBuilderExtensions
         {
             _ = builder.SetTotalCollateral(solved.TotalCollateral).SetCollateralReturn(ChangeCoin(returned, solved.CollateralReturn));
         }
-        result = builder.BuildPostMary();
+        result = builder.BuildInEra();
         FeeSolver.Check(result, solved);
         return solved;
     }
@@ -180,7 +180,7 @@ public static class TransactionBuilderExtensions
             // The ledger makes the total optional, but a return is priced with one: PriceStructure writes the total it solves.
             _ = builder.SetTotalCollateral(0);
         }
-        (PostMaryTransaction draft, ulong signingDelta) = builder.BuildDraft(requirements, minimumKeys);
+        (Transaction draft, ulong signingDelta) = builder.BuildDraft(requirements, minimumKeys);
         return FeeSolver.Prepare(draft, pp, inputs with
         {
             ChangeIndex = builder.ChangeOutputIndex,
@@ -346,7 +346,7 @@ public static class TransactionBuilderExtensions
                 languages |= 1 << (version - 1);
             }
         }
-        PostAlonzoTransactionWitnessSet ws = builder.BuildWitnessSet();
+        DijkstraTransactionWitnessSet ws = builder.BuildWitnesses();
         if (languages == 0 && builder.Redeemers is not { } && ws.PlutusDataSet is not { Count: > 0 })
         {
             return builder;
@@ -566,7 +566,7 @@ public static class TransactionBuilderExtensions
         HashSet<PoolId>? pools = null;
         foreach (Certificate certificate in builder.CertificatesList ?? [])
         {
-            if (certificate is PoolRegistration pool)
+            if (CertificateCredential.Pool(certificate) is { } pool)
             {
                 pools ??= [.. registeredPools ?? []];
                 if (!pools.Add(pool.Operator))
@@ -576,7 +576,7 @@ public static class TransactionBuilderExtensions
             }
             ulong keyDeposit = certificate is StakeRegistration or StakeDeregistration
                 ? FeeEngine.Parameter(builder.ProtocolParams?.KeyDeposit, nameof(ProtocolParams.KeyDeposit)) : 0;
-            ulong poolDeposit = certificate is PoolRegistration
+            ulong poolDeposit = certificate is PoolRegistration or PoolRegistrationWithBlsKey
                 ? FeeEngine.Parameter(builder.ProtocolParams?.PoolDeposit, nameof(ProtocolParams.PoolDeposit)) : 0;
             coin += (Int128)certificate.GetRefund(keyDeposit) - certificate.GetDeposit(keyDeposit, poolDeposit);
         }

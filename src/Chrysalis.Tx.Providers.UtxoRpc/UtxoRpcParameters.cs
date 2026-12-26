@@ -26,7 +26,7 @@ internal static class UtxoRpcParameters
         p.ProtocolVersion is { } v ? ProtocolVersion.Create(v.Major, v.Minor) : null,
         Integer(p.MinPoolCost, "min_pool_cost"),
         Integer(p.CoinsPerUtxoByte, "coins_per_utxo_byte"),
-        p.CostModels is { } c ? new CostMdls(CostModel(c.PlutusV1), CostModel(c.PlutusV2), CostModel(c.PlutusV3)) : null,
+        p.CostModels is { } c ? new CostMdls(CostModel(c.PlutusV1), CostModel(c.PlutusV2), CostModel(c.PlutusV3), CostModel(c.PlutusV4)) : null,
         p.Prices is { } prices ? ExUnitPrices.Create(
             Ratio(prices.Memory ?? throw new InvalidDataException("prices.memory is missing."), "prices.memory"),
             Ratio(prices.Steps ?? throw new InvalidDataException("prices.steps is missing."), "prices.steps")) : null,

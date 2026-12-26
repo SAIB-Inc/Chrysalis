@@ -239,7 +239,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
 
     private static ProtocolParams MapParameters(JsonElement root)
     {
-        CborList<long>?[] models = new CborList<long>?[3];
+        CborList<long>?[] models = new CborList<long>?[4];
         foreach (JsonProperty entry in root.GetProperty("costModels").EnumerateObject())
         {
             int version = entry.Name switch
@@ -247,6 +247,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
                 "PlutusV1" => 0,
                 "PlutusV2" => 1,
                 "PlutusV3" => 2,
+                "PlutusV4" => 3,
                 // A cost model under a name this provider does not map is skipped.
                 _ => -1
             };
@@ -266,7 +267,7 @@ public sealed class Koios : ICardanoDataProvider, IDisposable
             Ratio(root.GetProperty("treasuryCut")),
             ProtocolVersion.Create(U(versionElement, "major"), U(versionElement, "minor")),
             U(root, "minPoolCost"), U(root, "utxoCostPerByte"),
-            new CostMdls(models[0], models[1], models[2]),
+            new CostMdls(models[0], models[1], models[2], models[3]),
             ExUnitPrices.Create(Ratio(prices.GetProperty("priceMemory")), Ratio(prices.GetProperty("priceSteps"))),
             ExUnits.Create(U(txUnits, "memory"), U(txUnits, "steps")),
             ExUnits.Create(U(blockUnits, "memory"), U(blockUnits, "steps")),

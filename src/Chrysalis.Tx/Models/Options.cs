@@ -270,7 +270,7 @@ public record CertificateOptions<T>
     public PlutusData? RedeemerData { get; set; }
 
     /// <summary>
-    /// Gets or sets whether the certificate, a <see cref="PoolRegistration"/>, updates a pool that is already registered: the balance then takes no deposit for it,
+    /// Gets or sets whether the certificate, a <see cref="PoolRegistration"/> or <see cref="PoolRegistrationWithBlsKey"/>, updates a pool that is already registered: the balance then takes no deposit for it,
     /// as for <see cref="TxBuilder.AddUpdatePool(PoolRegistration)"/>. Left false, a pool registration pays <c>PoolDeposit</c>; any other certificate ignores the flag.
     /// </summary>
     public bool UpdatesRegisteredPool { get; set; }

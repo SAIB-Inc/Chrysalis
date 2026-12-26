@@ -8,7 +8,7 @@ namespace Chrysalis.Tx.Fees;
 
 internal static class FeeSolver
 {
-    internal static FeeDraft Prepare(PostMaryTransaction draft, ProtocolParams pp, in FeeInputs inputs, ulong? witnessLength = null)
+    internal static FeeDraft Prepare(Transaction draft, ProtocolParams pp, in FeeInputs inputs, ulong? witnessLength = null)
     {
         if (inputs.ChangeIndex is not null && inputs.Budget is null)
         {
@@ -231,7 +231,7 @@ internal static class FeeSolver
 
     private static ulong Deficit(UInt128 need, ulong available) => need > available ? (ulong)UInt128.Min(need - available, ulong.MaxValue) : 0;
 
-    internal static void Check(PostMaryTransaction unsignedResult, in FeeResult solved)
+    internal static void Check(Transaction unsignedResult, in FeeResult solved)
     {
         ulong actualBody = DraftSize.EncodedLength(unsignedResult.Body);
         ulong actualSize = checked(actualBody + DraftSize.LedgerOverhead(unsignedResult, solved.SigningDelta));

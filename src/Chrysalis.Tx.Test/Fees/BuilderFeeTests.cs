@@ -529,8 +529,8 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
             new OutputBuilder(PayAddress.Value.ToArray(), Lovelace.Create(2_000_000)).WithScriptRef(CliProgram(2)).Build());
         TransactionBuilder builder = TransactionBuilder.Create(pp).AddInput(new InputBuilder(input.Outref, input.Output).PlutusScriptInlineDatum(script, PlutusInt.Create(42)))
             .AddReferenceInput(carrier.Outref).AddOutput(new OutputBuilder(Recipient, Lovelace.Create(2_000_000)));
-        PostMaryTransaction tx = await new TxBuilder(new CliSnapshotProvider(pp, [input, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
-            .Finalize(builder, Recipient, [input], [input, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild.");
+        PostMaryTransaction tx = Modern(await new TxBuilder(new CliSnapshotProvider(pp, [input, collateral, carrier])).UseEvaluator((_, _, _) => Result(units.Mem, units.Steps))
+            .Finalize(builder, Recipient, [input], [input, collateral, carrier], [collateral], [], cancellationToken: TestContext.Current.CancellationToken) ?? throw new InvalidOperationException("Finalize asked for a rebuild."));
         Assert.Equal(LedgerScriptDataHash(tx, pp.CostModelsForScriptLanguage, 3), tx.Body.ScriptDataHash?.ToArray());
     }
 
@@ -1802,6 +1802,24 @@ public sealed partial class BuilderFeeTests(BuilderFeeFixture fixture) : IClassF
         ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
         PoolRegistration pool = Assert.IsType<PoolRegistration>(
             Assert.Single(Assert.IsType<ConwayTransactionBody>(fixture.Tx(fixture.Row("F15")).Body.Value).Certificates!.Value).Value);
+        TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [Utxo(1, 600_000_000)]))
+            .SetChangeAddress(Recipient)
+            .AddCertificate((options, _) => { options.Certificate = pool; options.UpdatesRegisteredPool = updates; })
+            .AddOutput((options, _) => { options.To = "change"; options.Amount = Lovelace.Create(2_000_000); }).Build();
+        AssertConservation(Modern(await template(0, TestContext.Current.CancellationToken)), outputsAndFee);
+    }
+
+    // The same registration in its eleven-element form, its BLS key nil, pays the pool deposit as the ten-element one does, and none when its options mark an update.
+    [Theory]
+    [InlineData(true, 600_000_000UL)]
+    [InlineData(false, 100_000_000UL)]
+    public async Task TemplatePoolRegistrationWithABlsKeyPaysTheSameDeposit(bool updates, ulong outputsAndFee)
+    {
+        ProtocolParams pp = fixture.Pp(fixture.Row("F01"));
+        PoolRegistration plain = Assert.IsType<PoolRegistration>(
+            Assert.Single(Assert.IsType<ConwayTransactionBody>(fixture.Tx(fixture.Row("F15")).Body.Value).Certificates!.Value).Value);
+        PoolRegistrationWithBlsKey pool = PoolRegistrationWithBlsKey.Create(plain.Operator, plain.VrfKeyHash, null, plain.Pledge, plain.Cost, plain.Margin, plain.RewardAccount,
+            plain.PoolOwners, plain.Relays, plain.PoolMetadata);
         TransactionTemplate<int> template = TransactionTemplateBuilder.Create<int>(new CliSnapshotProvider(pp, [Utxo(1, 600_000_000)]))
             .SetChangeAddress(Recipient)
             .AddCertificate((options, _) => { options.Certificate = pool; options.UpdatesRegisteredPool = updates; })

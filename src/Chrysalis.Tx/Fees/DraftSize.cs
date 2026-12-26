@@ -23,7 +23,7 @@ internal static class DraftSize
     internal static ulong EncodedLength<T>(T value) where T : ICborType => (ulong)CborSerializer.GetEncodedLength(value);
 
     // Ledger size encodes [body, witnesses, auxiliary data], not the full envelope with is_valid.
-    internal static ulong LedgerOverhead(PostMaryTransaction tx, ulong signingDelta, ulong? witnessLength = null) =>
+    internal static ulong LedgerOverhead(Transaction tx, ulong signingDelta, ulong? witnessLength = null) =>
         checked(1 + (witnessLength ?? EncodedLength(tx.Witnesses))
             + (tx.AuxiliaryData is { } aux ? EncodedLength(aux) : 1) + signingDelta);
 
@@ -34,9 +34,9 @@ internal static class DraftSize
         CborReader reader = new(CborSerializer.SerializeToMemory(witnesses).Span);
         reader.ReadBeginMap();
         int remaining = reader.ReadSize();
-        // The signer copies the known PostAlonzo fields. Keep the original Alonzo fields too,
+        // The signer copies the known fields, to key 7, or 8 in a Dijkstra set. Keep the original Alonzo fields too,
         // rather than copying its lossy replacement of the Alonzo witness map.
-        int lastKey = witnesses is AlonzoTransactionWitnessSet ? 5 : 7;
+        int lastKey = witnesses switch { AlonzoTransactionWitnessSet => 5, DijkstraTransactionWitnessSet => 8, _ => 7 };
         ulong fieldCount = 1; // The added VKey list is always present.
         ulong keyCount = (ulong)extra;
         ulong length = checked(1 + (keyCount * VKeyWidth)); // Includes map key 0.
