@@ -19,6 +19,12 @@ public sealed partial class CborSerializerCodeGen
         public const string CborEncodeValueFullName = "global::Chrysalis.Codec.Types.CborEncodedValue";
 
         internal static string ClampedCapacity(string sizeVar) => $"global::System.Math.Clamp({sizeVar}, 0, 256)";
+        // The list the items were read into, as a list member takes it: a T[] or HashSet<T> member is made from it, any other takes it as it is.
+        // An empty T[] is a new array, not the one ToArray shares: the reader marks an indefinite array by reference.
+        internal static string ListAsMember(SerializablePropertyMetadata property, string list) =>
+            property.NonNullableTypeFullName.EndsWith("[]", StringComparison.Ordinal) ? $"{list}.Count == 0 ? global::System.GC.AllocateArray<{property.ListItemTypeFullName}>(0) : {list}.ToArray()"
+                : property.NonNullableTypeFullName.StartsWith("global::System.Collections.Generic.HashSet<", StringComparison.Ordinal) ? $"new {property.NonNullableTypeFullName}({list})"
+                : list;
         internal static string ToCreateParameterName(string name) => ToCamelCase(name).TrimStart('@');
         // A member's name inside a local's name: the @ of a keyword name may only begin an identifier.
         internal static string ToLocalPart(string name) => name.TrimStart('@');
@@ -464,7 +470,7 @@ public sealed partial class CborSerializerCodeGen
             _ = sb.AppendLine("}");
             _ = sb.AppendLine("if (_size > 0) _remaining--;");
             _ = sb.AppendLine("}");
-            _ = sb.AppendLine("return _list;");
+            _ = sb.AppendLine($"return {ListAsMember(prop, "_list")};");
 
             return sb;
         }
