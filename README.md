@@ -23,7 +23,7 @@
 
 CBOR serialization, transaction building, wallet management, Ouroboros mini-protocols, and a pure managed Plutus VM — everything you need to build on Cardano in .NET.
 
-> **Using Chrysalis 1.x?** Some of its calls can lock your coins or let others take them. Please read the [security advisory](https://github.com/SAIB-Inc/Chrysalis/security/advisories/GHSA-85xc-q39x-476c) today. The fixed version is 2.0.0-alpha: it needs .NET 11, and you find its guide in [its own README](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/README.md).
+> **Did you ever use Chrysalis 0.7.1 to 1.7.14?** Some of its calls can lock your coins or let others take them. Please read the [security advisory](https://github.com/SAIB-Inc/Chrysalis/security/advisories/GHSA-85xc-q39x-476c) today, before you update: updating does not repair payments already made. Version 2.0.0-alpha corrects these faults, refuses such calls, or warns of them in its documentation. It needs .NET 11: see the [migration guide](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/docs/MIGRATION.md) and [its README](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/README.md).
 
 ## Installation
 
