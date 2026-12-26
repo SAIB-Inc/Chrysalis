@@ -23,6 +23,8 @@
 
 CBOR serialization, transaction building, wallet management, Ouroboros mini-protocols, and a pure managed Plutus VM — everything you need to build on Cardano in .NET.
 
+> **Using Chrysalis 1.x?** Some of its calls can lock your coins or let others take them. Please read the [security advisory](https://github.com/SAIB-Inc/Chrysalis/security/advisories/GHSA-85xc-q39x-476c) today. The fixed version is 2.0.0-alpha: it needs .NET 11, and you find its guide in [its own README](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.0-alpha/README.md).
+
 ## Installation
 
 ```bash
