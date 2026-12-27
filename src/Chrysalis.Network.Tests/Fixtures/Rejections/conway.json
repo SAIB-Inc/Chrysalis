@@ -1,0 +1,134 @@
+{
+  "source": "testgen-hs 11.0.1.0, https://github.com/blockfrost/testgen-hs, commit 49c99425efa1e833919acabc9ee47ecad4c284be, Apache-2.0",
+  "builtFrom": "cardano-node 11.0.1 (97036a66bcf8c89f687ae57a048eecc0389977ef), cardano-ledger 226b002d5b5e83e24355f8a28ab214f3259eabda",
+  "archive": "testgen-hs-11.0.1.0-x86_64-linux.tar.bz2",
+  "archiveSha256": "14456a80a7fabc1d3ecfd6d5caaba8c5d16c4851a4188bcbce1967a326b65fe3",
+  "run": "once, without network, from the archive above, outside this repository",
+  "commands": {
+    "rows": "testgen-hs generate -s 1 -g 1 -n 100000 ApplyTxErr_Conway",
+    "picked": "testgen-hs generate -s 1 -g 5 -n 1000000 ApplyTxErr_Conway",
+    "composed": "testgen-hs deserialize HEX"
+  },
+  "selection": "rows: of the failures whose cbor is one UTXO failure in Conway (it starts 8182068182018200), the shortest of each constructor except UtxosFailure (tag 00, the UTXOS rule's); where it carries a supplied and an expected value, the shortest in which the two differ, and for ValueNotConservedUTxO the shortest in which the two lovelace amounts differ. picked: the shortest OutsideValidityIntervalUTxO with both bounds and a current slot, all three different.",
+  "row": "name: the ledger's constructor; cbor: the node's encoding of the whole reason, in hex; text: the ledger's Show text (haskellRepr)",
+  "composed": [],
+  "rows": [
+    {
+      "name": "BadInputsUTxO",
+      "cbor": "81820681820182008201d901028182582043aa70ce6568f1a504141bfc0c972a03b199f290d8a07320227969764b4ae17e01",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (BadInputsUTxO (NonEmptySet (fromList [TxIn (TxId {unTxId = SafeHash \"43aa70ce6568f1a504141bfc0c972a03b199f290d8a07320227969764b4ae17e\"}) (TxIx {unTxIx = 1})])))) :| [])"
+    },
+    {
+      "name": "OutsideValidityIntervalUTxO",
+      "cbor": "8182068182018200830282808001",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (OutsideValidityIntervalUTxO (ValidityInterval {invalidBefore = SNothing, invalidHereafter = SNothing}) (SlotNo 1))) :| [])"
+    },
+    {
+      "name": "MaxTxSizeUTxO",
+      "cbor": "818206818201820083030001",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (MaxTxSizeUTxO Mismatch (RelLTEQ) {supplied: 0, expected: 1})) :| [])"
+    },
+    {
+      "name": "InputSetEmptyUTxO",
+      "cbor": "81820681820182008104",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure InputSetEmptyUTxO) :| [])"
+    },
+    {
+      "name": "FeeTooSmallUTxO",
+      "cbor": "818206818201820083050100",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (FeeTooSmallUTxO Mismatch (RelGTEQ) {supplied: Coin 0, expected: Coin 1})) :| [])"
+    },
+    {
+      "name": "ValueNotConservedUTxO",
+      "cbor": "81820681820182008306821b56c9cbec4252bb7ca1581c5fa84b394d090ba6377bb693d10a84ebccae0c2a4acd1d5962a1c36fa14544d11a358f018201a1581c9f203cca33b145d5dbac6aba02625b445552b796fefda6b4ff098409a1413901",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (ValueNotConservedUTxO Mismatch (RelEQ) {supplied: MaryValue (Coin 6253753773166082940) (MultiAsset (fromList [(PolicyID {policyID = ScriptHash \"5fa84b394d090ba6377bb693d10a84ebccae0c2a4acd1d5962a1c36f\"},fromList [(\"44d11a358f\",1)])])), expected: MaryValue (Coin 1) (MultiAsset (fromList [(PolicyID {policyID = ScriptHash \"9f203cca33b145d5dbac6aba02625b445552b796fefda6b4ff098409\"},fromList [(\"39\",1)])]))})) :| [])"
+    },
+    {
+      "name": "WrongNetwork",
+      "cbor": "8182068182018200830701d9010281581d705c020d8073a27f92b1d1b707e8d4cab3ef09838d30683f3d653ed36e",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (WrongNetwork Mainnet (NonEmptySet (fromList [Addr Testnet (ScriptHashObj (ScriptHash \"5c020d8073a27f92b1d1b707e8d4cab3ef09838d30683f3d653ed36e\")) StakeRefNull])))) :| [])"
+    },
+    {
+      "name": "WrongNetworkWithdrawal",
+      "cbor": "8182068182018200830800d9010281581de1b1fd906b0b4865478ae9322ba352b918d84564f98911cbabd3bae929",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (WrongNetworkWithdrawal Testnet (NonEmptySet (fromList [AccountAddress {aaNetworkId = Mainnet, aaId = AccountId {unAccountId = KeyHashObj (KeyHash {unKeyHash = \"b1fd906b0b4865478ae9322ba352b918d84564f98911cbabd3bae929\"})}}])))) :| [])"
+    },
+    {
+      "name": "OutputTooSmallUTxO",
+      "cbor": "818206818201820082098182583921efe46677d4fb605a595e957dc118083283ff77db9e781d59090d63159414869ddd1cb5a9a8ba74ba3dc90c4b7ce138d29cdf338028dd62a9821b3393a5b94a63a72ea1581c0ae50f27384ad3d5769878dc87f01ea5a3de844bbb9c641998e3bea4a14a14a77bff307cf60a695301",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (OutputTooSmallUTxO ((Addr Mainnet (KeyHashObj (KeyHash {unKeyHash = \"efe46677d4fb605a595e957dc118083283ff77db9e781d59090d6315\"})) (StakeRefBase (ScriptHashObj (ScriptHash \"9414869ddd1cb5a9a8ba74ba3dc90c4b7ce138d29cdf338028dd62a9\"))),MaryValue (Coin 3716496332746368814) (MultiAsset (fromList [(PolicyID {policyID = ScriptHash \"0ae50f27384ad3d5769878dc87f01ea5a3de844bbb9c641998e3bea4\"},fromList [(\"14a77bff307cf60a6953\",1)])])),NoDatum,SNothing) :| []))) :| [])"
+    },
+    {
+      "name": "OutputBootAddrAttrsTooBig",
+      "cbor": "8182068182018200820a81a300582040d1268fdac60d88a2e0f2b55d82a7940c119b4117a921b100aab94ba601010101821b229da089b397062ea1581c245d5a7a06fe18358242e81281cd5ba9e6abe4efc54e7b659f25abaea1553be496ca6ed48028f74f500f3981a64a0ebb1d83ed1b031a0ffb23a4c97803d818458200820401",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (OutputBootAddrAttrsTooBig ((Addr Testnet (KeyHashObj (KeyHash {unKeyHash = \"d1268fdac60d88a2e0f2b55d82a7940c119b4117a921b100aab94ba6\"})) (StakeRefPtr (Ptr (SlotNo32 1) (TxIx {unTxIx = 1}) (CertIx {unCertIx = 1}))),MaryValue (Coin 2494326281917105710) (MultiAsset (fromList [(PolicyID {policyID = ScriptHash \"245d5a7a06fe18358242e81281cd5ba9e6abe4efc54e7b659f25abae\"},fromList [(\"3be496ca6ed48028f74f500f3981a64a0ebb1d83ed\",223508702817470840)])])),NoDatum,SJust NativeScript MkTimelock TimelockTimeStart (SlotNo 1) (blake2b_256: SafeHash \"71a75c18b36bbbf3731f645823180971d4b58f36f536ab8d3b1a4ba6085f5442\")) :| []))) :| [])"
+    },
+    {
+      "name": "OutputTooBigUTxO",
+      "cbor": "8182068182018200820b81832001a400581d71da76775e2bb3df10406541a91127a6566d3c96db03d7bcd585eebb41018200a1581c856ac939f42883a3393cd422cc158308e74a933a4a63545f177d18f4a1581d485f9ade517c9981e3c47613817528b0815e1dffb136ace9fd8c8b15f41b4be9a3180a17022e028201d8185828d8799fd87c9f436d75d3d87c9f42f2f5417324224130ffa441f041bf2002414505054312aed1ffff03d81859011f820083030282830300838201828200581c898241dc8619d37dd724c135971a62241721bb58bd3e732321ecf8a28200581c907f15faa0e0598e853cea27858eedad5e280b9c54363a656ba1ffac8202808200581c1a5eddf699813ec6327623a4b644d1315be97aa7eb6e666f8266407a83030183830300808202848200581c8019b12c04c92e3872383b6dec646b571ce3b375ce5207907056e3ec8200581cd83c6b09adea6373e9d74c993012702e1b2f1d5f731ef4ae942e97168200581c15f7f352368084c1a969629081fcde85aa17c4d9d976de4592511c198200581cc2bcf58fc3a515274f68a77f7b2233d6ddcf634c45f792c248cd2251830301818200581c765600852e7bf7d673e55ece73cfaa8a3d17df95824b74533ac283b9",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (OutputTooBigUTxO ((-1,1,(Addr Mainnet (ScriptHashObj (ScriptHash \"da76775e2bb3df10406541a91127a6566d3c96db03d7bcd585eebb41\")) StakeRefNull,MaryValue (Coin 0) (MultiAsset (fromList [(PolicyID {policyID = ScriptHash \"856ac939f42883a3393cd422cc158308e74a933a4a63545f177d18f4\"},fromList [(\"485f9ade517c9981e3c47613817528b0815e1dffb136ace9fd8c8b15f4\",5470082546062000686)])])),Datum \"\\216y\\159\\216|\\159Cmu\\211\\216|\\159B\\242\\245As$\\\"A0\\255\\164A\\240A\\191 \\STXAE\\ENQ\\ENQC\\DC2\\174\\209\\255\\255\",SJust NativeScript MkTimelock TimelockMOf 2 (StrictSeq {fromStrict = fromList [MkTimelock TimelockMOf 0 (StrictSeq {fromStrict = fromList [MkTimelock TimelockAllOf (StrictSeq {fromStrict = fromList [MkTimelock TimelockSignature (KeyHash {unKeyHash = \"898241dc8619d37dd724c135971a62241721bb58bd3e732321ecf8a2\"}) (blake2b_256: SafeHash \"3494f4a1bb706af9e6a87be7a30912079c8c1aaf7a60700f01b322bb9693d106\"),MkTimelock TimelockSignature (KeyHash {unKeyHash = \"907f15faa0e0598e853cea27858eedad5e280b9c54363a656ba1ffac\"}) (blake2b_256: SafeHash \"685f4828030ceb086caa64feddd8583e521da45c45dbede7ef7df3c73d5d951b\")]}) (blake2b_256: SafeHash \"9cad63d92e80c33c9b6afa4d56bde2e99a207c856714e03cfeaa900772326218\"),MkTimelock TimelockAnyOf (StrictSeq {fromStrict = fromList []}) (blake2b_256: SafeHash \"d2947a559a27e7f8a00dec9c15211ea769bef3b0aaadb8f439c86063806c9404\"),MkTimelock TimelockSignature (KeyHash {unKeyHash = \"1a5eddf699813ec6327623a4b644d1315be97aa7eb6e666f8266407a\"}) (blake2b_256: SafeHash \"2fa3dc610f2969acd7c76f8244ba37bdb5f448a4cad0ae50b13b091d770674e8\")]}) (blake2b_256: SafeHash \"fc4c1c2d0354f6994933b4bb49a2866a76a20ce68afe38c51597196416dc0824\"),MkTimelock TimelockMOf 1 (StrictSeq {fromStrict = fromList [MkTimelock TimelockMOf 0 (StrictSeq {fromStrict = fromList []}) (blake2b_256: SafeHash \"cee80c7d53ddf981bc3f0292cc3cdf6cfc9f2dfcddff2662d1d0f96c76400228\"),MkTimelock TimelockAnyOf (StrictSeq {fromStrict = fromList [MkTimelock TimelockSignature (KeyHash {unKeyHash = \"8019b12c04c92e3872383b6dec646b571ce3b375ce5207907056e3ec\"}) (blake2b_256: SafeHash \"1e82beea2e04f63a648b7f774ddd037091ff88412e58fe59a97490b57c13315b\"),MkTimelock TimelockSignature (KeyHash {unKeyHash = \"d83c6b09adea6373e9d74c993012702e1b2f1d5f731ef4ae942e9716\"}) (blake2b_256: SafeHash \"3a251fe7ffa91cb619b40939f3823f7ccfe1f76e827206720822ea11a8edb0ba\"),MkTimelock TimelockSignature (KeyHash {unKeyHash = \"15f7f352368084c1a969629081fcde85aa17c4d9d976de4592511c19\"}) (blake2b_256: SafeHash \"7a410773e2265f652e9b283c83d67726384cb66d471ac3665bf14c5d187d48ad\"),MkTimelock TimelockSignature (KeyHash {unKeyHash = \"c2bcf58fc3a515274f68a77f7b2233d6ddcf634c45f792c248cd2251\"}) (blake2b_256: SafeHash \"0783713adec0b8f8e91a724f696545d1dc3d048bed8e054a73f76118c832707e\")]}) (blake2b_256: SafeHash \"aa7ce6d641b2e4138768bbec72ef877f96dc9e766ec87c2d2dce1e45f761e82f\"),MkTimelock TimelockMOf 1 (StrictSeq {fromStrict = fromList [MkTimelock TimelockSignature (KeyHash {unKeyHash = \"765600852e7bf7d673e55ece73cfaa8a3d17df95824b74533ac283b9\"}) (blake2b_256: SafeHash \"6e31f4a34824293eecd3cdaab5818a16ee61b92c5be120cfdc3c4301ccf44e05\")]}) (blake2b_256: SafeHash \"254f71be59239ccd7f9b58d763c0380f0c0f42d89eb805ddaaa95115d8c92c40\")]}) (blake2b_256: SafeHash \"13813a3dbbc33be71225f402c10e1600368f71246bccd219798f5a28dad9fe3f\")]}) (blake2b_256: SafeHash \"6ca798650625df04b2551f23577afaaee8d8b10142c9f7fd11aedaf1c5a14a9b\"))) :| []))) :| [])"
+    },
+    {
+      "name": "InsufficientCollateral",
+      "cbor": "8182068182018200830c1a0002f85f00",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (InsufficientCollateral (DeltaCoin 194655) (Coin 0))) :| [])"
+    },
+    {
+      "name": "ScriptsNotPaidUTxO",
+      "cbor": "8182068182018200820da18258205fb432796ff21132c2dc78d54799acdfd7d21014faa229d7a58814d1379a50e501a300581d60d44db584fd17a15bde3c9ae957eac11f22d8b2fc65e3452ae4ed07ca018200a1581c245d5a7a06fe18358242e81281cd5ba9e6abe4efc54e7b659f25abaea14ce2ff895a4984f8bbccc8d7da0103d818582282008200581cdd78a66f54c80e79c2251be3b43e94398a45ecd1f6bf26db2c48f94b",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (ScriptsNotPaidUTxO (NonEmptyMap (fromList [(TxIn (TxId {unTxId = SafeHash \"5fb432796ff21132c2dc78d54799acdfd7d21014faa229d7a58814d1379a50e5\"}) (TxIx {unTxIx = 1}),(Addr Testnet (KeyHashObj (KeyHash {unKeyHash = \"d44db584fd17a15bde3c9ae957eac11f22d8b2fc65e3452ae4ed07ca\"})) StakeRefNull,MaryValue (Coin 0) (MultiAsset (fromList [(PolicyID {policyID = ScriptHash \"245d5a7a06fe18358242e81281cd5ba9e6abe4efc54e7b659f25abae\"},fromList [(\"e2ff895a4984f8bbccc8d7da\",1)])])),NoDatum,SJust NativeScript MkTimelock TimelockSignature (KeyHash {unKeyHash = \"dd78a66f54c80e79c2251be3b43e94398a45ecd1f6bf26db2c48f94b\"}) (blake2b_256: SafeHash \"c2f1728568abeaa816a8d5dfe5c26f9d437d8ccbb1c8c90349f3b6105f148ff8\")))])))) :| [])"
+    },
+    {
+      "name": "ExUnitsTooBigUTxO",
+      "cbor": "8182068182018200830e821b016b3fc41984320d1b085de4ddf2de6da0821b227b06e76f08fd631b29b0359219c78d7b",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (ExUnitsTooBigUTxO Mismatch (RelLTEQ) {supplied: WrapExUnits {unWrapExUnits = ExUnits' {exUnitsMem' = 2484587210495032675, exUnitsSteps' = 3003959853070126459}}, expected: WrapExUnits {unWrapExUnits = ExUnits' {exUnitsMem' = 102245528020201997, exUnitsSteps' = 602889567051083168}}})) :| [])"
+    },
+    {
+      "name": "CollateralContainsNonADA",
+      "cbor": "8182068182018200820f8201a1581c467f58932b54910584a0e8ea25a225e06a14530b2e96e938c53a3f22a1413501",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (CollateralContainsNonADA (MaryValue (Coin 1) (MultiAsset (fromList [(PolicyID {policyID = ScriptHash \"467f58932b54910584a0e8ea25a225e06a14530b2e96e938c53a3f22\"},fromList [(\"35\",1)])]))))) :| [])"
+    },
+    {
+      "name": "WrongNetworkInTxBody",
+      "cbor": "818206818201820083100001",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (WrongNetworkInTxBody Mismatch (RelEQ) {supplied: Mainnet, expected: Testnet})) :| [])"
+    },
+    {
+      "name": "OutsideForecast",
+      "cbor": "8182068182018200821101",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (OutsideForecast (SlotNo 1))) :| [])"
+    },
+    {
+      "name": "TooManyCollateralInputs",
+      "cbor": "818206818201820083120001",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (TooManyCollateralInputs Mismatch (RelLTEQ) {supplied: 1, expected: 0})) :| [])"
+    },
+    {
+      "name": "NoCollateralInputs",
+      "cbor": "81820681820182008113",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure NoCollateralInputs) :| [])"
+    },
+    {
+      "name": "IncorrectTotalCollateralField",
+      "cbor": "8182068182018200831439aea501",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (IncorrectTotalCollateralField (DeltaCoin (-44710)) (Coin 1))) :| [])"
+    },
+    {
+      "name": "BabbageOutputTooSmallUTxO",
+      "cbor": "818206818201820082158182825839007263290ac15733c81b776b438134dae29efdacf4e74e4f1d09ebc536ecba46f57b75b8446992b429c52a1430db744f9df8b85a427e37e728821b6b1d73c090b0af7da1581c2d725128406dc832eb74c4709aca0512499b3c7b17e00d7cb2e6d1b1a1482ed9a00b0bb8864f011a0007f4ef",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (BabbageOutputTooSmallUTxO (((Addr Testnet (KeyHashObj (KeyHash {unKeyHash = \"7263290ac15733c81b776b438134dae29efdacf4e74e4f1d09ebc536\"})) (StakeRefBase (KeyHashObj (KeyHash {unKeyHash = \"ecba46f57b75b8446992b429c52a1430db744f9df8b85a427e37e728\"}))),MaryValue (Coin 7718452607281311613) (MultiAsset (fromList [(PolicyID {policyID = ScriptHash \"2d725128406dc832eb74c4709aca0512499b3c7b17e00d7cb2e6d1b1\"},fromList [(\"2ed9a00b0bb8864f\",1)])])),NoDatum,SNothing),Coin 521455) :| []))) :| [])"
+    },
+    {
+      "name": "BabbageNonDisjointRefInputs",
+      "cbor": "818206818201820082168182582002e6427e3e07b497c039506915fc24364c63b6ffa2cb187484aeef8d259a34c301",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (BabbageNonDisjointRefInputs (TxIn (TxId {unTxId = SafeHash \"02e6427e3e07b497c039506915fc24364c63b6ffa2cb187484aeef8d259a34c3\"}) (TxIx {unTxIx = 1}) :| []))) :| [])"
+    }
+  ],
+  "picked": [
+    {
+      "name": "OutsideValidityIntervalUTxO",
+      "cbor": "81820681820182008302828101810510",
+      "text": "ConwayApplyTxError (ConwayUtxowFailure (UtxoFailure (OutsideValidityIntervalUTxO (ValidityInterval {invalidBefore = SJust (SlotNo 1), invalidHereafter = SJust (SlotNo 5)}) (SlotNo 16))) :| [])"
+    }
+  ]
+}

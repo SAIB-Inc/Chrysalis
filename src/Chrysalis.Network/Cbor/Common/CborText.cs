@@ -34,19 +34,26 @@ internal static class CborText
     /// <exception cref="CborException">Thrown when the mismatch cannot be read.</exception>
     internal static string EraMismatch(ReadOnlySpan<byte> raw, string subject)
     {
+        ((ulong firstIndex, string firstName), (ulong secondIndex, string secondName)) = ReadEras(raw);
+        return $"Era mismatch: the {subject} is for {firstName} ({firstIndex}), but the node's ledger is in {secondName} ({secondIndex}).";
+    }
+
+    /// <summary>Reads the two eras of an era mismatch, [[index, name], [index, name]], in their order.</summary>
+    /// <exception cref="CborException">Thrown when the mismatch cannot be read.</exception>
+    internal static ((ulong Index, string Name) First, (ulong Index, string Name) Second) ReadEras(ReadOnlySpan<byte> raw)
+    {
         CborReader reader = new(raw);
         reader.ReadBeginArray();
         _ = reader.ReadSize();
-        string first = ReadEra(ref reader);
-        return $"Era mismatch: the {subject} is for {first}, but the node's ledger is in {ReadEra(ref reader)}.";
+        return (ReadEra(ref reader), ReadEra(ref reader));
     }
 
     // Each era is [index, name] (AcrossEras.hs:128-138).
-    private static string ReadEra(ref CborReader reader)
+    private static (ulong Index, string Name) ReadEra(ref CborReader reader)
     {
         reader.ReadBeginArray();
         ulong index = reader.ReadSize() == 2 ? reader.ReadUInt64() : throw reader.BuildException(EraShapeError);
-        return $"{reader.ReadString() ?? throw reader.BuildException(EraShapeError)} ({index})";
+        return (index, reader.ReadString() ?? throw reader.BuildException(EraShapeError));
     }
 
     // Writes the item at the start of data and returns its length in bytes.

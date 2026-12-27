@@ -306,6 +306,8 @@ ReadOnlyMemory<byte> bytes = (await query.QueryAsync(request, token)).QueryResul
 if (await submit.SubmitTxAsync(message, token) is RejectTx rejection) { string text = rejection.Describe(); }
 ```
 
+From 2.1, `rejection.ReadFailures()` also reads the reason as the ledger's failures, typed where the library knows them (namespace `Chrysalis.Network.Cbor.LocalTxSubmit.Failures`, such as `FeeTooSmall`) and otherwise an `UnknownFailure` that keeps the failure's bytes; `Describe()` does not change.
+
 ## 6. Tx
 
 `Chrysalis.Tx` holds `TransactionBuilder`, `TxBuilder`, `TransactionTemplateBuilder<T>`, the fee and coin-selection code and the options a template takes. Every row below is in the `Chrysalis.Tx` package unless it names another.

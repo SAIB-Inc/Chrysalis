@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Network.Cbor.LocalTxSubmit;
+using Chrysalis.Network.Cbor.LocalTxSubmit.Failures;
 using Chrysalis.Network.Core;
 using Chrysalis.Network.MiniProtocols;
 using Xunit;
@@ -45,6 +47,20 @@ public sealed class SubmitRejectionTests
         Assert.Equal(expected, rejection.Describe());
     }
 
+    // ApplyTxErr_WrongEraByron and _WrongEraShelley (the provenance above) as consensus writes a mismatch, [txEra, ledgerEra]
+    // (HardFork/Combinator/Serialisation/Common.hs:534-557): the transaction's era is the first, the ledger's the second.
+    [Theory]
+    [InlineData(QueryResultTests.Byron, Era.Shelley, Era.Byron)]
+    [InlineData(QueryResultTests.Shelley, Era.Byron, Era.Shelley)]
+    public void EraMismatchReadsWhichEraIsWhose(string hex, Era transaction, Era ledger)
+    {
+        byte[] reason = Convert.FromHexString(hex);
+        EraMismatch mismatch = Assert.IsType<EraMismatch>(Assert.Single(LocalTxSubmissionMessages.RejectTx(new CborAny(reason)).ReadFailures()));
+        Assert.Equal(transaction, mismatch.TransactionEra);
+        Assert.Equal(ledger, mismatch.LedgerEra);
+        Assert.Equal(reason, mismatch.Raw.ToArray());
+    }
+
     // RFC 8949 Appendix A, Table 6, as written there, except the last 13 rows (SYNTHETIC): text with control
     // characters, one item holding a pair whose first item is not a one-byte era index, a tag followed by another item,
     // and 10 rows for the text encoder: the other kinds CborText.Diagnostic's comment says it escapes, and U+200B,
@@ -78,8 +94,12 @@ public sealed class SubmitRejectionTests
     [InlineData("62cdb8", "\"\\u0378\"")]
     [InlineData("64f09f9880", "\"\\uD83D\\uDE00\"")]
     [InlineData("63e2808b", "\"\u200B\"")]
-    public void OtherReasonsReadInDiagnosticNotation(string hex, string expected) =>
-        Assert.Equal(expected, LocalTxSubmissionMessages.RejectTx(new CborAny(Convert.FromHexString(hex))).Describe());
+    public void OtherReasonsReadInDiagnosticNotation(string hex, string expected)
+    {
+        RejectTx rejection = LocalTxSubmissionMessages.RejectTx(new CborAny(Convert.FromHexString(hex)));
+        Assert.Equal(expected, rejection.Describe());
+        AssertOneUnknownFailure(rejection);
+    }
 
     // Shown whole as hex. SYNTHETIC rows (typed-error inputs are exempt from an independent source, as in QueryResultTests), but the last two
     // are RFC 8949 Table 6's -18446744073709551616 and (_ "strea", "ming").
@@ -96,8 +116,12 @@ public sealed class SubmitRejectionTests
     [InlineData("9f01")] // an indefinite list cut off
     [InlineData("3bffffffffffffffff")]
     [InlineData("7f657374726561646d696e67ff")]
-    public void UnshownReasonIsGivenWholeAsHex(string hex) =>
-        Assert.Equal($"h'{hex}'", LocalTxSubmissionMessages.RejectTx(new CborAny(Convert.FromHexString(hex))).Describe());
+    public void UnshownReasonIsGivenWholeAsHex(string hex)
+    {
+        RejectTx rejection = LocalTxSubmissionMessages.RejectTx(new CborAny(Convert.FromHexString(hex)));
+        Assert.Equal($"h'{hex}'", rejection.Describe());
+        AssertOneUnknownFailure(rejection);
+    }
 
     // SYNTHETIC: 64 nested one-item lists are shown; 65 are deeper than the limit and shown whole as hex.
     [Fact]
@@ -106,5 +130,14 @@ public sealed class SubmitRejectionTests
         byte[] deep = [.. Enumerable.Repeat((byte)0x81, 65), 0x00];
         Assert.Equal($"{new string('[', 64)}0{new string(']', 64)}", LocalTxSubmissionMessages.RejectTx(new CborAny(deep.AsMemory(1))).Describe());
         Assert.Equal($"h'{Convert.ToHexStringLower(deep)}'", LocalTxSubmissionMessages.RejectTx(new CborAny(deep)).Describe());
+    }
+
+    // ReadFailures never throws: a reason that is neither a ledger rejection nor an era mismatch it can read is one UnknownFailure
+    // without an era, which holds the whole reason.
+    private static void AssertOneUnknownFailure(RejectTx rejection)
+    {
+        UnknownFailure unknown = Assert.IsType<UnknownFailure>(Assert.Single(rejection.ReadFailures()));
+        Assert.Null(unknown.Era);
+        Assert.Equal(rejection.RejectReason.Raw.ToArray(), unknown.Raw.ToArray());
     }
 }

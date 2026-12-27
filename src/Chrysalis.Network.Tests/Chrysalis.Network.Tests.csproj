@@ -16,6 +16,7 @@
     <EmbeddedResource Include="Fixtures/Receive/manifest.json" />
     <EmbeddedResource Include="Fixtures/LocalStateQuery/*.cbor" />
     <EmbeddedResource Include="Fixtures/LocalStateQuery/manifest.json" />
+    <EmbeddedResource Include="Fixtures/Rejections/conway.json" />
     <EmbeddedResource Include="../Chrysalis.Tx.Test/TestData/cli/inputs/cardano-cli/preview-era-history.json" LogicalName="Cli/preview-era-history.json" />
     <EmbeddedResource Include="../Chrysalis.IntegrationTests/Golden/Dijkstra/parameters.json" LogicalName="Chrysalis.Network.Tests.Fixtures.Dijkstra.parameters.json" />
     <EmbeddedResource Include="../Chrysalis.IntegrationTests/Golden/Dijkstra/parameters.node-answer.cbor" LogicalName="Chrysalis.Network.Tests.Fixtures.Dijkstra.parameters.node-answer.cbor" />
