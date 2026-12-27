@@ -6,7 +6,7 @@ namespace Chrysalis.Network.Cbor.LocalTxSubmit.Failures;
 
 /// <summary>
 /// One reason a node gave for refusing a transaction, as <see cref="RejectTx.ReadFailures"/> reads it; <see cref="CborRecord.Raw"/> holds its bytes.
-/// The failures of the Conway ledger's UTXO rule derive from <see cref="UtxoFailure"/>, which writes back the one it read; those of the other rules are <see cref="UnknownFailure"/>.
+/// The failures of the Conway ledger's UTXO rule that have a type of their own derive from <see cref="UtxoFailure"/>, which writes back the one it read; any other is an <see cref="UnknownFailure"/>.
 /// </summary>
 public abstract record TransactionFailure : CborRecord
 {

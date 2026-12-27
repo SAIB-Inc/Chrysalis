@@ -175,6 +175,20 @@ public sealed class LeiosFetchTests
         Assert.Equal(requests, replay.ReadSentPayloads().Skip(1).Select(request => Convert.ToHexString(request[^11..])));
     }
 
+    // The sizes an endorser block names may add up to what the protocol's queue may hold, 23,068,694 bytes; one byte more, and no transaction is asked for.
+    [Fact]
+    public async Task AnEndorserBlockOfMoreThanTheQueueMayHoldIsRefused()
+    {
+        byte[] endorser = EndorserBlock((new byte[32], 23_068_694), (Convert.FromHexString(GoldenHash), 1));
+        (Block block, BlockHeader previous) = Certified(endorser);
+        using ProtocolReplay replay = new(ProtocolType.LeiosFetch, [0x82, 0x02, .. Tagged(endorser)]);
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => new LeiosFetch(replay.Channel).CompleteBlockAsync(block, previous, TestContext.Current.CancellationToken));
+
+        Assert.Equal("The endorser block names more than 23068694 bytes of transactions.", error.Message);
+        _ = Assert.Single(replay.ReadSentPayloads());
+    }
+
     // The CDDL's own examples (leiosFetch.cddl:45-46): the first three references, and those from 17,088 to 17,141, the last 54 a full endorser block can hold.
     [Theory]
     [InlineData(0, 3, 0, "E000000000000000")]

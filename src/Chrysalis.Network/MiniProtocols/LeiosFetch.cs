@@ -7,6 +7,7 @@ using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Header;
 using Chrysalis.Network.Cbor.Common;
 using Chrysalis.Network.Cbor.LeiosFetch;
+using Chrysalis.Network.Core;
 using Chrysalis.Network.Multiplexer;
 
 namespace Chrysalis.Network.MiniProtocols;
@@ -36,7 +37,7 @@ public sealed class LeiosFetch(AgentChannel channel)
     /// <returns>The block with its transactions. Their hashes are checked against the announcement; the certificate's signature is not.</returns>
     /// <remarks>The peer ends the connection when it does not have the endorser block or was accepted below N2N 16.</remarks>
     /// <exception cref="ArgumentException"><paramref name="previous"/> is not the header before <paramref name="block"/>, or announces no endorser block; nothing is sent.</exception>
-    /// <exception cref="InvalidOperationException">The peer's answer is not the endorser block announced or not the transactions asked for, or another call has not finished.</exception>
+    /// <exception cref="InvalidOperationException">The peer's answer is not the endorser block announced or not the transactions asked for, the endorser block names more than 23,068,694 bytes of transactions, or another call has not finished.</exception>
     /// <exception cref="CborDecodeException">Thrown when the peer's reply, or the endorser block or a transaction it carries, is not well-formed.</exception>
     public async Task<Block> CompleteBlockAsync(Block block, BlockHeader previous, CancellationToken cancellationToken = default)
     {
@@ -54,6 +55,13 @@ public sealed class LeiosFetch(AgentChannel channel)
         ReadOnlyMemory<byte> endorser = (await AskAsync<LeiosBlock>(new LeiosBlockRequest(1, point), cancellationToken).ConfigureAwait(false)).Block.Value;
         Check(endorser, announced.Hash);
         KeyValuePair<Hash32, ulong>[] references = [.. CborSerializer.Deserialize<EndorserBlock>(endorser).References];
+        // A peer writes the header that announces the endorser block, so the hashes alone bound nothing: the sizes it names may not pass what this protocol's queue may hold.
+        int limit = ProtocolLimits.Budget(ProtocolType.LeiosFetch);
+        ulong left = (ulong)limit;
+        foreach ((_, ulong size) in references)
+        {
+            left = size <= left ? left - size : throw new InvalidOperationException($"The endorser block names more than {limit} bytes of transactions.");
+        }
         List<DijkstraBlockTransaction> transactions = [with(references.Length)];
         while (transactions.Count < references.Length)
         {
