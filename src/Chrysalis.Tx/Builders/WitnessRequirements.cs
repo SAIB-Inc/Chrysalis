@@ -1,6 +1,7 @@
 using Chrysalis.Codec;
 using Chrysalis.Codec.Serialization;
 using Chrysalis.Codec.Types;
+using Chrysalis.Codec.Types.Cardano.Core;
 using Chrysalis.Codec.Types.Cardano.Core.Byron;
 using Chrysalis.Codec.Types.Cardano.Core.Certificates;
 using Chrysalis.Codec.Types.Cardano.Core.Governance;
@@ -56,7 +57,8 @@ public sealed class WitnessRequirements
     {
         (WitnessRequirements result, List<NativeScript> required) = Collect(builder.Inputs, builder.CollateralInputs ?? [], builder.ReferenceInputs ?? [], builder.CurrentWithdrawals?.Value,
             builder.CertificatesList ?? [], builder.Votes?.Value.Keys.AsEnumerable() ?? [], builder.RequiredSigners ?? [], builder.Mint?.Value,
-            builder.ProposalProcedures ?? CborList.Create<ProposalProcedure>([]), builder.NativeScripts ?? [], utxos);
+            builder.ProposalProcedures ?? CborList.Create<ProposalProcedure>([]), builder.NativeScripts ?? [],
+            builder.Era is Era.Dijkstra ? OwnOutputs(builder.Outputs, builder.CollateralReturn) : [], utxos);
         foreach (NativeScript script in required)
         {
             AddNativeKeys(script, result.VKeyHashes);
@@ -64,11 +66,15 @@ public sealed class WitnessRequirements
         return result;
     }
 
+    // The outputs whose reference scripts a transaction in the Dijkstra form provides to itself, the collateral return included: from protocol version 12, which that form needs, they count (TransactionValidator.ScriptAlsoInOutput).
+    internal static IEnumerable<TransactionOutput> OwnOutputs(IEnumerable<TransactionOutput> outputs, TransactionOutput? collateralReturn) =>
+        collateralReturn is { } returned ? outputs.Append(returned) : outputs;
+
     // The walk of the credentials a transaction's parts require, for a builder and for a built transaction; it returns the native scripts it found required and adds none of their keys, as which of them a caller needs differs.
     internal static (WitnessRequirements Requirements, List<NativeScript> Required) Collect(
         IEnumerable<TransactionInput> inputs, IEnumerable<TransactionInput> collateral, IEnumerable<TransactionInput> referenceInputs, CborMap<RewardAccount, ulong>? withdrawals,
         IEnumerable<Certificate> certificates, IEnumerable<Voter> voters, IEnumerable<KeyHash> requiredSigners, CborMap<PolicyId, TokenBundleMint>? mint,
-        IEnumerable<ProposalProcedure> proposals, IEnumerable<NativeScript> witnessScripts, IReadOnlyCollection<ResolvedInput> utxos)
+        IEnumerable<ProposalProcedure> proposals, IEnumerable<NativeScript> witnessScripts, IEnumerable<TransactionOutput> ownOutputs, IReadOnlyCollection<ResolvedInput> utxos)
     {
         WitnessRequirements result = new();
         HashSet<string> byronRoots = [];
@@ -77,7 +83,7 @@ public sealed class WitnessRequirements
         {
             ResolvedInput resolved = TransactionBuilderExtensions.Resolve(input, utxos);
             AddPayment(resolved);
-            AddScriptRef(resolved);
+            AddScriptRef(resolved.Output);
         }
         foreach (TransactionInput input in collateral)
         {
@@ -85,7 +91,11 @@ public sealed class WitnessRequirements
         }
         foreach (TransactionInput input in referenceInputs)
         {
-            AddScriptRef(TransactionBuilderExtensions.Resolve(input, utxos));
+            AddScriptRef(TransactionBuilderExtensions.Resolve(input, utxos).Output);
+        }
+        foreach (TransactionOutput output in ownOutputs)
+        {
+            AddScriptRef(output);
         }
         if (withdrawals is { } accounts)
         {
@@ -161,9 +171,9 @@ public sealed class WitnessRequirements
                 AddCredential((type & 1) != 0, address.Span.Slice(1, 28));
             }
         }
-        void AddScriptRef(ResolvedInput resolved)
+        void AddScriptRef(TransactionOutput output)
         {
-            if (resolved.Output is not PostAlonzoTransactionOutput { ScriptRef: { } script })
+            if (output is not PostAlonzoTransactionOutput { ScriptRef: { } script })
             {
                 return;
             }

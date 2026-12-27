@@ -55,7 +55,7 @@ public static class TransactionExtensions
         ArgumentNullException.ThrowIfNull(wallet);
 
         TransactionBody body = SignableBody(self);
-        (WitnessRequirements requirements, _) = WitnessRequirements.Collect([], [], [], body.Withdrawals, body.Certificates ?? [], [], RequiredKeys(body), null, [], [], []);
+        (WitnessRequirements requirements, _) = WitnessRequirements.Collect([], [], [], body.Withdrawals, body.Certificates ?? [], [], RequiredKeys(body), null, [], [], [], []);
         KeyHash stakeKeyHash = new(HashUtil.Blake2b224(wallet.StakeKey.GetPublicKey().Key.Span));
         PrivateKey[] keys = requirements.VKeyHashes.Contains(stakeKeyHash) ? [wallet.PaymentKey, wallet.StakeKey] : [wallet.PaymentKey];
         return self.Sign(keys);
@@ -132,7 +132,8 @@ public static class TransactionExtensions
         }
 
         (WitnessRequirements requirements, List<NativeScript> required) = WitnessRequirements.Collect(body.Inputs, body.Collateral ?? [], body.ReferenceInputs ?? [], body.Withdrawals,
-            body.Certificates ?? [], body.GetVotingProcedures()?.Keys ?? [], RequiredKeys(body), body.Mint, body.ProposalProcedures ?? [], [.. witnesses.NativeScripts ?? [], .. OutputScripts(body)], utxos);
+            body.Certificates ?? [], body.GetVotingProcedures()?.Keys ?? [], RequiredKeys(body), body.Mint, body.ProposalProcedures ?? [], witnesses.NativeScripts ?? [],
+            body is DijkstraTransactionBody own ? WitnessRequirements.OwnOutputs(own.Outputs, own.CollateralReturn) : [], utxos);
         if (requirements.BootstrapAttributes.Count > 0)
         {
             throw new ArgumentException("An input at a Byron address has a bootstrap witness, which has no key hash.", nameof(self));
@@ -168,11 +169,6 @@ public static class TransactionExtensions
             Credential { Type: 0 } credential => [new KeyHash(credential.Hash.AsSpan())],
             _ => []
         });
-
-    // The native scripts that the outputs and the collateral return of a Dijkstra body hold as reference scripts: from protocol version 12, which that form needs, they count as provided (TransactionValidator.ScriptAlsoInOutput).
-    private static IEnumerable<NativeScript> OutputScripts(TransactionBody body) => body is not DijkstraTransactionBody dijkstra ? []
-        : (dijkstra.CollateralReturn is { } returned ? dijkstra.Outputs.Append(returned) : dijkstra.Outputs).SelectMany<TransactionOutput, NativeScript>(output =>
-            output is PostAlonzoTransactionOutput { ScriptRef: { } reference } && reference.Deserialize<Script>() is MultiSigScript native ? [native.NativeScript] : []);
 
     private static byte[] BodyHash(Transaction self) => HashUtil.Blake2b256(CborSerializer.Serialize(SignableBody(self)));
 

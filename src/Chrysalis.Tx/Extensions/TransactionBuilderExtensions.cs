@@ -37,6 +37,7 @@ public static class TransactionBuilderExtensions
     /// </summary>
     /// <exception cref="ArgumentException">The builder has redeemers and no script data hash, and <paramref name="scripts"/> holds no Plutus script.</exception>
     /// <exception cref="ArgumentException"><paramref name="changeAddress"/> is given without <paramref name="resolvedInputs"/>: the change is made from the resolved inputs, so the two go together.</exception>
+    /// <exception cref="TransactionRuleException">The era of the builder is Dijkstra and a certificate states no deposit, or a script of the witness set is also the reference script of an output or of the collateral return, as <see cref="TransactionBuilder.Build"/> throws it.</exception>
     public static TransactionBuilder CalculateFee(
         this TransactionBuilder builder, List<Script> scripts, ulong defaultFee = 0, int mockWitnessFee = 1,
         List<ResolvedInput>? availableInputs = null, string? changeAddress = null,

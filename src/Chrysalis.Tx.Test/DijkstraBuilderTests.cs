@@ -12,6 +12,7 @@ using Chrysalis.Codec.Types.Cardano.Core.TransactionWitness;
 using Chrysalis.Plutus.VM.Models;
 using Chrysalis.Tx.Builders;
 using Chrysalis.Tx.Extensions;
+using Chrysalis.Tx.Fees;
 using Chrysalis.Tx.Models.Cbor;
 using Chrysalis.Tx.Test.Providers;
 using Chrysalis.Wallet.Models.Keys;
@@ -200,6 +201,20 @@ public sealed class DijkstraBuilderTests
         TransactionRuleException refused = Assert.Throws<TransactionRuleException>(() => low.Build());
         Assert.Equal(TransactionRule.ScriptAlsoInOutput, refused.Rule);
         Assert.StartsWith($"Output 0 holds script {native.HashHex()} ", refused.Message, StringComparison.Ordinal);
+    }
+
+    // The policy's native script [0, key hash] stands on an output of the transaction and nowhere else, where the Dijkstra form counts it as provided (cardano-ledger 48bf9494a9, Dijkstra/UTxO.hs:227-236):
+    // its key signs beside the input's, and the fee pays for both signatures.
+    [Fact]
+    public async Task TheKeyOfANativeScriptThatOnlyAnOutputHoldsIsPriced()
+    {
+        ProtocolParams pp = await DijkstraNet.Parameters();
+        NativeScript native = ScriptPubKey.Create(new KeyHash(new byte[28]));
+        Transaction built = TransactionBuilder.Create(pp).SetEra(Era.Dijkstra).AddInput(DijkstraNet.Funds.Outref).AddMint(PolicyId.Parse(native.HashHex()), "00", 1)
+            .AddOutput(new OutputBuilder(DijkstraNet.Own, Lovelace.Create(5_000_000)).WithScriptRef(MultiSigScript.Create(native)))
+            .CalculateFee([], changeAddress: DijkstraNet.Own, resolvedInputs: [DijkstraNet.Funds]).Build();
+        Assert.Equal(2, built.MissingSigners([DijkstraNet.Funds]).Count);
+        Assert.Equal(FeeEngine.MinFee(built, pp, extraVKeyWitnesses: 2), built.Body.Fee);
     }
 
     [Fact]

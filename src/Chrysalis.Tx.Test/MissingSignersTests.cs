@@ -151,10 +151,13 @@ public sealed class MissingSignersTests
         Assert.Empty(tx.Sign(paymentKey, operatorKey, ownerKey).MissingSigners(utxos));
     }
 
-    // Body {0: #6.258([input]), 1: [output], 2: 0, 9: {policy: {h'': 1}}}, the witness set empty. The output {0: address, 1: 5 ada, 3: #6.24(h'8200' and the script)} holds the policy's
-    // native script [0, key hash] as its reference script; in the Dijkstra form that copy counts as provided (cardano-ledger 48bf9494a9, Dijkstra/UTxO.hs:227-236), so its key must sign.
-    [Fact]
-    public void AMintPolicyThatOnlyTheTransactionsOwnOutputHoldsListsItsKey()
+    // Body {0: #6.258([input]), 1: [output], 2: 0, 9: {policy: {h'': 1}}}, the witness set empty; in the second row the output is the collateral return, key 16, and list 1 is empty.
+    // The output {0: address, 1: 5 ada, 3: #6.24(h'8200' and the script)} holds the policy's native script [0, key hash] as its reference script; in the Dijkstra form that copy
+    // counts as provided (cardano-ledger 48bf9494a9, Dijkstra/UTxO.hs:227-236), so its key must sign.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMintPolicyThatOnlyTheTransactionsOwnOutputHoldsListsItsKey(bool onTheReturn)
     {
         PrivateKey paymentKey = Key(18);
         PrivateKey policyKey = Key(19);
@@ -164,7 +167,8 @@ public sealed class MissingSignersTests
         byte[] preimage = [0x00, .. Convert.FromHexString(script)];
         string policy = Convert.ToHexString(HashUtil.Blake2b224(preimage));
         string output = "A3" + "00" + "581D60" + payment.ToString() + "01" + "1A004C4B40" + "03" + "D818" + "5822" + "8200" + script;
-        Transaction tx = Transaction.Read(Convert.FromHexString("83" + "A4" + "00" + "D9010281" + Input + "01" + "81" + output + "0200" + "09" + "A1" + "581C" + policy + "A1" + "40" + "01" + "A0F6"), Era.Dijkstra);
+        string body = (onTheReturn ? "A5" : "A4") + "00" + "D9010281" + Input + (onTheReturn ? "0180" : "0181" + output) + "0200" + "09" + "A1" + "581C" + policy + "A1" + "40" + "01" + (onTheReturn ? "10" + output : "");
+        Transaction tx = Transaction.Read(Convert.FromHexString("83" + body + "A0F6"), Era.Dijkstra);
         ResolvedInput[] utxos = [Spent([0x60, .. payment.ToArray()])];
 
         Assert.Equal(Sorted([payment, signer]), Sorted(tx.MissingSigners(utxos)));
