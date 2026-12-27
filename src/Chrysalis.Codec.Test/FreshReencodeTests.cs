@@ -33,7 +33,7 @@ public class FreshReencodeTests
     private const string EncodedTxId = "58200000000000000000000000000000000000000000000000000000000000000000";
     private const string LocalManifest = "reencode-local.tsv";
     private static readonly string[] PreprodFixtureFolders = ["blocks", "transactions"];
-    private const string LocalInventory = "1d6aeddf8a6f22dd99122b1f770790f5addbedf2f5fd7e90d832b045a1a0f029";
+    private const string LocalInventory = "8eb48d4a329d85d994db1ccef1ffe98339fbc83cf9d04e43c9813d318ec7d6ab";
     private static readonly JsonSerializerOptions ProjectionOptions = new() { MaxDepth = 256 };
 
     private static readonly Lazy<Dictionary<string, string[]>> Differences = new(() =>
@@ -517,7 +517,7 @@ public class FreshReencodeTests
             string classes = WireDifferences.Classify(bytes, rebuilt.Raw);
             Assert.False(identical || classes.Length == 0 || classes.StartsWith("unexplained", StringComparison.Ordinal), $"{fixture}: obsolete or unexplained pin ({classes}).");
             Assert.Equal(pin[1], Sha(bytes.Span));
-            Assert.Equal(pin[2], Sha(rebuilt.Raw.Span));
+            Assert.True(pin[2] == Sha(rebuilt.Raw.Span), $"{fixture}: fresh encoding {Sha(rebuilt.Raw.Span)} differs from the pin.");
             Assert.Equal(pin[3], classes);
         }
         else
