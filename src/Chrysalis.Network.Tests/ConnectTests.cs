@@ -70,13 +70,14 @@ public sealed class ConnectTests
     [Theory]
     [InlineData("83010e8401f500f4", 14)]
     [InlineData("83010f8401f500f4", 15)]
+    [InlineData("8301108401f500f4", 16)]
     public async Task ConnectAsync_PeerNetworkType_OffersMagicAndStarts(string accept, int version)
     {
         TaskCompletionSource<int> port = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
         TaskCompletionSource<byte[]> proposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        // SYNTHETIC from pinned OND CDDL: accept V14 or V15/magic 1.
+        // SYNTHETIC from pinned OND CDDL: accept V14, V15 or V16/magic 1.
         Task peer = NodeClientApiTests.ReplyAsync(port, Convert.FromHexString(accept), proposed, release.Task, deadline.Token);
         try
         {

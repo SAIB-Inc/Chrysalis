@@ -304,23 +304,28 @@ if (result is RejectTx rejected) { Console.WriteLine($"Refused: {rejected.Descri
 
 // N2N: remote node via TCP with pipelined sync
 PeerClient peer = await PeerClient.ConnectAsync("relay.cardano.org", 3001, NetworkType.Preprod);
-await peer.ChainSync.FindIntersectionAsync([Point.Origin], ct);
 
 // Hand a signed transaction to the relay: no node of your own. It asks 60 seconds after StartAsync, so start early.
 await peer.TxSubmission.StartAsync(ct);
 bool taken = await peer.TxSubmission.SubmitAsync(new EraTx(6, new CborEncodedValue(signedTxBytes)), ct);
+
+await foreach (ChainEvent next in peer.Follow(Point.Origin, ct))
+{
+    // A Dijkstra block with a Leios certificate comes with the transactions of its endorser block
+    if (next is RollForward { Block: DijkstraBlock block }) { foreach (DijkstraBlockTransaction tx in block.Body.Transactions) { Index(tx); } }
+}
 ```
 
 ## Node Compatibility
 
-`NodeClient` offers node-to-client versions 16 to 23 and `PeerClient` node-to-node versions 11 to 15; the node picks one. Each row is proved by tests that read bytes captured from that node and committed to this repository.
+`NodeClient` offers node-to-client versions 16 to 23 and `PeerClient` node-to-node versions 11 to 16; the node picks one. A node of 11.2.x or older with experimental protocols switched on, as on DijkstraNet, knows an older version 16 and refuses `PeerClient`. Each row is proved by tests that read bytes captured from that node and committed to this repository.
 
 | Node | Connection | Era, protocol version | What works |
 |---|---|---|---|
 | 11.1.3 on Preprod | node-to-client, versions 20 and 22 | Conway, 11.0 | Chain sync, the tip, era, protocol parameter and UTxO queries, transaction submission and the mempool monitor ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.Network.Tests/Fixtures/Preprod/README.md)) |
 | 11.1.3 on Preprod | node-to-node | Conway, 11.0 | Block fetch (same captures) |
 | 11.2.1 on a private network | node-to-client, version 23 only | | The handshake; the node refuses Chrysalis 1.7.14, which stops at version 20 ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.Network.Tests/Fixtures/Handshake/README.md)) |
-| 11.2.1 on DijkstraNet | both | Conway, then Dijkstra, 12.0 | Blocks on both sides of the fork and the protocol parameter query ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.IntegrationTests/Golden/Dijkstra/README.md)) |
+| 11.2.1 on DijkstraNet | both; node-to-node with a version table that stops at 15 | Conway, then Dijkstra, 12.0 | Blocks on both sides of the fork and the protocol parameter query ([captures](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.IntegrationTests/Golden/Dijkstra/README.md)) |
 
 The [integration tests](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/src/Chrysalis.IntegrationTests/README.md) make the same calls against a running node and compare its answers with `cardano-cli`; for the proposals they check only that the answer reads. The [devnet workflow](https://github.com/SAIB-Inc/Chrysalis/blob/v2.0.1-alpha/.github/workflows/devnet.yml) runs them on every pull request against node 11.1.3, at protocol versions 10 and 11.
 

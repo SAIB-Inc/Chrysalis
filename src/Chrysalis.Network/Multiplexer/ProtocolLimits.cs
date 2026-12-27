@@ -14,7 +14,7 @@ internal static class ProtocolLimits
     internal static int? Get(ProtocolType protocol) => protocol switch
     {
         ProtocolType.Handshake or ProtocolType.NodeChainSync or ProtocolType.BlockFetch or
-        ProtocolType.TxSubmission or ProtocolType.KeepAlive or ProtocolType.PeerSharing => 2_500_000,
+        ProtocolType.TxSubmission or ProtocolType.KeepAlive or ProtocolType.PeerSharing or ProtocolType.LeiosFetch => 2_500_000,
         ProtocolType.ClientChainSync or ProtocolType.LocalTxSubmission or ProtocolType.LocalStateQuery or ProtocolType.LocalTxMonitor => null,
         _ => throw new ArgumentOutOfRangeException(nameof(protocol))
     };
@@ -23,7 +23,7 @@ internal static class ProtocolLimits
     internal static int Budget(ProtocolType protocol) => protocol switch
     {
         ProtocolType.NodeChainSync => HeaderBudget,
-        ProtocolType.BlockFetch or ProtocolType.ClientChainSync => BlockBudget,
+        ProtocolType.BlockFetch or ProtocolType.ClientChainSync or ProtocolType.LeiosFetch => BlockBudget,
         ProtocolType.TxSubmission => TransactionBudget,
         ProtocolType.KeepAlive => KeepAliveBudget,
         ProtocolType.PeerSharing or ProtocolType.Handshake => SmallReplyBudget,

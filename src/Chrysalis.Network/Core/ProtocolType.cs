@@ -26,4 +26,6 @@ public enum ProtocolType
     LocalTxMonitor = 9,
     /// <summary>The PeerSharing mini-protocol for exchanging peer addresses (protocol ID 10).</summary>
     PeerSharing = 10,
+    /// <summary>The Leios fetch mini-protocol for fetching endorser blocks and their transactions (protocol ID 19).</summary>
+    LeiosFetch = 19,
 }

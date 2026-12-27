@@ -12,12 +12,13 @@ namespace Chrysalis.Network.Tests;
 
 public sealed class NodeClientRequestGuardTests
 {
-    // [1, version, [magic, true, 0, false]], as in WireVersionEqualityTests, varying version or magic: 15 is inside the offer, 16 outside.
+    // [1, version, [magic, true, 0, false]], as in WireVersionEqualityTests, varying version or magic: 16 is inside the offer, 17 outside.
     [Theory]
-    [InlineData("83011084182af500f4", false)]
+    [InlineData("83011184182af500f4", false)]
     [InlineData("83010e84182bf500f4", false)]
     [InlineData("83010b84182af500f4", true)]
     [InlineData("83010f84182af500f4", true)]
+    [InlineData("83011084182af500f4", true)]
     public async Task APeerAcceptOutsideTheOfferFailsTheStart(string accept, bool taken)
     {
         using SendBearer bearer = new();

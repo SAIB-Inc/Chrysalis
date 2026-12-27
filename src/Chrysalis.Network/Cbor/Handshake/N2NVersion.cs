@@ -18,6 +18,8 @@ public static class N2NVersions
     public static N2NVersion V14 => new(14);
     /// <summary>Node-to-node protocol version 15.</summary>
     public static N2NVersion V15 => new(15);
+    /// <summary>Node-to-node protocol version 16, the first with Leios fetch.</summary>
+    public static N2NVersion V16 => new(16);
 }
 
 /// <summary>

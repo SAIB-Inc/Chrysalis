@@ -63,6 +63,11 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// </summary>
     public TxSubmission TxSubmission { get; private set; }
 
+    /// <summary>
+    /// Gets the Leios fetch protocol handler (N2N 16 and later).
+    /// </summary>
+    public LeiosFetch LeiosFetch { get; private set; }
+
     private PeerClient(Plexer plexer)
     {
         _plexer = plexer;
@@ -74,6 +79,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
         KeepAlive = new(_plexer.SubscribeClient(ProtocolType.KeepAlive));
         BlockFetch = new(_plexer.SubscribeClient(ProtocolType.BlockFetch));
         TxSubmission = new(_plexer.SubscribeClient(ProtocolType.TxSubmission));
+        LeiosFetch = new(_plexer.SubscribeClient(ProtocolType.LeiosFetch));
     }
 
     /// <summary>Opens the connection; call <see cref="StartAsync"/> before any mini-protocol.</summary>
@@ -107,7 +113,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="keepAliveInterval"/> is below 1 millisecond or above 4,294,967,294 milliseconds; no connection is opened.</exception>
     /// <exception cref="System.Net.Sockets.SocketException">The socket connect fails.</exception>
     /// <exception cref="InvalidOperationException">The accept does not match the offer.</exception>
-    /// <exception cref="HandshakeRefusedException">The peer supplied a typed refusal.</exception>
+    /// <exception cref="HandshakeRefusedException">The peer supplied a typed refusal; the remarks of <see cref="StartAsync"/> say what a refusal of version 16 means.</exception>
     public static Task<PeerClient> ConnectAsync(string socketPath, NetworkType network, TimeSpan? keepAliveInterval = null, CancellationToken cancellationToken = default) =>
         StartedAsync(network.GetNetworkMagic(), ValidKeepAliveInterval(keepAliveInterval), () => OpenAsync(socketPath, cancellationToken), cancellationToken);
 
@@ -126,7 +132,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="keepAliveInterval"/> is below 1 millisecond or above 4,294,967,294 milliseconds; no connection is opened.</exception>
     /// <exception cref="System.Net.Sockets.SocketException">The TCP connect fails.</exception>
     /// <exception cref="InvalidOperationException">The accept does not match the offer.</exception>
-    /// <exception cref="HandshakeRefusedException">The peer supplied a typed refusal.</exception>
+    /// <exception cref="HandshakeRefusedException">The peer supplied a typed refusal; the remarks of <see cref="StartAsync"/> say what a refusal of version 16 means.</exception>
     public static Task<PeerClient> ConnectAsync(string host, int port, NetworkType network, TimeSpan? keepAliveInterval = null, CancellationToken cancellationToken = default) =>
         StartedAsync(network.GetNetworkMagic(), ValidKeepAliveInterval(keepAliveInterval), () => OpenAsync(host, port, cancellationToken), cancellationToken);
 
@@ -202,6 +208,8 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// connection, and its calls throw <see cref="ConnectionClosedException"/> with a <see cref="ReplyTimeoutException"/> inside.
     /// A keep-alive protocol error also ends the connection. Pending and later mini-protocol calls on an ended connection throw
     /// <see cref="ConnectionClosedException"/>. A start that fails, or is cancelled after it has begun, disposes the connection.
+    /// It offers node-to-node versions 11 to 16. A node of 11.2.x or older with experimental protocols switched on knows an older,
+    /// incompatible version 16: it picks 16 and refuses the offer (<see cref="HandshakeRefusedException"/>), where an offer below 16 was accepted.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="keepAliveInterval"/> is below 1 millisecond or above 4,294,967,294 milliseconds; nothing is sent.</exception>
     /// <exception cref="ObjectDisposedException">The client has been disposed.</exception>
@@ -243,13 +251,15 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     /// <summary>
     /// Follows the peer's chain from a point: every block as a <see cref="RollForward"/> and every rollback as a
     /// <see cref="RollBackward"/>, in the peer's order. The first event is the peer's rollback to <paramref name="from"/>.
-    /// Headers are requested ahead and their blocks fetched as ranges.
+    /// Headers are requested ahead and their blocks fetched as ranges. A block with a Leios certificate comes with the
+    /// transactions of its endorser block, as from a node.
     /// </summary>
     /// <param name="from">A point on the peer's chain.</param>
     /// <param name="cancellationToken">Cancels a pending move; a token given to <c>WithCancellation</c> also cancels the follow.</param>
     /// <remarks>
     /// For a started client. Nothing is sent before the first move, and the stream does not end by itself. One follow at a time
-    /// drives <see cref="ChainSync"/> and <see cref="BlockFetch"/>, until its enumerator is disposed: do not call either meanwhile.
+    /// drives <see cref="ChainSync"/>, <see cref="BlockFetch"/> and <see cref="LeiosFetch"/>, until its enumerator is disposed: do not call any of them meanwhile.
+    /// A block with a Leios certificate fails the move with <see cref="InvalidOperationException"/> when the peer is below version 16 or the block before it announced no endorser block.
     /// The first move throws <see cref="InvalidOperationException"/> when the peer does not have <paramref name="from"/>, while
     /// another follow has not been disposed, and after a follow that was left while the peer still owed it a reply; after the last,
     /// dispose the client and connect again. A peer follow keeps header requests outstanding, so leaving it early (a break, a cancel
@@ -260,7 +270,7 @@ public sealed class PeerClient : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(from);
         // 32 requests ahead: their replies fit unread well inside the 462,000 bytes a node-to-node ChainSync queue holds while a block range arrives.
-        return new ChainFollower(ChainSync, BlockFetch, from, 32, cancellationToken);
+        return new ChainFollower(ChainSync, BlockFetch, from, 32, cancellationToken, NegotiatedVersion?.Value >= N2NVersions.V16.Value ? LeiosFetch : null);
     }
 
     /// <summary>

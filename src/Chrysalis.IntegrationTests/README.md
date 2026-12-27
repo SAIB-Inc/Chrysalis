@@ -26,7 +26,8 @@ The classes marked `Needs=Nothing` check the harness and the committed goldens a
 - `CHRYSALIS_BLOCKFROST_URL`: the API address, with no key in it, of the Blockfrost-compatible Preprod server that the key is for; blockfrost.io's own, `https://cardano-preprod.blockfrost.io/api/v0/`, closes on 30 December 2026.
 - `CHRYSALIS_IT_FUNDED=1`, `CHRYSALIS_WALLET_KEY_FILE`, `CHRYSALIS_IT_COLLATERAL_TXIN` (`txid#index`), optionally `CHRYSALIS_WALLET_ADDRESS`: the tests that submit a transaction. Set the opt-in for that run only.
 - `CHRYSALIS_PUBLIC_RELAY`: a public relay's host name for `NewestBlocksOfAPublicNetworkDecode`, with the port, magic and output folder above; `.github/workflows/testnet-sync.yml` runs it weekly.
-- `CHRYSALIS_DIJKSTRA_PROBES=1`: enables the two DijkstraNet tests, which require magic `6`.
+- `CHRYSALIS_LEIOS_RELAY`: a relay's host name on a public Leios network (MusashiNet, magic `164`) for `ACertifiedBlockOfAPublicNetworkComesWithItsTransactions`, with the port, magic and output folder above; it keeps the block it compares as `certified-block.cbor`.
+- `CHRYSALIS_DIJKSTRA_PROBES=1`: enables the two DijkstraNet tests, which require magic `6`; a node of 11.2.x with experimental protocols switched on refuses `NodeToNodeSyncKeepsEveryBlockAcrossTheFork`, since the offer holds version 16.
 
 Never put a key value in a command, an environment variable, a log or an output file.
 
